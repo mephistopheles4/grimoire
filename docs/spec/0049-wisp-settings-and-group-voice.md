@@ -15,8 +15,8 @@ Changes and extends:
   reaches Antigravity, Codex, and the browser/MCP App UI cleanly, plus GUI
   rename/presets/cues)
 - `docs/security/threat-model.md` (amends `:130`, `:148` `"seven names"` ->
-  eight + off-voice `settings.json`/`preview`, `:157` default-browser UI scope,
-  `:211-213` `0023` V7 `lines`/`wisp` note)
+  eight + off-voice `~/.grimoire/incantation/settings.json` and `preview`,
+  `:157` default-browser UI scope, `:241` `0023` `V7` `lines`/`wisp` note)
 - `docs/security/brigade.md` (amends `"Seven names"` -> `"Eight names"`,
   records `setup.mjs` / `phonon-worker.py` / `makePlayer` off-voice surface,
   `familiarName` and `room: group*` provider flows, `Browser-pane` `wisp` read,
@@ -99,7 +99,7 @@ App), Codex (MCP App), and LAN multiplayer rooms. Four gaps block everyday use:
 Add pure speech-text normalization before Phonon synthesizes audio in both:
 - `normalizeSpeech(text)` exported from
   `skills/incantation/scripts/engines/sherpa.mjs` and called inside
-  `synthesize(text)` before `phonon.say(clean)` (`sherpa.mjs:203`), and
+  `synthesize(text)` before `phonon.say(clean)` (`sherpa.mjs:201, :205`), and
 - `normalize_spoken_text(text)` inside
   `skills/incantation/scripts/engines/phonon-worker.py` (with `isinstance(text, str)`
   guard), called directly before `tts.synth(text, voice=voice)`.
@@ -356,7 +356,7 @@ Presets (`FAMILIAR_PRESETS`):
    - Visible on PC only (`!isPhone`) beside `.share`/`.stop` when `on`/`closing`,
      and as a quiet icon button (not a second solid CTA, `I13`) beside
      `Start listening` when `ready`/`over`. Update `seen()` expectations in
-     `tests/incantation-page.test.mjs:234-274,597-647` and `openPage`/`openInBrowser`
+     `tests/incantation-page.test.mjs:234-278,597-647` and `openPage`/`openInBrowser`
      `voice_settings` mock handlers.
    - Guard active input focus on 250 ms `voice_view` polls; show pre-install
      notice clearly when `installed === false`; `Escape` closes and restores
@@ -380,15 +380,15 @@ Presets (`FAMILIAR_PRESETS`):
 1. A room has **2+ people** when `1 (host) + count(joined phones where mine !== true) >= 2`.
 2. Keep `PIPE_VERSION = 2`. Add `room: 1` to `run/phone` in `skills/incantation/scripts/phone.mjs:194`.
 3. Add `room(peers: number): void` and `syncRoom(): void` on `PhoneSound`,
-   `openPhoneSound`, and `openSharedSound.join` (`phone-sound.ts:311-351`):
+   `openPhoneSound`, and `SharedSound.join()` -> `PhoneSound` (`brigade/service/phone-sound.ts:311-351`):
    - `openPhoneSound` tracks `latestPeers`, writes `'u'` (`4-byte uint32BE`) ONLY
      when `at.room === 1`, emits `'u'` in `joinPipeNow()` on connect after `'k'`/`'v'`,
      and `syncRoom()` / `room(peers > 0)` connects via `ensureConnected()` when
      `!pipe` and `run/phone` exists.
-4. `phone.ts` emits `sound?.room(nonMineCount)` on `phones.json` init (`openPhoneAccess`),
+4. `brigade/service/phone.ts` emits `sound?.room(nonMineCount)` on `phones.json` init (`openPhoneAccess`),
    `on()`, `join`, `remove`/`leave`/`drop`, `mark(id, mine)`, in `check()` when
    `isOn && nonMineCount > 0`, and emits `sound?.room(0)` in `off()` and `erase()`.
-   `browser.ts` calls `sound.syncRoom()` when `started` or `isOnNow()`/`voice_view`
+   `brigade/voice/browser.ts` calls `sound.syncRoom()` when `started` or `isOnNow`/`voice_view`
    sees active voice so pre-joined phones sync even with `PAGE_MIC_DEFAULTS = []`.
 5. `phone.mjs` decodes `'u'` (`body.length === 4`) into `on.room?.(peers)`; `listen.mjs`
    resets `roomPeers = 0` on pipe close and checks `roomPeers > 0 || [...phones.values()].some(p => !isOwnerTag(p.tag))`.
@@ -429,7 +429,7 @@ Presets (`FAMILIAR_PRESETS`):
    - Also in `cut-over` / `endChain(chain)` (and on discarding a chain via
      `stt-dropped`/fragment/echo): if `chainNamed.delete(chain)` was true and
      group-gating applies with `!current && !voiceMuted && spinnerClips.length > 0`,
-     play one active cue cleanly (eliminating the 30 s cut dead zone and Map leak).
+     play one active cue cleanly (eliminating the 30 s cut dead zone and `Set` leak).
 
 ### S6.4 Listener room metadata & group say-back safety
 
@@ -437,8 +437,8 @@ Presets (`FAMILIAR_PRESETS`):
    `inGroup = isGroupRoom() || Boolean(speaker && !isOwnerTag(speaker))`; push
    `settings.proactiveGroup ? 'room: group proactive' : 'room: group'` ONLY when
    `inGroup` is true (permitted by `listen.mjs` stdout validator regex).
-2. Update `CONTRACT.md`, `SKILL.md` (`< 500` lines), `contract.changelog.md`,
-   `apps.md`, `tuning.md`, and `brigade/voice/tools.ts:23` (`YES`):
+2. Update `skills/incantation/references/CONTRACT.md`, `skills/incantation/SKILL.md` (`< 500` lines), `skills/incantation/references/contract.changelog.md`,
+   `skills/incantation/references/apps.md`, `skills/incantation/references/tuning.md`, and `brigade/voice/tools.ts:23` (`YES`):
    - **One-on-one** (no `room:` line): answer every real turn as today.
    - **Group room, direct only** (`room: group`, default): stay silent unless
      directly addressed by configured name (`Wisp`), **preserving fixed unaddressed `Stops`**
@@ -463,19 +463,22 @@ Presets (`FAMILIAR_PRESETS`):
 
 ## S7. Claims
 
-C1..C16 correspond 1:1 to Modules 1–4 invariants (S3–S6), covering `normalizeSpeech` +
-retired-profile `null` + `SKILL.md < 500` (C1); `voice.ts` `TranscriptLine` + zero-retention `over` (C2);
-`page.js` `usesTalk` + `PARTS.over` + `DESIGN.md`/`states.html` (C3); strict 6-key `WISP_PATCH_KEYS` +
-error isolation + `setup.mjs` no-mkdir + parity test (C4); retired Claude cues (C5); `voice_settings`
-`app`-only/`!isInPaneNow`/`elsewhere`/PC-only preview + zero Python worker leak (C6); preset/custom
-28-char sibling buttons + **Preview cue** + **Reset to Wisp** (C7); live `'chat'` labels + `isSameLine` +
-`GRIM-225` `· name` before `line <n>-<mark>` + `WAIT_LINE` reload sync + `apps.md` test updates (C8);
-shared popover CSS + 300 px fit + `.owner` padding above `.code` + ARIA/Esc (C9); `room: 1` `'u'` +
-`openSharedSound.room` + `syncRoom` pre-joined startup sync (C10); group switches + concise
-warning (C11); NFC/`\p{M}`/`isNameAddressed` (C12); cut-turn `chainNamed` + `cut-over` + `4 s`
-`clock()` preview/custom echo suppression (C13); `nameGatedCues` OFF + `reload` `quiet` `[]` (C14);
-`serve()` `room: group*` inside `if (queue.ready(now))` (C15); `SKILL.md < 500` + `Stops` +
-guest-phone-free `<name>, yes` say-back + `tools.ts:23` `YES` (C16).
+- **C1:** `normalizeSpeech` (`skills/incantation/scripts/engines/sherpa.mjs`) and `normalize_spoken_text` (`skills/incantation/scripts/engines/phonon-worker.py`) normalize em dashes (`—`), horizontal bars (`―`), and spaced en dashes (` – `) with CRLF/quote/newline parity; retired profiles still return `null`; `synthesize("—")` returns a 10 ms 16 kHz silent WAV; display text is unchanged; and `skills/incantation/SKILL.md` (`< 500` lines) and `CONTRACT.md` forbid spoken em dashes.
+- **C2:** `brigade/voice/voice.ts` returns chronological `view.lines` (`TranscriptLine[]`, capped 40 / 4,000 chars) while `isOn()`, and `finish()` returns `{ state: 'over', why }` with zero server words.
+- **C3:** `brigade/voice/page.js` tracks `usesTalk` only from genuine server payloads, hides **Last heard** when `usesTalk || words.lines.length > 0`, renders unified `talk()` in `PARTS.over`, and matches updated `brigade/voice/DESIGN.md`, `brigade/voice/states.html`, and `tests/incantation-page.test.mjs`.
+- **C4:** `SETTINGS_KEYS` in `skills/incantation/scripts/lib.mjs` validates new keys strictly; `patchSettings` uses the 6-key `WISP_PATCH_KEYS` allowlist and omits default values; pre-install reads return defaults while patches refuse without creating folders; `brigade/voice/settings.ts` catches fs/parse errors locally and passes `tests/incantation-settings-parity.test.mjs`.
+- **C5:** Default cues contain only Wisp-native phrases (`Combobulating.`, `Clauding.`, `Julienning.` retired across `skills/incantation/scripts/listen.mjs`, `SKILL.md`, `CONTRACT.md`, and `tests/incantation-listen-fixture.mjs`).
+- **C6:** `voice_settings` schema supports optional fields and arrays (`brigade/voice/server.ts` `fits()`), is `app`-only, refuses models, non-holder chats, phones, and `isInPaneNow` Browser-pane writes/previews, returns `elsewhere`/`busy`/`voice-muted` cleanly, reloads live listeners, broadcasts previews PC-only (`'z'` pipe frame), and closes off-voice `phonon-worker.py` with zero leak.
+- **C7:** Selecting any preset resets starter cues preserving `customCues`; custom cues enforce clean `<= 28` code points, max 8 items, sibling `<button>` toggle + `×` remove; **Preview cue** never touches `plays`/`lines`; **Reset to Wisp** restores defaults.
+- **C8:** `brigade/voice/voice.ts` and `brigade/voice/browser.ts` label `'chat'` rows dynamically, `page.js` `isSameLine` ignores `'chat'` label changes, `open_voice` / `[voice] ready` / mid-session sync pass `· name` before `· line <n>-<mark>`, `WAIT_LINE` + `brigade/voice-relay.ts` relay browser renames, and `skills/incantation/references/apps.md` points renames to **Wisp settings**.
+- **C9:** Shared popover CSS loads in `voicePage()` and `browserVoicePage()`; **Wisp settings** trigger/popover renders on PC views only (`I13`/`I26` 300 px fit, keyboard radiogroup, Esc focus return, `showHidden()`, `.touch` 44 px); Multiplayer renders `.owner` directly above `.code` (`padding: 12px 0 0`) and visibly when off.
+- **C10:** `room: 1` guards `'u'` on `PIPE_VERSION = 2`; `PhoneSound.room` / `PhoneSound.syncRoom` (exposed by `SharedSound.join()`) and `brigade/service/phone.ts` track `nonMineCount`, sync pre-joined/restarted phones even with `PAGE_MIC_DEFAULTS = []`, reset `room(0)` on `off()`/`erase()`, and keep `mine: true` solo (`1-on-1`).
+- **C11:** Multiplayer popover reads live `view.wisp`, renders **Name-gated cues in multiplayer** (ON), **Proactive in group rooms** (OFF), the `"This is me"` 1-on-1 note, and the concise single-sentence workstation warning with zero private config jargon.
+- **C12:** `isNameAddressed` handles NFC, `’`, multi-word spaces, `\p{L}\p{M}\p{N}` boundaries, punctuation, and rejects `"whisper"`.
+- **C13:** Group mode + `nameGatedCues` ON suppresses both `!e.cut` and `cut-over` pre-STT cues on PC and phones, preserves `chainNamed` across cut chunks (`cut-over`/`endChain`), skips post-STT cues on barge-in/`passes`, fires only when named, and suppresses `customCues`/`preview` echo over `4 s` on `clock()`.
+- **C14:** Toggling `nameGatedCues` OFF restores immediate cues; `reload` refreshes `settings` and atomically replaces `spinnerClips` (`quiet` `[]` yields silence).
+- **C15:** `skills/incantation/scripts/listen.mjs` `serve()` emits `room: group` / `room: group proactive` strictly inside `if (queue.ready(now))` for 2+ rooms, and omits it in 1-on-1.
+- **C16:** `CONTRACT.md`, `SKILL.md` (`< 500` lines), `contract.changelog.md`, `apps.md`, `tuning.md`, and `brigade/voice/tools.ts:23` (`YES`) pass `athanor run scan` and codify direct addressing, unaddressed fixed `Stops`, and guest-phone-free `<name>, yes` group confirmations.
 
 ## S8. Verification, rollout, and stop
 
@@ -494,9 +497,12 @@ guest-phone-free `<name>, yes` say-back + `tools.ts:23` `YES` (C16).
 2. **Stacked delivery:** Four Draft PRs under GRIM-313 (`phonon-emdash` ->
    `unified-transcript` -> `wisp-settings` -> `group-multiplayer`), `gh stack link`,
    marked Ready together after Test lenses & all checks pass.
-3. **Rollback:** Reset Wisp settings AND reset room switches (`nameGatedCues: true`,
-   (`preset`, `cues`, `customCues`, `nameGatedCues`, `proactiveGroup`) from
-   `settings.json`) first, because older `main` listeners reject unknown keys.
+3. **Rollback:** Reset **Wisp settings** (which removes `preset`, `cues`,
+   `customCues`, `nameGatedCues`, and `proactiveGroup` from
+   `~/.grimoire/incantation/settings.json` because S5.1 omits keys equal to
+   defaults, while keeping `name`) and ensure room switches are back to
+   defaults before reverting code to `main`, because older `main` listeners
+   reject unknown keys in `settings.json`.
 4. **Stop:** Release Linear claim with `Backlog`/`Todo` comment if blocked.
 
 ## S9. Needs a human
@@ -510,7 +516,7 @@ guest-phone-free `<name>, yes` say-back + `tools.ts:23` `YES` (C16).
    read-only refusal in Browser pane (`isInPaneNow`); `room: 1` flag (`PIPE_VERSION = 2`);
    PC-only preview routing; strict guest-phone-excluding `<name>, yes` group say-back rule.
 2. **Owner PR-review & pre-merge confirmations:** approve `docs/security/threat-model.md`
-   (`:130`, `:148`, `:157`, `:211-213`), `docs/security/brigade.md` edits, and
+   (`:130`, `:148`, `:157`, `:241`), `docs/security/brigade.md` edits, and
    `CONTRACT.md` `*Proposed*` clauses; review client `PARTS.over` retention vs
    default-browser `voice_settings` trade-offs; run manual browser/IDE + Windows
    `record-brigade-stats.mjs` smoke checks before merge.

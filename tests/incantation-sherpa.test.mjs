@@ -279,6 +279,7 @@ test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent 
     assert.ok(silent.subarray(44).every(b => b === 0));
     assert.equal(sent.length, 1, 'dash-only text does not invoke phonon.say');
     const retired = makeEngine({ profile: 'bella', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn() });
+    assert.equal(await engine.synthesize(123), null);
     assert.equal(await retired.synthesize('—'), null);
   } finally {
     f.remove();
@@ -288,11 +289,6 @@ test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent 
 test('0049 claim C1: phonon-worker.py runtime loop normalizes spoken text and short-circuits empty/non-string input without calling tts.synth', t => {
   const here = dirname(fileURLToPath(import.meta.url));
   const workerPath = join(here, '..', 'skills', 'incantation', 'scripts', 'engines', 'phonon-worker.py');
-  const src = readFileSync(workerPath, 'utf8');
-  assert.match(src, /def normalize_spoken_text\(/);
-  assert.match(src, /isinstance\([^,]+,\s*str\)/);
-  assert.match(src, /normalize_spoken_text\(json\.loads\(line\)\["text"\]\)/);
-  assert.match(src, /if not text:/);
   const py = ['python3', 'python'].find(cmd => {
     try {
       return execFileSync(cmd, ['--version'], { stdio: 'pipe', timeout: 5000 }) !== null;
