@@ -238,13 +238,15 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
    * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
    * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
    */
-  function named(kept: Line[]): Line[] {
+  function named(kept: Line[], isPhone = false): Line[] {
     const name = ownerName()
     const chatName = readWispSettings(home ?? homedir()).name
     const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
     return kept.map(line => {
       if (line.from === 'chat') return { ...line, who: chatName }
       if (name && isOwners(line)) return { ...line, who: `${name} (host)` }
+      // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 17).
+      if (isPhone && isOwners(line)) return { ...line, who: '(host)' }
       return line
     })
   }
@@ -274,9 +276,9 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       return { data: { state: 'ready', ...host, ...wisp } }
     }
     sound?.syncRoom()
-    // Only the page that the holder opened gets the list (0035, S3.6); a phone never does, as it holds
-    // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
-    const isHolders = !isPhone && isSame(pageOpener, holder)
+    // The page that the holder opened gets the list (0035, S3.6), and so does every joined phone: the same chat
+    // everywhere, by the owner's ask (docs/spec/0034-incantation-from-a-phone.md, S10, revision 17).
+    const isHolders = isPhone || isSame(pageOpener, holder)
     if (isHolders) add()
     // Whose mic is heard, for the page's take (0044, S4.2), and whether its port is not the kept one (S7.2). Neither goes to a phone.
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
@@ -284,7 +286,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (docs/spec/0051, S2.1): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp } }
   }
 
   /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
