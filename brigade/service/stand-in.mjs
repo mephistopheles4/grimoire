@@ -28,13 +28,30 @@ export function standIn() {
     members,
     /** Set to make the next starts throw it. */
     problem: undefined,
+    /** Set to give the next starts a steer and a cancel. */
+    midWork: false,
     async start({ id, input, worktree }, events) {
       if (this.problem) throw this.problem;
       mkdirSync(join(worktree, 'src'), { recursive: true });
       // `lines` has the first line of each message sent, which names its sender.
-      const member = { id, input, worktree, events, sent: [], lines: [], stops: 0, problem: undefined, onStop: () => {} };
+      // `steered` has each message steered into a turn, which answers `steerAs` (docs/spec/0052-brigade-message-mid-work.md, S3).
+      // A cancel ends the turn at once, unless `cancelHangs`.
+      const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerAs: 'injected', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
+      const midWork = this.midWork
+        ? {
+            steer: async (message, firstLine) => {
+              if (member.steerAs === 'injected') member.steered.push([message, firstLine]);
+              return member.steerAs;
+            },
+            cancel: async () => {
+              member.cancels++;
+              if (!member.cancelHangs) events.state('idle');
+            },
+          }
+        : {};
       return {
+        ...midWork,
         child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' },
         send: async (message, firstLine) => {
           if (member.problem instanceof Error) throw member.problem;

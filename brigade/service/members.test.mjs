@@ -14,7 +14,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
-import { FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -113,10 +113,10 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 21);
+  assert.equal((await lead.tools()).length, 23);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
-    assert.equal(tools.length, 17);
+    assert.equal(tools.length, 19);
     assert.ok(!tools.includes('answer') && !tools.includes('take_over'));
     assert.match(await member.call('answer', { request: 'x', decision: 'allow' }), /^Refused: only a lead may call this/);
     assert.match(await member.call('take_over', { member: 'worker' }), /^Refused: only a lead may call this/);
@@ -133,13 +133,13 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   // Ended, the member's open connections stay the member's: none turns into a lead.
   // A new one from its worktree is no live member's, and so a lead's.
   await lead.call('stop', { member: 'worker' });
-  assert.equal((await inside.tools()).length, 17);
+  assert.equal((await inside.tools()).length, 19);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 21);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 23);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
-  assert.equal((await stranger.tools()).length, 17);
+  assert.equal((await stranger.tools()).length, 19);
   for (const answer of [await run(stranger, 'other'), await stranger.call('take_over', { member: 'helper-a' }), await stranger.call('status')]) {
     assert.match(answer, /^Refused: this connection gave the id of a member the service does not know/);
   }
@@ -225,7 +225,7 @@ test('S3.6: a member that cannot be handed a message is ended, and a stop that f
     throw new Error('still there');
   };
   assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is failed/);
-  assert.equal((await (await connect(at, { folder: stuck.worktree })).tools()).length, 17, 'it may still run, so its worktree is no lead\'s');
+  assert.equal((await (await connect(at, { folder: stuck.worktree })).tools()).length, 19, 'it may still run, so its worktree is no lead\'s');
   stuck.onStop = () => {};
   assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is stopped/);
   assert.deepEqual([stuck.stops, recordOf('stuck').state, recordOf('stuck').reason], [2, 'stopped', undefined]);
@@ -526,6 +526,110 @@ test('spec 0042 claim 10: past the cap another member\'s message waits and its s
   assert.equal(sent.at(-1), 'l1', 'still past the cap');
   t.mock.timers.tick(HOUR + 10);
   assert.deepEqual([sent.at(-1), lines.at(-1)], ['p3', FIRST_LINES.member('peer', 'stand-in')]);
+});
+
+// --- a message mid-work, pause and interrupt (docs/spec/0052-brigade-message-mid-work.md) ---
+
+test('spec 0052 claim 1: a working member whose harness steers takes a lead\'s and a member\'s message mid-work, in order, and no wake is counted', async () => {
+  harness.midWork = true;
+  await serve({ maxWakesPerHour: 1 });
+  const lead = await asLead();
+  await run(lead, 'worker');
+  await run(lead, 'peer');
+  const peer = await connect(at, { folder, member: harness.members.get('peer').id });
+  const { events, sent, steered } = harness.members.get('worker');
+  events.state('working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Leave the mute buttons.' }), INBOX_SAYS.midWork('worker'));
+  for (const message of ['p1', 'p2']) assert.equal(await peer.call('send', { member: 'worker', message }), INBOX_SAYS.midWork('worker'));
+  assert.deepEqual(steered, [['Leave the mute buttons.', FIRST_LINES.lead], ['p1', FIRST_LINES.member('peer', 'stand-in')], ['p2', FIRST_LINES.member('peer', 'stand-in')]]);
+  assert.deepEqual(sent, []);
+  assert.equal((await seen(lead)).worker.heldMessages, 0);
+  events.state('idle');
+  assert.equal(await peer.call('send', { member: 'worker', message: 'p3' }), 'delivered', 'the two mid-work messages woke nothing');
+});
+
+test('spec 0052 claim 2: a harness that takes no message mid-work, or a turn that just ended, holds it, says why, and hands it at the next idle', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const member = harness.members.get('worker');
+  member.events.state('working');
+  member.steerAs = 'idle';
+  assert.equal(await lead.call('send', { member: 'worker', message: 'm1' }), 'held');
+  member.steerAs = 'none';
+  assert.equal(await lead.call('send', { member: 'worker', message: 'm2' }), INBOX_SAYS.noSteer('worker'));
+  member.steerAs = 'injected';
+  assert.equal(await lead.call('send', { member: 'worker', message: 'm3' }), INBOX_SAYS.noSteer('worker'), 'not asked again until a new program');
+  assert.deepEqual(member.steered, []);
+  member.events.state('idle');
+  assert.deepEqual(member.sent, ['m1']);
+  harness.midWork = false;
+  await run(lead, 'plain');
+  harness.members.get('plain').events.state('working');
+  assert.equal(await lead.call('send', { member: 'plain', message: 'x' }), 'held', 'a harness with no steer at all, as a named agent');
+});
+
+test('spec 0052 claim 3: a pause ends the turn and holds every message until the lead\'s next send, which goes first and unpauses', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  await run(lead, 'peer');
+  const peer = await connect(at, { folder, member: harness.members.get('peer').id });
+  const member = harness.members.get('worker');
+  member.events.state('working');
+  assert.equal(await peer.call('pause', { member: 'worker' }), `Refused: ${REFUSALS.notYours}.`.replace(/\.$/, '') + '.');
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
+  assert.equal(member.cancels, 1);
+  assert.equal(recordOf('worker').state, 'idle');
+  assert.equal((await seen(lead)).worker.paused, true);
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.already('worker'));
+  assert.equal(await peer.call('send', { member: 'worker', message: 'from peer' }), INBOX_SAYS.paused('worker'));
+  member.events.state('idle');
+  assert.deepEqual(member.sent, [], 'a paused member is handed nothing');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'go on' }), 'delivered');
+  assert.deepEqual(member.sent, ['go on']);
+  assert.equal((await seen(lead)).worker.paused, undefined);
+  member.events.state('idle');
+  assert.deepEqual(member.sent, ['go on', 'from peer']);
+  member.events.state('idle');
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.idle('worker'));
+  assert.equal(member.cancels, 1, 'an idle member has no turn to end');
+});
+
+test('spec 0052 claim 4: an interrupt is its steering lead\'s, ends the turn and hands the message as the next prompt, first', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  await run(lead, 'peer');
+  const peer = await connect(at, { folder, member: harness.members.get('peer').id });
+  const member = harness.members.get('worker');
+  member.events.state('working');
+  member.steerAs = 'none';
+  assert.equal(await lead.call('send', { member: 'worker', message: 'older' }), INBOX_SAYS.noSteer('worker'));
+  assert.match(await peer.call('interrupt', { member: 'worker', message: 'stop that' }), NOT_YOURS);
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'Major correction.' }), INBOX_SAYS.interrupted('worker'));
+  assert.deepEqual([member.cancels, member.sent, member.lines], [1, ['Major correction.'], [FIRST_LINES.lead]]);
+  member.events.state('working');
+  member.cancelHangs = true;
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'Second.' }), INBOX_SAYS.interruptLate('worker'));
+  member.events.state('idle');
+  assert.deepEqual(member.sent, ['Major correction.', 'Second.']);
+  member.events.state('idle');
+  assert.equal(member.sent.at(-1), 'older');
+  member.events.state('idle');
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'idle now' }), 'delivered', 'on an idle member it is a send');
+});
+
+test('spec 0052 claim 5: a working member whose harness cannot cancel is not paused, and the refusal says what to do', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  harness.members.get('worker').events.state('working');
+  assert.equal(await lead.call('pause', { member: 'worker' }), `Refused: ${REFUSALS.pauseNone}.`);
+  assert.equal((await seen(lead)).worker.paused, undefined);
 });
 
 test('claim 13: read answers the last 20,000 characters of the member\'s messages since the last read, and nothing else', async () => {

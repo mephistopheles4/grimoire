@@ -29,7 +29,7 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { FAILED, FIRST_LINES, INBOX_SAYS, NEXT_LINE, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed } from './words.ts'
+import { FAILED, FIRST_LINES, INBOX_SAYS, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
@@ -81,8 +81,15 @@ export type Running = {
   said?: string
   /** Hands it one message, under the first line that names its sender: its lead's when none is given. The service calls this only while the member is idle. Missing for one that takes none from here. */
   send?(message: string, firstLine?: string): Promise<void>
+  /** Puts one message into the turn under way, at its next tool call (docs/spec/0052-brigade-message-mid-work.md, S3). Missing, or `none`, for a harness that takes none mid-work. */
+  steer?(message: string, firstLine?: string): Promise<Steered>
+  /** Ends the turn under way and keeps the session, and settles once the member is idle or has had its time (0052, S4). Missing for a harness that cannot. */
+  cancel?(): Promise<void>
   stop(): Promise<void>
 }
+
+/** What became of a message steered into a turn: taken, no turn under way to take it, or a harness that takes none mid-work. */
+export type Steered = 'injected' | 'idle' | 'none'
 
 /** One harness. */
 export type Adapter = {
@@ -193,6 +200,14 @@ type Member = {
   waking?: NodeJS.Timeout
   /** The service's own messages for it, which go ahead of any held one (docs/spec/0033-brigade-permission-policy.md, S4.3). */
   notices: string[]
+  /** Its lead paused it: no message is handed to it until its lead's next send (docs/spec/0052-brigade-message-mid-work.md, S4). In memory alone. */
+  paused?: boolean
+  /** Its harness answered that it takes no message mid-work (0052, S3.3). */
+  noSteer?: boolean
+  /** The held message being steered into its turn just now, which a delivery leaves alone. */
+  steering?: Held
+  /** The steers under way, one after another. */
+  steers?: Promise<void>
   /** Denies the request it shows once its deadline comes. */
   deadline?: NodeJS.Timeout
   unread: string
@@ -552,11 +567,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const prevState = record.state
     record.state = state
     record.stateAt = Date.now()
+    // A member that works again, at its lead's word or its own, is no longer paused (0052, S4).
+    if (state === 'working') member.paused = false
     if (reason) record.reason = reason
     else delete record.reason
     if (!isLive(record)) {
       member.held = []
       member.notices = []
+      member.paused = false
       clearTimeout(member.waking)
       ownerList.ended(record.id)
       // The lead that steers it now is the one that may let a session rejoin as it (0038, S5.3).
@@ -665,10 +683,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // A lead's message never waits on the cap.
   function deliver(member: Member): void {
     const { record, running, notices } = member
-    if (record.state !== 'idle' || !running?.send) return
+    // A paused member takes nothing until its lead's next send (docs/spec/0052-brigade-message-mid-work.md, S4).
+    if (record.state !== 'idle' || !running?.send || member.paused) return
     const notice = notices.shift()
     const mayWake = wakesOf(member) < settings.maxWakesPerHour
-    const held = notice === undefined ? member.held.find(h => mayWake || !h.isPeer) : undefined
+    const held = notice === undefined ? member.held.find(h => h !== member.steering && (mayWake || !h.isPeer)) : undefined
     if (notice === undefined && held === undefined) {
       // Only other members' messages wait, past the cap: they go once a wake leaves the hour.
       if (member.held.length > 0 && member.waking === undefined) member.waking = setTimeout(() => ((member.waking = undefined), deliver(member)), member.wakes[0] + HOUR_MS - Date.now() + 1).unref()
@@ -707,6 +726,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const events = (member: Member): Events => ({
     runs: running => {
       member.running = running
+      // A new program of its harness is asked again whether it takes a message mid-work.
+      member.noSteer = undefined
       member.record.child = running.child
       save(member)
     },
@@ -938,8 +959,36 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   const toMod = (answer: EngineAnswer): Answer => ({ text: JSON.stringify(answer) })
 
-  // Any session to any live member (docs/spec/0042-brigade-inbox-for-every-member.md, S3 and S4).
-  async function send(who: Acting, member: Member, message: unknown): Promise<Answer> {
+  /** A member in a turn: working, or waiting on a request within it. */
+  const isInTurn = (member: Member) => member.record.state === 'working' || member.record.state === 'waiting'
+
+  /**
+   * Steers the held messages, the oldest first, into the turn under way, one at a time (0052, S3). It stops at the first one the
+   * harness does not take: that one waits for the member's next idle, as before.
+   */
+  function steerHeld(member: Member): Promise<void> {
+    const run = async () => {
+      for (;;) {
+        const { record, running } = member
+        const next = member.held[0]
+        if (!next || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) return
+        member.steering = next
+        const how = await running.steer(next.text, next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
+        member.steering = undefined
+        if (how === 'none') member.noSteer = true
+        if (how !== 'injected') return deliver(member)
+        // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (0052, S5).
+        member.held = member.held.filter(h => h !== next)
+        changed()
+      }
+    }
+    return (member.steers = (member.steers ?? Promise.resolve()).then(run))
+  }
+
+  // Any session to any live member (docs/spec/0042-brigade-inbox-for-every-member.md, S3 and S4); a working one takes it at
+  // its next tool call where its harness can (docs/spec/0052-brigade-message-mid-work.md, S3). An interrupt is the lead's:
+  // it ends the turn under way and hands the message as the next prompt (0052, S4).
+  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false): Promise<Answer> {
     const { record } = member
     if (typeof message !== 'string' || message.trim() === '') return { refused: REFUSALS.message }
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
@@ -952,13 +1001,41 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isLead = steers(who, member) || leads(who, member)
     const firstLine = isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
     const held: Held = { text: message, firstLine, isPeer: who.member !== undefined && !isLead }
-    member.held.push(held)
+    // The lead's message unpauses the member and goes first; so does an interrupt's.
+    const isFirst = isInterrupt || (isLead && member.paused === true)
+    if (isLead) member.paused = false
+    if (isFirst) member.held.unshift(held)
+    else member.held.push(held)
     changed()
+    if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt, who.host)
+    if (isInterrupt && isInTurn(member) && member.running?.cancel) {
+      await member.running.cancel()
+      return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
+    }
     const isCapped = held.isPeer && wakesOf(member) >= settings.maxWakesPerHour
     deliver(member)
-    if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt, who.host)
     if (!member.held.includes(held)) return { text: 'delivered' }
+    await steerHeld(member)
+    if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
+    if (member.paused) return { text: INBOX_SAYS.paused(record.name) }
+    if (isInTurn(member) && member.noSteer) return { text: INBOX_SAYS.noSteer(record.name) }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }
+  }
+
+  // The lead ends the member's turn and keeps its session: it sits idle with its context, and takes no message until the
+  // lead's next send (0052, S4).
+  async function pause(who: Acting, member: Member): Promise<Answer> {
+    const { record } = member
+    if (!isLive(record) || member.stopping) return { refused: REFUSALS.ended }
+    if (!member.starting) return { refused: REFUSALS.notHeld }
+    if (member.paused) return { text: PAUSE_SAYS.already(record.name) }
+    if (isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
+    member.paused = true
+    changed()
+    if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('stop', who.leadUuid, record.id, record.state, record.stateAt, who.host)
+    if (!isInTurn(member)) return { text: PAUSE_SAYS.idle(record.name) }
+    await member.running?.cancel?.()
+    return { text: isInTurn(member) ? PAUSE_SAYS.late(record.name) : PAUSE_SAYS.paused(record.name) }
   }
 
   async function read(member: Member): Promise<Answer> {
@@ -1048,6 +1125,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       ...(!isLive(record) && canResume(member) ? { resumable: true } : {}),
       ...(member.olderCopy ? { olderCopy: memberCopyIsOld(member.olderCopy, record.harness) } : {}),
       heldMessages: member.held.length,
+      ...(member.paused && isLive(record) ? { paused: true } : {}),
       ...(asked ? { request: who.member ? { id: asked.id } : asked } : {}),
       ...(listed.length > 0 ? { ownerList: listed.map(({ id, kind, title, note, why, at }) => ({ id, kind, title, ...(note ? { note } : {}), why, at: new Date(at).toISOString() })) } : {}),
       answered: record.answered.slice(-SHOWN_ANSWERED).map(shownAnswer),
@@ -1600,6 +1678,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isOwnersStop = whoOverride === 'owner' && tool === 'stop' && leads(who, member)
     if (!steers(who, member) && !isOwnersStop) return { refused: REFUSALS.notYours }
     if (tool === 'resume') return resume(member, who)
+    if (tool === 'pause') return pause(who, member)
+    if (tool === 'interrupt') return member.tie ? { refused: REFUSALS.ended } : send(who, member, args.message, true)
     // A rejoined member's reports are read here, whatever its harness, and its stop ends the tie alone (0038, S6 and S7.2).
     if (tool === 'read' && (member.tie || member.reports.some(block => block.text !== ''))) {
       if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('read', who.leadUuid, member.record.id, member.record.state, member.record.stateAt)

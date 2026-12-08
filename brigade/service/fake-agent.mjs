@@ -13,6 +13,7 @@
 // adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
 // (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
+// `steering` offers the steering extension, and `cancels` ends a turn under way at `session/cancel`.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -92,7 +93,9 @@ function setOption(id, { configId, value }) {
 
 let turn;
 let isAskingIdle = false;
-const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
+/** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
+let isInTurn = false;
+const endTurn = () => ((isInTurn = false), write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } }));
 /** Calls `then` once a test has made `<folder>/<name>`. */
 const whenMade = (name, then) => {
   const timer = setInterval(() => existsSync(join(folder, name)) && (clearInterval(timer), then()), 30);
@@ -203,7 +206,18 @@ function onLine(line) {
   const { id, method, params } = message;
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
-  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}) } });
+  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}), ...(plan.steering ? { _meta: { steering: { supported: true } } } : {}) } });
+  // The steering extension (docs/spec/0052-brigade-message-mid-work.md, S2): a message taken into the turn under way is said back as `steered <its last line>`.
+  if (method === '_session/steering') {
+    if (!plan.steering) return write({ id, error: { code: -32601, message: `Method not found: ${method}` } });
+    if (!isInTurn) return write({ id, result: { outcome: 'promptRequired', reason: 'noRunningTurn' } });
+    say(`steered ${params.prompt[0].text.split('\n').at(-1)}`);
+    return write({ id, result: { outcome: 'injected' } });
+  }
+  if (method === 'session/cancel' && plan.cancels && isInTurn) {
+    isInTurn = false;
+    return write({ id: turn, result: { stopReason: 'cancelled' } });
+  }
   if (method === 'session/load' || method === 'session/resume') {
     // The session goes on: no turn of this program is its first.
     turn = null;
@@ -221,6 +235,7 @@ function onLine(line) {
     if (named !== undefined) return remote(id, named);
     const isFirst = turn === undefined;
     turn = id;
+    isInTurn = true;
     if (!isFirst) {
       const last = params.prompt[0].text.split('\n').at(-1);
       const [, act, rest] = /^(\w+) ?(.*)$/.exec(last);
