@@ -28,7 +28,7 @@
   // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (docs/spec/0049, S5.5).
   let multi;
   const wisp = host.canShare !== false && typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close() })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed })
     : undefined;
   // Multiplayer voice: only on the page a Claude Code chat opened at this computer, whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1).
   multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function'
