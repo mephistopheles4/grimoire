@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0050-voice-page-shows-who-is-speaking](0050-voice-page-shows-who-is-speaking.md) — a draft: while voice hears someone and a phone is joined, the PC's page and every phone's show each speaker's initials beside the creature, under `Hearing`, from a list the listener writes and `voice_view` gives as `speakers`
 - [0049-wisp-settings-and-group-voice](0049-wisp-settings-and-group-voice.md) — a draft: Phonon em-dash cleanup, unified `lines` transcript in Antigravity and Codex MCP Apps, Wisp Settings popover with presets and custom cues plus compact `Your name` above the QR code, and group multiplayer direct-addressing rules with name-gated audio cues
 - [0048-pane-key-survives-a-service-restart](0048-pane-key-survives-a-service-restart.md) — revision 5 on the sensitive route: after a restart of the Brigade service, the pane's mod gets a new key by a proof that the lead's shim checks itself, made with a secret the shim was given with the first key and that each renewal moves on; a connection where a model may hold the key renews nothing
 - [0047-any-host-and-any-link](0047-any-host-and-any-link.md) — a draft, revision 2: repository names on any host, by spec 0046's one rule, plain https to-do links the panel opens on a press, pull request state through `gh` on any host it is signed in to, a tracker link template, and (held) the start taking any host's origin
