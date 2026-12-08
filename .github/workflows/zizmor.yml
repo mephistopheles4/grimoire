@@ -38,15 +38,18 @@ on:
   push:
     branches: [main]
   pull_request:
-  # A merge queue (spec 0040, S3): unused until the repository is on an
-  # account that offers one; then the ruleset's required job runs for each
-  # merge group too.
-  merge_group:
   # By hand, on any branch.
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push to a pull request cancels the run before it on that pull request;
+# a run on main or by hand is never cancelled (GRIM-331, as
+# in check.yml).
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('zizmor-pr-{0}', github.event.pull_request.number) || format('zizmor-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   audit:

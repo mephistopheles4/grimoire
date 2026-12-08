@@ -24,18 +24,24 @@ are gone; a pull request's title sets its release (S4, S5), and
 [ADR 0023](../adr/0023-releases-come-from-conventional-titles.md) records the
 choice.
 
-Revision 3, amended after it merged: no merge queue. The owner: "we can't turn
-on merge queue because we are on a personal account". Batching approved pull
-requests into one GitHub stack does the queue's job. The `merge_group`
-triggers and the merge-group code stay, unused until the repository is on an
-account that can use a queue (S3); the head-chef lead's pick, flagged to the
-owner. The file keeps its name, so links to it hold.
+Revision 3, amended after it merged: no merge queue, since the repository is
+on a personal account; approved pull requests are batched into one GitHub
+stack instead.
+
+Revision 4, for GRIM-331 on 2026-12-08: nothing is kept for a queue. Revision 3
+had left the `merge_group` triggers and their code in place, unused. The
+owner, relayed by the head-chef lead: "We should remove the merge queue idea
+completely. But I think the tiering idea still stands." So the triggers,
+`pr-title`'s merge-group path and rule 5's merge-group units are gone; S3 says
+what the required checks run on; C3, C5 and C17 lose their merge-group halves;
+C14 is withdrawn. The file was `0040-merge-queue-and-release-job.md`, and is
+renamed for what it holds.
 
 <!-- toc -->
 
 - [S1. Why](#s1-why)
 - [S2. A pull request leaves the version alone](#s2-a-pull-request-leaves-the-version-alone)
-- [S3. The checks are ready for a merge queue](#s3-the-checks-are-ready-for-a-merge-queue)
+- [S3. What the required checks run on](#s3-what-the-required-checks-run-on)
 - [S4. The title sets the release](#s4-the-title-sets-the-release)
 - [S5. Only the owner sets a major](#s5-only-the-owner-sets-a-major)
 - [S6. The release job](#s6-the-release-job)
@@ -69,13 +75,9 @@ release-please's records (`.release-please-manifest.json`, holding one key `.`
 with the version, and `version.txt`, the version line alone), and changes each
 manifest in its top-level `version` alone, is a release, and rule 5 judges
 the version against the release's own. A branch that mixes a version move with
-any other change fails, however its commits split it. In a merge group, when
-the repository can use a queue (S3), each first-parent commit is one squashed
-pull request, and each is judged on its own, so a release queued beside other
-pull requests passes and one queued behind it is held to the release's
-version.
+any other change fails, however its commits split it.
 
-On `refs/pull/N/merge`, in a merge group and on `main` itself the merge base
+On `refs/pull/N/merge` and on `main` itself the merge base
 is the tip of `main`, so the rule compares a version with itself unless the
 change moved it. `check` checks out with `fetch-depth: 0` on every trigger,
 which fetches `refs/heads/*`, so `origin/main` is on disk for the merge base.
@@ -86,18 +88,14 @@ Conventional Commit title.
 This change itself moves no version. The first release after it covers every
 commit since the last bump that landed under the old rule.
 
-## S3. The checks are ready for a merge queue
-
-This repository has no merge queue: it is on a personal account, where GitHub
-offers none. Approved pull requests are batched into one GitHub stack instead.
+## S3. What the required checks run on
 
 `check.yml`, `skillspector.yml`, `zizmor.yml` and `pr-title.yml`, whose jobs
-the ruleset requires or will require, also trigger on `merge_group`. Those
-triggers, and `pr-title`'s merge-group path (S4, S5), sit unused until the
-repository is on an account that can use a queue; then they work with no
-change. In a merge group, `check` reads the change against `HEAD^1` for the
-Incantation runtime steps as it does for a pull request; `scan` scans every
-skill, as on a push. Neither uploads SARIF there.
+the ruleset requires, run on each pull request and can be started by hand
+(`workflow_dispatch`); all but `pr-title` also run on each push to `main`.
+`check` runs in two tiers (GRIM-331): a draft gets the fast one, and the
+`check` the ruleset requires comes only from the full one. Approved pull
+requests are batched into one GitHub stack and merged in turn.
 
 ## S4. The title sets the release
 
@@ -118,13 +116,9 @@ Conventional Commit subject, in the form of the owner's stacks repository:
   the key.
 
 A new workflow, `pr-title.yml`, runs `node scripts/release.mjs title` on a pull
-request (opened, edited, synchronized, reopened), in a merge group, and by
-hand. Its job, `pr-title`, fails a title that is no Conventional Commit
-subject, so no pull request releases nothing by accident. In a merge group,
-when there is a queue (S3), it
-reads the pull request number from the group's head ref,
-`gh-readonly-queue/main/pr-<n>-<sha>`, a GitHub format this spec relies on; a
-head ref of any other shape fails the check. It checks out the base commit, not
+request (opened, edited, synchronized, reopened) and by hand. Its job,
+`pr-title`, fails a title that is no Conventional Commit subject, so no pull
+request releases nothing by accident. It checks out the base commit, not
 the pull request's, so an edit to `scripts/release.mjs` alone does not change
 the rule that judges its own title. That is not a control: GitHub runs the
 workflow file as the pull request has it, and a pull request that edits it,
@@ -168,11 +162,7 @@ request's text cannot write workflow commands into the log. This holds once the 
   repository owner's account opened the pull request.
 - **A title edited later.** An edit to the title starts the check again on
   the pull request, and the required check must pass on the title as it is
-  when the pull request merges. When there is a queue (S3), the check also
-  reads the commit a merge group would put on `main` (`merge_group.head_sha`):
-  its subject, less ` (#<n>)`, must be the title the check judged, and its body
-  must carry nothing of the above, so a title changed after the queue took it
-  fails.
+  when the pull request merges.
 
 The check tells accounts apart, not people: an agent working under the owner's
 own `gh` sign-in counts as the owner. Any other account can set a patch, a
@@ -264,8 +254,6 @@ it is required:
 **On each release pull request**, while GitHub holds its runs, the owner
 approves them ("Approve workflows to run") before merging it (S6).
 
-No merge queue: the repository is on a personal account (S3).
-
 **Before step 1, if revision 1's app was ever made:** revoke its private key
 in the GitHub App's settings and uninstall or delete the app; deleting the
 stored secret alone leaves the key valid.
@@ -322,15 +310,15 @@ Revision 3 retires C6, C8, C9, C11, C16, C20 and C22, which held the plan and
 
 - **C1.** A pull request that changes a skill and no version passes `check`.
 - **C2.** A pull request that moves the version in any manifest alongside any other change fails `check`, and says only the release pull request moves it.
-- **C3.** `check`, `scan`, `audit` and `pr-title` trigger on `merge_group` (unused until there is a queue, S3) and `workflow_dispatch`; `pr-title` also runs when a title is edited.
+- **C3.** `check`, `scan`, `audit` and `pr-title` can be started by hand (`workflow_dispatch`); `pr-title` also runs when a title is edited.
 - **C4.** A title that is no Conventional Commit subject, with one of the S4 types, fails `pr-title`; one that is passes.
-- **C5.** A `!` whose title the owner's account did not set last fails `pr-title`, on any branch; what release-please reads past the title (S5) in a commit's or the pull request's body fails it; in a merge group, a landing commit whose subject is not the title, or whose body carries such a marker, fails it; a change to `release-please-config.json` from a pull request the owner's account did not open fails it.
+- **C5.** A `!` whose title the owner's account did not set last fails `pr-title`, on any branch; what release-please reads past the title (S5) in a commit's or the pull request's body fails it; a change to `release-please-config.json` from a pull request the owner's account did not open fails it.
 - **C7.** A version step is one patch, minor or major: each bumps its part and resets the ones below.
 - **C12.** `release.yml` reads no secret or variable, names no environment and mints no token; it uses the workflow's own and pins release-please by commit.
 - **C13.** CONTRIBUTING.md, the issue tracker rules and the threat model describe the release pull request and the Conventional Commit title, not labels or `release/next`.
-- **C14.** A merge group's head ref of any shape but `gh-readonly-queue/<base>/pr-<n>-<sha>` fails the check (unused until there is a queue, S3).
+- **C14.** Withdrawn in revision 4, with the merge-group path it tested.
 - **C15.** A manifest that is a link is refused.
-- **C17.** A branch that changes the three root manifests' versions, and release-please's records holding the version alone, and nothing else passes `check`; one that also changes anything else fails, however its commits split it; in a merge group a pull request queued behind the release is held to the release's version.
+- **C17.** A branch that changes the three root manifests' versions, and release-please's records holding the version alone, and nothing else passes `check`; one that also changes anything else fails, however its commits split it.
 - **C18.** release-please's config moves the `version` of the three root manifests, and its manifest holds the version they hold.
 - **C19.** The release workflow starts no other workflow and holds no `actions` write: the release pull request's own `pull_request` runs of `check`, `scan`, `audit` and `pr-title` are its checks, once the owner approves them where GitHub holds them; `pr-title` started by hand judges each open pull request whose head is its commit, and only those.
 - **C21.** A pull request that moves the root version fails `pr-title` unless its head is release-please's branch in this repository and the new version is one patch, minor or major step from the base's.

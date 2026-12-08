@@ -628,10 +628,8 @@ for (const base of ['skills', ...pluginNames.map(n => `${PLUGINS_DIR}/${n}/skill
 // The version at the merge base with the base branch is what a branch may
 // carry, unless the branch, taken whole, changes nothing but manifest
 // `version` values: that is a release. A branch that mixes a version move with
-// any other change is no release, and fails, however its commits split it. In
-// a merge group each first-parent commit is one squashed pull request, judged
-// on its own, so a release queued beside other pull requests moves the mark to
-// its own version. On main itself the merge base is main's tip, so a release
+// any other change is no release, and fails, however its commits split it. On
+// main itself the merge base is main's tip, so a release
 // that landed after the branch forked moves nothing here.
 //
 // A local run compares against the origin/main on disk; `git fetch origin`
@@ -700,13 +698,9 @@ if (!mergeBase) {
     }
     return true;
   };
-  // The unit a release is judged by. In a merge group, each first-parent
-  // commit, one squashed pull request each, so a release queued beside other
-  // pull requests passes. Everywhere else, the whole branch: a release branch
-  // with any other commit on it, however split, is no release.
-  const units = process.env.GITHUB_EVENT_NAME === 'merge_group'
-    ? (git('rev-list', '--first-parent', '--reverse', `${mergeBase}..HEAD`) ?? '').split('\n').filter(Boolean).map(c => [`${c}^1`, c])
-    : [[mergeBase, git('rev-parse', 'HEAD')]];
+  // The unit a release is judged by: the whole branch. A release branch with
+  // any other commit on it, however split, is no release.
+  const units = [[mergeBase, git('rev-parse', 'HEAD')]];
   const releases = units.filter(versionOnly).map(u => u[1]);
   const last = releases.at(-1) ?? mergeBase;
   if (releases.length) console.log(`note: ${releases.length === 1 ? 'a release commit' : `${releases.length} release commits`} since ${baseRef}; the version is compared with ${last.slice(0, 12)}`);
@@ -1743,7 +1737,10 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // nearest package.json has no "type" key. The repository has no root
       // package.json, so the flag is a guard for a checkout nested under one.
       // The same flag is in the "fast" command of athanor.json.
-      execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', ...tests], {
+      // --test-timeout: no test here needs 5 minutes, and node's own default is none, so a hung test held the whole
+      // step with no name in the log until the job's limit; four Linux runs on 2026-12-07 sat 6 hours in
+      // brigade/voice/browser.test.mjs that way (GRIM-331). A test that sets its own timeout keeps it.
+      execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', '--test-timeout=300000', ...tests], {
         cwd: root,
         env: { ...process.env, GRIMOIRE_IN_TEST: '1' },
         stdio: 'inherit',

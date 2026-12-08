@@ -108,7 +108,9 @@ test('claim 4: a kept turn plays one spinner word within 100 ms, never the same 
     r.t += 1600; // a person's next sentence comes more than echoHoldMs after the last cue
     r.turn();
     await until(() => r.player.spinners.length === i + 1, `turn ${i}: one word, within the pause`, 70);
-    await until(() => r.player.spinners[i].ended, `turn ${i}: the word ends, so the next turn can have one`, 70);
+    // Not the claim, only the order: the next turn waits for this word's end. Its old 70 ms bound failed once on a busy
+    // Linux runner (GRIM-331), so the shared deadline bounds a hang here; the 70 ms above still times the claim.
+    await until(() => r.player.spinners[i].ended, `turn ${i}: the word ends, so the next turn can have one`);
     assert.equal(r.player.spinners.length, i + 1, `turn ${i}: one word, within the pause`);
     seen.push(r.player.spinners[i].word);
   }

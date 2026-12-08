@@ -49,16 +49,26 @@ language, fails on a dependency, fails when a skill's SkillSpector baseline entr
 gives a different reason from the root's or is broader than it, and runs the test suite in `tests/`. CI
 runs it as a required check called `check`. `main` takes no direct pushes.
 
+**How a pull request lands.** CI runs in two tiers (`.github/workflows/check.yml`
+says how). While a pull request is a draft, each push gets the fast tier, on
+Linux only, in about 6 minutes; its gate reads `check (fast)`, which satisfies
+no rule, so keep a pull request a draft while you work on it. Marking it ready
+for review starts the full tier, Linux, macOS and Windows, in about 8 minutes,
+and so does each push after. Only the full tier's gate is named `check`, so a
+pull request can merge only once the full tier passed on its head, and on a
+branch up to date with `main`, which the ruleset requires. A new push to a pull
+request cancels its run in flight; runs on `main` are never cancelled.
+
 Other CI checks things the command above does not. One workflow runs SkillSpector
 over the prose of each skill a pull request changes and fails on any finding the baselines do not cover, and on
 any file it reads only in part unless `.skillspector-allowances.json` accepts that
 partial read by name, or a finding that reports a reference to an accepted file. The command above checks that each entry names files that exist,
 and pins no content: an edit to an accepted file passes, and the review of the merge reads it. One
 runs zizmor over `.github/workflows/` and fails on any finding at all —
-there is no baseline for it, because there is nothing to suppress. The `check`
-job then runs `claude plugin validate --strict` on the two manifests and `skills/`, at a pinned
+there is no baseline for it, because there is nothing to suppress. The `linux-mod`
+job runs `claude plugin validate --strict` on the two manifests and `skills/`, at a pinned
 Claude Code version, and fails on any field the schema does not recognise in
-either manifest; its check of `skills/` is weaker. It and the `windows` job
+either manifest; its check of `skills/` is weaker. It and the `windows-mod` job
 run the Brigade mod's tests, `claude plugin test .`, on Linux and on Windows. They
 put their tools on the runner and never on your machine
 (athanor's image, below, holds the same Claude Code and SkillSpector in the container), so you install
@@ -417,7 +427,7 @@ page saved to its store. Those keys and the saved entry are the page's seam.
 one place only, `check.yml`, and that is not the publishing
 path: its jobs have `contents: read`, hold no token or secret, write nothing,
 and nothing on `main` publishes. The first gate runs there,
-as a step of the `windows` job and of the Linux `check` job. Run it yourself before you push a
+as a step of the `windows-mod` job and of the Linux `linux-mod` job. Run it yourself before you push a
 change to `brigade/`, if you like, with `athanor run plugin-test`, and the
 service's and voice server's tests with `athanor run brigade`. The tests'
 world follows its host; the case that builds a junction runs on Windows only. The second stays on your own machine: before a
@@ -492,7 +502,7 @@ extension, so an expected error here would be an unused one.
 
 `scripts/typecheck.mjs` runs TypeScript over the root `tsconfig.json` and fails on any
 complaint. Main has none, and there is no baseline: fix a complaint in the code. The
-`check` job in CI runs it after the check script. It is not a rule of
+`linux` job in CI runs it after the check script. It is not a rule of
 `scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
 with nothing installed.
 
@@ -803,7 +813,7 @@ or none.
    job, `.github/workflows/release.yml`, runs release-please, which keeps one
    release pull request open that moves the version and nothing else; merging
    it is the release. The check fails any other change that moves the version
-   ([spec 0040](docs/spec/0040-merge-queue-and-release-job.md)). Title the pull
+   ([spec 0040](docs/spec/0040-release-after-the-merge.md)). Title the pull
    request as a Conventional Commit with the issue key as its scope:
    `fix(GRIM-<n>): ...` releases a patch, `feat(GRIM-<n>): ...` a minor, and
    `docs`, `test`, `chore`, `ci`, `build`, `refactor`, `perf`, `style` or

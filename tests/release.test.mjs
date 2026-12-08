@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bumpVersion, parseTitle, titleSetBy, prFromQueueRef, judge, versionMoveProblem, makeApi, main, readManifest, ROOT_MANIFESTS, RELEASE_CHECKS, RELEASE_BRANCH_PREFIX, TYPES } from '../scripts/release.mjs';
+import { bumpVersion, parseTitle, titleSetBy, judge, versionMoveProblem, makeApi, main, readManifest, ROOT_MANIFESTS, RELEASE_CHECKS, RELEASE_BRANCH_PREFIX, TYPES } from '../scripts/release.mjs';
 
 const OWNER = 1001;
 const AGENT = 2002;
@@ -17,7 +17,7 @@ const base = rel => (rel === ROOT_MANIFESTS[0] ? manifestText('0.305.0') : null)
 const H = 'h'.repeat(40);
 
 // A fake client: one pull request, its events, commits, files and head files.
-function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {}, landing = '' } = {}) {
+function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {} } = {}) {
   return {
     pull: async n => ({ number: n, title: 'fix(GRIM-1): a thing', body: '', user: { id: AGENT }, head: { ref: 'fix/1-a-thing', sha: H, repo: { full_name: 'o/r' } }, ...pull }),
     events: async () => events,
@@ -25,7 +25,6 @@ function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {}
     files: async () => files.map(filename => ({ filename })),
     fileAt: async (path, sha) => fileAt[`${sha}:${path}`] ?? null,
     pullsOf: async () => [],
-    commit: async () => ({ commit: { message: landing } }),
   };
 }
 
@@ -86,14 +85,6 @@ test('C5: what release-please reads past the title, in a commit\'s body or the p
   // Running text with no marker passes, and a commit's own subject is not its body.
   const prose = await judge({ api: fakeApi({ pull: { body: 'no breaking change here; release as soon as it is green' }, commits: [{ sha: 'c'.repeat(40), commit: { message: 'feat!: a local commit subject\n\nno breaking change here' } }] }), repo: 'o/r', number: 5, ownerId: OWNER, read: base });
   assert.deepEqual(prose.problems, []);
-});
-
-test('C5: in the queue, the commit that lands is judged, not the title as it is now', async () => {
-  const title = 'feat(GRIM-1): a thing';
-  const judged = landing => judge({ api: fakeApi({ pull: { title }, landing }), repo: 'o/r', number: 5, ownerId: OWNER, read: base, landing });
-  assert.deepEqual((await judged(`${title} (#5)`)).problems, []);
-  assert.match((await judged('feat(GRIM-1)!: a thing (#5)')).problems[0], /the title changed after the queue took it/);
-  assert.match((await judged(`${title} (#5)\n\nRelease-As: 9.0.0`)).problems[0], /the merge group's commit carries a Release-As footer/);
 });
 
 test('C5: only a pull request the owner\'s account opened changes release-please\'s config', async () => {
@@ -181,18 +172,6 @@ test('C5: through the command, the owner\'s "!" stands and another account\'s fa
   assert.equal(await main('title', { env, api: () => fakeApi({ pull: { title } }), root: dir }), 1);
 });
 
-test('C14: the merge group head ref gives the pull request the command judges, and any other shape fails', async t => {
-  assert.equal(prFromQueueRef(`refs/heads/gh-readonly-queue/main/pr-248-${'a'.repeat(40)}`), 248);
-  assert.throws(() => prFromQueueRef('refs/heads/main'), /is not gh-readonly-queue/);
-  const { env, dir } = envFor(t, { QUEUE_REF: `refs/heads/gh-readonly-queue/main/pr-248-${'a'.repeat(40)}`, QUEUE_SHA: 'a'.repeat(40) });
-  const seen = [];
-  const api = fakeApi({ pull: { title: 'not conventional' }, landing: 'not conventional (#248)' });
-  const pull = api.pull;
-  api.pull = async n => (seen.push(n), pull(n));
-  assert.equal(await main('title', { env, api: () => api, root: dir }), 1);
-  assert.deepEqual(seen, [248]);
-});
-
 test('C7: each level bumps its part and resets the ones below', () => {
   assert.equal(bumpVersion('0.305.4', 'patch'), '0.305.5');
   assert.equal(bumpVersion('0.305.4', 'minor'), '0.306.0');
@@ -231,11 +210,8 @@ test('a manifest that is a link is refused', t => {
 
 const workflow = name => readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', name), 'utf8');
 
-test('C3: the required workflows run for the merge queue, and can be started by hand', () => {
-  for (const name of RELEASE_CHECKS) {
-    assert.match(workflow(name), /^on:\n(?:.*\n)*?  merge_group:\n/m, name);
-    assert.match(workflow(name), /^on:\n(?:.*\n)*?  workflow_dispatch:\n/m, name);
-  }
+test('C3: the required workflows can be started by hand', () => {
+  for (const name of RELEASE_CHECKS) assert.match(workflow(name), /^on:\n(?:.*\n)*?  workflow_dispatch:\n/m, name);
   assert.match(workflow('pr-title.yml'), /types: \[opened, edited, synchronize, reopened\]/, 'a title edit runs the check again');
 });
 
