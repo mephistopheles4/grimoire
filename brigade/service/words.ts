@@ -61,6 +61,7 @@ export const REFUSALS = {
   long: 'message: over 20,000 characters',
   held: 'as many messages are held for that member as the limit allows',
   cold: 'that member has been idle for over an hour, so a message makes it read its whole context again',
+  pauseNone: "that member's harness cannot end a turn and keep the session",
   request: 'request: no waiting request has this id',
   cut: 'the end of its input was not kept, so nobody can read all of it',
   noOption: 'the request offers no option that gives this answer once, so it still waits',
@@ -109,6 +110,20 @@ export const FIRST_LINES = {
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (spec 0042, S6). */
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
+  // A message to a working member (docs/spec/0052-brigade-message-mid-work.md, S3 and S4).
+  midWork: (name: string) => `delivered mid-work: ${name} reads it at its next tool call, and its turn goes on.`,
+  noSteer: (name: string) => `held: ${name} is working, and its harness takes no message mid-work. It gets the message when it is idle next; interrupt ends its turn now.`,
+  paused: (name: string) => `held: ${name} is paused. Its lead's next send unpauses it, and the message goes out after that one.`,
+  interrupted: (name: string) => `delivered: ${name}'s turn was ended, and it took your message as its next prompt, with its session and context.`,
+  interruptLate: (name: string) => `held: ${name} was told to end its turn and has not ended it yet. Your message is first in its inbox and goes as soon as it is idle.`,
+} as const
+
+/** What the lead is told of a pause (0052, S4). */
+export const PAUSE_SAYS = {
+  paused: (name: string) => `paused: ${name}'s turn was ended, and it sits idle with its session and context. It takes no message until your next send.`,
+  idle: (name: string) => `paused: ${name} was idle, and takes no message until your next send.`,
+  late: (name: string) => `paused: ${name} was told to end its turn and has not ended it yet. Once it is idle it takes no message until your next send.`,
+  already: (name: string) => `${name} is paused already. Your next send unpauses it.`,
 } as const
 
 const damaged = (file: string) => `the ${file} on disk failed its check, so it was neither used nor changed`
@@ -461,6 +476,7 @@ export const REFUSAL_NEXTS = {
   long: 'Send it in shorter parts.',
   held: 'Wait until it has read the messages it holds, then send again.',
   cold: 'Stop it and start a new one, or make the first line COLD WAKE: <reason>.',
+  pauseNone: 'Wait for its turn to end, or stop it.',
   request: 'Use the id of a request that still waits.',
   cut: 'Deny it.',
   noOption: 'Answer it another way, or deny it with a reason.',

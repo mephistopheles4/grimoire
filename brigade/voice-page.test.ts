@@ -341,7 +341,9 @@ describe('the Incantation page', () => {
 
   // Claim 10 is two tests (GRIM-237): each simulated second costs real time, as the band reads four
   // times a second, and as one test the claim took nearly all of the 5 s a test has on Windows CI.
-  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload', async ($, on) => {
+  // A Windows tail, as claim 4's: median 3.33 s, slowest pass 4.17 s in 20 green Windows runs, and three timeouts at the
+  // engine's 5 s default (GRIM-331, the runs to 2026-12-08). 40 s bounds a hang and not the test's speed.
+  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
