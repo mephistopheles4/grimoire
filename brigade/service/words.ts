@@ -194,8 +194,8 @@ export const PHONE_SAYS = {
   code: 'That is not the code. Scan the QR code on the computer again, or type the code it shows.',
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
   call: 'The Incantation page has no such call on a phone.',
-  /** A phone's mute or unmute of the computer's mic (S8.3): a phone mutes only itself, on its own page. */
-  unmute: "A phone mutes only itself, with Mute on its own page. The computer's mic is muted and unmuted at the computer.",
+  /** A phone's mute or unmute of the computer's mic or voice (S8.3): a phone mutes only itself, its mic and its speaker, on its own page. */
+  unmute: "A phone mutes only itself, its mic and its speaker, on its own page. The computer's mic and voice are muted and unmuted at the computer.",
   noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
   voiceOff: 'Voice is off. Start it in a chat at the computer.',
   /** A seventh phone mic (S8.3): the phone goes on hearing on `/listen`. */

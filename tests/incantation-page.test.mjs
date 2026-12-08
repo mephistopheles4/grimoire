@@ -1131,7 +1131,12 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
   const sent = [];
   const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
   const mic = { asked: [], stopped: 0 };
-  const audio = { contexts: [], modules: [], sources: [], closed: 0 };
+  const audio = { contexts: [], modules: [], sources: [], closed: 0, resumed: 0, resumes: true, skew: 0 };
+  // The page's clock, `audio.skew` ms ahead of the test's, for the 10 seconds between two mends of its sound (GRIM-327).
+  const RealDate = Date;
+  class ShiftedDate extends RealDate {
+    static now() { return RealDate.now() + audio.skew; }
+  }
   const sockets = [];
   class FakeSocket {
     static OPEN = 1;
@@ -1148,6 +1153,22 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
       audio.contexts.push(this);
       this.destination = { node: 'speaker' };
       this.audioWorklet = { addModule: async path => audio.modules.push(path) };
+      this.state = 'running';
+    }
+    /** Runs again when `audio.resumes` is true, as a context that only paused does; with `false` it stays as it is, and with `'reject'` it throws, as Android may on a lost device. */
+    async resume() {
+      audio.resumed++;
+      if (audio.resumes === 'reject') throw new Error('the device is gone');
+      if (audio.resumes) {
+        this.state = 'running';
+        this.onstatechange?.({});
+      }
+    }
+    /** As the browser does when the audio device fails under it (GRIM-327): the error, then the state; a pause alone with `isError` false. */
+    fail(state = 'suspended', isError = true) {
+      this.state = state;
+      if (isError) this.onerror?.({});
+      this.onstatechange?.({});
     }
     createGain() { return { gain: {}, connect: next => next }; }
     createMediaStreamSource() { return { connect: next => next }; }
@@ -1166,7 +1187,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
       if (new TextDecoder().decode(data) === 'bad') throw new Error('not a WAV');
       return { decoded: data.byteLength };
     }
-    async close() { audio.closed++; }
+    async close() { audio.closed++; this.state = 'closed'; this.onstatechange?.({}); }
   }
   class FakeWorklet {
     constructor(_, name) {
@@ -1184,6 +1205,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
     navigator: { platform: 'Linux', mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), { getTracks: () => [{ stop: () => mic.stopped++ }] }) } },
     AudioContext: FakeContext,
     AudioWorkletNode: FakeWorklet,
+    Date: ShiftedDate,
     WebSocket: FakeSocket,
     ArrayBuffer,
     DataView,
@@ -1324,6 +1346,157 @@ test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends s
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [1200, -1200]);
   assert.equal(page.calls('voice_mute').length, 0);
+});
+
+test('GRIM-327, S8.3: a joined page\'s Mute the voice is its own speaker: it plays nothing there, lines or voices, and the computer is not asked', async () => {
+  // The owner, testing as a guest: "It's supposed to mute the speaker, not you."
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  socket.onmessage({ data: lineDown(6, 'RIFF') });
+  await settle();
+  const playing = page.audio.sources.at(-1);
+  await page.passed(3000);
+  await page.press('Mute the voice');
+  await page.passed(3000);
+  assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer, so the voice goes on for everyone else');
+  assert.ok(playing.stopped, 'the line playing stops');
+  assert.ok(page.find('Unmute the voice'), 'the page shows this device\'s speaker muted, whatever the computer\'s voice is');
+  const before = page.audio.sources.length;
+  socket.onmessage({ data: lineDown(7, 'RIFF') });
+  socket.onmessage({ data: voiceDown(0, [1, 2]) });
+  await settle();
+  assert.equal(page.audio.sources.length, before, 'no line and no voice plays');
+  assert.equal(page.kept.get('sound'), 'off', 'it is the Sound switch, kept');
+  await page.press('Unmute the voice');
+  await page.passed(3000);
+  assert.equal(page.calls('voice_mute').length, 0);
+  assert.ok(page.find('Mute the voice'));
+  socket.onmessage({ data: voiceDown(0, [1, 2]) });
+  await settle();
+  assert.equal(page.audio.sources.length, before + 1, 'unmuted, it plays again');
+});
+
+test('GRIM-327: on a joined page the creature sleeps when the speaker is muted, and stays awake when only the mic is', async () => {
+  // The owner: "when I mute the speaker, I cannot hear you or anyone else, so I think it's valid to go into sleeping mode."
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
+  const look = () => page.page.getElementById('creature').getAttribute('data-look');
+  await page.passed(3000);
+  assert.equal(look(), 'listening');
+  await page.press('Mute the mic');
+  await page.passed(3000);
+  assert.ok(page.find('Unmute the mic'));
+  assert.equal(look(), 'listening', 'the mic muted alone leaves it awake');
+  await page.press('Mute the voice');
+  await page.passed(3000);
+  assert.equal(look(), 'muted', 'the speaker muted puts it to sleep');
+  await page.press('Unmute the voice');
+  await page.passed(3000);
+  assert.equal(look(), 'listening', 'awake again, with its mic still muted');
+});
+
+test('GRIM-327: muting a joined page\'s speaker mutes its mic too, and unmuting it gives the mic back as it was', async () => {
+  // The owner: "when we mute the speaker, we should automatically mute the mic too? Discord does that."
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
+  const sent = () => {
+    page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+    return [...new Int16Array(page.sockets.at(-1).sent.at(-1))];
+  };
+  const step = async label => {
+    await page.press(label);
+    await page.passed(3000);
+  };
+  await page.passed(3000);
+  await step('Mute the voice');
+  assert.deepEqual(sent(), [0, 0], 'the speaker muted sends silence');
+  assert.ok(page.find('Unmute the mic'), 'and shows the mic muted');
+  await step('Unmute the voice');
+  assert.deepEqual(sent(), [1200, -1200], 'the speaker back on gives the mic back');
+  assert.ok(page.find('Mute the mic'));
+  // A mic the person muted first stays muted when the speaker comes back.
+  await step('Mute the mic');
+  await step('Mute the voice');
+  await step('Unmute the voice');
+  assert.deepEqual(sent(), [0, 0]);
+  assert.ok(page.find('Unmute the mic'));
+  assert.equal(page.kept.has('sound'), false, 'muting the mic alone leaves the speaker on');
+  // Unmuting the mic while the speaker is muted turns both back on.
+  await step('Mute the voice');
+  await step('Unmute the mic');
+  assert.deepEqual(sent(), [1200, -1200]);
+  assert.equal(page.kept.has('sound'), false, 'the speaker is on again');
+  assert.equal(page.calls('voice_mute').length, 0, 'none of it asked the computer');
+});
+
+test('GRIM-327: a context the device paused is resumed, and the mic goes on up the same socket', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [ctx] = page.audio.contexts;
+  ctx.fail();
+  for (let i = 0; i < 4; i++) await settle();
+  assert.equal(page.audio.resumed, 1);
+  assert.equal(page.audio.contexts.length, 1, 'no new sound');
+  assert.equal(page.mic.asked.length, 1, 'no new mic');
+  assert.equal(page.sockets.length, 1);
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [1200, -1200]);
+});
+
+test('GRIM-327: a context the audio device dropped is made again with the mic, the frames go on up the same socket, and the page says so', async () => {
+  // Seen on a Pixel: "The AudioContext encountered an error from the audio device", the context suspended, and no frame went up.
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  const [dropped] = page.audio.contexts;
+  const first = page.audio.worklet;
+  page.audio.resumes = 'reject';
+  dropped.fail();
+  for (let i = 0; i < 6; i++) await settle();
+  assert.equal(page.audio.contexts.length, 2, 'a new sound');
+  assert.equal(dropped.state, 'closed', 'the old one is let go');
+  assert.equal(page.mic.stopped, 1, 'the old mic is let go');
+  assert.equal(page.mic.asked.length, 2, 'and the mic opened again in the new sound');
+  assert.notEqual(page.audio.worklet, first);
+  assert.equal(page.sockets.length, 1, 'on the same socket, so the computer goes on hearing this phone under its take');
+  assert.equal(page.calls('phone_take').length, 1);
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [1200, -1200]);
+  assert.match(page.bar().textContent, /This phone's sound stopped, so it started it again\./);
+  assert.match(page.bar().textContent, /This phone's mic is on\./);
+  // A drop more than 10 seconds later is mended again.
+  page.audio.skew += 10_001;
+  page.audio.contexts[1].fail();
+  for (let i = 0; i < 6; i++) await settle();
+  assert.equal(page.audio.contexts.length, 3, 'mended again after 10 seconds');
+  assert.equal(page.mic.asked.length, 3);
+  // A second drop soon after is not mended again: the page lets go and says to press again.
+  page.audio.contexts[2].fail();
+  for (let i = 0; i < 6; i++) await settle();
+  assert.equal(page.audio.contexts.length, 3);
+  assert.match(page.bar().textContent, /This phone's sound stopped again\. Press Use this phone to try again\./);
+  assert.ok(page.button('Use this phone'));
+});
+
+test('GRIM-327: a page that only listens gets a new sound when its own drops, with no mic', async () => {
+  const page = await openWithMic();
+  await page.click('Listen');
+  const sockets = page.sockets.length;
+  page.audio.resumes = false;
+  // A pause the page did not make, with no error, is mended too.
+  page.audio.contexts[0].fail('suspended', false);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.equal(page.audio.contexts.length, 2);
+  assert.equal(page.audio.contexts[0].state, 'closed', 'the old sound is let go');
+  assert.equal(page.sockets.length, sockets, 'on the same socket');
+  assert.equal(page.mic.asked.length, 0, 'no mic');
+  page.sockets.at(-1).onmessage({ data: lineDown(7, 'RIFF') });
+  await settle();
+  assert.equal(page.audio.sources.length, 1, 'it plays in the new sound');
 });
 
 test('claim 6: a line from the computer plays on the phone and is reported played; a stopped one is not; a bad one is reported failed', async () => {
