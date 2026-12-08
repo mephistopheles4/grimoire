@@ -1176,7 +1176,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
  * `answers` gives the answer of each tool; `onOpen(socket)` answers what the socket hears once it is open.
  */
 function pageMicAlone({ answers, onOpen = () => {} }) {
-  const seen = { mics: 0, calls: [], sockets: 0, stopped: 0 };
+  const seen = { mics: 0, calls: [], sockets: 0, stopped: 0, played: 0, sound: () => {} };
   class FakeSocket {
     static OPEN = 1;
     constructor() {
@@ -1197,7 +1197,8 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
   const parts = {
     askMic: async () => (seen.mics++, stream),
     hear: async () => ({ port: {} }),
-    play() {},
+    play: () => seen.played++,
+    sound: (...given) => seen.sound(...given),
     stopLine() {},
     close: ({ stream: given, socket }) => (given?.getTracks().forEach(track => track.stop()), socket?.close()),
   };
@@ -1249,6 +1250,27 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   mic.see({ state: 'on', micFrom: 'pc' });
   await sleep(30);
   assert.equal(seen.mics, 2, 'the second refusal waits 10 seconds');
+  mic.voiceIs(false);
+});
+
+test('0034 claim 17, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line', async () => {
+  const kinds = [];
+  const { mic, seen } = pageMicAlone({
+    answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
+    onOpen: socket => {
+      const line = new Uint8Array([1, 0, 0, 0, 7, 82]).buffer;
+      const voice = new Uint8Array([2, 0, 1, 0]).buffer;
+      socket.onmessage({ data: line });
+      socket.onmessage({ data: voice });
+    },
+  });
+  seen.sound = (ctx, data, state) => kinds.push({ kind: new Uint8Array(data)[0], state });
+  mic.see({ state: 'on', micFrom: 'pc' });
+  await until(() => kinds.length === 2, 'both messages read');
+  assert.deepEqual(kinds.map(k => k.kind), [1, 2]);
+  assert.ok(kinds[0].state.plays instanceof Map && kinds[0].state.voices instanceof Map, 'with the page\'s lines and voices');
+  assert.equal(typeof kinds[0].state.tell, 'function');
+  assert.equal(seen.played, 0, 'no message goes to the bare line reader');
   mic.voiceIs(false);
 });
 

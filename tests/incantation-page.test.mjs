@@ -1433,10 +1433,12 @@ test('0034 claim 16, S8.7.5: with Sound off the phone plays nothing, lines or vo
   assert.equal(switchOf().getAttribute('aria-checked'), 'false');
   assert.equal(page.kept.get('sound'), 'off');
   assert.equal(page.sent.length, before, 'nothing asked of the computer');
+  const sentBefore = socket.sent.length;
   socket.onmessage({ data: lineDown(7, 'RIFF') });
   socket.onmessage({ data: voiceDown(0, [1, 2]) });
   await settle();
   assert.equal(page.audio.sources.length, 0, 'nothing plays');
+  assert.equal(socket.sent.length, sentBefore, 'and nothing is told of a line it did not play');
   for (const act of switchOf().listeners.get('click')) act({});
   assert.equal(page.kept.has('sound'), false);
   socket.onmessage({ data: lineDown(8, 'RIFF') });
@@ -1470,6 +1472,27 @@ test('0034 claim 16, S8.3, S8.7.4: a seventh mic refused, or a phone the compute
   assert.equal(dropped.audio.contexts.length, 1);
   assert.equal(dropped.sockets[2].url, 'wss://192.168.1.23:47613/socket');
   assert.equal(dropped.sockets[1].closed, true, '/listen gives way to the mic\'s socket');
+});
+
+test('0034 S8.7.4: the computer closing the old socket before the new one opens neither loses the phone its line nor closes its sound', async () => {
+  const page = await openWithMic();
+  await page.click('Listen');
+  // The computer drops the /listen socket as the mic's socket comes, and its close is heard first.
+  const push = page.sockets.push.bind(page.sockets);
+  page.sockets.push = socket => {
+    const old = page.sockets.at(-1);
+    old.readyState = 3;
+    old.onclose?.();
+    return push(socket);
+  };
+  await page.click('Use this phone');
+  assert.doesNotMatch(page.bar().textContent, /lost its line/);
+  assert.equal(page.audio.closed, 0, 'the sound stays open');
+  assert.equal(page.sockets[1].url, 'wss://192.168.1.23:47613/socket');
+  assert.match(page.bar().textContent, /This phone's mic is on\./);
+  // A close with no new socket opening is a line lost.
+  page.sockets[1].onclose();
+  assert.match(page.bar().textContent, /lost its line/);
 });
 
 test('0034 S6.7, revision 15: the phone names no device that has the mic', async () => {

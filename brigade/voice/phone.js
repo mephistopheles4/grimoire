@@ -201,8 +201,20 @@ function connectHost() {
     parts.sound(ctx, data, { plays: sound.plays, voices: sound.voices, tell, isCurrent: () => sound.ctx === ctx });
   }
 
+  /** How many new sockets are opening now: the computer closes a phone's socket once a new one takes its place, and that close may come first. */
+  let replacing = 0;
+
   /** Opens a socket at `path` with a new ticket, `/socket` for the mic or `/listen` to hear alone, and answers it open. */
   async function open(path) {
+    replacing++;
+    try {
+      return await openNow(path);
+    } finally {
+      replacing--;
+    }
+  }
+
+  async function openNow(path) {
     const answer = await post('/ticket', {}, { signal: AbortSignal.timeout(PATIENCE) });
     const { ticket } = answer.ok ? await answer.json() : {};
     if (typeof ticket !== 'string') throw new Error('ticket');
@@ -222,7 +234,8 @@ function connectHost() {
     }
     socket.onmessage = heard;
     socket.onerror = null;
-    socket.onclose = () => release(SAYS.lost);
+    // A close while a new socket opens is the computer making room for it; any other is a line lost.
+    socket.onclose = () => replacing === 0 && release(SAYS.lost);
     return socket;
   }
 
@@ -321,7 +334,7 @@ function connectHost() {
     } catch {
       sound.isBusy = false;
       // A phone that was listening goes on listening; one that was not lets go of what it opened.
-      if (isListening && sound.socket) {
+      if (isListening && sound.socket?.readyState === WebSocket.OPEN) {
         stream?.getTracks().forEach(track => track.stop());
         bad.textContent = stream ? SAYS.lost : SAYS.mic;
         showPop();

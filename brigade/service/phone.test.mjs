@@ -411,15 +411,18 @@ test('GRIM-276, S6.1: a joined phone, a guest\'s too, gets this on\'s join code 
   assert.ok(held.calls.every(({ tool }) => tool !== 'phone_share'), 'the code never goes to the page answerer');
 });
 
-test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused', async () => {
+test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused, on /socket and on /listen alike', async () => {
   const { port } = await serve();
   const phone = await joined(port);
   const ticket = async () => (await ask(port, '/ticket', phone)).json.ticket;
-  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, host: `evil.example:${port}` })).status, 403);
-  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, origin: 'https://evil.example' })).status, 403);
-  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, origin: '' })).status, 403);
-  assert.equal((await upgrade(port, { cookie: phone.cookie })).status, 401);
-  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, path: '/socket?x' })).status, 404);
+  for (const path of ['/socket', '/listen']) {
+    assert.equal((await upgrade(port, { path, ticket: await ticket(), cookie: phone.cookie, host: `evil.example:${port}` })).status, 403, path);
+    assert.equal((await upgrade(port, { path, ticket: await ticket(), cookie: phone.cookie, origin: 'https://evil.example' })).status, 403, path);
+    assert.equal((await upgrade(port, { path, ticket: await ticket(), cookie: phone.cookie, origin: '' })).status, 403, path);
+    assert.equal((await upgrade(port, { path, cookie: phone.cookie })).status, 401, path);
+    assert.equal((await upgrade(port, { path, ticket: await ticket() })).status, 401, `${path} without the cookie half`);
+    assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, path: `${path}?x` })).status, 404);
+  }
 });
 
 test('claim 5: an unmasked, fragmented or too long frame closes the socket, the long one before it is read', async () => {
@@ -1239,6 +1242,7 @@ test('claim 6, S6.7, revision 15: every phone that takes the mic is heard at onc
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
   t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
+  // Claim 14, with mics open at once: a phone marked This is me speaks as the owner, and a display name changes no tag.
   access.mark(access.status().phones.find(p => p.person === 'Omar').id, true);
   assert.equal(access.setOwnerName('Ali'), undefined);
   await maya.call({ tool: 'phone_take' });
@@ -1403,6 +1407,7 @@ test('claim 16: each voice reaches every phone that hears but the one it came fr
   // A voice too long for the socket, or with an odd byte, goes nowhere, and the pipe stays open.
   pipe.voice(mayaN, Buffer.alloc(64 * 1024 + 2));
   pipe.voice(mayaN, Buffer.alloc(3));
+  pipe.voice(mayaN, Buffer.alloc(0));
   pipe.play(Buffer.from('RIFF-after'));
   await until(() => linesDown(omar).length === 1, 'a line after them arrives');
   assert.equal(voicesDown(omar).length, 3);
