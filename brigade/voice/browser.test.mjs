@@ -18,7 +18,8 @@ import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
 import { browser, connect, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
-import { PassThrough } from 'node:stream';
+import { Duplex, PassThrough } from 'node:stream';
+import { readFrames } from '../service/sound-socket.ts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
@@ -981,6 +982,38 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
     await new Promise(done => socket.once('close', done).setTimeout(3000, () => socket.destroy()));
   }
   assert.ok((await page.call('voice_view')).data, 'the service still answers');
+});
+
+test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte more closes the socket, pings count, and the next second starts again (GRIM-334)', () => {
+  // readFrames on a socket of its own with a clock that does not move: the claim-6 test above shows the
+  // socket closes, but sends over twice the limit; this pins the limit itself at 64 KiB.
+  const reader = () => {
+    const seen = { binary: 0, refused: [] };
+    let clock = 1_000_000;
+    const socket = new Duplex({ read() {}, write: (_chunk, _how, done) => done() });
+    socket.on('error', () => {});
+    readFrames(socket, { binary: () => seen.binary++, text: () => {}, counted: what => seen.refused.push(what), now: () => clock });
+    return { seen, send: (opcode, bytes) => socket.emit('data', clientFrame(opcode, Buffer.alloc(bytes))), tick: ms => (clock += ms) };
+  };
+  // 16 frames of 4 KiB are 64 KiB exactly: all taken. One byte more in the same second is refused.
+  const samples = reader();
+  for (let i = 0; i < 16; i++) samples.send(0x2, 4096);
+  assert.deepEqual(samples.seen, { binary: 16, refused: [] }, '64 KiB in a second is taken');
+  samples.send(0x2, 1);
+  assert.deepEqual(samples.seen, { binary: 16, refused: ['refused: rate'] }, 'a byte over 64 KiB closes the socket');
+  // Pings count: 524 of 125 bytes and one of 36 are 64 KiB; one more byte is over.
+  const pings = reader();
+  for (let i = 0; i < 524; i++) pings.send(0x9, 125);
+  pings.send(0x9, 36);
+  assert.deepEqual(pings.seen.refused, [], '64 KiB of pings is taken');
+  pings.send(0x9, 1);
+  assert.deepEqual(pings.seen.refused, ['refused: rate'], 'a ping byte over 64 KiB closes the socket');
+  // The count starts again with the next clock second.
+  const next = reader();
+  for (let i = 0; i < 16; i++) next.send(0x2, 4096);
+  next.tick(1000);
+  next.send(0x2, 4096);
+  assert.deepEqual(next.seen, { binary: 17, refused: [] }, 'a new second has its own 64 KiB');
 });
 
 test('claim 7: no sound or ticket is in a file, a log or a run file, and a malformed text frame leaves only a count', async () => {
