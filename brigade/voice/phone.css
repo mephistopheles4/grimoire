@@ -32,6 +32,7 @@
 .phone-mic > .button { width: 100%; min-height: 44px; }
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
+.phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .phone-share-row { padding-top: 10px; border-top: 1px solid var(--line); }
 .phone-share-row .share { margin-left: -6px; color: var(--text); font-size: 13px; }
 .phone-share-row .share[aria-expanded='true'] { background: var(--raised); }

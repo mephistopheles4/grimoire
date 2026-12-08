@@ -12,7 +12,8 @@ import { homedir } from 'node:os'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
-import { askStart, previewMic, readMic, readMicFrom, readPageMic, readSpoken, reloadMic, stopMic, writeMicCommand } from '../service/mic.ts'
+import { TAG_NAME as NAME } from '../mic-view.ts'
+import { askStart, previewMic, readMic, readMicFrom, readPageMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
@@ -32,8 +33,9 @@ export type VoiceBrowser = {
   answering(): number
   /** Answers one call of a phone's page, for the phone listener, which says what a phone may call
    *  (docs/spec/0034-incantation-from-a-phone.md, S7.6): as this computer's page has it, without the
-   *  heard lines and without the switch. */
-  page(body: unknown): Promise<object>
+   *  heard lines and without the switch. `tag` is the calling phone's own, which its view marks `me` among those heard
+   *  (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.3). */
+  page(body: unknown, tag?: string): Promise<object>
   close(): void
   /** How many lines the list holds. Here for the tests. */
   heardCount(): number
@@ -56,6 +58,8 @@ export type VoiceBrowserOptions = {
   multiplayer?(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
   /** The owner's display name, or undefined for none (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
   ownerName?(): string | undefined
+  /** How many phones are joined: who is heard goes to the pages only while one is (docs/spec/0051, S2.1). With none, never. */
+  joined?(): number
   /** The service's state folder, where the page's port is kept (docs/spec/0044-incantation-hears-through-the-page.md, S7.2). With none, a new port at each link. */
   folder?: string
   /** The service's one pipe to the listener, which the phone listener shares (0044, S3). With none, the page holds no mic. */
@@ -97,6 +101,8 @@ type PageAnswer = { data: object } | { refused: string }
 
 /** One line of the list, as the page gets it (0035, S3.6). */
 export type Line = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
+/** One source heard now, for the chips beside the creature (docs/spec/0051, S3.3): a name at most, never a tag or a phone's name. */
+export type Speaker = { from: 'mic' | 'phone'; who?: string; host?: true; me?: true }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
 type Chat = { connection: string; chat: string }
 
@@ -121,8 +127,6 @@ export function addedTo(before: readonly string[], after: readonly string[]): nu
   return after.length
 }
 
-/** A name of spec 0034, S6.1: letters, digits, spaces and hyphens. */
-const NAME = String.raw`[\p{L}\p{N}][\p{L}\p{N} -]{0,39}`
 const TAGS: [RegExp, (m: RegExpExecArray) => Omit<Line, 'text'>][] = [
   [/^\[voice\] ([^]*)$/u, () => ({ from: 'mic', who: 'You' })],
   [new RegExp(`^\\[voice from the owner on "(${NAME})"\\] ([^]*)$`, 'u'), m => ({ from: 'phone', who: 'You', phone: m[1]! })],
@@ -138,7 +142,7 @@ export function heardLine(text: string): Line {
   return { from: 'mic', who: 'You', text }
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -245,7 +249,22 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     })
   }
 
-  function view(isPhone: boolean): PageAnswer {
+  /**
+   * Who is heard now, in the listener's order (docs/spec/0051, S3.3). The owner's mic and phone are the host, under the display
+   * name when one is set; any other phone is its person's name. `me` marks the calling phone's own.
+   */
+  function speakersNow(me: string | undefined): Speaker[] {
+    const name = ownerName()
+    return readSpeakers(home).map(tag => {
+      const line = tag === '' ? { from: 'mic' as const, who: 'You' } : heardLine(`${tag} `)
+      const from = line.from === 'phone' ? 'phone' : 'mic'
+      const isHost = line.who === 'You'
+      const who = isHost ? name : line.who
+      return { from, ...(who ? { who } : {}), ...(isHost && { host: true as const }), ...(tag !== '' && tag === me && { me: true as const }) }
+    })
+  }
+
+  function view(isPhone: boolean, me?: string): PageAnswer {
     const mic = readMic(home)
     // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
@@ -263,7 +282,9 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
     // The listener's pipe version is not this service's (docs/spec/0034-incantation-from-a-phone.md, S8.2, claim 19): every page says so.
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions, ...wisp } }
+    // Who is heard now, while it hears and a phone is joined (docs/spec/0051, S2.1): on every page, a phone's included (S4).
+    const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp } }
   }
 
   /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
@@ -289,14 +310,14 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
-  async function answerPage(body: unknown, isPhone = false, caller?: object): Promise<PageAnswer> {
+  async function answerPage(body: unknown, isPhone = false, caller?: object, me?: string): Promise<PageAnswer> {
     const { tool, inputs } = (body ?? {}) as Args
     const { act, isOn } = (inputs ?? {}) as Args
     switch (tool) {
       case 'voice_next':
         return next(isOn, isPhone)
       case 'voice_view':
-        return view(isPhone)
+        return view(isPhone, me)
       case 'voice_mute':
         // The listener does it a moment later, and the page sees that at a next look.
         return 'refused' in writeMicCommand(act, home) ? { refused: VOICE_PAGE_SAYS.unmuted } : { data: {} }
@@ -437,7 +458,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: body => (['voice_multiplayer', 'voice_sound', 'voice_settings'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true)),
+    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
     close: () => {
       lines = []
       pageSound.close()

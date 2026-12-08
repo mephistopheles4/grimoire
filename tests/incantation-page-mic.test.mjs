@@ -418,7 +418,7 @@ test('0050 claim C6: live preview uses z PC-only frame on page mic and phone-sou
   });
   t.after(() => ps.close());
   assert.equal(await ps.takePage('page'), true);
-  assert.equal(await ps.take('phone', TAG), true);
+  assert.equal(await ps.take('phone', TAG), 'open');
   // Trigger preview over TCP channel: must send `z` down-frame (strictly to page, zero to phone).
   const previewP = previewMic('One sec.', r.home, 5000);
   await until(() => got.page.length === 1, 'page received preview WAV', 2000);

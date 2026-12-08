@@ -127,6 +127,27 @@ export const voicesNote = (text: unknown): string | null => {
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 
+/** Who the listener hears now, or heard within the last second (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1). */
+export const speakersFile = (home: string): string => runFile(home, 'speakers')
+/** A name of spec 0034, S6.1, as it stands in a phone's tag: letters, digits, spaces and hyphens. */
+export const TAG_NAME = String.raw`[\p{L}\p{N}][\p{L}\p{N} -]{0,39}`
+/** The most sources heard at once: this computer's mic and six phones (0034, S8.3). */
+export const MAX_SPEAKERS = 7
+const SPEAKER_TAG = new RegExp(`^\\[voice from (?:the owner|${TAG_NAME}) on "${TAG_NAME}"\\]$`, 'u')
+
+/** That file's tags, `''` for this computer's mic, or none for any other shape and for one that is not fresh (S3.2). */
+export function parseSpeakers(text: unknown, now: number): string[] {
+  try {
+    const { stamp, tags } = JSON.parse(String(text)) as { stamp?: unknown; tags?: unknown }
+    const isFresh = typeof stamp === 'number' && Number.isFinite(now) && Math.abs(now - stamp) <= FRESH_MS
+    const isTags = Array.isArray(tags) && tags.length <= MAX_SPEAKERS && tags.every(tag => tag === '' || (typeof tag === 'string' && SPEAKER_TAG.test(tag)))
+    if (isFresh && isTags) return tags as string[]
+  } catch {
+    // Not the listener's file.
+  }
+  return []
+}
+
 /** The Incantation page's request to start voice, written by the Brigade service: `<epoch ms> <chat id>`. */
 export const startFile = (home: string): string => runFile(home, 'start')
 

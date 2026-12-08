@@ -1,8 +1,8 @@
 // The mic and the speaker that a phone's page (phone.js, docs/spec/0034-incantation-from-a-phone.md, S8)
 // and the PC's Incantation page (page-mic.js, docs/spec/0044-incantation-hears-through-the-page.md, S5)
 // share: the mic with the browser's echo canceller, noise suppression and gain control, its 16 kHz
-// frames from /worklet.js, and each line played in the same AudioContext, so the canceller has what
-// the page plays as its reference.
+// frames from /worklet.js, and each line and each other speaker's voice played in the same AudioContext,
+// so the canceller has what the page plays as its reference.
 function micAndSpeaker() {
   'use strict';
 
@@ -38,6 +38,43 @@ function micAndSpeaker() {
     }, () => tell({ failed: line }));
   }
 
+  /** How far ahead of now a speaker's first frame starts, and the most of a speaker's frames held against network jitter (0034 S8.7.7). */
+  const LEAD_S = 0.06;
+  const HOLD_S = 0.2;
+
+  /**
+   * One frame of another speaker's voice (0034 S8.7.2): a speaker byte, then 16 kHz mono 16-bit samples, played in `ctx`
+   * one after another for each speaker. `voices` holds, by speaker byte, when that speaker's next frame starts. A frame
+   * that would wait more than 200 ms is dropped, so a speaker's voice is never held further behind.
+   */
+  function voice(ctx, data, voices) {
+    if (!ctx || data.byteLength < 3 || (data.byteLength - 1) % 2 !== 0) return;
+    const speaker = new Uint8Array(data, 0, 1)[0];
+    const pcm = new Int16Array(data.slice(1));
+    const buffer = ctx.createBuffer(1, pcm.length, 16000);
+    const out = buffer.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+    const now = ctx.currentTime;
+    const at = Math.max(voices.get(speaker) ?? 0, now + LEAD_S);
+    if (at - now > HOLD_S) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(at);
+    voices.set(speaker, at + pcm.length / 16000);
+  }
+
+  /**
+   * One binary message from the computer (0034 S8.7.3): its first byte is its kind, 1 a line, 2 another speaker's voice.
+   * `plays` and `voices` are the page's, and `tell` and `isCurrent` as `play` takes them. Any other kind is dropped.
+   */
+  function sound(ctx, data, { plays, voices, tell, isCurrent }) {
+    if (data.byteLength < 1) return;
+    const kind = new Uint8Array(data, 0, 1)[0];
+    if (kind === 1) play(ctx, data.slice(1), plays, tell, isCurrent);
+    else if (kind === 2) voice(ctx, data.slice(1), voices);
+  }
+
   /** Stops one line the computer stopped. */
   function stopLine(plays, line) {
     const source = plays.get(line);
@@ -55,5 +92,5 @@ function micAndSpeaker() {
     ctx?.close().catch(() => {});
   }
 
-  return { askMic, hear, play, stopLine, close };
+  return { askMic, hear, play, sound, stopLine, close };
 }

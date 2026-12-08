@@ -198,6 +198,8 @@ export const PHONE_SAYS = {
   unmute: "A phone mutes only itself, with Mute on its own page. The computer's mic is muted and unmuted at the computer.",
   noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
   voiceOff: 'Voice is off. Start it in a chat at the computer.',
+  /** A seventh phone mic (S8.3): the phone goes on hearing on `/listen`. */
+  talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
   failed: 'The computer did not answer. Try again.',
 } as const
 
