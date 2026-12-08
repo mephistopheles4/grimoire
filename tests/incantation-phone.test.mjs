@@ -12,7 +12,7 @@ import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { heldRig, rig, shortTmp, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
-import { ensureState } from '../skills/incantation/scripts/lib.mjs';
+import { ensureState, speakersPath } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
@@ -111,8 +111,8 @@ test('claim 15: a line\'s handle ends on the PC\'s player alone, and its stop re
   await r.opens();
   const spoken = say(readChannel(r.home), 'A line.', 3000);
   await until(() => r.player.plays.length === 1, 'the line plays on the PC', 3000);
-  const line = s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
-  assert.ok(line, 'and was sent down before');
+  // The PC's play is counted at once; the line sent down reaches the service's end of the pipe a moment later.
+  await until(() => s.wavs.some(w => w.wav.toString() === 'RIFF-made-up-audio'), 'and was sent down', 1000);
   assert.equal(await spoken, 'speaking\n');
   assert.equal(await r.status(), 'speaking\n', 'the line is playing');
   r.player.plays[0].end();
@@ -486,4 +486,50 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   pipe.close();
   await until(() => ends.length === 1, 'the other end answers', 2000);
   assert.deepEqual(ends, ['maya'], 'the listener ending tells the phone');
+});
+
+// docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1 and claim 2: who is heard now, tags only, in the order they started.
+test('0051 claim 2: run/speakers names who is heard, in the order they started, keeps each about a second after it stops, and goes when the listener ends', async t => {
+  const { r, l } = await phoneRig(t);
+  await r.opens(1, TAG);
+  await r.opens(2, OMAR);
+  const speakers = () => JSON.parse(readFileSync(speakersPath(r.home), 'utf8'));
+  // Nobody yet.
+  r.push(1000, 4);
+  await tick(50);
+  assert.deepEqual(speakers().tags, []);
+  assert.ok(Math.abs(speakers().stamp - Date.now()) < 5000, 'stamped by the wall clock, as run/levels is');
+  // Omar starts, then the PC's mic, then Ana; all three go on at once.
+  r.phone(3163, 6, 2);
+  await tick(50);
+  r.push(3163, 6);
+  await tick(50);
+  for (let i = 0; i < 6; i++) {
+    r.phone(3163, 1, 1);
+    r.phone(3163, 1, 2);
+    r.push(3163);
+  }
+  await tick(50);
+  assert.deepEqual(speakers().tags, [OMAR, '', TAG]);
+  assert.doesNotMatch(readFileSync(speakersPath(r.home), 'utf8'), /hello|Heard/, 'no heard word');
+  // Omar and the PC's mic stop; Ana goes on. Each turn ends a moment after its voice does, and is kept a second more
+  // (the second itself is pinned in tests/incantation-meter.test.mjs).
+  const quietFrom = r.t;
+  // Phone frames are read as they arrive, at the clock of then: one at a time, with a pause, so time passes for each.
+  const at = async ms => {
+    while (r.t < quietFrom + ms) {
+      r.phone(1000, 1, 2);
+      r.phone(3163, 1, 1);
+      r.push(1000);
+      await tick(5);
+    }
+  };
+  // Their turns end within a second of the quiet (the gate's end of speech); the listener keeps them a second more.
+  await at(1500);
+  assert.deepEqual(speakers().tags, [OMAR, '', TAG], 'still there 1.5 s after they stopped: their turns have ended, the second has not');
+  await at(3000);
+  await tick(50);
+  assert.deepEqual(speakers().tags, [TAG], 'gone by three, and Ana is still heard');
+  await l.stop();
+  assert.equal(existsSync(speakersPath(r.home)), false, 'the file goes with the listener');
 });

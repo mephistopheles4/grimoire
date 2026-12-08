@@ -413,16 +413,64 @@
   const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
 
+  // --- who is speaking (I41; docs/spec/0051-voice-page-shows-who-is-speaking.md, S2) ---
+
+  const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
+  const graphemes = text => (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment) : [...text]);
+  const wordsOf = name => name.trim().split(/[\s\-‐]+/u).filter(Boolean);
+  /** One word gives its first letter, more the first and the last word's: "Sam" S, "Noor Haddad" NH (S2.4). */
+  const initialsOf = name => {
+    const words = wordsOf(name);
+    return words.length ? (graphemes(words[0])[0] + (words.length > 1 ? graphemes(words.at(-1))[0] : '')).toLocaleUpperCase() : '';
+  };
+  /** Each chip's letters, or none for a sign; two of those given with the same letters show their first word, cut at 8 (S2.4). Give it the chips shown. */
+  function chipsOf(speakers) {
+    const marks = speakers.map(one => (typeof one.who === 'string' && one.who.trim() ? initialsOf(one.who) : null));
+    return speakers.map((one, n) => {
+      const mark = marks[n];
+      if (mark === null) return { sign: one.from === 'phone' ? 'phone' : 'mic' };
+      const isTwin = marks.some((other, m) => m !== n && other === mark);
+      return { text: isTwin ? graphemes(wordsOf(one.who)[0]).slice(0, 8).join('') : mark };
+    });
+  }
+  /** What a screen reader reads for the group (S2.7): on a phone its own person is "you", and the PC's mic is not. */
+  function heardSentence(speakers) {
+    const isPhone = !!host.door;
+    const said = speakers.map(one => {
+      if (one.me) return 'you';
+      if (one.from === 'mic') return one.who ? `${one.who}, on the PC mic` : isPhone ? 'the PC mic' : 'you, on the PC mic';
+      if (one.who) return `${one.who}, on a phone`;
+      return isPhone ? 'the host, on a phone' : 'you, on your phone';
+    });
+    return `Hearing ${said.length > 1 ? `${said.slice(0, -1).join('; ')} and ${said.at(-1)}` : said[0]}.`;
+  }
+  /** The chips beside the creature, under the word, while it hears (S2.1): in its place, or in the row where it has none (S2.2). */
+  function speakersNow(word) {
+    const speakers = Array.isArray(view.speakers) ? view.speakers.filter(one => one && (one.from === 'mic' || one.from === 'phone')) : [];
+    if (word !== 'hearing' || !speakers.length) return null;
+    const isInRow = !creature.hasPicture || innerHeight < 420;
+    const fits = isInRow ? 3 : Math.max(1, Math.floor((Math.min(264, Math.max(120, innerHeight * 0.36)) + 6) / 40));
+    const shown = speakers.length > fits ? fits - 1 : speakers.length;
+    const chip = ({ sign, text }, n) => h('li', { key: `chip ${n}`, class: `speaker${sign || graphemes(text).length <= 2 ? ' one' : ''}`, 'aria-hidden': 'true' },
+      sign ? h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, sign === 'mic' ? SIGNS.mic : h('path', { d: PHONE_SIGN })) : text);
+    return h('ul', { key: 'speakers', class: `speakers${isInRow ? ' in-row' : ''}`, role: 'img', 'aria-label': heardSentence(speakers) },
+      chipsOf(speakers.slice(0, shown)).map(chip),
+      shown < speakers.length && h('li', { key: 'more', class: 'speaker more', 'aria-hidden': 'true' }, `+${speakers.length - shown}`));
+  }
+
   function band() {
     const word = wordNow();
     const off = isSilent() || busy.has('mutes');
     const isMuted = mic?.word === 'muted';
     const isVoiceMuted = mic?.voice === 'muted';
+    const speakers = speakersNow(word);
+    const isInRow = speakers?.props.class.includes('in-row');
     return h('section', { key: 'band', class: 'band', 'aria-label': 'Voice' },
       h('div', { class: 'row' },
         h('h2', { class: 'state', tabindex: '-1' }, capital(word)),
-        h('span', { class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted')),
-      creature.hasPicture && h('div', { key: 'home', class: 'home' }),
+        isInRow && speakers,
+        h('span', { key: 'mic-state', class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted')),
+      creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),
       HINTS[word] && h('p', { key: 'hint', class: 'soft' }, HINTS[word]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
         word !== 'starting' && [

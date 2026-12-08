@@ -9,13 +9,14 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, levelsFile, micFile, parseLevels, parseSpoken, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import { commandFile, levelsFile, micFile, parseLevels, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
 import type { MicFrame } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
 
 const MAX_LEVELS_BYTES = 80
 const MAX_VOICE_BYTES = 16
+const MAX_SPEAKERS_BYTES = 4096
 /** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
 const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
@@ -61,6 +62,15 @@ export function readPageMic(home = homedir()): boolean | undefined {
     return typeof pageMic === 'boolean' ? pageMic : undefined
   } catch {
     return undefined
+  }
+}
+
+/** Who the listener hears now, as tags, `''` for this computer's mic; none when no fresh file is in its one shape (docs/spec/0051, S3.2). */
+export function readSpeakers(home = homedir(), now = Date.now()): string[] {
+  try {
+    return parseSpeakers(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)
+  } catch {
+    return []
   }
 }
 

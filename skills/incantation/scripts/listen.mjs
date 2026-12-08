@@ -35,10 +35,10 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
-import { METER, Meter, levelsLine } from './meter.mjs';
+import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
@@ -503,7 +503,26 @@ export async function startListener(options = {}) {
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
     let lastLevels = '';
     let wroteLevels = false;
+    // Who is heard now, for the chips beside the creature (docs/spec/0051, S3.1): this computer's mic as `''` and each phone by its tag.
+    const speakers = new Speakers();
+    let lastSpeakers = null;
+    let wroteSpeakers = false;
+    function writeSpeakers(force = false) {
+      const now = clock();
+      const heard = [...(gate.hearing ? [''] : []), ...[...phones.values()].filter(phone => phone.gate.hearing).map(phone => phone.tag)];
+      const tags = speakers.note(heard, now);
+      const body = JSON.stringify(tags);
+      if (!force && body === lastSpeakers) return;
+      lastSpeakers = body;
+      try {
+        writeWhole(speakersPath(home), `${JSON.stringify({ stamp: Date.now(), tags })}\n`);
+        wroteSpeakers = true;
+      } catch {
+        // A convenience, like the status word.
+      }
+    }
     function writeLevels(force = false) {
+      writeSpeakers(force);
       const body = `${stateWord()} ${meter.digits}`;
       if (!force && body === lastLevels) return;
       lastLevels = body;
@@ -606,6 +625,7 @@ export async function startListener(options = {}) {
       spinner = null;
       clearShown();
       if (wroteLevels) rmSync(levelsPath(home), { force: true });
+      if (wroteSpeakers) rmSync(speakersPath(home), { force: true });
       queue.items = [];
       joiner.take();
       speechEpoch++;
@@ -1628,6 +1648,7 @@ export async function startListener(options = {}) {
       }
       turnHold.tick(clock(), anyHearing());
       checkProgress();
+      writeSpeakers();
       liftTwice();
     };
     const armPhoneQuiet = phone => {

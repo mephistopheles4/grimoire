@@ -3,7 +3,25 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { METER, Meter, digit, levelsLine } from '../skills/incantation/scripts/meter.mjs';
+import { METER, Meter, Speakers, digit, levelsLine } from '../skills/incantation/scripts/meter.mjs';
+
+// docs/spec/0051-voice-page-shows-who-is-speaking.md, S2.6 and claim 2: a source stays a second after it was last heard.
+test('0051 claim 2: each source is kept in the order it started, for 1000 ms after it was last heard, and seven at most', () => {
+  const s = new Speakers();
+  const ANA = '[voice from Ana on "Kitchen"]';
+  const OMAR = '[voice from Omar on "Galaxy"]';
+  assert.deepEqual(s.note([], 0), []);
+  assert.deepEqual(s.note([OMAR], 0), [OMAR]);
+  assert.deepEqual(s.note([OMAR, ''], 30), [OMAR, '']);
+  assert.deepEqual(s.note(['', ANA, OMAR], 60), [OMAR, '', ANA], 'the order each started, not the order given');
+  assert.deepEqual(s.note(['', ANA], 1060), [OMAR, '', ANA], 'Omar last heard at 60: still there at 1060');
+  assert.deepEqual(s.note(['', ANA], 1061), ['', ANA], 'and gone after');
+  assert.deepEqual(s.note([OMAR, ANA], 1100), ['', ANA, OMAR], 'back, he starts again at the end');
+  assert.deepEqual(s.note([], 2062), [ANA, OMAR]);
+  assert.deepEqual(s.note([], 2101), []);
+  const many = Array.from({ length: 8 }, (_, n) => `[voice from P${n} on "Phone"]`);
+  assert.deepEqual(s.note(many, 3000), many.slice(0, 7));
+});
 
 test('a level is a digit from 0 to 8 on the scale from -60 to -15 dBFS, and silence is 0', () => {
   assert.equal(digit(-100), 0);

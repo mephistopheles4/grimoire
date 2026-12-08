@@ -65,7 +65,8 @@ export type PhoneOptions = {
   /** The service's one pipe to the listener, which the PC's page shares (docs/spec/0044-incantation-hears-through-the-page.md, S3). With it, `home` names no pipe of its own. */
   sound?: SharedSound
   /** Answers one call of the voice page, as for the page on this computer. */
-  answerPage(body: unknown): Promise<object>
+  /** `tag` is the calling phone's own, so its view can mark it among those heard (docs/spec/0051, S3.3). */
+  answerPage(body: unknown, tag?: string): Promise<object>
   /** Hears that what the band shows has changed. */
   changed?(): void
   /** Hears of one counted event: a refusal by its reason, a connection, a disconnection. Nothing else. */
@@ -510,7 +511,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
     if (tool === 'voice_mute' && !PHONE_ACTS.has((inputs as { act?: unknown } | null)?.act as string)) return { refused: PHONE_SAYS.unmute }
     try {
-      const answer = await answerPage({ tool, inputs })
+      const answer = await answerPage({ tool, inputs }, tagOf(phone))
       return tool === 'voice_view' ? withMic(answer, phone) : answer
     } catch (problem) {
       failed('phone call', problem)

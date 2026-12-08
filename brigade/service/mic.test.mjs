@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FRESH_MS } from '../mic-view.ts';
 import { parseStart } from '../mic-view.ts';
-import { askStart, previewMic, readMic, readSpoken, reloadMic, stopMic, writeMicCommand } from './mic.ts';
+import { askStart, previewMic, readMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from './mic.ts';
 
 const NOW = 1_700_000_000_000;
 const DIGITS = '000012345678765432100000';
@@ -186,4 +186,45 @@ test('0050 claim C6: reloadMic and previewMic talk to the listener channel and d
   t.after(() => old.close());
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: old.address().port, token: TOKEN }));
   assert.deepEqual(await previewMic('One sec.', home), { status: 'older-listener' });
+});
+
+// docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.2 and claim 5: who the listener hears now, read only in its one shape.
+const SAM = '[voice from Sam on "Pixel"]';
+const OWNERS = '[voice from the owner on "Lee phone"]';
+const speakers = (tags, stamp = NOW) => writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp, tags })}\n`);
+
+test('0051 claim 5: a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
+  speakers(['', SAM, OWNERS]);
+  assert.deepEqual(readSpeakers(home, NOW), ['', SAM, OWNERS]);
+  assert.deepEqual(readSpeakers(home, NOW + FRESH_MS), ['', SAM, OWNERS]);
+  speakers([]);
+  assert.deepEqual(readSpeakers(home, NOW), []);
+});
+
+test('0051 claim 5: a stale, absent, oversized or misshapen speakers file gives no one', () => {
+  assert.deepEqual(readSpeakers(home, NOW), [], 'absent');
+  speakers([SAM]);
+  assert.deepEqual(readSpeakers(home, NOW + FRESH_MS + 1), [], 'stale');
+  assert.deepEqual(readSpeakers(home, NOW - FRESH_MS - 1), [], 'stamped too far ahead');
+  speakers([SAM], String(NOW));
+  assert.deepEqual(readSpeakers(home, NOW), [], 'a stamp that is no number');
+  for (const [tags, why] of [
+    [[SAM, 'Sam said hello'], 'a heard word'],
+    [['[voice] hello'], 'a line, not a tag'],
+    [[`${SAM} and more`], 'text after the tag'],
+    [[`x${SAM}`], 'text before the tag'],
+    [['[voice from -Sam on "Pixel"]'], 'a name no join takes'],
+    [[1], 'not a string'],
+    [Array(8).fill(SAM), 'more than seven'],
+  ]) {
+    speakers(tags);
+    assert.deepEqual(readSpeakers(home, NOW), [], why);
+  }
+  writeFileSync(join(run, 'speakers'), 'not json\n');
+  assert.deepEqual(readSpeakers(home, NOW), [], 'not JSON');
+  writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: NOW, tags: [''], pad: 'x'.repeat(4096) }));
+  assert.deepEqual(readSpeakers(home, NOW), [], 'over 4 KB');
+  rmSync(join(run, 'speakers'));
+  mkdirSync(join(run, 'speakers'));
+  assert.deepEqual(readSpeakers(home, NOW), [], 'a folder');
 });

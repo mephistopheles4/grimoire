@@ -331,6 +331,7 @@ export async function startService({ place, version, settings, harnesses = new M
       }
     },
     ownerName: () => phone.ownerName(),
+    joined: () => phone.status().phones.length,
   })
   // Phone access (docs/spec/0034-incantation-from-a-phone.md): off until the owner's switch is on, and then on one Private network only.
   phone = openPhoneAccess({
@@ -344,7 +345,7 @@ export async function startService({ place, version, settings, harnesses = new M
     // The listener's run folder names its pipe there (S8.2).
     home: home ?? homedir(),
     sound,
-    answerPage: body => voice.page(body),
+    answerPage: (body, tag) => voice.page(body, tag),
     failed: openFiles(place.folder).error,
     // Every chat's band draws the switch from this file (S4.6).
     changed: () => {

@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0051-voice-page-shows-who-is-speaking](0051-voice-page-shows-who-is-speaking.md) — revision 1, approved by the lead (decision 17): while voice hears someone and a phone is joined, the PC's page and every phone's show each speaker's initials beside the creature, under `Hearing`, from a list the listener writes and `voice_view` gives as `speakers`
 - [0050-wisp-settings-and-group-voice](0050-wisp-settings-and-group-voice.md) — a draft: Phonon em-dash cleanup, unified `lines` transcript in Antigravity and Codex MCP Apps, Wisp Settings popover with presets and custom cues plus compact `Your name` above the QR code, and group multiplayer direct-addressing rules with name-gated audio cues
 - [0049-brigade-panel-wake-notes](0049-brigade-panel-wake-notes.md) — a draft: the Brigade panel in Antigravity pushes queued, server-verified `[brigade]` wake notes to idle leads for quiet/ended members and pull requests without mid-turn interruption, coexists with Incantation voice, stops PR polling when closed, and leaves Codex without push wakes
 - [0048-pane-key-survives-a-service-restart](0048-pane-key-survives-a-service-restart.md) — revision 5 on the sensitive route: after a restart of the Brigade service, the pane's mod gets a new key by a proof that the lead's shim checks itself, made with a secret the shim was given with the first key and that each renewal moves on; a connection where a model may hold the key renews nothing

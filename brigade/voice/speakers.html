@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<!-- GRIM-220: who is speaking, as initials beside the creature under the Hearing word (DESIGN.md I41, spec 0051).
+     The owner approved its first form, which drew the chips itself (decision 16); since the build, each frame is the
+     real page (page.js, page.css, creature.js) drawing them from made-up voice_view answers. Open it in a browser:
+     it needs no server and no mic. It is no part of the page that ships. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incantation page: who is speaking (prototype)</title>
+<link rel="stylesheet" href="../panel/panel.css">
+<link rel="stylesheet" href="page.css">
+<style>
+/* --- the gallery around it --- */
+.gallery { padding: 24px; }
+.gallery h1 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+.gallery h2 { margin: 24px 0 4px; font-size: 15px; font-weight: 600; }
+.gallery p { max-width: 72ch; }
+.gallery p + p { margin-top: 6px; }
+.gallery nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }
+.frames { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 12px; }
+figure { margin: 0; }
+figcaption { margin-bottom: 6px; font-size: 12px; color: var(--soft); }
+iframe { display: block; border: 1px solid var(--edge); border-radius: 6px; }
+</style>
+</head>
+<body>
+<script>
+'use strict';
+const asked = new URLSearchParams(location.search);
+
+// --- who speaks, made up ---
+// from: 'mic' is this PC's mic; 'phone' a joined phone. host: the owner's display name, when set (0034, S6.8.3).
+const YOU = { who: 'You', from: 'mic' };
+const HOST = { who: 'Lee Park', from: 'mic', host: true };
+const SAM = { who: 'Sam', from: 'phone' };
+const SARA = { who: 'Sara', from: 'phone' };
+const NOOR = { who: 'Noor Haddad', from: 'phone' };
+const LAYLA = { who: 'ليلى', from: 'phone' };
+const JO = { who: 'jo-ann o’neil', from: 'phone' };
+const KAI = { who: 'Kai', from: 'phone' };
+const MIA = { who: 'Mia Chen', from: 'phone' };
+const TEO = { who: 'Teo', from: 'phone' };
+
+// The live frame: who is heard, step by step, 2.4 seconds each. An empty step is the creature listening.
+const SCRIPT = [[], [SAM], [SAM, YOU], [YOU], [], [NOOR], [NOOR, SAM], [SAM], []];
+const FRAMES = {
+  live: null,
+  one: [SAM],
+  you: [YOU],
+  two: [SAM, YOU],
+  host: [HOST, NOOR],
+  clash: [SAM, SARA],
+  three: [NOOR, SAM, YOU],
+  seven: [YOU, SAM, NOOR, KAI, MIA, TEO, JO],
+  scripts: [LAYLA, JO],
+  'phone-other': [NOOR],
+  'phone-mine': [{ ...SAM, me: true }],
+  'phone-two': [NOOR, HOST, { ...SAM, me: true }],
+};
+
+// --- the stand-in for the app and the server, as in states.html ---
+const HEARD = 'Fix it where the page reads it. The table comes from the harbor office.';
+const chatSaid = text => ({ from: 'chat', who: 'Wisp', text });
+const PHONE_TALK = [
+  { from: 'chat', who: 'Wisp', text: 'Hi. I’m listening. What shall we look at?' },
+  { from: 'mic', who: 'Lee Park (host)', text: 'Look at the tide table for Ost Harbor. It’s off by an hour since the clocks changed.' },
+  { from: 'phone', who: 'You', phone: 'Pixel', text: 'Fix it where the page reads it. The table comes from the harbor office.' },
+  { from: 'phone', who: 'Noor', phone: 'iPhone', text: 'And add a test for the last Sunday in October.' },
+];
+const TALK = [
+  chatSaid('Hi. I’m listening. What shall we look at?'),
+  { from: 'mic', who: 'You', text: 'Look at the tide table for Ost Harbor. It’s off by an hour since the clocks changed.' },
+  chatSaid('The tide table for Ost Harbor is off by one hour after the clocks change.'),
+  { from: 'phone', who: 'Sam', phone: 'Pixel', text: HEARD },
+];
+const name = asked.get('state');
+const isPhone = asked.get('as') === 'phone';
+const fixed = name && FRAMES[name];
+let step = 0;
+const speakersNow = () => (fixed ?? SCRIPT[step % SCRIPT.length]);
+let view = name in FRAMES && { state: 'on', mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' }, heard: '', said: [], lines: isPhone ? PHONE_TALK : TALK, missed: [], notices: [] };
+
+let syllables = 0;
+function nextDigit(word) {
+  if (word !== 'hearing') return 0;
+  if (syllables <= 0) { syllables = 5 + Math.floor(Math.random() * 7); return 0; }
+  syllables--;
+  return syllables % 2 ? 5 + Math.floor(Math.random() * 4) : 1 + Math.floor(Math.random() * 3);
+}
+if (view) {
+  setInterval(() => {
+    const word = speakersNow().length ? 'hearing' : 'listening';
+    // As voice_view gives them (docs/spec/0051, S3.3): names only, the owner's sources marked host, a phone's own marked me.
+    const speakers = speakersNow().map(one => ({ from: one.from, ...(one.who !== 'You' && { who: one.who }), ...((one.host || one.who === 'You') && { host: true }), ...(one.me && { me: true }) }));
+    view = { ...view, speakers, mic: { ...view.mic, word, digits: view.mic.digits.slice(1) + nextDigit(word) } };
+  }, 250);
+  if (!fixed) setInterval(() => step++, 2400);
+}
+const forever = new Promise(() => {});
+function connectHost() {
+  return {
+    app: undefined,
+    isDocked: () => true,
+    onDocked: then => setTimeout(then),
+    onOpened() {},
+    canSend: () => true,
+    send: async () => 'taken',
+    async call(tool) {
+      if (tool === 'voice_view') return { data: view };
+      if (tool === 'voice_next') return forever;
+      if (tool === 'voice_multiplayer') return { data: { isOn: true, joined: [] } };
+      return { data: {} };
+    },
+    ...(isPhone && {
+      canSend: () => false,
+      canShare: false,
+      door: () => ({ off: false }),
+      // The phone's own button, as phone.js draws it, lit: this phone is in the room.
+      button: h => h('button', { key: 'phone', type: 'button', class: 'button icon-button share live', 'aria-label': 'This phone' },
+        h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3' })),
+        h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone')),
+    }),
+  };
+}
+
+// --- the gallery ---
+const frame = (state, caption, height, width, scheme) =>
+  `<figure><figcaption>${caption}, ${scheme}</figcaption><iframe title="${caption}, ${scheme}" width="${width}" height="${height}" src="?state=${state}&scheme=${scheme}${state.startsWith('phone') ? '&as=phone' : ''}"></iframe></figure>`;
+const pair = (state, caption, height = 640, width = 400) => ['light', 'dark'].map(scheme => frame(state, caption, height, width, scheme)).join('');
+const GROUPS = [
+  ['Live', 'Made-up voices, 2.4 seconds a step: nobody, Sam, Sam and you at once, you, nobody, Noor, Noor and Sam, Sam. The chips come and go with the word, and nothing else moves.',
+    pair('live', 'Who is speaking, as it changes')],
+  ['Who', 'You on this PC’s mic are the mic sign: the PC’s mic hears whoever is in the room, so it names a place, not a person (I34). With the owner’s display name set, the host gets letters.',
+    pair('one', 'Sam on a phone'), pair('you', 'You on the PC mic'), pair('two', 'Sam and you at once'), pair('host', 'The host named, and Noor'), pair('three', 'Three at once')],
+  ['On a phone', 'A joined phone’s page draws the same chips. Its own person is their own letters, not a mic sign; the PC’s mic is still the mic sign, or the host’s letters.',
+    pair('phone-other', 'Sam’s phone, hearing Noor', 760, 390), pair('phone-mine', 'Sam’s phone, hearing Sam', 760, 390), pair('phone-two', 'Sam’s phone, three at once', 760, 390)],
+  ['Hard cases', 'Two people whose letters match get their first names. Letters come from the name as typed, in any script.',
+    pair('clash', 'Sam and Sara'), pair('scripts', 'Arabic, and a hyphen and a lower case'), pair('seven', 'Seven at once, the most there can be')],
+  ['Sizes', 'The home is 36% of the pane high, from 120 to 264 px; what does not fit is one count. Under 420 px high there is no home, and the chips stand in the row after the word.',
+    pair('seven', '300 wide, 500 high', 500, 300), pair('three', '330 high', 330, 400), pair('two', '900 wide', 800, 900)],
+];
+
+if (view) {
+  document.documentElement.style.colorScheme = asked.get('scheme') ?? 'light dark';
+  if (isPhone) document.write('<link rel="stylesheet" href="phone.css">');
+  else document.write('<link rel="stylesheet" href="wisp-settings.css"><link rel="stylesheet" href="multiplayer.css">');
+  document.write(`<canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
+    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', ...(isPhone ? [] : ['qr.js', 'wisp-settings.js', 'multiplayer.js']), 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
+  addEventListener('load', () => {
+    if (isPhone) document.body.classList.add('touch');
+  });
+} else {
+  const shown = Number(asked.get('group') ?? 0);
+  const [title, text, ...frames] = GROUPS[shown];
+  document.write(`<main class="gallery"><h1>Who is speaking: a prototype for GRIM-220</h1>
+    <p>While a person speaks, their initials stand beside the creature, under the word Hearing. Each frame is the real voice page with made-up voices; only the initials are drawn by this prototype. Nothing is built yet.</p>
+    <nav>${GROUPS.map(([label], n) => `<a href="?group=${n}"${n === shown ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <h2>${title}</h2><p class="soft">${text}</p><div class="frames">${frames.join('')}</div></main>`);
+}
+</script>
+</body>
+</html>

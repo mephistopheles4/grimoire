@@ -17,6 +17,8 @@ export const statusPath = home => join(runDir(home), 'status');
 export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`, while a listener runs (S5.6)
 export const keyPath = home => join(stateDir(home), 'key'); // the key the mic digests are made with (S13.5)
 export const levelsPath = home => join(runDir(home), 'levels');
+// Who is heard now, or within the last second, as JSON tags, `''` for this computer's mic (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1).
+export const speakersPath = home => join(runDir(home), 'speakers');
 export const commandPath = home => join(runDir(home), 'command');
 export const spokenPath = home => join(runDir(home), 'spoken'); // the newest lines said and where the current group begins, as JSON, for the band
 export const typedPath = home => join(runDir(home), 'typed'); // the mod's mark that the person sent a typed message; removed when read
