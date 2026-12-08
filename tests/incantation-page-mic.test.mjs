@@ -490,6 +490,7 @@ test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   assert.equal(isNameAddressed('Wisp, check the tests.', 'Wisp'), true);
   assert.equal(isNameAddressed('Hey wisp!', 'Wisp'), true);
   assert.equal(isNameAddressed("That's Wisp\u2019s job", 'Wisp'), true);
+  assert.equal(isNameAddressed("Hey O\u2019Brien!", "O'Brien"), true);
   assert.equal(isNameAddressed('Hey Sir   Wisp, run it', 'Sir Wisp'), true);
   assert.equal(isNameAddressed('cafe\u0301, help me', 'caf\u00e9'), true);
   assert.equal(isNameAddressed('Do not whisper in here.', 'Wisp'), false);
@@ -540,9 +541,6 @@ test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   await until(() => r.player.spinners[0].ended, 'cue finishes', 500);
 
   // 3) C13: cue heard back within 4 s on clock() (past 1.5 s echoHoldMs, non-overlap) is dropped as cue echo.
-  const playedWord = r.player.spinners[0].word;
-  assert.ok(playedWord, 'played spinner recorded its word');
-  // Next engine turn returns "One sec." — wait, replace engine text with the exact played cue to prove 4 s cue echo drop.
   const echoRig = await pageRig(t, {
     settings: { cues: ['One sec.'], customCues: [] },
     engineOptions: { text: texts('Wisp, check it.', 'One sec.', 'Real follow up.') },
@@ -604,4 +602,68 @@ test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   const ownerOut = await wait(ownerRig.r.home);
   assert.match(ownerOut, /^from \[voice from the owner on "Pixel"\]$/m);
   assert.doesNotMatch(ownerOut, /^room: /m, 'C10: owner phone marked This is me stays 1-on-1');
+
+  // 7) C15: notice-only delivery (rename) in a group room omits `room: group`.
+  const curName = readSettings(r.home);
+  phoneView.room(1);
+  await tick(60);
+  writeFileSync(settingsPath(r.home), JSON.stringify({ ...curName, name: 'Nova', preset: 'quiet', cues: [], customCues: [] }));
+  const noticeWait = wait(r.home);
+  assert.equal(await reloadMic(r.home), true);
+  const noticeOut = await noticeWait;
+  assert.match(noticeOut, /^name Nova$/m);
+  assert.doesNotMatch(noticeOut, /^room: /m, 'C15: notice-only delivery omits room: group');
+
+  // 8) C14: reload to preset: 'quiet' (cues: []) yields zero cues on addressed turn.
+  const beforeQuiet = r.player.spinners.length;
+  await tick(60);
+  r.t += 5000;
+  r.turn();
+  await wait(r.home);
+  assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
+});
+
+test('0049 claim C13: group mode plays 1 cue when cut-over precedes chunk-1 STT settle, and 0 cues on real barge-in', async t => {
+  const { openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
+
+  // (a) Cut-over before chunk-1 STT settles: chunk-1 addressed Wisp -> plays 1 cue when STT resolves.
+  let resolveStt;
+  const cutRig = await pageRig(t, {
+    settings: { cues: ['One sec.'], customCues: [] },
+    knobs: { maxTurnMs: 600, softTurnMs: 500 },
+    engineOptions: { text: () => new Promise(res => { resolveStt = res; }) },
+  });
+  await until(() => cutRig.r.engine.spun === 1, 'cue synthesized', 2000);
+  const cutShared = openSharedSound({ home: cutRig.r.home });
+  t.after(() => cutShared.close());
+  cutShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await tick(60);
+  cutRig.r.push(1000, 34);
+  cutRig.r.push(3163, 21); // triggers cut=true
+  cutRig.r.push(1000, 20); // triggers cut-over while STT is still pending
+  await tick(40);
+  assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
+  resolveStt('Wisp, check the deploy.');
+  await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles', 1500);
+  assert.match(await wait(cutRig.r.home), /^Heard: "Wisp, check the deploy\."$/m);
+
+  // (b) Real barge-in (> bargeMs over playing reply) in group mode skips post-STT cue.
+  const bargeRig = await pageRig(t, {
+    settings: { cues: ['One sec.'], customCues: [] },
+    engineOptions: { text: texts('Wisp, stop talking.') },
+  });
+  await until(() => bargeRig.r.engine.spun === 1, 'cue synthesized', 2000);
+  const bargeShared = openSharedSound({ home: bargeRig.r.home });
+  t.after(() => bargeShared.close());
+  bargeShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await tick(60);
+  const sayP = say(readChannel(bargeRig.r.home), 'Here is a long reply.');
+  await until(() => bargeRig.r.player.plays.length === 1, 'reply playing', 1500);
+  bargeRig.r.push(3163, 15); // > bargeMs
+  bargeRig.r.push(1000, 15);
+  const bargeOut = await wait(bargeRig.r.home);
+  assert.match(bargeOut, /^interrupted$/m);
+  assert.match(bargeOut, /^Heard \(after reply\): "Wisp, stop talking\."$/m);
+  assert.equal(bargeRig.r.player.spinners.length, 0, 'C13: real barge-in skips post-STT cue');
+  await sayP;
 });

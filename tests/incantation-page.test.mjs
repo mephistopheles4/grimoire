@@ -1535,10 +1535,10 @@ test('0049 claim C11: Multiplayer popover reads live view.wisp, toggles group sw
   nameGatedSw.onclick();
   await settle();
   assert.deepEqual(calls.at(-1), { nameGatedCues: false });
-  assert.equal(wispState.nameGatedCues, false);
+  assert.equal(pop.all().find(n => n.getAttribute('aria-labelledby') === 'group-name-gated-label').getAttribute('aria-checked'), 'false');
 
   proactiveSw.onclick();
   await settle();
   assert.deepEqual(calls.at(-1), { proactiveGroup: true });
-  assert.equal(wispState.proactiveGroup, true);
+  assert.equal(pop.all().find(n => n.getAttribute('aria-labelledby') === 'group-proactive-label').getAttribute('aria-checked'), 'true');
 });

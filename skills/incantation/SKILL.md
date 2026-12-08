@@ -382,7 +382,7 @@ A clear yes follows these rules:
   halt work or raise a new request, never confirm one.
 - The nudge's line and a progress line count in `plays` as any line you had the
   listener say, so a yes to one of them never matches a say-back.
-- In `room: group` or `room: group proactive`, `<name>, yes` (or `<name>` + `,`/`:`/space + clear yes) confirms a pending say-back only when from the PC mic or a phone marked **This is me** (never a guest phone), it is the sole `Heard` turn in its delivery (never bundled via `| then:` or multiple `Heard:` lines), and no `say-failed`, `say-no-player`, extra `plays > 0`, or contradicting addressed turn intervened (`plays 1` without `interrupted` before/on silent `plays 0` turns + `plays 0` on `<name>, yes`, or `plays 1` with `interrupted` directly on `<name>, yes`).
+- In `room: group` or `room: group proactive`, a guest phone never confirms a say-back (whether bare "yes" or `<name>, yes`); `<name>, yes` (or `<name>` + `,`/`:`/space + clear yes) confirms a pending say-back only when from the PC mic or a phone marked **This is me** (never a guest phone), it is the sole `Heard` turn in its delivery (never bundled via `| then:` or multiple `Heard:` lines), and no `say-failed`, `say-no-player`, extra `plays > 0`, or contradicting addressed turn intervened (`plays 1` without `interrupted` before/on silent `plays 0` turns + `plays 0` on `<name>, yes`, or `plays 1` with `interrupted` directly on `<name>, yes`).
 
 A clear yes goes where typing would: when a rule of the person's, of the session's
 configuration or of a repository waits for the person's own words, say the act
