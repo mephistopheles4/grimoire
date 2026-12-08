@@ -1314,6 +1314,17 @@ test('0044 S7.1, GRIM-326: the page in the Browser pane shows the pop-out button
   assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { data: { said: POP_OUT_SAYS } });
   await until(() => links.length === 1, 'the default browser opened once');
   await assert.rejects(post('/call', { tool: 'voice_view' }, token), "the pane's copy is over");
+  // The owner's ask: it pops out the host's page, as /incantation browser opens it, never a phone's join page.
+  const opened = new URL(links[0].href);
+  assert.equal(opened.protocol, 'http:', "the PC's page, not the https address phones join at");
+  assert.equal(opened.hostname, '127.0.0.1');
+  assert.equal(opened.port, origin.split(':').at(-1), 'the same server as the host page');
+  assert.match(opened.hash, /^#[\w-]{43}$/, 'a host sign-in link, not #join=');
+  const host = await (await fetch(`${opened.origin}/sign-in`, { method: 'POST', body: JSON.stringify({ code: opened.hash.slice(1) }), headers: { Origin: opened.origin, 'Content-Type': 'application/json' } })).json();
+  const view = (await (await fetch(`${opened.origin}/call`, { method: 'POST', body: JSON.stringify({ tool: 'voice_view' }), headers: { Origin: opened.origin, 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` } })).json()).data;
+  assert.ok(view.wisp, "the host page has the owner's settings");
+  assert.equal(view.host, undefined, "and is no phone's page, which names whose session it is");
+  assert.equal(view.inPane, undefined, 'and is out of the pane');
 });
 
 test('GRIM-326: a page outside the pane has no pop-out button, and its press is refused', async () => {
