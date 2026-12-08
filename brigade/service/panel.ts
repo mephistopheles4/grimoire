@@ -29,6 +29,7 @@ import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
 import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import type { WakeOutcome, Wakes } from './wakes.ts'
 
 /** `data` is for the panel's page, beside the text for the model. */
 export type PanelAnswer = Answer & { data?: object }
@@ -87,9 +88,9 @@ export type Asker = {
   isBrowser?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'> }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
 
-export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats }: Parts): Panel {
+export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, wakes }: Parts): Panel {
   const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
@@ -163,8 +164,26 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const asked = askedInApp.get(who) ?? new Map()
     askedInApp.set(who, asked)
     const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked, sources }
+    if (tool === 'panel_next_wake' || tool === 'panel_wake_sent') {
+      if (who.host !== 'antigravity') return { refused: PANEL_REFUSALS.notInApp }
+      if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
+      if (!wakes) return done({})
+      if (tool === 'panel_next_wake') return done(await wakes.next(who.connection, from.lead, signal))
+      if (typeof args.id !== 'string' || args.id === '' || !['taken', 'refused', 'silent', 'deferred'].includes(args.how as string)) {
+        return { refused: PANEL_REFUSALS.input }
+      }
+      wakes.sent(who.connection, from.lead, args.id, args.how as WakeOutcome)
+      return done({})
+    }
     if (args.countsOnly === true && lead !== undefined) return done({ counts: countsOf(sources, who.connection, lead) })
-    if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : who.host === 'antigravity' && web.canOpen() ? { canOpenBrowser: true } : {}), ...(args.includeMic === true ? { mic: shownMic() } : {}), ...snapshot(asker, args) })
+    if (tool === 'panel_snapshot') {
+      return done({
+        fallbackMode,
+        ...(choice ? { leads: choice } : who.host === 'antigravity' ? { ...(wakes ? { canWake: true } : {}), ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : {}),
+        ...(args.includeMic === true ? { mic: shownMic() } : {}),
+        ...snapshot(asker, args),
+      })
+    }
     if (tool === 'panel_open_browser') {
       // A lead that the page only chose has not asked for it.
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
@@ -342,7 +361,10 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     if (who.host === 'codex') leads.noteCodex(lead)
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.hold(who, lead)
-    return kept(leads.setAutonomy(lead, level, goal), set => ({ level: set.level, previousLevel: set.previousLevel, setAt: set.setAt, ...(set.goal === undefined ? {} : { goal: set.goal }) }))
+    return kept(leads.setAutonomy(lead, level, goal), set => {
+      if (who.host === 'antigravity' && set.level < set.previousLevel) wakes?.autonomyDropped(lead)
+      return { level: set.level, previousLevel: set.previousLevel, setAt: set.setAt, ...(set.goal === undefined ? {} : { goal: set.goal }) }
+    })
   }
 
   function mark(lead: string, args: Args): Checked<true> {
@@ -423,12 +445,15 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
 
   return {
     read,
-    call: (tool, who, args, signal, meta) => checked(TOOLS_FOR[who.host as Host], tool, args, async () => {
-      if (!LEAD_TOOLS.some(({ name }) => name === tool)) return callOfPage(tool, who, args, signal, meta)
-      const { data, ...said } = await callOfLead(tool, who, args, meta)
-      // Codex gives its model `data` in place of the text, and the text says that the goal is data and what a level allows.
-      return who.host === 'codex' ? said : { ...said, data }
-    }),
+    call: (tool, who, args, signal, meta) => {
+      if (who.host !== 'antigravity' && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
+      return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {
+        if (!LEAD_TOOLS.some(({ name }) => name === tool)) return callOfPage(tool, who, args, signal, meta)
+        const { data, ...said } = await callOfLead(tool, who, args, meta)
+        // Codex gives its model `data` in place of the text, and the text says that the goal is data and what a level allows.
+        return who.host === 'codex' ? said : { ...said, data }
+      })
+    },
     async callInBrowser(body, page) {
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args

@@ -107,7 +107,7 @@ export function writeWhole(path, text) {
 export const VOICES = Object.freeze({ everly: 'Everly' });
 export const isProfile = name => typeof name === 'string' && Object.hasOwn(VOICES, name);
 
-// Wisp-native starter cues and presets (docs/spec/0049-wisp-settings-and-group-voice.md, S5.2).
+// Wisp-native starter cues and presets (docs/spec/0050-wisp-settings-and-group-voice.md, S5.2).
 export const WISP_CUES = Object.freeze([
   'Mm-hmm.',
   'Listening.',
@@ -151,7 +151,7 @@ export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customC
 const CUE_STRIP = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/gu;
 export const cleanCueText = raw => String(raw).replace(CUE_STRIP, '').replace(/[ \t]+/g, ' ').trim();
 const REGEX_META = /[.*+?^${}()|[\]\\]/g;
-/** Returns true when `text` directly addresses `familiarName` on Unicode word boundaries (docs/spec/0049, S6.3). */
+/** Returns true when `text` directly addresses `familiarName` on Unicode word boundaries (docs/spec/0050, S6.3). */
 export function isNameAddressed(text, familiarName = DEFAULT_NAME) {
   if (typeof text !== 'string' || typeof familiarName !== 'string') return false;
   const hay = text.normalize('NFC').replaceAll('\u2019', "'").replace(/\s+/g, ' ').trim();
@@ -213,7 +213,7 @@ export const SETTINGS_KEYS = {
   // May the PC's Incantation page hold the mic (docs/spec/0044, S8.4 and S11)? Absent is the default the
   // Brigade service applies by OS and browser; the listener refuses the page's take only when it is false.
   pageMic: v => typeof v === 'boolean',
-  // Wisp settings & group multiplayer toggles (docs/spec/0049, S5.1). Omitted when equal to defaults.
+  // Wisp settings & group multiplayer toggles (docs/spec/0050, S5.1). Omitted when equal to defaults.
   preset: isPreset,
   cues: isCuesList,
   customCues: isCustomCues,
@@ -299,7 +299,7 @@ export function writeName(home, name) {
 
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-/** Default Wisp settings shape (docs/spec/0049, S5.1). */
+/** Default Wisp settings shape (docs/spec/0050, S5.1). */
 export const defaultWispSettings = () => ({
   name: DEFAULT_NAME,
   preset: 'wisp',
@@ -309,7 +309,7 @@ export const defaultWispSettings = () => ({
   proactiveGroup: false,
 });
 
-/** Reads Wisp settings without throwing on ENOENT or corrupt JSON (docs/spec/0049, S5.1). */
+/** Reads Wisp settings without throwing on ENOENT or corrupt JSON (docs/spec/0050, S5.1). */
 export function readWispSettings(home) {
   const path = settingsPath(home);
   let st;
@@ -342,7 +342,7 @@ export function readWispSettings(home) {
 
 /**
  * Patches only the 6 Wisp keys (or `{ reset: true }` alone) in settings.json,
- * omitting keys equal to defaults so older listeners stay compatible (docs/spec/0049, S5.1).
+ * omitting keys equal to defaults so older listeners stay compatible (docs/spec/0050, S5.1).
  */
 export function patchSettings(home, patch) {
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('patch');

@@ -24,6 +24,9 @@ import { openPanel } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
+import { run } from './processes.ts'
+import { openWakes } from './wakes.ts'
+import type { WakeOptions, Wakes } from './wakes.ts'
 import { answer } from './tools.ts'
 import { openPaneKeys } from './pane-keys.ts'
 import type { PaneKeys } from './pane-keys.ts'
@@ -83,6 +86,10 @@ export type ServiceOptions = {
   rejoinSends?: boolean
   /** Here for the tests: the print of the service's own copy, and how often it is looked at. The service's own `brigade` folder, once a minute, when not given. */
   copy?: { print(): string; lookMs?: number }
+  /** Here for the tests: timing and `gh` runner overrides for Antigravity wake notes. */
+  wake?: WakeOptions
+  /** Here for the tests: overrides `gh` runs across pull requests and wake polling. */
+  runs?: typeof run
 }
 
 /** The folder of the code this service runs. */
@@ -116,7 +123,7 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) } }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, wake, runs }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -142,6 +149,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let edits: EditsCheck
   let leads: Leads
   let pullRequests: PullRequests
+  let wakes: Wakes
   let panel: Panel
   let web: Web
   let seats: Seats
@@ -171,7 +179,10 @@ export async function startService({ place, version, settings, harnesses = new M
         paneKeys.release(who)
       }
       // The next service puts every level back, so one that is ending leaves the files to it.
-      if (who && !ending) leads.release(who)
+      if (who && !ending) {
+        leads.release(who)
+        wakes.release(who)
+      }
       endOrWait()
     })
     onLines(socket, async line => {
@@ -199,6 +210,7 @@ export async function startService({ place, version, settings, harnesses = new M
         if (typeof message.version === 'string' && (newer === undefined || isNewer(message.version, newer))) newer = message.version
         const isWaiting = isBusy()
         seats.letGo()
+        wakes.letGo()
         if (isWaiting) send(socket, { brigade: 'waits' })
         endOrWait()
       } else if (message?.method === 'notifications/cancelled') {
@@ -208,7 +220,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => answering - 1 + web.answering() + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls }, who, cancel.signal)
+          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - wakes.held()) + web.answering() + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -226,8 +238,8 @@ export async function startService({ place, version, settings, harnesses = new M
     restartNow = true
   }
 
-  /** What a restart waits for. A call that waits for a press in the browser is not answered yet either, and holds up nothing. */
-  const isBusy = () => answering > seats.held() || web.answering() > 0 || voice.answering() > 0 || members.held() > 0
+  /** What a restart waits for. A call that waits for a press or wake in the app is not answered yet either, and holds up nothing. */
+  const isBusy = () => answering > seats.held() + wakes.held() || web.answering() > 0 || voice.answering() > 0 || members.held() > 0
 
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, each restart asked for and each call answered.
@@ -248,6 +260,7 @@ export async function startService({ place, version, settings, harnesses = new M
     clearTimeout(idle)
     clearInterval(copyLooks)
     code.close()
+    wakes.close()
     pullRequests.close()
     web.close()
     voice.close()
@@ -273,7 +286,9 @@ export async function startService({ place, version, settings, harnesses = new M
   if (!(await takePipe(server, place))) return null
   members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends })
   leads = openLeads({ folder: place.folder, prune: members.prune })
-  pullRequests = openPullRequests({ folder: place.folder, leads, members })
+  pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
+  wakes = openWakes({ folder: place.folder, leads, pulls: pullRequests, options: runs ? { ...wake, runs } : wake })
+  members.setWakes?.(wakes)
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
@@ -342,7 +357,7 @@ export async function startService({ place, version, settings, harnesses = new M
     },
   })
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, wakes })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
@@ -364,6 +379,8 @@ export async function startService({ place, version, settings, harnesses = new M
       clearInterval(copyLooks)
       isCopyChanged = true
       restartWanted = true
+      seats.letGo()
+      wakes.letGo()
       endOrWait()
     }
     lastPrint = print

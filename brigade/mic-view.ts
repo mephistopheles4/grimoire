@@ -110,10 +110,18 @@ export const micNote = (text: unknown): string | null => {
 export const voicesFile = (home: string): string => runFile(home, 'voices')
 /** S8.2's line: the listener and the Brigade service speak different pipe versions. */
 export const VERSIONS_LINE = 'Voice and the Brigade service are from different versions. Stop voice and start it again.'
-/** The band's line for what run/voices holds; ticket B adds `heard`, `no-echo` and `unmixed`. */
+/** S8.7.2's lines for the voices, in the order the band shows them. */
+export const VOICES_LINES: ReadonlyArray<readonly [string, string]> = [
+  ['heard', 'Joined phones hear this mic.'],
+  ['no-echo', "This PC has no echo canceller, so phones don't hear this mic."],
+  ['unmixed', "This PC can't play the phones' voices here; the lines still play."],
+]
+/** The band's line for what run/voices holds: the versions line alone, else each word's line, in one. */
 export const voicesNote = (text: unknown): string | null => {
   const words = typeof text === 'string' && text.length <= 200 ? text.split('\n').map(w => w.trim()) : []
-  return words.includes('mismatch') ? VERSIONS_LINE : null
+  if (words.includes('mismatch')) return VERSIONS_LINE
+  const lines = VOICES_LINES.filter(([word]) => words.includes(word)).map(([, line]) => line)
+  return lines.length ? lines.join(' ') : null
 }
 
 /** The newest lines said, written by the listener; no file is no lines. */

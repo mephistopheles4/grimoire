@@ -43,9 +43,9 @@ export type PhoneSound = {
   hear(id: string, isHearing: boolean): void
   /** Whether the person's mute at the PC holds over the page as the PC's mic, as the listener said. Never about a phone. */
   isMutedAtPc(): boolean
-  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0049 S6.1). */
+  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0050 S6.1). */
   room(peers: number): void
-  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (docs/spec/0049 S6.1). */
+  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (docs/spec/0050 S6.1). */
   syncRoom(): void
   close(): void
 }
@@ -149,7 +149,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   const phoneOf = (n: number) => [...phones].find(([, number]) => number === n)?.[0]
   /**
    * Joins the pipe when someone needs it and a listener of this version runs: a phone that hears (S8.7.1), or the room's
-   * count for a listener that takes it (spec 0049, S6.1); with a pipe joined, tells it the count. One trigger for both.
+   * count for a listener that takes it (spec 0050, S6.1); with a pipe joined, tells it the count. One trigger for both.
    */
   function sync(): void {
     if (isClosed) return
@@ -274,7 +274,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
             down(id, { voice: Buffer.from(frame), speaker: n })
           }
         } else if (type === 'z') {
-          // PC-only preview WAV (docs/spec/0049, S5.3): strictly to the PC page hearer, never LAN phones.
+          // PC-only preview WAV (docs/spec/0050, S5.3): strictly to the PC page hearer, never LAN phones.
           if (page !== undefined) down(page, { wav: Buffer.from(body.subarray(4)), line: n })
         } else return void socket.destroy()
       }
@@ -376,7 +376,7 @@ export const PAGE_HOLDER = 'page'
 export type SharedSound = {
   /** A view of the pipe for those holders `isMine` names: what it sends about others is dropped, and it sees only its own holder. */
   join(route: SoundRoute, isMine: (id: string) => boolean): PhoneSound
-  /** Re-syncs the latest non-mine peer count to a running listener pipe (docs/spec/0049, S6.1). */
+  /** Re-syncs the latest non-mine peer count to a running listener pipe (docs/spec/0050, S6.1). */
   syncRoom(): void
   close(): void
 }

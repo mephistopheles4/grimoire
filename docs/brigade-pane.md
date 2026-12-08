@@ -269,8 +269,7 @@ look at another conversation it goes out of sight but keeps asking the service, 
 - While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
   **Unmute** and **Stop**. **Stop** ends voice. While voice is off the line is not there.
 
-The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not. There the lead
-looks at pull requests on a timer, and nothing watches for a session that goes quiet, so look at the panel for those.
+While the Antigravity panel stays open in the side pane (including while you look at another conversation), it pushes `[brigade]` wake notes into the lead's chat when an armed session or its helper goes idle, finishes or fails without reporting, and when a pull request on the lead's roster (`PR #<n>`) changes checks, reviews, conflicts or merge state (`· note <n>-<mark>`). Cards marked `waitsOnLead` keep sending no wake notes. If a wake note misses the app's answer (`silent`), a warning notice stays at the top of the panel until a later wake reaches the chat.
 
 After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is 1, and sessions
 other than Claude Code's have ended. How it looks and why:
@@ -287,7 +286,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
 - There is no **Open in browser**.
-- The two limits of the Antigravity panel hold: the lead gets no note of a quiet session or of a pull request.
+- The Codex panel pushes no wake notes: for a quiet member and for a pull request, the lead works as before.
 
 ### In a browser
 

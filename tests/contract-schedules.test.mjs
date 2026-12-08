@@ -348,6 +348,17 @@ test('every contract with a schedules part matches its homes (checks 1 to 7)', (
   }
 });
 
+test('GRIM-320: head-chef SKILL.md and contract state Antigravity wake-note verification, paused fallback, interrupted-step check, and Codex no-note rule', () => {
+  for (const rel of ['SKILL.md', 'references/CONTRACT.md']) {
+    const body = readFileSync(join(root, 'skills', 'head-chef', rel), 'utf8').replace(/\s+/g, ' ');
+    assert.match(body, /`?\[brigade\]`? wake notes/i, rel);
+    assert.match(body, /status.*with.*note.*<n>-<mark>/i, rel);
+    assert.match(body, /automatic wake notes are paused.*closed pane/i, rel);
+    assert.match(body, /interrupted non-Brigade step completed/i, rel);
+    assert.match(body, /In Codex the panel still hands you no Brigade note/i, rel);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // The counter: a small contract and its homes pass, and one fault of each kind
 // fails with its message.

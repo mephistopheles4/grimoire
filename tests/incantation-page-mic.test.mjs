@@ -404,7 +404,7 @@ test('claim 13: page-mic-off and page-mic-on write the setting, with no listener
   assert.equal(readSettings(r.home).pageMic, true);
 });
 
-test('0049 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
+test('0050 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
   const { r } = await pageRig(t);
   const { previewMic } = await import('../brigade/service/mic.ts');
   const { openPhoneSound } = await import('../brigade/service/phone-sound.ts');
@@ -433,7 +433,7 @@ test('0049 claim C6: live preview uses z PC-only frame on page mic and phone-sou
   await sayP;
 });
 
-test('0049 claims C6 & C8: live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
+test('0050 claims C6 & C8: live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
   const { reloadMic, previewMic } = await import('../brigade/service/mic.ts');
   const { readAsk } = await import('../skills/incantation/scripts/holder.mjs');
   const { worthATurn } = await import('../brigade/voice-relay.ts');
@@ -495,7 +495,7 @@ function spyRoom() {
   return { state, source };
 }
 
-test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
+test('0050 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
   const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
   const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
   const { reloadMic } = await import('../brigade/service/mic.ts');
@@ -713,7 +713,7 @@ test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
 });
 
-test('0049 claim C13: group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
+test('0050 claim C13: group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
   const { openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
 
   // (a) Cut-over before chunk-1 STT settles: chunk-1 addressed Wisp -> plays 1 cue when STT resolves.

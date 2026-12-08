@@ -1863,7 +1863,7 @@ test('0044 S6.6, claim 12: the socket\'s accept is RFC 6455\'s, as a browser che
   assert.match(acceptOf('dGhlIHNhbXBsZSBub25jZQ==', 'chat'), /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
 });
 
-test('0049 claim C10: phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
+test('0050 claim C10: phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
   const pushed = [];
   const fakeSound = {
     join: () => ({

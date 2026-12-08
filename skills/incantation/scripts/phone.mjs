@@ -182,7 +182,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         lines.delete(n);
         return;
       }
-      // Room non-mine peer count (docs/spec/0049, S6.1): 4-byte uint32BE.
+      // Room non-mine peer count (docs/spec/0050, S6.1): 4-byte uint32BE.
       if (type === 'u') {
         if (body.length !== 4) return void socket.destroy();
         return void on.room?.(n);
@@ -225,7 +225,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         },
       };
     },
-    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never LAN guest phones (docs/spec/0049, S5.3). */
+    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never LAN guest phones (docs/spec/0050, S5.3). */
     playPcOnly(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
       const id = nextId++;
@@ -262,6 +262,11 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
           write(messageOf('x', numberOf(id)));
         },
       };
+    },
+    /** One frame of a device's voice, `n` 0 for the PC's mic (S8.7.2): the service plays it on every device but `n`. Nothing with no service joined. */
+    voice(n, frame) {
+      if (!client || !Buffer.isBuffer(frame)) return;
+      write(messageOf('y', Buffer.concat([numberOf(n), frame])));
     },
     /** Every line still playing on the page is stopped there and fails: the page let go (docs/spec/0044, S4.5). */
     failAll() {

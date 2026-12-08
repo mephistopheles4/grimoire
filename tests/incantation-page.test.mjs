@@ -647,7 +647,7 @@ test('0035 claim 7: a view with no list draws what it drew before', async () => 
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.');
 });
 
-test('0049 claim C3: MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
+test('0050 claim C3: MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
   // Starting with empty `lines` stays clean (no empty What was said box).
   const app = await openPage({ state: 'starting', mic: null, heard: '', said: [], lines: [], missed: [], notices: [] });
   assert.doesNotMatch(app.seen(), /Last heard|What was said/);
@@ -941,7 +941,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Wisp, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed\.Turn it on/, '0049 S6.2: concise workstation warning');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Wisp, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed\.Turn it on/, '0050 S6.2: concise workstation warning');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -1538,7 +1538,7 @@ test('S6.1, claim 13: a guest is asked Who\'s speaking? at Use this phone, and t
   assert.ok(named.page.getElementById('phone-person').closest('[hidden]'), 'a named person is not asked');
 });
 
-test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {
+test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {
   let wispState = { installed: true, name: 'Wisp', preset: 'wisp', cues: ['Mm-hmm.', 'One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
   const calls = [];
   const { page, server, app, find, press } = await openInBrowser(listening({ wisp: wispState }));
@@ -1659,7 +1659,7 @@ test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   assert.equal(phone.find('Wisp settings'), undefined, 'phone page has no Wisp settings');
 });
 
-test('0049 claim C11: Multiplayer popover reads live view.wisp, toggles group switches via voice_settings, shows This is me note, and uses live familiar name in caution', async () => {
+test('0050 claim C11: Multiplayer popover reads live view.wisp, toggles group switches via voice_settings, shows This is me note, and uses live familiar name in caution', async () => {
   let wispState = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
   const calls = [];
   const { page, app, press } = await openInBrowser(listening({ wisp: wispState }));

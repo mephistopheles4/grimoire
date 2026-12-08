@@ -159,7 +159,7 @@ function askChannel(channel: { port: number; token: string }, line: string, pati
   })
 }
 
-/** Best-effort live settings reload on a running listener (docs/spec/0049, S5.3). */
+/** Best-effort live settings reload on a running listener (docs/spec/0050, S5.3). */
 export async function reloadMic(home = homedir()): Promise<boolean> {
   const channel = readChannel(home)
   if (!channel) return false
@@ -168,7 +168,7 @@ export async function reloadMic(home = homedir()): Promise<boolean> {
 
 export type PreviewResult = { ok: true } | { status: 'no-listener' | 'older-listener' | 'voice-muted' | 'busy' | 'failed' }
 
-/** Previews one cue phrase through a running listener (PC-only), detecting older listeners via ping (docs/spec/0049, S5.3). */
+/** Previews one cue phrase through a running listener (PC-only), detecting older listeners via ping (docs/spec/0050, S5.3). */
 export async function previewMic(text: string, home = homedir(), patienceMs = 15_000): Promise<PreviewResult> {
   const channel = readChannel(home)
   if (!channel) return { status: 'no-listener' }
