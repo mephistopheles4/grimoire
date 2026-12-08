@@ -376,50 +376,61 @@
     }, ms);
   });
 
+  let wakeDelivering = Promise.resolve();
+  async function deliverWake(wake, mine, of) {
+    if (mine !== wakeRun || of !== ui || hasEnded) return;
+    const seqBefore = manualSeq;
+    let how;
+    if (manualSending > 0) {
+      how = 'deferred';
+    } else {
+      const sent = await host.send(wake.text, lateHow => {
+        if (mine !== wakeRun || of !== ui || hasEnded) return;
+        if (lateHow === 'taken' && lastSilentWake === wake.id) {
+          lastSilentWake = undefined;
+          ui.notes.delete('wake');
+          render();
+        }
+      });
+      if (mine !== wakeRun || of !== ui || hasEnded) return;
+      how = sent === 'refused' && manualSeq !== seqBefore ? 'deferred' : sent;
+    }
+    if (how === 'taken') {
+      lastSilentWake = undefined;
+      if (ui.notes.delete('wake')) render();
+    } else if (how === 'silent') {
+      lastSilentWake = wake.id;
+      note('wake', "A wake note got no answer from the app. Look in the lead's chat to see if it arrived.", { stays: true, tone: 'warn' });
+      render();
+    }
+    const ack = await host.call('panel_wake_sent', { id: wake.id, how }, true);
+    if (ack.hasEnded) end();
+    else if (ack.refused !== undefined) stopWakes();
+  }
+
   async function runWakes() {
     const mine = ++wakeRun;
     const of = ui;
     wakeLoopOn = true;
     try {
+      let openWakeAt = Date.now();
+      let open = host.call('panel_next_wake', {}, true);
       while (mine === wakeRun && of === ui && canWake()) {
-        const askedWakeAt = Date.now();
-        const { data, refused, hasEnded: isOver } = await host.call('panel_next_wake', {}, true);
+        const { data, refused, hasEnded: isOver } = await open;
         if (isOver) { end(); break; }
         if (mine !== wakeRun || of !== ui || !canWake()) break;
         if (refused !== undefined) break;
         const wake = data?.wake;
         if (!wake) {
-          const waitMs = Math.max(0, WAKE_FLOOR_MS - (Date.now() - askedWakeAt));
+          const waitMs = Math.max(0, WAKE_FLOOR_MS - (Date.now() - openWakeAt));
           if (waitMs > 0 && !await sleepWake(waitMs, mine)) break;
-          continue;
         }
-        const seqBefore = manualSeq;
-        let how;
-        if (manualSending > 0) {
-          how = 'deferred';
-        } else {
-          const sent = await host.send(wake.text, lateHow => {
-            if (mine !== wakeRun || of !== ui || hasEnded) return;
-            if (lateHow === 'taken' && lastSilentWake === wake.id) {
-              lastSilentWake = undefined;
-              ui.notes.delete('wake');
-              render();
-            }
-          });
-          if (mine !== wakeRun || of !== ui || hasEnded) break;
-          how = sent === 'refused' && manualSeq !== seqBefore ? 'deferred' : sent;
+        openWakeAt = Date.now();
+        open = host.call('panel_next_wake', {}, true);
+        if (wake) {
+          const run = () => deliverWake(wake, mine, of);
+          wakeDelivering = wakeDelivering.then(run, run);
         }
-        if (how === 'taken') {
-          lastSilentWake = undefined;
-          if (ui.notes.delete('wake')) render();
-        } else if (how === 'silent') {
-          lastSilentWake = wake.id;
-          note('wake', "A wake note got no answer from the app. Look in the lead's chat to see if it arrived.", { stays: true, tone: 'warn' });
-          render();
-        }
-        const ack = await host.call('panel_wake_sent', { id: wake.id, how }, true);
-        if (ack.hasEnded) { end(); break; }
-        if (ack.refused !== undefined) break;
       }
     } finally {
       if (mine === wakeRun) wakeLoopOn = false;

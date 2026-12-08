@@ -902,7 +902,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       members.delete(record.id)
       return { refused: REFUSALS.record }
     }
-    wakes?.onMemberMove(record, undefined, 'starting', ownerLeadKey(member))
+    wakes?.onMemberMove(record, undefined, 'starting', ownerLeadKey(member), who.host)
 
     member.isStarting = true
     let more: string | undefined
@@ -956,7 +956,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     changed()
     const isCapped = held.isPeer && wakesOf(member) >= settings.maxWakesPerHour
     deliver(member)
-    if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt)
+    if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt, who.host)
     if (!member.held.includes(held)) return { text: 'delivered' }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }
   }
@@ -1500,7 +1500,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       log(REFUSALS.record)
       return { refused: REFUSALS.record }
     }
-    wakes?.onMemberMove(record, before.state, 'starting', ownerLeadKey(member))
+    wakes?.onMemberMove(record, before.state, 'starting', ownerLeadKey(member), who?.host)
     member.isStarting = true
     changed()
     let why: string | undefined

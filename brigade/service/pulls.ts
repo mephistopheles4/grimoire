@@ -65,6 +65,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   const closing = new AbortController()
   /** When the last runs started, at most `MAX_RUNS` of them. */
   const asking = new Map<string, Promise<void>>()
+  const waits = new Map<string, Set<() => void>>()
   let startedAt: number[] = []
   let isPolling = false
   let timer: NodeJS.Timeout | undefined
@@ -107,11 +108,48 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
 
   const peek = (connection: string, lead: string): Looked => inspect(connection, lead).looked
 
+  async function waitForSlot(key: string, waitMs: number): Promise<void> {
+    await new Promise<void>(resolve => {
+      const group = waits.get(key) ?? new Set<() => void>()
+      waits.set(key, group)
+      const done = () => {
+        clearTimeout(waitTimer)
+        group.delete(done)
+        if (group.size === 0) waits.delete(key)
+        resolve()
+      }
+      const waitTimer = setTimeout(done, waitMs).unref()
+      group.add(done)
+    })
+  }
+
+  function wakeWaits(key?: string): void {
+    if (key !== undefined) {
+      for (const done of [...(waits.get(key) ?? [])]) done()
+      return
+    }
+    for (const group of [...waits.values()]) for (const done of [...group]) done()
+  }
+
   async function keep(connection: string, lead: string, repo?: string): Promise<Looked> {
+    const key = `${connection}:${lead}`
     const { looked, wanted } = inspect(connection, lead)
-    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted })
+    looks.set(key, { at: Date.now(), wanted })
     if (repo !== undefined && !closing.signal.aborted) {
-      await ask(repo.toLowerCase())
+      const target = repo.toLowerCase()
+      while (!closing.signal.aborted && looks.has(key)) {
+        const busy = asking.get(target)
+        if (busy) {
+          await busy
+          break
+        }
+        const waitMs = startedAt.length < MAX_RUNS ? 0 : EVERY_MS + startedAt[0] - Date.now()
+        if (waitMs <= 0) {
+          await ask(target)
+          break
+        }
+        await waitForSlot(key, waitMs)
+      }
       return inspect(connection, lead).looked
     }
     void poll()
@@ -119,7 +157,9 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   }
 
   function drop(connection: string, lead: string): void {
-    looks.delete(`${connection}:${lead}`)
+    const key = `${connection}:${lead}`
+    looks.delete(key)
+    wakeWaits(key)
     if (!nextRepo()) {
       clearTimeout(timer)
       timer = undefined
@@ -210,6 +250,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     close() {
       clearTimeout(timer)
       closing.abort()
+      wakeWaits()
     },
   }
 }

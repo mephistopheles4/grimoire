@@ -37,8 +37,8 @@ export type Wakes = {
   ping(session: string): void
   opened(leadUuid: string): void
   autonomyDropped(leadUuid: string): void
-  onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string): void
-  onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number): void
+  onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string, leadHost?: string): void
+  onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number, leadHost?: string): void
   next(connection: string, leadUuid: string, signal: AbortSignal): Promise<{ wake?: Wake }>
   sent(connection: string, leadUuid: string, id: string, how: WakeOutcome): void
   verifyNote(leadUuid: string | undefined, host: string | undefined, isStranger: boolean, note: string): string
@@ -250,14 +250,28 @@ export function openWakes({
     }
   }
 
-  function resolveWaiter(entry: LeadWake, answer: { wake?: Wake }): boolean {
+  function resolveWaiter(entry: LeadWake, answer: { wake?: Wake }, armGone = true): boolean {
     const w = entry.waiter
     if (!w) return false
     entry.waiter = undefined
     clearTimeout(w.timer)
     w.cleanup()
+    if (armGone && !closing.signal.aborted && entry.isAttached) {
+      clearTimeout(entry.goneTimer)
+      entry.goneTimer = setTimeout(() => detach(entry), pageGoneMs).unref()
+    }
     w.resolve(answer)
     return true
+  }
+
+  function minPrDueIn(entry: LeadWake): number {
+    if (entry.repoAskedAt.size === 0) return 0
+    const now = Date.now()
+    let soonest = Infinity
+    for (const at of entry.repoAskedAt.values()) {
+      soonest = Math.min(soonest, Math.max(0, at + prPollMs - now))
+    }
+    return soonest === Infinity ? 0 : soonest
   }
 
   function nextReadyDelay(entry: LeadWake): number | undefined {
@@ -265,6 +279,11 @@ export function openWakes({
     const hasReadyMember = [...entry.pendingMembers.values()].some(m => m.settledAt <= now)
     const hasPendingPr = entry.pendingPr !== undefined
     if (!hasReadyMember && !hasPendingPr) {
+      if (entry.recheckPrsOnIdle && !entry.pollingPrs) {
+        if (entry.inFlight > 0) return undefined
+        const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
+        return Math.max(activityRemaining, minPrDueIn(entry))
+      }
       const soonest = [...entry.pendingMembers.values()].reduce((min, m) => Math.min(min, m.settledAt), Infinity)
       return soonest === Infinity ? undefined : Math.max(0, soonest - now)
     }
@@ -370,6 +389,9 @@ export function openWakes({
       return
     }
     if (!entry.waiter || !isLeadIdle(entry)) return
+    if (entry.recheckPrsOnIdle && !entry.pollingPrs && minPrDueIn(entry) === 0) {
+      void runPrPass(entry)
+    }
     const now = Date.now()
     const readyMembers = [...entry.pendingMembers.values()].filter(m => m.settledAt <= now)
     for (const m of readyMembers) entry.pendingMembers.delete(m.memberId)
@@ -377,6 +399,22 @@ export function openWakes({
     entry.pendingPr = undefined
     if (readyMembers.length === 0 && !pr) return
     dispatchWake(entry, readyMembers, pr)
+  }
+
+  function pruneRemovedPrFromCurrent(entry: LeadWake, membersMap: ReadonlyMap<string, string>, cardsOf: ReadonlyMap<string, readonly string[]>): void {
+    const cur = entry.current
+    if (!cur || cur.waitingAck || !cur.prNote) return
+    const anyRemoved =
+      cur.prNote.prs.some(p => !membersMap.has(p.key)) ||
+      cur.prNote.down.some(d => !cardsOf.has(d.repo))
+    if (!anyRemoved) return
+    const anyLeft =
+      cur.prNote.prs.some(p => membersMap.has(p.key)) ||
+      cur.prNote.down.some(d => cardsOf.has(d.repo))
+    prReleased(entry.watch, cur.prNote)
+    cur.prNote = undefined
+    rebuildRetryingCurrent(entry)
+    if (anyLeft) entry.recheckPrsOnIdle = true
   }
 
   function isWaitsOnLeadCard(entry: LeadWake, record: DispatchRecord): boolean {
@@ -411,15 +449,18 @@ export function openWakes({
       }
 
       if (dueRepos.size === 0) {
-        // Still prune removed PR cards from PrWatch cleanly.
+        // Still prune removed PR cards from PrWatch and any retrying wake cleanly.
         const pruned = prNote(entry.watch, membersMap, [], cardsOf, false)
         void pruned
+        pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
+        if (cardsOf.size === 0 && isLeadIdle(entry)) entry.recheckPrsOnIdle = false
         return
       }
 
       const allFound: WatchedPr[] = []
       const abortSignal = closing.signal
-      for (const repo of dueRepos) {
+      const orderedRepos = [...dueRepos].sort((a, b) => (entry.repoAskedAt.get(a) ?? 0) - (entry.repoAskedAt.get(b) ?? 0))
+      for (const repo of orderedRepos) {
         if (abortSignal.aborted || !entry.isAttached || !entry.connection) return
         const windowCut = Date.now() - GH_WINDOW_MS
         ghWatchTimes = ghWatchTimes.filter(t => t > windowCut)
@@ -454,7 +495,7 @@ export function openWakes({
             const refreshed = await pulls.keep(entry.connection, entry.uuid, repo)
             if (abortSignal.aborted || !entry.isAttached) return
             for (const num of vanished) {
-              const row = refreshed.answers.base.get(num) ?? refreshed.answers.named?.get(repo)?.get(num)
+              const row = (repo === pinnedLower ? refreshed.answers.base.get(num) : undefined) ?? refreshed.answers.named?.get(repo)?.get(num)
               if (row && isPrEnded(row.state)) prevOpen.delete(num)
               else ok = false
             }
@@ -471,6 +512,7 @@ export function openWakes({
       }
 
       if (abortSignal.aborted || !entry.isAttached) return
+      pruneRemovedPrFromCurrent(entry, membersMap, cardsOf)
       const idle = isLeadIdle(entry)
       const note = prNote(entry.watch, membersMap, allFound, cardsOf, idle)
       if (!idle) {
@@ -479,6 +521,7 @@ export function openWakes({
       }
       entry.recheckPrsOnIdle = false
       if (note) {
+        if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
         entry.pendingPr = note
         schedule(entry)
       }
@@ -509,6 +552,7 @@ export function openWakes({
     clearTimeout(entry.prTimer)
     entry.prTimer = undefined
     entry.isAttached = false
+    if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
     entry.pendingPr = undefined
     if (entry.connection) pulls.drop(entry.connection, entry.uuid)
     if (entry.current) {
@@ -517,7 +561,7 @@ export function openWakes({
       clearTimeout(cur.retryTimer)
       entry.current = undefined
       if (cur.waitingAck) {
-        entry.consumedLate.add(cur.id)
+        rememberConsumed(entry, cur.id)
       } else {
         // Definite host refusal (not dispatched/ambiguous): restore unacknowledged items so reopen resumes them cleanly.
         for (const m of cur.members) entry.pendingMembers.set(m.memberId, { ...m, settledAt: Date.now() })
@@ -543,14 +587,7 @@ export function openWakes({
     entry.inFlight = Math.max(0, entry.inFlight - 1)
     entry.lastActivityAt = Date.now()
     if (entry.inFlight === 0 && entry.isAttached) {
-      clearTimeout(entry.debounceTimer)
-      entry.debounceTimer = setTimeout(() => {
-        if (entry.recheckPrsOnIdle && entry.isAttached && isLeadIdle(entry)) {
-          entry.recheckPrsOnIdle = false
-          void runPrPass(entry)
-        }
-        schedule(entry)
-      }, idleDebounceMs).unref()
+      schedule(entry)
     }
   }
 
@@ -572,13 +609,17 @@ export function openWakes({
     resetIdleTimer(entry)
   }
 
-  function onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string): void {
+  function onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string, leadHost?: string): void {
+    if (leadHost !== undefined && leadHost !== 'antigravity') return
     const uuid = uuidOfKey(ownerLeadKey ?? record.lead)
     if (!uuid || record.leadGone) return
+    if (leads.meta(uuid)?.host === 'codex') return
+    if (leadHost !== 'antigravity' && !leadMap.has(uuid.toLowerCase())) return
     const entry = ensureLead(uuid)
     if (isRunning(nextState)) {
       entry.armed.add(record.id)
       entry.pendingMembers.delete(record.id)
+      removeCurrentMember(entry, record.id)
       return
     }
     if (!isTerminalWake(nextState)) return
@@ -595,8 +636,8 @@ export function openWakes({
     schedule(entry)
   }
 
-  function onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number): void {
-    const entry = leadMap.get(leadUuid.toLowerCase())
+  function onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number, leadHost?: string): void {
+    const entry = leadMap.get(leadUuid.toLowerCase()) ?? (kind === 'send' && leadHost === 'antigravity' ? ensureLead(leadUuid) : undefined)
     if (!entry) return
     if (kind === 'send') {
       entry.armed.add(memberId)
@@ -627,30 +668,25 @@ export function openWakes({
   async function next(connection: string, leadUuid: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
     if (closing.signal.aborted) return {}
     const entry = ensureLead(leadUuid)
-    if (entry.waiter) resolveWaiter(entry, {})
+    clearTimeout(entry.goneTimer)
+    entry.goneTimer = undefined
+    if (entry.waiter) resolveWaiter(entry, {}, false)
     const reattach = !entry.isAttached
     if (entry.connection && entry.connection !== connection) pulls.drop(entry.connection, entry.uuid)
     entry.connection = connection
     entry.isAttached = true
     entry.wasAttached = true
-    clearTimeout(entry.goneTimer)
-    entry.goneTimer = setTimeout(() => detach(entry), pageGoneMs).unref()
     void pulls.keep(connection, entry.uuid)
 
     return await new Promise<{ wake?: Wake }>(resolve => {
       const timer = setTimeout(() => {
         if (entry.waiter?.timer === timer) {
-          entry.waiter = undefined
-          cleanup()
-          resolve({})
+          resolveWaiter(entry, {})
         }
       }, nextMs).unref()
       const onAbort = () => {
         if (entry.waiter?.timer === timer) {
-          entry.waiter = undefined
-          clearTimeout(timer)
-          cleanup()
-          resolve({})
+          resolveWaiter(entry, {})
         }
       }
       const cleanup = () => {
@@ -659,10 +695,6 @@ export function openWakes({
       signal.addEventListener('abort', onAbort, { once: true })
       entry.waiter = { connection, resolve, timer, cleanup }
       if (reattach) schedulePr(entry, true)
-      if (entry.recheckPrsOnIdle && isLeadIdle(entry)) {
-        entry.recheckPrsOnIdle = false
-        void runPrPass(entry)
-      }
       schedule(entry)
     })
   }
@@ -757,12 +789,12 @@ export function openWakes({
   }
 
   function letGo(): void {
-    for (const entry of leadMap.values()) resolveWaiter(entry, {})
+    for (const entry of leadMap.values()) resolveWaiter(entry, {}, false)
   }
 
   function release(caller: { connection: string; host?: string }): void {
     for (const entry of leadMap.values()) {
-      if (entry.waiter?.connection === caller.connection) resolveWaiter(entry, {})
+      if (entry.waiter?.connection === caller.connection) resolveWaiter(entry, {}, false)
       if (entry.connection === caller.connection && entry.isAttached) detach(entry)
     }
   }

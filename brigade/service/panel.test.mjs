@@ -238,6 +238,9 @@ test('claim 4: a tool of the panel is hidden from the model, and refused to it',
     for (const params of [ofModel(A), ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), PANEL_REFUSALS.ownerOnly);
     isRefused(await lead.press(name, { ...args[name], more: 1 }), PANEL_REFUSALS.input);
   }
+  for (const bad of [{ id: '', how: 'taken' }, { id: 123, how: 'taken' }, { id: '1-abcd', how: 'bogus' }]) {
+    isRefused(await lead.press('panel_wake_sent', bad), PANEL_REFUSALS.input);
+  }
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
