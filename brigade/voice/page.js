@@ -32,7 +32,7 @@
     : undefined;
   // Multiplayer voice: only on the page a Claude Code chat opened at this computer, whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1).
   multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close() })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); } })
     : undefined;
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (docs/spec/0044-incantation-hears-through-the-page.md, S4).
   const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;

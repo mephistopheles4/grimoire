@@ -480,3 +480,128 @@ test('0050 claims C6 & C8: live reload emits name notice (when !holder) and refr
   t.after(() => hl.stop());
   assert.equal('ok' in (await previewMic('One sec.', hr.home, 5000)), false);
 });
+
+test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
+  const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
+  const { openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
+  const { reloadMic } = await import('../brigade/service/mic.ts');
+
+  // C12: isNameAddressed Unicode word boundaries, NFC, curly apostrophe, multi-word, and substring rejection.
+  assert.equal(isNameAddressed('Wisp, check the tests.', 'Wisp'), true);
+  assert.equal(isNameAddressed('Hey wisp!', 'Wisp'), true);
+  assert.equal(isNameAddressed("That's Wisp\u2019s job", 'Wisp'), true);
+  assert.equal(isNameAddressed('Hey Sir   Wisp, run it', 'Sir Wisp'), true);
+  assert.equal(isNameAddressed('cafe\u0301, help me', 'caf\u00e9'), true);
+  assert.equal(isNameAddressed('Do not whisper in here.', 'Wisp'), false);
+  assert.equal(isNameAddressed('wispily drifting', 'Wisp'), false);
+  assert.equal(isNameAddressed('', 'Wisp'), false);
+
+  // C10 & C13 & C14 & C15: live listener with room: 1 pipe, SharedSound room/syncRoom, name-gated cues, and room: group*.
+  const { r } = await pageRig(t, {
+    engineOptions: {
+      text: texts(
+        'Hey Sam, pass the coffee.',
+        'Wisp, check the logs.',
+        'One sec.',
+        'Unaddressed after toggle off.',
+        'Back to solo room.',
+      ),
+    },
+  });
+  const meta = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
+  assert.equal(meta.room, 1, 'C10: run/phone advertises room: 1');
+  assert.equal(meta.pipe_version, 2, 'C10: PIPE_VERSION stays 2');
+  await until(() => r.engine.spun === 6, 'default Wisp cues synthesized', 2000);
+
+  const shared = openSharedSound({ home: r.home });
+  t.after(() => shared.close());
+  const phoneView = shared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER);
+
+  // Push 1 non-mine peer -> group mode (2+ people).
+  phoneView.room(1);
+  shared.syncRoom();
+  await tick(80);
+
+  // 1) Unaddressed turn in group mode with nameGatedCues ON: zero cue, delivers with `room: group`.
+  r.t += 5000;
+  r.turn();
+  const out1 = await wait(r.home);
+  assert.match(out1, /^room: group$/m);
+  assert.match(out1, /^Heard: "Hey Sam, pass the coffee\."$/m);
+  assert.equal(r.player.spinners.length, 0, 'C13: unaddressed turn in group mode suppresses pre- and post-STT cues');
+
+  // 2) Addressed turn in group mode: post-STT cue plays once, delivers with `room: group`.
+  r.t += 5000;
+  r.turn();
+  const out2 = await wait(r.home);
+  assert.match(out2, /^room: group$/m);
+  assert.match(out2, /^Heard: "Wisp, check the logs\."$/m);
+  await until(() => r.player.spinners.length === 1, 'C13: addressed turn plays one post-STT cue', 1000);
+  await until(() => r.player.spinners[0].ended, 'cue finishes', 500);
+
+  // 3) C13: cue heard back within 4 s on clock() (past 1.5 s echoHoldMs, non-overlap) is dropped as cue echo.
+  const playedWord = r.player.spinners[0].word;
+  assert.ok(playedWord, 'played spinner recorded its word');
+  // Next engine turn returns "One sec." — wait, replace engine text with the exact played cue to prove 4 s cue echo drop.
+  const echoRig = await pageRig(t, {
+    settings: { cues: ['One sec.'], customCues: [] },
+    engineOptions: { text: texts('Wisp, check it.', 'One sec.', 'Real follow up.') },
+  });
+  await until(() => echoRig.r.engine.spun === 1, 'single cue synthesized', 2000);
+  const echoShared = openSharedSound({ home: echoRig.r.home });
+  t.after(() => echoShared.close());
+  echoShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await tick(60);
+  echoRig.r.t += 5000;
+  echoRig.r.turn(); // "Wisp, check it." -> plays "One sec."
+  assert.match(await wait(echoRig.r.home), /^Heard: "Wisp, check it\."$/m);
+  await until(() => echoRig.r.player.spinners.length === 1 && echoRig.r.player.spinners[0].ended, 'cue played', 1000);
+  echoRig.r.t += 2000; // past 1.5 s echoHoldMs, still within 4 s clock() window
+  echoRig.r.turn(); // "One sec." -> must be dropped as recentCueEcho!
+  echoRig.r.t += 5000;
+  echoRig.r.turn(); // "Real follow up." -> delivered directly, proving "One sec." was dropped
+  const afterEcho = await wait(echoRig.r.home);
+  assert.doesNotMatch(afterEcho, /One sec\./, 'C13: cue heard back within 4 s is dropped');
+  assert.match(afterEcho, /^Heard: "Real follow up\."$/m);
+
+  // 4) C14 & C15: toggle nameGatedCues OFF and proactiveGroup ON, reload -> immediate cue + `room: group proactive`.
+  const cur = readSettings(r.home);
+  writeFileSync(settingsPath(r.home), JSON.stringify({ ...cur, nameGatedCues: false, proactiveGroup: true }));
+  assert.equal(await reloadMic(r.home), true);
+  await tick(80);
+  r.t += 5000;
+  r.turn();
+  const out4 = await wait(r.home);
+  assert.match(out4, /^room: group proactive$/m);
+  assert.match(out4, /^Heard: "One sec\."$/m);
+  assert.ok(r.player.spinners.length >= 2, 'C14: toggling nameGatedCues OFF restores immediate cues');
+
+  // 5) C10 & C15: reset room(0) -> back to 1-on-1 (omits `room:` line).
+  phoneView.room(0);
+  await tick(80);
+  r.t += 5000;
+  r.turn();
+  const out5 = await wait(r.home);
+  assert.doesNotMatch(out5, /^room: /m, 'C15: 1-on-1 room omits room: line');
+  assert.match(out5, /^Heard: "Unaddressed after toggle off\."$/m);
+
+  // 6) C10: an owner phone ("This is me", `[voice from the owner on "..."]`) stays 1-on-1 (omits `room:` line).
+  const ownerRig = await pageRig(t, { engineOptions: { text: texts('Owner phone line.') } });
+  const ownerTag = '[voice from the owner on "Pixel"]';
+  ownerRig.s.send('o', Buffer.concat([numberOf(7), Buffer.from(ownerTag)]));
+  await tick(60);
+  const tone = amp => {
+    const b = Buffer.alloc(960);
+    for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+    return b;
+  };
+  for (const [amp, n] of [[1000, 34], [3163, 15], [1000, 15]]) {
+    for (let i = 0; i < n; i++) {
+      ownerRig.s.send('s', Buffer.concat([numberOf(7), tone(amp)]));
+      ownerRig.r.t += 30;
+    }
+  }
+  const ownerOut = await wait(ownerRig.r.home);
+  assert.match(ownerOut, /^from \[voice from the owner on "Pixel"\]$/m);
+  assert.doesNotMatch(ownerOut, /^room: /m, 'C10: owner phone marked This is me stays 1-on-1');
+});

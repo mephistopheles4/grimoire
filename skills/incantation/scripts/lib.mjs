@@ -148,6 +148,16 @@ export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customC
 
 const CUE_STRIP = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/gu;
 export const cleanCueText = raw => String(raw).replace(CUE_STRIP, '').replace(/[ \t]+/g, ' ').trim();
+const REGEX_META = /[.*+?^${}()|[\]\\]/g;
+/** Returns true when `text` directly addresses `familiarName` on Unicode word boundaries (docs/spec/0049, S6.3). */
+export function isNameAddressed(text, familiarName = DEFAULT_NAME) {
+  if (typeof text !== 'string' || typeof familiarName !== 'string') return false;
+  const hay = text.normalize('NFC').replaceAll('\u2019', "'").replace(/\s+/g, ' ').trim();
+  const name = familiarName.normalize('NFC').replaceAll('\u2019', "'").replace(/[ \t]+/g, ' ').trim();
+  if (!hay || !name) return false;
+  const escaped = name.replace(REGEX_META, '\\$&').replace(/ /g, '\\s+');
+  return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{M}\\p{N}])`, 'iu').test(hay);
+}
 const isCueLength = cleaned => {
   const len = Array.from(cleaned).length;
   return len >= 1 && len <= 28;

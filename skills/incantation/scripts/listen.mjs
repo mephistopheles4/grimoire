@@ -35,7 +35,7 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
@@ -122,6 +122,7 @@ const WAIT_LINE = new RegExp(
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
+    '|room: group(?: proactive)?',
     '|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|interrupted|progress-due|quiet \\d{1,4}|stopped',
     `|listener error (?:${REASONS.join('|')})`,
     ')$',
@@ -142,7 +143,7 @@ export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused',
 
 // The instant acknowledgement (W3, W6, S5.2; docs/spec/0050, S5.2): Wisp-native cues.
 export const SPINNERS = WISP_CUES;
-const cueKey = text => String(text).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+const cueKey = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
 /** Active cue phrases from current settings (preset starter cues + enabled custom cues). */
 const activeCueTexts = s => {
@@ -346,17 +347,22 @@ export async function startListener(options = {}) {
     let unheard = 0; // turns the gate handed over whose text is not settled yet
     const endedChains = new Set(); // cut turns whose continuation did not come
     const spinnerClips = [];
+    const spinnerKeys = [];
     let cueGen = 0;
     let cueEchoKeys = new Set(SPINNER_KEYS);
     const recentCueEcho = []; // { key, at } for 4 s on clock()
     let previewing = false;
     let lastSettingsName = settings.name ?? DEFAULT_NAME;
+    const isRecentCueEcho = (text, at = clock()) => {
+      const k = cueKey(text);
+      if (!k) return false;
+      return recentCueEcho.some(e => at - e.at >= -500 && at - e.at <= 4000 && e.key === k);
+    };
     const isCueEcho = text => {
       const k = cueKey(text);
       if (!k) return false;
       if (cueEchoKeys.has(k)) return true;
-      const now = clock();
-      return recentCueEcho.some(e => now - e.at < 4000 && e.key === k);
+      return isRecentCueEcho(text);
     };
     let lastSpinner = -1;
     let spinner = null; // the handle of the spinner word playing now
@@ -401,7 +407,11 @@ export async function startListener(options = {}) {
     // is heard beside it, each under its own tag, in `phones` by its number on the pipe (S8.2).
     let micFrom = 'pc';
     let phonePipe = null;
+    let roomPeers = 0; // non-mine joined phones reported by the service ('u' frame, docs/spec/0049 S6.1)
     const phones = new Map(); // n -> { n, tag, gate, speech, carry, quiet }
+    const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
+    const isGroupRoom = () => roomPeers > 0 || [...phones.values()].some(phone => !isOwnerTag(phone.tag));
+    const isNameGated = () => isGroupRoom() && settings.nameGatedCues !== false;
     const phonesHearing = () => [...phones.values()].some(phone => phone.gate.hearing);
     const anyHearing = () => gate.hearing || phonesHearing();
     let phoneUnheard = 0; // phone turns whose text is not settled yet
@@ -668,6 +678,8 @@ export async function startListener(options = {}) {
         allGates.delivered(clock());
         const quiet = Math.floor((now - lastDeliveryAt) / knobs.quietMs);
         if (quiet > 0) lines.push(`quiet ${Math.min(quiet, 9999)}`);
+        const inGroup = isGroupRoom() || Boolean(speaker && !isOwnerTag(speaker));
+        if (inGroup) lines.push(settings.proactiveGroup ? 'room: group proactive' : 'room: group');
         lastDeliveryAt = now;
       }
       if (notices.has('ready')) {
@@ -741,9 +753,12 @@ export async function startListener(options = {}) {
     };
 
     // The gate says no continuation came for a cut turn: it goes as it is, now or when its text settles.
-    const endChain = chain => {
+    const endChain = (chain, isPhone = false) => {
       endedChains.add(chain);
       if (endedChains.size > 50) endedChains.delete(endedChains.values().next().value);
+      if (chainNamed.delete(chain) && isNameGated() && !current && !voiceMuted && spinnerClips.length > 0 && (isPhone || !silenced())) {
+        playSpinner(true);
+      }
       releaseHeld(chain);
       serve();
     };
@@ -805,6 +820,11 @@ export async function startListener(options = {}) {
         handle = null;
       }
       if (!handle) return;
+      const playedKey = spinnerKeys[lastSpinner];
+      if (playedKey) {
+        recentCueEcho.push({ key: playedKey, at: clock() });
+        while (recentCueEcho.length > 8) recentCueEcho.shift();
+      }
       spinner = handle;
       allGates.sound(true, clock());
       handle.done.then(() => {
@@ -820,6 +840,8 @@ export async function startListener(options = {}) {
 
     // The cut chains whose last cut part was lost or was only noise: nothing to cue.
     const lostChains = new Set();
+    // The cut chains whose earlier chunk(s) directly addressed the familiar name (docs/spec/0049, S6.3).
+    const chainNamed = new Set();
 
     // The cue plays at the gate's end of speech, before the turn is transcribed, so the
     // person hears it at once and not seconds later where it would sound like a reply (S5.2).
@@ -898,6 +920,7 @@ export async function startListener(options = {}) {
       if (text === null) {
         spinner?.stop(); // nothing was understood: no cue for it
         if (turn.cut) lostChains.add(turn.chain);
+        chainNamed.delete(turn.chain);
         if (userMuted && !turn.tag) return;
         sttFails++;
         if (sttFails >= knobs.sttFailures) return finish('stt');
@@ -922,20 +945,33 @@ export async function startListener(options = {}) {
       // past the echo check below, the limit of deliveries and the wait for a second half.
       const passes = isStopWord(text) || (holder !== null && isClosing(text));
       // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
-      // The cue was played at the end of speech, before this text existed: stop it where it stands.
-      if (isFragment(text) || (turn.overlap && !passes && (isCueEcho(text) || isEcho(text, recentSpoken())))) {
+      // Recent cue echo (4 s on clock()) runs independently of turn.overlap so custom cues and previews
+      // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (docs/spec/0049, S6.3).
+      if (isFragment(text) || (!passes && isRecentCueEcho(text, turn.from ?? clock())) || (turn.overlap && !passes && (isCueEcho(text) || isEcho(text, recentSpoken())))) {
         spinner?.stop();
         if (turn.cut) lostChains.add(turn.chain);
+        chainNamed.delete(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
       }
       if (isHeardTwice(turn, text)) {
         spinner?.stop();
+        chainNamed.delete(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
       }
       if (turn.cut) lostChains.delete(turn.chain);
       if (passes) spinner?.stop();
+      const hadCurrent = Boolean(current);
+      const familiarName = settings.name ?? DEFAULT_NAME;
+      if (turn.cut) {
+        if (isNameAddressed(text, familiarName)) chainNamed.add(turn.chain);
+      } else {
+        const wasNamed = isNameAddressed(text, familiarName) || chainNamed.delete(turn.chain);
+        if (isNameGated() && !hadCurrent && !passes && (turn.tag || !silenced()) && !voiceMuted && spinnerClips.length > 0 && wasNamed) {
+          playSpinner(true);
+        }
+      }
       shownGroup++;
       // A real turn heard moves the reply on (W8): a line still playing stops,
       // every say that has not started is dropped (its caller gets say-held),
@@ -1292,6 +1328,7 @@ export async function startListener(options = {}) {
       const gen = ++cueGen;
       const texts = activeCueTexts(settings);
       const clips = [];
+      const clipKeys = [];
       const keys = new Set();
       for (const line of texts) {
         if (finished || gen !== cueGen) return;
@@ -1299,10 +1336,14 @@ export async function startListener(options = {}) {
         if (k) keys.add(k);
         const wav = await Promise.resolve(engine.synthesize(line)).catch(() => null);
         if (finished || gen !== cueGen) return;
-        if (wav) clips.push(leadSilence(wav));
+        if (wav) {
+          clips.push(leadSilence(wav));
+          clipKeys.push(k);
+        }
       }
       if (finished || gen !== cueGen) return;
       spinnerClips.splice(0, spinnerClips.length, ...clips);
+      spinnerKeys.splice(0, spinnerKeys.length, ...clipKeys);
       cueEchoKeys = keys;
       lastSpinner = -1;
     };
@@ -1404,7 +1445,7 @@ export async function startListener(options = {}) {
       if (finished) return;
       for (const e of gate.frame(clean, clock(), cancelled ? raw : null, speech ? speech(clean) : true)) {
         if (e.type === 'turn') {
-          if (!e.cut) earlyCue();
+          if (!e.cut && !isNameGated()) earlyCue();
           e.tag = tag;
           e.to = clock();
           e.from = e.to - e.pcm.length / 32;
@@ -1412,8 +1453,8 @@ export async function startListener(options = {}) {
         }
         else if (e.type === 'barge') bargeIn();
         else if (e.type === 'cut-over') {
-          if (!lostChains.delete(e.chain)) earlyCue();
-          endChain(e.chain);
+          if (!lostChains.delete(e.chain) && !isNameGated()) earlyCue();
+          endChain(e.chain, false);
         }
       }
       turnHold.tick(clock(), anyHearing());
@@ -1523,15 +1564,15 @@ export async function startListener(options = {}) {
         // Each gate counts its own chains: a phone's are kept apart from the PC's and from each other's.
         if (e.chain !== undefined) e.chain = `${phone.n}.${e.chain}`;
         if (e.type === 'turn') {
-          if (!e.cut) playSpinner(true);
+          if (!e.cut && !isNameGated()) playSpinner(true);
           e.tag = phone.tag;
           e.to = clock();
           e.from = e.to - e.pcm.length / 32;
           turnHold.offer(e, clock());
         } else if (e.type === 'barge') bargeIn(true);
         else if (e.type === 'cut-over') {
-          if (!lostChains.delete(e.chain)) playSpinner(true);
-          endChain(e.chain);
+          if (!lostChains.delete(e.chain) && !isNameGated()) playSpinner(true);
+          endChain(e.chain, true);
         }
       }
       turnHold.tick(clock(), anyHearing());
@@ -1629,6 +1670,7 @@ export async function startListener(options = {}) {
     if (openSource) {
       try {
         const lost = () => {
+          roomPeers = 0;
           for (const n of [...phones.keys()]) phoneCloses(n);
           pageGone();
         };
@@ -1636,7 +1678,7 @@ export async function startListener(options = {}) {
           home,
           platform,
           handshakeMs: knobs.handshakeMs,
-          on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), pageTake: pageTakes, pageLeave: () => pageGone(), lost, mismatch: () => sayVoices('mismatch') },
+          on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), room: peers => { roomPeers = peers; }, pageTake: pageTakes, pageLeave: () => pageGone(), lost, mismatch: () => sayVoices('mismatch') },
         });
       } catch {
         phonePipe = null; // no phone this time; the PC's mic works as before

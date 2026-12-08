@@ -1750,3 +1750,64 @@ test('0034 S8.2, claim 19: a listener of another pipe version is not joined, and
 test('0044 S6.6, claim 12: the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {
   assert.match(acceptOf('dGhlIHNhbXBsZSBub25jZQ==', 'chat'), /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
 });
+
+test('0049 claim C10: phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
+  const pushed = [];
+  const fakeSound = {
+    join: () => ({
+      take: async () => false,
+      takePage: async () => false,
+      retag: () => {},
+      samples: () => {},
+      played: () => {},
+      leave: () => {},
+      holder: () => undefined,
+      holders: () => [],
+      isMutedAtPc: () => false,
+      room: peers => pushed.push(peers),
+      syncRoom: () => {},
+      close: () => {},
+    }),
+    syncRoom: () => {},
+    close: () => {},
+  };
+  const { access, port, host } = await serve({ sound: fakeSound });
+  const join = (person, phone) => new Promise((resolve, reject) => {
+    const body = JSON.stringify({ person, phone, code: CODE });
+    const req = https.request({
+      host: ADDRESS, port, path: '/join', method: 'POST', rejectUnauthorized: false,
+      headers: { Host: host, Origin: `https://${host}`, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+    }, res => {
+      const chunks = [];
+      res.on('data', d => chunks.push(d));
+      res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+
+  // Guest joins -> non-mine count becomes 1.
+  await join('Maya', 'Pixel');
+  assert.equal(pushed.at(-1), 1);
+  const mayaId = access.status().phones[0].id;
+
+  // Marking phone as "This is me" (mine: true) drops non-mine count back to 0 (1-on-1).
+  access.mark(mayaId, true);
+  assert.equal(pushed.at(-1), 0);
+
+  // Unmarking returns non-mine count to 1.
+  access.mark(mayaId, false);
+  assert.equal(pushed.at(-1), 1);
+
+  // Disconnecting drops non-mine count to 0.
+  access.disconnect(mayaId);
+  assert.equal(pushed.at(-1), 0);
+
+  // Re-join, then off() and erase() each reset room(0).
+  await join('Sam', 'iPhone');
+  assert.equal(pushed.at(-1), 1);
+  await access.off();
+  assert.equal(pushed.at(-1), 0);
+  await access.erase();
+  assert.equal(pushed.at(-1), 0);
+});

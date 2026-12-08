@@ -85,7 +85,7 @@ async function phoneRig(t, options = {}) {
 }
 
 test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s words come under its tag; each line plays on the PC and goes down to the phone', async t => {
-  const { r, s } = await phoneRig(t);
+  const { r, s } = await phoneRig(t, { settings: { nameGatedCues: false } });
   await r.opens();
   assert.equal(r.recorder.killed, false, 'the PC\'s mic stays open');
   assert.equal(r.mic(), null, 'run/mic names no phone: the PC\'s mic is ffmpeg');
