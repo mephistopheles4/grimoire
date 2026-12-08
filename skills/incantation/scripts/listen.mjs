@@ -967,7 +967,7 @@ export async function startListener(options = {}) {
       const stillCut = Boolean(turn.cut && !endedChains.has(turn.chain));
       const prevNamed = chainNamed.delete(turn.chain);
       if (stillCut) {
-        if (isNameAddressed(text, familiarName)) {
+        if (prevNamed || isNameAddressed(text, familiarName)) {
           chainNamed.add(turn.chain);
           if (chainNamed.size > 50) chainNamed.delete(chainNamed.values().next().value);
         }

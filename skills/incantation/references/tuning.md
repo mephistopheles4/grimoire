@@ -77,7 +77,7 @@ a yes after a say-back, or over one.
 ## Group rooms
 
 When a delivery carries `room: group` (default for 2+ people in multiplayer), stay
-silent unless directly addressed by your configured name (`Wisp`). When it carries
+silent unless directly addressed by your configured name (default `Wisp`). When it carries
 `room: group proactive`, stay quiet during casual banter, answer when named, and
 chime in only for clear task or safety/correctness risks. Fixed unaddressed stop
 words and say-back rules in `SKILL.md` always hold.

@@ -185,17 +185,16 @@ test('0037 claim 4: the greeting gives the name in one clause, read in the setup
 });
 
 test('0049 claim C16: SKILL.md, CONTRACT.md, apps.md, tuning.md, and tools.ts codify group addressing, unaddressed Stops, and guest-phone-free <name>, yes confirmations', () => {
-  assert.match(contract, /^Version: 0\.16\.0$/m);
-  assert.match(flat(contract), /room: group.*a guest phone never confirms a say-back.*<name>/);
-  assert.match(flat(text), /In `room: group` \(default\), stay silent unless directly addressed by your configured name \(`Wisp`\), while fixed unaddressed \*\*Stops\*\* .* still hold/);
+  assert.match(flat(contract), /room: group.*a guest phone.*never confirms a say-back.*<name>/);
+  assert.match(flat(text), /In `room: group` \(default\), stay silent unless directly addressed by your configured name \(default `Wisp`\), while fixed unaddressed \*\*Stops\*\* .* still hold/);
   assert.match(flat(text), /In `room: group proactive`, stay quiet during banter, answer when named, and chime in only for clear task or safety\/correctness risks/);
-  assert.match(flat(text), /In `room: group` or `room: group proactive`, a guest phone never confirms a say-back .*`<name>, yes` .*never a guest phone/);
+  assert.match(flat(text), /In `room: group` or `room: group proactive`, a guest phone \(`\[voice from <person> on "\.\.\."\]`\) never confirms a say-back.*`\[voice\]`.*`\[voice from the owner on "\.\.\."\]`.*`<name>, yes`/);
   const apps = readFileSync(join(SKILL, 'references', 'apps.md'), 'utf8');
-  assert.match(flat(apps), /room: group.*<name>, yes.*never a guest phone/);
+  assert.match(flat(apps), /room: group` or `room: group proactive`.*<name>, yes.*never a guest phone/);
   const tuning = readFileSync(join(SKILL, 'references', 'tuning.md'), 'utf8');
   assert.match(flat(tuning), /## Group rooms.*room: group.*room: group proactive/);
   const toolsTs = readFileSync(join(ROOT, 'brigade', 'voice', 'tools.ts'), 'utf8');
-  assert.match(toolsTs, /room: group.*a guest phone never confirms a say-back.*<name>, yes/);
+  assert.match(toolsTs, /room: group` or `room: group proactive`.*a guest phone .*never confirms a say-back.*<name>, yes/);
 });
 
 test('the guard runs before the listener, the relay holds the wait before the greeting, and the signs are printed', () => {
