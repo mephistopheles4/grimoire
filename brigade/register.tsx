@@ -273,11 +273,11 @@ import {
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, noViewSays, parseWaitKey, shownOf, signPress, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, noViewSays, parseWaitKey, shownOf, signPress, signRenew, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { drawnInput, keyOf } from './pane-key.ts'
+import { drawnInput, keyOf, keyTagOf, nextRenewSecret, renewSecretOf } from './pane-key.ts'
 import {
   registerWriter, writerEpoch, writerSession,
 // @ts-ignore TS5097: Node needs the extension.
@@ -3309,11 +3309,15 @@ async function askCopy($: EngineInterface, live: () => boolean) {
 // As it loads, before the session takes a prompt, the mod asks the service for this connection's
 // key, which the service gives once per connection and never again on it. The key is in this
 // module alone: a reload loses it, and the service then refuses a second one, so the pane says
-// Allow is off until the session starts again. While the pane is open the mod lists its members'
+// Allow is off until the session starts again. A restart of the service does not: the mod renews
+// its key on the new connection with a proof its old key gives (docs/spec/0048-pane-key-survives-a-service-restart.md). While the pane is open the mod lists its members'
 // held requests and owner's-list entries, asks for an input only on a press of Show input, and
 // signs each press with an HMAC under the key (./owner-waits.ts). No model sees any of it.
 
 let paneKey: Uint8Array | undefined
+/** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
+ *  renewal the shim checked moves it on, as the shim's does (docs/spec/0048-pane-key-survives-a-service-restart.md, S3.7). */
+let renewSecret: string | undefined
 let keyLack: KeyLack | undefined = 'asking'
 let ownerWaits: Waiting[] = []
 /** The inputs shown, by request or entry id, each with its nonce for one press. */
@@ -3357,6 +3361,7 @@ async function askKeyOnce($: EngineInterface) {
     keyReached = got !== undefined
     const key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
     paneKey = key
+    renewSecret = key === undefined ? undefined : renewSecretOf(key)
     keyLack = key !== undefined ? undefined : typeof got === 'object' ? 'refused' : 'unreached'
   } catch {
     keyLack = 'unreached'
@@ -3367,14 +3372,66 @@ async function askKeyOnce($: EngineInterface) {
 const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
 
 /** The key this pane held counts no more: the service holds none for its connection, or another
- *  key under it. Asks once at once, and says Allow and Show input are off when that is refused. */
-async function keyGone($: EngineInterface) {
-  paneKey = undefined
+ *  key under it. After a restart of the service the list offers a nonce, and the mod renews its key
+ *  with a proof its old key gives, which the lead's shim checks (docs/spec/0048-pane-key-survives-a-service-restart.md,
+ *  S6.2). Otherwise it asks once at once. Either way it says Allow and Show input are off when that is refused. */
+let keyGoing: Promise<void> | undefined
+
+/** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (spec 0048, S6.2). */
+function keyGone($: EngineInterface): Promise<void> {
+  const going: Promise<void> = keyGoing ?? keyGoneOnce($).then(() => undefined).finally(() => (keyGoing = undefined))
+  keyGoing = going
+  return going
+}
+
+async function keyGoneOnce($: EngineInterface) {
+  const old = paneKey
+  const secret = renewSecret
   shownInputs.clear()
+  const listed = old === undefined ? undefined : await askPane($, { waiting: true }).catch(() => undefined)
+  // A list that did not reach the service says nothing of the key: the pane keeps it, for the next poll (S6.3).
+  if (old !== undefined && listed === undefined) return redraw($)
+  const nonce = typeof listed === 'string' ? waitsOf(listed)?.renewNonce : undefined
+  if (old !== undefined && secret !== undefined && nonce !== undefined) {
+    const got = await askPane($, { key: true, renew: { nonce, mac: signRenew(secret, nonce) } }).catch(() => undefined)
+    // An ask that did not reach the service keeps the old key, for a renewal at the next poll (S6.3).
+    if (got === undefined) return redraw($)
+    let key: Uint8Array | undefined
+    try {
+      key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
+    } catch {
+      key = undefined
+    }
+    paneKey = key
+    // The shim moved its secret on when it said yes; a refusal leaves both where they were.
+    if (key !== undefined) renewSecret = nextRenewSecret(secret, nonce)
+    keyReached = true
+    keyLack = key !== undefined ? undefined : 'lost'
+    return redraw($)
+  }
+  paneKey = undefined
+  renewSecret = undefined
   keyReached = false
   await askPaneKey($)
   if (paneKey === undefined && keyReached) keyLack = 'lost'
   await redraw($)
+}
+
+/** Whether the last list said this connection has a key, so the next one that says so after none is a change (spec 0048, S4.2). */
+let listHadKey = false
+
+/** The list says this connection has a key, and this pane holds none: someone else asked. One ask
+ *  contests the connection, so no renewal follows a restart (spec 0048, S4.2 and S6.2). */
+async function contestKey($: EngineInterface) {
+  const got = await askPane($, { key: true }).catch(() => undefined)
+  if (typeof got !== 'string') return
+  try {
+    const key = keyOf(JSON.parse(got).key)
+    // The service contests a connection whose key was asked twice, so a key got here renews none (spec 0048, S4.1).
+    if (key !== undefined) [paneKey, renewSecret, keyLack] = [key, undefined, undefined]
+  } catch {
+    // Not a key: the connection is contested, which is all this ask was for.
+  }
 }
 
 /** Lists what waits on the owner, and redraws when it changed. */
@@ -3386,9 +3443,17 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     const list = typeof got === 'string' ? waitsOf(got) : undefined
     if (list === undefined || !live()) return
     // The service holds no key for this connection, which is a new one: the pane asks at once, so no
-    // model has it unraced. A reconnect after the service started again gets none, nor a connection
-    // whose key a model asked first.
-    if (!list.hasKey && paneKey !== undefined) await keyGone($)
+    // model has it unraced. A reconnect after the service started again renews the key through the
+    // lead's shim (spec 0048); a connection whose key a model asked first is contested, and renews none.
+    // A key whose tag is not the connection's was another connection's: after a restart of the lead's
+    // shim a model may have asked first, and the pane's ask then contests it (S4.2). A run of keyGone
+    // under way already asks, so the poll leaves the key to it.
+    const isOther = list.hasKey && paneKey !== undefined && list.keyTag !== undefined && list.keyTag !== keyTagOf(paneKey)
+    if (keyGoing !== undefined) {
+      // keyGone is asking; this list may be from before its answer.
+    } else if ((!list.hasKey && paneKey !== undefined) || isOther) await keyGone($)
+    else if (list.hasKey && paneKey === undefined && !listHadKey) await contestKey($)
+    listHadKey = list.hasKey
     // The next poll of the records draws only this lead's members (GRIM-292).
     if (list.own !== undefined) ownMembers = new Set(list.own)
     const before = JSON.stringify(ownerWaits)

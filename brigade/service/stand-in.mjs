@@ -105,21 +105,26 @@ export const ofChat = (id, turn = {}, beside = {}) => ({
 export const ofHelper = (id, own) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
 
 /** One connection, as a shim opens it: a hello, then JSON-RPC. */
-export async function connect({ address }, hello) {
+export async function connect({ address }, hello, { check } = {}) {
   const socket = net.connect(address);
   const waiting = new Map();
   const told = [];
   /** The same, whole, as the service sent each. */
   const controls = [];
   const notified = [];
+  /** Every line the service sent, control lines and answers, in order. */
+  const lines = [];
   let id = 0;
   const welcomed = new Promise((done, failed) => {
     socket.on('error', failed);
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
+      lines.push(message);
       if (message.brigade) {
         told.push(message.brigade);
         controls.push(message);
+        // A shim's part in a renewal (spec 0048, S5.3), when the test gives one; with none, no answer.
+        if (message.brigade === 'check' && check) void Promise.resolve(check(message)).then(ok => ok !== undefined && socket.write(`${JSON.stringify({ brigade: 'checked', ok })}\n`));
         return done();
       }
       if (message.id === undefined && message.method) return void notified.push(message.method);
@@ -134,8 +139,9 @@ export async function connect({ address }, hello) {
       socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
   return {
-    /** What the service said of itself: `welcome`, `waits` or `bye`. */
+    /** What the service said of itself: `welcome`, `waits` or `bye`, and the renewal's `renew` and `check`. */
     told,
+    lines,
     controls,
     /** The notifications the service sent, by method. */
     notified,

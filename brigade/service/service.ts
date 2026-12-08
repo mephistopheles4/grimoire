@@ -118,6 +118,8 @@ const GOODBYE_MS = 1000
 /** Starts the service, or answers null when another one holds the pipe. */
 export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) } }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
+  /** Each caller's own socket, for the pane key's control lines to its shim. */
+  const callers = new WeakMap<Caller, net.Socket>()
   let restartWanted = false
   /** The version of the newest shim that asked for the restart, when it said one. */
   let newer: string | undefined
@@ -179,6 +181,10 @@ export async function startService({ place, version, settings, harnesses = new M
         if (message?.brigade !== 'hello') return void socket.destroy()
         who = members.caller(message)
         who.mayKeyPane = message.paneKey === 1 && message.again !== true
+        // Spec 0048, S3.3 and S5.1: a shim that takes the renewal's lines, and on a reconnect says it holds a secret. The hello holds none.
+        who.takesRenew = message.paneKey === 1 && message.renews === 1
+        who.mayRenew = who.takesRenew && message.again === true && message.canRenew === true
+        callers.set(who, socket)
         send(socket, { brigade: 'welcome', version, hosts: ['codex'] })
         // A shim that another service served before holds that service's tool list for its session, which may be another version's.
         if (message.again === true) send(socket, { jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
@@ -186,6 +192,8 @@ export async function startService({ place, version, settings, harnesses = new M
         who.host = message.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined
         who.hasPage = message.page === true
         who.client = typeof message.name === 'string' ? message.name : undefined
+      } else if (message?.brigade === 'checked') {
+        paneKeys.checked(who, message.ok === true)
       } else if (message?.brigade === 'restart') {
         restartWanted = true
         if (typeof message.version === 'string' && (newer === undefined || isNewer(message.version, newer))) newer = message.version
@@ -270,7 +278,17 @@ export async function startService({ place, version, settings, harnesses = new M
   // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
-  paneKeys = openPaneKeys({ folder: place.folder, members })
+  paneKeys = openPaneKeys({
+    folder: place.folder,
+    members,
+    // A control line to a caller's own shim, written at once, so it goes before any answer written after it (spec 0048, S3.2).
+    tell: (who, line) => {
+      const socket = callers.get(who)
+      if (!socket || socket.destroyed) return false
+      send(socket, line)
+      return true
+    },
+  })
   // The one pipe to the listener: a phone and the PC's page take the mic on it in turn (docs/spec/0044-incantation-hears-through-the-page.md, S3).
   sound = openSharedSound({ home: home ?? homedir() })
   voice = openVoiceBrowser({

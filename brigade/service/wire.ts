@@ -12,16 +12,44 @@
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      { start? }                     to every shim, when it ends for a restart. `start`: to the lead whose own
 //                                                    copy, another build of the same version, starts the next service (GRIM-300)
+//   service  renew    { secret }                       the pane key's renewal secret for the shim to hold, or null to forget it
+//   service  check    { nonce, mac }                   a renewal proof for the shim to check under its secret
+//   shim     checked  { ok }                           the shim's answer to a check
+//
+// The hello also says `paneKey: 1` (this copy's mod asks for the pane's key), `again`
+// (a service served this session before), `renews: 1` (the shim takes `renew` and
+// `check`) and `canRenew` (it holds a secret): docs/spec/0048-pane-key-survives-a-service-restart.md.
 //
 // A service meets shims of later versions and a shim meets services of earlier
-// ones, so these six keep their meaning across versions.
+// ones, so these keep their meaning across versions. A service writes `renew` and
+// `check` only to a shim whose hello said `renews: 1`.
 
 import type { Socket } from 'node:net'
 
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string; paneKey?: number; again?: boolean; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[]; build?: string; start?: boolean }
+export type Control = {
+  brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye' | 'renew' | 'check' | 'checked'
+  version?: string
+  folder?: string
+  member?: string
+  paneKey?: number
+  again?: boolean
+  renews?: number
+  canRenew?: boolean
+  secret?: string | null
+  nonce?: string
+  mac?: string
+  ok?: boolean
+  ui?: boolean
+  name?: string
+  host?: Host
+  page?: boolean
+  hosts?: Host[]
+  build?: string
+  start?: boolean
+}
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }

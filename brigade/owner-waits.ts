@@ -9,7 +9,7 @@
 // the reason, which no press reaches.
 
 // @ts-ignore TS5097: Node needs the extension.
-import { hmacSha256Hex, inputDigest, pressMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, keyOf, pressMessage, renewMessage, viewMessage } from './pane-key.ts'
 
 /** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service's own words, as ./service/owner-list.ts has them. */
 const ELSEWHERE = 'answered elsewhere or cancelled'
@@ -49,9 +49,9 @@ const text = (v: unknown, max = 100000) => typeof v === 'string' && v.length <= 
 const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** The list from the service's answer, or undefined for one of no known shape. */
-export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[] } | undefined {
+export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[]; renewNonce?: string; keyTag?: string } | undefined {
   try {
-    const { hasKey, items, own } = JSON.parse(answer)
+    const { hasKey, items, own, renewNonce, keyTag } = JSON.parse(answer)
     if (typeof hasKey !== 'boolean' || !Array.isArray(items)) return undefined
     const kept = items.filter(
       (one: Waiting) =>
@@ -62,7 +62,11 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; ow
     )
     // The ids of the connection's own members (GRIM-292); an older service sends none.
     const ids = Array.isArray(own) ? { own: own.filter((id: unknown) => text(id, 64) && ID.test(id as string)) as string[] } : {}
-    return { ...ids, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
+    // A nonce for a renewal after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md, S3.4).
+    const renew = text(renewNonce, 64) && ID.test(renewNonce) ? { renewNonce: renewNonce as string } : {}
+    // The tag of the connection's key, so the pane can tell whether the key it holds is that one (spec 0048, S4.2).
+    const tag = typeof keyTag === 'string' && /^[0-9a-f]{16}$/.test(keyTag) ? { keyTag } : {}
+    return { ...ids, ...renew, ...tag, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
   } catch {
     return undefined
   }
@@ -115,6 +119,9 @@ export const signPress = (key: Uint8Array, nonce: string, input: string, decisio
 
 /** The HMAC a Show input carries: under the pane's key, of the list's nonce for the item and its id. */
 export const signView = (key: Uint8Array, nonce: string, id: string): string => hmacSha256Hex(key, viewMessage(nonce, id))
+
+/** The proof a renewal carries (spec 0048, S3.5): under the renewal secret, in hex, of the list's nonce. The secret is never sent. */
+export const signRenew = (secret: string, nonce: string): string => hmacSha256Hex(keyOf(secret) as Uint8Array, renewMessage(nonce))
 
 /** What an entry from before the service's restart says in place of its title. */
 export const UNTITLED = 'its title was not kept when the Brigade service started again'
