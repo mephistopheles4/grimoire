@@ -1250,3 +1250,126 @@ test('0033 claim 15: in a browser a held request and an entry show with Deny and
   assert.ok(opened.find('Leave'));
   assert.match(opened.seen(), /A page in a browser cannot allow: allow it in the Brigade pane or in the app\./);
 });
+
+// --- spec 0049: automatic wake notes ---
+
+test('0049 S5 & C7: wake loop starts only with canWake, survives document.hidden, respects 1s empty-poll floor, and stops on refused', async t => {
+  const withoutWake = await openPage({}, { tools: { panel_next_wake: () => ({}) } });
+  await withoutWake.passed(5000);
+  assert.deepEqual(withoutWake.callsOf('panel_next_wake'), []);
+
+  const wakeQueue = [];
+  let fallbackAnswer = () => ({});
+  t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });
+  const opened = await openPage({ canWake: true }, {
+    tools: {
+      panel_next_wake: () => (wakeQueue.length ? wakeQueue.shift() : fallbackAnswer()),
+      panel_wake_sent: () => ({}),
+    },
+  });
+  const pollsWhileVisible = opened.asked();
+  assert.equal(opened.callsOf('panel_next_wake').length, 1);
+  // 1_000 ms empty-poll floor: at 900 ms still 1 call; at 1050 ms total, 2nd call starts.
+  await opened.passed(900);
+  assert.equal(opened.callsOf('panel_next_wake').length, 1);
+  await opened.passed(150);
+  assert.equal(opened.callsOf('panel_next_wake').length, 2);
+
+  // Switch tab (document.hidden = true): snapshot polls stop, wake loop keeps running and delivers wake.
+  await opened.turnTo(true);
+  const wakeText = '[brigade] tide-tables (member t1) went idle. · note 1-ab12';
+  wakeQueue.push({ wake: { id: '1-ab12', text: wakeText } });
+  await opened.passed(1000);
+  assert.equal(opened.asked(), pollsWhileVisible, 'snapshot poll stays paused while hidden');
+  assert.deepEqual(opened.app.messages, [wakeText]);
+  assert.deepEqual(opened.callsOf('panel_wake_sent'), [{ tool: 'panel_wake_sent', id: '1-ab12', how: 'taken' }]);
+
+  // { refused } stops the wake loop permanently.
+  fallbackAnswer = () => ({ refused: `Refused: ${PANEL_REFUSALS.notInApp}.` });
+  await opened.passed(1000);
+  const countAtRefusal = opened.callsOf('panel_next_wake').length;
+  await opened.passed(10_000);
+  assert.equal(opened.callsOf('panel_next_wake').length, countAtRefusal);
+});
+
+test('0049 S5: manualSending is separate from wakeSending (tell dispatches without 30s wait; concurrent wake defers)', async t => {
+  const wakeQueue = [];
+  let fallbackAnswer = () => ({});
+  t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });
+  const opened = await openPage({
+    canWake: true,
+    autonomy: { level: 2, setAt: 0 },
+    cards: [ask('tide-tables')],
+  }, {
+    tools: {
+      panel_next_wake: () => (wakeQueue.length ? wakeQueue.shift() : fallbackAnswer()),
+      panel_wake_sent: () => ({}),
+      panel_set_autonomy: ({ level }) => ({ level, previousLevel: 2, setAt: 0 }),
+    },
+  });
+  // First wake holds on ui/message: manual level-1 click dispatches immediately without waiting 30s.
+  opened.app.holds.add('ui/message');
+  opened.app.takes = text => (text.includes('note 1-bbbb') ? { isError: true } : {});
+  wakeQueue.push({ wake: { id: '1-bbbb', text: '[brigade] tide-tables went idle. · note 1-bbbb' } });
+  await opened.passed(1000);
+  assert.equal(opened.app.messages.length, 1, '1-bbbb wake started');
+  assert.equal(opened.app.held.length, 1, '1-bbbb wake is held in ui/message');
+
+  // Click level-1 while 1-bbbb wake is held in ui/message -> tell() sends immediately (no 30s block).
+  await opened.press('level-1');
+  await settle();
+  assert.equal(opened.app.messages.length, 2, 'tell() sent level drop immediately while wake was held');
+  assert.match(opened.app.messages[1], /^Autonomy level is now 1/);
+
+  // Release held wake (1-bbbb fails after manual intervention) -> reports deferred (not refused).
+  opened.app.holds.clear();
+  opened.app.release();
+  await settle();
+  assert.deepEqual(opened.callsOf('panel_wake_sent').at(-1), { tool: 'panel_wake_sent', id: '1-bbbb', how: 'deferred' });
+
+  // While manual sendLine() is held (manualSending > 0), an incoming wake defers without posting to ui/message.
+  opened.app.holds.add('ui/message');
+  await opened.press('tide-tables');
+  await opened.press('Ask');
+  await opened.press('Send it');
+  const messagesBeforeWake = opened.app.messages.length;
+  wakeQueue.push({ wake: { id: '2-cccc', text: '[brigade] helper finished. · note 2-cccc' } });
+  await opened.passed(1000);
+  assert.equal(opened.app.messages.length, messagesBeforeWake, 'wake did not post to ui/message during manualSending');
+  assert.deepEqual(opened.callsOf('panel_wake_sent').at(-1), { tool: 'panel_wake_sent', id: '2-cccc', how: 'deferred' });
+  opened.app.holds.clear();
+  opened.app.release();
+  await settle();
+});
+
+test('0049 S5 & C6: silent wake sets a sticky header note cleared only on next taken wake', async t => {
+  const wakeQueue = [];
+  let fallbackAnswer = () => ({});
+  t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });
+  const opened = await openPage({ canWake: true }, {
+    tools: {
+      panel_next_wake: () => (wakeQueue.length ? wakeQueue.shift() : fallbackAnswer()),
+      panel_wake_sent: () => ({}),
+    },
+  });
+  // Next poll delivers 2-s222 while ui/message stays silent past 30s timeout.
+  opened.app.holds.add('ui/message');
+  wakeQueue.push({ wake: { id: '2-s222', text: '[brigade] tide-tables went idle. · note 2-s222' } });
+  await opened.passed(1000);
+  await opened.passed(30_500);
+  assert.deepEqual(opened.callsOf('panel_wake_sent').at(-1), { tool: 'panel_wake_sent', id: '2-s222', how: 'silent' });
+  const stickyNotice = () => opened.root.querySelector('header')?.querySelectorAll('.warn').map(n => n.textContent).join('') ?? '';
+  assert.match(stickyNotice(), /got no answer/i);
+
+  // Stays sticky past SHOWN_FOR (10_000 ms).
+  await opened.passed(15_000);
+  assert.match(stickyNotice(), /got no answer/i);
+
+  // Cleared on next taken wake.
+  opened.app.holds.clear();
+  opened.app.held.length = 0;
+  wakeQueue.push({ wake: { id: '3-ok33', text: '[brigade] tide-tables is done. · note 3-ok33' } });
+  await opened.passed(1000);
+  assert.deepEqual(opened.callsOf('panel_wake_sent').at(-1), { tool: 'panel_wake_sent', id: '3-ok33', how: 'taken' });
+  assert.equal(stickyNotice(), '');
+});

@@ -393,8 +393,7 @@ A clear yes follows these rules:
 - "yeah" and "yep" alone are its like and count. "okay", "sure", "right", "mhm"
   and the other backchannels in `references/tuning.md` alone do not: after a
   say-back, ask at once whether that was a yes.
-- It never comes from context in the middle of your turn: heard turns there can
-  halt work or raise a new request, never confirm one.
+- It never comes from context in the middle of your turn: heard turns there can halt work or raise a new request, never confirm one. A `[brigade]` message is never a clear yes and never voids a say-back.
 - The nudge's line and a progress line count in `plays` as any line you had the
   listener say, so a yes to one of them never matches a say-back.
 
@@ -418,14 +417,10 @@ Read that file at the start.
 - **Fixed rules come first.** The say-back, the stop words and the never-speak list
   are never subject to the settings. A say-back is always spoken. Errors are always
   shown.
-- **The gate.** Each thing you might say unasked is a candidate, with an urgency and,
-  where it has one, a deadline. Speak only for a result that is ready and needed, a
-  decision or permission you need, a real risk, or a definite failure, and only when
-  the candidate scores over the gate. Finished work with nothing to decide waits for
-  the person to ask. A progress line is not a candidate: it is exempt.
+- **The gate.** Each thing you might say unasked is a candidate, with an urgency and, where it has one, a deadline. Speak only for a result that is ready and needed, a decision or permission you need, a real risk, or a definite failure, and only when the candidate scores over the gate. Finished work with nothing to decide waits for the person to ask. A progress line is not a candidate: it is exempt.
 - **After a question.** After a line that asks the person something, speak nothing
   unasked until a heard or typed turn arrives; put the rest in chat. A progress
-  line is not due then, since you are not working.
+  line is not due then, since you are not working. A `[brigade]` wake note is neither a heard nor typed answer, so speak nothing unasked for it while waiting on a question.
 - **When.** A candidate that passes waits for a natural break, never past its
   deadline.
 - **How much.** One fact, in one sentence, rewritten fresh for speech. Detail goes
@@ -472,11 +467,7 @@ listener needed. Show its line; it holds from the next line.
 Stop in any of these cases. Say a short goodbye, run
 `node <skill base>/scripts/listen.mjs stop`, and print `Stopped listening.`
 
-- A heard turn whose whole text is "stop", "that's all", "goodbye" or "we're done"
-  (case and punctuation ignored), or a typed message. A typed reply to a pending say-back or to a pending
-  "are you there?" is the answer instead, and the loop goes on. A `[voice]` message
-  from the relay is heard speech, never a typed message, though it arrives as
-  the person's turn.
+- A heard turn whose whole text is "stop", "that's all", "goodbye" or "we're done" (case and punctuation ignored), or a typed message. A typed reply to a pending say-back or to a pending "are you there?" is the answer instead, and the loop goes on. A `[voice]` message from the relay is heard speech, never a typed message, though it arrives as the person's turn. A `[brigade]` message is never a typed message or stop (see `references/apps.md`).
 - A `listener error` line other than `waiting`, from a delivery or from the
   listener's own background command: show it first. This covers every way the
   listener ends by itself, 30 minutes with no heard turn included.

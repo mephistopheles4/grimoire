@@ -94,6 +94,7 @@ export const REFUSALS = {
   resumeRefused: 'its harness would not open that session again',
   resumeTimedOut: 'its harness did not open that session in time',
   resumeLock: "that member's worktree could not be locked again",
+  statusNote: 'note: text of at most 40 characters, used without request',
   service: MAY_HAVE_RUN,
 } as const
 
@@ -151,6 +152,7 @@ export const PANEL_REFUSALS = {
   browserAllow: 'the Brigade panel in a browser cannot allow: a model can drive that page',
   noChat: 'this member has no chat that the Codex app on this computer can open',
   unopened: 'the Codex app could not be opened on this machine',
+  notInApp: 'only the Brigade panel in Antigravity uses this',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
@@ -488,6 +490,7 @@ export const REFUSAL_NEXTS = {
   resumeRefused: 'If the owner has that session open in its app, ask them to close it there and resume again; else start a new member.',
   resumeTimedOut: 'Resume it again, or start a new member.',
   resumeLock: AGAIN_LATER,
+  statusNote: 'Pass a short wake note id from [brigade] without request.',
   service: 'Check what the call changed before you make it again, and tell the owner when it fails again.',
 } as const satisfies Nexts<typeof REFUSALS>
 
@@ -520,6 +523,7 @@ export const PANEL_REFUSAL_NEXTS = {
   browserAllow: 'Allow it from the pane or the panel in the app.',
   noChat: "Read the member's messages in the Brigade pane instead.",
   unopened: 'Open the Codex app by hand, then press again.',
+  notInApp: 'Leave this to the Brigade panel in Antigravity.',
 } as const satisfies Nexts<typeof PANEL_REFUSALS>
 
 export const SEAT_REFUSAL_NEXTS = {
