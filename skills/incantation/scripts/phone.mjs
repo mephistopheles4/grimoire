@@ -182,6 +182,11 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         lines.delete(n);
         return;
       }
+      // Room non-mine peer count (docs/spec/0049, S6.1): 4-byte uint32BE.
+      if (type === 'u') {
+        if (body.length !== 4) return void socket.destroy();
+        return void on.room?.(n);
+      }
       socket.destroy();
       return false;
     });
@@ -191,7 +196,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
     server.once('error', reject);
     server.listen(address, resolve);
   });
-  writeWhole(phonePath(home), JSON.stringify({ pipe: address, token: token.toString('hex'), page: 1, pipe_version: PIPE_VERSION }));
+  writeWhole(phonePath(home), JSON.stringify({ pipe: address, token: token.toString('hex'), page: 1, room: 1, pipe_version: PIPE_VERSION }));
 
   return {
     isJoined: () => client !== null,

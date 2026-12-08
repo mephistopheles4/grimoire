@@ -941,7 +941,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer the chat, which can run commands on this PC\.Turn it on/, 'revision 16: the warning is one sentence');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Wisp, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed\.Turn it on/, '0049 S6.2: concise workstation warning');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -1508,4 +1508,37 @@ test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   // Phone page has no Wisp settings button at all.
   const phone = await openWithMic();
   assert.equal(phone.find('Wisp settings'), undefined, 'phone page has no Wisp settings');
+});
+
+test('0049 claim C11: Multiplayer popover reads live view.wisp, toggles group switches via voice_settings, shows This is me note, and uses live familiar name in caution', async () => {
+  let wispState = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
+  const calls = [];
+  const { page, app, press } = await openInBrowser(listening({ wisp: wispState }));
+  app.tools.voice_settings = inputs => {
+    calls.push(inputs);
+    wispState = { ...wispState, ...inputs };
+    return { data: { wisp: wispState } };
+  };
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  const caution = pop.querySelector('.caution').textContent;
+  assert.equal(caution, 'Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Pip, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed.');
+  assert.doesNotMatch(caution, /\bpact\b|autonomy/i, 'zero private config jargon in caution');
+  assert.match(pop.textContent, /Phones marked "This is me" stay one-on-one\./);
+
+  const switches = pop.all().filter(n => n.getAttribute('role') === 'switch');
+  const nameGatedSw = switches.find(n => n.getAttribute('aria-labelledby') === 'group-name-gated-label');
+  const proactiveSw = switches.find(n => n.getAttribute('aria-labelledby') === 'group-proactive-label');
+  assert.equal(nameGatedSw.getAttribute('aria-checked'), 'true');
+  assert.equal(proactiveSw.getAttribute('aria-checked'), 'false');
+
+  nameGatedSw.onclick();
+  await settle();
+  assert.deepEqual(calls.at(-1), { nameGatedCues: false });
+  assert.equal(wispState.nameGatedCues, false);
+
+  proactiveSw.onclick();
+  await settle();
+  assert.deepEqual(calls.at(-1), { proactiveGroup: true });
+  assert.equal(wispState.proactiveGroup, true);
 });
