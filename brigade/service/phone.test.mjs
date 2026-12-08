@@ -857,7 +857,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   }
 });
 
-test('S10: a joined phone never gets the owner\'s heard lines, even while the holder\'s own page does', async () => {
+test("S10, revision 18: a joined phone gets the same labeled list of what was said as the holder's own page", async () => {
   const folder = join(work, `heard-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
@@ -890,8 +890,10 @@ test('S10: a joined phone never gets the owner\'s heard lines, even while the ho
     const phone = await joined(port);
     const view = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json;
     assert.equal(view.data.state, 'on');
-    assert.equal(view.data.lines, undefined);
-    assert.ok(!JSON.stringify(view).includes('PIN'));
+    const onPc = (await pc.call('voice_view')).data.lines;
+    assert.deepEqual(view.data.lines.map(line => line.text), onPc.map(line => line.text), 'the same lines');
+    assert.equal(onPc[0].who, 'You', 'on the PC the owner reads their own line as You');
+    assert.equal(view.data.lines[0].who, '(host)', "on a phone the owner's line is the host's, never You");
   } finally {
     who.close?.();
     await service.close();

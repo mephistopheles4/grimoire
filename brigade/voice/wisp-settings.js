@@ -1,15 +1,23 @@
 // Wisp settings popover for PC Incantation pages (docs/spec/0050-wisp-settings-and-group-voice.md, S5.5).
 // Loaded in MCP App (Antigravity/Codex) and default PC browser; never loaded on phones.
+
+/**
+ * The CSS `right` of a popover by its button: flush with the button's right edge when there is room, and
+ * else moved right so its left edge stays 12 px inside the window (GRIM-326). multiplayer.js uses it too.
+ */
+function popRight(viewWidth, buttonRight, popWidth) {
+  return Math.max(12, Math.min(viewWidth - buttonRight, viewWidth - popWidth - 12));
+}
 function createWispSettings(given) {
   'use strict';
   const { h, fill, showHidden, call, render, onOpen, typed = '/incantation' } = given;
 
   const WISP_CUES = [
-    'Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
+    'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
     'Checking.', 'Pondering.', 'Percolating.', 'Noodling on it.', 'Ooh, let me look.', 'Right away!',
   ];
   const PRESETS = [
-    { key: 'wisp', label: 'Wisp', note: 'Warm and attentive', cues: ['Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.'] },
+    { key: 'wisp', label: 'Wisp', note: 'Warm and attentive', cues: ['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.'] },
     { key: 'crisp', label: 'Crisp', note: 'Brief and direct', cues: ['One sec.', 'On it.', 'Checking.'] },
     { key: 'playful', label: 'Playful', note: 'Lively and curious', cues: ['Ooh, let me look.', 'Percolating.', 'Noodling on it.', 'Right away!'] },
     { key: 'quiet', label: 'Quiet', note: 'Minimal audio cues', cues: [] },
@@ -44,6 +52,13 @@ function createWispSettings(given) {
   document.body.append(pop);
 
   const isOpen = () => pop.matches(':popover-open');
+  // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
+  let wasOpen = false;
+  const toggle = () => {
+    if (wasOpen) isOpen() && pop.hidePopover();
+    else pop.togglePopover();
+    wasOpen = false;
+  };
   const focusInside = () => {
     const active = document.activeElement;
     return Boolean(active && (typeof pop.contains === 'function' ? pop.contains(active) : active.closest?.('#wisp-settings') === pop) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
@@ -218,7 +233,7 @@ function createWispSettings(given) {
   function place() {
     const at = document.getElementById('wisp-settings-button')?.getBoundingClientRect();
     if (!at) return;
-    pop.style.right = `${Math.max(12, innerWidth - at.right)}px`;
+    pop.style.right = `${popRight(innerWidth, at.right, pop.offsetWidth)}px`;
     pop.style.maxHeight = '';
     const tall = pop.offsetHeight;
     const below = innerHeight - at.bottom - 20;
@@ -267,7 +282,7 @@ function createWispSettings(given) {
         key: 'wisp-settings', id: 'wisp-settings-button', type: 'button',
         class: `button icon-button wisp-btn${quiet ? '' : ' right'}`,
         'aria-label': 'Wisp settings', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()),
-        onclick: () => pop.togglePopover(),
+        onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Wisp settings'));

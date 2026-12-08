@@ -11,7 +11,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  VOICE_SAYS, isPageThere, openVoicePage, showVoicePage, takeStart,
+  VOICE_SAYS, isInDefault, isPageThere, openVoicePage, showVoicePage, takeStart,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
@@ -355,7 +355,7 @@ export function registerMic(on: On) {
                 }}
               />
               {/* From a phone it would open where nobody is. */}
-              {e.surface === 'mobile' ? null : <Button key="open-page" label="Open page" onPress={async () => $.ui.toast(await openVoicePage($))} />}
+              {e.surface === 'mobile' ? null : <Button key="open-page" label="Open page" onPress={async () => $.ui.toast(await openVoicePage($, await isInDefault($)))} />}
               {e.surface === 'mobile' ? null : (
                 <Button
                   key="hide-band"

@@ -270,6 +270,22 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
+    const w = world(on, { hasPane: true })
+    const band = await chat($, w)
+    expect((await typed($, 'browser default')).text).toBe(OPENED)
+    await startVoice($, w)
+    await band.press({ key: 'open-page' })
+    expect(w.called).toEqual([])
+    expect(w.asked).toEqual([{ open: { session: w.sid } }, { started: { session: w.sid } }, { open: { session: w.sid } }, { open: { session: w.sid } }])
+    w.asked.length = 0
+    expect((await typed($, 'browser')).text).toBe(VOICE_SAYS.beside)
+    await band.press({ key: 'open-page' })
+    expect(w.asked).toEqual([{ open: { session: w.sid, isInPane: true } }, { open: { session: w.sid, isInPane: true } }])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
   test('claim 5: without one of the pane\'s tools, or when one refuses, the default browser opens once', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)

@@ -111,6 +111,10 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
+/** How long the pop-out sign's answer has to reach the pane's page before the new page ends it, and what that page says. */
+const POP_OUT_MS = 200
+export const POP_OUT_SAYS = 'Opening this page in your browser.'
+
 /** The newest lines the list keeps, and the most of one line (0035, S3.4). */
 const MAX_LINES = 40
 const MAX_TEXT = 4000
@@ -238,13 +242,15 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
    * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
    * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
    */
-  function named(kept: Line[]): Line[] {
+  function named(kept: Line[], isPhone = false): Line[] {
     const name = ownerName()
     const chatName = readWispSettings(home ?? homedir()).name
     const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
     return kept.map(line => {
       if (line.from === 'chat') return { ...line, who: chatName }
       if (name && isOwners(line)) return { ...line, who: `${name} (host)` }
+      // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 18).
+      if (isPhone && isOwners(line)) return { ...line, who: '(host)' }
       return line
     })
   }
@@ -269,14 +275,16 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
+    // The page in the Browser pane shows its pop-out sign (0044, S7.1, GRIM-326).
+    const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
     if (!mic) {
       lines = []
-      return { data: { state: 'ready', ...host, ...wisp } }
+      return { data: { state: 'ready', ...host, ...wisp, ...pane } }
     }
     sound?.syncRoom()
-    // Only the page that the holder opened gets the list (0035, S3.6); a phone never does, as it holds
-    // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
-    const isHolders = !isPhone && isSame(pageOpener, holder)
+    // The page that the holder opened gets the list (0035, S3.6), and so does every joined phone: the same chat
+    // everywhere, by the owner's ask (docs/spec/0034-incantation-from-a-phone.md, S10, revision 18).
+    const isHolders = isPhone || isSame(pageOpener, holder)
     if (isHolders) add()
     // Whose mic is heard, for the page's take (0044, S4.2), and whether its port is not the kept one (S7.2). Neither goes to a phone.
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
@@ -284,7 +292,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (docs/spec/0051, S2.1): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane } }
   }
 
   /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
@@ -339,6 +347,14 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return { refused: VOICE_PAGE_SAYS.tool }
         const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) })
         return 'refused' in answer ? answer : { data: answer }
+      }
+      case 'voice_popout': {
+        // The pane's pop-out sign (0044, S7.1, GRIM-326): the page opens in the default browser, which ends the pane's copy.
+        if (isPhone || caller === undefined || !isInPaneNow || pageOpener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
+        // After this answer has gone: the new page ends this one, and its server with it.
+        const opener = pageOpener
+        setTimeout(() => void openInTurn(false, opener), POP_OUT_MS)
+        return { data: { said: POP_OUT_SAYS } }
       }
       case 'voice_settings': {
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
@@ -458,7 +474,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
+    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings', 'voice_popout'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
     close: () => {
       lines = []
       pageSound.close()

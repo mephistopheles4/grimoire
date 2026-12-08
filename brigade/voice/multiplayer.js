@@ -53,6 +53,13 @@ function createMultiplayer(given) {
   document.body.append(pop);
 
   const isOpen = () => pop.matches(':popover-open');
+  // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
+  let wasOpen = false;
+  const toggle = () => {
+    if (wasOpen) isOpen() && pop.hidePopover();
+    else pop.togglePopover();
+    wasOpen = false;
+  };
 
   /** Takes an answer of the service's, keeping only what the popup draws. */
   function take(data) {
@@ -232,7 +239,7 @@ function createMultiplayer(given) {
       h('div', { class: 'pop-body' },
         // The up-front notice, in one concise sentence with zero private config jargon (spec 0050, S6.2).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
-          `Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer ${familiarName}, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed.`),
+          `Anyone on this Wi-Fi with the code can join and talk to ${familiarName}, which can run commands on this PC.`),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
         h('div', { key: 'owner', class: 'owner' },
@@ -260,7 +267,7 @@ function createMultiplayer(given) {
   function place() {
     const at = document.getElementById('multiplayer-button')?.getBoundingClientRect();
     if (!at) return;
-    pop.style.right = `${Math.max(12, innerWidth - at.right)}px`;
+    pop.style.right = `${popRight(innerWidth, at.right, pop.offsetWidth)}px`;
     pop.style.maxHeight = '';
     const tall = pop.offsetHeight;
     const below = innerHeight - at.bottom - 20;
@@ -297,7 +304,7 @@ function createMultiplayer(given) {
     button: () =>
       h('button', {
         key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${state.isOn ? ' live' : ''}`,
-        'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onclick: () => pop.togglePopover(),
+        'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Multiplayer voice')),
