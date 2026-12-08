@@ -86,10 +86,22 @@ test('0034 S8.2, claim 19: the band says the versions differ from the word the l
   assert.equal(voicesFile(home), voicesPath(home), 'the band reads the file the listener writes');
   const line = 'Voice and the Brigade service are from different versions. Stop voice and start it again.';
   assert.equal(voicesNote('mismatch\n'), line);
-  assert.equal(voicesNote('heard\nmismatch\n'), line, 'among the other words');
-  assert.equal(voicesNote('heard\n'), null);
+  assert.equal(voicesNote('heard\nmismatch\n'), line, 'among the other words, it alone: nothing else works');
   assert.equal(voicesNote('mismatched\n'), null);
   assert.equal(voicesNote(undefined), null);
+});
+
+test('0034 S8.7.2, claims 17 and 20: the band says what the voices\' words in run/voices mean, in one line, and nothing for an unknown word', () => {
+  const heard = 'Joined phones hear this mic.';
+  const noEcho = "This PC has no echo canceller, so phones don't hear this mic.";
+  const unmixed = "This PC can't play the phones' voices here; the lines still play.";
+  assert.equal(voicesNote('heard\n'), heard);
+  assert.equal(voicesNote('no-echo\n'), noEcho);
+  assert.equal(voicesNote('unmixed\n'), unmixed);
+  assert.equal(voicesNote('unmixed\nheard\n'), `${heard} ${unmixed}`, 'in a fixed order, whatever the file\'s');
+  assert.equal(voicesNote('heard\nheard\n'), heard, 'a word twice is one line');
+  assert.equal(voicesNote('loud\n'), null);
+  assert.equal(voicesNote(`heard\n${'x'.repeat(300)}\n`), null, 'a file too long to be the listener\'s says nothing');
 });
 
 test('the home is an absolute path of sane length from the engine\'s environment, the profile first', () => {
