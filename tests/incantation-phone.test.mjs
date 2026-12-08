@@ -439,7 +439,7 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   const drops = [];
   const sound = openPhoneSound({ home, down: (id, what) => downs.push({ id, what }), ended: id => ends.push(id), muted: (id, isMuted) => mutes.push({ id, isMuted }), dropped: id => drops.push(id) });
   t.after(() => sound.close());
-  assert.equal(await sound.take('maya', TAG), true);
+  assert.equal(await sound.take('maya', TAG), 'open');
   await until(() => heard.opens.length === 1, 'the other end answers', 2000);
   assert.deepEqual(heard.opens, [[1, TAG]]);
   sound.samples('maya', frame(800));

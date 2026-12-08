@@ -1151,8 +1151,14 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
     }
     createGain() { return { gain: {}, connect: next => next }; }
     createMediaStreamSource() { return { connect: next => next }; }
+    currentTime = 0;
+    /** A buffer for a voice frame (S8.7.2): its samples and rate kept to read. */
+    createBuffer(_, length, rate) {
+      const channel = new Float32Array(length);
+      return { voice: true, rate, channel, getChannelData: () => channel };
+    }
     createBufferSource() {
-      const source = { connect() {}, start() { source.started = true; }, stop() { source.stopped = true; source.onended?.(); } };
+      const source = { connect() {}, start(at) { source.started = true; source.at = at; }, stop() { source.stopped = true; source.onended?.(); } };
       audio.sources.push(source);
       return source;
     }
@@ -1240,10 +1246,12 @@ test('S8.1: the worklet turns the phone\'s mic into 16 kHz 16-bit samples in fra
 });
 
 /** A line as the computer sends it down: the line number in 4 bytes, then the WAV. */
+/** A line down the socket: kind 1, its 4-byte number, then its WAV (0034 S8.7.3). */
 const lineDown = (line, wav) => {
-  const bytes = new Uint8Array(4 + wav.length);
-  new DataView(bytes.buffer).setUint32(0, line);
-  bytes.set(new TextEncoder().encode(wav), 4);
+  const bytes = new Uint8Array(5 + wav.length);
+  bytes[0] = 1;
+  new DataView(bytes.buffer).setUint32(1, line);
+  bytes.set(new TextEncoder().encode(wav), 5);
   return bytes.buffer;
 };
 
@@ -1261,7 +1269,7 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.deepEqual([...socket.protocols], ['t'.repeat(43)], 'the ticket goes as the protocol, not in the address');
   assert.equal(page.calls('phone_take').length, 1);
   assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic, so its press is gone');
-  assert.match(page.bar().textContent, /This phone has the mic./, 'and it says so');
+  assert.match(page.bar().textContent, /This phone's mic is on\./, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(socket.sent.at(-1), frame);
@@ -1276,7 +1284,7 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
   assert.equal(page.audio.contexts.length, 1, 'the sound made in the press of Join is the one used');
   assert.equal(page.calls('phone_take').length, 1);
   assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic');
-  assert.match(page.bar().textContent, /This phone has the mic./, 'and it says so');
+  assert.match(page.bar().textContent, /This phone's mic is on\./, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(page.sockets[0].sent.at(-1), frame);
@@ -1339,8 +1347,8 @@ test('claim 6: a line from the computer plays on the phone and is reported playe
   assert.deepEqual(JSON.parse(socket.sent.at(-1)), { failed: 9 });
 });
 
-test('S8.5, claim 7: voice ending at the PC, another phone taking the mic, or a lost line closes the mic here and says why', async () => {
-  for (const [what, says] of [[{ ended: true }, /Voice ended at the PC\./], [{ taken: true }, /Another phone has the mic now\./]]) {
+test('S8.5, claim 7: voice ending at the PC, or a lost line, closes the mic here and says why', async () => {
+  for (const [what, says] of [[{ ended: true }, /Voice ended at the PC\./]]) {
     const page = await openWithMic();
     await page.click('Use this phone');
     page.sockets[0].onmessage({ data: JSON.stringify(what) });
@@ -1354,6 +1362,124 @@ test('S8.5, claim 7: voice ending at the PC, another phone taking the mic, or a 
   page.sockets[0].onclose();
   assert.match(page.bar().textContent, /lost its line to the computer/);
   assert.equal(page.mic.stopped, 1);
+});
+
+const voiceDown = (speaker, samples) => {
+  const bytes = new Uint8Array(2 + samples.length * 2);
+  bytes[0] = 2;
+  bytes[1] = speaker;
+  new Int16Array(bytes.buffer, 2).set(samples);
+  return bytes.buffer;
+};
+
+test('0034 claim 16, S8.7.4: a page that opened with no press plays nothing and shows Listen, which opens /listen and no mic, and then plays the lines', async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  assert.equal(page.find('Leave the room').getAttribute('aria-disabled'), 'true', 'not in the room before a press');
+  assert.equal(page.audio.contexts.length, 0, 'no sound before a press');
+  assert.equal(page.sockets.length, 0);
+  await page.click('Listen');
+  assert.equal(page.mic.asked.length, 0, 'Listen opens no mic');
+  assert.equal(page.audio.contexts.length, 1, 'the sound is made in the press');
+  const [socket] = page.sockets;
+  assert.equal(socket.url, 'wss://192.168.1.23:47613/listen');
+  assert.equal(page.calls('phone_take').length, 0);
+  assert.equal(page.button('Listen'), undefined, 'hearing now, so its press is gone');
+  assert.ok(page.button('Use this phone'), 'and the mic is a press away');
+  socket.onmessage({ data: lineDown(7, 'RIFF') });
+  await settle();
+  assert.equal(page.audio.sources[0].started, true, 'a line plays');
+  // Hearing is being in the room; the door leaves it, and the sound goes too (revision 16).
+  await page.passed(3000);
+  assert.equal(page.find('Leave the room').getAttribute('aria-disabled'), null);
+  await page.press('Leave the room');
+  for (let i = 0; i < 4; i++) await settle();
+  assert.equal(socket.closed, true);
+  assert.ok(page.button('Listen'));
+});
+
+test('0034 claim 16, S8.7.2: each other speaker\'s voice plays here one frame after another, a speaker at a time, and a frame held over 200 ms is dropped', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  const ctx = page.audio.contexts[0];
+  ctx.currentTime = 10;
+  socket.onmessage({ data: voiceDown(0, [16384, -16384]) });
+  socket.onmessage({ data: voiceDown(0, new Array(1600).fill(0)) });
+  socket.onmessage({ data: voiceDown(1, [1, 2]) });
+  const voices = page.audio.sources.filter(source => source.buffer?.voice);
+  assert.equal(voices.length, 3);
+  assert.deepEqual([...voices[0].buffer.channel], [0.5, -0.5], 'the samples, as 16-bit');
+  assert.equal(voices[0].buffer.rate, 16000);
+  assert.ok(voices[0].at > 10 && voices[0].at <= 10.2, 'held a little against jitter');
+  assert.equal(voices[1].at, voices[0].at + 2 / 16000, 'the next frame of the same speaker follows on');
+  assert.equal(voices[2].at, voices[0].at, 'another speaker plays beside it');
+  // Speaker 0 is now 100 ms ahead; one more such frame stays under 200 ms, the next would not.
+  socket.onmessage({ data: voiceDown(0, new Array(1600).fill(0)) });
+  socket.onmessage({ data: voiceDown(0, new Array(1600).fill(0)) });
+  assert.equal(page.audio.sources.filter(source => source.buffer?.voice).length, 4, 'a frame past 200 ms is dropped');
+});
+
+test('0034 claim 16, S8.7.5: with Sound off the phone plays nothing, lines or voices, keeps it, and asks nothing of the computer', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  const switchOf = () => page.page.getElementById('phone-sound');
+  assert.equal(switchOf().getAttribute('aria-checked'), 'true', 'on by default');
+  assert.match(page.bar().textContent, /In the same room as another device\? Turn Sound off on one of them\./);
+  const before = page.sent.length;
+  for (const act of switchOf().listeners.get('click')) act({});
+  assert.equal(switchOf().getAttribute('aria-checked'), 'false');
+  assert.equal(page.kept.get('sound'), 'off');
+  assert.equal(page.sent.length, before, 'nothing asked of the computer');
+  socket.onmessage({ data: lineDown(7, 'RIFF') });
+  socket.onmessage({ data: voiceDown(0, [1, 2]) });
+  await settle();
+  assert.equal(page.audio.sources.length, 0, 'nothing plays');
+  for (const act of switchOf().listeners.get('click')) act({});
+  assert.equal(page.kept.has('sound'), false);
+  socket.onmessage({ data: lineDown(8, 'RIFF') });
+  await settle();
+  assert.equal(page.audio.sources.length, 1, 'on again, it plays');
+});
+
+test('0034 claim 16, S8.3, S8.7.4: a seventh mic refused, or a phone the computer stopped hearing, goes on hearing on /listen in the same sound with no new press', async () => {
+  const talking = 'Six phones are talking already. Wait for one to close its mic, or press Listen.';
+  const page = await openWithMic({ answers: { phone_take: { refused: talking } } });
+  await page.click('Use this phone');
+  for (let i = 0; i < 4; i++) await settle();
+  assert.match(page.bar().textContent, /Six phones are talking already/);
+  assert.equal(page.mic.stopped, 1, 'the mic closes');
+  assert.equal(page.audio.contexts.length, 1, 'in the same sound');
+  assert.equal(page.audio.closed, 0);
+  assert.equal(page.sockets[0].closed, true);
+  assert.equal(page.sockets[1].url, 'wss://192.168.1.23:47613/listen');
+  page.sockets[1].onmessage({ data: lineDown(7, 'RIFF') });
+  await settle();
+  assert.equal(page.audio.sources[0].started, true, 'and it hears');
+  const dropped = await openWithMic();
+  await dropped.click('Use this phone');
+  dropped.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+  for (let i = 0; i < 4; i++) await settle();
+  assert.match(dropped.bar().textContent, /The computer stopped hearing this phone for 5 seconds\. Press Use this phone again\./);
+  assert.equal(dropped.sockets[1].url, 'wss://192.168.1.23:47613/listen');
+  assert.equal(dropped.audio.closed, 0);
+  // Use this phone again from /listen keeps the sound it has.
+  await dropped.click('Use this phone');
+  assert.equal(dropped.audio.contexts.length, 1);
+  assert.equal(dropped.sockets[2].url, 'wss://192.168.1.23:47613/socket');
+  assert.equal(dropped.sockets[1].closed, true, '/listen gives way to the mic\'s socket');
+});
+
+test('0034 S6.7, revision 15: the phone names no device that has the mic', async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [], phoneMic: { isMine: false, who: 'Omar on "Galaxy"' } } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  assert.doesNotMatch(page.bar().textContent, /has the mic/);
+  await page.click('Use this phone');
+  assert.match(page.bar().textContent, /This phone's mic is on\./);
+  assert.doesNotMatch(page.bar().textContent, /has the mic/);
 });
 
 test("S8.3, revision 16: on a phone the page's Stop is the door: it leaves the room and lets go of the mic, voice goes on at the PC, and a refused take closes what it opened", async () => {

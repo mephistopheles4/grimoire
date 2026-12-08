@@ -22,7 +22,7 @@ function createPageMic(given) {
 
   const parts = micAndSpeaker();
   /** The mic while this page holds it: the audio graph, the stream, the socket, and the lines playing. */
-  const sound = { ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };
+  const sound = { ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map() };
   let isOn = false; // voice is on, as the page last heard
   let isBusy = false; // a take is under way
   let isHolding = false; // the socket is open: the listener hears this page
@@ -52,6 +52,7 @@ function createPageMic(given) {
     const { ctx, stream, socket } = sound;
     Object.assign(sound, { ctx: undefined, stream: undefined, socket: undefined });
     sound.plays.clear();
+    sound.voices.clear();
     parts.close({ stream, socket, ctx });
     const was = isHolding;
     isHolding = false;
@@ -66,7 +67,7 @@ function createPageMic(given) {
   function heard({ data }) {
     if (data instanceof ArrayBuffer) {
       const ctx = sound.ctx;
-      return parts.play(ctx, data, sound.plays, tell, () => sound.ctx === ctx);
+      return parts.sound(ctx, data, { plays: sound.plays, voices: sound.voices, tell, isCurrent: () => sound.ctx === ctx });
     }
     let said;
     try {
