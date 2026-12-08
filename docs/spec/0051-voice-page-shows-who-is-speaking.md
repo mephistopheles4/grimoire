@@ -68,7 +68,7 @@ Today a phone's page gets the owner's display name and no other person's name, a
 4. The letters follow S2.4, across scripts and for two people with the same letters; the PC's mic is the mic sign with no display name and the name's letters with one; a phone's own entry is `me`.
 5. A `run/speakers` that is stale, too big, or holds anything but `""` and tags of 0035's S3.7 gives no `speakers`.
 6. `run/speakers` holds only tags and `""`, never a heard word; `speakers` holds no heard word, no tag text and no phone's name.
-7. The chips look as on the approved prototype, in light and dark, at 300 px wide and under 420 px high. The owner says yes on the built page, on GRIM-220.
+7. The chips look as on the approved prototype, in light and dark, at 300 px wide and under 420 px high. The owner says yes on the built page, on GRIM-220. Met: the owner approved the built page from its screenshots at f148982d ("approved", typed in the lead’s chat and passed on by the lead, decision 20).
 8. Where the creature has no place, at most three chips stand in the row after the word, the last a `+n` count when more are heard (S2.2).
 
 ## S7. Not in this version
