@@ -13,11 +13,11 @@ function createWispSettings(given) {
   const { h, fill, showHidden, call, render, onOpen, typed = '/incantation' } = given;
 
   const WISP_CUES = [
-    'Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
+    'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
     'Checking.', 'Pondering.', 'Percolating.', 'Noodling on it.', 'Ooh, let me look.', 'Right away!',
   ];
   const PRESETS = [
-    { key: 'wisp', label: 'Wisp', note: 'Warm and attentive', cues: ['Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.'] },
+    { key: 'wisp', label: 'Wisp', note: 'Warm and attentive', cues: ['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.'] },
     { key: 'crisp', label: 'Crisp', note: 'Brief and direct', cues: ['One sec.', 'On it.', 'Checking.'] },
     { key: 'playful', label: 'Playful', note: 'Lively and curious', cues: ['Ooh, let me look.', 'Percolating.', 'Noodling on it.', 'Right away!'] },
     { key: 'quiet', label: 'Quiet', note: 'Minimal audio cues', cues: [] },

@@ -245,12 +245,12 @@ Extend `SETTINGS_KEYS` in `skills/incantation/scripts/lib.mjs` (and update
 Retire `Combobulating.`, `Clauding.`, `Julienning.` from `SPINNERS` (`listen.mjs`),
 `WISP_CUES`, `SKILL.md:96`, `CONTRACT.md:234`, and `tests/incantation-listen-fixture.mjs:59`.
 
-`WISP_CUES` (12): `'Mm-hmm.'`, `'Listening.'`, `'One sec.'`, `'Let me see.'`,
+`WISP_CUES` (11): `'Listening.'`, `'One sec.'`, `'Let me see.'`,
 `'On it.'`, `'Looking into it.'`, `'Checking.'`, `'Pondering.'`, `'Percolating.'`,
 `'Noodling on it.'`, `'Ooh, let me look.'`, `'Right away!'`.
 
 Presets (`FAMILIAR_PRESETS`):
-- `wisp` (**Wisp** — Warm and attentive): `['Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']`
+- `wisp` (**Wisp** — Warm and attentive): `['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']`
 - `crisp` (**Crisp** — Brief and direct): `['One sec.', 'On it.', 'Checking.']`
 - `playful` (**Playful** — Lively and curious): `['Ooh, let me look.', 'Percolating.', 'Noodling on it.', 'Right away!']`
 - `quiet` (**Quiet** — Minimal audio cues): `[]`
