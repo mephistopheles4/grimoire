@@ -263,6 +263,11 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         },
       };
     },
+    /** One frame of a device's voice, `n` 0 for the PC's mic (S8.7.2): the service plays it on every device but `n`. Nothing with no service joined. */
+    voice(n, frame) {
+      if (!client || !Buffer.isBuffer(frame)) return;
+      write(messageOf('y', Buffer.concat([numberOf(n), frame])));
+    },
     /** Every line still playing on the page is stopped there and fails: the page let go (docs/spec/0044, S4.5). */
     failAll() {
       for (const [id, settle] of [...lines]) {

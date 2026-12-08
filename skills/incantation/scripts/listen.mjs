@@ -598,7 +598,7 @@ export async function startListener(options = {}) {
       for (const phone of phones.values()) clearTimeout(phone.quiet);
       phones.clear();
       phonePipe?.close();
-      if (voiceWords.size) rmSync(voicesPath(home), { force: true });
+      if (voicesText) rmSync(voicesPath(home), { force: true });
       rmSync(micPath(home), { force: true });
       if (lastState) rmSync(statusPath(home), { force: true });
       if (lastState) rmSync(voicePath(home), { force: true });
@@ -1444,11 +1444,17 @@ export async function startListener(options = {}) {
       checkProgress();
       const lineLevel = lineLevels.shift() ?? -Infinity;
       meter.add(playing ? lineLevel : -100, clock(), silenced());
+      writeVoices();
       writeStatus();
     };
     const onFrame = (clean, raw, tag = null, cancelled = false) => {
       if (finished) return;
-      for (const e of gate.frame(clean, clock(), cancelled ? raw : null, speech ? speech(clean) : true)) {
+      const isSpeech = speech ? speech(clean) : true;
+      const events = gate.frame(clean, clock(), cancelled ? raw : null, isSpeech);
+      // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/0034, S8.7.2).
+      if (tag === null && sendsVoice0() && (micFrom === 'page' || cancelled)) voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
+      writeVoices();
+      for (const e of events) {
         if (e.type === 'turn') {
           if (!e.cut && !isNameGated()) earlyCue();
           e.tag = tag;
@@ -1533,15 +1539,50 @@ export async function startListener(options = {}) {
         // A convenience for the band, like the status word.
       }
     };
-    // The band's words about the voices (docs/spec/0034, S8.7.2), one a line: ticket A writes `mismatch`.
-    const sayVoices = word => {
-      voiceWords.add(word);
+    // The band's words about the voices (docs/spec/0034, S8.7.2), one a line. `mismatch` stays once said; the
+    // others say how things stand while a service is joined: `heard` while voice 0 goes down, `no-echo` when it
+    // cannot (the recorder with no canceller running), `unmixed` when the PC has nowhere to play the phones' voices.
+    const sendsVoice0 = () => !silenced() && (micFrom === 'page' || aec.active);
+    const voicesNow = () => {
+      if (finished || !phonePipe?.isJoined()) return [];
+      const words = [];
+      if (micFrom === 'page' || aec.active) {
+        if (sendsVoice0()) words.push('heard');
+      } else words.push('no-echo');
+      if (micFrom === 'pc' && !stream) words.push('unmixed');
+      return words;
+    };
+    let voicesText = '';
+    const writeVoices = () => {
+      const words = [...voiceWords, ...voicesNow()];
+      const text = words.length ? `${words.join('\n')}\n` : '';
+      if (text === voicesText) return;
+      voicesText = text;
       try {
-        writeWhole(voicesPath(home), `${[...voiceWords].join('\n')}\n`);
+        if (text) writeWhole(voicesPath(home), text);
+        else rmSync(voicesPath(home), { force: true });
       } catch {
         // A convenience for the band, like the status word.
       }
     };
+    const sayVoices = word => {
+      voiceWords.add(word);
+      writeVoices();
+    };
+    // One frame of a device's voice (S8.7.2): it goes down while the device's speech detector hears speech, and
+    // VOICE_HANG_MS after, so open mics do not add up their rooms' noise. With no detector, its gate's hearing says.
+    // A phone's voice also plays on the PC's steady output, unless the PC's page is the PC's output: it plays them.
+    // The hang is counted in frames, each knobs.frameMs of sound, so it holds however late a frame is handled.
+    const VOICE_HANG_MS = 300;
+    const voiceOut = (device, n, frame, isSpeech) => {
+      if (isSpeech) device.voiceHang = Math.ceil(VOICE_HANG_MS / knobs.frameMs);
+      else if (device.voiceHang > 0) device.voiceHang--;
+      else return;
+      if (!phonePipe?.isJoined()) return;
+      phonePipe.voice(n, frame);
+      if (n !== 0 && micFrom === 'pc') stream?.voice?.(n, frame);
+    };
+    const pcVoice = { voiceHang: 0 };
     // A turn open when the PC's mic changes from the recorder to the page, or back, ends with the mic it began on.
     // With `keepFloor`, the room's level the gate keeps is put back once the silence has ended the turn: else the
     // next mic's ordinary room sound reads as speech that never ends (docs/spec/0044, S4.3 and S4.5).
@@ -1565,7 +1606,10 @@ export async function startListener(options = {}) {
       if (finished) return;
       // The phone's own mute sends silence: the gate is not fed it, so the room's level it keeps is not dragged down.
       if (!phone.gate.hearing && frame.every(b => b === 0)) return void liftTwice();
-      for (const e of phone.gate.frame(frame, clock(), null, phone.speech ? phone.speech(frame) : true)) {
+      const isSpeech = phone.speech ? phone.speech(frame) : true;
+      const events = phone.gate.frame(frame, clock(), null, isSpeech);
+      voiceOut(phone, phone.n, frame, phone.speech ? isSpeech : phone.gate.hearing);
+      for (const e of events) {
         // Each gate counts its own chains: a phone's are kept apart from the PC's and from each other's.
         if (e.chain !== undefined) e.chain = `${phone.n}.${e.chain}`;
         if (e.type === 'turn') {
