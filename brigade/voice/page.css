@@ -52,7 +52,7 @@
 .said li { padding: 7px 0; border-top: 1px solid var(--line); color: var(--soft); }
 .said li:first-child { border-top: 0; padding-top: 2px; }
 .said li:last-child { color: var(--text); }
-/* What was said, in a browser (I33 to I35): who and where on a small line over the words, and the newest line of each speaker in full text. */
+/* What was said (I33 to I35): who and where on a small line over the words, and the newest line of each speaker in full text. */
 .talk li { padding: 9px 0; }
 .said.talk li:last-child { color: var(--soft); }
 .said.talk li.newest { color: var(--text); }

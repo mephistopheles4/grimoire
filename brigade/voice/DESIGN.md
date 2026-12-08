@@ -78,11 +78,11 @@ While voice starts and stops, the same band shows:
 
 ## What was heard and said
 
-I8. **Last heard** stands under the buttons and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the lines, and only the band stays. A new notice then brings that box to its top.
+I8. **Last heard** stands under the buttons when the server supplies no unified `lines` list (I28, I33) and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the lines, and only the band stays. A new notice then brings that box to its top.
 
 I9. A heard line of more than four lines is cut there and has **Show all**. Opened, it is at most 38% of the pane high and scrolls on its own. **Show less** folds it. In a pane under 420 px high it is cut at two lines. It stays open or folded when the next line comes.
 
-I10. **What the chat said** holds the newest 20 lines, the newest last. The newest is in `text` and the older ones in `soft`, with a thin line between two. They scroll in a box of their own, because the band is see-through and no text may pass under it. The box can have the focus, so the arrow keys scroll it. Lines that came while the voice was muted are there too, so the heading does not say "aloud". In a browser, the chat that holds voice gets one list of what was said instead (I33).
+I10. **What the chat said** holds the newest 20 lines, the newest last. The newest is in `text` and the older ones in `soft`, with a thin line between two. They scroll in a box of their own, because the band is see-through and no text may pass under it. The box can have the focus, so the arrow keys scroll it. Lines that came while the voice was muted are there too, so the heading does not say "aloud". When the server supplies `lines`, the page shows one list of what was said instead (I33).
 
 I11. **The box follows the newest line** as long as its end is in sight. When the owner has scrolled up, it stays where it is, and a button at the bottom says `1 newer line` or `2 newer lines`. It jumps to the end. In a window that was hidden, it opens at the end.
 
@@ -97,9 +97,9 @@ I13. While voice is off there is no band, and the creature sleeps at the foot of
 | The guard failed | `Voice can't start yet` | the guard's line in an amber box, then `Do the install in a terminal, not in this chat. Incantation's README has the commands. Then type /incantation here again.` |
 | Ready | `Voice is ready` | the sentences of S6.3, then **Start listening** |
 | On elsewhere | `Voice is on in another chat or app. Stop it there first.` | `Say "that's all" to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.`, then **Check again** |
-| Over | `Voice is off` | the reason (I15), **Start listening**, and then what the page still holds: lost lines, the last heard line and the lines said |
+| Over | `Voice is off` | the reason (I15), **Start listening**, and then what the page still holds: lost lines, and either **What was said** (I33) or the last heard line and the lines said |
 
-Once voice is over the server gives no heard or said word any more (S5.2). So in the state "Over" the page keeps the lost lines, the last heard line and the lines said that it has already drawn. A page that is loaded anew has none of them, and shows only the reason and **Start listening**. A new start drops them.
+Once voice is over the server gives no heard or said word any more (S5.2). So in the state "Over" the page keeps the lost lines and either the unified **What was said** list or the last heard line and the lines said that it has already drawn. A page that is loaded anew has none of them, and shows only the reason and **Start listening**. A new start drops them.
 
 In Codex each `/incantation` that the owner is to type is `$incantation`. The guard's line stays as it is. When it doesn't name an install (the two about README step 1), the sentence under it is `See Incantation's README, step 1. Then type /incantation here again.`
 
@@ -140,9 +140,9 @@ I19. **The small form,** when the page is inside the chat: a mic sign, the state
 
 ## In a browser
 
-For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md), S3). It looks the same. Its rules are only what differs.
+For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md), S3). It looks the same. Its rules are only what differs (I28 and I33–I35 also apply in Antigravity and Codex MCP Apps once the server supplies `lines`).
 
-I28. There is no **Last heard**. The list of I33 does its work: the owner's newest line stays in `text` there (I35).
+I28. There is no **Last heard** once `lines` is supplied (in browsers and MCP Apps). The list of I33 does its work: the owner's newest line stays in `text` there (I35).
 
 I29. Closing the page ends nothing, so no sentence says that it does. Before the start: `Closing this page does not stop the mic.` After a **Stop voice** with no answer: `No answer came. Look in the chat to be sure that the mic closes.`
 
@@ -152,7 +152,7 @@ I31. When the sign-in is over the heading is `This page has ended`, and below it
 
 I32. Where the page names what does not answer, it is the Brigade service: `The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.`
 
-I33. **What was said** takes the place of **What the chat said** on the page of the chat that holds voice ([spec 0035](../../docs/spec/0035-voice-page-shows-who-said-what.md)). It holds the newest 40 lines of this voice in the order they were said: the owner's heard lines and the chat's spoken lines. The rest of I10 and I11 holds, and every new line counts for following and for the newer-lines button, a heard one as much as a spoken one. A page that gets no list draws I10 as before.
+I33. **What was said** takes the place of **Last heard** and **What the chat said** on the page of the chat that holds voice ([spec 0035](../../docs/spec/0035-voice-page-shows-who-said-what.md) and [spec 0050](../../docs/spec/0050-wisp-settings-and-group-voice.md), across both browsers and Antigravity/Codex MCP Apps). It holds the newest 40 lines of this voice in the order they were said: the owner's heard lines and the chat's spoken lines. Before the first line, it shows `Nothing yet.` in `soft`. The rest of I10 and I11 holds, and every new line counts for following and for the newer-lines button, a heard one as much as a spoken one. A page that gets no list draws I8 and I10 as before.
 
 I34. **Each line says who and where** on a small line of 12 px, with a drawn sign, over its words: `You · PC mic` with a microphone, `You · phone` or the person's name with `· phone` and a phone, and `Chat` with a speech bubble. A thin line stands between two lines. A screen reader reads the who and where first. With the owner's display name set, `<name> (host)` stands where `You` stands ([spec 0034](../../docs/spec/0034-incantation-from-a-phone.md), S6.8.3). `You`, or the name, names the mic, not a voice: the PC's mic hears whoever is in the room and a call's far side, so the label says where a line came from and proves nothing of who spoke.
 
@@ -168,7 +168,7 @@ I39. **This page's own mic** ([spec 0044](../../docs/spec/0044-incantation-hears
 
 ## What goes wrong
 
-I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**, or in a browser the list of I33.
+I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**, or the list of I33.
 
 | What | Words | Until |
 | --- | --- | --- |

@@ -12,7 +12,7 @@
   const HALF_SECOND = 500;
   const SECOND = 1000;
   const MAX_SAID = 20;
-  const MAX_LINES = 40; // of what was said, in a browser (I33)
+  const MAX_LINES = 40; // of what was said (I33)
   /** What has to stay free under the part that never scrolls away, for the lines said. */
   const FREE = 90;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -37,6 +37,7 @@
 
   let view; // the newest answer of voice_view
   let words = nothing(); // what was heard and said. The server gives no word of it after the end, so it is kept here (I13).
+  let usesTalk = false; // true once a server voice_view supplies `lines` (I33).
   let count = 0; // of all lines said, so that each keeps its place in the list
   let newer = 0; // how many of them came while the owner read further up (I11)
   let mic; // the newest frame of the listener's, and when it came
@@ -159,7 +160,7 @@
     if (isActive() && !document.hidden && !isEnded) pollTimer = setTimeout(poll, creature.isMoving() && misses === 0 ? QUARTER_SECOND : HALF_SECOND);
   }
 
-  function take(given) {
+  function take(given, fromServer = true) {
     const was = view;
     const wasActive = isActive();
     view = given;
@@ -169,8 +170,11 @@
     }
     if (isActive() && !wasActive) {
       words = nothing();
+      usesTalk = false;
       [newer, mic, isOpen] = [0, undefined, false];
     }
+    if (fromServer && Array.isArray(given.lines)) usesTalk = true;
+    else if (given.state === 'ready') usesTalk = false;
     if (given.state === 'starting' || given.state === 'on') {
       if (given.mic) [mic, micAt] = [given.mic, Date.now()];
       else if (Date.now() - micAt >= SECOND) mic = undefined;
@@ -227,7 +231,7 @@
   /** Voice may be on from here, so Stop is there and the page goes on looking, whatever the first look says. */
   function begin() {
     drawnTurn = ++turn; // A look from before the press is out of date.
-    take({ state: 'starting', mic: null, ...nothing(), notices: [], sentence: view.sentence });
+    take({ state: 'starting', mic: null, ...nothing(), notices: [], sentence: view.sentence }, false);
     render();
     relay();
   }
@@ -479,7 +483,7 @@
     h('h3', {}, 'What the chat said'),
     h('ul', { id: 'said', role: 'list' }, words.said.map((line, n) => h('li', { key: count - words.said.length + n }, spoken(line)))));
 
-  // --- what was said, by whom and from where, in a browser (I33 to I35) ---
+  // --- what was said, by whom and from where (I33 to I35) ---
 
   const SOURCE_SIGNS = {
     mic: 'M8 1.8a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7v2.5',
@@ -494,17 +498,20 @@
     h('span', { class: 'name' }, line.who),
     line.from !== 'chat' && h('span', { class: 'from' }, FROM[line.from] ?? FROM.mic),
   ];
-  const hasList = () => words.said.length > 0 || words.lines.length > 0;
-  const talk = () => words.lines.length > 0 && h('section', { key: 'said', class: 'said talk' },
+  const showEmptyTalk = () => usesTalk && view?.state === 'on';
+  const hasList = () => showEmptyTalk() || words.said.length > 0 || words.lines.length > 0;
+  const talk = () => (words.lines.length > 0 || showEmptyTalk()) && h('section', { key: 'said', class: 'said talk' },
     h('h3', {}, 'What was said'),
-    h('ul', { id: 'said', role: 'list' }, words.lines.map((line, n) => {
-      const isNewest = words.lines.findLastIndex(other => speaker(other) === speaker(line)) === n;
-      const isLost = line.from !== 'chat' && words.missed.includes(line.text);
-      return h('li', { key: count - words.lines.length + n, class: [isNewest && 'newest', isLost && 'lost'].filter(Boolean).join(' ') },
-        h('p', { class: 'who small' }, whoLabel(line), h('span', { class: 'unseen' }, ':')),
-        spoken(line.text),
-        isLost && h('p', { class: 'small warn lost-mark' }, icon('warning'), 'May not have reached the chat'));
-    })));
+    words.lines.length > 0
+      ? h('ul', { id: 'said', role: 'list' }, words.lines.map((line, n) => {
+          const isNewest = words.lines.findLastIndex(other => speaker(other) === speaker(line)) === n;
+          const isLost = line.from !== 'chat' && words.missed.includes(line.text);
+          return h('li', { key: count - words.lines.length + n, class: [isNewest && 'newest', isLost && 'lost'].filter(Boolean).join(' ') },
+            h('p', { class: 'who small' }, whoLabel(line), h('span', { class: 'unseen' }, ':')),
+            spoken(line.text),
+            isLost && h('p', { class: 'small warn lost-mark' }, icon('warning'), 'May not have reached the chat'));
+        }))
+      : h('p', { class: 'soft' }, 'Nothing yet.'));
 
   const showNewer = () => newer > 0 && button(`${newer} newer ${newer === 1 ? 'line' : 'lines'}`, () => {
     isAtEnd = true;
@@ -568,14 +575,14 @@
     elsewhere: () => whole('Voice is on in another chat or app. Stop it there first.',
       h('p', { class: 'soft' }, 'Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
       againButton()),
-    over: () => [whole('Voice is off', h('p', {}, whyOver(view.why)), startButton()), fold(), lost(), words.heard && heard(), said()],
+    over: () => [whole('Voice is off', h('p', {}, whyOver(view.why)), startButton()), fold(), lost(), ...(words.lines.length > 0 ? [talk()] : [words.heard && heard(), said()])],
   };
   // One of the two boxes scrolls: the lines, and in a low pane all that is under the band (I8).
   const whileOn = () => [
     band(),
     h('div', { key: 'rest', class: 'rest' },
-      notices(), view.state !== 'starting' && !isBrowser && (words.heard || view.state === 'on') && heard(),
-      h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, words.lines.length > 0 ? talk() : said(), showNewer(), fold())),
+      notices(), view.state !== 'starting' && !isBrowser && !usesTalk && words.lines.length === 0 && (words.heard || view.state === 'on') && heard(),
+      h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': showEmptyTalk() || words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, (showEmptyTalk() || words.lines.length > 0) ? talk() : said(), showNewer(), fold())),
   ];
   const hasBand = () => isActive() && host.isDocked() && !isEnded;
 
