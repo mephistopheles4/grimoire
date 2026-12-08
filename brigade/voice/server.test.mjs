@@ -877,7 +877,7 @@ test('a listener that can\'t be started, or goes without a word, has ended', asy
   }
 });
 
-test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), preserves per-batch missed alignment, and clears on finish', async () => {
+test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
   const { model, page, listener, last } = await voiceOn();
   assert.deepEqual((await page.view()).lines, []);
 
@@ -886,6 +886,8 @@ test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40
   await listener.hears('second question');
   await model.working(last().id, { step: 'checking tests' });
   await due(listener);
+  listener.answers.say = 'say-refused';
+  await model.say('Should not appear.', last().id);
   listener.answers.say = 'say-failed';
   await model.say('Could not play this.', last().id);
   delete listener.answers.say;
@@ -898,10 +900,13 @@ test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40
     { from: 'chat', who: 'Chat', text: 'Could not play this.' },
   ]);
 
-  // Capped at 40 entries and 4,000 characters per line.
+  // Capped at 40 entries and 4,000 characters per line (mic); chat accepts up to MAX_LINE (800).
   const longText = 'x'.repeat(4500);
   await listener.hears(longText);
   assert.equal((await page.view()).lines.at(-1).text.length, 4000);
+  await model.say('y'.repeat(800), last().id);
+  assert.equal((await page.view()).lines.at(-1).text.length, 800);
+  assert.equal((await page.view()).lines.at(-1).from, 'chat');
   for (let i = 0; i < 40; i++) await listener.hears(`turn ${i}`);
   const capped = (await page.view()).lines;
   assert.equal(capped.length, 40);
@@ -913,18 +918,19 @@ test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40
   assert.deepEqual(await page.view(), { state: 'over', why: 'button' });
 });
 
-test('0049 claim C2: batched lost deliveries keep per-turn missed entries aligned with view.lines', async () => {
+test('0049 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
   const { page, listener } = await voiceOn({
     take: async (_, n) => (n === 2 ? new Promise(done => setTimeout(() => done('taken'), 200)) : undefined),
   });
   await listener.hears('blocker');
   await pass(20);
-  await listener.hears('lost one');
-  await listener.hears('lost two');
+  await listener.deliver('Heard: "part one"', 'Heard: "part two"', 'plays 0');
+  const longLost = 'z'.repeat(4500);
+  await listener.hears(longLost);
   await pass(250);
   await pass(36_000);
   const view = await page.view();
   assert.equal(view.state, 'on');
-  assert.deepEqual(view.missed, ['lost one', 'lost two']);
-  assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'lost one', 'lost two']);
+  assert.deepEqual(view.missed, ['part one part two', 'z'.repeat(4000)]);
+  assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
 });
