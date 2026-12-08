@@ -12,7 +12,7 @@ import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { levelsPath, readSettings } from '../skills/incantation/scripts/lib.mjs';
-import { rig, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
+import { rig, texts, wait, tick, until, shortTmp } from './incantation-listen-fixture.mjs';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 
@@ -479,4 +479,315 @@ test('0050 claims C6 & C8: live reload emits name notice (when !holder) and refr
   const hl = await hr.start();
   t.after(() => hl.stop());
   assert.equal('ok' in (await previewMic('One sec.', hr.home, 5000)), false);
+});
+
+/** Wraps openPhonePipe to observe on.room / on.lost deterministically without sleeps. */
+function spyRoom() {
+  const state = { peers: null, lost: 0 };
+  const source = opts => openPhonePipe({
+    ...opts,
+    on: {
+      ...opts.on,
+      room: peers => { opts.on.room(peers); state.peers = peers; },
+      lost: () => { opts.on.lost(); state.peers = 0; state.lost++; },
+    },
+  });
+  return { state, source };
+}
+
+test('0050 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
+  const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
+  const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
+  const { reloadMic } = await import('../brigade/service/mic.ts');
+  const { mkdtempSync, mkdirSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { createServer } = await import('node:net');
+
+  // C12: isNameAddressed Unicode word boundaries, NFC, curly apostrophe, multi-word, and substring rejection.
+  assert.equal(isNameAddressed('Wisp, check the tests.', 'Wisp'), true);
+  assert.equal(isNameAddressed('Hey wisp!', 'Wisp'), true);
+  assert.equal(isNameAddressed("That's Wisp\u2019s job", 'Wisp'), true);
+  assert.equal(isNameAddressed("Hey O\u2019Brien!", "O'Brien"), true);
+  assert.equal(isNameAddressed('Hey Sir   Wisp, run it', 'Sir Wisp'), true);
+  assert.equal(isNameAddressed('cafe\u0301, help me', 'caf\u00e9'), true);
+  assert.equal(isNameAddressed('Do not whisper in here.', 'Wisp'), false);
+  assert.equal(isNameAddressed('wispily drifting', 'Wisp'), false);
+  assert.equal(isNameAddressed('', 'Wisp'), false);
+
+  // C10: openPhoneSound omits `u` frames when run/phone does not advertise `room: 1`.
+  const compatHome = mkdtempSync(join(shortTmp(), 'incantation-room-compat-'));
+  t.after(() => rmSync(compatHome, { recursive: true, force: true }));
+  mkdirSync(join(compatHome, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const compatPipe = process.platform === 'win32'
+    ? `\\\\.\\pipe\\grimoire-phone-${'bb'.repeat(16)}`
+    : join(compatHome, '.grimoire', 'incantation', 'run', 'phone-deadbeef.sock');
+  const compatFrames = [];
+  const compatServer = createServer(sock => {
+    readMessages(sock, type => compatFrames.push(type), { max: 1 << 16 });
+  });
+  await new Promise(res => compatServer.listen(compatPipe, res));
+  t.after(() => compatServer.close());
+  writeFileSync(phonePath(compatHome), JSON.stringify({
+    pipe: compatPipe,
+    token: 'aa'.repeat(32),
+    pipe_version: 2,
+    page: 1,
+  }));
+  const compatSound = openPhoneSound({ home: compatHome, down: () => {}, ended: () => {} });
+  t.after(() => compatSound.close());
+  // Trigger a pipe connection via takePage so we verify `k` + `v` arrive without `u`.
+  const takeP = compatSound.takePage('page');
+  await until(() => compatFrames.includes('v') && compatFrames.includes('g'), 'compat pipe sent k, v, g', 2000);
+  compatSound.room(2);
+  compatSound.syncRoom();
+  // Time is the claim: wait 40 ms after room()/syncRoom() to confirm no `u` frame is written.
+  await tick(40);
+  assert.equal(compatFrames.includes('u'), false, 'C10: older listener without room: 1 receives no u frame');
+  compatSound.close();
+  await takeP;
+
+  // C10: pre-joined phones recorded via room(1) before run/phone exists sync on syncRoom() once listener starts.
+  const preSpy = spyRoom();
+  const preR = rig({ source: preSpy.source });
+  t.after(preR.cleanup);
+  const preShared = openSharedSound({ home: preR.home });
+  t.after(() => preShared.close());
+  const preView = preShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER);
+  preView.room(1); // listener not running yet
+  const preL = await preR.start();
+  t.after(() => preL.stop());
+  assert.match(await wait(preR.home), /^ready /m);
+  preShared.syncRoom();
+  await until(() => preSpy.state.peers === 1, 'C10: syncRoom pushes pre-joined peer count once listener starts', 2000);
+  preShared.close();
+  await until(() => preSpy.state.lost >= 1 && preSpy.state.peers === 0, 'C10: pipe lost resets roomPeers to 0', 2000);
+
+  // C10 & C13 & C14 & C15: live listener with room: 1 pipe, SharedSound room/syncRoom, name-gated cues, and room: group*.
+  const mainSpy = spyRoom();
+  const { r } = await pageRig(t, {
+    source: mainSpy.source,
+    engineOptions: {
+      text: texts(
+        'Hey Sam, pass the coffee.',
+        'Wisp, check the logs.',
+        'One sec.',
+        'Unaddressed after toggle off.',
+        'Back to solo room.',
+      ),
+    },
+  });
+  const meta = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
+  assert.equal(meta.room, 1, 'C10: run/phone advertises room: 1');
+  assert.equal(meta.pipe_version, 2, 'C10: PIPE_VERSION stays 2');
+  await until(() => r.engine.spun === 6, 'default Wisp cues synthesized', 2000);
+
+  const shared = openSharedSound({ home: r.home });
+  t.after(() => shared.close());
+  const phoneView = shared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER);
+
+  // Push 1 non-host peer -> group mode (2+ people).
+  phoneView.room(1);
+  shared.syncRoom();
+  await until(() => mainSpy.state.peers === 1, 'listener received room(1)', 2000);
+
+  // 1) Unaddressed turn in group mode with nameGatedCues ON: zero cue, delivers with `room: group`.
+  r.t += 5000;
+  r.turn();
+  const out1 = await wait(r.home);
+  assert.match(out1, /^room: group$/m);
+  assert.match(out1, /^Heard: "Hey Sam, pass the coffee\."$/m);
+  assert.equal(r.player.spinners.length, 0, 'C13: unaddressed turn in group mode suppresses pre- and post-STT cues');
+
+  // 2) Addressed turn in group mode: post-STT cue plays once, delivers with `room: group`.
+  r.t += 5000;
+  r.turn();
+  const out2 = await wait(r.home);
+  assert.match(out2, /^room: group$/m);
+  assert.match(out2, /^Heard: "Wisp, check the logs\."$/m);
+  await until(() => r.player.spinners.length === 1, 'C13: addressed turn plays one post-STT cue', 1000);
+  await until(() => r.player.spinners[0].ended, 'cue finishes', 500);
+
+  // 3) C13: custom cue heard back within 4 s on clock() (past 1.5 s echoHoldMs, non-overlap) is dropped as cue echo.
+  const echoSpy = spyRoom();
+  const echoRig = await pageRig(t, {
+    source: echoSpy.source,
+    settings: { cues: [], customCues: [{ text: 'Custom echo.', on: true }] },
+    engineOptions: {
+      text: texts('Wisp, check it.', 'Custom echo.', 'Real follow up.'),
+      synth: line => Buffer.from(`RIFF-spin-${line}`),
+    },
+  });
+  await until(() => echoRig.r.engine.synthesized.includes('Custom echo.'), 'single custom cue synthesized', 2000);
+  const echoShared = openSharedSound({ home: echoRig.r.home });
+  t.after(() => echoShared.close());
+  echoShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await until(() => echoSpy.state.peers === 1, 'echoRig received room(1)', 2000);
+  echoRig.r.t += 5000;
+  echoRig.r.turn(); // "Wisp, check it." -> plays "Custom echo."
+  assert.match(await wait(echoRig.r.home), /^Heard: "Wisp, check it\."$/m);
+  await until(() => echoRig.r.player.spinners.length === 1 && echoRig.r.player.spinners[0].ended, 'custom cue played', 1000);
+  echoRig.r.t += 2000; // past 1.5 s echoHoldMs, still within 4 s clock() window
+  echoRig.r.turn(); // "Custom echo." -> must be dropped as recentCueEcho!
+  echoRig.r.t += 5000;
+  echoRig.r.turn(); // "Real follow up." -> delivered directly, proving "Custom echo." was dropped
+  const afterEcho = await wait(echoRig.r.home);
+  assert.doesNotMatch(afterEcho, /Custom echo\./, 'C13: custom cue heard back within 4 s is dropped');
+  assert.match(afterEcho, /^Heard: "Real follow up\."$/m);
+
+  // 4) C14 & C15: toggle nameGatedCues OFF and proactiveGroup ON, reload -> immediate cue + `room: group proactive`.
+  const cur = readSettings(r.home);
+  writeFileSync(settingsPath(r.home), JSON.stringify({ ...cur, nameGatedCues: false, proactiveGroup: true }));
+  assert.equal(await reloadMic(r.home), true);
+  r.t += 5000;
+  r.turn();
+  const out4 = await wait(r.home);
+  assert.match(out4, /^room: group proactive$/m);
+  assert.match(out4, /^Heard: "One sec\."$/m);
+  assert.ok(r.player.spinners.length >= 2, 'C14: toggling nameGatedCues OFF restores immediate cues');
+
+  // 5) C10 & C15: reset room(0) -> back to 1-on-1 (omits `room:` line).
+  phoneView.room(0);
+  await until(() => mainSpy.state.peers === 0, 'listener received room(0)', 2000);
+  r.t += 5000;
+  r.turn();
+  const out5 = await wait(r.home);
+  assert.doesNotMatch(out5, /^room: /m, 'C15: 1-on-1 room omits room: line');
+  assert.match(out5, /^Heard: "Unaddressed after toggle off\."$/m);
+
+  // 6) C10 & C13: owner phone ("This is me") stays 1-on-1; unaddressed guest phone in group mode suppresses pre- and post-STT cues.
+  const phoneSpy = spyRoom();
+  const ownerRig = await pageRig(t, {
+    source: phoneSpy.source,
+    settings: { cues: ['One sec.'], customCues: [] },
+    engineOptions: { text: texts('Owner phone line.', 'Guest banter line.') },
+  });
+  await until(() => ownerRig.r.engine.spun === 1, 'ownerRig cue synthesized', 2000);
+  const ownerTag = '[voice from the owner on "Pixel"]';
+  const tone = amp => {
+    const b = Buffer.alloc(960);
+    for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+    return b;
+  };
+  ownerRig.s.send('o', Buffer.concat([numberOf(7), Buffer.from(ownerTag)]));
+  for (const [amp, n] of [[1000, 34], [3163, 15], [1000, 15]]) {
+    for (let i = 0; i < n; i++) {
+      ownerRig.s.send('s', Buffer.concat([numberOf(7), tone(amp)]));
+      ownerRig.r.t += 30;
+    }
+  }
+  const ownerOut = await wait(ownerRig.r.home);
+  assert.match(ownerOut, /^from \[voice from the owner on "Pixel"\]$/m);
+  assert.doesNotMatch(ownerOut, /^room: /m, 'C10: owner phone marked This is me stays 1-on-1');
+
+  const beforeGuestSpinners = ownerRig.r.player.spinners.length;
+  ownerRig.s.send('u', numberOf(1));
+  await until(() => phoneSpy.state.peers === 1, 'ownerRig received room(1)', 2000);
+  ownerRig.s.send('o', Buffer.concat([numberOf(8), Buffer.from(TAG)]));
+  for (const [amp, n] of [[1000, 34], [3163, 15], [1000, 15]]) {
+    for (let i = 0; i < n; i++) {
+      ownerRig.s.send('s', Buffer.concat([numberOf(8), tone(amp)]));
+      ownerRig.r.t += 30;
+    }
+  }
+  const guestOut = await wait(ownerRig.r.home);
+  assert.match(guestOut, /^room: group$/m);
+  assert.match(guestOut, /^Heard: "Guest banter line\."$/m);
+  assert.equal(ownerRig.r.player.spinners.length, beforeGuestSpinners, 'C13: unaddressed guest phone suppresses pre- and post-STT cues');
+
+  // 7) C15: notice-only delivery (rename) in a group room omits `room: group`.
+  const curName = readSettings(r.home);
+  phoneView.room(1);
+  await until(() => mainSpy.state.peers === 1, 'listener received room(1) for notice-only check', 2000);
+  writeFileSync(settingsPath(r.home), JSON.stringify({ ...curName, name: 'Nova', preset: 'quiet', cues: [], customCues: [] }));
+  const noticeWait = wait(r.home);
+  assert.equal(await reloadMic(r.home), true);
+  const noticeOut = await noticeWait;
+  assert.match(noticeOut, /^name Nova$/m);
+  assert.doesNotMatch(noticeOut, /^room: /m, 'C15: notice-only delivery omits room: group');
+
+  // 8) C14: reload to preset: 'quiet' (cues: []) yields zero cues on addressed turn.
+  const beforeQuiet = r.player.spinners.length;
+  r.t += 5000;
+  r.turn();
+  await wait(r.home);
+  assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
+});
+
+test('0050 claim C13: group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
+  const { openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
+
+  // (a) Cut-over before chunk-1 STT settles: chunk-1 addressed Wisp -> plays 1 cue when STT resolves.
+  const cutSpy = spyRoom();
+  let resolveStt;
+  const cutRig = await pageRig(t, {
+    source: cutSpy.source,
+    settings: { cues: ['One sec.'], customCues: [] },
+    knobs: { maxTurnMs: 600, softTurnMs: 500 },
+    engineOptions: { text: () => new Promise(res => { resolveStt = res; }) },
+  });
+  await until(() => cutRig.r.engine.spun === 1, 'cue synthesized', 2000);
+  const cutShared = openSharedSound({ home: cutRig.r.home });
+  t.after(() => cutShared.close());
+  cutShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await until(() => cutSpy.state.peers === 1, 'cutRig received room(1)', 2000);
+  cutRig.r.push(1000, 34);
+  cutRig.r.push(3163, 21); // triggers cut=true
+  cutRig.r.push(1000, 20); // triggers cut-over while STT is still pending
+  // Time is the claim: wait 40 ms while STT is still pending to confirm no pre-STT cue fires on cut-over.
+  await tick(40);
+  assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
+  resolveStt('Wisp, check the deploy.');
+  await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles', 1500);
+  assert.match(await wait(cutRig.r.home), /^Heard: "Wisp, check the deploy\."$/m);
+
+  // (b) 3-chunk cut turn: chunk 1 addresses Wisp, chunks 2 & 3 do not -> chainNamed persists across chunk 2 and plays 1 cue at end.
+  const multiSpy = spyRoom();
+  let chunkCalls = 0;
+  const multiTexts = ['Wisp, start a long task', 'through all the files and', 'tell me what fails.'];
+  const multiRig = await pageRig(t, {
+    source: multiSpy.source,
+    settings: { cues: ['One sec.'], customCues: [] },
+    knobs: { maxTurnMs: 600, softTurnMs: 500 },
+    engineOptions: { text: () => multiTexts[chunkCalls++] ?? '' },
+  });
+  await until(() => multiRig.r.engine.spun === 1, 'multiRig cue synthesized', 2000);
+  const multiShared = openSharedSound({ home: multiRig.r.home });
+  t.after(() => multiShared.close());
+  multiShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await until(() => multiSpy.state.peers === 1, 'multiRig received room(1)', 2000);
+  multiRig.r.push(1000, 34);
+  multiRig.r.push(3163, 21); // chunk 1 (cut=true): "Wisp, start a long task"
+  await until(() => chunkCalls === 1, 'chunk 1 transcribed', 1500);
+  assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 1 is still cut');
+  multiRig.r.push(3163, 21); // chunk 2 (cut=true): "through all the files and"
+  await until(() => chunkCalls === 2, 'chunk 2 transcribed', 1500);
+  assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 2 is still cut');
+  multiRig.r.push(3163, 10);
+  multiRig.r.push(1000, 20); // chunk 3 (cut=false): "tell me what fails."
+  await until(() => multiRig.r.player.spinners.length === 1, 'C13: 3-chunk cut turn retains chainNamed and plays 1 cue at end', 1500);
+  const multiOut = await wait(multiRig.r.home);
+  assert.match(multiOut, /Wisp, start a long task/);
+  assert.match(multiOut, /tell me what fails\./);
+
+  // (c) Real barge-in (> bargeMs over playing reply) in group mode skips post-STT cue.
+  const bargeSpy = spyRoom();
+  const bargeRig = await pageRig(t, {
+    source: bargeSpy.source,
+    settings: { cues: ['One sec.'], customCues: [] },
+    engineOptions: { text: texts('Wisp, stop talking.') },
+  });
+  await until(() => bargeRig.r.engine.spun === 1, 'cue synthesized', 2000);
+  const bargeShared = openSharedSound({ home: bargeRig.r.home });
+  t.after(() => bargeShared.close());
+  bargeShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
+  await until(() => bargeSpy.state.peers === 1, 'bargeRig received room(1)', 2000);
+  const sayP = say(readChannel(bargeRig.r.home), 'Here is a long reply.');
+  await until(() => bargeRig.r.player.plays.length === 1, 'reply playing', 1500);
+  bargeRig.r.push(3163, 15); // > bargeMs
+  bargeRig.r.push(1000, 15);
+  const bargeOut = await wait(bargeRig.r.home);
+  assert.match(bargeOut, /^interrupted$/m);
+  assert.match(bargeOut, /^Heard \(after reply\): "Wisp, stop talking\."$/m);
+  assert.equal(bargeRig.r.player.spinners.length, 0, 'C13: real barge-in skips post-STT cue');
+  await sayP;
 });

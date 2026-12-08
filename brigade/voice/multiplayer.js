@@ -6,7 +6,7 @@
 // code is a path from qr.js. Names are what each person typed.
 function createMultiplayer(given) {
   'use strict';
-  const { h, fill, call, render, onOpen } = given;
+  const { h, fill, call, render, onOpen, wisp, onWisp } = given;
 
   const LOOK_MS = 5000;
   // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the band and the replies use; here they say "in the chat".
@@ -35,7 +35,9 @@ function createMultiplayer(given) {
   let isTyping = false; // the field holds what the owner typed, not yet saved
   let nameSaid = ''; // why the last Save did not save
   let busy = false;
+  let groupBusy = false;
   let said = ''; // what went wrong with the last press
+  let localWisp; // fallback when view.wisp is updated via group switches before next poll
   const removing = new Set(); // the handles of phones whose Remove has no answer yet (S4.6)
   let hasRemoved = false; // a Remove went through while this on lasts: the popup says the code still works (S4.6)
   let copied = false;
@@ -170,8 +172,56 @@ function createMultiplayer(given) {
       joined.length > 0 && h('p', { key: 'mine', class: 'small soft' }, 'To mark your own phone, type /incantation phones in the chat.'));
   }
 
+  const currentWisp = () => wisp?.() ?? localWisp;
+
+  async function flipGroup(key, nextValue) {
+    if (groupBusy) return;
+    groupBusy = true;
+    said = '';
+    redraw();
+    const { data, refused } = await call('voice_settings', { [key]: nextValue });
+    groupBusy = false;
+    if (data?.wisp) {
+      localWisp = data.wisp;
+      onWisp?.(data.wisp);
+    } else if (typeof refused === 'string') {
+      said = refused;
+    } else {
+      said = 'No answer came. It may have worked: open this again to see.';
+    }
+    redraw();
+  }
+
+  function groupRules(w) {
+    const installed = w?.installed !== false;
+    const nameGated = w?.nameGatedCues !== false;
+    const proactive = w?.proactiveGroup === true;
+    const disabled = groupBusy || !installed;
+    return h('section', { key: 'group-rules', class: 'group-rules', 'aria-labelledby': 'group-rules-title' },
+      h('h3', { id: 'group-rules-title' }, 'Group rooms (2+ people)'),
+      h('div', { class: 'group-row' },
+        h('span', { id: 'group-name-gated-label', class: 'small' }, 'Name-gated cues in multiplayer'),
+        h('button', {
+          key: 'name-gated', type: 'button', class: 'switch', role: 'switch',
+          'aria-checked': String(nameGated), 'aria-labelledby': 'group-name-gated-label',
+          'aria-disabled': disabled ? 'true' : undefined,
+          onclick: () => !disabled && flipGroup('nameGatedCues', !nameGated),
+        })),
+      h('div', { class: 'group-row' },
+        h('span', { id: 'group-proactive-label', class: 'small' }, 'Proactive in group rooms'),
+        h('button', {
+          key: 'proactive', type: 'button', class: 'switch', role: 'switch',
+          'aria-checked': String(proactive), 'aria-labelledby': 'group-proactive-label',
+          'aria-disabled': disabled ? 'true' : undefined,
+          onclick: () => !disabled && flipGroup('proactiveGroup', !proactive),
+        })),
+      h('p', { class: 'small soft' }, 'Phones marked "This is me" stay one-on-one.'));
+  }
+
   function body() {
     const { isOn, link, why, joined } = state;
+    const w = currentWisp();
+    const familiarName = typeof w?.name === 'string' && w.name.length > 0 ? w.name : 'Wisp';
     return [
       h('div', { class: 'pop-head' },
         h('h2', { id: 'multiplayer-title' }, 'Multiplayer voice'),
@@ -180,9 +230,9 @@ function createMultiplayer(given) {
           'aria-describedby': 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
-        // The up-front notice, in one sentence by the owner's ask (S4.6, revision 16).
+        // The up-front notice, in one concise sentence with zero private config jargon (spec 0050, S6.2).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
-          'Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer the chat, which can run commands on this PC.'),
+          `Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer ${familiarName}, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed.`),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
         h('div', { key: 'owner', class: 'owner' },
@@ -201,6 +251,7 @@ function createMultiplayer(given) {
           nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
         isOn && !why && link && code(link),
         isOn && !why && joinedList(joined),
+        groupRules(w),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
     ];
@@ -230,7 +281,7 @@ function createMultiplayer(given) {
     document.getElementById('multiplayer-button')?.setAttribute('aria-expanded', String(event.newState === 'open'));
     if (event.newState === 'open') {
       onOpen?.();
-      place();
+      redraw();
       look();
     }
   });

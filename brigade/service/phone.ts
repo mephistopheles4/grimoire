@@ -251,6 +251,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     ? options.sound.join(route, id => id !== PAGE_HOLDER)
     : options.home === undefined ? undefined : openPhoneSound({ home: options.home, ...route })
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
+  // Non-mine joined phones count toward a 2+ group room (docs/spec/0050, S6.1); `mine: true` stays 1-on-1.
+  const nonMineCount = () => (isOn ? store.list().filter(p => !p.mine).length : 0)
+  const pushRoom = () => sound?.room(nonMineCount())
+  if (isOn && nonMineCount() > 0) pushRoom()
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const mine = turn.then(work)
@@ -299,7 +303,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       why = network.refused
       return
     }
-    if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) return
+    if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) {
+      if (nonMineCount() > 0) pushRoom()
+      return
+    }
     stop()
     let loaded = await certificate.load(network)
     if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
@@ -322,6 +329,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     at = network
     hosts = [`${network.address}:${port}`, `${network.name}.local:${port}`]
     why = undefined
+    if (nonMineCount() > 0) pushRoom()
   }
 
   const recheck = () => inTurn(check).then(changed, problem => failed('phone check', problem))
@@ -469,6 +477,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (store.isOwners(personName)) return replyJson(response, { refused: PHONE_SAYS.ownerName })
     const joined = store.join(personName, phoneName, from, at)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
+    pushRoom()
     changed()
     const { phone: record, key } = joined
     return replyJson(
@@ -630,6 +639,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       inTurn(async () => {
         setSwitch(true)
         await check()
+        pushRoom()
         changed()
         return status()
       }),
@@ -639,6 +649,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         stop()
         why = undefined
         store.clear()
+        sound?.room(0)
         changed()
         return status()
       }),
@@ -660,6 +671,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         cert = undefined
         store.erase()
         certificate.erase()
+        sound?.room(0)
         changed()
         return status()
       }),
@@ -678,6 +690,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     disconnect(id) {
       const was = store.disconnect(id)
       dropPhone(id)
+      pushRoom()
       if (was) changed()
       return was
     },
@@ -688,6 +701,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       // The phone that holds the mic speaks under its new tag from its next word (S9.1). A new tag, never a take.
       const after = store.list().find(p => p.id === id)
       if (before && after && tagOf(before) !== tagOf(after)) sound?.retag(id, tagOf(after))
+      pushRoom()
       changed()
       return was
     },

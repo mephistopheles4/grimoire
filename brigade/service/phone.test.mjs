@@ -1750,3 +1750,54 @@ test('0034 S8.2, claim 19: a listener of another pipe version is not joined, and
 test('0044 S6.6, claim 12: the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {
   assert.match(acceptOf('dGhlIHNhbXBsZSBub25jZQ==', 'chat'), /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
 });
+
+test('0050 claim C10: phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
+  const pushed = [];
+  const fakeSound = {
+    join: () => ({
+      take: async () => false,
+      takePage: async () => false,
+      retag: () => {},
+      samples: () => {},
+      played: () => {},
+      leave: () => {},
+      holder: () => undefined,
+      holders: () => [],
+      isMutedAtPc: () => false,
+      room: peers => pushed.push(peers),
+      syncRoom: () => {},
+      close: () => {},
+    }),
+    syncRoom: () => {},
+    close: () => {},
+  };
+  const { access, port } = await serve({ sound: fakeSound });
+
+  // Guest joins -> non-mine count becomes 1.
+  await joined(port, 'Maya', 'Pixel');
+  assert.equal(pushed.at(-1), 1);
+  const mayaId = access.status().phones[0].id;
+
+  // Marking phone as "This is me" (mine: true) drops non-mine count back to 0 (1-on-1).
+  access.mark(mayaId, true);
+  assert.equal(pushed.at(-1), 0);
+
+  // Unmarking returns non-mine count to 1.
+  access.mark(mayaId, false);
+  assert.equal(pushed.at(-1), 1);
+
+  // Disconnecting drops non-mine count to 0.
+  access.disconnect(mayaId);
+  assert.equal(pushed.at(-1), 0);
+
+  // Re-join, then off() resets room(0); re-on + join, then erase() also resets room(0).
+  await joined(port, 'Sam', 'iPhone');
+  assert.equal(pushed.at(-1), 1);
+  await access.off();
+  assert.equal(pushed.at(-1), 0);
+  await access.on();
+  await joined(port, 'Lina', 'Pixel');
+  assert.equal(pushed.at(-1), 1);
+  await access.erase();
+  assert.equal(pushed.at(-1), 0);
+});

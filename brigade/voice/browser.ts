@@ -190,6 +190,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   const isOnNow = () => {
     const isOn = readMic(home) !== null
     if (!isOn) lines = []
+    else sound?.syncRoom()
     return isOn
   }
 
@@ -253,6 +254,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       lines = []
       return { data: { state: 'ready', ...host, ...wisp } }
     }
+    sound?.syncRoom()
     // Only the page that the holder opened gets the list (0035, S3.6); a phone never does, as it holds
     // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
     const isHolders = !isPhone && isSame(pageOpener, holder)
@@ -419,6 +421,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       holder = asker
       isOver = false
       forget()
+      sound?.syncRoom()
     }
     if (wanted) return openInTurn(wanted.isInPane === true, asker)
     return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS }

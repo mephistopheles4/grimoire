@@ -37,6 +37,10 @@ export type PhoneSound = {
   holders(): string[]
   /** Whether the person's mute at the PC holds over the page as the PC's mic, as the listener said. Never about a phone. */
   isMutedAtPc(): boolean
+  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0050 S6.1). */
+  room(peers: number): void
+  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (docs/spec/0050 S6.1). */
+  syncRoom(): void
   close(): void
 }
 
@@ -64,19 +68,19 @@ const numberOf = (n: number) => {
 }
 
 /** The listener's `run/phone`, or undefined while no listener runs. `page` is whether it knows `g` (0044, S5.4); `version` its pipe version, 1 when it names none. */
-function runPhoneOf(home: string): { pipe: string; token: Buffer; page: boolean; version: number } | undefined {
+function runPhoneOf(home: string): { pipe: string; token: Buffer; page: boolean; room: boolean; version: number } | undefined {
   try {
-    const given = JSON.parse(readFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), 'utf8')) as { pipe?: unknown; token?: unknown; page?: unknown; pipe_version?: unknown }
+    const given = JSON.parse(readFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), 'utf8')) as { pipe?: unknown; token?: unknown; page?: unknown; room?: unknown; pipe_version?: unknown }
     if (typeof given.pipe !== 'string' || typeof given.token !== 'string' || !/^[0-9a-f]{64}$/.test(given.token)) return undefined
     if (!PIPE.test(given.pipe) && !(SOCKET.test(given.pipe) && given.pipe.startsWith(join(home, '.grimoire', 'incantation', 'run')))) return undefined
     const version = typeof given.pipe_version === 'number' && Number.isInteger(given.pipe_version) ? given.pipe_version : 1
-    return { pipe: given.pipe, token: Buffer.from(given.token, 'hex'), page: given.page === 1, version }
+    return { pipe: given.pipe, token: Buffer.from(given.token, 'hex'), page: given.page === 1, room: given.room === 1, version }
   } catch {
     return undefined
   }
 }
 /** The pipe to join: only a listener of this end's version (S8.2). */
-function pipeOf(home: string): { pipe: string; token: Buffer; page: boolean } | undefined {
+function pipeOf(home: string): { pipe: string; token: Buffer; page: boolean; room: boolean } | undefined {
   const at = runPhoneOf(home)
   return at && at.version === PIPE_VERSION ? at : undefined
 }
@@ -114,6 +118,8 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   let page: string | undefined
   let isMuted = false
   let lastNumber = 0
+  let latestPeers = 0
+  let pipeKnowsRoom = false
   /**
    * The page's `g` waiting for its answer, `a` or `r` (contract amendments 1 and 2). Until it comes no later `g` is sent,
    * and the page's frames wait here: on `a` they go up, on `r` they are dropped.
@@ -164,6 +170,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         resolve(undefined)
         if (pipe !== socket) return
         pipe = undefined
+        pipeKnowsRoom = false
         answer(false, { isGone: true })
         const were = hearers()
         phone = undefined
@@ -174,6 +181,8 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         clearTimeout(late)
         socket.write(messageOf('k', at.token))
         socket.write(messageOf('v', Buffer.from([PIPE_VERSION])))
+        pipeKnowsRoom = at.room
+        if (at.room) socket.write(messageOf('u', numberOf(latestPeers)))
         pipe = socket
         read(socket)
         resolve(socket)
@@ -295,6 +304,24 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
     holder: () => phone?.id ?? page,
     holders: hearers,
     isMutedAtPc: () => page !== undefined && isMuted,
+    room(peers) {
+      const count = Number.isInteger(peers) && peers > 0 ? peers : 0
+      latestPeers = count
+      if (isClosed) return
+      if (pipe && !pipe.destroyed) {
+        if (pipeKnowsRoom) send(messageOf('u', numberOf(count)))
+      } else if (count > 0 && pipeOf(home)?.room) {
+        void joinPipe()
+      }
+    },
+    syncRoom() {
+      if (isClosed) return
+      if (pipe && !pipe.destroyed) {
+        if (pipeKnowsRoom) send(messageOf('u', numberOf(latestPeers)))
+      } else if (latestPeers > 0 && pipeOf(home)?.room) {
+        void joinPipe()
+      }
+    },
     close() {
       isClosed = true
       answer(false, { isGone: true })
@@ -314,6 +341,8 @@ export const PAGE_HOLDER = 'page'
 export type SharedSound = {
   /** A view of the pipe for those holders `isMine` names: what it sends about others is dropped, and it sees only its own holder. */
   join(route: SoundRoute, isMine: (id: string) => boolean): PhoneSound
+  /** Re-syncs the latest non-mine peer count to a running listener pipe (docs/spec/0050, S6.1). */
+  syncRoom(): void
   close(): void
 }
 
@@ -345,10 +374,13 @@ export function openSharedSound({ home, connectMs }: { home: string; connectMs?:
         holders: () => sound.holders().filter(mine),
         // The mute at the PC is only ever about the page (S8.2's `m`).
         isMutedAtPc: () => sound.isMutedAtPc() && mine(sound.holders().at(-1)),
+        room: peers => sound.room(peers),
+        syncRoom: () => sound.syncRoom(),
         // The pipe is the service's: it closes with `close` below.
         close: () => {},
       }
     },
+    syncRoom: () => sound.syncRoom(),
     close: () => sound.close(),
   }
 }
