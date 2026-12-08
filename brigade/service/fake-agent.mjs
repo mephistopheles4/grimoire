@@ -261,5 +261,6 @@ function onLine(line) {
     return endTurn();
   }
   // The answer to the permission request.
-  if (method === undefined && id === 'p1' && !isAskingIdle) acts.say(`chose ${message.result.outcome.optionId}`);
+  // Under `cancels`, a request the client answered as cancelled ends nothing more: its turn was cancelled (docs/spec/0052-brigade-message-mid-work.md, S4.2).
+  if (method === undefined && id === 'p1' && !isAskingIdle && !(plan.cancels && message.result?.outcome?.outcome === 'cancelled')) acts.say(`chose ${message.result.outcome.optionId}`);
 }

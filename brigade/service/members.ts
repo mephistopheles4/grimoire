@@ -256,7 +256,8 @@ type Tie = { request: Rejoin; at: number; by: 'lead' | 'owner'; held: string[] }
 type Reported = { at: number; by: Tie['by']; text: string; isCut: boolean }
 
 /** A message in a member's inbox, with the first line that names who sent it. */
-type Held = { text: string; firstLine: string; isPeer: boolean }
+/** `isUrgent` marks the lead's interrupt and its unpausing send: never steered, and handed ahead of a service notice (docs/spec/0052-brigade-message-mid-work.md, S4). */
+type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean }
 
 /** What a caller may ask the code tools about (./code.ts). */
 export type Reach = {
@@ -679,15 +680,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return member.wakes.length
   }
 
-  // Hands an idle member the service's oldest notice for it, else the oldest message the cap on wakes lets go.
-  // A lead's message never waits on the cap.
+  // Hands an idle member the lead's urgent message, else the service's oldest notice for it, else the oldest message the
+  // cap on wakes lets go. A lead's message never waits on the cap.
   function deliver(member: Member): void {
     const { record, running, notices } = member
-    // A paused member takes nothing until its lead's next send (docs/spec/0052-brigade-message-mid-work.md, S4).
-    if (record.state !== 'idle' || !running?.send || member.paused) return
-    const notice = notices.shift()
+    // A paused member takes nothing until its lead's next send, and a steer under way settles first, then hands on
+    // what it did not take, in order (docs/spec/0052-brigade-message-mid-work.md, S3.4 and S4).
+    if (record.state !== 'idle' || !running?.send || member.paused || member.steering) return
+    const notice = member.held[0]?.isUrgent ? undefined : notices.shift()
     const mayWake = wakesOf(member) < settings.maxWakesPerHour
-    const held = notice === undefined ? member.held.find(h => h !== member.steering && (mayWake || !h.isPeer)) : undefined
+    const held = notice === undefined ? member.held.find(h => mayWake || !h.isPeer) : undefined
     if (notice === undefined && held === undefined) {
       // Only other members' messages wait, past the cap: they go once a wake leaves the hour.
       if (member.held.length > 0 && member.waking === undefined) member.waking = setTimeout(() => ((member.waking = undefined), deliver(member)), member.wakes[0] + HOUR_MS - Date.now() + 1).unref()
@@ -971,16 +973,19 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       for (;;) {
         const { record, running } = member
         const next = member.held[0]
-        if (!next || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) return
+        // An interrupt is the next prompt, never steered into the turn it ends (S4.5).
+        if (!next || next.isUrgent || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
         member.steering = next
         const how = await running.steer(next.text, next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
         member.steering = undefined
         if (how === 'none') member.noSteer = true
-        if (how !== 'injected') return deliver(member)
+        if (how !== 'injected') break
         // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (0052, S5).
         member.held = member.held.filter(h => h !== next)
         changed()
       }
+      // A member that went idle while a steer was under way gets what is left, the oldest first.
+      deliver(member)
     }
     return (member.steers = (member.steers ?? Promise.resolve()).then(run))
   }
@@ -1000,9 +1005,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
     const isLead = steers(who, member) || leads(who, member)
     const firstLine = isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
-    const held: Held = { text: message, firstLine, isPeer: who.member !== undefined && !isLead }
+    // An interrupt needs a harness that can end a turn; else it would be a plain send that says nothing of it (S4.5).
+    if (isInterrupt && isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     // The lead's message unpauses the member and goes first; so does an interrupt's.
     const isFirst = isInterrupt || (isLead && member.paused === true)
+    const held: Held = { text: message, firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}) }
     if (isLead) member.paused = false
     if (isFirst) member.held.unshift(held)
     else member.held.push(held)
@@ -1010,6 +1017,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt, who.host)
     if (isInterrupt && isInTurn(member) && member.running?.cancel) {
       await member.running.cancel()
+      // A steer under way when the turn ended settles first, and hands the interrupt on.
+      await member.steers
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
     const isCapped = held.isPeer && wakesOf(member) >= settings.maxWakesPerHour

@@ -1047,6 +1047,20 @@ test('0052 claim 6: an agent that offers steering takes a message mid-work; a pa
   assert.equal(new Set(got('session/prompt').map(({ params }) => params.sessionId)).size, 1, 'one session throughout');
 });
 
+test('0052 claim 6: a pause of a member waiting on a request answers the request as cancelled, and the turn ends', LIMIT, async () => {
+  plan({ cancels: true, ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
+  assert.equal(recordOf().state, 'idle');
+  await until('the request was answered as cancelled', () => seen().some(message => message.id === 'p1' && message.result?.outcome?.outcome === 'cancelled'));
+  assert.equal((await statusOf(lead)).request, undefined, 'the lead sees the request no more');
+});
+
 test('0052 claim 7: an agent that offers no steering is never asked, and a message to it while it works is held with why', LIMIT, async () => {
   plan({ cancels: true });
   await serve();

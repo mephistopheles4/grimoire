@@ -561,7 +561,7 @@ test('spec 0052 claim 2: a harness that takes no message mid-work, or a turn tha
   assert.equal(await lead.call('send', { member: 'worker', message: 'm2' }), INBOX_SAYS.noSteer('worker'));
   member.steerAs = 'injected';
   assert.equal(await lead.call('send', { member: 'worker', message: 'm3' }), INBOX_SAYS.noSteer('worker'), 'not asked again until a new program');
-  assert.deepEqual(member.steered, []);
+  assert.deepEqual([member.steered, member.steerCalls], [[], 2], 'asked for m1 twice, then never again');
   member.events.state('idle');
   assert.deepEqual(member.sent, ['m1']);
   harness.midWork = false;
@@ -579,7 +579,7 @@ test('spec 0052 claim 3: a pause ends the turn and holds every message until the
   const peer = await connect(at, { folder, member: harness.members.get('peer').id });
   const member = harness.members.get('worker');
   member.events.state('working');
-  assert.equal(await peer.call('pause', { member: 'worker' }), `Refused: ${REFUSALS.notYours}.`.replace(/\.$/, '') + '.');
+  assert.match(await peer.call('pause', { member: 'worker' }), NOT_YOURS);
   assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
   assert.equal(member.cancels, 1);
   assert.equal(recordOf('worker').state, 'idle');
@@ -596,6 +596,14 @@ test('spec 0052 claim 3: a pause ends the turn and holds every message until the
   member.events.state('idle');
   assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.idle('worker'));
   assert.equal(member.cancels, 1, 'an idle member has no turn to end');
+
+  // A turn that does not end within its time: the pause says so, and holds once the member is idle.
+  assert.equal(await lead.call('send', { member: 'worker', message: 'work' }), 'delivered');
+  member.cancelHangs = true;
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.late('worker'));
+  assert.equal(await peer.call('send', { member: 'worker', message: 'late peer' }), INBOX_SAYS.paused('worker'));
+  member.events.state('idle');
+  assert.deepEqual([member.sent.at(-1), (await seen(lead)).worker.paused], ['work', true]);
 });
 
 test('spec 0052 claim 4: an interrupt is its steering lead\'s, ends the turn and hands the message as the next prompt, first', async () => {
@@ -623,13 +631,34 @@ test('spec 0052 claim 4: an interrupt is its steering lead\'s, ends the turn and
   assert.equal(await lead.call('interrupt', { member: 'worker', message: 'idle now' }), 'delivered', 'on an idle member it is a send');
 });
 
-test('spec 0052 claim 5: a working member whose harness cannot cancel is not paused, and the refusal says what to do', async () => {
+test('spec 0052 claim 4: an interrupt while a steer is in flight is never steered, and goes as the next prompt', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const member = harness.members.get('worker');
+  member.events.state('working');
+  let release;
+  member.steerHold = new Promise(done => (release = done));
+  const first = lead.call('send', { member: 'worker', message: 'm1' });
+  await until(() => member.steerCalls === 1);
+  const urgent = lead.call('interrupt', { member: 'worker', message: 'Major correction.' });
+  await until(() => member.cancels === 1);
+  release();
+  assert.equal(await urgent, INBOX_SAYS.interrupted('worker'));
+  assert.equal(await first, INBOX_SAYS.midWork('worker'));
+  assert.deepEqual([member.steered.map(([message]) => message), member.sent], [['m1'], ['Major correction.']]);
+});
+
+test('spec 0052 claim 5: a working member whose harness cannot cancel is neither paused nor interrupted, and the refusal says what to do', async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
   harness.members.get('worker').events.state('working');
   assert.equal(await lead.call('pause', { member: 'worker' }), `Refused: ${REFUSALS.pauseNone}.`);
   assert.equal((await seen(lead)).worker.paused, undefined);
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'x' }), `Refused: ${REFUSALS.pauseNone}.`);
+  assert.equal((await seen(lead)).worker.heldMessages, 0, 'a refused interrupt leaves nothing held');
 });
 
 test('claim 13: read answers the last 20,000 characters of the member\'s messages since the last read, and nothing else', async () => {

@@ -53,9 +53,9 @@ Not measured: a steer while a permission request waits (the Claude Code adapter'
 ## S3. A message to a working member
 
 1. **The steer.** The ACP adapter of a member keeps whether `initialize` offered steering. While a turn is under way, the prompted one or one the agent started itself (spec 0043, S5.3), `send` puts the message, under its first line (spec 0042, S3.4), into that turn with `_session/steering` and `idleBehavior: promptRequired`.
-2. **What the sender is told.** `injected` takes the message out of the inbox. The sender is told `delivered mid-work: <name> reads it at its next tool call, and its turn goes on.` An agent that offers no steering is never asked. `promptRequired` (the turn ended meanwhile) or an error keeps the message in the inbox, and it is handed out at the next idle, as before.
+2. **What the sender is told.** `injected` takes the message out of the inbox. The sender is told `delivered mid-work: <name> reads it at its next tool call, and its turn goes on.` An agent that offers no steering is never asked. `promptRequired` (the turn ended meanwhile), an error, or no answer within 5 seconds keeps the message in the inbox, and it is handed out at the next idle, as before.
 3. **A harness that takes none.** Once a member's adapter has answered that it offers no steering, a message to it while it works is held, and the sender is told: `held: <name> is working, and its harness takes no message mid-work. It gets the message when it is idle next; interrupt ends its turn now.` A new program of the member, after a resume, is asked again.
-4. **Order.** Held messages are steered one at a time, the oldest first, and a message that is being steered is not handed out as a prompt too. A message steered mid-work goes ahead of none that waits for the next idle, because nothing waits while the steer works.
+4. **Order.** Held messages are steered one at a time, the oldest first. While a steer is under way nothing is handed out as a prompt: a member that goes idle meanwhile is handed what the steer did not take once it settles, the oldest first, so no younger message jumps ahead.
 
 ## S4. Interrupt and pause
 
@@ -66,10 +66,10 @@ Not measured: a steer while a permission request waits (the Claude Code adapter'
    - `paused: <name> was idle, and takes no message until your next send.` (the member had no turn to end)
    - `<name> is paused already. Your next send unpauses it.`
 
-   A harness with no cancel is refused while its member is in a turn, with the next step to wait for the turn to end or stop it.
+   A request the member waits on is answered as cancelled, as ACP's cancel asks of a client, and the lead no longer sees it. A harness with no cancel is refused while its member is in a turn, with the next step to wait for the turn to end or stop it.
 3. **While paused.** The member is handed nothing: no held message and no service notice. A send to it is held, and its sender is told: `held: <name> is paused. Its lead's next send unpauses it, and the message goes out after that one.` `status` shows its lead `paused: true`. The mark is in memory alone. It goes when the member ends, and when the service restarts.
-4. **Unpause.** A send from the member's own lead, or the lead of its chain, unpauses it, and that message goes first. A member that starts a turn by itself is no longer paused.
-5. **Interrupt.** On a member in a turn, `interrupt` puts the message first in its inbox, then pauses its turn as S4.2 does, without the mark. At the idle the message goes as the next prompt. It answers `delivered: <name>'s turn was ended, and it took your message as its next prompt, with its session and context.` When the 10 seconds pass first, it answers `held: <name> was told to end its turn and has not ended it yet. Your message is first in its inbox and goes as soon as it is idle.` On a member with no turn under way, `interrupt` is a `send`.
+4. **Unpause.** A send from the member's own lead, or the lead of its chain, unpauses it, and that message goes first, ahead of any service notice that waits. A member that starts a turn by itself is no longer paused.
+5. **Interrupt.** On a member in a turn, `interrupt` puts the message first in its inbox, then ends its turn as S4.2 does, without the mark. The message is never steered, even by a steer already under way, and at the idle it goes as the next prompt, ahead of any service notice. A harness with no cancel refuses it while its member is in a turn, as `pause` does. It answers `delivered: <name>'s turn was ended, and it took your message as its next prompt, with its session and context.` When the 10 seconds pass first, it answers `held: <name> was told to end its turn and has not ended it yet. Your message is first in its inbox and goes as soon as it is idle.` On a member with no turn under way, `interrupt` is a `send`.
 6. **The pane's wake notes.** A `pause` disarms the lead's idle note for that member, as `stop` does. An `interrupt` arms it, as `send` does.
 
 ## S5. The cap on wakes
@@ -89,10 +89,10 @@ A message taken mid-work starts no turn, so it is no wake (spec 0042, S7.1). The
 | --- | --- | --- |
 | 1 | A lead's and a member's message to a working member whose harness steers are taken mid-work, in order, with their first lines, and no wake is counted | `members.test.mjs` |
 | 2 | A turn that just ended holds the message to the next idle. A harness that answered it takes none is not asked again, and the sender is told why | `members.test.mjs` |
-| 3 | A pause ends the turn, and the member is handed nothing until its lead's next send, which goes first and unpauses it. A second pause and a pause of an idle member say so. A member that does not steer it is refused | `members.test.mjs` |
-| 4 | An interrupt is the steering lead's, ends the turn and hands the message as the next prompt, ahead of what was held. Late, it says so and the message still goes first. On an idle member it is a send | `members.test.mjs` |
-| 5 | A working member whose harness has no cancel is not paused, and the refusal names what to do | `members.test.mjs`, `refusal-next.test.mjs` |
-| 6 | Over ACP, an agent that offers steering gets `_session/steering` with `promptRequired`, and acts on it in its turn. `pause` and `interrupt` send `session/cancel`, and the session is the same one throughout | `acp.test.mjs`, with the fake agent |
+| 3 | A pause ends the turn, and the member is handed nothing until its lead's next send, which goes first and unpauses it. A second pause, a pause of an idle member and one whose turn ends late say so. A member that does not steer it is refused | `members.test.mjs` |
+| 4 | An interrupt is the steering lead's, ends the turn and hands the message as the next prompt, ahead of what was held. Late, it says so and the message still goes first. A steer in flight does not take it. On an idle member it is a send | `members.test.mjs` |
+| 5 | A working member whose harness has no cancel is neither paused nor interrupted, and the refusal names what to do | `members.test.mjs`, `refusal-next.test.mjs` |
+| 6 | Over ACP, an agent that offers steering gets `_session/steering` with `promptRequired`, and acts on it in its turn. `pause` and `interrupt` send `session/cancel`, and the session is the same one throughout. A pause of a member that waits on a request answers the request as cancelled | `acp.test.mjs`, with the fake agent |
 | 7 | Over ACP, an agent that offers no steering is never asked, and an interrupt still ends its turn and hands the message | `acp.test.mjs` |
 | 8 | Seen live (S2): a real Claude Code and a real Codex member take a steered message, and all three keep their context after a cancel | By hand, the record on GRIM-332 |
 

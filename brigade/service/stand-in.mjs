@@ -36,11 +36,14 @@ export function standIn() {
       // `lines` has the first line of each message sent, which names its sender.
       // `steered` has each message steered into a turn, which answers `steerAs` (docs/spec/0052-brigade-message-mid-work.md, S3).
       // A cancel ends the turn at once, unless `cancelHangs`.
-      const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerAs: 'injected', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
+      const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerCalls: 0, steerAs: 'injected', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
       const midWork = this.midWork
         ? {
             steer: async (message, firstLine) => {
+              member.steerCalls++;
+              // A test holds a steer in flight with `steerHold`, a promise it settles.
+              await member.steerHold;
               if (member.steerAs === 'injected') member.steered.push([message, firstLine]);
               return member.steerAs;
             },
