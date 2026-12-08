@@ -32,7 +32,7 @@ person typed and wants done in this chat.
 | The greeting | `[voice] ready …` is the first line. Your name here is Wisp: a name the person gave you is read only in a Claude Code chat, by a script you do not run here. Greet with `say`. On `say-no-player`, print the README's player line, call `voice_control` with `stop` and stop. The same goes for any other answer that is neither `speaking` nor `muted` nor in "Before you act": show it first |
 | A rename, with `setup.mjs name` | You run no script here. Say in one line that a rename is made from a Claude Code chat |
 | `mic-fallback`, to switch the mic | The person does the README's microphone steps in a terminal, presses **Stop** on the page, and then **Start listening** |
-| Speaking: `idle`, a file, `listen.mjs say` | `say` with the words in `line`. It waits by itself until nothing plays |
+| Speaking: `idle`, a file, `listen.mjs say` | `say` with the words in `line`, avoiding em dashes (use commas or periods). It waits by itself until nothing plays |
 | A say-back that waits for a yes | `say` with `ask: true`, as your turn's last tool call. On `not heard`, say it again |
 | An easily undone act: say, `idle`, `working`, act | `say` with `goOn: true`. Act only on the answer `go on`. No `working` is needed before it. On `muted`, `not heard` or a `say-` answer the act waits: say so in chat, and give the say-back that asks |
 | `listen.mjs working` | `voice_control` with `working`, `after` and `step` |
