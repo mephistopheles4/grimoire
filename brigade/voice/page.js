@@ -25,8 +25,15 @@
   const creature = createCreature(document.getElementById('creature'));
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
   const isBrowser = host.app === undefined;
+  // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (docs/spec/0050, S5.5).
+  let multi;
+  const wisp = host.canShare !== false && typeof createWispSettings === 'function'
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed })
+    : undefined;
   // Multiplayer voice: only on the page a Claude Code chat opened at this computer, whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1).
-  const multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function' ? createMultiplayer({ h, fill, call: host.call, render: () => render() }) : undefined;
+  multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function'
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close() })
+    : undefined;
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (docs/spec/0044-incantation-hears-through-the-page.md, S4).
   const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
 
@@ -192,6 +199,7 @@
       }
     }
     if (given.state === 'over' && was && was.state !== 'over') speak(whyOver(given.why));
+    if (given.wisp) wisp?.sync(given.wisp);
     pageMic?.see(given);
   }
 
@@ -206,7 +214,8 @@
   }
   /** One speaker: who, from where, on which phone (I33). */
   const speaker = line => JSON.stringify([line.from, line.who, line.phone ?? '']);
-  const isSameLine = (one, other) => speaker(one) === speaker(other) && one.text === other.text;
+  const isSameLine = (one, other) =>
+    (one.from === 'chat' && other.from === 'chat' ? one.text === other.text : speaker(one) === speaker(other) && one.text === other.text);
 
   // --- the presses ---
 
@@ -420,6 +429,7 @@
           signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off }),
           signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off })],
         multi?.button(),
+        wisp?.button(),
         // A phone's popover of its own mic and sharing, where the PC's page has its QR button (0034, revision 16).
         host.button?.(h, () => render()),
         // On a phone, Stop leaves the room, and voice goes on for everyone else (0034, revision 16).
@@ -558,7 +568,12 @@
   const whole = (title, ...inner) => h('section', { key: 'start', class: 'start' }, h('h2', { tabindex: '-1' }, title), inner);
   const mayStart = () => ['ready', 'over'].includes(view?.state);
   const startButton = () => (host.canSend() || isBrowser
-    ? [button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), noteAt('start')]
+    ? [
+        wisp
+          ? h('div', { key: 'start-actions', class: 'start-actions' }, button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), wisp.button(true))
+          : button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }),
+        noteAt('start'),
+      ]
     : h('p', { key: 'cannot' }, 'This app takes no messages from a page, so voice can’t work here.'));
   const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
   const againButton = () => [button('Check again', checkAgain, { off: busy.has('check') }), noteAt('check')];

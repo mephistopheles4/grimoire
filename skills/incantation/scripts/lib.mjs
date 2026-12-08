@@ -105,6 +105,76 @@ export function writeWhole(path, text) {
 export const VOICES = Object.freeze({ everly: 'Everly' });
 export const isProfile = name => typeof name === 'string' && Object.hasOwn(VOICES, name);
 
+// Wisp-native starter cues and presets (docs/spec/0050-wisp-settings-and-group-voice.md, S5.2).
+export const WISP_CUES = Object.freeze([
+  'Mm-hmm.',
+  'Listening.',
+  'One sec.',
+  'Let me see.',
+  'On it.',
+  'Looking into it.',
+  'Checking.',
+  'Pondering.',
+  'Percolating.',
+  'Noodling on it.',
+  'Ooh, let me look.',
+  'Right away!',
+]);
+
+export const FAMILIAR_PRESETS = Object.freeze({
+  wisp: Object.freeze({
+    label: 'Wisp',
+    note: 'Warm and attentive',
+    cues: Object.freeze(['Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
+  }),
+  crisp: Object.freeze({
+    label: 'Crisp',
+    note: 'Brief and direct',
+    cues: Object.freeze(['One sec.', 'On it.', 'Checking.']),
+  }),
+  playful: Object.freeze({
+    label: 'Playful',
+    note: 'Lively and curious',
+    cues: Object.freeze(['Ooh, let me look.', 'Percolating.', 'Noodling on it.', 'Right away!']),
+  }),
+  quiet: Object.freeze({
+    label: 'Quiet',
+    note: 'Minimal audio cues',
+    cues: Object.freeze([]),
+  }),
+});
+
+export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup']);
+
+const CUE_STRIP = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/gu;
+export const cleanCueText = raw => String(raw).replace(CUE_STRIP, '').replace(/[ \t]+/g, ' ').trim();
+const isCueLength = cleaned => {
+  const len = Array.from(cleaned).length;
+  return len >= 1 && len <= 28;
+};
+export const isPreset = v => typeof v === 'string' && Object.hasOwn(FAMILIAR_PRESETS, v);
+export const isCuesList = v =>
+  Array.isArray(v) &&
+  v.length <= 24 &&
+  v.every(c => typeof c === 'string' && WISP_CUES.includes(c)) &&
+  new Set(v).size === v.length;
+export const isCustomCues = v => {
+  if (!Array.isArray(v) || v.length > 8) return false;
+  const seen = new Set();
+  for (const item of v) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) return false;
+    const keys = Object.keys(item);
+    if (keys.length !== 2 || !Object.hasOwn(item, 'text') || !Object.hasOwn(item, 'on')) return false;
+    if (typeof item.text !== 'string' || item.text.length > 128 || typeof item.on !== 'boolean') return false;
+    const cleaned = cleanCueText(item.text);
+    if (!isCueLength(cleaned)) return false;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+};
+
 // The settings file's keys. Each check returns true for a value in range.
 export const SETTINGS_KEYS = {
   engine: v => typeof v === 'string' && /^[a-z]{1,32}$/.test(v),
@@ -131,6 +201,12 @@ export const SETTINGS_KEYS = {
   // May the PC's Incantation page hold the mic (docs/spec/0044, S8.4 and S11)? Absent is the default the
   // Brigade service applies by OS and browser; the listener refuses the page's take only when it is false.
   pageMic: v => typeof v === 'boolean',
+  // Wisp settings & group multiplayer toggles (docs/spec/0050, S5.1). Omitted when equal to defaults.
+  preset: isPreset,
+  cues: isCuesList,
+  customCues: isCustomCues,
+  nameGatedCues: v => typeof v === 'boolean',
+  proactiveGroup: v => typeof v === 'boolean',
 };
 
 // The name the greeting gives when the settings hold none.
@@ -207,6 +283,88 @@ export function writeName(home, name) {
   const settings = JSON.parse(readText(settingsPath(home)));
   settings.name = name;
   writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Default Wisp settings shape (docs/spec/0050, S5.1). */
+export const defaultWispSettings = () => ({
+  name: DEFAULT_NAME,
+  preset: 'wisp',
+  cues: [...FAMILIAR_PRESETS.wisp.cues],
+  customCues: [],
+  nameGatedCues: true,
+  proactiveGroup: false,
+});
+
+/** Reads Wisp settings without throwing on ENOENT or corrupt JSON (docs/spec/0050, S5.1). */
+export function readWispSettings(home) {
+  const path = settingsPath(home);
+  let st;
+  try {
+    st = statSync(path);
+  } catch (e) {
+    if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return { installed: false, ...defaultWispSettings() };
+    return { installed: true, corrupt: true, ...defaultWispSettings() };
+  }
+  if (!st.isFile() || st.size > MAX_FILE) return { installed: true, corrupt: true, ...defaultWispSettings() };
+  let parsed;
+  try {
+    parsed = parseSettings(readFileSync(path, 'utf8'));
+  } catch {
+    return { installed: true, corrupt: true, ...defaultWispSettings() };
+  }
+  const preset = Object.hasOwn(parsed, 'preset') ? parsed.preset : 'wisp';
+  const cues = Object.hasOwn(parsed, 'cues') ? [...parsed.cues] : [...FAMILIAR_PRESETS[preset].cues];
+  const customCues = Object.hasOwn(parsed, 'customCues') ? parsed.customCues.map(c => ({ text: cleanCueText(c.text), on: c.on })) : [];
+  return {
+    installed: true,
+    name: Object.hasOwn(parsed, 'name') ? parsed.name : DEFAULT_NAME,
+    preset,
+    cues,
+    customCues,
+    nameGatedCues: Object.hasOwn(parsed, 'nameGatedCues') ? parsed.nameGatedCues : true,
+    proactiveGroup: Object.hasOwn(parsed, 'proactiveGroup') ? parsed.proactiveGroup : false,
+  };
+}
+
+/**
+ * Patches only the 6 Wisp keys (or `{ reset: true }` alone) in settings.json,
+ * omitting keys equal to defaults so older listeners stay compatible (docs/spec/0050, S5.1).
+ */
+export function patchSettings(home, patch) {
+  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('patch');
+  const keys = Object.keys(patch);
+  const isReset = keys.length === 1 && keys[0] === 'reset' && patch.reset === true;
+  if (!isReset) {
+    if (keys.length === 0) throw new Error('patch');
+    for (const k of keys) {
+      if (!WISP_PATCH_KEYS.includes(k)) throw new Error('patch');
+      if (!SETTINGS_KEYS[k](patch[k])) throw new Error('patch');
+    }
+  }
+  // Fails with Error('settings') if not installed (zero mkdir).
+  readSettings(home);
+  const settings = JSON.parse(readText(settingsPath(home)));
+  if (isReset) {
+    for (const k of WISP_PATCH_KEYS) delete settings[k];
+  } else {
+    for (const k of keys) {
+      if (k === 'customCues') settings[k] = patch[k].map(c => ({ text: cleanCueText(c.text), on: c.on }));
+      else settings[k] = patch[k];
+    }
+    const preset = Object.hasOwn(settings, 'preset') ? settings.preset : 'wisp';
+    if (settings.name === DEFAULT_NAME) delete settings.name;
+    if (settings.preset === 'wisp') delete settings.preset;
+    if (Array.isArray(settings.cues) && sameList(settings.cues, FAMILIAR_PRESETS[preset].cues)) delete settings.cues;
+    if (Array.isArray(settings.customCues) && settings.customCues.length === 0) delete settings.customCues;
+    if (settings.nameGatedCues === true) delete settings.nameGatedCues;
+    if (settings.proactiveGroup === false) delete settings.proactiveGroup;
+  }
+  const out = `${JSON.stringify(settings, null, 2)}\n`;
+  parseSettings(out);
+  writeWhole(settingsPath(home), out);
+  return readWispSettings(home);
 }
 
 // The key the mic's id and name digests are made with (S13.5, D14): 32 random

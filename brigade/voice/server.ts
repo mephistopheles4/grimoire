@@ -4,6 +4,7 @@
 // the page's message alone.
 
 import { randomBytes } from 'node:crypto'
+import { homedir } from 'node:os'
 import { HOST_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
 import { readMic as readOwnMic } from '../service/mic.ts'
@@ -13,8 +14,9 @@ import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { KEY_MARK, voicePage } from './page.ts'
+import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
 import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_TOOLS, PAGE_URI, REFUSED, sentenceOf } from './tools.ts'
-import type { Tool } from './tools.ts'
+import type { SchemaProp, Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
 import type { Say, Voice } from './voice.ts'
 
@@ -23,10 +25,14 @@ export type ServerOptions = {
   isCodex: boolean
   /** A member of a brigade has no owner at its side, so it gets nothing. */
   isMember: boolean
+  /** Home folder for Incantation settings and scripts (defaults to homedir()). */
+  home?: string
   /** The rest is replaced in the tests. */
   listen?: typeof runListener
   guard?: typeof runGuard
   readMic?: () => ReturnType<typeof readOwnMic>
+  applySettings?: typeof applyWispPatch
+  previewOffVoice?: typeof runOffVoicePreview
 }
 
 export type Server = {
@@ -52,15 +58,39 @@ const done = (data: object): Given => ({ text: 'ok', data })
 /** The one word that a page gets when voice is on and not its own. */
 const elsewhere: Given = { text: 'elsewhere', data: { state: 'elsewhere' } }
 
-function fits({ inputSchema: { properties, required } }: Tool, args: Args): boolean {
-  const isKnown = Object.entries(args).every(([name, value]) => {
-    const wanted = Object.hasOwn(properties, name) ? properties[name] : undefined
-    return wanted !== undefined && typeof value === wanted.type && (wanted.enum?.includes(value as string) ?? true)
-  })
-  return isKnown && required.every(name => Object.hasOwn(args, name))
+function fitsValue(wanted: SchemaProp, value: unknown): boolean {
+  if (wanted.type === 'array') {
+    if (!Array.isArray(value)) return false
+    if (wanted.maxItems !== undefined && value.length > wanted.maxItems) return false
+    return wanted.items ? value.every(item => fitsValue(wanted.items!, item)) : true
+  }
+  if (wanted.type === 'object') {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+    const rec = value as Args
+    const props = wanted.properties ?? {}
+    const okKeys = Object.entries(rec).every(([k, v]) => Object.hasOwn(props, k) && fitsValue(props[k]!, v))
+    const okReq = (wanted.required ?? []).every(k => Object.hasOwn(rec, k))
+    return okKeys && okReq
+  }
+  if (typeof value !== wanted.type) return false
+  if (wanted.enum && !wanted.enum.includes(value as string)) return false
+  if (wanted.type === 'string' && wanted.maxLength !== undefined && (value as string).length > wanted.maxLength) return false
+  return true
 }
 
-export function openServer({ isCodex, isMember, listen = runListener, guard = runGuard, readMic = readOwnMic }: ServerOptions): Server {
+function fits(tool: Tool, args: Args): boolean {
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) return false
+  const { properties, required } = tool.inputSchema
+  const isKnown = Object.entries(args).every(([name, value]) => {
+    const wanted = Object.hasOwn(properties, name) ? properties[name] : undefined
+    return wanted !== undefined && fitsValue(wanted, value)
+  })
+  if (!isKnown || !required.every(name => Object.hasOwn(args, name))) return false
+  if (tool.name === 'voice_settings') return validateWispAction(args) !== null
+  return true
+}
+
+export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview }: ServerOptions): Server {
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
   /** Read once, so every page of a connection is the same one. */
@@ -68,6 +98,14 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
   /** What the guard said last: 'ok', or what is missing. */
   let setup = 'ok'
   let voice: Voice | undefined
+  /** Serializes settings writes and previews. */
+  let settingsTurn: Promise<unknown> = Promise.resolve()
+  let isPreviewing = false
+  function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+    const next = settingsTurn.then(fn, fn)
+    settingsTurn = next.catch(() => {})
+    return next
+  }
   /** The calls under way that can be given up, by request id. */
   const calls = new Map<unknown, AbortController>()
   const code = randomMark(6)
@@ -93,11 +131,12 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     if (from.by === 'helper') return refused(REFUSED.helper)
     // The app calls it too, when the owner opens the page by hand.
     if (from.by !== 'model') return { text: OPENED.byHand }
-    if (voice?.isOn() && voice.chat === from.chat) return { text: OPENED.already }
-    setup = await guard()
+    const familiar = ` Familiar name: ${readWispSettings(home).name}.`
+    if (voice?.isOn() && voice.chat === from.chat) return { text: `${OPENED.already}${familiar}` }
+    setup = await guard(home)
     if (setup !== 'ok') return { text: `${setup} The README with the setup's commands, which the owner runs in a terminal, is in ${SKILL}.` }
     // A listener that is not this server's is another app's.
-    return { text: voice?.isActive() || readMic() ? ELSEWHERE : OPENED[app] }
+    return { text: voice?.isActive() || readMic() ? ELSEWHERE : `${OPENED[app]}${familiar}` }
   }
 
   async function callOfModel(app: Host, name: string, args: Args, meta: unknown, signal: AbortSignal): Promise<Given> {
@@ -134,6 +173,7 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     if (name === 'voice_start') return start(chat, key)
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
     if (name === 'voice_view') return done(view(app, chat))
+    if (name === 'voice_settings') return handleSettings(args)
     if (name === 'voice_next' || name === 'voice_sent') {
       if (!isStarter) return elsewhere
       if (name === 'voice_next') return done(await voice!.next(signal))
@@ -146,23 +186,60 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     return done({})
   }
 
+  async function handleSettings(args: Args): Promise<Given> {
+    const action = validateWispAction(args)
+    if (!action) return refused(REFUSED.input)
+    if (action.kind === 'read') return done({ wisp: readWispSettings(home) })
+    if (action.kind === 'preview') {
+      if (isPreviewing) return refused(REFUSED.previewBusy)
+      if (voice?.isActive() && !voice.isOn()) return refused(REFUSED.previewClosing)
+      if (!voice?.isActive() && readMic()) return refused(REFUSED.previewElsewhere)
+      isPreviewing = true
+      return inTurn(async () => {
+        try {
+          if (voice?.isOn()) {
+            const ans = await voice.preview(action.text)
+            if (ans === 'previewed') return done({ previewed: true })
+            if (ans === 'voice-muted') return refused(REFUSED.previewMuted)
+            if (ans === 'busy') return refused(REFUSED.previewBusy)
+            return refused(REFUSED.previewFailed)
+          }
+          if (voice?.isActive() && !voice.isOn()) return refused(REFUSED.previewClosing)
+          if (!voice?.isActive() && readMic()) return refused(REFUSED.previewElsewhere)
+          const res = await previewOffVoice(home, action.text)
+          return res.ok ? done({ previewed: true }) : refused(res.unset ? REFUSED.settingsUnset : REFUSED.previewFailed)
+        } finally {
+          isPreviewing = false
+        }
+      })
+    }
+    return inTurn(async () => {
+      const payload = action.kind === 'reset' ? { reset: true } : action.patch
+      const res = await applySettings(home, payload)
+      if (!res.ok) return refused(res.unset ? REFUSED.settingsUnset : REFUSED.failed)
+      if (voice?.isOn()) await voice.reload()
+      return done({ wisp: res.wisp })
+    })
+  }
+
   async function start(chat: string, key: string): Promise<Given> {
-    setup = await guard()
+    setup = await guard(home)
     if (setup !== 'ok') return refused(setup)
     if (voice?.isActive()) return elsewhere
-    voice = startVoice({ chat, key, label, listener: openListener(listen()), readMic })
+    voice = startVoice({ chat, key, label, listener: openListener(listen(home)), readMic, home })
     return done({ state: 'starting' })
   }
 
   /** Also asked while voice is off (S6.4), so it says what stands between the owner and a start. */
   function view(app: Host, chat: string): object {
     const sentence = app === 'codex' ? { sentence: sentenceOf(code) } : {}
+    const wisp = readWispSettings(home)
     const own = voice?.chat === chat ? voice.view() : undefined
-    if (voice?.isOn() && own) return { ...own, ...sentence }
-    if (setup !== 'ok') return { state: 'guard', guard: setup }
+    if (voice?.isOn() && own) return { ...own, ...sentence, wisp }
+    if (setup !== 'ok') return { state: 'guard', guard: setup, wisp }
     // After a start that another voice stood in the way of, each look asks whether it still does.
-    if (own && own.why !== 'busy') return { ...own, ...sentence }
-    return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence }
+    if (own && own.why !== 'busy') return { ...own, ...sentence, wisp }
+    return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence, wisp }
   }
 
   async function call(app: Host, { id, params }: Message): Promise<Given | undefined> {

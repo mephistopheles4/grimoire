@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.16.0
+Version: 0.16.1
 Kind: skill
 Level: Thorough
 
@@ -108,9 +108,10 @@ something for you, then why am I using voice in the first place?"
 - giving its name in one short clause of the greeting, worded to fit the
   moment and adding no second line: Wisp, the creature on the mic band, or the
   name the person gave it, kept in its settings file, set and learned through
-  `setup.mjs name`, never by reading that file; with the page it is Wisp
+  `setup.mjs name` or **Wisp settings** on the page, never by reading that file
+  directly; with the page it arrives on `open_voice` and `[voice] ready … · name <name>`
   (*Proposed*, on the owner's "do a small introduction within context as your
-  name being Wisp", 2026-12-06; the settings file is the lead's pick, spec 0037).
+  name being Wisp", 2026-12-06; the settings file is the lead's pick, spec 0037 & 0050).
 
 **Already checked by something else** (**Confirmed**): whether a heard turn
 came after the reply, was cut, and how many lines played since the last one:
@@ -187,7 +188,7 @@ wanted.
 | confirm or answer by voice anything typing could (a choice, the microphone number, the voice id); only the first typed `/incantation` or `/incantation install` stays typed, since no mic is open before it | the say-back | a clear yes after the say-back | **Decided**: 643, "nothing typed" |
 | download and install the speech runtime, in `/incantation install` | the plan for the shared runtime (speech addon, speech models, and `uv`-managed Python layer), said back with its size as the cost | a clear yes after the say-back, typed on a first install, since no mic is open then; a heard turn alone never starts it | **Decided**: "I want everything in the prototype to be shipped right now" (the whole runtime ships); `uv` is required and no engine pick is needed (spec 0003) |
 | mute or unmute the mic, or incantation's own voice, for the person | nothing | "mute" or "unmute" said alone, which the listener catches at once; a natural spoken ask to mute or unmute, which the session acts on; or the typed `/incantation mute`, `unmute`, `mute-voice` or `unmute-voice`; a muted voice behaves as unmuted but makes and plays no audio, and a spoken yes still counts; with the page, only the page's button or "unmute" said alone unmutes the mic (*Proposed*) | **Decided** |
-| rename itself, for the person | the new name, said back in one sentence; a settings change, so it waits; the name comes only from the person's own words, never a secret or a personal detail read from a record; with the page it runs no script and says the rename is made from a Claude Code chat | a clear yes after the say-back | *Proposed*: the owner's "if the user says we want to give it a different name, they just give it a different name", 2026-12-06 |
+| rename itself, for the person | the new name, said back in one sentence; a settings change, so it waits; the name comes only from the person's own words, never a secret or a personal detail read from a record; with the page it runs no script and points to **Wisp settings** on the page | a clear yes after the say-back | *Proposed*: the owner's "if the user says we want to give it a different name, they just give it a different name", 2026-12-06 (spec 0037 & 0050) |
 | stop or start turning other sound down while it speaks, for the person | nothing | the typed `/incantation dip off` or `dip on`, or a natural spoken ask ("stop turning my music down"); like a mute, it needs no say-back; it holds from the next line | *Proposed* |
 
 **Record** (**Confirmed**): in observe mode only, each thing it would have

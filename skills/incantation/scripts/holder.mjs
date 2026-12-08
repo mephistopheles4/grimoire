@@ -12,7 +12,7 @@ import { EventEmitter } from 'node:events';
 
 const LINE_MAX = 16 * 1024;
 const FLUSH_MS = 500; // a holder that reads nothing keeps the listener no longer than this
-const VERBS = new Set(['wait', 'say', 'idle', 'working', 'mute', 'unmute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'stop']);
+const VERBS = new Set(['wait', 'say', 'idle', 'working', 'mute', 'unmute', 'mute-voice', 'unmute-voice', 'dip-off', 'dip-on', 'reload', 'preview', 'stop']);
 
 const isId = id => Number.isSafeInteger(id) || (typeof id === 'string' && id.length > 0 && id.length <= 64);
 
@@ -25,6 +25,10 @@ export function readAsk(bytes) {
     return null;
   }
   if (given === null || typeof given !== 'object' || !isId(given.id) || !VERBS.has(given.do)) return null;
+  if (given.do === 'preview') {
+    if (typeof given.text !== 'string' || given.text.length > 128) return null;
+    return { id: given.id, verb: 'preview', text: given.text };
+  }
   if (given.do !== 'say') return { id: given.id, verb: given.do };
   if (typeof given.text !== 'string' || ![undefined, true, false].includes(given.end)) return null;
   return { id: given.id, verb: 'say', text: given.text, untilOver: given.end === true };

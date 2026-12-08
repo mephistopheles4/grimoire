@@ -33,8 +33,9 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
+import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
-import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
@@ -120,6 +121,7 @@ const WAIT_LINE = new RegExp(
     '|ready \\d{1,6} voice [A-Za-z0-9-]{1,64}',
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
+    "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
     '|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|interrupted|progress-due|quiet \\d{1,4}|stopped',
     `|listener error (?:${REASONS.join('|')})`,
     ')$',
@@ -138,11 +140,17 @@ export const waitLines = out =>
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
 export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
-// The instant acknowledgement (W3, W6, S5.2): one of these, in the person's
-// voice, the moment a turn is heard and kept, a different one each time. Made
-// once by the engine after `ready`. They stand in for the session's own "got it".
-export const SPINNERS = Object.freeze(['Combobulating.', 'One sec.', 'Looking into it.', 'Percolating.', 'Noodling on it.', 'Pondering.', 'Clauding.', 'Julienning.', 'Let me see.', 'On it.']);
-const SPINNER_KEYS = new Set(SPINNERS.map(s => s.toLowerCase().replace(/[^a-z ]/g, '')));
+// The instant acknowledgement (W3, W6, S5.2; docs/spec/0050, S5.2): Wisp-native cues.
+export const SPINNERS = WISP_CUES;
+const cueKey = text => String(text).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
+/** Active cue phrases from current settings (preset starter cues + enabled custom cues). */
+const activeCueTexts = s => {
+  const preset = s?.preset && Object.hasOwn(FAMILIAR_PRESETS, s.preset) ? s.preset : 'wisp';
+  const starter = Array.isArray(s?.cues) ? s.cues : FAMILIAR_PRESETS[preset].cues;
+  const custom = Array.isArray(s?.customCues) ? s.customCues.filter(c => c?.on).map(c => c.text) : [];
+  return [...starter, ...custom];
+};
 /** An index into `n` spinner words, never `last` again while there is another. */
 export function pickSpinner(n, last, rand = Math.random) {
   if (n <= 1) return 0;
@@ -151,7 +159,7 @@ export function pickSpinner(n, last, rand = Math.random) {
   return skip && i >= last ? i + 1 : i;
 }
 // Is this heard text one of the spinner words, as the mic picks up our own speaker?
-export const isSpinnerEcho = text => SPINNER_KEYS.has(String(text).toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim());
+export const isSpinnerEcho = text => SPINNER_KEYS.has(cueKey(text));
 // A WAV with `ms` of silence in front (the player loses its first moment while it
 // opens the device). Anything that is not a plain 44-byte-header PCM WAV is returned as it came.
 export function leadSilence(wav, ms = 150) {
@@ -338,6 +346,18 @@ export async function startListener(options = {}) {
     let unheard = 0; // turns the gate handed over whose text is not settled yet
     const endedChains = new Set(); // cut turns whose continuation did not come
     const spinnerClips = [];
+    let cueGen = 0;
+    let cueEchoKeys = new Set(SPINNER_KEYS);
+    const recentCueEcho = []; // { key, at } for 4 s on clock()
+    let previewing = false;
+    let lastSettingsName = settings.name ?? DEFAULT_NAME;
+    const isCueEcho = text => {
+      const k = cueKey(text);
+      if (!k) return false;
+      if (cueEchoKeys.has(k)) return true;
+      const now = clock();
+      return recentCueEcho.some(e => now - e.at < 4000 && e.key === k);
+    };
     let lastSpinner = -1;
     let spinner = null; // the handle of the spinner word playing now
     let lastPlayEvent = 0;
@@ -622,7 +642,7 @@ export async function startListener(options = {}) {
       // goes missing unsaid). Every other notice, a quiet stretch and a dropped
       // count included, rides in the next such delivery, so silence costs the
       // session no turn.
-      if (!queue.ready(now) && !notices.has('ready') && !notices.has('progress-due') && notices.get('stt-dropped') !== 'urgent') {
+      if (!queue.ready(now) && !notices.has('ready') && !notices.has('progress-due') && !notices.has('name') && notices.get('stt-dropped') !== 'urgent') {
         clearTimeout(rateTimer);
         const at = queue.nextAt(now);
         if (at !== null) rateTimer = setTimeout(serve, Math.max(at - now, 0) + 5);
@@ -655,6 +675,7 @@ export async function startListener(options = {}) {
         lines.push(notices.get('ready'));
       }
       if (dropped) lines.push(`dropped ${dropped}`);
+      if (notices.has('name')) lines.push(notices.get('name'));
       for (const n of ['stt-dropped', 'say-failed', 'dip-none', 'mic-muted', 'mic-unmuted', 'interrupted', 'progress-due']) if (notices.has(n)) lines.push(n);
       notices.clear();
       const w = waiter;
@@ -902,7 +923,7 @@ export async function startListener(options = {}) {
       const passes = isStopWord(text) || (holder !== null && isClosing(text));
       // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
       // The cue was played at the end of speech, before this text existed: stop it where it stands.
-      if (isFragment(text) || (turn.overlap && !passes && (isSpinnerEcho(text) || isEcho(text, recentSpoken())))) {
+      if (isFragment(text) || (turn.overlap && !passes && (isCueEcho(text) || isEcho(text, recentSpoken())))) {
         spinner?.stop();
         if (turn.cut) lostChains.add(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
@@ -1181,6 +1202,14 @@ export async function startListener(options = {}) {
         setWorking();
         return void asked.end('working\n');
       }
+      if (asked.verb === 'reload') {
+        reloadSettings();
+        return void asked.end('reloaded\n');
+      }
+      if (asked.verb === 'preview') {
+        asked.last = 'preview-failed\n';
+        return void previewCue(asked.text).then(ans => asked.end(ans));
+      }
       if (Object.hasOwn(MUTES, asked.verb)) return void asked.end(MUTES[asked.verb]());
       try {
         writeDip(home, asked.verb === 'dip-on');
@@ -1212,10 +1241,26 @@ export async function startListener(options = {}) {
           if (!sameToken(head[1], token)) return socket.destroy();
           return void takeSay(socket, Buffer.from(pending.slice(nl + 1), 'latin1'), Number(head[2]));
         }
-        const m = /^(wait|stop|ping|mute|unmute|idle|status|working|mute-voice|unmute-voice) ([0-9a-f]{64})\r?$/.exec(pending.slice(0, nl));
+        const firstLine = pending.slice(0, nl);
+        if (firstLine.startsWith('{')) {
+          if (holder) return socket.destroy();
+          let msg = null;
+          try {
+            msg = JSON.parse(Buffer.from(firstLine, 'latin1').toString('utf8'));
+          } catch {}
+          if (msg === null || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.token !== 'string' || !/^[0-9a-f]{64}$/.test(msg.token) || !sameToken(msg.token, token) || typeof msg.preview !== 'string' || msg.preview.length > 128) {
+            return socket.destroy();
+          }
+          return void previewCue(msg.preview).then(ans => socket.end(ans));
+        }
+        const m = /^(wait|stop|ping|mute|unmute|idle|status|working|mute-voice|unmute-voice|reload) ([0-9a-f]{64})\r?$/.exec(firstLine);
         if (!m || !sameToken(m[2], token)) return socket.destroy();
         if (m[1] === 'ping') return void socket.end('alive\n');
         if (m[1] === 'status') return void socket.end(`${stateWord()}\n`);
+        if (m[1] === 'reload') {
+          reloadSettings();
+          return void socket.end('reloaded\n');
+        }
         if (Object.hasOwn(MUTES, m[1])) return void socket.end(MUTES[m[1]]());
         if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
         if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '' }[m[1]]);
@@ -1242,13 +1287,83 @@ export async function startListener(options = {}) {
     writeWhole(listenFile(home), JSON.stringify({ port: server.address().port, token: token.toString('hex') }));
 
     // Warm in the background; `ready` goes to the next waiter.
-    // After `ready`, in the background, the engine makes the ten spinner words once,
-    // each with 150 ms of silence in front. Until they exist nothing plays (L3).
+    // After `ready` (and on `reload`), synthesize active cues into local arrays and swap atomically via cueGen.
     const makeSpinners = async () => {
-      for (const line of SPINNERS) {
-        if (finished) return;
+      const gen = ++cueGen;
+      const texts = activeCueTexts(settings);
+      const clips = [];
+      const keys = new Set();
+      for (const line of texts) {
+        if (finished || gen !== cueGen) return;
+        const k = cueKey(line);
+        if (k) keys.add(k);
         const wav = await Promise.resolve(engine.synthesize(line)).catch(() => null);
-        if (wav) spinnerClips.push(leadSilence(wav));
+        if (finished || gen !== cueGen) return;
+        if (wav) clips.push(leadSilence(wav));
+      }
+      if (finished || gen !== cueGen) return;
+      spinnerClips.splice(0, spinnerClips.length, ...clips);
+      cueEchoKeys = keys;
+      lastSpinner = -1;
+    };
+
+    const reloadSettings = () => {
+      let next;
+      try {
+        next = readSettings(home);
+      } catch {
+        return;
+      }
+      settings = next;
+      const nextName = settings.name ?? DEFAULT_NAME;
+      if (!holder && nextName !== lastSettingsName && isName(nextName)) {
+        lastSettingsName = nextName;
+        notices.set('name', `name ${nextName}`);
+        serve();
+      } else if (isName(nextName)) {
+        lastSettingsName = nextName;
+      }
+      makeSpinners().catch(() => {});
+    };
+
+    const previewCue = async rawText => {
+      if (voiceMuted) return 'voice-muted\n';
+      if (current || playing > 0 || inSay > 0 || spinner || previewing) return 'busy\n';
+      if (typeof rawText !== 'string' || rawText.length > 128) return 'preview-failed\n';
+      const cleaned = cleanCueText(rawText);
+      const len = Array.from(cleaned).length;
+      if (len < 1 || len > 28) return 'preview-failed\n';
+      const norm = normalizeSpeech(cleaned);
+      if (!norm) return 'preview-failed\n';
+      previewing = true;
+      try {
+        const wav = await Promise.resolve(engine.synthesize(norm)).catch(() => null);
+        if (!wav || finished || voiceMuted || current || playing > 0 || inSay > 0 || spinner) {
+          return voiceMuted ? 'voice-muted\n' : 'preview-failed\n';
+        }
+        const k = cueKey(cleaned);
+        if (k) {
+          recentCueEcho.push({ key: k, at: clock() });
+          while (recentCueEcho.length > 8) recentCueEcho.shift();
+        }
+        const heardWav = leadSilence(wav);
+        let handle = null;
+        try {
+          // PC-only playback: never broadcast to LAN guest phones (docs/spec/0050, S5.3).
+          handle = micFrom === 'page' && phonePipe?.isJoined() ? phonePipe.playPcOnly(heardWav) : playHere(wav, heardWav);
+        } catch {
+          handle = null;
+        }
+        if (!handle) return 'preview-failed\n';
+        allGates.sound(true, clock());
+        try {
+          const outcome = await handle.done;
+          return outcome === false || outcome === 'failed' ? 'preview-failed\n' : 'previewed\n';
+        } finally {
+          allGates.sound(false, clock());
+        }
+      } finally {
+        previewing = false;
       }
     };
     withTimeout(engine.warm(), knobs.warmMs).then(

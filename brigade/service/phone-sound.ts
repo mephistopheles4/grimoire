@@ -227,6 +227,9 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
           for (const id of hearers()) down(id, { stop: n })
         } else if (type === 'y') {
           // A voice (S8.7.2): ticket C passes it on; until then it is dropped, and the pipe stays open.
+        } else if (type === 'z') {
+          // PC-only preview WAV (docs/spec/0050, S5.3): strictly to the PC page hearer, never LAN phones.
+          if (page !== undefined) down(page, { wav: Buffer.from(body.subarray(4)), line: n })
         } else return void socket.destroy()
       }
     })

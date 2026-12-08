@@ -1,0 +1,105 @@
+// Parity tests between skills/incantation/scripts/lib.mjs and brigade/voice/settings.ts
+// (docs/spec/0050-wisp-settings-and-group-voice.md, S5.1, claim C4).
+// brigade/ cannot import from skills/ (scripts/check.mjs rule 6b), so this test holds both copies identical.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  DEFAULT_NAME,
+  FAMILIAR_PRESETS,
+  WISP_CUES,
+  WISP_PATCH_KEYS,
+  cleanCueText,
+  readWispSettings as libReadWispSettings,
+  settingsPath,
+} from '../skills/incantation/scripts/lib.mjs';
+import { SPINNERS } from '../skills/incantation/scripts/listen.mjs';
+import {
+  DEFAULT_NAME as B_DEFAULT_NAME,
+  FAMILIAR_PRESETS as B_FAMILIAR_PRESETS,
+  WISP_CUES as B_WISP_CUES,
+  WISP_PATCH_KEYS as B_WISP_PATCH_KEYS,
+  cleanCueText as bCleanCueText,
+  invalidateWispSettingsCache,
+  readWispSettings as bReadWispSettings,
+} from '../brigade/voice/settings.ts';
+
+test('0050 claim C4: brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCueText', () => {
+  assert.equal(B_DEFAULT_NAME, DEFAULT_NAME);
+  assert.deepEqual(B_WISP_CUES, WISP_CUES);
+  assert.deepEqual(B_FAMILIAR_PRESETS, FAMILIAR_PRESETS);
+  assert.deepEqual(B_WISP_PATCH_KEYS, WISP_PATCH_KEYS);
+  assert.equal(WISP_CUES.length, 12);
+  assert.deepEqual(SPINNERS, WISP_CUES);
+  for (const retired of ['Combobulating.', 'Clauding.', 'Julienning.']) {
+    assert.ok(!WISP_CUES.includes(retired), `retired cue absent: ${retired}`);
+  }
+  for (const sample of [
+    '  Hello   world  ',
+    '\u202EHi\u200B\x07there',
+    'a'.repeat(40),
+    '   ',
+    '\uD800hi',
+  ]) {
+    assert.equal(bCleanCueText(sample), cleanCueText(sample), JSON.stringify(sample));
+  }
+});
+
+test('0050 claim C4: readWispSettings handles pre-install, valid, corrupt, and stat-cached updates identically', t => {
+  const home = mkdtempSync(join(tmpdir(), 'incantation-parity-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+
+  // Pre-install: ENOENT returns installed: false + defaults, without creating any directory.
+  const preLib = libReadWispSettings(home);
+  const preBrigade = bReadWispSettings(home);
+  assert.equal(existsSync(join(home, '.grimoire')), false, 'pre-install read creates no directory');
+  assert.deepEqual(preBrigade, preLib);
+  assert.equal(preBrigade.installed, false);
+  assert.equal(preBrigade.name, 'Wisp');
+  assert.equal(preBrigade.preset, 'wisp');
+  assert.equal(preBrigade.nameGatedCues, true);
+  assert.equal(preBrigade.proactiveGroup, false);
+
+  // Valid installed settings with custom fields.
+  const dir = join(home, '.grimoire', 'incantation');
+  mkdirSync(dir, { recursive: true });
+  const path = settingsPath(home);
+  const base = {
+    engine: 'sherpa',
+    profile: 'everly',
+    device: { index: 0, stamp: '0123456789abcdef' },
+    recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg',
+    name: 'Pip',
+    preset: 'crisp',
+    cues: ['One sec.', 'On it.'],
+    customCues: [{ text: 'Right on it.', on: true }],
+    nameGatedCues: false,
+    proactiveGroup: true,
+  };
+  writeFileSync(path, JSON.stringify(base));
+  // No manual invalidateWispSettingsCache: stat-cache must detect creation from ENOENT.
+  assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
+  assert.equal(bReadWispSettings(home).installed, true);
+  assert.equal(bReadWispSettings(home).name, 'Pip');
+  assert.equal(bReadWispSettings(home).preset, 'crisp');
+
+  // Overwrite with different size WITHOUT invalidating cache: stat-cache must refresh automatically.
+  writeFileSync(path, JSON.stringify({ ...base, name: 'Nova', preset: 'playful' }));
+  assert.equal(bReadWispSettings(home).name, 'Nova');
+  assert.equal(bReadWispSettings(home).preset, 'playful');
+
+  // Corrupt JSON returns installed: true, corrupt: true + defaults without throwing (still without manual invalidate).
+  writeFileSync(path, '{bad json');
+  const corruptBrigade = bReadWispSettings(home);
+  const corruptLib = libReadWispSettings(home);
+  assert.deepEqual(corruptBrigade, corruptLib);
+  assert.equal(corruptBrigade.installed, true);
+  assert.equal(corruptBrigade.corrupt, true);
+  assert.equal(corruptBrigade.name, 'Wisp');
+  // Explicit invalidation still works cleanly.
+  invalidateWispSettingsCache(home);
+  assert.equal(bReadWispSettings(home).corrupt, true);
+});

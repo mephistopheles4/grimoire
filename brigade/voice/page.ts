@@ -13,7 +13,7 @@ export const KEY_MARK = '{{key}}'
 const script = () => read('creature.js') + read('page.js')
 
 /** The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. */
-export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sharedScript() + script(), read('page.html'))
+export const voicePage = () => assemblePage(sharedStyle() + read('page.css') + read('wisp-settings.css'), sharedScript() + read('wisp-settings.js') + script(), read('page.html'))
 
 /**
  * The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it.
@@ -21,8 +21,8 @@ export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sh
  */
 export const browserVoicePage = () => ({
   ...assembleBrowserPage(
-    sharedStyle() + read('page.css') + read('multiplayer.css'),
-    browserScript() + read('qr.js') + read('multiplayer.js') + read('mic-sound.js') + read('page-mic.js') + script(),
+    sharedStyle() + read('page.css') + read('wisp-settings.css') + read('multiplayer.css'),
+    browserScript() + read('qr.js') + read('multiplayer.js') + read('wisp-settings.js') + read('mic-sound.js') + read('page-mic.js') + script(),
     read('browser.html'),
   ),
   worklet: read('worklet.js'),

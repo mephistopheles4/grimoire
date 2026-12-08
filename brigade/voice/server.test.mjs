@@ -6,7 +6,7 @@ import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -45,7 +45,7 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
   for (const app of APPS) {
     const { tools } = await (await connection({ app })).ask('tools/list');
     const ofPage = tools.filter(tool => tool._meta?.ui?.visibility?.join() === 'app').map(tool => tool.name);
-    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop']);
+    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_settings']);
     assert.deepEqual(tools.map(tool => tool.name).filter(name => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
   }
 });
@@ -57,7 +57,8 @@ for (const name of APPS) {
     for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.match(await app.text(app.call('voice_start', { key: page.key }, marks)), /^Refused: only the Incantation page/);
     app.state.guard = 'guard: ffmpeg is not where setup found it.';
     assert.equal(await page.start(), app.state.guard);
-    assert.deepEqual(await page.view(), { state: 'guard', guard: app.state.guard });
+    const guardView = await page.view();
+    assert.deepEqual({ state: guardView.state, guard: guardView.guard }, { state: 'guard', guard: app.state.guard });
     assert.equal(app.listeners.length, 0);
     app.state.guard = 'ok';
     assert.deepEqual(await Promise.all([page.start(), page.start()]), [{ state: 'starting' }, { state: 'elsewhere' }], 'the model never called open_voice here');
@@ -166,7 +167,7 @@ test('claim 9: a delivery becomes one line with the next number and a new mark',
   const { listener, relayed } = await voiceOn();
   await listener.hears('rename the \\"blue\\" file', { plays: 1, mark: ' (after reply)' });
   await listener.hears('and the red one');
-  assert.deepEqual(bodies(relayed), ['ready 900 voice made-up', 'Heard (after reply): "rename the \\"blue\\" file" · plays 1', 'Heard: "and the red one" · plays 0']);
+  assert.deepEqual(bodies(relayed), ['ready 900 voice made-up · name Wisp', 'Heard (after reply): "rename the \\"blue\\" file" · plays 1', 'Heard: "and the red one" · plays 0']);
   assert.deepEqual(relayed.lines.map(line => read(line)[2]), ['1', '2', '3']);
   assert.deepEqual(relayed.lines.map(line => line.id), relayed.lines.map(line => read(line).slice(2).join('-')));
   assert.equal(new Set(relayed.lines.map(line => read(line)[3])).size, 3);
@@ -249,13 +250,16 @@ test('claim 10: the page can look while voice is off, and gets what stands betwe
   let mic = null;
   const app = await connection({ readMic: () => mic });
   const page = await app.page(A);
-  assert.deepEqual(await page.view(), { state: 'ready' });
+  assert.equal((await page.view()).state, 'ready');
   app.state.guard = 'guard: ffmpeg is not where setup found it.';
   await app.model(A).open();
-  assert.deepEqual(await page.view(), { state: 'guard', guard: app.state.guard });
+  const gView = await page.view();
+  assert.deepEqual({ state: gView.state, guard: gView.guard }, { state: 'guard', guard: app.state.guard });
   app.state.guard = 'ok';
   await app.model(A).open();
-  assert.deepEqual(await page.view(), { state: 'ready' });
+  const rView = await page.view();
+  assert.equal(rView.state, 'ready');
+  assert.equal(rView.wisp.name, 'Wisp');
   mic = { word: 'listening' };
   assert.deepEqual(await page.view(), { state: 'elsewhere' });
   assert.equal(app.listeners.length, 0);
@@ -276,7 +280,8 @@ test('claim 10: the page gets why voice is over as a fixed word', async () => {
     const on = await voiceOn();
     await end(on);
     await pass(11_000);
-    assert.deepEqual(await on.page.view(), { state: 'over', why: word });
+    const v = await on.page.view();
+    assert.deepEqual({ state: v.state, why: v.why, lines: v.lines, heard: v.heard, said: v.said }, { state: 'over', why: word, lines: undefined, heard: undefined, said: undefined });
   }
 });
 
@@ -678,7 +683,8 @@ test('the page\'s Stop ends it at once with nothing said aloud, also while it st
   await settle();
   assert.equal(app.listener.isOver, true);
   assert.deepEqual(told.lines, [], 'the chat never heard of it');
-  assert.deepEqual(await early.view(), { state: 'over', why: 'button' });
+  const ev = await early.view();
+  assert.deepEqual({ state: ev.state, why: ev.why }, { state: 'over', why: 'button' });
 });
 
 test('the model\'s stop says so aloud and tells the chat', async () => {
@@ -841,15 +847,18 @@ test('the server as an app starts it answers, opens no mic without a setup, and 
 test('claim 4: the started server goes by the member variable and by Codex\'s argument', async () => {
   mock.timers.reset();
   for (const [args, env, client, count] of [
-    [[], {}, ANTIGRAVITY, 9],
+    [[], {}, ANTIGRAVITY, 10],
     [[], { GRIMOIRE_BRIGADE_MEMBER: 'm' }, ANTIGRAVITY, 0],
-    [['--host=codex'], {}, CODEX, 9],
+    [['--host=codex'], {}, CODEX, 10],
     [[], {}, CODEX, 0],
   ]) {
     const { ask, end } = started(args, env);
-    await ask(1, 'initialize', client);
-    assert.equal((await ask(2, 'tools/list')).tools.length, count);
-    await end();
+    try {
+      await ask(1, 'initialize', client);
+      assert.equal((await ask(2, 'tools/list')).tools.length, count);
+    } finally {
+      await end();
+    }
   }
 });
 
@@ -894,10 +903,10 @@ test('0050 claim C2: voice.ts returns chronological lines while on (capped at 40
 
   assert.deepEqual((await page.view()).lines, [
     { from: 'mic', who: 'You', text: 'first question' },
-    { from: 'chat', who: 'Chat', text: 'First answer.' },
+    { from: 'chat', who: 'Wisp', text: 'First answer.' },
     { from: 'mic', who: 'You', text: 'second question' },
-    { from: 'chat', who: 'Chat', text: 'Still working. Current step: checking tests.' },
-    { from: 'chat', who: 'Chat', text: 'Could not play this.' },
+    { from: 'chat', who: 'Wisp', text: 'Still working. Current step: checking tests.' },
+    { from: 'chat', who: 'Wisp', text: 'Could not play this.' },
   ]);
 
   // Capped at 40 entries and 4,000 characters per line (mic); chat accepts up to MAX_LINE (800).
@@ -915,7 +924,8 @@ test('0050 claim C2: voice.ts returns chronological lines while on (capped at 40
   // Stopping clears server-retained lines (`over` returns zero words per 0023 S5.2).
   await page.stop();
   await pass(1000);
-  assert.deepEqual(await page.view(), { state: 'over', why: 'button' });
+  const ov = await page.view();
+  assert.deepEqual({ state: ov.state, why: ov.why, lines: ov.lines, heard: ov.heard, said: ov.said }, { state: 'over', why: 'button', lines: undefined, heard: undefined, said: undefined });
 });
 
 test('0050 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
@@ -933,4 +943,111 @@ test('0050 claim C2: batched and multi-line lost deliveries keep missed entries 
   assert.equal(view.state, 'on');
   assert.deepEqual(view.missed, ['part one part two', 'z'.repeat(4000)]);
   assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
+});
+
+test('0050 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'gbv-wisp-'));
+  mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
+  const settingsFile = join(home, '.grimoire', 'incantation', 'settings.json');
+  const writeName = name => writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', ...(name === 'Wisp' ? {} : { name }) }));
+  writeName('Wisp');
+  let currentName = 'Wisp';
+  let offPreviews = [];
+  let releaseOffPreview = null;
+  let micElsewhere = false;
+  const fakeWisp = () => ({ installed: true, name: currentName, preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false });
+  const app = await connection({
+    home,
+    readMic: () => (micElsewhere ? 'listening' : null),
+    applySettings: async (_home, patch) => {
+      if (patch.reset) currentName = 'Wisp';
+      else if (patch.name) currentName = patch.name;
+      writeName(currentName);
+      return { ok: true, wisp: fakeWisp() };
+    },
+    previewOffVoice: async (_home, text) => {
+      offPreviews.push(text);
+      if (releaseOffPreview) await new Promise(res => { releaseOffPreview = res; });
+      return { ok: true, unset: false };
+    },
+  });
+  try {
+    // open_voice includes Familiar name.
+    assert.match(await app.model(A).open(), /Familiar name: Wisp\./);
+    const page = await app.page(A);
+
+    // Model cannot call voice_settings.
+    const byModel = await app.call('voice_settings', { key: page.key }, app.marks.model(A));
+    assert.equal(byModel.isError, true);
+
+    // Invalid shapes & mutual exclusion refused by fits().
+    for (const bad of [
+      { reset: false },
+      { reset: true, name: 'Pip' },
+      { preview: 'One sec.', name: 'Pip' },
+      { customCues: [{ text: 'ok', on: true, extra: 1 }] },
+      { recorder: '/bin/sh' },
+    ]) {
+      const res = await app.call('voice_settings', { key: page.key, ...bad }, app.marks.page(A));
+      assert.equal(res.isError, true, JSON.stringify(bad));
+    }
+
+    // Off-voice preview refused when another session holds the mic (`elsewhere`).
+    micElsewhere = true;
+    assert.match(await page.settings({ preview: 'One sec.' }), /another chat or app/i);
+    micElsewhere = false;
+
+    // Concurrent off-voice preview refused (`previewBusy`).
+    releaseOffPreview = () => {};
+    const firstPrev = page.settings({ preview: 'One sec.' });
+    await settle();
+    assert.match(await page.settings({ preview: 'On it.' }), /busy speaking or previewing/i);
+    releaseOffPreview();
+    releaseOffPreview = null;
+    assert.deepEqual(await firstPrev, { previewed: true });
+    assert.deepEqual(offPreviews, ['One sec.']);
+
+    // Live voice: patch triggers listener reload, relabels existing 'chat' rows dynamically, and emits `· name changed to Pip` once before `· line`.
+    await page.start();
+    const relayed = relay(page);
+    await settle();
+    await app.listener.deliver('ready 900 voice made-up');
+    assert.match(bodies(relayed)[0], /ready 900 voice made-up · name Wisp$/);
+    await app.model(A).working(relayed.lines[0].id);
+    await app.model(A).say('Hi, I am Wisp.', relayed.lines[0].id);
+    assert.equal((await page.view()).lines.at(-1).who, 'Wisp');
+
+    // Non-holder chat cannot call voice_settings while voice is active in chat A.
+    const pageB = await app.page(B);
+    assert.deepEqual(await pageB.settings({ name: 'Other' }), { state: 'elsewhere' });
+
+    assert.equal((await page.settings({ name: 'Pip' })).wisp.name, 'Pip');
+    assert.ok(app.listener.verbs().includes('reload'));
+    assert.equal((await page.view()).lines.at(-1).who, 'Pip', 'existing chat rows relabel dynamically');
+
+    await app.listener.deliver('Heard: "Check the logs."');
+    await settle();
+    assert.match(relayed.lines.at(-1).text, /· name changed to Pip · line \d+-[a-z0-9]+$/);
+
+    // Subsequent delivery does not repeat `· name changed to Pip`.
+    await app.listener.deliver('Heard: "Now run tests."');
+    await settle();
+    assert.doesNotMatch(relayed.lines.at(-1).text, /name changed to/);
+
+    app.listener.answers.preview = 'voice-muted';
+    assert.match(await page.settings({ preview: 'One sec.' }), /muted/i);
+    app.listener.answers.preview = 'busy';
+    assert.match(await page.settings({ preview: 'One sec.' }), /busy/i);
+    app.listener.answers.preview = 'previewed';
+    assert.deepEqual(await page.settings({ preview: 'One sec.' }), { previewed: true });
+
+    // Closing voice refuses preview (`previewClosing`).
+    app.listener.answers.say = () => undefined;
+    await app.listener.deliver('Heard: "stop"');
+    await settle();
+    assert.match(await page.settings({ preview: 'One sec.' }), /closing|stopping/i);
+  } finally {
+    app.close();
+    rmSync(home, { recursive: true, force: true });
+  }
 });

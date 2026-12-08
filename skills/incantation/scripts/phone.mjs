@@ -220,6 +220,30 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         },
       };
     },
+    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never LAN guest phones (docs/spec/0050, S5.3). */
+    playPcOnly(wav) {
+      if (!client || !Buffer.isBuffer(wav)) return null;
+      const id = nextId++;
+      let settle;
+      const late = setTimeout(() => settle('failed'), lineMs(wav) + lineMarginMs);
+      const done = new Promise(resolve => {
+        settle = outcome => {
+          clearTimeout(late);
+          lines.delete(id);
+          resolve(outcome);
+        };
+      });
+      lines.set(id, settle);
+      write(messageOf('z', Buffer.concat([numberOf(id), wav])));
+      return {
+        done,
+        stop() {
+          if (!lines.has(id)) return;
+          write(messageOf('x', numberOf(id)));
+          settle('killed');
+        },
+      };
+    },
     /** One line for the phones, while the PC plays it itself (S8.7.1): no answer is waited for. Returns its stop, or null with no service joined. */
     send(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;

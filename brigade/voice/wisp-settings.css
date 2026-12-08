@@ -1,0 +1,30 @@
+/* Wisp settings popover on PC pages (docs/spec/0050-wisp-settings-and-group-voice.md, S5.5). */
+.wisp-btn .tip { left: auto; right: -1px; }
+.start-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.start-actions .button { margin-top: 0; }
+.wisp-section { padding-top: 10px; border-top: 1px solid var(--line); }
+.wisp-section:first-child { padding-top: 0; border-top: 0; }
+.wisp-section label, .wisp-section h3 { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.wisp-row { display: flex; gap: 6px; }
+.wisp-row .find { flex: 1; min-width: 0; min-height: var(--tall); margin-top: 0; padding: 0 9px; color: var(--text); }
+.wisp-row .find::placeholder { color: var(--soft); opacity: 1; }
+.wisp-row .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
+.presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.preset { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); color: var(--text); text-align: left; }
+.preset:hover { background: var(--raised); }
+.preset[aria-checked='true'] { border-color: var(--solid); background: var(--raised); }
+.preset .p-label { font-size: 12px; font-weight: 600; }
+.preset .p-note { font-size: 11px; color: var(--soft); }
+.cues { display: flex; flex-wrap: wrap; gap: 6px; }
+.cue-chip { padding: 4px 8px; border: 1px solid var(--edge); border-radius: 999px; background: var(--ground); color: var(--soft); font-size: 12px; }
+.cue-chip[aria-pressed='true'] { border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+.custom-cues { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.custom-cue { display: inline-flex; align-items: center; border: 1px solid var(--edge); border-radius: 999px; overflow: hidden; background: var(--ground); }
+.custom-cue .cue-toggle { padding: 4px 8px; border: 0; background: transparent; color: var(--soft); font-size: 12px; }
+.custom-cue .cue-toggle[aria-pressed='true'] { background: var(--solid); color: var(--on-solid); }
+.custom-cue .cue-del { padding: 4px 7px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--soft); font-size: 12px; }
+.custom-cue .cue-del:hover { background: var(--bad-bg); color: var(--bad); }
+.wisp-add { margin-top: 8px; }
+.wisp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--line); }
+.wisp-foot-left { display: flex; gap: 6px; }
+.touch .preset, .touch .cue-chip, .touch .custom-cue .cue-toggle, .touch .custom-cue .cue-del { min-height: 44px; }

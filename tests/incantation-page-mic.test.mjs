@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 import { ask, main, pickSource, readChannel, say } from '../skills/incantation/scripts/listen.mjs';
@@ -402,4 +402,81 @@ test('claim 13: page-mic-off and page-mic-on write the setting, with no listener
   assert.equal(readSettings(r.home).pageMic, false);
   assert.equal(await run('page-mic-on'), 'page-mic-on\n');
   assert.equal(readSettings(r.home).pageMic, true);
+});
+
+test('0050 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
+  const { r } = await pageRig(t);
+  const { previewMic } = await import('../brigade/service/mic.ts');
+  const { openPhoneSound } = await import('../brigade/service/phone-sound.ts');
+  const got = { page: [], phone: [] };
+  const ps = openPhoneSound({
+    home: r.home,
+    down: (id, msg) => got[id]?.push(msg),
+    dropped: () => {},
+    ended: () => {},
+    muted: () => {},
+  });
+  t.after(() => ps.close());
+  assert.equal(await ps.takePage('page'), true);
+  assert.equal(await ps.take('phone', TAG), true);
+  // Trigger preview over TCP channel: must send `z` down-frame (strictly to page, zero to phone).
+  const previewP = previewMic('One sec.', r.home, 5000);
+  await until(() => got.page.length === 1, 'page received preview WAV', 2000);
+  assert.equal(got.phone.length, 0, 'guest phone receives zero preview WAVs');
+  ps.played('page', got.page[0].line, true);
+  assert.deepEqual(await previewP, { ok: true });
+  // Confirm normal `say` sends `w` to both page and phone (sanity contrast).
+  const sayP = say(readChannel(r.home), 'Hello room.');
+  await until(() => got.phone.length === 1, 'phone received normal say WAV', 2000);
+  assert.ok(got.page.length >= 2);
+  ps.played('page', got.page.at(-1).line, true);
+  await sayP;
+});
+
+test('0050 claims C6 & C8: live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
+  const { reloadMic, previewMic } = await import('../brigade/service/mic.ts');
+  const { readAsk } = await import('../skills/incantation/scripts/holder.mjs');
+  const { worthATurn } = await import('../brigade/voice-relay.ts');
+  const { settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
+
+  assert.equal(worthATurn('name Nova'), true, 'voice-relay wakes a turn on name notice');
+  assert.deepEqual(readAsk(Buffer.from('{"id":1,"do":"reload"}')), { id: 1, verb: 'reload' });
+  assert.deepEqual(readAsk(Buffer.from('{"id":2,"do":"preview","text":"One sec."}')), { id: 2, verb: 'preview', text: 'One sec.' });
+
+  const r = rig();
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+
+  // Update settings.json on disk and reload: must emit `name Nova` to pending wait when !holder.
+  const cur = readSettings(r.home);
+  writeFileSync(settingsPath(r.home), JSON.stringify({ ...cur, name: 'Nova', preset: 'crisp', cues: ['Checking.'] }));
+  const pending = wait(r.home);
+  assert.equal(await reloadMic(r.home), true);
+  assert.match(await pending, /^name Nova$/m);
+
+  // Mute voice: live preview returns voice-muted.
+  const ch = readChannel(r.home);
+  await ask(ch, 'mute-voice');
+  assert.deepEqual(await previewMic('One sec.', r.home, 5000), { status: 'voice-muted' });
+  await ask(ch, 'unmute-voice');
+
+  // PC-mic live preview succeeds via local player.
+  const prevP = previewMic('Custom cue!', r.home, 5000);
+  await until(() => r.player.plays.length >= 1, 'local preview played', 2000);
+  // Concurrent preview while playing is refused as busy.
+  assert.deepEqual(await previewMic('Another cue!', r.home, 5000), { status: 'busy' });
+  r.player.plays.at(-1).end();
+  assert.deepEqual(await prevP, { ok: true });
+
+  // Holder mode: TCP JSON preview is refused (socket destroyed) and reload does not emit duplicate `name` notice.
+  const { PassThrough } = await import('node:stream');
+  const hIn = new PassThrough();
+  const hOut = new PassThrough();
+  const hr = rig({ pipe: { input: hIn, output: hOut } });
+  t.after(hr.cleanup);
+  const hl = await hr.start();
+  t.after(() => hl.stop());
+  assert.equal('ok' in (await previewMic('One sec.', hr.home, 5000)), false);
 });

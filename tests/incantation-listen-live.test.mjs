@@ -12,15 +12,15 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, stopRecorder, waitLines } from '../skills/incantation/scripts/listen.mjs';
-import { deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { LISTEN, RECORDER, PARSED, makeHome, rig, wait, tick, until, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
 // ---- GRIM-36 ticket 2 (S5.1 to S5.7): the listener the prototype proved ----
 
 const voiceOf = home => readFileSync(join(runDir(home), 'voice'), 'utf8').trim();
 const raced = (promise, ms = 300) => within(promise, ms, 'still waiting');
-// The listener makes the ten spinner words after ready; until then no turn gets one.
-const wordsMade = (r, ms) => until(() => r.engine.spun === SPINNERS.length, 'the ten spinner words are made', ms);
+// The listener makes the active Wisp preset cues after ready; until then no turn gets one.
+const wordsMade = (r, ms) => until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the default Wisp cues are made', ms);
 const live = async (t, options) => {
   const r = rig(options);
   t.after(r.cleanup);
@@ -115,7 +115,7 @@ test('claim 4: a kept turn plays one spinner word within 100 ms, never the same 
   await tick(70); // proves absence of a late extra word: keep the wait
   assert.equal(r.player.spinners.length, 50, 'one word for each turn');
   for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1], 'never the same twice running');
-  assert.equal(new Set(seen).size > 5, true, 'a spread of the ten words');
+  assert.equal(new Set(seen).size >= 4, true, 'a spread of the default Wisp cues');
   assert.ok(seen.every(w => SPINNERS.includes(w)));
   assert.equal(r.player.plays.length, 0, 'a spinner is not a reply');
   const out = await wait(r.home);

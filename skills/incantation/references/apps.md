@@ -29,8 +29,8 @@ person typed and wants done in this chat.
 | In `SKILL.md` | Here |
 |---|---|
 | Start, steps 2 to 4 | "Who asked" comes first, as there. Then call `open_voice`. On `ready`, tell the person in one line to press **Start listening** on the page, make no further call and end your turn. Show any other answer and stop. The page shows what is going on, so print no sign of the start |
-| The greeting | `[voice] ready …` is the first line. Your name here is Wisp: a name the person gave you is read only in a Claude Code chat, by a script you do not run here. Greet with `say`. On `say-no-player`, print the README's player line, call `voice_control` with `stop` and stop. The same goes for any other answer that is neither `speaking` nor `muted` nor in "Before you act": show it first |
-| A rename, with `setup.mjs name` | You run no script here. Say in one line that a rename is made from a Claude Code chat |
+| The greeting | `[voice] ready … · name <name>` is the first line (and `open_voice` names it too: `Wisp` by default, or the name saved in **Wisp settings**). Greet with `say` using that name. On `say-no-player`, print the README's player line, call `voice_control` with `stop` and stop. The same goes for any other answer that is neither `speaking` nor `muted` nor in "Before you act": show it first |
+| A rename, with `setup.mjs name` | You run no script here. Say in one line that the owner can rename you in **Wisp settings** on the page (a mid-session rename arrives as `· name changed to <name>` on the next line) |
 | `mic-fallback`, to switch the mic | The person does the README's microphone steps in a terminal, presses **Stop** on the page, and then **Start listening** |
 | Speaking: `idle`, a file, `listen.mjs say` | `say` with the words in `line`, avoiding em dashes (use commas or periods). It waits by itself until nothing plays |
 | A say-back that waits for a yes | `say` with `ask: true`, as your turn's last tool call. On `not heard`, say it again |

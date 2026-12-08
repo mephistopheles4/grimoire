@@ -175,9 +175,13 @@ test('0037 claim 4: the greeting gives the name in one clause, read in the setup
   assert.match(start, /\*\*Rename\.\*\* When the person asks, at any point, to give you another name, it is a settings change: say it back with the new name and wait for a clear yes\. The name comes only from the person's own words; refuse a secret or a detail from a record in one plain line\. On the yes, write the name alone to `~\/\.grimoire\/incantation\/observe\/name-<8 hex>\.txt`/);
   assert.match(start, /then run `node <skill base>\/scripts\/setup\.mjs name <8 hex>` and show its line/);
   const apps = readFileSync(join(SKILL, 'references', 'apps.md'), 'utf8');
-  assert.match(apps, /\| The greeting \|[^\n]*Your name here is Wisp/);
-  assert.match(apps, /A rename[^\n]*Claude Code chat/);
+  assert.match(apps, /\| The greeting \|[^\n]*\[voice\] ready … · name <name>/);
+  assert.match(apps, /A rename[^\n]*Wisp settings/);
   assert.doesNotMatch(apps, /A rename[^\n]*terminal/, 'the command takes no typed name, so the page sends no one to a terminal');
+  for (const retired of ['Combobulating.', 'Clauding.', 'Julienning.']) {
+    assert.ok(!text.includes(retired), `SKILL.md omits retired cue ${retired}`);
+    assert.ok(!contract.includes(retired), `CONTRACT.md omits retired cue ${retired}`);
+  }
 });
 
 test('the guard runs before the listener, the relay holds the wait before the greeting, and the signs are printed', () => {
