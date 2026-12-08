@@ -130,3 +130,47 @@ export function stopMic(home = homedir()): Promise<{ stopped: true } | { refused
     })
   })
 }
+
+function askChannel(channel: { port: number; token: string }, line: string, patienceMs: number): Promise<string> {
+  return new Promise(done => {
+    let answer = ''
+    const socket = connect({ host: '127.0.0.1', port: channel.port }, () => socket.write(line))
+    const patience = setTimeout(() => socket.destroy(), patienceMs)
+    socket.setEncoding('utf8')
+    socket.on('data', data => {
+      answer += data
+      if (answer.length > MAX_CHANNEL_BYTES) socket.destroy()
+    })
+    socket.on('error', () => {})
+    socket.on('close', () => {
+      clearTimeout(patience)
+      done(answer)
+    })
+  })
+}
+
+/** Best-effort live settings reload on a running listener (docs/spec/0049, S5.3). */
+export async function reloadMic(home = homedir()): Promise<boolean> {
+  const channel = readChannel(home)
+  if (!channel) return false
+  return (await askChannel(channel, `reload ${channel.token}\n`, STOP_MS)) === 'reloaded\n'
+}
+
+export type PreviewResult = { ok: true } | { status: 'no-listener' | 'older-listener' | 'voice-muted' | 'busy' | 'failed' }
+
+/** Previews one cue phrase through a running listener (PC-only), detecting older listeners via ping (docs/spec/0049, S5.3). */
+export async function previewMic(text: string, home = homedir(), patienceMs = 15_000): Promise<PreviewResult> {
+  const channel = readChannel(home)
+  if (!channel) return { status: 'no-listener' }
+  const payload = `${JSON.stringify({ preview: text, token: channel.token })}\n`
+  if (Buffer.byteLength(payload, 'utf8') > MAX_CHANNEL_BYTES) return { status: 'failed' }
+  const answer = await askChannel(channel, payload, patienceMs)
+  if (answer === 'previewed\n') return { ok: true }
+  if (answer === 'voice-muted\n') return { status: 'voice-muted' }
+  if (answer === 'busy\n') return { status: 'busy' }
+  if (answer === '') {
+    const alive = (await askChannel(channel, `ping ${channel.token}\n`, 1500)) === 'alive\n'
+    return { status: alive ? 'older-listener' : 'no-listener' }
+  }
+  return { status: 'failed' }
+}

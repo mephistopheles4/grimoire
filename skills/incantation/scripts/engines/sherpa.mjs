@@ -90,6 +90,7 @@ function phononWorker(voice, { python, home, spawn, env, platform }) {
       waiting.shift()?.(msg?.ok ? msg : null);
     }
   });
+  child.stdin.on('error', () => {});
   const fail = () => {
     ready.rej(new Error('phonon'));
     while (waiting.length) waiting.shift()(null);
@@ -104,6 +105,18 @@ function phononWorker(voice, { python, home, spawn, env, platform }) {
         waiting.push(res);
         child.stdin.write(`${JSON.stringify({ text })}\n`);
       });
+    },
+    close() {
+      try { child.stdin.end(); } catch {}
+      if (child.exitCode === null) {
+        try { child.kill(); } catch {}
+        const grace = setTimeout(() => {
+          if (child.exitCode === null) {
+            try { child.kill('SIGKILL'); } catch {}
+          }
+        }, 1500);
+        grace.unref?.();
+      }
     },
   };
 }
@@ -132,7 +145,7 @@ function wav16(samples, rate) {
 
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
 // replaceable by a test. Everything else comes from the settings and the home.
-export function makeEngine({ profile, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS } = {}) {
+export function makeEngine({ profile, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false } = {}) {
   let sherpa = null;
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
@@ -143,12 +156,14 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
   const addonPath = join(root, 'node_modules', 'sherpa-onnx-node');
   const loadAddon = load ?? (() => createRequire(import.meta.url)(addonPath));
   const loadModels = () => {
-    if (sherpa) return;
     if (!phononVoice) throw new Error('profile');
-    sherpa = loadAddon();
+    if (!ttsOnly && !sherpa) {
+      sherpa = loadAddon();
+      // The addon loaded here first, so one that is missing fails here, and not in a worker.
+      asr = recognizerPool({ count: workers, spawnWorker: load ? inThreadWorker(sherpa, join(root, 'parakeet')) : threadWorker({ addon: addonPath, dir: join(root, 'parakeet') }) });
+    }
+    if (phonon) return;
     phonon = phononWorker(phononVoice, { python: pythonExe(home, platform), home, spawn, env, platform });
-    // The addon loaded here first, so one that is missing fails here, and not in a worker.
-    asr = recognizerPool({ count: workers, spawnWorker: load ? inThreadWorker(sherpa, join(root, 'parakeet')) : threadWorker({ addon: addonPath, dir: join(root, 'parakeet') }) });
   };
   const samplesOf = pcm => {
     const n = Math.floor(pcm.length / 2);
@@ -195,6 +210,7 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
     },
     close() {
       asr?.close();
+      phonon?.close();
     },
     async synthesize(text) {
       if (typeof text !== 'string' || !text || !phononVoice) return null;

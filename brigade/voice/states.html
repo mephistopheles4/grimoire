@@ -182,8 +182,8 @@ const GROUPS = [
 
 if (view) {
   document.documentElement.style.colorScheme = asked.get('scheme') ?? 'light dark';
-  document.write(`<canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
-    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
+  document.write(`<link rel="stylesheet" href="wisp-settings.css"><canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
+    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'wisp-settings.js', 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
   const later = (selector, act) => selector && setTimeout(() => act(document.querySelector(selector)), 700);
   later(asked.get('press'), node => node.click());
   later(asked.get('ring'), node => node.classList.add('show-focus'));

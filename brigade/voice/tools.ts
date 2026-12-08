@@ -4,7 +4,18 @@
 
 import type { Host } from '../service/wire.ts'
 
-export type Tool = { name: string; title?: string; description: string; inputSchema: { type: string; properties: { [input: string]: { type: string; enum?: string[]; maxLength?: number; description?: string } }; required: string[]; additionalProperties: boolean }; annotations?: object; _meta?: object }
+export type SchemaProp = {
+  type: 'string' | 'boolean' | 'array' | 'object'
+  enum?: string[]
+  maxLength?: number
+  maxItems?: number
+  items?: SchemaProp
+  properties?: { [input: string]: SchemaProp }
+  required?: string[]
+  additionalProperties?: boolean
+  description?: string
+}
+export type Tool = { name: string; title?: string; description: string; inputSchema: { type: string; properties: { [input: string]: SchemaProp }; required: string[]; additionalProperties: boolean }; annotations?: object; _meta?: object }
 
 export const PAGE_URI = 'ui://incantation/page.html'
 
@@ -25,8 +36,8 @@ const ANSWERS =
 const YES =
   'A spoken yes counts only when it is clear and stands alone in the first line after your say-back, and that line is marked `(after reply)` or came with `interrupted`, and has the `plays` that the incantation skill asks for.'
 
-const text = (description: string, maxLength?: number) => ({ type: 'string', description, ...(maxLength ? { maxLength } : {}) })
-const flag = (description: string) => ({ type: 'boolean', description })
+const text = (description: string, maxLength?: number): SchemaProp => ({ type: 'string', description, ...(maxLength ? { maxLength } : {}) })
+const flag = (description: string): SchemaProp => ({ type: 'boolean', description })
 const schema = (properties: Tool['inputSchema']['properties'], required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
 // They start nothing that the owner's press has not started, and reach no network.
 const annotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
@@ -77,10 +88,10 @@ export const modelTools = (host: Host): Tool[] => [
   },
 ]
 
-const appOnly = (name: string, description: string, more: Tool['inputSchema']['properties'] = {}): Tool => ({
+const appOnly = (name: string, description: string, more: Tool['inputSchema']['properties'] = {}, optional: Tool['inputSchema']['properties'] = {}): Tool => ({
   name,
   description: `For the Incantation page alone. ${description}`,
-  inputSchema: schema({ key: { type: 'string' }, ...more }, ['key', ...Object.keys(more)]),
+  inputSchema: schema({ key: { type: 'string' }, ...more, ...optional }, ['key', ...Object.keys(more)]),
   _meta: { ui: { visibility: ['app'] } },
 })
 
@@ -91,6 +102,25 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_view', 'What the page shows.'),
   appOnly('voice_mute', 'Switches the mic or the voice.', { act: { type: 'string', enum: ['mute', 'unmute', 'mute-voice', 'unmute-voice'] } }),
   appOnly('voice_stop', 'Closes the mic.'),
+  appOnly('voice_settings', 'Reads, updates, resets, or previews Wisp voice settings.', {}, {
+    name: { type: 'string', maxLength: 24 },
+    preset: { type: 'string', enum: ['wisp', 'crisp', 'playful', 'quiet'] },
+    cues: { type: 'array', maxItems: 24, items: { type: 'string', maxLength: 64 } },
+    customCues: {
+      type: 'array',
+      maxItems: 8,
+      items: {
+        type: 'object',
+        properties: { text: { type: 'string', maxLength: 128 }, on: { type: 'boolean' } },
+        required: ['text', 'on'],
+        additionalProperties: false,
+      },
+    },
+    nameGatedCues: { type: 'boolean' },
+    proactiveGroup: { type: 'boolean' },
+    reset: { type: 'boolean' },
+    preview: { type: 'string', maxLength: 128 },
+  }),
 ]
 
 export const ELSEWHERE = 'Voice is on in another chat or app. The owner stops it there first.'
@@ -114,4 +144,12 @@ export const REFUSED = {
   form: 'Refused: the app did not say which chat this call comes from, or whether it is a helper agent of it.\nNEXT: Tell the owner that grimoire may have to be updated.',
   page: 'Refused: only the Incantation page may call this.\nNEXT: Leave this call to the Incantation page.',
   failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',
+  settingsUnset: 'Refused: Incantation is not set up yet.\nNEXT: Run /incantation install first.',
+  settingsPane: 'Refused: Wisp settings cannot be changed or previewed in the Browser pane.\nNEXT: Open the Incantation page in your default browser to change settings.',
+  previewBusy: 'Refused: voice is busy speaking or previewing right now.\nNEXT: Wait a moment and press Preview cue again.',
+  previewMuted: 'Refused: the spoken voice is muted.\nNEXT: Unmute the voice, then press Preview cue again.',
+  previewElsewhere: 'Refused: voice is on in another chat or app.\nNEXT: Stop voice there first, or preview cues from that chat.',
+  previewClosing: 'Refused: voice is stopping right now.\nNEXT: Wait until voice is off, then press Preview cue again.',
+  previewOlder: 'Refused: Restart voice to preview cues.\nNEXT: Stop and start voice again, then press Preview cue.',
+  previewFailed: 'Refused: could not preview that cue.\nNEXT: Check that the voice runtime is installed and try again.',
 }

@@ -34,7 +34,7 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
     const relayed = relay(page);
     const { done } = await started;
     await until(() => relayed.lines.length === 1, 'the ready line', 5000);
-    assert.match(bodies(relayed)[0], /^ready \d+ voice everly$/);
+    assert.match(bodies(relayed)[0], /^ready \d+ voice everly · name Wisp$/);
     rig.turn();
     await until(() => relayed.lines.length === 2, 'the heard line', 5000);
     assert.equal(bodies(relayed)[1], 'Heard: "rename the file" · plays 0');

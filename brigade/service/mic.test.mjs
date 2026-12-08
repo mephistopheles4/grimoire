@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FRESH_MS } from '../mic-view.ts';
 import { parseStart } from '../mic-view.ts';
-import { askStart, readMic, readSpoken, stopMic, writeMicCommand } from './mic.ts';
+import { askStart, previewMic, readMic, readSpoken, reloadMic, stopMic, writeMicCommand } from './mic.ts';
 
 const NOW = 1_700_000_000_000;
 const DIGITS = '000012345678765432100000';
@@ -156,4 +156,34 @@ test('with no listener, or a file that is not its own, a stop is refused and not
     assert.match((await stopMic(home)).refused, /did not answer/, text);
   }
   assert.deepEqual(got, []);
+});
+
+test('0049 claim C6: reloadMic and previewMic talk to the listener channel and detect older listeners via ping', async t => {
+  const { got, port } = await channel(t, 'reloaded\n');
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port, token: TOKEN }));
+  assert.equal(await reloadMic(home), true);
+  assert.deepEqual(got, [`reload ${TOKEN}\n`]);
+
+  // Preview replies: previewed, voice-muted, busy.
+  for (const [ans, want] of [
+    ['previewed\n', { ok: true }],
+    ['voice-muted\n', { status: 'voice-muted' }],
+    ['busy\n', { status: 'busy' }],
+  ]) {
+    const ch = await channel(t, ans);
+    writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: ch.port, token: TOKEN }));
+    assert.deepEqual(await previewMic('One sec.', home), want);
+    assert.deepEqual(JSON.parse(ch.got[0]), { preview: 'One sec.', token: TOKEN });
+  }
+
+  // Older listener: closes socket on unknown JSON line, but responds `alive\n` to `ping`.
+  const old = createServer(socket => socket.once('data', data => {
+    const line = data.toString('utf8');
+    if (line === `ping ${TOKEN}\n`) socket.end('alive\n');
+    else socket.destroy();
+  }));
+  await new Promise(done => old.listen(0, '127.0.0.1', done));
+  t.after(() => old.close());
+  writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: old.address().port, token: TOKEN }));
+  assert.deepEqual(await previewMic('One sec.', home), { status: 'older-listener' });
 });

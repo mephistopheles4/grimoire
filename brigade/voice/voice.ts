@@ -4,9 +4,11 @@
 // read every line. After its end it goes on answering for the lines that it gave out.
 
 import { randomInt } from 'node:crypto'
+import { homedir } from 'node:os'
 import type { Mic } from '../service/mic.ts'
 import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS, stepWords } from '../voice-relay.ts'
 import type { Listener } from './listener.ts'
+import { readWispSettings } from './settings.ts'
 
 /** How long the page's open call waits for a line. */
 const NEXT_MS = 20_000
@@ -101,13 +103,15 @@ export type Voice = {
   say(given: Say, signal: AbortSignal): Promise<string>
   working(after: string, step?: string): Promise<string>
   dip(act: string): Promise<string>
+  reload(): Promise<void>
+  preview(text: string): Promise<string>
   close(end: End): void
   /** Ends the listener with nothing said and nobody told. */
   drop(): void
 }
 
 /** `label` is the beginning of each line: in Codex it holds the chat's code. */
-export function startVoice({ chat, key, label, listener, readMic }: { chat: string; key: string; label: string; listener: Listener; readMic: () => Mic | null }): Voice {
+export function startVoice({ chat, key, label, listener, readMic, home = homedir() }: { chat: string; key: string; label: string; listener: Listener; readMic: () => Mic | null; home?: string }): Voice {
   let phase: 'starting' | 'on' | 'closing' | 'over' = 'starting'
   let end: End | undefined
   let isListening = true
@@ -123,6 +127,9 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
   let read = 0
   /** The last line of a closing session may be made, and then that it was. */
   let last: 'waits' | 'due' | 'made' = 'waits'
+  /** Familiar name last announced to the chat (`GRIM-225`). */
+  let announcedName: string | undefined
+  let pendingRename: string | undefined
 
   /** The page's open call. */
   let open: ((data: object) => void) | undefined
@@ -218,7 +225,18 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), isLost: false, isTold: false }
     lines.push(line)
     const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
-    const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
+    const hasReady = texts.some(t => /\bready \d+/.test(t))
+    let namePart: string[] = []
+    if (hasReady) {
+      const currentName = readWispSettings(home).name
+      announcedName = currentName
+      pendingRename = undefined
+      namePart = [`name ${currentName}`]
+    } else if (pendingRename !== undefined) {
+      namePart = [`name changed to ${pendingRename}`]
+      pendingRename = undefined
+    }
+    const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...namePart, ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
     const made = { line, text: `${label} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
     dropped = 0
     if (isLast) last = 'made'
@@ -528,7 +546,22 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     // The listener is asked for `working` before a mute too, when the model does nothing.
     const shown = mic?.word === 'working' && !isWorking ? { ...mic, word: 'listening' as const } : mic
     const notices = [...(fallback === undefined ? [] : [{ what: 'mic-fallback', name: fallback }]), ...(hasLostTurn ? [{ what: 'stt-dropped' }] : []), ...(unplayed ? [{ what: unplayed }] : [])]
-    return { state: phase, mic: shown, heard, said, lines: transcript, missed: missed.map(({ text }) => text), notices }
+    const chatName = readWispSettings(home).name
+    const liveLines = transcript.map(item => (item.from === 'chat' ? { ...item, who: chatName } : item))
+    return { state: phase, mic: shown, heard, said, lines: liveLines, missed: missed.map(({ text }) => text), notices }
+  }
+
+  async function reload(): Promise<void> {
+    await listener.ask('reload')
+    const nextName = readWispSettings(home).name
+    if (announcedName !== undefined && nextName !== announcedName) {
+      announcedName = nextName
+      pendingRename = nextName
+    }
+  }
+
+  async function preview(text: string): Promise<string> {
+    return (await listener.ask('preview', { text }, 15_000)) ?? 'preview-failed'
   }
 
   const beat = setInterval(() => {
@@ -540,7 +573,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
   void hear()
 
   return {
-    chat, key, isOn, next, sent, view, mute, say, working, close,
+    chat, key, isOn, next, sent, view, mute, say, working, reload, preview, close,
     isActive: () => phase !== 'over' || isListening,
     dip: async act => (await listener.ask(act)) ?? 'failed',
     drop() {

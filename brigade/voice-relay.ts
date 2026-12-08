@@ -86,7 +86,7 @@ export const relayText = (out: string): string => {
 
 /** A delivery worth a turn: something heard, or a notice the session must act on. */
 export const worthATurn = (out: string): boolean =>
-  /^(Heard|interrupted|stt-dropped|say-failed|dropped|mic-muted|mic-unmuted|ready|mic-fallback|progress-due|stopped|listener error (?!waiting|ended))/m.test(out)
+  /^(Heard|interrupted|stt-dropped|say-failed|dropped|mic-muted|mic-unmuted|ready|mic-fallback|progress-due|name |stopped|listener error (?!waiting|ended))/m.test(out)
 
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
 // The first keeps its own tag. A later line drops `[voice]` only when the line before it is also the PC's, and a
