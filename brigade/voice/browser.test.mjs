@@ -953,14 +953,19 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
     clientFrame(0x2, Buffer.alloc(10), { fin: false }),
     clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }),
     clientFrame(0x9, Buffer.alloc(126)),
-    Buffer.concat(Array.from({ length: 22 }, () => clientFrame(0x2, Buffer.alloc(3200)))),
-    // Pings count toward the rate (S6.4): 600 of 125 bytes are over 64 KiB.
-    Buffer.concat(Array.from({ length: 600 }, () => clientFrame(0x9, Buffer.alloc(125)))),
+    // The service counts the rate in clock seconds, so a write that lands across the turn of a second is
+    // counted in two. Each of the next two is over twice 64 KiB, so one of the two seconds is always over (GRIM-334).
+    Buffer.concat(Array.from({ length: 42 }, () => clientFrame(0x2, Buffer.alloc(3200)))),
+    // Pings count toward the rate (S6.4): 1,100 of 125 bytes.
+    Buffer.concat(Array.from({ length: 1100 }, () => clientFrame(0x9, Buffer.alloc(125)))),
   ]) {
     const socket = await upgrade(origin, { ticket: await ticket() });
     assert.equal(socket.status, 101);
+    let isClosed = false;
+    socket.closed.then(() => (isClosed = true));
     socket.socket.write(frame);
-    await socket.closed;
+    // A socket the service keeps open fails here, naming its frame, rather than waiting for ever.
+    await wait(() => isClosed, `the service closes the socket after ${frame.length} bytes of frame ${frame[0] & 0x0f}`);
   }
   // Requests that are no request at all.
   for (const junk of ['GET /sound HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n', 'GARBAGE\r\n\r\n', '\x16\x03\x01\x00']) {

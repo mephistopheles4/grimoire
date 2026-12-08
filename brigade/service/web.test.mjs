@@ -468,8 +468,8 @@ async function browser(t) {
         for (const end = Date.now() + 10000; !text.startsWith(wanted) && Date.now() < end; await sleep(50)) text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim();
         assert.equal(text.slice(0, wanted.length), wanted);
       },
-      /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere. */
-      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url),
+      /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere; Debian's Chromium lists it as its error page, which loaded nothing. */
+      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url).filter(url => !url.startsWith('chrome-error:')),
       reload: () => tell('Page.reload', {}, sessionId),
       close: () => tell('Target.closeTarget', { targetId }),
     };

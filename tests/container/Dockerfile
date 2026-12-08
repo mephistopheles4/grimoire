@@ -12,10 +12,13 @@ FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc
 # git, because athanor's boot script commits the snapshot only when the image has
 # it, and the tests and rule 2b of scripts/check.mjs need a repository.
 # ca-certificates lets git fetch over https, and python3-venv runs SkillSpector.
+# chromium, at /usr/bin/chromium where the tests look for a Chrome, so the tests that
+# drive a real browser run here as in CI and do not skip (GRIM-334); each starts it
+# headless with --no-sandbox, as a container's user needs.
 # The packages come from Debian's archive at build time and are not pinned, so the
-# digest above holds the base image and not git or Python.
+# digest above holds the base image and not git, Python or Chromium.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates python3-venv \
+ && apt-get install -y --no-install-recommends git ca-certificates python3-venv chromium \
  && rm -rf /var/lib/apt/lists/*
 
 # Claude Code, for the `validate` and `plugin-test` commands: the same pinned
