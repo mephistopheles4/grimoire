@@ -657,6 +657,7 @@ async function pageListener(home, { page = true } = {}) {
     heard,
     takes: () => heard.types.filter(type => type === 'g').length,
     line: (n, wav) => client.write(message('w', Buffer.concat([id(n), wav]))),
+    voice: (n, samples) => client.write(message('y', Buffer.concat([id(n), samples]))),
     refuse: () => client.write(message('r')),
     accept: () => client.write(message('a')),
     drop: (n = 0) => client.write(message('d', id(n))),
@@ -816,7 +817,10 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   assert.deepEqual(pipe.heard.samples[0], samples);
   pipe.line(4, Buffer.from('RIFF a line'));
   await until(() => socket.frames.some(f => f.opcode === 0x2), 'the line');
-  const line = socket.frames.find(f => f.opcode === 0x2).payload;
+  // Its first byte is its kind, 1 a line, as on a phone's socket (0034 S8.7.3).
+  const sent = socket.frames.find(f => f.opcode === 0x2).payload;
+  assert.equal(sent[0], 1);
+  const line = sent.subarray(1);
   assert.equal(line.readUInt32BE(0), 4);
   assert.equal(line.subarray(4).toString(), 'RIFF a line');
   socket.socket.write(clientFrame(0x1, Buffer.from(JSON.stringify({ played: 4 }))));
@@ -828,6 +832,25 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   await until(() => pipe.heard.types.includes('l'), 'the leave');
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   assert.equal((await page.call('voice_view')).data.micFrom, 'pc', 'the listener writes page into run/mic, not the service');
+});
+
+test('0034 claim 17, the page\'s half: the PC\'s page, while it is the PC\'s mic and output, gets every phone\'s voice as kind 2, and never the PC mic\'s own', async () => {
+  const { pipe, ticket, links } = await servePageMic();
+  const socket = await upgrade(links.at(-1).origin, { ticket: await ticket() });
+  assert.equal(socket.status, 101);
+  await until(() => pipe.takes() === 1, 'the take');
+  pipe.voice(0, Buffer.alloc(960, 9));
+  pipe.voice(3, Buffer.alloc(3200, 1));
+  pipe.voice(5, Buffer.alloc(3200, 2));
+  pipe.voice(3, Buffer.alloc(3200, 4));
+  await until(() => socket.frames.filter(f => f.opcode === 0x2).length === 3, 'the phones\' voices');
+  await sleep(50);
+  const voices = socket.frames.filter(f => f.opcode === 0x2).map(f => f.payload);
+  assert.deepEqual(voices.map(v => v[0]), [2, 2, 2], 'each of kind 2');
+  assert.deepEqual(voices.map(v => v[2]), [1, 2, 4], 'the phones\' samples, and none of the PC mic\'s');
+  assert.equal(voices[0][1], voices[2][1], 'one speaker keeps its byte');
+  assert.notEqual(voices[0][1], voices[1][1]);
+  assert.equal(voices[0].length, 2 + 3200);
 });
 
 test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed socket each let go of the page; the listener ending tells it voice ended', async () => {

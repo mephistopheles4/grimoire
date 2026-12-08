@@ -28,6 +28,34 @@ export function frameOf(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([head, payload])
 }
 
+/** The kinds of a binary message down (docs/spec/0034-incantation-from-a-phone.md, S8.7.3): its first byte. */
+export const KIND_LINE = 1
+export const KIND_VOICE = 2
+
+/** One socket's speaker numbers: a byte for each speaker's pipe number, given in the order they first speak on it (S8.7.3). */
+export type Speakers = Map<number, number>
+export const speakersOf = (): Speakers => new Map()
+
+/**
+ * The body of one binary message down: kind 1, a line (its 4-byte number, then its WAV); or kind 2, a voice (the
+ * speaker's byte on this socket, then the samples). A socket that has heard 256 speakers starts its numbers again.
+ */
+export function soundOf(what: { wav: Buffer; line: number } | { voice: Buffer; speaker: number }, speakers: Speakers): Buffer {
+  if ('wav' in what) {
+    const head = Buffer.alloc(5)
+    head[0] = KIND_LINE
+    head.writeUInt32BE(what.line >>> 0, 1)
+    return Buffer.concat([head, what.wav])
+  }
+  let byte = speakers.get(what.speaker)
+  if (byte === undefined) {
+    if (speakers.size >= 256) speakers.clear()
+    byte = speakers.size
+    speakers.set(what.speaker, byte)
+  }
+  return Buffer.concat([Buffer.from([KIND_VOICE, byte]), what.voice])
+}
+
 /** Whether an upgrade's key is one a browser sends: 16 bytes in base64, on version 13. */
 export const isUpgradeKey = (key: unknown, version: unknown): key is string => version === '13' && typeof key === 'string' && Buffer.from(key, 'base64').length === 16
 

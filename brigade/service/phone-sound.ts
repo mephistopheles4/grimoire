@@ -4,9 +4,10 @@
 // `run/phone` in its run folder; this joins it when a phone or the PC's page needs it, and sends the token
 // first, then `v` with its own pipe version. Sound passes through memory only.
 //
-// Until ticket C (GRIM-308) one phone at a time opens its mic here, as `o`/`c`; the PC's page is the PC's
-// own mic, with `g`/`l` and samples under number 0, and no phone takes anything from it (0044, S4.4 as
-// revision 15 changed it).
+// Every joined phone that presses for its mic opens it here as `o`, beside the others, up to 6 (S8.3), and
+// takes nothing from any device; the PC's page is the PC's own mic, with `g`/`l` and samples under number 0
+// (0044, S4.4 as revision 15 changed it). Every line, stop and voice the listener sends goes to every phone
+// with an open socket, `/socket` or `/listen`, a voice never to the phone it came from (S8.7).
 //
 // Each message is a type byte, a 4-byte length (big-endian) and its bytes, as skills/incantation/scripts/phone.mjs reads them.
 
@@ -15,12 +16,15 @@ import { connect } from 'node:net'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
 
-/** What the listener sends down: a line to play, or one to stop. `m` (muted) and `d` (dropped) go to their own callbacks. */
-export type Down = { wav: Buffer; line: number } | { stop: number }
+/** What the listener sends down: a line to play, one to stop, or a speaker's voice frame under its pipe number (0 the PC's mic). `m` (muted) and `d` (dropped) go to their own callbacks. */
+export type Down = { wav: Buffer; line: number } | { stop: number } | { voice: Buffer; speaker: number }
+
+/** What a phone's take came to: its mic open, voice off at the PC, or six phone mics open already (S8.3). */
+export type Take = 'open' | 'off' | 'full'
 
 export type PhoneSound = {
-  /** The phone `id` opens its mic, its lines named by `tag`; until ticket C the phone before it closes its own. False when voice is off at the PC. */
-  take(id: string, tag: string): Promise<boolean>
+  /** The phone `id` opens its mic beside the others, its lines named by `tag`, and takes nothing from any device (S6.7). */
+  take(id: string, tag: string): Promise<Take>
   /** The PC's Incantation page is the PC's mic now, under no tag (docs/spec/0044-incantation-hears-through-the-page.md, S5.3): `g`. False when voice is off at the PC. The listener may still answer `r`. */
   takePage(id: string): Promise<boolean>
   /** That phone has a new tag, after its mark changed. Never a take. */
@@ -31,10 +35,12 @@ export type PhoneSound = {
   played(id: string, line: number, isPlayed: boolean): void
   /** That phone closes its mic, or the page lets go of the PC's mic (S8.3): its press, its socket closing, or its disconnection. */
   leave(id: string): void
-  /** Which phone has its mic open, or else whether the page is the PC's mic. */
-  holder(): string | undefined
-  /** Every source heard now: the phone whose mic is open, then the page while it is the PC's mic. */
+  /** Whether `id`'s mic is heard now: a phone's that is open, or the page while it is the PC's mic. */
+  holds(id: string): boolean
+  /** Every source heard now: each phone whose mic is open, then the page while it is the PC's mic. */
   holders(): string[]
+  /** The phone `id` has an open socket, `/socket` or `/listen`, or no longer has one: while it has, it is sent every line and voice (S8.7.1), so the pipe is joined for it. */
+  hear(id: string, isHearing: boolean): void
   /** Whether the person's mute at the PC holds over the page as the PC's mic, as the listener said. Never about a phone. */
   isMutedAtPc(): boolean
   /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0049 S6.1). */
@@ -44,6 +50,10 @@ export type PhoneSound = {
   close(): void
 }
 
+/** The most phone mics open at once (S8.3): P8 measured 4 at once in real time and kept 6. */
+export const MAX_PHONE_MICS = 6
+/** The largest voice frame passed on, as the socket's limit for one message (S8.7.3). A longer one is dropped. */
+const MAX_VOICE = 64 * 1024
 /** The largest line the listener sends down: a WAV of a long reply. Anything longer closes the pipe. */
 const MAX_DOWN = 32 * 1024 * 1024
 /** How long the page's `g` waits for the listener's `a` or `r` before it counts as refused (contract amendment 2). */
@@ -112,8 +122,10 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   connectMs?: number
 }): PhoneSound {
   let pipe: Socket | undefined
-  /** The phone whose mic is open, and its number on this pipe (S8.2): new at each `o`, never used again on it. */
-  let phone: { id: string; n: number } | undefined
+  /** Each phone whose mic is open, by id, with its number on this pipe (S8.2): new at each `o`, never used again on it. */
+  const phones = new Map<string, number>()
+  /** Each phone with an open socket, which every line and voice goes to (S8.7.1). */
+  const hearing = new Set<string>()
   /** The page, while it is the PC's mic. */
   let page: string | undefined
   let isMuted = false
@@ -130,8 +142,24 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   const send = (message: Buffer) => {
     if (pipe && !pipe.destroyed) pipe.write(message)
   }
-  /** The ones a line goes to: the phone whose mic is open and the page that is the PC's mic (S8.7.1; C sends it to every joined phone). */
-  const hearers = () => [phone?.id, page].filter((id): id is string => id !== undefined)
+  /** Every source heard now: each open phone mic, then the page while it is the PC's mic. */
+  const holders = () => [...phones.keys(), ...(page === undefined ? [] : [page])]
+  /** The ones a line goes to (S8.7.1): every phone with an open socket or an open mic, and the page while it is the PC's mic, and so its output. */
+  const hearers = () => [...new Set([...hearing, ...phones.keys()]), ...(page === undefined ? [] : [page])]
+  const phoneOf = (n: number) => [...phones].find(([, number]) => number === n)?.[0]
+  /**
+   * Joins the pipe when someone needs it and a listener of this version runs: a phone that hears (S8.7.1), or the room's
+   * count for a listener that takes it (spec 0049, S6.1); with a pipe joined, tells it the count. One trigger for both.
+   */
+  function sync(): void {
+    if (isClosed) return
+    if (pipe && !pipe.destroyed) {
+      if (pipeKnowsRoom) send(messageOf('u', numberOf(latestPeers)))
+      return
+    }
+    const at = pipeOf(home)
+    if (at && (hearing.size > 0 || (latestPeers > 0 && at.room))) void joinPipe()
+  }
 
   /** Settles the waiting `g`: taken, or refused (an `r`, the listener's silence past ANSWER_MS, or the pipe gone). */
   function answer(isTaken: boolean, { isGone = false } = {}): void {
@@ -173,7 +201,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         pipeKnowsRoom = false
         answer(false, { isGone: true })
         const were = hearers()
-        phone = undefined
+        phones.clear()
         page = undefined
         if (!isClosed) for (const id of were) ended(id)
       })
@@ -224,10 +252,12 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
             page = undefined
             isMuted = false
             dropped(was)
-          } else if (phone !== undefined && n === phone.n) {
-            const was = phone.id
-            phone = undefined
-            dropped(was)
+          } else {
+            const was = n === 0 ? undefined : phoneOf(n)
+            if (was !== undefined) {
+              phones.delete(was)
+              dropped(was)
+            }
           }
         } else if (type === 'w') {
           // Every line goes to whoever hears it here, and is never answered by this end (S8.7.1): the line ends on the PC.
@@ -235,7 +265,14 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         } else if (type === 'x') {
           for (const id of hearers()) down(id, { stop: n })
         } else if (type === 'y') {
-          // A voice (S8.7.2): ticket C passes it on; until then it is dropped, and the pipe stays open.
+          // A voice (S8.7.2): to every hearer but the phone it came from, and to the page only when it is not the PC's own.
+          const frame = body.subarray(4)
+          if (frame.length === 0 || frame.length % 2 !== 0 || frame.length > MAX_VOICE) continue
+          const from = n === 0 ? undefined : phoneOf(n)
+          for (const id of hearers()) {
+            if (id === from || (id === page && n === 0)) continue
+            down(id, { voice: Buffer.from(frame), speaker: n })
+          }
         } else if (type === 'z') {
           // PC-only preview WAV (docs/spec/0049, S5.3): strictly to the PC page hearer, never LAN phones.
           if (page !== undefined) down(page, { wav: Buffer.from(body.subarray(4)), line: n })
@@ -247,13 +284,15 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   return {
     async take(id, tag) {
       const socket = await joinPipe()
-      if (!socket || isClosed || pipe !== socket || socket.destroyed) return false
-      const before = phone
-      if (before !== undefined) send(messageOf('c', numberOf(before.n)))
+      if (!socket || isClosed || pipe !== socket || socket.destroyed) return 'off'
+      // A phone that takes again opens under a new number, so nothing about its old one reaches it.
+      const before = phones.get(id)
+      if (before === undefined && phones.size >= MAX_PHONE_MICS) return 'full'
+      if (before !== undefined) send(messageOf('c', numberOf(before)))
       lastNumber += 1
-      phone = { id, n: lastNumber }
+      phones.set(id, lastNumber)
       send(messageOf('o', Buffer.concat([numberOf(lastNumber), Buffer.from(tag, 'utf8')])))
-      return true
+      return 'open'
     },
     async takePage(id) {
       const socket = await joinPipe()
@@ -269,7 +308,8 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
       return answered
     },
     retag(id, tag) {
-      if (phone?.id === id) send(messageOf('n', Buffer.concat([numberOf(phone.n), Buffer.from(tag, 'utf8')])))
+      const n = phones.get(id)
+      if (n !== undefined) send(messageOf('n', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')])))
     },
     samples(id, frame) {
       if (frame.length % 2 !== 0) return
@@ -279,7 +319,8 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         asked.bytes += frame.length
         return
       }
-      if (phone?.id === id) send(messageOf('s', Buffer.concat([numberOf(phone.n), frame])))
+      const n = phones.get(id)
+      if (n !== undefined) send(messageOf('s', Buffer.concat([numberOf(n), frame])))
       else if (page === id) send(messageOf('s', Buffer.concat([numberOf(0), frame])))
     },
     played(id, line, isPlayed) {
@@ -292,40 +333,34 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         asked.frames = []
         return
       }
-      if (phone?.id === id) {
-        send(messageOf('c', numberOf(phone.n)))
-        phone = undefined
+      const n = phones.get(id)
+      if (n !== undefined) {
+        send(messageOf('c', numberOf(n)))
+        phones.delete(id)
       } else if (page === id) {
         page = undefined
         isMuted = false
         send(messageOf('l'))
       }
     },
-    holder: () => phone?.id ?? page,
-    holders: hearers,
+    holds: id => phones.has(id) || page === id,
+    holders,
+    hear(id, isHearing) {
+      if (!isHearing) return void hearing.delete(id)
+      hearing.add(id)
+      sync()
+    },
     isMutedAtPc: () => page !== undefined && isMuted,
     room(peers) {
-      const count = Number.isInteger(peers) && peers > 0 ? peers : 0
-      latestPeers = count
-      if (isClosed) return
-      if (pipe && !pipe.destroyed) {
-        if (pipeKnowsRoom) send(messageOf('u', numberOf(count)))
-      } else if (count > 0 && pipeOf(home)?.room) {
-        void joinPipe()
-      }
+      latestPeers = Number.isInteger(peers) && peers > 0 ? peers : 0
+      sync()
     },
-    syncRoom() {
-      if (isClosed) return
-      if (pipe && !pipe.destroyed) {
-        if (pipeKnowsRoom) send(messageOf('u', numberOf(latestPeers)))
-      } else if (latestPeers > 0 && pipeOf(home)?.room) {
-        void joinPipe()
-      }
-    },
+    syncRoom: sync,
     close() {
       isClosed = true
       answer(false, { isGone: true })
-      phone = undefined
+      phones.clear()
+      hearing.clear()
       page = undefined
       isMuted = false
       pipe?.destroy()
@@ -363,15 +398,16 @@ export function openSharedSound({ home, connectMs }: { home: string; connectMs?:
       routes.push({ route, isMine })
       const mine = (id: string | undefined) => id !== undefined && isMine(id)
       return {
-        take: (id, tag) => (isMine(id) ? sound.take(id, tag) : Promise.resolve(false)),
+        take: (id, tag) => (isMine(id) ? sound.take(id, tag) : Promise.resolve('off' as const)),
         takePage: id => (isMine(id) ? sound.takePage(id) : Promise.resolve(false)),
         retag: (id, tag) => void (isMine(id) && sound.retag(id, tag)),
         samples: (id, frame) => void (isMine(id) && sound.samples(id, frame)),
         played: (id, line, isPlayed) => void (isMine(id) && sound.played(id, line, isPlayed)),
         leave: id => void (isMine(id) && sound.leave(id)),
-        // The page and a phone are heard at once (S8.3): each view sees its own.
-        holder: () => sound.holders().find(mine),
+        // The page and the phones are heard at once (S8.3): each view sees its own.
+        holds: id => mine(id) && sound.holds(id),
         holders: () => sound.holders().filter(mine),
+        hear: (id, isHearing) => void (isMine(id) && sound.hear(id, isHearing)),
         // The mute at the PC is only ever about the page (S8.2's `m`).
         isMutedAtPc: () => sound.isMutedAtPc() && mine(sound.holders().at(-1)),
         room: peers => sound.room(peers),

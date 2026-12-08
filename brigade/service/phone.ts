@@ -13,8 +13,9 @@ import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import { PAGE_HOLDER, openPhoneSound } from './phone-sound.ts'
-import { acceptOf, frameOf, isUpgradeKey, readFrames } from './sound-socket.ts'
+import { acceptOf, frameOf, isUpgradeKey, readFrames, soundOf, speakersOf } from './sound-socket.ts'
 import type { Down, PhoneSound, SharedSound, SoundRoute } from './phone-sound.ts'
+import type { Speakers } from './sound-socket.ts'
 import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { OWNER_NAME_SAYS, PHONE_SAYS } from './words.ts'
@@ -232,14 +233,23 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
   }
   const textTo = (id: string, value: object) => toPhone(id, frameOf(0x1, Buffer.from(JSON.stringify(value), 'utf8')))
-  // The mic of one phone at a time (S6.7, S8): its samples go to the listener, and the listener's lines come back to it.
+  /** Each live socket's speaker numbers (S8.7.3). */
+  const speakers = new WeakMap<Duplex, Speakers>()
+  /** The live sockets on `/socket`, the path a phone's mic goes up (S7.6); the rest are on `/listen`. */
+  const micSockets = new WeakSet<Duplex>()
+  /** Sends a line or a voice to every open socket of that phone, each with its kind byte and its own speaker numbers (S8.7.3). */
+  const soundTo = (id: string, what: { wav: Buffer; line: number } | { voice: Buffer; speaker: number }) => {
+    for (const socket of sockets.get(id) ?? []) {
+      if (socket.destroyed) continue
+      if (socket.writableLength > maxUnread) socket.destroy()
+      else socket.write(frameOf(0x2, soundOf(what, speakers.get(socket) ?? speakersOf())))
+    }
+  }
+  // Every phone's mic at once (S6.7, S8.3): each one's samples go to the listener, and every line and voice comes back to every phone that hears (S8.7).
   const route: SoundRoute = {
     down(id, what: Down) {
-      if ('wav' in what) {
-        const line = Buffer.alloc(4)
-        line.writeUInt32BE(what.line)
-        toPhone(id, frameOf(0x2, Buffer.concat([line, what.wav])))
-      } else textTo(id, { stop: what.stop })
+      if ('stop' in what) textTo(id, { stop: what.stop })
+      else soundTo(id, what)
     },
     ended: id => textTo(id, { ended: true }),
     // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
@@ -276,8 +286,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   function stop(): void {
     if (!server) return
-    const holder = sound?.holder()
-    if (holder !== undefined) sound?.leave(holder)
+    for (const id of sound?.holders() ?? []) sound?.leave(id)
     server.close()
     server.closeAllConnections()
     for (const socket of connections) socket.destroy()
@@ -509,9 +518,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
   }
 
-  /** **Use this phone** (S6.7, S8.3): this phone's mic is the one heard, and the phone that held it before lets go. A guest may give a name first (S6.1). */
+  /** **Use this phone** (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. A guest may give a name first (S6.1). */
   async function take(phone: Phone, person: unknown): Promise<object> {
-    if (!(sockets.get(phone.id)?.size)) return { refused: PHONE_SAYS.noSocket }
+    if (![...(sockets.get(phone.id) ?? [])].some(socket => micSockets.has(socket))) return { refused: PHONE_SAYS.noSocket }
     let named = phone
     // Only a guest names itself here (S6.1, Who's speaking?); a named phone keeps the name it joined with.
     if (phone.isGuest && person !== undefined && person !== '') {
@@ -523,30 +532,23 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       named = renamed
       changed()
     }
-    const before = sound?.holder()
-    if (!sound || !(await sound.take(phone.id, tagOf(named)))) return { refused: PHONE_SAYS.voiceOff }
+    const taken = sound ? await sound.take(phone.id, tagOf(named)) : 'off'
+    if (taken === 'full') return { refused: PHONE_SAYS.talking }
+    if (!sound || taken !== 'open') return { refused: PHONE_SAYS.voiceOff }
     // A mark changed while the pipe was being joined: the listener hears the tag as it is now.
     const now = store.list().find(p => p.id === phone.id)
     if (now && tagOf(now) !== tagOf(named)) sound.retag(phone.id, tagOf(now))
-    if (before !== undefined && before !== phone.id) textTo(before, { taken: true })
     return { data: { person: named.person, isGuest: named.isGuest } }
   }
 
   /**
-   * A phone's view of the page, with who holds the mic (S6.7): this phone (with `isMutedAtPc` while the person's
-   * mute at the PC holds over it, S8.3), another phone by its names, or none. A phone marked **This is me** goes by the owner's display name and `(host)`, when one is set, as in the band's and the
-   * popup's lists (`shownPhones`, S6.8.3).
+   * A phone's view of the page, with whether its own mic is open (S6.7). It names no other phone: every mic is open at
+   * once, and the page has no "has the mic" line.
    */
   function withMic(answer: object, phone: Phone): object {
     const data = (answer as { data?: unknown }).data
     if (sound === undefined || typeof data !== 'object' || data === null) return answer
-    const holder = sound?.holder()
-    const held = holder === undefined ? undefined : store.list().find(p => p.id === holder)
-    const owner = store.owner()
-    const person = held?.mine && owner ? `${owner} (host)` : held?.person
-    const isMine = holder === phone.id
-    const mic = { isMine, ...(isMine && sound.isMutedAtPc() ? { isMutedAtPc: true } : {}), ...(held && !isMine ? { who: `${person} on "${held.phone}"` } : {}) }
-    return { ...answer, data: { ...data, phoneMic: mic } }
+    return { ...answer, data: { ...data, phoneMic: { isMine: sound.holds(phone.id) } } }
   }
 
   // --- the WebSocket (S6.3, S7.5) ---
@@ -560,7 +562,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return false
     }
     if (host === undefined || !hosts.includes(host)) return no(403, 'host')
-    if (request.url !== '/socket' || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return no(404, 'path')
+    // `/socket` carries the phone's mic up; `/listen` opens no mic and only hears (S7.6, S8.7.4).
+    if ((request.url !== '/socket' && request.url !== '/listen') || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return no(404, 'path')
     // Android Chrome sends no Sec-Fetch-Site on an upgrade (P1), so the exact Origin, the cookie and the ticket hold it.
     if (origin !== `https://${host}`) return no(403, 'origin')
     if (!isUpgradeKey(key, version)) return no(400, 'upgrade')
@@ -571,18 +574,24 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (!held || held.until < now() || cookie === undefined || !same(held.cookie, sha(cookie))) return no(401, 'ticket')
     if (!store.list().some(phone => phone.id === held.id)) return no(401, 'key')
     socket.write(acceptOf(key, ticket))
-    // One socket a phone: a new one, as after a page reload, takes the place of the one before.
+    const isMic = request.url === '/socket'
+    if (isMic) micSockets.add(socket)
+    speakers.set(socket, speakersOf())
+    // One live socket a phone, `/socket` or `/listen`: a new one, as after a page reload or a mic closed, takes the place of the one before.
     const own = sockets.get(held.id) ?? new Set()
     for (const old of own) old.destroy()
     own.clear()
     own.add(socket)
     sockets.set(held.id, own)
+    sound?.hear(held.id, true)
     socket.on('close', () => {
       own.delete(socket)
-      // A phone whose last socket closed lets go of the mic, and the listener mutes (S8.3).
-      if (own.size === 0) sound?.leave(held.id)
+      // A phone with no socket left on `/socket` lets go of its mic (S8.3); one with no socket at all hears no more.
+      if (![...own].some(other => micSockets.has(other))) sound?.leave(held.id)
+      if (own.size === 0 && sockets.get(held.id) === own) sound?.hear(held.id, false)
     })
-    readPhoneFrames(socket, held.id)
+    if (isMic) readPhoneFrames(socket, held.id)
+    else readListenFrames(socket)
     return true
   }
 
@@ -598,6 +607,24 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         const said = parsed(payload.toString('utf8')) as { played?: unknown; failed?: unknown } | undefined
         const line = said?.played ?? said?.failed
         if (Number.isInteger(line) && (line as number) >= 0 && (line as number) <= 0xffffffff) sound?.played(id, line as number, said?.played !== undefined)
+      },
+    })
+  }
+
+  /** A `/listen` socket's frames (S7.6): a `played` or `failed` text, which is dropped, as the line ends on the PC; any other frame closes it. */
+  function readListenFrames(socket: Duplex): void {
+    const refuse = () => {
+      counted('refused: listen')
+      socket.destroy()
+    }
+    readFrames(socket, {
+      counted,
+      now,
+      binary: refuse,
+      text(payload) {
+        const said = parsed(payload.toString('utf8')) as { played?: unknown; failed?: unknown } | undefined
+        const line = said?.played ?? said?.failed
+        if (!(Number.isInteger(line) && (line as number) >= 0 && (line as number) <= 0xffffffff)) refuse()
       },
     })
   }
