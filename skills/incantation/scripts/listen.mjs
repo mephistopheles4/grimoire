@@ -407,7 +407,7 @@ export async function startListener(options = {}) {
     // is heard beside it, each under its own tag, in `phones` by its number on the pipe (S8.2).
     let micFrom = 'pc';
     let phonePipe = null;
-    let roomPeers = 0; // non-mine joined phones reported by the service ('u' frame, docs/spec/0049 S6.1)
+    let roomPeers = 0; // non-mine joined phones reported by the service ('u' frame, docs/spec/0050 S6.1)
     const phones = new Map(); // n -> { n, tag, gate, speech, carry, quiet }
     const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
     const isGroupRoom = () => roomPeers > 0 || [...phones.values()].some(phone => !isOwnerTag(phone.tag));
@@ -840,7 +840,7 @@ export async function startListener(options = {}) {
 
     // The cut chains whose last cut part was lost or was only noise: nothing to cue.
     const lostChains = new Set();
-    // The cut chains whose earlier chunk(s) directly addressed the familiar name (docs/spec/0049, S6.3).
+    // The cut chains whose earlier chunk(s) directly addressed the familiar name (docs/spec/0050, S6.3).
     const chainNamed = new Set();
 
     // The cue plays at the gate's end of speech, before the turn is transcribed, so the
@@ -946,7 +946,7 @@ export async function startListener(options = {}) {
       const passes = isStopWord(text) || (holder !== null && isClosing(text));
       // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
       // Recent cue echo (4 s on clock()) runs independently of turn.overlap so custom cues and previews
-      // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (docs/spec/0049, S6.3).
+      // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (docs/spec/0050, S6.3).
       if (isFragment(text) || (!passes && isRecentCueEcho(text, turn.from ?? clock())) || (turn.overlap && !passes && (isCueEcho(text) || isEcho(text, recentSpoken())))) {
         spinner?.stop();
         if (turn.cut) lostChains.add(turn.chain);

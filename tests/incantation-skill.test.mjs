@@ -184,7 +184,7 @@ test('0037 claim 4: the greeting gives the name in one clause, read in the setup
   }
 });
 
-test('0049 claim C16: SKILL.md, CONTRACT.md, apps.md, tuning.md, and tools.ts codify group addressing, unaddressed Stops, and guest-phone-free <name>, yes confirmations', () => {
+test('0050 claim C16: SKILL.md, CONTRACT.md, apps.md, tuning.md, and tools.ts codify group addressing, unaddressed Stops, and guest-phone-free <name>, yes confirmations', () => {
   assert.match(flat(contract), /room: group.*a guest phone.*never confirms a say-back.*<name>/);
   assert.match(flat(text), /In `room: group` \(default\), stay silent unless directly addressed by your configured name \(default `Wisp`\), while fixed unaddressed \*\*Stops\*\* .* still hold/);
   assert.match(flat(text), /In `room: group proactive`, stay quiet during banter, answer when named, and chime in only for clear task or safety\/correctness risks/);

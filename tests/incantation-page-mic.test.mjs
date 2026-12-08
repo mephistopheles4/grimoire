@@ -495,7 +495,7 @@ function spyRoom() {
   return { state, source };
 }
 
-test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
+test('0050 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
   const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
   const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
   const { reloadMic } = await import('../brigade/service/mic.ts');
@@ -713,7 +713,7 @@ test('0049 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
 });
 
-test('0049 claim C13: group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
+test('0050 claim C13: group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
   const { openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
 
   // (a) Cut-over before chunk-1 STT settles: chunk-1 addressed Wisp -> plays 1 cue when STT resolves.

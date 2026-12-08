@@ -108,7 +108,7 @@ something for you, then why am I using voice in the first place?"
   (2+ people, marked `room: group`), stay silent unless directly addressed by
   configured name (default `Wisp`), while fixed unaddressed **Stops** still hold; with
   `room: group proactive`, stay quiet during banter, answer when named, and
-  chime in only for clear task or safety/correctness risks (*Proposed*, spec 0049, S6.4);
+  chime in only for clear task or safety/correctness risks (*Proposed*, spec 0050, S6.4);
 - giving its name in one short clause of the greeting, worded to fit the
   moment and adding no second line: Wisp, the creature on the mic band, or the
   name the person gave it, kept in its settings file, set and learned through

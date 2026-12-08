@@ -182,7 +182,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         lines.delete(n);
         return;
       }
-      // Room non-mine peer count (docs/spec/0049, S6.1): 4-byte uint32BE.
+      // Room non-mine peer count (docs/spec/0050, S6.1): 4-byte uint32BE.
       if (type === 'u') {
         if (body.length !== 4) return void socket.destroy();
         return void on.room?.(n);

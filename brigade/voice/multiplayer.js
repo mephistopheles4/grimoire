@@ -230,7 +230,7 @@ function createMultiplayer(given) {
           'aria-describedby': 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
-        // The up-front notice, in one concise sentence with zero private config jargon (spec 0049, S6.2).
+        // The up-front notice, in one concise sentence with zero private config jargon (spec 0050, S6.2).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
           `Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer ${familiarName}, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed.`),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
