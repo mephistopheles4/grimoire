@@ -2764,7 +2764,7 @@ test('the window is read from the newest counted call only, and the model text i
   assert.equal('window' in callSeries(file(row({ model: 'claude-next-1' })), MTIME, NOW), false);
 });
 
-test('five parses of a 4 MiB transcript finish within 1 s, with no early stop to help', () => {
+test('five parses of a 4 MiB transcript finish within 1 s, with no early stop to help', async () => {
   // No row writes cache, so the parse never has the last cache-writing call
   // and reads every line; every call is inside the 30 minutes.
   const lines = [];
@@ -2780,16 +2780,19 @@ test('five parses of a 4 MiB transcript finish within 1 s, with no early stop to
   // The claim: a poll reads at most 5 transcripts of at most 4 MiB (SECURITY.md), and their
   // parses fit in 1 s. Only the parses are timed. Seen on Linux CI: 270 ms at the median, but
   // 1,362 to 1,757 ms on a busy runner (GRIM-296). So, as Go's maplinear test does, a slow try
-  // is tried again, and the test fails only when three tries in a row are slow: a parse that
-  // really got slower is slow every time, a busy runner seldom is.
+  // is tried again, and the test fails only when every try is slow: a parse that really got
+  // slower is slow every time, a busy runner seldom is. Three tries back to back still failed
+  // once, at 1,098, 1,208 and 1,705 ms (GRIM-331), the busy spell outlasting them; so five
+  // tries, with half a second between, to let the rest of the suite move on.
   let s;
   const tries = [];
-  for (let attempt = 0; attempt < 3 && !(tries.at(-1) < 1000); attempt++) {
+  for (let attempt = 0; attempt < 5 && !(tries.at(-1) < 1000); attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 500));
     const started = performance.now();
     for (let i = 0; i < 5; i++) s = callSeries(text, MTIME, NOW);
     tries.push(Math.round(performance.now() - started));
   }
-  assert.ok(tries.at(-1) < 1000, `five parses took ${tries.join(', ')} ms, in three tries`);
+  assert.ok(tries.at(-1) < 1000, `five parses took ${tries.join(', ')} ms, in ${tries.length} tries`);
   assert.equal(s.context.length, 30);
   assert.equal(s.last.windowMs, undefined);
   // Every line was parsed: each call's new tokens, input and output with no

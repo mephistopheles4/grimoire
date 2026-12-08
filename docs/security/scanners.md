@@ -504,17 +504,19 @@ one, the way it already holds the SkillSpector baselines.
 `persist-credentials: false`.
 
 **Stricter personas are not adopted.** `--persona=pedantic` adds twelve style
-findings, and one asks for a behaviour change: a concurrency group cancels runs
-in flight. That is a style decision nobody has taken.
+findings. One of them, a concurrency group that cancels runs in flight, is now
+in `check.yml`, `skillspector.yml` and `zizmor.yml` for pull requests only
+(GRIM-331); the persona itself is still not adopted.
 
 ## The plugin validator: the manifests and the skills
 
-The `check` job in [`.github/workflows/check.yml`](../../.github/workflows/check.yml)
+The `linux-mod` job in [`.github/workflows/check.yml`](../../.github/workflows/check.yml)
 runs `claude plugin validate --strict` on every pull request and every push to
 `main`, as a step. `scripts/check.mjs` checks the rules that span files. The
 validator checks each file against the schema Claude Code itself loads, and
 `--strict` fails on an unknown field the runtime would ignore in silence. It is
-a step of the required `check` job, so a red run blocks a merge.
+a step of `linux-mod`, which the required `check` gate waits on, so a red run
+blocks a merge.
 
 **Three runs, named one by one.** The step validates `.`, then
 `.claude-plugin/plugin.json`, then `skills`. It records each exit status and
@@ -548,11 +550,11 @@ Measured on 2.1.332, in athanor's image with no network:
 
 **Claude Code 2.1.332**. Do not pin an older version: 2.1.296 cannot run the mod's tests, because it refuses a `Text` prop the pane draws. The pin sits in three places that move together:
 
-- the `check` job in `check.yml`: `@anthropic-ai/claude-code-linux-x64@2.1.332`, written
+- the `linux-mod` job in `check.yml`: `@anthropic-ai/claude-code-linux-x64@2.1.332`, written
   three times (the package in the fetch step, the tarball's file name below
   it, and the string `2.1.332 (Claude Code)` the version step compares
   against);
-- the `windows` job in `check.yml`: `@anthropic-ai/claude-code-win32-x64@2.1.332`, written
+- the `windows-mod` job in `check.yml`: `@anthropic-ai/claude-code-win32-x64@2.1.332`, written
   the same three times;
 - `tests/container/Dockerfile`, athanor's image: the Linux package, written
   four times in its one `RUN` line, for `athanor run validate` and
@@ -564,8 +566,8 @@ version fails before the gate can read as clean.
 
 ### The mod's tests
 
-The `windows` job runs `claude plugin test .` on a Windows runner, and the
-`check` job runs it on a Linux one. A failing test and a test file
+The `windows-mod` job runs `claude plugin test .` on a Windows runner, and the
+`linux-mod` job runs it on a Linux one. A failing test and a test file
 that does not load both exit `1`, so the exit code is the gate. It needs no
 sign-in and makes no model call, measured on 2.1.332 with an empty config
 folder and no API key. The tests' world follows its host: its paths are

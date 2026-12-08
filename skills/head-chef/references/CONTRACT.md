@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.48.0
+Version: 2.49.0
 Kind: skill
 Level: Thorough
 
@@ -93,8 +93,8 @@ need, without overwhelming me or showing me too much.
 **Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
 *Proposed*: new (GRIM-9).
 
-**Sending and listening.** It sends to a member the Brigade service runs by its member id with the service's `send`, and to any other session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member takes the service's `send` at once when it is idle, and once it is idle when it works.
-*Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298).
+**Sending and listening.** It sends to a member the Brigade service runs by its member id with the service's `send`, and to any other session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member takes the service's `send` at once when it is idle; a working one takes it at its next tool call where its harness can, Claude Code and Codex, and once it is idle on Antigravity. The lead may `interrupt` a member it steers, which ends its turn and hands the message as its next prompt, or `pause` it, which ends its turn and holds every message until the lead's next `send`.
+*Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298); a message mid-work, `interrupt` and `pause` are *Proposed* (2.49.0, GRIM-332).
 
 **Pull request notes.** While the Brigade pane is open it keeps no timer for a member's checks, conflicts, reviews or merge readiness: the pane notes them. It tells the member once, reads and passes on none of a review's text, and treats "ready to merge" as a prompt to look and never as an approval; a review nobody in the owner's process asked for clears no merge. A target branch that moved is a reminder: the lead judges what takes in the new base, and when. A note that needs nothing from the owner gets one short line and leaves an open question standing. The timer comes back when the pane is closed or a note says pull requests can't be read.
 *Proposed*: new (GRIM-33), with the target branch and the short line (GRIM-137).
@@ -468,8 +468,15 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
 - Send to a member the Brigade service runs, on any harness, by its member
   id with the service's `send`: the id the start answered, which its card's
   `bgId` holds and each Brigade note gives after its title. An idle member
-  takes it at once, and a working one once it is idle. A member may send to
-  any other, and `status` names the live members.
+  takes it at once. A working Claude Code or Codex member takes it at its next
+  tool call and works on (`delivered mid-work`); an Antigravity one takes it
+  once it is idle, and the answer says so. A member may send to any other, and
+  `status` names the live members.
+- **Interrupt and pause.** For a major correction, `interrupt` a member you
+  steer: its turn ends, its session and context stay, and your message is its
+  next prompt. `pause` ends its turn and leaves it idle with its context: it
+  takes no message until your next `send`, which unpauses it, and `status`
+  marks it `paused`. Log each as a decision, as you would the message itself.
 - Send to any other session, a Desktop one, by its session name with the
   agent's message tool. Read your own name from the first line of the session
   list. When that line names no session you recognise as yourself, ask the

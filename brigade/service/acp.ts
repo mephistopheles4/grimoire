@@ -18,7 +18,7 @@ import type { AdapterInstall } from './adapters.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import { openFiles } from './files.ts'
 import type { Noted } from './files.ts'
-import type { Adapter, Ask, Events, Running } from './members.ts'
+import type { Adapter, Ask, Events, Running, Steered } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
 import type { npmCi } from './npm.ts'
@@ -44,6 +44,12 @@ const PAUSE_MS = 10000
 const SHOWN_MODELS = 20
 /** How long an agent that was told to stop gets to end by itself, and then to end once it is killed. */
 const END_MS = 3000
+/** How long a cancelled turn gets to end before a pause or an interrupt answers (docs/spec/0052-brigade-message-mid-work.md, S4). Each one measured ended in under 50 ms. */
+const CANCEL_MS = 10000
+/** The ACP steering extension's request, which Claude Code's and Codex's adapters offer and Antigravity does not (0052, S2). */
+const STEER = '_session/steering'
+/** How long a steer may take to be answered. Each one measured took under 10 ms. */
+const STEER_MS = 5000
 /** The longest line an agent may write, in characters. */
 const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
@@ -570,6 +576,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
       isOwnTurn = false
       isIdle = true
       events.state('idle')
+      toIdle()
     }
   }, allows)
 
@@ -588,12 +595,40 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
   const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
 
+  /** Whether `initialize` offered `_session/steering` (docs/spec/0052-brigade-message-mid-work.md, S2, R1 to R3). */
+  let steers = false
+  const isInTurn = () => isOpen && !isStopped && (isPrompted || isOwnTurn)
+  /** Puts a message into the turn under way: `injected`, `idle` when no turn was under way to take it, or `none` when the agent takes none (S3.1). */
+  async function steer(message: string, firstLine: string = FIRST_LINES.lead): Promise<Steered> {
+    if (!steers) return 'none'
+    if (!isInTurn()) return 'idle'
+    const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: `${firstLine}\n\n${message}` }], _meta: { steering: { idleBehavior: 'promptRequired' } } })
+    // An agent that never answers holds no message back: the message waits for the next idle (S3.2).
+    const answer = await Promise.race([asked, sleep(STEER_MS, undefined, { ref: false })])
+    return object(answer).outcome === 'injected' ? 'injected' : 'idle'
+  }
+  /** Resolved each time the member goes idle: what a cancel waits for. */
+  let idled: (() => void)[] = []
+  const toIdle = () => {
+    const waiting = idled
+    idled = []
+    for (const done of waiting) done()
+  }
+  /** Ends the turn under way and keeps the session (S2, R5): settles once the member is idle, or after `CANCEL_MS`. */
+  async function cancel(): Promise<void> {
+    if (!isInTurn() || !agent.session) return
+    const idle = new Promise<void>(done => idled.push(done))
+    agent.notify('session/cancel', { sessionId: agent.session })
+    agent.cancelAsks()
+    await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
+  }
+
   // Told before the agent has opened, so that a service that crashes meanwhile
   // leaves a record of what it ran.
-  let running: Running = { send, stop }
+  let running: Running = { send, stop, steer, cancel }
   const told = (async () => {
     const facts = child.pid === undefined ? 'none' : await runningAs(child.pid)
-    if (typeof facts === 'object') running = { child: facts, send, stop }
+    if (typeof facts === 'object') running = { child: facts, send, stop, steer, cancel }
     if (!isStopped) events.runs(running)
   })()
 
@@ -613,6 +648,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
         isPrompted = false
         isIdle = true
         events.state('idle')
+        toIdle()
       },
       async problem => {
         agent.capture?.end?.()
@@ -637,12 +673,13 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
   let modes: unknown
   try {
     await within(own.openMs ?? OPEN_MS, signal, async () => {
-      const { protocolVersion, agentInfo, agentCapabilities: capabilities } = await agent.ask('initialize', {
+      const { protocolVersion, agentInfo, agentCapabilities: capabilities, _meta: offers } = await agent.ask('initialize', {
         protocolVersion: PROTOCOL,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, ...(own.notices ? { session: { notices: {} } } : {}) },
         clientInfo: { name: SERVER_NAME, version: VERSION },
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
+      steers = object(object(offers).steering).supported === true
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
       // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (0043, S3.8 and S9).
       const meta = own.sessionMeta?.(folder, worktree)
@@ -879,6 +916,8 @@ type Agent = {
   notify(method: string, params: object): void
   /** What the agent writes next is a message of its own. */
   newParagraph(): void
+  /** Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the lead (docs/spec/0052-brigade-message-mid-work.md, S4.2). */
+  cancelAsks(): void
   /** Settles once everything the agent wrote has been read. */
   drained: Promise<unknown>
   /** While it is set, the session's own updates are held here, and not told. */
@@ -948,6 +987,13 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
       }),
     notify: (method, params) => write({ method, params }),
     newParagraph: () => (isGap = hasSaid),
+    cancelAsks() {
+      for (const [id, ask] of [...held]) {
+        held.delete(id)
+        write({ id, result: { outcome: { outcome: 'cancelled' } } })
+        events.withdrawn(ask)
+      }
+    },
     // A program the agent left behind may hold its output open.
     drained: Promise.race([Promise.all([stdout, stderr].map(output => new Promise(resolve => output.on('close', resolve)))), ended.then(() => sleep(1000, undefined, { ref: false }))]),
   }
