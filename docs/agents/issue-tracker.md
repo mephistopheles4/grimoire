@@ -11,6 +11,7 @@ command that takes it.
 - [Conventions](#conventions)
 - [Workflow states](#workflow-states)
 - [Stacked pull requests](#stacked-pull-requests)
+  - [What CI asks of a merge](#what-ci-asks-of-a-merge)
 - [Claim the item before you work it](#claim-the-item-before-you-work-it)
 - [Pull requests as a triage surface](#pull-requests-as-a-triage-surface)
 - [When a skill says "publish to the issue tracker"](#when-a-skill-says-publish-to-the-issue-tracker)
@@ -95,6 +96,20 @@ A stack of pull requests, each based on the branch of the one below it, moves as
 - **Ready together.** Keep every pull request in the stack a draft until each one is through Test. Then mark them all ready at once.
 - **In review together.** When the stack is marked ready, move every item the stack works on to its review state at once: `In Review` on Linear. A GitHub issue stays open, with the stack's pull requests linked on it.
 - **Merge together.** Merge the whole stack at once, when all of it is reviewed.
+
+### What CI asks of a merge
+
+CI has two tiers (GRIM-331; `CONTRIBUTING.md`, "How a pull request lands"). A
+draft gets the fast tier, whose gate is `check (fast)` and satisfies no rule.
+Marking a pull request ready starts the full tier, whose gate is `check`, the
+check the ruleset requires. So, for a session that merges:
+
+- **Mark ready, then wait for `check`.** A pull request just marked ready has
+  no `check` on its head until the full tier finishes, about 8 minutes;
+  GitHub reports it as expected and the merge is refused until then. Merge
+  only on a green `check` for the head you reviewed, as before.
+- **Behind `main` still blocks.** The ruleset still wants a branch up to date
+  with `main`; an update is a new head, which runs the full tier again.
 - **Done together.** When the stack merges, move every item it works on to its done state at once: `Done` on Linear; on GitHub, close each issue the stack's merge did not close.
 
 ## Claim the item before you work it

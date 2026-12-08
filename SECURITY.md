@@ -868,7 +868,7 @@ switched on right now. If that matters to you, check the settings themselves.
 | Branch protection on `main` | pull request required, `check` must pass, no bypass |
 | SkillSpector's `scan` job as a required check | a SkillSpector finding blocks a merge |
 | zizmor's `audit` job as a required check | a workflow finding blocks a merge |
-| The plugin validator, a step of the required `check` job | a manifest or skill the schema rejects blocks a merge |
+| The plugin validator, a step of `linux-mod`, which the required `check` gate waits on | a manifest or skill the schema rejects blocks a merge |
 | The help site, from the `site` branch | Cloudflare Workers Builds deploys a reviewed merge into `site` to `grimoire.aymandiab.com`; nothing on `main` publishes. GitHub Pages serves only the old addresses' redirect stubs from `site`'s `docs/` until it is turned off |
 
 [`.github/dependabot.yml`](.github/dependabot.yml) is in the tree and asks for

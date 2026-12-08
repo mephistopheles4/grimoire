@@ -8,8 +8,7 @@
 # owner's account did not set; fails a commit or body footer (BREAKING CHANGE,
 # Release-As) that would set the release past the title; and fails a version
 # move from any pull request but release-please's own. An edited title runs it
-# again. The merge_group trigger is unused until the repository is on an
-# account that offers a merge queue (spec 0040, S3).
+# again.
 #
 # **The base's script, not the pull request's.** The checkout is the commit the
 # pull request merges into (or main, when started by hand). It is not a control
@@ -27,7 +26,6 @@ name: pr-title
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
-  merge_group:
   # By hand, it judges each open pull request whose head is the commit
   # (spec 0040, S6).
   workflow_dispatch:
@@ -45,7 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Started by hand, main's script judges the commit it was started on.
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'refs/heads/main' }}
+          ref: ${{ github.event.pull_request.base.sha || 'refs/heads/main' }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -57,7 +55,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ github.repository_owner_id }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
-          QUEUE_SHA: ${{ github.event.merge_group.head_sha }}
           DISPATCH_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
         run: node scripts/release.mjs title

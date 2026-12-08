@@ -346,7 +346,9 @@ test('claim 4: an upgrade with the cookie alone, or a ticket used twice or after
 });
 
 test('claim 4: a key unused for 90 days is refused, by the server\'s own date', async () => {
-  const { port, held } = await serve();
+  // The certificate outlasts the clock's jump. CERT's 30 days end inside it, and the 100 ms recheck then stops the listener,
+  // so a call that came after a recheck met no server (ECONNREFUSED, on main twice; GRIM-331).
+  const { port, held } = await serve({ cert: { ...CERT, endsAt: Date.now() + 3 * UNUSED_MS } });
   const phone = await joined(port);
   const view = JSON.stringify({ tool: 'voice_view' });
   held.now += UNUSED_MS - 1000;
