@@ -343,3 +343,36 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
   assert.ok(Date.now() - closedAt < 10000);
   assert.deepEqual(warnings(), []);
 });
+
+test('GRIM-320: keep(conn, lead, repo) respects MAX_RUNS = 6 per minute and wakes cleanly on drop and close', async t => {
+  const cards = Array.from({ length: 7 }, (_, i) => card(`m${i + 1}`, { pr: '1', repo: `owner/r${i + 1}` }));
+  plant(A, cards);
+  const github = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`owner/r${i + 1}`, [pull(`owner/r${i + 1}`, 1)]]));
+  const { pulls, repos } = opened(t, github);
+
+  for (let i = 1; i <= 6; i++) await pulls.keep(APP, A, `owner/r${i}`);
+  assert.equal(repos().length, 6);
+
+  // 7th targeted keep waits for the 60s window and cancels cleanly without calling gh when dropped.
+  const waitingDrop = pulls.keep(APP, A, 'owner/r7');
+  await pass(t, 30);
+  assert.equal(repos().length, 6);
+  pulls.drop(APP, A);
+  await waitingDrop;
+  assert.equal(repos().length, 6);
+
+  // Re-attach and wait out the remaining window -> r7 runs once the 6-run minute clears, then saturate 6 fresh slots so close wakes a waiting keep.
+  const waitingWindow = pulls.keep(APP, A, 'owner/r7');
+  await pass(t, 31);
+  await waitingWindow;
+  assert.equal(repos().length, 7);
+  assert.equal(repos().at(-1), 'owner/r7');
+
+  for (let i = 1; i <= 5; i++) await pulls.keep(APP, A, `owner/r${i}`);
+  assert.equal(repos().length, 12);
+
+  const waitingClose = pulls.keep(APP, A, 'owner/r6');
+  pulls.close();
+  await waitingClose;
+  assert.equal(repos().length, 12);
+});

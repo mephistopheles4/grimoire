@@ -6,6 +6,7 @@
   'use strict';
 
   const HALF_SECOND = 500;
+  const WAKE_FLOOR_MS = 1000;
   const SHOWN_FOR = 10_000; // how long a result stands beside its control
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
@@ -102,6 +103,13 @@
   let misses = 0;
   let isPolling = false;
   let pollTimer;
+  let manualSending = 0;
+  let manualSeq = 0;
+  let wakeRun = 0;
+  let wakeLoopOn = false;
+  let wakeTimer;
+  let wakeCancel;
+  let lastSilentWake;
   let askedAt = Date.now();
 
   async function refresh(isPoll = false) {
@@ -171,12 +179,22 @@
     still.clear();
   }
 
+  function stopWakes() {
+    wakeRun++;
+    wakeLoopOn = false;
+    clearTimeout(wakeTimer);
+    wakeTimer = undefined;
+    wakeCancel?.();
+    wakeCancel = undefined;
+  }
+
   let moves = 0;
   /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
   function dock() {
     moves++;
     isDocked = host.isDocked();
     isPolling = false;
+    stopWakes();
     for (const timer of [pollTimer, searchTimer]) clearTimeout(timer);
     drop();
     counts = refusal = undefined;
@@ -203,7 +221,10 @@
       refresh();
       return;
     }
-    if (snap?.activeLead && data.activeLead !== snap.activeLead) ui = fresh();
+    if (snap?.activeLead && data.activeLead !== snap.activeLead) {
+      stopWakes();
+      ui = fresh();
+    }
     if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
     if (data.mic) [mic, micGaps] = [data.mic, 0];
     else if (data.mic === null && ++micGaps >= 2) mic = undefined;
@@ -238,11 +259,14 @@
       if (snap.autonomy.level < last.level) tell(snap.activeLead, last.level, snap.autonomy.level);
     }
     render();
+    if (!canWake()) stopWakes();
+    else if (!wakeLoopOn) void runWakes();
   }
 
   function end() {
     hasEnded = true;
     clearTimeout(pollTimer);
+    stopWakes();
     speak(host.words.end.title);
     render();
   }
@@ -337,13 +361,95 @@
   };
   // Before a lead's first answer nobody knows whether the app named a conversation.
   const canSend = () => snap?.fallbackMode === false && host.canSend();
+  const canWake = () => Boolean(isDocked && !hasEnded && snap?.activeLead && snap.canWake === true && canSend());
+
+  const sleepWake = (ms, mine) => new Promise(done => {
+    clearTimeout(wakeTimer);
+    wakeCancel = () => {
+      wakeCancel = undefined;
+      done(false);
+    };
+    wakeTimer = setTimeout(() => {
+      wakeTimer = undefined;
+      wakeCancel = undefined;
+      done(mine === wakeRun);
+    }, ms);
+  });
+
+  let wakeDelivering = Promise.resolve();
+  async function deliverWake(wake, mine, of) {
+    if (mine !== wakeRun || of !== ui || hasEnded) return;
+    const seqBefore = manualSeq;
+    let how;
+    if (manualSending > 0) {
+      how = 'deferred';
+    } else {
+      const sent = await host.send(wake.text, lateHow => {
+        if (mine !== wakeRun || of !== ui || hasEnded) return;
+        if (lateHow === 'taken' && lastSilentWake === wake.id) {
+          lastSilentWake = undefined;
+          ui.notes.delete('wake');
+          render();
+        }
+      });
+      if (mine !== wakeRun || of !== ui || hasEnded) return;
+      how = sent === 'refused' && manualSeq !== seqBefore ? 'deferred' : sent;
+    }
+    if (how === 'taken') {
+      lastSilentWake = undefined;
+      if (ui.notes.delete('wake')) render();
+    } else if (how === 'silent') {
+      lastSilentWake = wake.id;
+      note('wake', "A wake note got no answer from the app. Look in the lead's chat to see if it arrived.", { stays: true, tone: 'warn' });
+      render();
+    }
+    const ack = await host.call('panel_wake_sent', { id: wake.id, how }, true);
+    if (ack.hasEnded) end();
+    else if (ack.refused !== undefined) stopWakes();
+  }
+
+  async function runWakes() {
+    const mine = ++wakeRun;
+    const of = ui;
+    wakeLoopOn = true;
+    try {
+      let openWakeAt = Date.now();
+      let open = host.call('panel_next_wake', {}, true);
+      while (mine === wakeRun && of === ui && canWake()) {
+        const { data, refused, hasEnded: isOver } = await open;
+        if (isOver) { end(); break; }
+        if (mine !== wakeRun || of !== ui || !canWake()) break;
+        if (refused !== undefined) break;
+        const wake = data?.wake;
+        if (!wake) {
+          const waitMs = Math.max(0, WAKE_FLOOR_MS - (Date.now() - openWakeAt));
+          if (waitMs > 0 && !await sleepWake(waitMs, mine)) break;
+        }
+        openWakeAt = Date.now();
+        open = host.call('panel_next_wake', {}, true);
+        if (wake) {
+          const run = () => deliverWake(wake, mine, of);
+          wakeDelivering = wakeDelivering.then(run, run);
+        }
+      }
+    } finally {
+      if (mine === wakeRun) wakeLoopOn = false;
+    }
+  }
 
   async function sendLine() {
     const of = ui;
     const asked = ui.question;
     asked.isSending = true;
     render();
-    const sent = await host.send(asked.line);
+    manualSeq++;
+    manualSending++;
+    let sent;
+    try {
+      sent = await host.send(asked.line);
+    } finally {
+      manualSending--;
+    }
     asked.isSending = false;
     if (of !== ui) return;
     if (sent === 'taken') {
@@ -389,7 +495,16 @@
     // What an earlier notice left open still counts: the lead may not have heard of that fall either.
     const open = notice?.of === of ? notice.before : 0;
     const mine = (notice = { of, before: Math.max(before, untold.get(of) ?? 0, open) });
-    const sent = canSend() ? await host.send(levelLine(level)) : 'never';
+    let sent = 'never';
+    if (canSend()) {
+      manualSeq++;
+      manualSending++;
+      try {
+        sent = await host.send(levelLine(level));
+      } finally {
+        manualSending--;
+      }
+    }
     if (mine !== notice) return; // The level fell again, and that notice decides, or it is back where it was.
     notice = undefined;
     if (sent === 'taken') untold.delete(of);
@@ -1301,6 +1416,7 @@
         snap.fallbackMode && leadBar(),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
+        ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),
         !wide.matches && tabs()),
       h('main', { key: 'views', class: 'views' }, ORDER.map(id => {
         const isPanel = !wide.matches && !(medium.matches && id === 'sessions');
