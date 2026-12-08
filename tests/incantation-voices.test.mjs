@@ -6,7 +6,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 import { ask, readChannel } from '../skills/incantation/scripts/listen.mjs';
@@ -140,6 +141,65 @@ test('claim 17: with an echo canceller, the PC\'s voice goes down as voice 0 aft
   await tick(200);
   assert.equal(s.of(0).length, before, 'a muted device sends none');
   assert.deepEqual(r.words(), [], 'and the band no longer says this mic is heard');
+  // Muted mid-speech: the 300 ms after it do not carry over the unmute.
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  r.push(SPEECH, 5);
+  await until(() => s.of(0).length === before + 5, 'speech goes down again', 2000);
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  r.push(ROOM, 3); // the mic stays open while muted
+  await tick(100);
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  r.push(ROOM, 15);
+  await tick(200);
+  assert.equal(s.of(0).length, before + 5, 'an unmuted device sends nothing until it hears speech');
+});
+
+test('claim 17: with no speech detector, a device\'s voice goes down while its gate hears it, and not the room', async t => {
+  const { r, s } = await voicesRig(t, { speech: null, phoneSpeech: () => null });
+  await r.opens(1);
+  const room = s.of(1).length;
+  r.phone(ROOM, 15);
+  await tick(150);
+  assert.equal(s.of(1).length, room, 'the room\'s level alone sends nothing more');
+  r.phone(SPEECH, 15);
+  await until(() => s.of(1).some(v => ampOf(v.frame) === SPEECH), 'speech the gate hears goes down', 2000);
+  r.phone(ROOM, 40);
+  await tick(200);
+  const after = s.of(1).length;
+  r.phone(ROOM, 15);
+  await tick(150);
+  assert.equal(s.of(1).length, after, 'once the gate has stopped hearing and the 300 ms are past, nothing goes down');
+});
+
+test('claim 17: no voice frame is written to a file', async t => {
+  const output = fakeOutput();
+  const { r, l, s } = await voicesRig(t, { output, aec: halving() });
+  await r.opens(1);
+  r.push(SPEECH, 15);
+  r.phone(SPEECH, 15);
+  r.push(ROOM, 15);
+  r.phone(ROOM, 15);
+  await until(() => s.of(0).length >= 25 && s.of(1).length >= 25, 'both voices go down', 2000);
+  const files = [];
+  const walk = dir => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) files.push(p);
+    }
+  };
+  const check = () => {
+    files.length = 0;
+    walk(r.home);
+    for (const p of files) {
+      const body = readFileSync(p);
+      assert.equal(body.includes(s.of(1)[0].frame), false, `a phone's voice is in ${p}`);
+      assert.equal(body.includes(s.of(0)[0].frame), false, `the PC's voice is in ${p}`);
+    }
+  };
+  check();
+  await l.stop();
+  check();
 });
 
 test('claim 17: while the PC\'s page is its mic and its output, its voice goes down as voice 0 and the listener mixes no phone\'s voice: the page plays them', async t => {

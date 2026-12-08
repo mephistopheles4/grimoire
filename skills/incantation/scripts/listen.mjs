@@ -1452,7 +1452,9 @@ export async function startListener(options = {}) {
       const isSpeech = speech ? speech(clean) : true;
       const events = gate.frame(clean, clock(), cancelled ? raw : null, isSpeech);
       // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/0034, S8.7.2).
+      // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
       if (tag === null && sendsVoice0() && (micFrom === 'page' || cancelled)) voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
+      else if (tag === null) pcVoice.voiceHang = 0;
       writeVoices();
       for (const e of events) {
         if (e.type === 'turn') {
@@ -1605,7 +1607,7 @@ export async function startListener(options = {}) {
     const onPhoneFrame = (phone, frame) => {
       if (finished) return;
       // The phone's own mute sends silence: the gate is not fed it, so the room's level it keeps is not dragged down.
-      if (!phone.gate.hearing && frame.every(b => b === 0)) return void liftTwice();
+      if (!phone.gate.hearing && frame.every(b => b === 0)) return void ((phone.voiceHang = 0), liftTwice());
       const isSpeech = phone.speech ? phone.speech(frame) : true;
       const events = phone.gate.frame(frame, clock(), null, isSpeech);
       voiceOut(phone, phone.n, frame, phone.speech ? isSpeech : phone.gate.hearing);

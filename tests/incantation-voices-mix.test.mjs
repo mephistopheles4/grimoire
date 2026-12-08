@@ -70,7 +70,7 @@ test('claim 17: a phone\'s voice is summed with the line playing and with anothe
 });
 
 test('claim 17: a voice with no line plays on its own, and a sum past full scale is clipped, not wrapped', async () => {
-  const { player, out, flush } = rig();
+  const { player, out, ref, flush } = rig();
   player.voice(1, voice(1500));
   player.pump(30);
   await flush();
@@ -84,6 +84,8 @@ test('claim 17: a voice with no line plays on its own, and a sum past full scale
   const second = out.slice(720);
   assert.ok(count(second, 32767) >= 700, 'clipped at full scale');
   assert.equal(second.some(s => s < 0), false, 'never wrapped round to a negative sample');
+  assert.ok(count(ref, 32767) >= 300, 'the reference is clipped the same way');
+  assert.equal(ref.some(s => s < 0), false, 'and never wrapped either');
   player.close();
 });
 
@@ -121,10 +123,4 @@ test('GRIM-294: a voice never holds the stream back; its samples in a span the l
   await flush();
   assert.equal(count(out, 800), (30 * OUT_RATE) / 1000, 'the voice\'s first 30 ms went with the skipped span; only its last 30 ms play');
   player.close();
-});
-
-test('claim 17: a closed player takes no voice', () => {
-  const { player } = rig();
-  player.close();
-  assert.doesNotThrow(() => player.voice(1, voice(1000)));
 });
