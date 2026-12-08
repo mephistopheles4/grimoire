@@ -1918,7 +1918,7 @@ test('0051 claims 1, 3, 4 and 6: while it hears with a phone joined, every page 
   const folder = join(work, `speakers-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
-  const place = { folder, address: process.platform === 'win32' ? `\\.\pipe\grimoire-speakers-${process.pid}-${places}` : join(folder, 's') };
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-speakers-${process.pid}-${places}` : join(folder, 's') };
   const port = await freePort();
   const config = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = work;

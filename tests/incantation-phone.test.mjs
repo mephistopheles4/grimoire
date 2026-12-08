@@ -111,8 +111,8 @@ test('claim 15: a line\'s handle ends on the PC\'s player alone, and its stop re
   await r.opens();
   const spoken = say(readChannel(r.home), 'A line.', 3000);
   await until(() => r.player.plays.length === 1, 'the line plays on the PC', 3000);
-  const line = s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
-  assert.ok(line, 'and was sent down before');
+  // The PC's play is counted at once; the line sent down reaches the service's end of the pipe a moment later.
+  await until(() => s.wavs.some(w => w.wav.toString() === 'RIFF-made-up-audio'), 'and was sent down', 1000);
   assert.equal(await spoken, 'speaking\n');
   assert.equal(await r.status(), 'speaking\n', 'the line is playing');
   r.player.plays[0].end();
