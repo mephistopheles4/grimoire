@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -239,18 +239,27 @@ test('claim 17: parseSettings requires engine, profile (Phonon), device, and rec
   assert.equal(parseSettings(JSON.stringify({ ...base, engine: 'voicebox' })).engine, 'voicebox');
 });
 
+const SPEECH_CASES = [
+  ['Okay.', 'Okay.'],
+  ['one-on-one lines 1-2 and 2–4', 'one-on-one lines 1-2 and 2–4'],
+  ['Hello — world', 'Hello, world'],
+  ['one—two ― three', 'one, two, three'],
+  ['alpha – beta', 'alpha, beta'],
+  ['First, — second. — Done.', 'First, second. Done.'],
+  ['Wait —, really? Wait —!', 'Wait, really? Wait!'],
+  ['"Wait—" and “Hold—” and \'Stay—\' and ’Stay—’', '"Wait" and “Hold” and \'Stay\' and ’Stay’'],
+  ['"Wait,—" and "Really?—"', '"Wait," and "Really?"'],
+  ['Wait—"really?" and It was—\'twas—wild', 'Wait, "really?" and It was, \'twas, wild'],
+  ['— First line.\n—Second line—', 'First line.\nSecond line'],
+  ['Hello—\r\nworld', 'Hello\nworld'],
+  ['foo\t  —   bar', 'foo, bar'],
+  ['—', ''],
+  [' – ', ''],
+];
+
 test('0049 claim C1: normalizeSpeech replaces em dashes, horizontal bars, and spaced en dashes while keeping compounds and newlines', () => {
-  assert.equal(normalizeSpeech('Okay.'), 'Okay.');
-  assert.equal(normalizeSpeech('one-on-one lines 1-2 and 2–4'), 'one-on-one lines 1-2 and 2–4');
-  assert.equal(normalizeSpeech('Hello — world'), 'Hello, world');
-  assert.equal(normalizeSpeech('one—two ― three'), 'one, two, three');
-  assert.equal(normalizeSpeech('alpha – beta'), 'alpha, beta');
-  assert.equal(normalizeSpeech('First, — second. — Done.'), 'First, second. Done.');
-  assert.equal(normalizeSpeech('Wait —, really? Wait —!'), 'Wait, really? Wait!');
-  assert.equal(normalizeSpeech('"Wait—" and “Hold—” and \'Stay—\''), '"Wait" and “Hold” and \'Stay\'');
-  assert.equal(normalizeSpeech('— First line.\n—Second line—'), 'First line.\nSecond line');
-  assert.equal(normalizeSpeech('foo\t  —   bar'), 'foo, bar');
-  assert.equal(normalizeSpeech('—'), '');
+  for (const [input, expected] of SPEECH_CASES) assert.equal(normalizeSpeech(input), expected, input);
+  assert.equal(normalizeSpeech(123), '');
 });
 
 test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent WAV for dash-only input, and keeps retired profiles null', async () => {
@@ -267,8 +276,8 @@ test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent 
     assert.equal(silent.toString('latin1', 0, 4), 'RIFF');
     assert.equal(silent.readUInt32LE(24), 16000);
     assert.equal(silent.length, 44 + 320);
+    assert.ok(silent.subarray(44).every(b => b === 0));
     assert.equal(sent.length, 1, 'dash-only text does not invoke phonon.say');
-    assert.equal(await engine.synthesize(''), null);
     const retired = makeEngine({ profile: 'bella', home: f.home, load: () => fakeAddon([]), spawn: fakeSpawn() });
     assert.equal(await retired.synthesize('—'), null);
   } finally {
@@ -276,13 +285,14 @@ test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent 
   }
 });
 
-test('0049 claim C1: phonon-worker.py defines normalize_spoken_text with str guard and empty short-circuit', () => {
+test('0049 claim C1: phonon-worker.py runtime loop normalizes spoken text and short-circuits empty/non-string input without calling tts.synth', t => {
   const here = dirname(fileURLToPath(import.meta.url));
   const workerPath = join(here, '..', 'skills', 'incantation', 'scripts', 'engines', 'phonon-worker.py');
   const src = readFileSync(workerPath, 'utf8');
   assert.match(src, /def normalize_spoken_text\(/);
   assert.match(src, /isinstance\([^,]+,\s*str\)/);
-  assert.ok(existsSync(workerPath));
+  assert.match(src, /normalize_spoken_text\(json\.loads\(line\)\["text"\]\)/);
+  assert.match(src, /if not text:/);
   const py = ['python3', 'python'].find(cmd => {
     try {
       return execFileSync(cmd, ['--version'], { stdio: 'pipe', timeout: 5000 }) !== null;
@@ -290,24 +300,58 @@ test('0049 claim C1: phonon-worker.py defines normalize_spoken_text with str gua
       return false;
     }
   });
-  if (!py) return;
-  const check = [
-    'import json, sys',
-    `src = open(${JSON.stringify(workerPath)}, encoding="utf-8").read()`,
-    'prefix = src.split("# --- runtime ---", 1)[0]',
-    'ns = {}',
-    'exec(prefix, ns)',
+  if (!py) {
+    t.skip('python not on PATH');
+    return;
+  }
+  const cases = SPEECH_CASES.filter(([input]) => typeof input === 'string');
+  const runner = [
+    'import io, json, sys, types',
+    'calls = []',
+    'onnx = types.ModuleType("onnxruntime")',
+    'onnx.disable_telemetry_events = lambda: None',
+    'class FakeArr:',
+    '    def __init__(self, vals): self.vals = vals',
+    '    def __mul__(self, k): return FakeArr([v * k for v in self.vals])',
+    '    def astype(self, _): return self',
+    '    def tobytes(self): return b"\\x00\\x00" * len(self.vals)',
+    'np = types.ModuleType("numpy")',
+    'np.clip = lambda a, lo, hi: FakeArr(a)',
+    'class FakeTTS:',
+    '    def __init__(self, lang="en"): self.sample_rate = 24000',
+    '    def synth(self, text, voice=None):',
+    '        calls.append(text)',
+    '        if not text: raise AssertionError("empty text synthesized")',
+    '        return [0.25]',
+    'ptts = types.ModuleType("ptts")',
+    'ptts.TTS = FakeTTS',
+    'sys.modules["onnxruntime"] = onnx',
+    'sys.modules["numpy"] = np',
+    'sys.modules["ptts"] = ptts',
+    'stdin_lines = [{"text": "Hello — world"}, {"text": "—"}, {"text": "   "}, {"text": 123}]',
+    'sys.stdin = io.StringIO("\\n".join(json.dumps(x) for x in stdin_lines) + "\\n{not json\\n")',
+    'orig_out = sys.stdout',
+    'buf = io.StringIO()',
+    'sys.stdout = buf',
+    'sys.argv = ["phonon-worker.py", "Everly"]',
+    `worker_path = ${JSON.stringify(workerPath)}`,
+    'ns = {"__name__": "__main__"}',
+    'exec(compile(open(worker_path, encoding="utf-8").read(), worker_path, "exec"), ns)',
+    'sys.stdout = orig_out',
+    'out_lines = [json.loads(l) for l in buf.getvalue().strip().splitlines()]',
+    'assert calls == ["Okay.", "Hello, world"], f"calls={calls}"',
+    'assert out_lines[0] == {"ready": True, "rate": 24000}',
+    'assert out_lines[1]["ok"] is True and len(out_lines[1]["pcm"]) > 0',
+    'assert out_lines[2] == {"ok": True, "rate": 24000, "pcm": ""}',
+    'assert out_lines[3] == {"ok": True, "rate": 24000, "pcm": ""}',
+    'assert out_lines[4] == {"ok": True, "rate": 24000, "pcm": ""}',
+    'assert out_lines[5] == {"ok": False}',
     'fn = ns["normalize_spoken_text"]',
-    'assert fn("Hello — world") == "Hello, world"',
-    'assert fn("one—two ― three") == "one, two, three"',
-    'assert fn("alpha – beta") == "alpha, beta"',
-    'assert fn("one-on-one 2–4") == "one-on-one 2–4"',
-    'assert fn("— First.\\n—Second—") == "First.\\nSecond"',
-    'assert fn("\\"Wait—\\"") == "\\"Wait\\""',
-    'assert fn("—") == ""',
+    `for raw, want in ${JSON.stringify(cases)}:`,
+    '    assert fn(raw) == want, f"{raw!r} -> {fn(raw)!r} != {want!r}"',
     'assert fn(123) == ""',
     'print("ok")',
   ].join('\n');
-  const out = execFileSync(py, ['-c', check], { encoding: 'utf8', timeout: 5000 });
+  const out = execFileSync(py, ['-c', runner], { encoding: 'utf8', timeout: 5000 });
   assert.equal(out.trim(), 'ok');
 });

@@ -8,20 +8,21 @@ import re
 
 
 def normalize_spoken_text(text):
-    """Strip em dashes, horizontal bars, and spaced en dashes before TTS synthesis."""
+    """Normalize em dashes, horizontal bars, and spaced en dashes before TTS synthesis."""
     if not isinstance(text, str):
         return ""
-    s = re.sub(r"([,.;:!?])[ \t]*[\u2014\u2015]+[ \t]*", r"\1 ", text)
-    s = re.sub(r"[ \t]*[\u2014\u2015]+(?=[ \t]*[\"\u201d'\u2019])", "", s)
+    s = text.replace("\r\n", "\n").replace("\r", "\n")
+    s = re.sub(r"[ \t]*[\u2014\u2015]+(?=[ \t]*[\"\u201d'\u2019](?:$|[\s,.;:!?]))", "", s)
+    s = re.sub(r"([,.;:!?])[ \t]*[\u2014\u2015]+[ \t]*", r"\1 ", s)
     s = re.sub(r"[ \t]*[\u2014\u2015]+[ \t]*([,.;:!?])", r"\1", s)
     s = re.sub(r"^[ \t]*[\u2014\u2015]+[ \t]*", "", s, flags=re.MULTILINE)
     s = re.sub(r"[ \t]*[\u2014\u2015]+[ \t]*$", "", s, flags=re.MULTILINE)
+    s = re.sub(r"^[ \t]*\u2013[ \t]*$", "", s, flags=re.MULTILINE)
     s = re.sub(r"[ \t]*[\u2014\u2015]+[ \t]*", ", ", s)
     s = re.sub(r"[ \t]+\u2013[ \t]+", ", ", s)
     return "\n".join(re.sub(r"[ \t]{2,}", " ", line).strip() for line in s.split("\n")).strip()
 
 
-# --- runtime ---
 import onnxruntime
 
 onnxruntime.disable_telemetry_events()
