@@ -78,11 +78,11 @@ While voice starts and stops, the same band shows:
 
 ## What was heard and said
 
-I8. **Last heard** stands under the buttons when the server supplies no unified `lines` list (I33) and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the lines, and only the band stays. A new notice then brings that box to its top. When a server supplies `lines` (in a browser or an MCP App), there is no **Last heard** box (I28, I33).
+I8. **Last heard** stands under the buttons when the server supplies no unified `lines` list (I28, I33) and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the lines, and only the band stays. A new notice then brings that box to its top.
 
 I9. A heard line of more than four lines is cut there and has **Show all**. Opened, it is at most 38% of the pane high and scrolls on its own. **Show less** folds it. In a pane under 420 px high it is cut at two lines. It stays open or folded when the next line comes.
 
-I10. **What the chat said** holds the newest 20 lines, the newest last. The newest is in `text` and the older ones in `soft`, with a thin line between two. They scroll in a box of their own, because the band is see-through and no text may pass under it. The box can have the focus, so the arrow keys scroll it. Lines that came while the voice was muted are there too, so the heading does not say "aloud". A server that supplies `lines` gets one list of what was said instead (I33).
+I10. **What the chat said** holds the newest 20 lines, the newest last. The newest is in `text` and the older ones in `soft`, with a thin line between two. They scroll in a box of their own, because the band is see-through and no text may pass under it. The box can have the focus, so the arrow keys scroll it. Lines that came while the voice was muted are there too, so the heading does not say "aloud". When the server supplies `lines`, the page shows one list of what was said instead (I33).
 
 I11. **The box follows the newest line** as long as its end is in sight. When the owner has scrolled up, it stays where it is, and a button at the bottom says `1 newer line` or `2 newer lines`. It jumps to the end. In a window that was hidden, it opens at the end.
 
@@ -140,7 +140,7 @@ I19. **The small form,** when the page is inside the chat: a mic sign, the state
 
 ## In a browser
 
-For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md), S3). It looks the same. Its rules are only what differs.
+For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md), S3). It looks the same. Its rules are only what differs (I28 and I33–I35 also apply in Antigravity and Codex MCP Apps once the server supplies `lines`).
 
 I28. There is no **Last heard** once `lines` is supplied (in browsers and MCP Apps). The list of I33 does its work: the owner's newest line stays in `text` there (I35).
 
@@ -168,7 +168,7 @@ I39. **This page's own mic** ([spec 0044](../../docs/spec/0044-incantation-hears
 
 ## What goes wrong
 
-I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**, or in a browser the list of I33.
+I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**, or the list of I33.
 
 | What | Words | Until |
 | --- | --- | --- |

@@ -168,11 +168,11 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
   function take(given: string[]): void {
     const words = given.flatMap(line => HEARD.exec(line)?.[1] ?? []).map(text => text.replace(/\\(["\\])/g, '$1'))
     notices.push(...given.filter(line => line !== 'progress-due').map(line => line.replace(/^plays (\d+)$/, (_, plays) => `plays ${Math.max(0, Number(plays) - takenOut)}`)))
+    const spokenText = words.join(' ')
     if (words.length > 0) {
       turns++
       own = takenOut = 0
       isWorking = false
-      const spokenText = words.join(' ')
       heard = spokenText
       transcript = [...transcript, { from: 'mic' as const, who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
     }
@@ -183,7 +183,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     if (given.includes('say-failed')) unplayed = 'say-failed'
     fallback = given.flatMap(line => /^mic-fallback "(.*)"$/.exec(line)?.[1] ?? [])[0] ?? fallback
     if (words.length > 0 || isReady || isLostTurn) {
-      pending.push({ text: relayText(notices.join('\n')), heard: words, turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn })
+      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn })
       notices = []
     } else {
       notices = [...new Set(notices)]

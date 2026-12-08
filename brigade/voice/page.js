@@ -12,7 +12,7 @@
   const HALF_SECOND = 500;
   const SECOND = 1000;
   const MAX_SAID = 20;
-  const MAX_LINES = 40; // of what was said, in a browser (I33)
+  const MAX_LINES = 40; // of what was said (I33)
   /** What has to stay free under the part that never scrolls away, for the lines said. */
   const FREE = 90;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -37,7 +37,7 @@
 
   let view; // the newest answer of voice_view
   let words = nothing(); // what was heard and said. The server gives no word of it after the end, so it is kept here (I13).
-  let usesTalk = false; // true once genuine server data supplies the unified `lines` list (I33).
+  let usesTalk = false; // true once a server voice_view supplies `lines` (I33).
   let count = 0; // of all lines said, so that each keeps its place in the list
   let newer = 0; // how many of them came while the owner read further up (I11)
   let mic; // the newest frame of the listener's, and when it came
@@ -483,7 +483,7 @@
     h('h3', {}, 'What the chat said'),
     h('ul', { id: 'said', role: 'list' }, words.said.map((line, n) => h('li', { key: count - words.said.length + n }, spoken(line)))));
 
-  // --- what was said, by whom and from where, in a browser (I33 to I35) ---
+  // --- what was said, by whom and from where (I33 to I35) ---
 
   const SOURCE_SIGNS = {
     mic: 'M8 1.8a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7v2.5',
@@ -498,8 +498,9 @@
     h('span', { class: 'name' }, line.who),
     line.from !== 'chat' && h('span', { class: 'from' }, FROM[line.from] ?? FROM.mic),
   ];
-  const hasList = () => usesTalk || words.said.length > 0 || words.lines.length > 0;
-  const talk = () => (words.lines.length > 0 || usesTalk) && h('section', { key: 'said', class: 'said talk' },
+  const showEmptyTalk = () => usesTalk && view?.state === 'on';
+  const hasList = () => showEmptyTalk() || words.said.length > 0 || words.lines.length > 0;
+  const talk = () => (words.lines.length > 0 || showEmptyTalk()) && h('section', { key: 'said', class: 'said talk' },
     h('h3', {}, 'What was said'),
     words.lines.length > 0
       ? h('ul', { id: 'said', role: 'list' }, words.lines.map((line, n) => {
@@ -581,7 +582,7 @@
     band(),
     h('div', { key: 'rest', class: 'rest' },
       notices(), view.state !== 'starting' && !isBrowser && !usesTalk && words.lines.length === 0 && (words.heard || view.state === 'on') && heard(),
-      h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': usesTalk || words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, (usesTalk || words.lines.length > 0) ? talk() : said(), showNewer(), fold())),
+      h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': showEmptyTalk() || words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, (showEmptyTalk() || words.lines.length > 0) ? talk() : said(), showNewer(), fold())),
   ];
   const hasBand = () => isActive() && host.isDocked() && !isEnded;
 

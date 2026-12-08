@@ -40,7 +40,7 @@ const MANY = Array.from({ length: 16 }, (_, n) => `Pier ${n + 2} is checked. ${n
 const HEARD = 'Yes, do that. And tell me when the test is green.';
 const LONG = 'Okay so first look at the tide table for Ost Harbor, then at the one for the north pier, and when both of them are off by the same hour it is the page and not the table, so leave the table alone. If only one is off, tell me which one, and don’t change anything yet, because the harbor office sends a new file on Monday and I want to look at that one first. Oh, and the berth planner has the same clock, so look there too.';
 
-// What was said in a browser, by whom and from where (I33 to I35).
+// What was said, by whom and from where (I33 to I35).
 const chatSaid = text => ({ from: 'chat', who: 'Chat', text });
 const youSaid = text => ({ from: 'mic', who: 'You', text });
 const phoneSaid = (who, text) => ({ from: 'phone', who, phone: 'Pixel', text });
@@ -52,6 +52,7 @@ const TALK = [
   chatSaid(SAID[3]),
   youSaid(HEARD),
 ];
+const APP_TALK = TALK.filter(line => line.from !== 'phone');
 
 /** What the server answers while voice is on. */
 const on = (word, { voice = 'on', ...more } = {}) => ({ state: 'on', mic: { stamp: 1, word, digits: '0'.repeat(24), voice }, heard: HEARD, said: SAID, missed: [], notices: [], ...more });
@@ -79,6 +80,7 @@ const STATES = {
   over: { state: 'over', why: 'phrase' },
   slept: { state: 'over', why: 'sleep' },
   lostmic: { state: 'over', why: 'mic' },
+  apptalk: on('listening', { heard: '', lines: APP_TALK }),
   talk: on('listening', { heard: '', lines: TALK }),
   talklost: on('listening', { heard: '', lines: TALK, missed: [HEARD] }),
   talklong: on('thinking', { heard: '', lines: [...TALK, youSaid(LONG), chatSaid(SAID[2])] }),
@@ -172,7 +174,7 @@ const GROUPS = [
     pair('listening', 'The sentence folded', '&app=codex'), pair('listening', 'The sentence opened', '&app=codex&press=.fold .text-button', 760),
     pair('ready', 'Off', '&app=codex&form=small', 66, 560), pair('listening', 'On', '&app=codex&form=small', 66, 560), pair('muted', 'Muted', '&app=codex&form=small', 66, 560)],
   ['In an app and a browser, and the focus', 'The ring is drawn here without a real focus, so that all show at once.',
-    pair('talk', 'What was said in Antigravity'), pair('listening', 'In a browser', '&app=browser'), pair('talk', 'What was said, by whom and from where', '&app=browser'), pair('talklost', 'A line that may be lost', '&app=browser'),
+    pair('apptalk', 'What was said in Antigravity'), pair('listening', 'In a browser', '&app=browser'), pair('talk', 'What was said, by whom and from where', '&app=browser'), pair('talklost', 'A line that may be lost', '&app=browser'),
     pair('talklong', 'A long heard line', '&app=browser'), pair('listening', 'The focus on the mic', '&ring=.mute-mic'), pair('listening', 'The focus on Stop', '&ring=.stop'), pair('ready', 'The focus on Start listening', '&ring=.main', 300)],
   ['Other sizes', '',
     pair('both', '300 wide', '', 640, 300), pair('listening', '500 high', '', 500), pair('long', '330 high', '', 330), pair('hearing', '900 wide', '', 800, 900)],

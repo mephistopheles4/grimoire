@@ -647,14 +647,24 @@ test('0035 claim 7: a view with no list draws what it drew before', async () => 
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceStop voiceWhat the chat saidHi. I am listening.');
 });
 
-test('0049 claim C3: MCP App hides Last heard whenever server supports lines, preserves talk() on over, and ignores begin() empty lines on legacy fixtures', async () => {
-  // Empty lines from server immediately renders unified What was said without flashing Last heard.
-  const app = await openPage(on({ heard: '', said: [], lines: [] }));
+test('0049 claim C3: MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
+  // Starting with empty `lines` stays clean (no empty What was said box).
+  const app = await openPage({ state: 'starting', mic: null, heard: '', said: [], lines: [], missed: [], notices: [] });
+  assert.doesNotMatch(app.seen(), /Last heard|What was said/);
+
+  // An empty `lines` list from the server while on renders unified What was said without flashing Last heard.
+  app.server.view = on({ heard: '', said: [], lines: [] });
+  await app.passed(500);
   assert.doesNotMatch(app.seen(), /Last heard/);
   assert.match(app.seen(), /What was saidNothing yet\./);
+  assert.equal(app.root.querySelector('.lines')?.getAttribute('aria-label'), 'What was said');
 
-  // Live turns and spoken replies populate What was said and survive into PARTS.over with .lost highlights.
+  // Live turns and spoken replies populate What was said and survive closing -> over with .lost highlights.
   app.server.view = on({ heard: 'drop it', said: ['Hi.'], lines: [chatSaid('Hi.'), youSaid('drop it')], missed: ['drop it'] });
+  await app.passed(500);
+  assert.doesNotMatch(app.seen(), /Last heard/);
+  assert.match(app.seen(), /What was saidChat:Hi\.YouPC mic:drop it/);
+  app.server.view = { state: 'closing', why: 'phrase' };
   await app.passed(500);
   assert.doesNotMatch(app.seen(), /Last heard/);
   assert.match(app.seen(), /What was saidChat:Hi\.YouPC mic:drop it/);
@@ -662,6 +672,15 @@ test('0049 claim C3: MCP App hides Last heard whenever server supports lines, pr
   await app.passed(500);
   assert.doesNotMatch(app.seen(), /Last heard/);
   assert.match(app.seen(), /What was saidChat:Hi\.YouPC mic:drop itMay not have reached the chat/);
+  const lostItems = app.root.querySelectorAll('.lost');
+  assert.equal(lostItems.length, 1);
+  assert.equal(lostItems[0].tagName, 'LI');
+
+  // A fresh Start listening after over clears retained lines.
+  await app.passed(550);
+  app.server.view = { state: 'starting', mic: null, heard: '', said: [], lines: [], missed: [], notices: [] };
+  await app.press('Start listening');
+  assert.doesNotMatch(app.seen(), /drop it|What was said/);
 
   // Starting on a legacy fixture omitting `lines` does not let begin() flip usesTalk to true.
   const legacy = await openPage({ state: 'ready' });

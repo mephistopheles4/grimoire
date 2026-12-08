@@ -157,11 +157,12 @@ unchanged; add separate transcript types:
    compatible with `browser.ts`'s `Line`.
 2. Maintain `transcript: TranscriptLine[]` capped at `MAX_LINES = 40` and
    `MAX_LINE_CHARS = 4000` (`spec 0035` S3.4).
-3. In `take(items)` (`L163`), append **one `TranscriptLine` per batch** using the
-   same space-joined text (`words.join(' ')`) that feeds `heard` and `lose()`
-   (`L237` `current.heard.join(' ')`), so `words.missed.includes(line.text)`
-   always matches `isLost` even for multi-line turns (`from: 'mic'`, `who: 'You'`,
-   sliced to `MAX_LINE_CHARS`, `slice(-MAX_LINES)`).
+3. In `take(items)` (`L163`), append **one `TranscriptLine` per delivery** using the
+   same space-joined text (`words.join(' ')`) that feeds `heard` and `pending.heard`
+   (`[spokenText]`), and in `lose()` expand each queued turn in `current.heard`
+   (sliced to `MAX_LINE_CHARS`), so `words.missed.includes(line.text)` always
+   matches `isLost` for both multi-`Heard:` single deliveries and multi-turn
+   queued batches (`from: 'mic'`, `who: 'You'`, `slice(-MAX_LINES)`).
 4. In `show(line, answer)` (`L409`), **after** its early-return guard
    (`if (!hasFailed && !PLAYED.includes(answer)) return` at `L411`), append
    `{ from: 'chat', who: 'Chat', text: line.slice(0, MAX_LINE_CHARS) }` and
@@ -185,7 +186,7 @@ unchanged; add separate transcript types:
      and `.lost` highlights visible (`I13`).
    - Hide `heard()` (**Last heard**) whenever `usesTalk || words.lines.length > 0`.
      When `usesTalk && words.lines.length === 0` during `'on'`, render
-     `What was said` with empty text `"Nothing said yet."`. Legacy fixtures
+     `What was said` with empty text `"Nothing yet."`. Legacy fixtures
      omitting `lines` keep `usesTalk === false` and render `heard()`/`said()`.
    - In `PARTS.over` (`L571`): render `words.lines.length > 0 ? talk() : [words.heard && heard(), said()]`.
 2. Update `brigade/voice/DESIGN.md` (`I8`, `I10`, `I13`, `I28`, `I33`) and
