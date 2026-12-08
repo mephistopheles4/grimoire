@@ -471,8 +471,8 @@ async function browser(t) {
         await until(read, `the page shows ${wanted}`, 60000, 50).catch(() => {});
         assert.equal(text.slice(0, wanted.length), wanted);
       },
-      /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere. */
-      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url),
+      /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere; Debian's Chromium lists it as its error page, which loaded nothing. */
+      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url).filter(url => !url.startsWith('chrome-error:')),
       reload: () => tell('Page.reload', {}, sessionId),
       close: () => tell('Target.closeTarget', { targetId }),
     };

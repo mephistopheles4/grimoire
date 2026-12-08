@@ -18,7 +18,8 @@ import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
 import { browser, connect, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
-import { PassThrough } from 'node:stream';
+import { Duplex, PassThrough } from 'node:stream';
+import { readFrames } from '../service/sound-socket.ts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
@@ -684,13 +685,16 @@ function clientFrame(opcode, payload, { fin = true, unmasked = false, length } =
 
 /**
  * Asks for the socket at `path` on the page's server at `origin`, as a browser would, with what a test changes.
- * Answers the status, a refusal's text, the socket, the frames that come down ({ opcode, payload }) and when it closed.
+ * Answers the status, a refusal's text, the socket, the frames that come down ({ opcode, payload }), and `closes(what)`, which waits for its close.
  */
 function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = randomBytes(16).toString('base64'), halfOpen = false } = {}) {
   const { hostname, port } = new URL(origin);
   return new Promise(done => {
     const socket = net.connect({ port: Number(port), host: hostname, allowHalfOpen: halfOpen });
-    const closed = new Promise(end => socket.once('close', end));
+    let isClosed = false;
+    socket.once('close', () => (isClosed = true));
+    // Waits for the close at the shared deadline, so a socket left open fails with `what` and does not hang the run (GRIM-334).
+    const closes = what => wait(() => isClosed, `the socket closes ${what}`);
     let text = '';
     let held = Buffer.alloc(0);
     const frames = [];
@@ -699,7 +703,7 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
       if (isAnswered) return;
       isAnswered = true;
       const end = text.indexOf('\r\n\r\n');
-      done({ status: Number(text.split(' ')[1]) || 0, text: end < 0 ? '' : text.slice(end + 4), socket, frames, closed });
+      done({ status: Number(text.split(' ')[1]) || 0, text: end < 0 ? '' : text.slice(end + 4), socket, frames, closes });
     };
     socket.on('error', () => {});
     socket.on('data', chunk => {
@@ -828,7 +832,7 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   assert.deepEqual(pipe.heard.played, [['p', 4]]);
   // The page leaves: the listener hears `l`, and the socket closes.
   socket.socket.write(clientFrame(0x1, Buffer.from(JSON.stringify({ leave: true }))));
-  await socket.closed;
+  await socket.closes('after the page leaves');
   await until(() => pipe.heard.types.includes('l'), 'the leave');
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   assert.equal((await page.call('voice_view')).data.micFrom, 'pc', 'the listener writes page into run/mic, not the service');
@@ -872,7 +876,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   await sleep(100);
   assert.equal(socket.socket.destroyed, false, 'nothing before the answer');
   pipe.refuse();
-  await socket.closed;
+  await socket.closes('after the listener\'s r');
   assert.deepEqual(texts(socket.frames), [{ letGo: true, refused: true }]);
   assert.deepEqual(pipe.heard.samples, [], 'no frame of a refused take');
   pipe.heard.auto = true;
@@ -888,7 +892,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   assert.deepEqual(pipe.heard.samples, [], 'no frame from the socket let go');
   old.socket.destroy();
   pipe.drop(0);
-  await socket.closed;
+  await socket.closes('after the listener\'s d');
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   // A closed socket: the listener hears the page leave.
   socket = await takeIt();
@@ -900,7 +904,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   socket = await takeIt();
   await sleep(50);
   pipe.close();
-  await socket.closed;
+  await socket.closes('after the listener ends');
   assert.deepEqual(texts(socket.frames), [{ ended: true }]);
 });
 
@@ -908,10 +912,10 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
   const { mod, signIn, ticket, ticketOf, links, service } = await servePageMic();
   const { origin, port } = links.at(-1);
   const refusedAs = async (asked, status, why) => {
-    const { status: got, text, closed } = await asked;
+    const { status: got, text, closes } = await asked;
     assert.equal(got, status, why);
     assert.equal(whyOf(text), `Refused: ${SOUND_REFUSALS[why]}`, why);
-    await closed;
+    await closes(`after its refusal for ${why}`);
   };
   await refusedAs(upgrade(origin, { ticket: await ticket(), host: `localhost:${port}` }), 403, 'host');
   await refusedAs(upgrade(origin, { ticket: await ticket(), from: `http://localhost:${port}` }), 403, 'origin');
@@ -937,7 +941,7 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
   // A new link ends the old page, and its socket closes with it; a ticket of the old page is no good on the new one.
   const old = await ticket();
   await mod({ open: { session: CHAT } });
-  await held.closed;
+  await held.closes('when a new link ends its page');
   const next = await signIn();
   await refusedAs(upgrade(next.origin, { ticket: old }), 401, 'ticket');
   const fresh = await upgrade(next.origin, { ticket: await ticketOf(next) });
@@ -946,21 +950,29 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
 });
 
 test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over 125 bytes closes the socket, as does more than 64 KiB a second; no malformed request stops the service', async () => {
-  const { page, ticket, links } = await servePageMic();
+  const { page, ticket, links, place } = await servePageMic();
   const { origin, port } = links.at(-1);
-  for (const frame of [
-    clientFrame(0x2, Buffer.alloc(10), { unmasked: true }),
-    clientFrame(0x2, Buffer.alloc(10), { fin: false }),
-    clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }),
-    clientFrame(0x9, Buffer.alloc(126)),
-    Buffer.concat(Array.from({ length: 22 }, () => clientFrame(0x2, Buffer.alloc(3200)))),
-    // Pings count toward the rate (S6.4): 600 of 125 bytes are over 64 KiB.
-    Buffer.concat(Array.from({ length: 600 }, () => clientFrame(0x9, Buffer.alloc(125)))),
+  // Each close is read back by its reason in the service's log, so a cut for another reason, such as
+  // the unread pongs of the pings, cannot stand in for the one claimed.
+  const log = join(place.folder, 'service.log');
+  const refusals = why => (existsSync(log) ? readFileSync(log, 'utf8').split(`page sound refused: ${why}`).length - 1 : 0);
+  for (const [frame, why] of [
+    [clientFrame(0x2, Buffer.alloc(10), { unmasked: true }), 'unmasked'],
+    [clientFrame(0x2, Buffer.alloc(10), { fin: false }), 'fragment'],
+    [clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }), 'frame size'],
+    [clientFrame(0x9, Buffer.alloc(126)), 'control size'],
+    // The service counts the rate in clock seconds, so a write that lands across the turn of a second is
+    // counted in two. Each of the next two is over twice 64 KiB, so one of the two seconds is always over (GRIM-334).
+    [Buffer.concat(Array.from({ length: 42 }, () => clientFrame(0x2, Buffer.alloc(3200)))), 'rate'],
+    // Pings count toward the rate (S6.4): 1,100 of 125 bytes.
+    [Buffer.concat(Array.from({ length: 1100 }, () => clientFrame(0x9, Buffer.alloc(125)))), 'rate'],
   ]) {
+    const before = refusals(why);
     const socket = await upgrade(origin, { ticket: await ticket() });
     assert.equal(socket.status, 101);
     socket.socket.write(frame);
-    await socket.closed;
+    await socket.closes(`after ${frame.length} bytes of frame ${frame[0] & 0x0f}`);
+    await until(() => refusals(why) === before + 1, `the log notes the refusal for ${why}`);
   }
   // Requests that are no request at all.
   for (const junk of ['GET /sound HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n', 'GARBAGE\r\n\r\n', '\x16\x03\x01\x00']) {
@@ -970,6 +982,38 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
     await new Promise(done => socket.once('close', done).setTimeout(3000, () => socket.destroy()));
   }
   assert.ok((await page.call('voice_view')).data, 'the service still answers');
+});
+
+test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte more closes the socket, pings count, and the next second starts again (GRIM-334)', () => {
+  // readFrames on a socket of its own with a clock that does not move: the claim-6 test above shows the
+  // socket closes, but sends over twice the limit; this pins the limit itself at 64 KiB.
+  const reader = () => {
+    const seen = { binary: 0, refused: [] };
+    let clock = 1_000_000;
+    const socket = new Duplex({ read() {}, write: (_chunk, _how, done) => done() });
+    socket.on('error', () => {});
+    readFrames(socket, { binary: () => seen.binary++, text: () => {}, counted: what => seen.refused.push(what), now: () => clock });
+    return { seen, send: (opcode, bytes) => socket.emit('data', clientFrame(opcode, Buffer.alloc(bytes))), tick: ms => (clock += ms) };
+  };
+  // 16 frames of 4 KiB are 64 KiB exactly: all taken. One byte more in the same second is refused.
+  const samples = reader();
+  for (let i = 0; i < 16; i++) samples.send(0x2, 4096);
+  assert.deepEqual(samples.seen, { binary: 16, refused: [] }, '64 KiB in a second is taken');
+  samples.send(0x2, 1);
+  assert.deepEqual(samples.seen, { binary: 16, refused: ['refused: rate'] }, 'a byte over 64 KiB closes the socket');
+  // Pings count: 524 of 125 bytes and one of 36 are 64 KiB; one more byte is over.
+  const pings = reader();
+  for (let i = 0; i < 524; i++) pings.send(0x9, 125);
+  pings.send(0x9, 36);
+  assert.deepEqual(pings.seen.refused, [], '64 KiB of pings is taken');
+  pings.send(0x9, 1);
+  assert.deepEqual(pings.seen.refused, ['refused: rate'], 'a ping byte over 64 KiB closes the socket');
+  // The count starts again with the next clock second.
+  const next = reader();
+  for (let i = 0; i < 16; i++) next.send(0x2, 4096);
+  next.tick(1000);
+  next.send(0x2, 4096);
+  assert.deepEqual(next.seen, { binary: 17, refused: [] }, 'a new second has its own 64 KiB');
 });
 
 test('claim 7: no sound or ticket is in a file, a log or a run file, and a malformed text frame leaves only a count', async () => {
