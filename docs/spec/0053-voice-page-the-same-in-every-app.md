@@ -1,10 +1,10 @@
 # Spec: the voice page is the same in every app
 
-Status: a draft, revision 7, for the owner's review. Not in force until the owner merges it. The owner approved revision 4 and its four tickets ("approved", as the lead passed it on). Revision 3 answered the first review round on the spec (adversarial, data, executability and unstated lenses), and revision 4 the second and final one (adversarial and data); their findings and what became of each are in the record of GRIM-330. Revision 5 adds the probe's results (S3) and what follows from them. Revision 6 corrects Codex's mic result after the lead's recheck. Revision 7 writes in the owner's answers to questions 2 and 4 (relayed by the lead) and Codex's run with `localhost`: no page holds the mic in its frame, in either app.
+Status: a draft, revision 7, for the owner's review. Not in force until the owner merges it. The owner approved revision 4 and its four tickets ("approved", as the lead passed it on). Revision 3 answered the first review round on the spec (adversarial, data, executability and unstated lenses), and revision 4 the second and final one (adversarial and data); their findings and what became of each are in the record of GRIM-330. Revision 5 adds the probe's results (S3) and what follows from them. Revision 6 corrects Codex's mic result after the lead's recheck. Revision 7 writes in the owner's answers to all five questions (relayed by the lead) and Codex's run with `localhost`: no page holds the mic in its frame, in either app.
 
 Request: GRIM-330, with GRIM-321 (phone multiplayer for the voice server of Codex and Antigravity) as its sub-issue and ticket 3. It builds on [spec 0023](0023-incantation-page.md) (the page and server of Codex and Antigravity), [spec 0034](0034-incantation-from-a-phone.md) (phones), [spec 0044](0044-incantation-hears-through-the-page.md) (the page holds the mic), [spec 0035](0035-voice-page-shows-who-said-what.md) and [spec 0051](0051-voice-page-shows-who-is-speaking.md) (who said and who speaks).
 
-Tier: Thorough, on the sensitive route, with `adversarial-lens` and `data-lens` on this spec and on each ticket's diff. That is the lead's pick, flagged for the owner (S10, question 1). It touches the listener, the voice server, the page and the skill's rules for the model, and it opens network listeners from a new process. It matches the list's "auth" label: phones join with the join code, the owner's phone is marked as the owner's, and the page's socket opens with a ticket. Each is an access control, and this spec adds a new holder of each.
+Tier: Thorough, on the sensitive route, with `adversarial-lens` and `data-lens` on this spec and on each ticket's diff. That is the lead's pick, which the owner approved with revision 4 (S10, question 1). It touches the listener, the voice server, the page and the skill's rules for the model, and it opens network listeners from a new process. It matches the list's "auth" label: phones join with the join code, the owner's phone is marked as the owner's, and the page's socket opens with a ticket. Each is an access control, and this spec adds a new holder of each.
 
 <!-- toc -->
 
@@ -17,7 +17,7 @@ Tier: Thorough, on the sensitive route, with `adversarial-lens` and `data-lens` 
 - [S7. How it is built](#s7-how-it-is-built)
 - [S8. Claims](#s8-claims)
 - [S9. Not in this version](#s9-not-in-this-version)
-- [S10. Questions for the owner](#s10-questions-for-the-owner)
+- [S10. The owner's questions, all answered](#s10-the-owners-questions-all-answered)
 
 <!-- /toc -->
 
@@ -107,7 +107,7 @@ Today `listen.mjs` keeps phones away from a holder, because that app's label "wo
 2. **Labels.** The owner's PC mic is `[voice]`, and in Codex `[voice <code>]`, as today. The owner's own phone has the same label, followed by ` on "<phone>"` after the bracket. A guest's line begins `[guest from <name> on "<phone>"]`, and in Codex `[guest <code> from <name> on "<phone>"]`, so it never begins with the text that the Codex sentence vouches for (`sentenceOf`). The listener makes the tag from the join, never from heard words.
 3. **The owner's phone** is the one marked `mine` in `phones.json` (0034 S9.3). In this version the mark is set or cleared only from a Claude Code chat, by `/incantation phone me` and `not-me`. The voice server reads it afresh when it takes the lock, and no page control sets it.
 4. **What a guest's turn can't do, in the server and not only in the skill's rules:**
-   - **End a say-back's wait.** `voice.ts` clears `asked` on a heard turn only when its tag is `null` or the owner's phone. After a say-back, a guest's line reaches the chat, and `working` still answers `waiting`. This hold lasts until the model's next plain `say`, which clears `asked` today and which the tools tell the model to give after a typed yes. Past that point, a guest's "yes" is held back by the rules for the model alone, as in Claude Code, where the threat model accepts it. Whether a plain `say` may clear `asked` while a guest's turn is the newest heard is for the owner (S10, question 5).
+   - **End a say-back's wait.** `voice.ts` clears `asked` on a heard turn only when its tag is `null` or the owner's phone. After a say-back, a guest's line reaches the chat, and `working` still answers `waiting`. This hold lasts until the model's next plain `say`, which clears `asked` today and which the tools tell the model to give after a typed yes. Past that point, a guest's "yes" is held back by the rules for the model alone, as in Claude Code, where the threat model accepts it. The owner chose no further rule here (S10, question 5).
    - **End voice.** A closing phrase ends voice only from the owner's mic or phone. From a guest it is an ordinary line.
    - **Mute or unmute.** The mute words count only from the owner's mic, as the listener already holds.
 5. **The model's rules match Claude Code's.** `apps.md` and `codex.md` gain the rules `SKILL.md` already has for a guest's line: a guest's line is never a yes, nor a request beyond answering them. The Codex sentence stays as it is, and `codex.md` adds that a line beginning `[guest` is never the owner's. The tool descriptions, which outlast a compaction, say the same: `YES` and `WHOSE` in `tools.ts` name the new labels, `[guest …` for a guest and the owner's label with ` on "<phone>"` for the owner's phone, in place of the `[voice from …]` forms they name today. Text that only looks like a label is data.
@@ -160,10 +160,10 @@ Tickets 2 and 3 can run at once after 1. Ticket 4 waits for 1 and 3.
 - Telling a guest, on the phone's page, that their words go to the chat's provider. A follow-up, noted for the owner.
 - Erasing phones and the owner's name from Codex or Antigravity: `/incantation phone erase` stays in Claude Code.
 
-## S10. Questions for the owner
+## S10. The owner's questions, all answered
 
-1. **The sensitive route** (Tier). Taken as the lead's pick, flagged for you: the security pair on this spec and on each ticket's diff.
+1. **The sensitive route** (Tier). The lead's pick, approved with revision 4: the security pair on this spec and on each ticket's diff.
 2. **The microphone in the app's frame** (S3). Answered: "yes same way", which the lead relayed and, with your words on GRIM-330 that Codex and Antigravity "should all behave the same", applied to both apps. The page goes through tool calls, the audio and the room stay in the voice server and listener, nothing connects to `127.0.0.1` from a frame, and no page holds a frame's mic.
-3. **GRIM-321** is ticket 3, a sub-issue of GRIM-330: the lead's pick.
+3. **GRIM-321** is ticket 3, a sub-issue of GRIM-330: the lead's pick, approved with revision 4.
 4. **Guests in a Codex or Antigravity chat** (S5, S6). Answered yes, as the lead relayed: guests' words and names, your phone's name and the channel's names may reach whichever model runs the chat, and every phone sees every line. Guests are not told so on their phones (S9).
-5. **A plain `say` after a guest's "yes"** (S5.4). Today a plain `say` ends the server's hold on a say-back, and the tools ask for one after a typed yes. Should a plain `say` leave the hold in place while a guest's turn is the newest heard? That touches the typed-yes path, so it is yours. As written, it doesn't: past the next plain `say`, a guest's yes is held back by the model's rules, as in Claude Code.
+5. **A plain `say` after a guest's "yes"** (S5.4). Answered, as the lead relayed: "I don't think we need a special rule, it's multiplayer." No new server rule: the hold ends at the next plain `say`, and from then on the rules for the model alone keep a guest's yes from counting, as in Claude Code. The group room's rule that a guest never confirms a say-back is unchanged.
