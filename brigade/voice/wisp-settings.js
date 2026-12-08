@@ -2,7 +2,7 @@
 // Loaded in MCP App (Antigravity/Codex) and default PC browser; never loaded on phones.
 function createWispSettings(given) {
   'use strict';
-  const { h, fill, showHidden, call, render, onOpen } = given;
+  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation' } = given;
 
   const WISP_CUES = [
     'Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
@@ -150,7 +150,7 @@ function createWispSettings(given) {
       h('div', { class: 'pop-head' },
         h('h2', { id: 'wisp-settings-title' }, 'Wisp settings')),
       h('div', { class: 'pop-body' },
-        !state.installed && h('p', { key: 'pre', class: 'caution' }, 'Incantation is not set up yet. Run /incantation install before saving changes.'),
+        !state.installed && h('p', { key: 'pre', class: 'caution' }, `Incantation is not set up yet. Run ${typed} install before saving changes.`),
         h('section', { key: 'name', class: 'wisp-section' },
           h('label', { for: 'wisp-name' }, 'Familiar name'),
           h('div', { class: 'wisp-row' },
