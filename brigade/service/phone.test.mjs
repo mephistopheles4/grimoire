@@ -1878,23 +1878,10 @@ test('0049 claim C10: phone access pushes non-mine peer count on join, mark (min
     syncRoom: () => {},
     close: () => {},
   };
-  const { access, port, host } = await serve({ sound: fakeSound });
-  const join = (person, phone) => new Promise((resolve, reject) => {
-    const body = JSON.stringify({ person, phone, code: CODE });
-    const req = https.request({
-      host: ADDRESS, port, path: '/join', method: 'POST', rejectUnauthorized: false,
-      headers: { Host: host, Origin: `https://${host}`, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
-    }, res => {
-      const chunks = [];
-      res.on('data', d => chunks.push(d));
-      res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
+  const { access, port } = await serve({ sound: fakeSound });
 
   // Guest joins -> non-mine count becomes 1.
-  await join('Maya', 'Pixel');
+  await joined(port, 'Maya', 'Pixel');
   assert.equal(pushed.at(-1), 1);
   const mayaId = access.status().phones[0].id;
 
@@ -1911,12 +1898,12 @@ test('0049 claim C10: phone access pushes non-mine peer count on join, mark (min
   assert.equal(pushed.at(-1), 0);
 
   // Re-join, then off() resets room(0); re-on + join, then erase() also resets room(0).
-  await join('Sam', 'iPhone');
+  await joined(port, 'Sam', 'iPhone');
   assert.equal(pushed.at(-1), 1);
   await access.off();
   assert.equal(pushed.at(-1), 0);
   await access.on();
-  await join('Lina', 'Pixel');
+  await joined(port, 'Lina', 'Pixel');
   assert.equal(pushed.at(-1), 1);
   await access.erase();
   assert.equal(pushed.at(-1), 0);
