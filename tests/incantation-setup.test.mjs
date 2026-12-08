@@ -277,7 +277,7 @@ test('profiles with the sherpa engine lists everly when all six runtime parts ar
   assert.deepEqual([r.lines, r.code], [['everly everly (phonon)'], 0]);
 });
 
-test('0049 claim C4: setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
+test('0050 claim C4: setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
   // Pre-install: refuses without creating ~/.grimoire/incantation.
   const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-setup-pre-'));
   t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
@@ -349,7 +349,7 @@ test('0049 claim C4: setup settings --stdin enforces 6-key allowlist, omits defa
   }
 });
 
-test('0049 claim C6: setup preview --stdin refuses pre-install without mkdir and synthesizes+plays off-voice via ttsOnly closing engine', async t => {
+test('0050 claim C6: setup preview --stdin refuses pre-install without mkdir and synthesizes+plays off-voice via ttsOnly closing engine', async t => {
   const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-preview-pre-'));
   t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
   const pre = await runSetup(['preview', '--stdin'], { home: emptyHome, stdinText: JSON.stringify({ text: 'One sec.' }) });

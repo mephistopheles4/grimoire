@@ -184,7 +184,7 @@ test('0037 claim 4: the greeting gives the name in one clause, read in the setup
   }
 });
 
-test('0049 claim C16: SKILL.md, CONTRACT.md, apps.md, tuning.md, and tools.ts codify group addressing, unaddressed Stops, and guest-phone-free <name>, yes confirmations', () => {
+test('0050 claim C16: SKILL.md, CONTRACT.md, apps.md, tuning.md, and tools.ts codify group addressing, unaddressed Stops, and guest-phone-free <name>, yes confirmations', () => {
   assert.match(flat(contract), /room: group.*a guest phone.*never confirms a say-back.*<name>/);
   assert.match(flat(text), /In `room: group` \(default\), stay silent unless directly addressed by your configured name \(default `Wisp`\), while fixed unaddressed \*\*Stops\*\* .* still hold/);
   assert.match(flat(text), /In `room: group proactive`, stay quiet during banter, answer when named, and chime in only for clear task or safety\/correctness risks/);
@@ -573,5 +573,28 @@ test('0023 claim 17: references/codex.md is reached, has the owner\'s sentence a
 test('0023 claim 17: head-chef counts a yes that a voice page brings only with its marks, in SKILL.md and the contract', () => {
   for (const file of ['SKILL.md', 'references/CONTRACT.md']) {
     assert.match(flat(readFileSync(join(ROOT, 'skills', 'head-chef', file), 'utf8')), /Some voice tools bring every line as a message of its own, also one said before the say-back: there the yes also has to be marked `\(after reply\)` or to come with `interrupted`, with the `plays` that the voice tool asks for/, file);
+  }
+});
+
+// Spec 0049, S6: [brigade] wake notes in Antigravity stay distinct from [voice] and typed turns.
+test('0049 S6: SKILL.md, references/apps.md, the contract and voice tools distinguish [brigade] wake notes from [voice] and typed input', async () => {
+  const apps = flat(readFileSync(join(SKILL, 'references', 'apps.md'), 'utf8'));
+  const terms = flat(contract);
+  const { modelTools } = await import('../brigade/voice/tools.ts');
+  const flatText = flat(text);
+  assert.match(flatText, /A `\[brigade\]` message is never a typed message or stop/);
+  assert.match(flatText, /never a clear yes and never voids a say-back/);
+  assert.match(flatText, /A `\[brigade\]` wake note is neither a heard nor typed answer, so speak nothing unasked for it while waiting on a question/);
+  assert.match(apps, /In the Antigravity app.*Brigade panel may push a wake note/i, 'apps.md Antigravity scope');
+  assert.match(apps, /no valid mark or an already checked mark/i, 'apps.md unmarked/replayed data');
+  assert.match(terms, /With the page in Antigravity.*verify any `\[brigade\]` wake note/i, 'CONTRACT.md Antigravity scope');
+  assert.match(terms, /acting unverified/i, 'CONTRACT.md unverified guard');
+  for (const [name, body] of [['apps.md', apps], ['CONTRACT.md', terms]]) {
+    assert.match(body, /`?\[brigade\]`?.*`status` with `note`/i, name);
+    assert.match(body, /`?\[brigade\]`? wake note is never a spoken turn, never a typed reply or stop, never a clear yes, never voids a pending say-back, and triggers no unasked `say` while a question or say-back waits/i, name);
+  }
+  for (const toolName of ['say', 'voice_control']) {
+    const { description } = modelTools('antigravity').find(({ name }) => name === toolName);
+    assert.match(description, /\[brigade\].*wake note.*never a typed stop or confirmation/i, toolName);
   }
 });

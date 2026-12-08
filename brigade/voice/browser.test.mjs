@@ -1274,7 +1274,7 @@ test('0034 claim 17, S8.7.3, the page\'s client: the PC\'s page hands each binar
   mic.voiceIs(false);
 });
 
-test('0049 claim C6 & C8: browser voice_settings blocks writes/previews in Browser pane, allows default browser writes/relabeling, and refuses phones even while on', async () => {
+test('0050 claim C6 & C8: browser voice_settings blocks writes/previews in Browser pane, allows default browser writes/relabeling, and refuses phones even while on', async () => {
   const { mod, signIn, service, on, run } = await serve();
   const settingsFile = join(run, '..', 'settings.json');
   writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', name: 'Pip' }));

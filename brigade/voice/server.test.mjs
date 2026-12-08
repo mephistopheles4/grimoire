@@ -886,7 +886,7 @@ test('a listener that can\'t be started, or goes without a word, has ended', asy
   }
 });
 
-test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
+test('0050 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
   const { model, page, listener, last } = await voiceOn();
   assert.deepEqual((await page.view()).lines, []);
 
@@ -928,7 +928,7 @@ test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40
   assert.deepEqual({ state: ov.state, why: ov.why, lines: ov.lines, heard: ov.heard, said: ov.said }, { state: 'over', why: 'button', lines: undefined, heard: undefined, said: undefined });
 });
 
-test('0049 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
+test('0050 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
   const { page, listener } = await voiceOn({
     take: async (_, n) => (n === 2 ? new Promise(done => setTimeout(() => done('taken'), 200)) : undefined),
   });
@@ -945,7 +945,7 @@ test('0049 claim C2: batched and multi-line lost deliveries keep missed entries 
   assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
 });
 
-test('0049 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
+test('0050 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
   const home = mkdtempSync(join(tmpdir(), 'gbv-wisp-'));
   mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
   const settingsFile = join(home, '.grimoire', 'incantation', 'settings.json');

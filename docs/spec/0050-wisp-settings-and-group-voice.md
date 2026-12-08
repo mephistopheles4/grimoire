@@ -1,4 +1,4 @@
-# 0049: Wisp settings, unified transcript, Phonon dash cleanup, and group multiplayer voice
+# 0050: Wisp settings, unified transcript, Phonon dash cleanup, and group multiplayer voice
 
 Request: GRIM-313 (including GRIM-225 and layer-boundary simplification).
 Revision 3: Incorporates Design reviews (`executability-lens`, `unstated-lens`,

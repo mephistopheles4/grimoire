@@ -158,7 +158,7 @@ test('with no listener, or a file that is not its own, a stop is refused and not
   assert.deepEqual(got, []);
 });
 
-test('0049 claim C6: reloadMic and previewMic talk to the listener channel and detect older listeners via ping', async t => {
+test('0050 claim C6: reloadMic and previewMic talk to the listener channel and detect older listeners via ping', async t => {
   const { got, port } = await channel(t, 'reloaded\n');
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port, token: TOKEN }));
   assert.equal(await reloadMic(home), true);
