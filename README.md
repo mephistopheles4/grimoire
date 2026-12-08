@@ -491,6 +491,8 @@ sends or writes:
 - It turns speech into text, and text into speech, on your own machine with Parakeet
   and Phonon (`uv` Python). It keeps its runtime, settings and state under
   `~/.grimoire/incantation`.
+- When friends join from their phones, each phone's mic audio comes over your local
+  network to your PC and is transcribed there, the same as yours.
 - Nothing it hears leaves your machine until the listener hands the transcribed words
   to Claude, or in the Antigravity and Codex apps to the provider of that chat's model.
 
