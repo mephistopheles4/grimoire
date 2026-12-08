@@ -342,8 +342,9 @@
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
-    root.setAttribute('class', [hasBand() && 'on', isLoose && 'loose', areTipsAway && 'quiet', view?.inPane === true && 'in-pane'].filter(Boolean).join(' '));
-    fill(root, [popOut(), page()].flat(9).filter(Boolean));
+    root.setAttribute('class', [hasBand() && 'on', isLoose && 'loose', areTipsAway && 'quiet'].filter(Boolean).join(' '));
+    // With no band, the link has a line of its own at the top.
+    fill(root, [!hasBand() && view?.inPane === true && h('p', { key: 'popout-line', class: 'popout-line small soft' }, popOut()), page()].flat(9).filter(Boolean));
   }
 
   function render() {
@@ -419,14 +420,11 @@
 
   // --- who is speaking (I41; docs/spec/0051-voice-page-shows-who-is-speaking.md, S2) ---
 
-  /** A box with an arrow out of it: the page in the Browser pane opens in the default browser (0044, S7.1, GRIM-326). */
-  const POP_OUT_SIGN = 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5';
+  /** A link in the band's line, beside the mic's state: the page in the Browser pane opens in the default browser (0044, S7.1, GRIM-326). */
   const popOut = () => view?.inPane === true && h('button', {
-    key: 'popout', type: 'button', class: 'button icon-button popout', 'aria-label': 'Open in your browser',
+    key: 'popout', type: 'button', class: 'popout',
     'aria-disabled': busy.has('popout') ? 'true' : undefined, onclick: () => !busy.has('popout') && press('popout', 'voice_popout', {}, { taken: ({ said }) => said }),
-  },
-  h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: POP_OUT_SIGN })),
-  h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Open in your browser'));
+  }, 'Open in your browser');
   const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
   const graphemes = text => (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment) : [...text]);
   const wordsOf = name => name.trim().split(/[\s\-‐]+/u).filter(Boolean);
@@ -481,7 +479,7 @@
       h('div', { class: 'row' },
         h('h2', { class: 'state', tabindex: '-1' }, capital(word)),
         isInRow && speakers,
-        h('span', { key: 'mic-state', class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted')),
+        h('span', { key: 'mic-state', class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' · ', popOut())),
       creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),
       HINTS[word] && h('p', { key: 'hint', class: 'soft' }, HINTS[word]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },

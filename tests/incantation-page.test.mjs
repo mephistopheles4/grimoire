@@ -1974,16 +1974,16 @@ test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover
   assert.equal(pop.matches(':popover-open'), false, 'the phone sheet closes on a second press');
 });
 
-test('0044 S7.1, GRIM-326: the pop-out button is at the top of the page in the Browser pane alone, and its press calls voice_popout', async () => {
+test("0044 S7.1, GRIM-326: the pop-out link sits in the band beside the mic's state, on the page in the Browser pane alone, and its press calls voice_popout", async () => {
   const plain = await openInBrowser(listening());
-  assert.equal(plain.page.body.all().some(node => node.getAttribute?.('class')?.includes('popout')), false, 'none outside the pane');
+  assert.equal(plain.page.body.all().some(node => node.getAttribute?.('class') === 'popout'), false, 'none outside the pane');
   const pane = await openInBrowser(listening({ inPane: true }));
   const calls = [];
   pane.app.tools.voice_popout = inputs => (calls.push(inputs), { data: { said: 'Opening this page in your browser.' } });
-  const button = pane.page.body.all().find(node => node.getAttribute?.('class')?.includes('popout'));
-  assert.equal(button.getAttribute('aria-label'), 'Open in your browser');
-  assert.equal(pane.page.getElementById('page').kids[0], button, 'first on the page, which CSS pins to the top right');
-  button.onclick({ detail: 1, preventDefault() {} });
+  const link = pane.page.body.all().find(node => node.getAttribute?.('class') === 'popout');
+  assert.equal(link.textContent, 'Open in your browser');
+  assert.match(link.parent.textContent, /^The mic is open · Open in your browser$/, 'inline, after the mic text');
+  link.onclick({ detail: 1, preventDefault() {} });
   await settle();
   assert.deepEqual(calls, [{}]);
 });

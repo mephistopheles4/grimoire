@@ -51,11 +51,10 @@
 .icon-button .slash { stroke-width: 1.75; }
 .tip { position: absolute; z-index: 2; bottom: calc(100% + 7px); left: -1px; padding: 4px 8px; border-radius: 4px; background: var(--solid); color: var(--on-solid); font-size: 12px; font-weight: 500; line-height: 1.45; white-space: nowrap; visibility: hidden; }
 .stop .tip { left: auto; right: -1px; }
-/* The pane's pop-out button, always at the top right (spec 0044, S7.1, GRIM-326); its tip opens below it. */
-#page .icon-button.popout { position: fixed; z-index: 3; top: 12px; right: 12px; }
-.popout .tip { top: calc(100% + 7px); bottom: auto; left: auto; right: -1px; }
-/* Where the column reaches the window's edge, the band's first row keeps clear of the pinned button. */
-@media (max-width: 800px) { #page.in-pane .band > .row:first-child { padding-right: 48px; } }
+/* The pane's pop-out link, in the band's line beside the mic's state (spec 0044, S7.1, GRIM-326). */
+.popout { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.popout:hover { color: var(--text); }
+.popout-line { padding: 12px var(--side) 0; }
 /* The gap between the button and its words belongs to them, so the pointer can cross it. */
 .tip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
 .icon-button:hover .tip, .icon-button:focus-visible .tip { visibility: visible; }
