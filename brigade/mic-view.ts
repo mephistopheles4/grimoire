@@ -119,7 +119,7 @@ export const voicesNote = (text: unknown): string | null => {
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 
-/** Who the listener hears now, or heard within the last second (docs/spec/0050-voice-page-shows-who-is-speaking.md, S3.1). */
+/** Who the listener hears now, or heard within the last second (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1). */
 export const speakersFile = (home: string): string => runFile(home, 'speakers')
 /** A name of spec 0034, S6.1, as it stands in a phone's tag: letters, digits, spaces and hyphens. */
 export const TAG_NAME = String.raw`[\p{L}\p{N}][\p{L}\p{N} -]{0,39}`

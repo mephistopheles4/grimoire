@@ -49,7 +49,7 @@ export class Meter {
   }
 }
 
-// Who is heard now, for the chips beside the creature (docs/spec/0050-voice-page-shows-who-is-speaking.md, S3.1): each source
+// Who is heard now, for the chips beside the creature (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1): each source
 // by its tag, `''` for this computer's mic, in the order each started, kept `lingerMs` after it was last heard, at most `max`.
 // Tags only: never a heard word.
 export class Speakers {

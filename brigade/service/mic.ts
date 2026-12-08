@@ -65,7 +65,7 @@ export function readPageMic(home = homedir()): boolean | undefined {
   }
 }
 
-/** Who the listener hears now, as tags, `''` for this computer's mic; none when no fresh file is in its one shape (docs/spec/0050, S3.2). */
+/** Who the listener hears now, as tags, `''` for this computer's mic; none when no fresh file is in its one shape (docs/spec/0051, S3.2). */
 export function readSpeakers(home = homedir(), now = Date.now()): string[] {
   try {
     return parseSpeakers(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)

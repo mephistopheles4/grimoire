@@ -65,7 +65,7 @@ export type PhoneOptions = {
   /** The service's one pipe to the listener, which the PC's page shares (docs/spec/0044-incantation-hears-through-the-page.md, S3). With it, `home` names no pipe of its own. */
   sound?: SharedSound
   /** Answers one call of the voice page, as for the page on this computer. */
-  /** `tag` is the calling phone's own, so its view can mark it among those heard (docs/spec/0050, S3.3). */
+  /** `tag` is the calling phone's own, so its view can mark it among those heard (docs/spec/0051, S3.3). */
   answerPage(body: unknown, tag?: string): Promise<object>
   /** Hears that what the band shows has changed. */
   changed?(): void

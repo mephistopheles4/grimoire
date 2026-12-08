@@ -34,7 +34,7 @@ export type VoiceBrowser = {
   /** Answers one call of a phone's page, for the phone listener, which says what a phone may call
    *  (docs/spec/0034-incantation-from-a-phone.md, S7.6): as this computer's page has it, without the
    *  heard lines and without the switch. `tag` is the calling phone's own, which its view marks `me` among those heard
-   *  (docs/spec/0050-voice-page-shows-who-is-speaking.md, S3.3). */
+   *  (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.3). */
   page(body: unknown, tag?: string): Promise<object>
   close(): void
   /** How many lines the list holds. Here for the tests. */
@@ -58,7 +58,7 @@ export type VoiceBrowserOptions = {
   multiplayer?(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
   /** The owner's display name, or undefined for none (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
   ownerName?(): string | undefined
-  /** How many phones are joined: who is heard goes to the pages only while one is (docs/spec/0050, S2.1). With none, never. */
+  /** How many phones are joined: who is heard goes to the pages only while one is (docs/spec/0051, S2.1). With none, never. */
   joined?(): number
   /** The service's state folder, where the page's port is kept (docs/spec/0044-incantation-hears-through-the-page.md, S7.2). With none, a new port at each link. */
   folder?: string
@@ -101,7 +101,7 @@ type PageAnswer = { data: object } | { refused: string }
 
 /** One line of the list, as the page gets it (0035, S3.6). */
 export type Line = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
-/** One source heard now, for the chips beside the creature (docs/spec/0050, S3.3): a name at most, never a tag or a phone's name. */
+/** One source heard now, for the chips beside the creature (docs/spec/0051, S3.3): a name at most, never a tag or a phone's name. */
 export type Speaker = { from: 'mic' | 'phone'; who?: string; host?: true; me?: true }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
 type Chat = { connection: string; chat: string }
@@ -250,7 +250,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   }
 
   /**
-   * Who is heard now, in the listener's order (docs/spec/0050, S3.3). The owner's mic and phone are the host, under the display
+   * Who is heard now, in the listener's order (docs/spec/0051, S3.3). The owner's mic and phone are the host, under the display
    * name when one is set; any other phone is its person's name. `me` marks the calling phone's own.
    */
   function speakersNow(me: string | undefined): Speaker[] {
@@ -282,7 +282,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
     // The listener's pipe version is not this service's (docs/spec/0034-incantation-from-a-phone.md, S8.2, claim 19): every page says so.
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
-    // Who is heard now, while it hears and a phone is joined (docs/spec/0050, S2.1): on every page, a phone's included (S4).
+    // Who is heard now, while it hears and a phone is joined (docs/spec/0051, S2.1): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
     return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp } }
   }

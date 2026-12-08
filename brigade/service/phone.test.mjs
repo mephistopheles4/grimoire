@@ -1914,7 +1914,7 @@ test('0049 claim C10: phone access pushes non-mine peer count on join, mark (min
   assert.equal(pushed.at(-1), 0);
 });
 
-test('0050 claims 1, 3, 4 and 6: while it hears with a phone joined, every page gets who is heard, by name, with no tag, phone name or word; a phone is told which is its own', async () => {
+test('0051 claims 1, 3, 4 and 6: while it hears with a phone joined, every page gets who is heard, by name, with no tag, phone name or word; a phone is told which is its own', async () => {
   const folder = join(work, `speakers-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });

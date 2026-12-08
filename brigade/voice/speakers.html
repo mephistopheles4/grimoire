@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<!-- GRIM-220: who is speaking, as initials beside the creature under the Hearing word (DESIGN.md I41, spec 0050).
+<!-- GRIM-220: who is speaking, as initials beside the creature under the Hearing word (DESIGN.md I41, spec 0051).
      The owner approved its first form, which drew the chips itself (decision 16); since the build, each frame is the
      real page (page.js, page.css, creature.js) drawing them from made-up voice_view answers. Open it in a browser:
      it needs no server and no mic. It is no part of the page that ships. -->
@@ -91,7 +91,7 @@ function nextDigit(word) {
 if (view) {
   setInterval(() => {
     const word = speakersNow().length ? 'hearing' : 'listening';
-    // As voice_view gives them (docs/spec/0050, S3.3): names only, the owner's sources marked host, a phone's own marked me.
+    // As voice_view gives them (docs/spec/0051, S3.3): names only, the owner's sources marked host, a phone's own marked me.
     const speakers = speakersNow().map(one => ({ from: one.from, ...(one.who !== 'You' && { who: one.who }), ...((one.host || one.who === 'You') && { host: true }), ...(one.me && { me: true }) }));
     view = { ...view, speakers, mic: { ...view.mic, word, digits: view.mic.digits.slice(1) + nextDigit(word) } };
   }, 250);

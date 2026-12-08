@@ -188,12 +188,12 @@ test('0049 claim C6: reloadMic and previewMic talk to the listener channel and d
   assert.deepEqual(await previewMic('One sec.', home), { status: 'older-listener' });
 });
 
-// docs/spec/0050-voice-page-shows-who-is-speaking.md, S3.2 and claim 5: who the listener hears now, read only in its one shape.
+// docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.2 and claim 5: who the listener hears now, read only in its one shape.
 const SAM = '[voice from Sam on "Pixel"]';
 const OWNERS = '[voice from the owner on "Lee phone"]';
 const speakers = (tags, stamp = NOW) => writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp, tags })}\n`);
 
-test('0050 claim 5: a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
+test('0051 claim 5: a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
   speakers(['', SAM, OWNERS]);
   assert.deepEqual(readSpeakers(home, NOW), ['', SAM, OWNERS]);
   assert.deepEqual(readSpeakers(home, NOW + FRESH_MS), ['', SAM, OWNERS]);
@@ -201,7 +201,7 @@ test('0050 claim 5: a fresh speakers file gives its tags, the PC mic as an empty
   assert.deepEqual(readSpeakers(home, NOW), []);
 });
 
-test('0050 claim 5: a stale, absent, oversized or misshapen speakers file gives no one', () => {
+test('0051 claim 5: a stale, absent, oversized or misshapen speakers file gives no one', () => {
   assert.deepEqual(readSpeakers(home, NOW), [], 'absent');
   speakers([SAM]);
   assert.deepEqual(readSpeakers(home, NOW + FRESH_MS + 1), [], 'stale');

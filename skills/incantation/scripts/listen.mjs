@@ -503,7 +503,7 @@ export async function startListener(options = {}) {
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
     let lastLevels = '';
     let wroteLevels = false;
-    // Who is heard now, for the chips beside the creature (docs/spec/0050, S3.1): this computer's mic as `''` and each phone by its tag.
+    // Who is heard now, for the chips beside the creature (docs/spec/0051, S3.1): this computer's mic as `''` and each phone by its tag.
     const speakers = new Speakers();
     let lastSpeakers = null;
     let wroteSpeakers = false;

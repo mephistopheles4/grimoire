@@ -488,8 +488,8 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   assert.deepEqual(ends, ['maya'], 'the listener ending tells the phone');
 });
 
-// docs/spec/0050-voice-page-shows-who-is-speaking.md, S3.1 and claim 2: who is heard now, tags only, in the order they started.
-test('0050 claim 2: run/speakers names who is heard, in the order they started, keeps each about a second after it stops, and goes when the listener ends', async t => {
+// docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1 and claim 2: who is heard now, tags only, in the order they started.
+test('0051 claim 2: run/speakers names who is heard, in the order they started, keeps each about a second after it stops, and goes when the listener ends', async t => {
   const { r, l } = await phoneRig(t);
   await r.opens(1, TAG);
   await r.opens(2, OMAR);

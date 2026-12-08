@@ -413,7 +413,7 @@
   const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
 
-  // --- who is speaking (I41; docs/spec/0050-voice-page-shows-who-is-speaking.md, S2) ---
+  // --- who is speaking (I41; docs/spec/0051-voice-page-shows-who-is-speaking.md, S2) ---
 
   const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
   const graphemes = text => (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment) : [...text]);
