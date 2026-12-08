@@ -1,10 +1,10 @@
 # Spec: the voice page is the same in every app
 
-Status: a draft, revision 1, for the owner's review. Not in force until the owner merges it.
+Status: a draft, revision 2, for the owner's review. Not in force until the owner merges it.
 
 Request: GRIM-330, which takes in GRIM-321 (phone multiplayer for the voice server of Codex and Antigravity), if the lead agrees. It builds on [spec 0023](0023-incantation-page.md) (the page and server of Codex and Antigravity), [spec 0034](0034-incantation-from-a-phone.md) (phones), [spec 0044](0044-incantation-hears-through-the-page.md) (the page holds the mic), [spec 0035](0035-voice-page-shows-who-said-what.md) and [spec 0051](0051-voice-page-shows-who-is-speaking.md) (who said and who speaks).
 
-Tier: Thorough, as the session's pick. It touches the listener, the voice server, the page and the skill's rules for the model, and it opens a network listener from a new process. Recommended route: sensitive. The work matches the list's "auth" label: phones join with the join code, and the page's socket opens with a ticket. Both are access controls, and this spec adds a new holder of each. The owner takes the route or not (S9, question 1).
+Tier: Thorough, on the sensitive route, with `adversarial-lens` and `data-lens` on this spec and on each ticket's diff. That is the lead's pick, flagged for the owner (S9, question 1). It touches the listener, the voice server, the page and the skill's rules for the model, and it opens a network listener from a new process. It matches the list's "auth" label: phones join with the join code, and the page's socket opens with a ticket. Both are access controls, and this spec adds a new holder of each.
 
 <!-- toc -->
 
@@ -56,11 +56,18 @@ What nobody has tried is whether either frame can reach a socket on `127.0.0.1`,
 
 Phone joining doesn't depend on the frame: phones reach the room over the network, and the page reaches the voice server through tool calls, as it does today.
 
+**Antigravity: no mic in the frame.** The trial of 0023 S12.1 found that Antigravity's frame grants no permission at all, the microphone's included, even when the page asks. So in Antigravity the page never holds the mic in the frame, whatever P1 says. The listener's own recorder hears the PC's mic, as it does today. The page's mic switch is replaced by the line and button of S4.4, which open the browser page, where the mic can be the page's. P1 still runs there, for the record and for a later Antigravity that grants the mic.
+
+**Codex: the mic in the frame is the owner's call.** Codex's frame has the microphone (0023 S12.1), and 0023 asks for the owner's word before a page uses it. This spec works either way, and the build switches on one constant per app, `FRAME_MIC`:
+
+- **No** (the default until the owner says yes): Codex is as Antigravity above. The pop-out holds the mic, and the frame never asks for it.
+- **Yes**, and P1 and P2 pass: the page in Codex's frame holds the mic as the Claude Code page does (0044), with the same ticket and the same `pageMic` setting.
+
 ## S4. What changes
 
 1. **The listener, with a holder,** opens the phone pipe as it does without one, and writes `run/phone`. `pickSource` loses its holder rule. Each heard delivery to the holder carries the turn's tag, `null` for the PC's mic, as the listener already keeps it. It still writes no spoken-lines file: the holder keeps the lines (`listen.mjs`, `showLine`).
 2. **The voice server hosts the room.** While voice is on, the server opens the shared pipe and the phone access from the service's modules (`openSharedSound`, `openPhoneAccess`), with the owner's switch off at each start, as in 0034 S4.1. One room on a computer: a server whose listener isn't its own opens none, and the service opens none for a listener that has a holder. The kept phone port, the join code's store and the Private-network check are the ones the service uses, in the same state folder.
-3. **New page tools,** for the page alone and refused to the model as today's page tools are (0023, S5): `voice_multiplayer` and `voice_sound`, with the inputs and answers of `browser.ts`. `voice_sound` gives a ticket only when the probe passed for that app, `pageMic` allows it, and the page isn't on a phone.
+3. **New page tools,** for the page alone and refused to the model as today's page tools are (0023, S5): `voice_multiplayer` and `voice_sound`, with the inputs and answers of `browser.ts`. `voice_sound` gives a ticket only when that app's `FRAME_MIC` is on (S3), P1 and P2 passed there, `pageMic` allows it, and the page isn't on a phone. Otherwise it refuses with the reason and the pop-out as its next step.
 4. **The page** is assembled with `multiplayer.css`, `qr.js`, `multiplayer.js`, `mic-sound.js` and `page-mic.js`, as `browserVoicePage` is. Where S3 says no, the page shows one line, such as "This app doesn't give the page the mic. Open the page in your browser to use it there.", and a button that opens the browser page on the same listener (0028). That page is the Brigade service's, so the button shows only while the service runs; with none, the line shows alone.
 5. **`voice_view`** gains what `browser.ts` gives: phone lines in `lines` (`from: 'phone'`, `who`, `phone`), the owner's display name in place of `You`, `speakers` (0051), and `micFrom`. A phone's page is the same page in every app, from the same room.
 6. **The harness plumbing stays:** `$incantation` against `/incantation`, Codex's display modes, and the Codex chat code in each label (S5).
@@ -96,7 +103,7 @@ Tickets 2 and 3 can run at once after 1; 4 waits for 1 and 3.
 1. In Codex and in Antigravity, with voice on, the owner turns on multiplayer from the page, a phone joins by the QR code or the join code, and its person's lines reach the chat.
 2. Every line from a guest's phone reaches the chat with that guest's tag, in Codex with the chat code too, and no line holds turns of two tags.
 3. The "What was said" list in both apps shows mic, phone and chat lines with the same names as the Claude Code page, and the chips of 0051 while a phone is joined.
-4. Where P1 or P2 passed, the page holds the PC's mic as in 0044. Where either failed, the page says why in one line and its button opens the browser page on the same listener.
+4. In Codex with `FRAME_MIC` on and P1 and P2 passed, the page holds the PC's mic as in 0044. In Antigravity, and in Codex with `FRAME_MIC` off, the frame never asks for the mic: the page says why in one line, and its button opens the browser page on the same listener, where the page can hold the mic.
 5. With a room open in one process, the other opens none, and says why.
 6. The page's new tools are refused to the model, and to a phone.
 7. A listener started by Claude Code behaves as before: its tests pass unchanged.
@@ -107,7 +114,7 @@ A phone room while voice is off; voice for a Brigade member's chat (0023 gives i
 
 ## S9. Questions for the owner
 
-1. **The sensitive route** (Tier). Recommended: yes, with the security pair on this spec and on each ticket's diff.
-2. **The microphone in Codex's frame.** 0023 S12.1 asks for your word before a page uses it. P2 asks whether it works; this asks whether you want it used.
+1. **The sensitive route** (Tier). Taken as the lead's pick, flagged for you: the security pair on this spec and on each ticket's diff.
+2. **The microphone in Codex's frame** (S3, `FRAME_MIC`). Open: the lead has asked you. 0023 S12.1 asks for your word before a page uses it. P2 asks whether it works; this asks whether you want it used. Until you say yes, Codex uses the pop-out, as Antigravity does.
 3. **GRIM-321.** It becomes ticket 3, a sub-issue of GRIM-330, rather than a separate piece of work.
 4. **Guests in a Codex or Antigravity chat** (S5): guests' words now reach these chats, labeled as guests. Yes or no.
