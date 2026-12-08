@@ -8,6 +8,7 @@
 //   opened                      waits until the person has joined.
 //   canShare                    is false: a phone's page has no QR button (S4.1).
 //   voice_mute mute and unmute  this phone's own mute, never the computer's: it sends silence while it holds the mic (S8.3).
+//   voice_mute mute-voice       this phone's own speaker, its Sound switch, never the computer's voice (S8.3, GRIM-327).
 // It also brings the phone's mic and speaker (S8): **Join**, and later **Use this phone**, opens the mic, at that press only,
 // sends 16 kHz samples from /worklet.js on one WebSocket, and plays the lines the computer sends back.
 function connectHost() {
@@ -120,6 +121,8 @@ function connectHost() {
     listening: 'This phone hears the room. Press Use this phone to talk.',
     oneRoom: 'In the same room as another device? Turn Sound off on one of them.',
     failed: 'The computer did not answer. Try again.',
+    mended: "This phone's sound stopped, so it started it again.",
+    soundLost: "This phone's sound stopped again. Press Use this phone to try again.",
   };
   /**
    * This phone's sound: `isMine` while its mic is open, the audio graph, the socket (`/socket` with the mic, `/listen`
@@ -169,6 +172,12 @@ function connectHost() {
 
   const shown = (node, isShown) => (isShown ? node.removeAttribute('hidden') : node.setAttribute('hidden', ''));
   /** This phone's own line: its mic on, or hearing alone. It names no other device (S6.7). */
+  /**
+   * Whether this page's mic sends silence: its own mute, or its speaker muted, which mutes the mic too, as Discord's
+   * deafen does (GRIM-327, the owner: "when we mute the speaker, we should automatically mute the mic too"). The
+   * person's own mute is kept apart, so the speaker back on gives the mic back as it was.
+   */
+  const isMicOff = () => sound.isMuted || !sound.isOn;
   const drawHolds = () => (holds.textContent = sound.isMine ? (sound.isMutedAtPc ? SAYS.mutedAtPc : SAYS.micOn) : sound.socket ? SAYS.listening : '');
   function drawBar() {
     shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
@@ -288,6 +297,7 @@ function connectHost() {
     try {
       const socket = await open('/listen');
       Object.assign(sound, { ctx });
+      keep(ctx);
       swap(socket);
     } catch {
       ctx.close().catch(() => {});
@@ -315,6 +325,65 @@ function connectHost() {
     }
   }
 
+  /** Sends the mic's frames from the worklet `mic` up `socket`. While muted here the phone sends silence, so the computer knows it is still there (S8.3). */
+  function sendUp(mic, socket) {
+    mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(isMicOff() ? new ArrayBuffer(data.byteLength) : data);
+  }
+
+  /** The least time between two mends of this phone's sound: one that fails again sooner is let go. */
+  const MEND_GAP_MS = 10_000;
+  let mendedAt = -Infinity;
+  let isMending = false;
+
+  /**
+   * Watches `ctx`, this phone's sound (GRIM-327). On a Pixel the audio device failed under it: the browser said so, the
+   * sound stopped, the worklet posted no frame, and after 5 seconds the computer stopped hearing a phone that still said
+   * its mic was on. Any error, or a pause the page did not make, mends it.
+   */
+  function keep(ctx) {
+    ctx.onerror = () => void mend(ctx);
+    ctx.onstatechange = () => ctx.state !== 'running' && ctx.state !== 'closed' && void mend(ctx);
+  }
+
+  /**
+   * Mends this phone's sound: `ctx` is resumed, and one that will not run is made again, with the mic opened again in it
+   * while this phone holds the mic. The socket stays, so the computer goes on hearing it under the same take. A sound
+   * that fails again within MEND_GAP_MS is let go, and the page says to press again.
+   */
+  async function mend(ctx) {
+    if (sound.ctx !== ctx || isMending) return;
+    isMending = true;
+    try {
+      await ctx.resume().catch(() => {});
+      if (sound.ctx !== ctx || ctx.state === 'running') return;
+      if (Date.now() - mendedAt < MEND_GAP_MS) return void release(SAYS.soundLost);
+      mendedAt = Date.now();
+      const { isMine, socket, stream } = sound;
+      stream?.getTracks().forEach(track => track.stop());
+      ctx.onerror = ctx.onstatechange = null;
+      ctx.close().catch(() => {});
+      sound.plays.clear();
+      sound.voices.clear();
+      const made = new AudioContext();
+      Object.assign(sound, { ctx: made, stream: undefined });
+      keep(made);
+      if (isMine) {
+        const again = await parts.askMic();
+        const mic = await parts.hear(made, again);
+        // Dropped, let go or moved to /listen meanwhile: the mic it opened goes, and sends up nothing.
+        if (sound.ctx !== made || !sound.isMine || sound.socket !== socket || socket.readyState !== WebSocket.OPEN) return void again.getTracks().forEach(track => track.stop());
+        sound.stream = again;
+        sendUp(mic, socket);
+      }
+      bad.textContent = SAYS.mended;
+      drawBar();
+    } catch {
+      release(SAYS.soundLost);
+    } finally {
+      isMending = false;
+    }
+  }
+
   /**
    * **Use this phone**, or **Join** (S8.1): the mic opens here, at that press only, with the browser's echo canceller and
    * noise suppression. `made` is the sound Join made in its own press.
@@ -335,9 +404,9 @@ function connectHost() {
       const mic = await parts.hear(ctx, stream);
       socket = await open('/socket');
       Object.assign(sound, { ctx, stream });
+      keep(ctx);
       swap(socket);
-      // While muted here the phone sends silence, so the computer knows it is still there (S8.3).
-      mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(sound.isMuted ? new ArrayBuffer(data.byteLength) : data);
+      sendUp(mic, socket);
     } catch {
       sound.isBusy = false;
       // A phone that was listening goes on listening; one that was not lets go of what it opened.
@@ -369,15 +438,17 @@ function connectHost() {
   useButton.addEventListener('click', () => void use());
   listenButton.addEventListener('click', () => void listen());
   // Sound off plays nothing here, lines or voices, and asks nothing of the computer (S8.7.5).
-  soundSwitch.addEventListener('click', () => {
-    sound.isOn = !sound.isOn;
+  // The page's Mute the voice is this switch too (GRIM-327): it mutes this device's speaker, never the voice for everyone.
+  function setSound(isOn) {
+    sound.isOn = isOn;
     if (sound.isOn) localStorage.removeItem('sound');
     else {
       localStorage.setItem('sound', 'off');
       for (const line of [...sound.plays.keys()]) parts.stopLine(sound.plays, line);
     }
     drawBar();
-  });
+  }
+  soundSwitch.addEventListener('click', () => setSound(!sound.isOn));
 
   // --- sharing the room (S6.1): the QR code and the code, as the PC's popup shows them ---
 
@@ -428,7 +499,9 @@ function connectHost() {
     if (mic?.isMine === true && sound.isMine) sound.isMutedAtPc = mic.isMutedAtPc === true;
     drawHolds();
     const word = given?.data?.mic?.word;
-    if (word !== undefined && (sound.isMuted || word === 'muted')) given.data.mic = { ...given.data.mic, word: sound.isMuted ? 'muted' : 'listening' };
+    if (word !== undefined && (isMicOff() || word === 'muted')) given.data.mic = { ...given.data.mic, word: isMicOff() ? 'muted' : 'listening' };
+    // The voice shown is this device's speaker, not the computer's voice (GRIM-327).
+    if (given?.data?.mic) given.data.mic = { ...given.data.mic, voice: sound.isOn ? 'on' : 'muted' };
     return given;
   }
 
@@ -462,6 +535,13 @@ function connectHost() {
     // A phone's mute is its own: it sends silence while it holds the mic, and the computer's mic is not touched (S8.3).
     if (tool === 'voice_mute' && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
       sound.isMuted = inputs.act === 'mute';
+      // Unmuting the mic while the speaker is muted turns the speaker back on too, as Discord does: else the mic would stay off.
+      if (inputs.act === 'unmute' && !sound.isOn) setSound(true);
+      return { data: {} };
+    }
+    // Its Mute the voice is its own speaker, as **Sound** is (GRIM-327, the owner: "It's supposed to mute the speaker, not you").
+    if (tool === 'voice_mute' && (inputs?.act === 'mute-voice' || inputs?.act === 'unmute-voice')) {
+      setSound(inputs.act === 'unmute-voice');
       return { data: {} };
     }
     try {
@@ -520,6 +600,12 @@ function connectHost() {
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));
     },
     isLink: () => false,
+    /**
+     * How the creature looks for the page's word (GRIM-327, the owner: "when I mute the speaker, I cannot hear you or
+     * anyone else, so I think it's valid to go into sleeping mode"): asleep, as muted, while this device's speaker is
+     * muted, and awake while only its mic is.
+     */
+    look: word => (!sound.isOn ? 'muted' : word === 'muted' ? 'listening' : word),
     opened,
     leave: () => {},
   };

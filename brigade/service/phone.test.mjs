@@ -387,16 +387,16 @@ test('claim 5: a body that is not JSON, not sent as JSON, or over 64 KiB is refu
   assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', pad: 'x'.repeat(64 * 1024) }) })).status, 413);
 });
 
-test('claim 5: a call that S7.6 does not list is refused, voice_start and voice_stop among them, and so is a mute or an unmute of the PC\'s mic', async () => {
+test('claim 5: a call that S7.6 does not list is refused, voice_start and voice_stop among them, and so is any mute at the PC, its mic or its voice (GRIM-327)', async () => {
   const { port, held } = await serve();
   const phone = await joined(port);
   const call = body => ask(port, '/call', { ...phone, body: JSON.stringify(body) }).then(answer => answer.json);
   for (const tool of ['voice_start', 'voice_stop', 'voice_sent', 'phone_on', 'status', undefined, 7]) assert.deepEqual(await call({ tool }), { refused: PHONE_SAYS.call }, String(tool));
-  for (const act of ['unmute', 'mute', undefined]) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { refused: PHONE_SAYS.unmute }, String(act));
-  for (const act of ['mute-voice', 'unmute-voice']) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { data: { tool: 'voice_mute' } });
+  // A joined device's Mute the voice is its own speaker (GRIM-327): it never mutes the voice for everyone.
+  for (const act of ['unmute', 'mute', 'mute-voice', 'unmute-voice', undefined]) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { refused: PHONE_SAYS.unmute }, String(act));
   for (const tool of ['voice_view', 'voice_next']) assert.deepEqual(await call({ tool }), { data: { tool } });
   assert.deepEqual(await call({ tool: 'phone_take' }), { refused: PHONE_SAYS.noSocket });
-  assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start' && tool !== 'voice_stop'));
+  assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start' && tool !== 'voice_stop' && tool !== 'voice_mute'));
 });
 
 test('GRIM-276, S6.1: a joined phone, a guest\'s too, gets this on\'s join code to share the room; without its key it does not', async () => {
@@ -855,7 +855,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   }
 });
 
-test("S10, revision 17: a joined phone gets the same labeled list of what was said as the holder's own page", async () => {
+test("S10, revision 18: a joined phone gets the same labeled list of what was said as the holder's own page", async () => {
   const folder = join(work, `heard-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });

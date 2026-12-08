@@ -22,7 +22,8 @@
   const { h, fill, showHidden } = drawing();
   const root = document.getElementById('page');
   const live = document.getElementById('live');
-  const creature = createCreature(document.getElementById('creature'));
+  const canvas = document.getElementById('creature');
+  const creature = createCreature(canvas);
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
   const isBrowser = host.app === undefined;
   // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (docs/spec/0050, S5.5).
@@ -363,7 +364,10 @@
     }
     isTop = isAtEnd = isWarned = false;
     isFollowing = isEndInSight();
-    creature.set({ state: hasBand() ? wordNow() : 'muted', digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
+    // A joined page's creature sleeps with its speaker, not its mic (GRIM-327): `host.look` says how it looks.
+    const look = hasBand() ? (host.look?.(wordNow()) ?? wordNow()) : 'muted';
+    canvas?.setAttribute('data-look', look);
+    creature.set({ state: look, digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
   }
 

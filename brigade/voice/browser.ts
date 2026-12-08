@@ -249,7 +249,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     return kept.map(line => {
       if (line.from === 'chat') return { ...line, who: chatName }
       if (name && isOwners(line)) return { ...line, who: `${name} (host)` }
-      // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 17).
+      // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 18).
       if (isPhone && isOwners(line)) return { ...line, who: '(host)' }
       return line
     })
@@ -283,7 +283,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     }
     sound?.syncRoom()
     // The page that the holder opened gets the list (0035, S3.6), and so does every joined phone: the same chat
-    // everywhere, by the owner's ask (docs/spec/0034-incantation-from-a-phone.md, S10, revision 17).
+    // everywhere, by the owner's ask (docs/spec/0034-incantation-from-a-phone.md, S10, revision 18).
     const isHolders = isPhone || isSame(pageOpener, holder)
     if (isHolders) add()
     // Whose mic is heard, for the page's take (0044, S4.2), and whether its port is not the kept one (S7.2). Neither goes to a phone.
