@@ -109,7 +109,6 @@ export const isProfile = name => typeof name === 'string' && Object.hasOwn(VOICE
 
 // Wisp-native starter cues and presets (docs/spec/0050-wisp-settings-and-group-voice.md, S5.2).
 export const WISP_CUES = Object.freeze([
-  'Mm-hmm.',
   'Listening.',
   'One sec.',
   'Let me see.',
@@ -123,11 +122,15 @@ export const WISP_CUES = Object.freeze([
   'Right away!',
 ]);
 
+// Cues no longer offered: Phonon does not yet play a hum well (GRIM-326). A settings file that holds one stays
+// valid, the cue is left out when read, and the listener still knows it as its own echo.
+export const RETIRED_CUES = Object.freeze(['Mm-hmm.']);
+
 export const FAMILIAR_PRESETS = Object.freeze({
   wisp: Object.freeze({
     label: 'Wisp',
     note: 'Warm and attentive',
-    cues: Object.freeze(['Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
+    cues: Object.freeze(['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
   }),
   crisp: Object.freeze({
     label: 'Crisp',
@@ -168,7 +171,7 @@ export const isPreset = v => typeof v === 'string' && Object.hasOwn(FAMILIAR_PRE
 export const isCuesList = v =>
   Array.isArray(v) &&
   v.length <= 24 &&
-  v.every(c => typeof c === 'string' && WISP_CUES.includes(c)) &&
+  v.every(c => typeof c === 'string' && (WISP_CUES.includes(c) || RETIRED_CUES.includes(c))) &&
   new Set(v).size === v.length;
 export const isCustomCues = v => {
   if (!Array.isArray(v) || v.length > 8) return false;
@@ -327,7 +330,7 @@ export function readWispSettings(home) {
     return { installed: true, corrupt: true, ...defaultWispSettings() };
   }
   const preset = Object.hasOwn(parsed, 'preset') ? parsed.preset : 'wisp';
-  const cues = Object.hasOwn(parsed, 'cues') ? [...parsed.cues] : [...FAMILIAR_PRESETS[preset].cues];
+  const cues = Object.hasOwn(parsed, 'cues') ? parsed.cues.filter(c => !RETIRED_CUES.includes(c)) : [...FAMILIAR_PRESETS[preset].cues];
   const customCues = Object.hasOwn(parsed, 'customCues') ? parsed.customCues.map(c => ({ text: cleanCueText(c.text), on: c.on })) : [];
   return {
     installed: true,

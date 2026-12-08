@@ -579,7 +579,7 @@ test('0050 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   const meta = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
   assert.equal(meta.room, 1, 'C10: run/phone advertises room: 1');
   assert.equal(meta.pipe_version, 2, 'C10: PIPE_VERSION stays 2');
-  await until(() => r.engine.spun === 6, 'default Wisp cues synthesized', 2000);
+  await until(() => r.engine.spun === 5, 'default Wisp cues synthesized', 2000);
 
   const shared = openSharedSound({ home: r.home });
   t.after(() => shared.close());

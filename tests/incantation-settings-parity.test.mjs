@@ -32,8 +32,10 @@ test('0050 claim C4: brigade/voice/settings.ts matches lib.mjs constants, preset
   assert.deepEqual(B_WISP_CUES, WISP_CUES);
   assert.deepEqual(B_FAMILIAR_PRESETS, FAMILIAR_PRESETS);
   assert.deepEqual(B_WISP_PATCH_KEYS, WISP_PATCH_KEYS);
-  assert.equal(WISP_CUES.length, 12);
-  assert.deepEqual(SPINNERS, WISP_CUES);
+  assert.equal(WISP_CUES.length, 11);
+  // GRIM-326: a hum is no longer offered, and the listener still knows it as its own echo.
+  assert.ok(!WISP_CUES.includes('Mm-hmm.'));
+  assert.deepEqual(SPINNERS, [...WISP_CUES, 'Mm-hmm.']);
   for (const retired of ['Combobulating.', 'Clauding.', 'Julienning.']) {
     assert.ok(!WISP_CUES.includes(retired), `retired cue absent: ${retired}`);
   }
@@ -85,6 +87,12 @@ test('0050 claim C4: readWispSettings handles pre-install, valid, corrupt, and s
   assert.equal(bReadWispSettings(home).installed, true);
   assert.equal(bReadWispSettings(home).name, 'Pip');
   assert.equal(bReadWispSettings(home).preset, 'crisp');
+
+  // GRIM-326: an older file that still holds the retired hum stays valid, and both sides leave the hum out.
+  writeFileSync(path, JSON.stringify({ ...base, name: 'Hum', cues: ['Mm-hmm.', 'One sec.'] }));
+  assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
+  assert.equal(libReadWispSettings(home).corrupt, undefined, 'still valid');
+  assert.deepEqual(libReadWispSettings(home).cues, ['One sec.']);
 
   // Overwrite with different size WITHOUT invalidating cache: stat-cache must refresh automatically.
   writeFileSync(path, JSON.stringify({ ...base, name: 'Nova', preset: 'playful' }));

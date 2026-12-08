@@ -23,8 +23,10 @@ export type WispSettings = {
 
 export const DEFAULT_NAME = 'Wisp'
 
+/** Cues no longer offered, kept valid in an older settings file and left out when read (GRIM-326), as lib.mjs. */
+export const RETIRED_CUES: readonly string[] = Object.freeze(['Mm-hmm.'])
+
 export const WISP_CUES = Object.freeze([
-  'Mm-hmm.',
   'Listening.',
   'One sec.',
   'Let me see.',
@@ -42,7 +44,7 @@ export const FAMILIAR_PRESETS: Readonly<Record<PresetKey, { readonly label: stri
   wisp: Object.freeze({
     label: 'Wisp',
     note: 'Warm and attentive',
-    cues: Object.freeze(['Mm-hmm.', 'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
+    cues: Object.freeze(['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
   }),
   crisp: Object.freeze({
     label: 'Crisp',
@@ -80,7 +82,7 @@ const isCueLength = (cleaned: string): boolean => {
 export const isPreset = (v: unknown): v is PresetKey => typeof v === 'string' && Object.hasOwn(FAMILIAR_PRESETS, v)
 
 export const isCuesList = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.length <= 24 && v.every(c => typeof c === 'string' && WISP_CUES.includes(c)) && new Set(v).size === v.length
+  Array.isArray(v) && v.length <= 24 && v.every(c => typeof c === 'string' && (WISP_CUES.includes(c) || RETIRED_CUES.includes(c))) && new Set(v).size === v.length
 
 export const isCustomCues = (v: unknown): v is CustomCue[] => {
   if (!Array.isArray(v) || v.length > 8) return false
@@ -194,7 +196,7 @@ export function readWispSettings(home: string): WispSettings {
     return clone(val)
   }
   const preset: PresetKey = Object.hasOwn(rec, 'preset') ? (rec.preset as PresetKey) : 'wisp'
-  const cues = Object.hasOwn(rec, 'cues') ? [...(rec.cues as string[])] : [...FAMILIAR_PRESETS[preset].cues]
+  const cues = Object.hasOwn(rec, 'cues') ? (rec.cues as string[]).filter(c => !RETIRED_CUES.includes(c)) : [...FAMILIAR_PRESETS[preset].cues]
   const customCues = Object.hasOwn(rec, 'customCues')
     ? (rec.customCues as CustomCue[]).map(c => ({ text: cleanCueText(c.text), on: c.on }))
     : []
