@@ -6,19 +6,6 @@ Request: GRIM-220, step 2. It builds on [spec 0034](0034-incantation-from-a-phon
 
 Tier: Standard. No label of the sensitive list matches: no sign-in, key, crypto or stored data changes. One new data flow, the names of who is heard now to every joined phone, is set out in S4.
 
-<!-- toc -->
-
-- [S1. What it is for](#s1-what-it-is-for)
-- [S2. What the page shows](#s2-what-the-page-shows)
-- [S3. How it reaches the page](#s3-how-it-reaches-the-page)
-- [S4. Who sees the names](#s4-who-sees-the-names)
-- [S5. How it is built](#s5-how-it-is-built)
-- [S6. Claims](#s6-claims)
-- [S7. Not in this version](#s7-not-in-this-version)
-- [S8. Questions for the owner](#s8-questions-for-the-owner)
-
-<!-- /toc -->
-
 ## S1. What it is for
 
 **Objective.** In multiplayer voice several mics are open at once, and the state word says only `Hearing`. The page also says whose voice it is hearing now, as initials beside the creature, under the word, on the PC's page and on every joined phone's.
