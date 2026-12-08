@@ -1803,11 +1803,14 @@ test('0049 claim C10: phone access pushes non-mine peer count on join, mark (min
   access.disconnect(mayaId);
   assert.equal(pushed.at(-1), 0);
 
-  // Re-join, then off() and erase() each reset room(0).
+  // Re-join, then off() resets room(0); re-on + join, then erase() also resets room(0).
   await join('Sam', 'iPhone');
   assert.equal(pushed.at(-1), 1);
   await access.off();
   assert.equal(pushed.at(-1), 0);
+  await access.on();
+  await join('Lina', 'Pixel');
+  assert.equal(pushed.at(-1), 1);
   await access.erase();
   assert.equal(pushed.at(-1), 0);
 });

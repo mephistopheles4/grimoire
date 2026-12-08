@@ -964,11 +964,16 @@ export async function startListener(options = {}) {
       if (passes) spinner?.stop();
       const hadCurrent = Boolean(current);
       const familiarName = settings.name ?? DEFAULT_NAME;
-      if (turn.cut) {
-        if (isNameAddressed(text, familiarName)) chainNamed.add(turn.chain);
+      const stillCut = Boolean(turn.cut && !endedChains.has(turn.chain));
+      const prevNamed = chainNamed.delete(turn.chain);
+      if (stillCut) {
+        if (isNameAddressed(text, familiarName)) {
+          chainNamed.add(turn.chain);
+          if (chainNamed.size > 50) chainNamed.delete(chainNamed.values().next().value);
+        }
       } else {
-        const wasNamed = isNameAddressed(text, familiarName) || chainNamed.delete(turn.chain);
-        if (isNameGated() && !hadCurrent && !passes && (turn.tag || !silenced()) && !voiceMuted && spinnerClips.length > 0 && wasNamed) {
+        const wasNamed = prevNamed || isNameAddressed(text, familiarName);
+        if (isNameGated() && !hadCurrent && !notices.has('interrupted') && !passes && (turn.tag || !silenced()) && !voiceMuted && spinnerClips.length > 0 && wasNamed) {
           playSpinner(true);
         }
       }
@@ -1626,6 +1631,7 @@ export async function startListener(options = {}) {
       if (!phone) return;
       clearTimeout(phone.quiet);
       phones.delete(n);
+      for (const k of chainNamed) if (typeof k === 'string' && k.startsWith(`${n}.`)) chainNamed.delete(k);
       if (why === 'quiet') phonePipe?.dropped(n);
       liftTwice();
       armIdle();
