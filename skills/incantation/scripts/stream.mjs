@@ -78,6 +78,8 @@ const WAIT_MS = 3000;
 // ffplay for good, and every later line would sound that much after the levels drawn for it.
 // A mic clock that runs fast against the wall clock trims a little silence the same way.
 const SLACK_MS = 150;
+// A phone's voice frame that would start later than this behind its speaker's earlier ones is dropped (docs/spec/0034, S8.7.2).
+const VOICE_LATE_MS = 200;
 
 /** The session's player. `play(wav, heard)` queues a line and returns { done, stop }
  *  like the old player. `heard` is what sounds and `wav`, of the same length, is
@@ -110,6 +112,46 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   let released = 0; // of those, handed to onWrite as due to play
   const pending = [];
   const finishing = new Set();
+  // The phones' voices (docs/spec/0034, S8.7.2), by speaker: what waits to sound, at OUT_RATE. A voice is live,
+  // so it never waits for the output as a line does: what is due and cannot sound is dropped.
+  const voices = new Map(); // n -> { chunks: Int16Array[], length }
+  const dropVoices = count => {
+    for (const [n, v] of voices) {
+      let left = count;
+      while (left > 0 && v.chunks.length) {
+        const c = v.chunks[0];
+        if (c.length <= left) {
+          left -= c.length;
+          v.length -= c.length;
+          v.chunks.shift();
+        } else {
+          v.chunks[0] = c.subarray(left);
+          v.length -= left;
+          left = 0;
+        }
+      }
+      if (!v.length) voices.delete(n);
+    }
+  };
+  // Adds what is due of every voice into `out` and `ref`, from 0 to `due`, clipped at full scale.
+  const mixVoices = (out, ref, due) => {
+    for (const [n, v] of voices) {
+      let k = 0;
+      while (k < due && v.chunks.length) {
+        const c = v.chunks[0];
+        const take = Math.min(due - k, c.length);
+        for (let i = 0; i < take; i++) {
+          out[k + i] = Math.max(-32768, Math.min(32767, out[k + i] + c[i]));
+          ref[k + i] = Math.max(-32768, Math.min(32767, ref[k + i] + c[i]));
+        }
+        k += take;
+        v.length -= take;
+        if (take === c.length) v.chunks.shift();
+        else v.chunks[0] = c.subarray(take);
+      }
+      if (!v.length) voices.delete(n);
+    }
+  };
   const lineStarted = () => finishing.size > 0 || lines[0]?.pos > 0;
   // The line being played will not be heard, so the reference gets silence for it.
   const failStarted = () => {
@@ -213,6 +255,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
     if (cur?.fed && skip > 0) {
       written += skip;
       pending.push(new Int16Array(skip));
+      dropVoices(skip); // a voice's samples in the skipped span went with it: a voice never holds the stream back
       due -= skip;
       if (due <= 0) return;
     }
@@ -242,6 +285,8 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
         finishing.add(l);
       }
     }
+    if (cur?.fed) mixVoices(out, ref, due);
+    else dropVoices(due); // no output takes the stream yet: the voice due now is not heard
     written += due;
     if (cur?.fed) {
       cur.child.stdin.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
@@ -307,6 +352,19 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
           line.settle('killed');
         },
       };
+    },
+    /** One frame of phone `n`'s voice, 16 kHz mono 16-bit, to sound as soon as it is due (docs/spec/0034, S8.7.2).
+     *  A frame that would start more than 200 ms behind its speaker's earlier ones is dropped. */
+    voice(n, frame) {
+      if (dead || !Buffer.isBuffer(frame) || frame.length < 2) return;
+      const v = voices.get(n) ?? { chunks: [], length: 0 };
+      if (v.length > (VOICE_LATE_MS * OUT_RATE) / 1000) return;
+      const pcm = new Int16Array(frame.length >> 1);
+      for (let i = 0; i < pcm.length; i++) pcm[i] = frame.readInt16LE(i * 2);
+      const samples = resample(pcm, 16_000, OUT_RATE);
+      v.chunks.push(samples);
+      v.length += samples.length;
+      voices.set(n, v);
     },
     /** The default output is another one: a new ffplay before the next line. */
     changed() {
