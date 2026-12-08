@@ -25,7 +25,7 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
-/* Your name: compact row directly above the QR code inside .pop-body (docs/spec/0049, S5.5). */
+/* Your name: compact row directly above the QR code inside .pop-body (docs/spec/0050, S5.5). */
 .owner { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .owner label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
 .owner-row { display: flex; gap: 6px; }
@@ -33,7 +33,7 @@
 .owner-row .find::placeholder { color: var(--soft); opacity: 1; }
 .owner-row .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
 .owner .small { margin-top: 6px; }
-/* Group room switches (docs/spec/0049, S6.2). */
+/* Group room switches (docs/spec/0050, S6.2). */
 .group-rules { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .group-rules h3 { font-size: 12px; font-weight: 600; }
 .group-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

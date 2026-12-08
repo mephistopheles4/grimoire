@@ -31,6 +31,12 @@ export type Looked = {
 export type PullRequests = {
   /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while. */
   look(connection: string, lead: string): Looked
+  /** Non-mutating read of a conversation's current cards and known PR rows without arming or extending polling. */
+  peek(connection: string, lead: string): Looked
+  /** Extends look tracking while an attached panel waits behind a hidden tab, or awaits an immediate single-repo check. */
+  keep(connection: string, lead: string, repo?: string): Promise<Looked>
+  /** Ends wake look tracking for a detached panel immediately. */
+  drop(connection: string, lead: string): void
   /** Ends the run under way, and starts no other. */
   close(): void
 }
@@ -58,11 +64,13 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   const looks = new Map<string, Look>()
   const closing = new AbortController()
   /** When the last runs started, at most `MAX_RUNS` of them. */
+  const asking = new Map<string, Promise<void>>()
+  const waits = new Map<string, Set<() => void>>()
   let startedAt: number[] = []
   let isPolling = false
   let timer: NodeJS.Timeout | undefined
 
-  function look(connection: string, lead: string): Looked {
+  function inspect(connection: string, lead: string): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
     const list = leads.roster(lead)
     const { pinnedRepo } = leads.meta(lead) ?? {}
     const base = pinnedRepo?.toLowerCase()
@@ -83,11 +91,79 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
       if (card.repo === undefined) answers.base.set(number, row)
       else answers.named.set(repo, (answers.named.get(repo) ?? new Map()).set(number, row))
     }
-    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted })
-    void poll()
     // Merge compares the pinned name with a row's, so it is spelled as `gh` spells it once there is a row.
     const [row] = known.get(base ?? '')?.rows?.values() ?? []
-    return { cards, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) }
+    return {
+      wanted,
+      looked: { cards, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) },
+    }
+  }
+
+  function look(connection: string, lead: string): Looked {
+    const { looked, wanted } = inspect(connection, lead)
+    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted })
+    void poll()
+    return looked
+  }
+
+  const peek = (connection: string, lead: string): Looked => inspect(connection, lead).looked
+
+  async function waitForSlot(key: string, waitMs: number): Promise<void> {
+    await new Promise<void>(resolve => {
+      const group = waits.get(key) ?? new Set<() => void>()
+      waits.set(key, group)
+      const done = () => {
+        clearTimeout(waitTimer)
+        group.delete(done)
+        if (group.size === 0) waits.delete(key)
+        resolve()
+      }
+      const waitTimer = setTimeout(done, waitMs).unref()
+      group.add(done)
+    })
+  }
+
+  function wakeWaits(key?: string): void {
+    if (key !== undefined) {
+      for (const done of [...(waits.get(key) ?? [])]) done()
+      return
+    }
+    for (const group of [...waits.values()]) for (const done of [...group]) done()
+  }
+
+  async function keep(connection: string, lead: string, repo?: string): Promise<Looked> {
+    const key = `${connection}:${lead}`
+    const { looked, wanted } = inspect(connection, lead)
+    looks.set(key, { at: Date.now(), wanted })
+    if (repo !== undefined && !closing.signal.aborted) {
+      const target = repo.toLowerCase()
+      while (!closing.signal.aborted && looks.has(key)) {
+        const busy = asking.get(target)
+        if (busy) {
+          await busy
+          break
+        }
+        const waitMs = startedAt.length < MAX_RUNS ? 0 : EVERY_MS + startedAt[0] - Date.now()
+        if (waitMs <= 0) {
+          await ask(target)
+          break
+        }
+        await waitForSlot(key, waitMs)
+      }
+      return inspect(connection, lead).looked
+    }
+    void poll()
+    return looked
+  }
+
+  function drop(connection: string, lead: string): void {
+    const key = `${connection}:${lead}`
+    looks.delete(key)
+    wakeWaits(key)
+    if (!nextRepo()) {
+      clearTimeout(timer)
+      timer = undefined
+    }
   }
 
   // One run at a time, each for the repository that has waited longest, so that they take turns.
@@ -126,41 +202,55 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   }
 
   async function ask(repo: string): Promise<void> {
-    const before = known.get(repo)
-    const now: Known = { askedAt: Date.now(), rows: before?.rows, isDown: before?.isDown ?? false }
-    known.delete(repo)
-    known.set(repo, now)
-    startedAt = [...startedAt, now.askedAt].slice(-MAX_RUNS)
-    // The last two would put colours in what it prints. GH_CONFIG_DIR goes too (GRIM-204): Claude Code's
-    // environment may name an agent identity's folder, which only that identity's shell shim can use, so
-    // `gh` reads the owner's own folder, by the owner's accepted risk.
-    const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
-    const askGh = async () => {
-      const gh = programPath('gh', folder)
-      return 'value' in gh ? runs([gh.value, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
-    }
-    // Some programs cannot even be started, and then it throws.
-    let problem: unknown
-    const ran = await askGh().catch(thrown => void (problem = thrown))
-    if (closing.signal.aborted) return
-    const listed = ran?.exitCode === 0 ? parsePrList(ran.stdout) : undefined
-    const rows = listed && 'value' in listed ? answerFor(repo, listed.value) : undefined
-    if (rows) {
-      // `gh` lists the newest 100, so one that has ended can leave the list while a card still has it.
-      const isWanted = (number: number) => [...looks.values()].some(({ wanted }) => wanted.get(repo)?.has(number))
-      const left = [...(now.rows ?? [])].filter(([number, row]) => hasEnded(row.state) && isWanted(number))
-      known.set(repo, { ...now, rows: new Map([...left, ...rows]), isDown: false })
-    } else {
-      known.set(repo, { ...now, isDown: true })
-      if (!now.isDown) files.error('pull-requests', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
+    const busy = asking.get(repo)
+    if (busy) return busy
+    const runAsk = (async () => {
+      const before = known.get(repo)
+      const now: Known = { askedAt: Date.now(), rows: before?.rows, isDown: before?.isDown ?? false }
+      known.delete(repo)
+      known.set(repo, now)
+      startedAt = [...startedAt, now.askedAt].slice(-MAX_RUNS)
+      // The last two would put colours in what it prints. GH_CONFIG_DIR goes too (GRIM-204): Claude Code's
+      // environment may name an agent identity's folder, which only that identity's shell shim can use, so
+      // `gh` reads the owner's own folder, by the owner's accepted risk.
+      const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
+      const askGh = async () => {
+        const gh = programPath('gh', folder)
+        return 'value' in gh ? runs([gh.value, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
+      }
+      // Some programs cannot even be started, and then it throws.
+      let problem: unknown
+      const ran = await askGh().catch(thrown => void (problem = thrown))
+      if (closing.signal.aborted) return
+      const listed = ran?.exitCode === 0 ? parsePrList(ran.stdout) : undefined
+      const rows = listed && 'value' in listed ? answerFor(repo, listed.value) : undefined
+      if (rows) {
+        // `gh` lists the newest 100, so one that has ended can leave the list while a card still has it.
+        const isWanted = (number: number) => [...looks.values()].some(({ wanted }) => wanted.get(repo)?.has(number))
+        const left = [...(now.rows ?? [])].filter(([number, row]) => hasEnded(row.state) && isWanted(number))
+        known.set(repo, { ...now, rows: new Map([...left, ...rows]), isDown: false })
+      } else {
+        known.set(repo, { ...now, isDown: true })
+        if (!now.isDown) files.error('pull-requests', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
+      }
+    })()
+    asking.set(repo, runAsk)
+    try {
+      await runAsk
+    } finally {
+      asking.delete(repo)
     }
   }
 
   return {
     look,
+    peek,
+    keep,
+    drop,
     close() {
       clearTimeout(timer)
       closing.abort()
+      wakeWaits()
     },
   }
 }

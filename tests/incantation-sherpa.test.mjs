@@ -257,12 +257,12 @@ const SPEECH_CASES = [
   [' – ', ''],
 ];
 
-test('0049 claim C1: normalizeSpeech replaces em dashes, horizontal bars, and spaced en dashes while keeping compounds and newlines', () => {
+test('0050 claim C1: normalizeSpeech replaces em dashes, horizontal bars, and spaced en dashes while keeping compounds and newlines', () => {
   for (const [input, expected] of SPEECH_CASES) assert.equal(normalizeSpeech(input), expected, input);
   assert.equal(normalizeSpeech(123), '');
 });
 
-test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent WAV for dash-only input, and keeps retired profiles null', async () => {
+test('0050 claim C1: synthesize normalizes speech before Phonon, returns silent WAV for dash-only input, and keeps retired profiles null', async () => {
   const f = fixture();
   try {
     const calls = [];
@@ -286,7 +286,7 @@ test('0049 claim C1: synthesize normalizes speech before Phonon, returns silent 
   }
 });
 
-test('0049 claim C1: phonon-worker.py runtime loop normalizes spoken text and short-circuits empty/non-string input without calling tts.synth', t => {
+test('0050 claim C1: phonon-worker.py runtime loop normalizes spoken text and short-circuits empty/non-string input without calling tts.synth', t => {
   const here = dirname(fileURLToPath(import.meta.url));
   const workerPath = join(here, '..', 'skills', 'incantation', 'scripts', 'engines', 'phonon-worker.py');
   const py = ['python3', 'python'].find(cmd => {
@@ -352,7 +352,7 @@ test('0049 claim C1: phonon-worker.py runtime loop normalizes spoken text and sh
   assert.equal(out.trim(), 'ok');
 });
 
-test('0049 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
+test('0050 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
   const f = fixture();
   try {
     let addonLoaded = false;

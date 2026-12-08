@@ -28,7 +28,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -233,10 +233,13 @@ test('claim 4: a tool of the panel is hidden from the model, and refused to it',
   for (const tool of listed) assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, tool.name);
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
-  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_mic_command: { command: 'mute' } };
+  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' } };
   for (const name of OF_PAGE) {
     for (const params of [ofModel(A), ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), PANEL_REFUSALS.ownerOnly);
     isRefused(await lead.press(name, { ...args[name], more: 1 }), PANEL_REFUSALS.input);
+  }
+  for (const bad of [{ id: '', how: 'taken' }, { id: 123, how: 'taken' }, { id: '1-abcd', how: 'bogus' }]) {
+    isRefused(await lead.press('panel_wake_sent', bad), PANEL_REFUSALS.input);
   }
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
@@ -875,7 +878,7 @@ test('claim 8: a page in a browser has the eleven tools, with their inputs check
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
-  const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_mic_command'].includes(name));
+  const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
   assert.equal(allowed.length, 11);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);

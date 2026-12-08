@@ -37,9 +37,9 @@ export type PhoneSound = {
   holders(): string[]
   /** Whether the person's mute at the PC holds over the page as the PC's mic, as the listener said. Never about a phone. */
   isMutedAtPc(): boolean
-  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0049 S6.1). */
+  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0050 S6.1). */
   room(peers: number): void
-  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (docs/spec/0049 S6.1). */
+  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (docs/spec/0050 S6.1). */
   syncRoom(): void
   close(): void
 }
@@ -237,7 +237,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         } else if (type === 'y') {
           // A voice (S8.7.2): ticket C passes it on; until then it is dropped, and the pipe stays open.
         } else if (type === 'z') {
-          // PC-only preview WAV (docs/spec/0049, S5.3): strictly to the PC page hearer, never LAN phones.
+          // PC-only preview WAV (docs/spec/0050, S5.3): strictly to the PC page hearer, never LAN phones.
           if (page !== undefined) down(page, { wav: Buffer.from(body.subarray(4)), line: n })
         } else return void socket.destroy()
       }
@@ -341,7 +341,7 @@ export const PAGE_HOLDER = 'page'
 export type SharedSound = {
   /** A view of the pipe for those holders `isMine` names: what it sends about others is dropped, and it sees only its own holder. */
   join(route: SoundRoute, isMine: (id: string) => boolean): PhoneSound
-  /** Re-syncs the latest non-mine peer count to a running listener pipe (docs/spec/0049, S6.1). */
+  /** Re-syncs the latest non-mine peer count to a running listener pipe (docs/spec/0050, S6.1). */
   syncRoom(): void
   close(): void
 }

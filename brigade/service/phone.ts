@@ -251,7 +251,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     ? options.sound.join(route, id => id !== PAGE_HOLDER)
     : options.home === undefined ? undefined : openPhoneSound({ home: options.home, ...route })
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
-  // Non-mine joined phones count toward a 2+ group room (docs/spec/0049, S6.1); `mine: true` stays 1-on-1.
+  // Non-mine joined phones count toward a 2+ group room (docs/spec/0050, S6.1); `mine: true` stays 1-on-1.
   const nonMineCount = () => (isOn ? store.list().filter(p => !p.mine).length : 0)
   const pushRoom = () => sound?.room(nonMineCount())
   if (isOn && nonMineCount() > 0) pushRoom()
