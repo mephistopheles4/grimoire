@@ -205,10 +205,14 @@ test('0050 claim 5: a stale, absent, oversized or misshapen speakers file gives 
   assert.deepEqual(readSpeakers(home, NOW), [], 'absent');
   speakers([SAM]);
   assert.deepEqual(readSpeakers(home, NOW + FRESH_MS + 1), [], 'stale');
+  assert.deepEqual(readSpeakers(home, NOW - FRESH_MS - 1), [], 'stamped too far ahead');
+  speakers([SAM], String(NOW));
+  assert.deepEqual(readSpeakers(home, NOW), [], 'a stamp that is no number');
   for (const [tags, why] of [
     [[SAM, 'Sam said hello'], 'a heard word'],
     [['[voice] hello'], 'a line, not a tag'],
     [[`${SAM} and more`], 'text after the tag'],
+    [[`x${SAM}`], 'text before the tag'],
     [['[voice from -Sam on "Pixel"]'], 'a name no join takes'],
     [[1], 'not a string'],
     [Array(8).fill(SAM), 'more than seven'],

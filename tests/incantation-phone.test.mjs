@@ -524,8 +524,9 @@ test('0050 claim 2: run/speakers names who is heard, in the order they started, 
       await tick(5);
     }
   };
-  await at(1000);
-  assert.deepEqual(speakers().tags, [OMAR, '', TAG], 'still there a second after they stopped');
+  // Their turns end within a second of the quiet (the gate's end of speech); the listener keeps them a second more.
+  await at(1500);
+  assert.deepEqual(speakers().tags, [OMAR, '', TAG], 'still there 1.5 s after they stopped: their turns have ended, the second has not');
   await at(3000);
   await tick(50);
   assert.deepEqual(speakers().tags, [TAG], 'gone by three, and Ana is still heard');

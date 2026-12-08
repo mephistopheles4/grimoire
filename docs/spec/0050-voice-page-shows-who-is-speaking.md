@@ -18,7 +18,7 @@ The owner's words, as the lead passed them on: "I think we want to show the init
 
 As the approved prototype draws it. The page's DESIGN.md gains rule I41 with these words.
 
-1. **When.** Only while the state word is `Hearing`, and only while at least one phone is joined (decision 16: "yes"). Alone at the PC, nothing changes.
+1. **When.** Only while the state word is `Hearing`, and only while at least one phone is joined (decision 16: "yes"): on the joined list, as the band counts them, so a phone whose page closed counts until it is removed or ages out. Alone at the PC, nothing changes.
 2. **Where.** A column of chips at the left edge of the creature's place (I4), under the state word, so the creature's head keeps the top middle while it hears (0035, S4). As many chips as fit in the place's height, 40 px each; when more are heard, the last chip is a count, `+n`, in `soft` with no ring. In a pane under 420 px high, where the place is not drawn, smaller chips of 26 px stand in the row after the word.
 3. **A chip.** A circle of 34 px with a 1 px `edge` ring on `ground`, so its letters keep 4.5 to 1 on the creature, and the letters in `text` at 600. Neutral, the same for everyone (decision 16: "neutral"): the state's colours stay on the creature alone (I5). Nothing moves: a chip comes and goes at once (X6).
 4. **The letters.** One word of a name gives its first letter, `Sam` gives `S`; more words give the first letters of the first and the last, `Noor Haddad` gives `NH`; hyphens split words. Letters are whole graphemes, in any script, upper-cased by the page's locale. Where two chips shown at once would have the same letters, each shows its first word instead, cut at 8 graphemes.
@@ -67,12 +67,15 @@ Today a phone's page gets the owner's display name and no other person's name, a
 3. With no phone joined, `voice_view` has no `speakers`, and the page draws no chip.
 4. The letters follow S2.4, across scripts and for two people with the same letters; the PC's mic is the mic sign with no display name and the name's letters with one; a phone's own entry is `me`.
 5. A `run/speakers` that is stale, too big, or holds anything but `""` and tags of 0035's S3.7 gives no `speakers`.
-6. `run/speakers` and `speakers` hold no heard word, no tag text and no phone's name.
+6. `run/speakers` holds only tags and `""`, never a heard word; `speakers` holds no heard word, no tag text and no phone's name.
 7. The chips look as on the approved prototype, in light and dark, at 300 px wide and under 420 px high. The owner says yes on the built page, on GRIM-220.
+8. Where the creature has no place, at most three chips stand in the row after the word, the last a `+n` count when more are heard (S2.2).
 
 ## S7. Not in this version
 
 The page in Antigravity and Codex, whose server is `voice.ts`; a chip that shows how loud its person is; a colour for each person; a name on hover.
+
+Two phones joined under the same person and phone name share one tag (0034, S9.1), so they are one chip, and each of them reads it as its own. The chat cannot tell their lines apart either; joining under another name is the way out.
 
 ## S8. Questions for the owner
 

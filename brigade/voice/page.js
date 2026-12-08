@@ -423,7 +423,7 @@
     const words = wordsOf(name);
     return words.length ? (graphemes(words[0])[0] + (words.length > 1 ? graphemes(words.at(-1))[0] : '')).toLocaleUpperCase() : '';
   };
-  /** Each chip's letters, or none for a sign; two shown at once with the same letters show their first word, cut at 8 (S2.4). */
+  /** Each chip's letters, or none for a sign; two of those given with the same letters show their first word, cut at 8 (S2.4). Give it the chips shown. */
   function chipsOf(speakers) {
     const marks = speakers.map(one => (typeof one.who === 'string' && one.who.trim() ? initialsOf(one.who) : null));
     return speakers.map((one, n) => {
@@ -454,7 +454,7 @@
     const chip = ({ sign, text }, n) => h('li', { key: `chip ${n}`, class: `speaker${sign || graphemes(text).length <= 2 ? ' one' : ''}`, 'aria-hidden': 'true' },
       sign ? h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, sign === 'mic' ? SIGNS.mic : h('path', { d: PHONE_SIGN })) : text);
     return h('ul', { key: 'speakers', class: `speakers${isInRow ? ' in-row' : ''}`, role: 'img', 'aria-label': heardSentence(speakers) },
-      chipsOf(speakers).slice(0, shown).map(chip),
+      chipsOf(speakers.slice(0, shown)).map(chip),
       shown < speakers.length && h('li', { key: 'more', class: 'speaker more', 'aria-hidden': 'true' }, `+${speakers.length - shown}`));
   }
 

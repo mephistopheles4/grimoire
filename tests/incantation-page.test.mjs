@@ -1710,6 +1710,10 @@ test('0050 claims 1 and 4: under Hearing, a chip for each person heard, in the o
   server.view = heard('ليلى', 'Sam', 'Samantha-Jane Okafor');
   await passed(500);
   assert.deepEqual(chips(root), ['ل', 'S', 'SO']);
+  // A hyphen splits words, and a letter with a combining mark is one grapheme.
+  server.view = heard('Jo-Ann', 'Émile Zola', 'Zoë');
+  await passed(500);
+  assert.deepEqual(chips(root), ['JA', 'ÉZ', 'Z']);
   server.view = heard('Sam', 'Sara');
   await passed(500);
   assert.deepEqual(chips(root), ['Sam', 'Sara']);
@@ -1725,7 +1729,7 @@ test('0050 claims 1 and 4: under Hearing, a chip for each person heard, in the o
 
 test('0050 claims 2 and 3: no chip with no speakers, an empty list, or a word other than Hearing', async () => {
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing') }));
-  assert.deepEqual(chips(root), []);
+  assert.deepEqual(groupOf(root), []);
   server.view = listening({ mic: mic('hearing'), speakers: [] });
   await passed(500);
   assert.deepEqual(groupOf(root), []);
@@ -1734,7 +1738,7 @@ test('0050 claims 2 and 3: no chip with no speakers, an empty list, or a word ot
   assert.deepEqual(chips(root), []);
 });
 
-test('0050 S2.2: with no place for the creature the chips stand in the row after the word, three at most, the rest one count', async () => {
+test('0050 claim 8, S2.2: with no place for the creature the chips stand in the row after the word, three at most, the rest one count', async () => {
   // The stand-in draws no creature, as a machine that cannot draw it: so there is no place, and the row holds them.
   const seven = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus'].map(who => ({ from: 'phone', who }));
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing'), speakers: seven.slice(0, 3) }));
@@ -1745,6 +1749,10 @@ test('0050 S2.2: with no place for the creature the chips stand in the row after
   assert.deepEqual(chips(root), ['A', 'B', '+5']);
   assert.equal(root.querySelectorAll('.speaker').at(-1).getAttribute('class'), 'speaker more');
   assert.equal(groupOf(root)[0].startsWith('Hearing Ana, on a phone; Bo'), true, 'the group still names all seven');
+  // The twin rule is for chips shown at once: one behind the count changes no shown chip.
+  server.view = listening({ mic: mic('hearing'), speakers: ['Sam', 'Bo', 'Cy', 'Sara'].map(who => ({ from: 'phone', who })) });
+  await passed(500);
+  assert.deepEqual(chips(root), ['S', 'B', '+2']);
 });
 
 test('0050 claim 4: on a phone its own person is you, and the PC\'s mic is the PC mic', async () => {
