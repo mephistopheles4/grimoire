@@ -23,6 +23,8 @@ const SAY_MS = 280_000
 const IDLE_MS = 65_000
 const GOODBYE_MS = 20_000
 const MAX_SAID = 20
+const MAX_LINES = 40
+const MAX_LINE_CHARS = 4000
 const MAX_PROGRESS = 3
 
 const HEARD = /^Heard(?: \(after reply\))?: "(.*)"$/
@@ -69,6 +71,8 @@ type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean 
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
+export type TranscriptLine = { from: 'mic' | 'chat'; who: string; text: string }
+
 /** What the page draws: the state, and while voice is on, the mic and the words. */
 export type View = {
   state: string
@@ -76,6 +80,7 @@ export type View = {
   mic?: Mic | null
   heard?: string
   said?: string[]
+  lines?: TranscriptLine[]
   missed?: string[]
   notices?: { what: string; name?: string }[]
 }
@@ -139,6 +144,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
 
   let heard = ''
   let said: string[] = []
+  let transcript: TranscriptLine[] = []
   let missed: { id: string; text: string }[] = []
   /** What went wrong and still holds, for the page. */
   let fallback: string | undefined
@@ -166,7 +172,9 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
       turns++
       own = takenOut = 0
       isWorking = false
-      heard = words.join(' ')
+      const spokenText = words.join(' ')
+      heard = spokenText
+      transcript = [...transcript, { from: 'mic' as const, who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
     }
     const isReady = given.some(line => line.startsWith('ready '))
     if (isReady && phase === 'starting') phase = 'on'
@@ -234,7 +242,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     dropped += current.dropped + (line.hasWords ? 1 : 0)
     // An answer that did not arrive is none.
     asked ??= current.asked
-    if (current.heard.length > 0) missed = [...missed, { id: line.id, text: current.heard.join(' ') }].slice(-MAX_SAID)
+    if (current.heard.length > 0) missed = [...missed, ...current.heard.map(text => ({ id: line.id, text: text.slice(0, MAX_LINE_CHARS) }))].slice(-MAX_SAID)
     settle()
   }
 
@@ -410,6 +418,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     const hasFailed = answer === 'say-failed' || answer === 'say-no-player'
     if (!hasFailed && !PLAYED.includes(answer)) return
     said = [...said, line].slice(-MAX_SAID)
+    transcript = [...transcript, { from: 'chat' as const, who: 'Chat', text: line.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
     unplayed = hasFailed ? answer : undefined
   }
 
@@ -506,6 +515,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     notices = []
     heard = ''
     said = []
+    transcript = []
     missed = []
     fallback = unplayed = undefined
     step = undefined
@@ -518,7 +528,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     // The listener is asked for `working` before a mute too, when the model does nothing.
     const shown = mic?.word === 'working' && !isWorking ? { ...mic, word: 'listening' as const } : mic
     const notices = [...(fallback === undefined ? [] : [{ what: 'mic-fallback', name: fallback }]), ...(hasLostTurn ? [{ what: 'stt-dropped' }] : []), ...(unplayed ? [{ what: unplayed }] : [])]
-    return { state: phase, mic: shown, heard, said, missed: missed.map(({ text }) => text), notices }
+    return { state: phase, mic: shown, heard, said, lines: transcript, missed: missed.map(({ text }) => text), notices }
   }
 
   const beat = setInterval(() => {

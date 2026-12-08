@@ -196,7 +196,7 @@ for (const name of APPS) {
     const lines = page.app.messages.filter(line => line.includes('rename the file'));
     assert.deepEqual([lines.length, new Set(lines).size], [3, 1]);
     assert.match(lines[0], name === 'codex' ? /^\[voice [a-z0-9]{6}\] Heard/ : /^\[voice\] Heard/);
-    assert.match(page.seen(), /Last heardrename the file/);
+    assert.match(page.seen(), /What was saidYouPC mic:rename the file/);
 
     // It does not answer the next one, and voice goes on.
     page.app.takes = () => new Promise(() => {});
@@ -214,7 +214,7 @@ for (const name of APPS) {
     heardMic = null;
     await pass(1000);
     assert.equal(own.listener.isOver, true);
-    assert.match(page.seen(), /^Voice is offYou stopped it\.Start listening.*This may not have reached the chat:and the purple one.*Last heardand the purple one/);
+    assert.match(page.seen(), /^Voice is offYou stopped it\.Start listening.*This may not have reached the chat:and the purple one.*What was said.*and the purple one/);
     assert.ok(page.app.messages.every(line => /^\[voice( [a-z0-9]{6})?\] .* · line \d+-[a-z0-9]{4}$/.test(line)), 'only the server\'s lines');
     assert.match(page.app.messages.at(-1), /voice ended: the owner pressed Stop/);
   });
@@ -645,6 +645,31 @@ test('0035 claim 3: a new heard line is followed like a spoken one, also when th
 test('0035 claim 7: a view with no list draws what it drew before', async () => {
   const { seen } = await openInBrowser(listening({ said: ['Hi. I am listening.'] }));
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceStop voiceWhat the chat saidHi. I am listening.');
+});
+
+test('0049 claim C3: MCP App hides Last heard whenever server supports lines, preserves talk() on over, and ignores begin() empty lines on legacy fixtures', async () => {
+  // Empty lines from server immediately renders unified What was said without flashing Last heard.
+  const app = await openPage(on({ heard: '', said: [], lines: [] }));
+  assert.doesNotMatch(app.seen(), /Last heard/);
+  assert.match(app.seen(), /What was saidNothing yet\./);
+
+  // Live turns and spoken replies populate What was said and survive into PARTS.over with .lost highlights.
+  app.server.view = on({ heard: 'drop it', said: ['Hi.'], lines: [chatSaid('Hi.'), youSaid('drop it')], missed: ['drop it'] });
+  await app.passed(500);
+  assert.doesNotMatch(app.seen(), /Last heard/);
+  assert.match(app.seen(), /What was saidChat:Hi\.YouPC mic:drop it/);
+  app.server.view = over('outside');
+  await app.passed(500);
+  assert.doesNotMatch(app.seen(), /Last heard/);
+  assert.match(app.seen(), /What was saidChat:Hi\.YouPC mic:drop itMay not have reached the chat/);
+
+  // Starting on a legacy fixture omitting `lines` does not let begin() flip usesTalk to true.
+  const legacy = await openPage({ state: 'ready' });
+  await legacy.passed(550);
+  await legacy.press('Start listening');
+  legacy.server.view = on({ heard: 'rename the file', said: ['Hi.'] });
+  await legacy.passed(500);
+  assert.match(legacy.seen(), /Last heardrename the fileWhat the chat saidHi\./);
 });
 
 test('claim 2: the presses in a browser call for what they say, and none of them says that closing the page stops the mic', async () => {
