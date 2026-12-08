@@ -1229,18 +1229,31 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   mic.voiceIs(false);
 });
 
-test('0049 claim C6: browser voice_settings blocks writes/previews in Browser pane, refuses phones, and allows reads', async () => {
-  const { mod, service } = await serve();
+test('0049 claim C6 & C8: browser voice_settings blocks writes/previews in Browser pane, allows default browser writes/relabeling, and refuses phones even while on', async () => {
+  const { mod, signIn, service, on, run } = await serve();
+  const settingsFile = join(run, '..', 'settings.json');
+  writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', name: 'Pip' }));
   // Browser pane open: read succeeds, write & preview refused.
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   assert.ok(link);
   const { origin, hash } = new URL(link);
   const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
-  assert.equal((await post('/call', { tool: 'voice_settings', inputs: {} }, token)).data.wisp.name, 'Wisp');
-  assert.match((await post('/call', { tool: 'voice_settings', inputs: { name: 'Pip' } }, token)).refused, /Browser pane/);
+  assert.equal((await post('/call', { tool: 'voice_settings', inputs: {} }, token)).data.wisp.name, 'Pip');
+  assert.match((await post('/call', { tool: 'voice_settings', inputs: { name: 'Nova' } }, token)).refused, /Browser pane/);
   assert.match((await post('/call', { tool: 'voice_settings', inputs: { preview: 'One sec.' } }, token)).refused, /Browser pane/);
-  // Phone listener refuses voice_settings and omits wisp from voice_view.
+  // Default browser (isInPane: false): writes succeed and chat lines use the updated familiar name.
+  await mod({ open: { session: CHAT, isInPane: false } });
+  const { call } = await signIn();
+  const saved = await call('voice_settings', { name: 'Nova' });
+  assert.equal(saved.data.wisp.name, 'Nova');
+  on('listening', 'on');
+  await mod({ started: { session: CHAT } });
+  writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Hello there.'] }));
+  const bView = await call('voice_view');
+  assert.equal(bView.data.wisp.name, 'Nova');
+  assert.equal(bView.data.lines.find(l => l.from === 'chat')?.who, 'Nova', 'browser view relabels chat lines dynamically');
+  // Phone listener refuses voice_settings and omits wisp from voice_view both while ready and while on.
   assert.deepEqual(await service.voice.page({ tool: 'voice_settings', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
   assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.wisp, undefined);
 });

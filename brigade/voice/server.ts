@@ -204,6 +204,8 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
             if (ans === 'busy') return refused(REFUSED.previewBusy)
             return refused(REFUSED.previewFailed)
           }
+          if (voice?.isActive() && !voice.isOn()) return refused(REFUSED.previewClosing)
+          if (!voice?.isActive() && readMic()) return refused(REFUSED.previewElsewhere)
           const res = await previewOffVoice(home, action.text)
           return res.ok ? done({ previewed: true }) : refused(res.unset ? REFUSED.settingsUnset : REFUSED.previewFailed)
         } finally {
