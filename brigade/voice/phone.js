@@ -151,6 +151,13 @@ function connectHost() {
     bar, el('div', { class: 'pop-foot' }, closeButton));
   closeButton.addEventListener('click', () => pop.hidePopover());
   const isOpen = () => pop.matches(':popover-open');
+  // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
+  let wasOpen = false;
+  const toggle = () => {
+    if (wasOpen) isOpen() && pop.hidePopover();
+    else pop.togglePopover();
+    wasOpen = false;
+  };
   /** Opens the popover, so a reason or the next press is in sight. */
   const showPop = () => !isOpen() && pop.showPopover();
   /** The page's redraw, given by page.js with the button's `h`, so the button shows what the popover changed. */
@@ -507,7 +514,7 @@ function connectHost() {
       redraw = render;
       return h('button', {
         key: 'phone', id: 'phone-button', type: 'button', class: `button icon-button share${sound.isMine ? ' live' : ''}`,
-        'aria-label': 'This phone', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), 'aria-controls': 'phone-pop', onclick: () => pop.togglePopover(),
+        'aria-label': 'This phone', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), 'aria-controls': 'phone-pop', onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: PHONE_SIGN })),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));

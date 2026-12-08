@@ -1765,3 +1765,38 @@ test('0051 claim 4: on a phone its own person is you, and the PC\'s mic is the P
   assert.deepEqual(chips(root), ['M', MIC_SIGN, 'S']);
   assert.deepEqual(groupOf(root), ['Hearing you; the PC mic and Sam, on a phone.']);
 });
+
+// GRIM-326: a second press on a popover's own button closes it. A real click on that button first light-dismisses
+// the popover at pointerdown, then fires click; the stand-in has no light dismiss, so the test plays it.
+const pressAgain = async (button, pop) => {
+  button.onpointerdown?.({});
+  pop.hidePopover();
+  button.onclick({ detail: 1, preventDefault() {} });
+  await settle();
+};
+
+test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
+  const pc = await openInBrowser(listening());
+  for (const [label, id] of [['Multiplayer voice', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {
+    await pc.press(label);
+    const pop = pc.page.getElementById(id);
+    assert.equal(pop.matches(':popover-open'), true, `${label} opens`);
+    await pressAgain(pc.find(label), pop);
+    assert.equal(pop.matches(':popover-open'), false, `${label} closes on a second press`);
+    pc.find(label).onclick({ detail: 1, preventDefault() {} });
+    await settle();
+    assert.equal(pop.matches(':popover-open'), true, `${label} opens again on a third`);
+    pop.hidePopover();
+  }
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const phone = await openWithMic({ answers: { voice_view: on } });
+  await phone.passed(3000);
+  const pop = phone.page.getElementById('phone-pop');
+  const button = phone.page.getElementById('phone-button');
+  if (pop.matches(':popover-open')) pop.hidePopover(); // joining may open it to show the next press
+  button.onclick({});
+  await settle();
+  assert.equal(pop.matches(':popover-open'), true, 'the phone sheet opens');
+  await pressAgain(button, pop);
+  assert.equal(pop.matches(':popover-open'), false, 'the phone sheet closes on a second press');
+});

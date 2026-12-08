@@ -53,6 +53,13 @@ function createMultiplayer(given) {
   document.body.append(pop);
 
   const isOpen = () => pop.matches(':popover-open');
+  // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
+  let wasOpen = false;
+  const toggle = () => {
+    if (wasOpen) isOpen() && pop.hidePopover();
+    else pop.togglePopover();
+    wasOpen = false;
+  };
 
   /** Takes an answer of the service's, keeping only what the popup draws. */
   function take(data) {
@@ -297,7 +304,7 @@ function createMultiplayer(given) {
     button: () =>
       h('button', {
         key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${state.isOn ? ' live' : ''}`,
-        'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onclick: () => pop.togglePopover(),
+        'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Multiplayer voice')),

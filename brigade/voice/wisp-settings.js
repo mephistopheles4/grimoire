@@ -52,6 +52,13 @@ function createWispSettings(given) {
   document.body.append(pop);
 
   const isOpen = () => pop.matches(':popover-open');
+  // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
+  let wasOpen = false;
+  const toggle = () => {
+    if (wasOpen) isOpen() && pop.hidePopover();
+    else pop.togglePopover();
+    wasOpen = false;
+  };
   const focusInside = () => {
     const active = document.activeElement;
     return Boolean(active && (typeof pop.contains === 'function' ? pop.contains(active) : active.closest?.('#wisp-settings') === pop) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
@@ -275,7 +282,7 @@ function createWispSettings(given) {
         key: 'wisp-settings', id: 'wisp-settings-button', type: 'button',
         class: `button icon-button wisp-btn${quiet ? '' : ' right'}`,
         'aria-label': 'Wisp settings', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()),
-        onclick: () => pop.togglePopover(),
+        onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Wisp settings'));
