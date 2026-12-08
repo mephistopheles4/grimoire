@@ -51,8 +51,9 @@
 .icon-button .slash { stroke-width: 1.75; }
 .tip { position: absolute; z-index: 2; bottom: calc(100% + 7px); left: -1px; padding: 4px 8px; border-radius: 4px; background: var(--solid); color: var(--on-solid); font-size: 12px; font-weight: 500; line-height: 1.45; white-space: nowrap; visibility: hidden; }
 .stop .tip { left: auto; right: -1px; }
-/* The pane's pop-out link, in the band's line beside the mic's state (spec 0044, S7.1, GRIM-326). */
-.popout { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* The pane's pop-out sign, in the band's line beside the mic's state (spec 0044, S7.1, GRIM-326). */
+.popout { display: inline-flex; vertical-align: -0.15em; margin-left: 2px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.popout svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .popout:hover { color: var(--text); }
 .popout-line { padding: 12px var(--side) 0; }
 /* The gap between the button and its words belongs to them, so the pointer can cross it. */

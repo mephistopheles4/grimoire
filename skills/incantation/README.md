@@ -144,7 +144,7 @@ stop there, and start voice again with **Start listening**.
   stays until you close it.
 - **To have it in your default browser** while Claude Desktop has the Browser pane, type
   `/incantation browser default`. The pane keeps its copy of the page with the mic off, so you
-  talk through the page in your browser. In the pane, the Open in your browser link beside the mic's state does
+  talk through the page in your browser. In the pane, the pop-out sign beside the mic's state does
   the same and closes the pane's copy. The choice stays: **Open page** and the page that opens
   when voice starts go to your default browser too, until you type `/incantation browser`.
 - **If you don't want it,** type `/incantation browser off`. The button and

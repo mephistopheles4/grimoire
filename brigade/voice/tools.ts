@@ -145,7 +145,7 @@ export const REFUSED = {
   page: 'Refused: only the Incantation page may call this.\nNEXT: Leave this call to the Incantation page.',
   failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',
   settingsUnset: 'Refused: Incantation is not set up yet.\nNEXT: Run /incantation install first.',
-  settingsPane: "Refused: Wisp settings can't be changed in the Browser pane.\nNEXT: Use Open in your browser, beside the mic's state, to move this page to your browser.",
+  settingsPane: "Refused: Wisp settings can't be changed in the Browser pane.\nNEXT: Use the pop-out sign beside the mic's state to move this page to your browser.",
   previewBusy: 'Refused: voice is busy speaking or previewing right now.\nNEXT: Wait a moment and press Preview cue again.',
   previewMuted: 'Refused: the spoken voice is muted.\nNEXT: Unmute the voice, then press Preview cue again.',
   previewElsewhere: 'Refused: voice is on in another chat or app.\nNEXT: Stop voice there first, or preview cues from that chat.',

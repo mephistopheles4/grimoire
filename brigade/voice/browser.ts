@@ -111,7 +111,7 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
-/** How long the pop-out link's answer has to reach the pane's page before the new page ends it, and what that page says. */
+/** How long the pop-out sign's answer has to reach the pane's page before the new page ends it, and what that page says. */
 const POP_OUT_MS = 200
 export const POP_OUT_SAYS = 'Opening this page in your browser.'
 
@@ -275,7 +275,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
-    // The page in the Browser pane shows its pop-out link (0044, S7.1, GRIM-326).
+    // The page in the Browser pane shows its pop-out sign (0044, S7.1, GRIM-326).
     const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
     if (!mic) {
       lines = []
@@ -349,7 +349,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         return 'refused' in answer ? answer : { data: answer }
       }
       case 'voice_popout': {
-        // The pane's pop-out link (0044, S7.1, GRIM-326): the page opens in the default browser, which ends the pane's copy.
+        // The pane's pop-out sign (0044, S7.1, GRIM-326): the page opens in the default browser, which ends the pane's copy.
         if (isPhone || caller === undefined || !isInPaneNow || pageOpener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
         // After this answer has gone: the new page ends this one, and its server with it.
         const opener = pageOpener

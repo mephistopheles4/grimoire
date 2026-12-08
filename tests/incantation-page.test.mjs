@@ -1981,8 +1981,11 @@ test("0044 S7.1, GRIM-326: the pop-out link sits in the band beside the mic's st
   const calls = [];
   pane.app.tools.voice_popout = inputs => (calls.push(inputs), { data: { said: 'Opening this page in your browser.' } });
   const link = pane.page.body.all().find(node => node.getAttribute?.('class') === 'popout');
-  assert.equal(link.textContent, 'Open in your browser');
-  assert.match(link.parent.textContent, /^The mic is open · Open in your browser$/, 'inline, after the mic text');
+  assert.equal(link.getAttribute('aria-label'), 'Open in your browser');
+  assert.equal(link.getAttribute('title'), 'Open in your browser', 'its tip');
+  assert.ok(link.kids.some(node => node.tag === 'svg'), 'the box-and-arrow sign, no words');
+  assert.equal(link.parent.kids.at(-1), link, 'inline, right after the mic text');
+  assert.match(link.parent.textContent, /^The mic is open $/);
   link.onclick({ detail: 1, preventDefault() {} });
   await settle();
   assert.deepEqual(calls, [{}]);
