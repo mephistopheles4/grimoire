@@ -111,6 +111,10 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
+/** How long the pop-out button's answer has to reach the pane's page before the new page ends it, and what that page says. */
+const POP_OUT_MS = 200
+export const POP_OUT_SAYS = 'Opening this page in your browser.'
+
 /** The newest lines the list keeps, and the most of one line (0035, S3.4). */
 const MAX_LINES = 40
 const MAX_TEXT = 4000
@@ -271,9 +275,11 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
+    // The page in the Browser pane shows its pop-out button (0044, S7.1, GRIM-326).
+    const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
     if (!mic) {
       lines = []
-      return { data: { state: 'ready', ...host, ...wisp } }
+      return { data: { state: 'ready', ...host, ...wisp, ...pane } }
     }
     sound?.syncRoom()
     // The page that the holder opened gets the list (0035, S3.6), and so does every joined phone: the same chat
@@ -286,7 +292,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (docs/spec/0051, S2.1): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane } }
   }
 
   /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
@@ -341,6 +347,14 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return { refused: VOICE_PAGE_SAYS.tool }
         const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) })
         return 'refused' in answer ? answer : { data: answer }
+      }
+      case 'voice_popout': {
+        // The pane's pop-out button (0044, S7.1, GRIM-326): the page opens in the default browser, which ends the pane's copy.
+        if (isPhone || caller === undefined || !isInPaneNow || pageOpener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
+        // After this answer has gone: the new page ends this one, and its server with it.
+        const opener = pageOpener
+        setTimeout(() => void openInTurn(false, opener), POP_OUT_MS)
+        return { data: { said: POP_OUT_SAYS } }
       }
       case 'voice_settings': {
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
@@ -460,7 +474,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
+    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings', 'voice_popout'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
     close: () => {
       lines = []
       pageSound.close()

@@ -19,7 +19,7 @@ import { startService } from '../service/service.ts';
 import { browser, connect, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
 import { PassThrough } from 'node:stream';
-import { addedTo } from './browser.ts';
+import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
 import { browserAnswer } from '../start-run.ts';
@@ -1301,4 +1301,28 @@ test('0050 claim C6 & C8: browser voice_settings blocks writes/previews in Brows
   // Phone listener refuses voice_settings and omits wisp from voice_view both while ready and while on.
   assert.deepEqual(await service.voice.page({ tool: 'voice_settings', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
   assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.wisp, undefined);
+});
+
+test('0044 S7.1, GRIM-326: the page in the Browser pane shows the pop-out button, and its press opens the default browser and ends the pane\'s copy', async () => {
+  const { mod, links } = await serve();
+  const { link } = await mod({ open: { session: CHAT, isInPane: true } });
+  const { origin, hash } = new URL(link);
+  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const { token } = await post('/sign-in', { code: hash.slice(1) });
+  assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, true);
+  assert.deepEqual(links, [], 'no browser yet');
+  assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { data: { said: POP_OUT_SAYS } });
+  await until(() => links.length === 1, 'the default browser opened once');
+  await assert.rejects(post('/call', { tool: 'voice_view' }, token), "the pane's copy is over");
+});
+
+test('GRIM-326: a page outside the pane has no pop-out button, and its press is refused', async () => {
+  const { mod, links } = await serve();
+  await mod({ open: { session: CHAT } });
+  const page = new URL(links[0].href);
+  const post = async (path, body, token) => (await fetch(page.origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: page.origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const { token } = await post('/sign-in', { code: page.hash.slice(1) });
+  assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, undefined);
+  assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { refused: VOICE_PAGE_SAYS.tool });
+  assert.equal(links.length, 1);
 });
