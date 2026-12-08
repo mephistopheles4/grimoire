@@ -21,6 +21,18 @@
 .state { font-size: 17px; font-weight: 600; line-height: 24px; }
 /* Where the creature is at full strength. No text is here. */
 .home { height: clamp(120px, 36vh, 264px); margin: 6px 0 10px; }
+/* Who is speaking (I41): a column at the left of the creature's place, under the word, so its head keeps the top middle. */
+.home { position: relative; }
+.speakers { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* Each chip has a ground of its own, so its letters keep 4.5 to 1 on the creature (I4); neutral, the same for everyone. */
+.speaker { display: grid; place-items: center; box-sizing: border-box; min-width: 34px; height: 34px; padding: 0 9px; border: 1px solid var(--edge); border-radius: 17px; background: var(--ground); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: .02em; white-space: nowrap; unicode-bidi: isolate; }
+.speaker.one { width: 34px; padding: 0; font-size: 14px; }
+.speaker svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.speaker.more { width: 34px; padding: 0; border-color: transparent; color: var(--soft); font-weight: 500; }
+/* With no place for the creature, the chips stand in the row after the word, smaller. */
+.speakers.in-row { position: static; flex-direction: row; align-self: center; margin-right: auto; gap: 4px; }
+.in-row .speaker, .in-row .speaker.one, .in-row .speaker.more { width: auto; min-width: 26px; height: 26px; padding: 0 6px; font-size: 12px; }
+.in-row .speaker svg { width: 15px; height: 15px; }
 .band > .row + .mutes { margin-top: 10px; }
 .band p + .mutes { margin-top: 8px; }
 .mutes .right { margin-left: auto; }

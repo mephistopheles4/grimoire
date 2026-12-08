@@ -1691,3 +1691,69 @@ test('0049 claim C11: Multiplayer popover reads live view.wisp, toggles group sw
   assert.deepEqual(calls.at(-1), { proactiveGroup: true });
   assert.equal(pop.all().find(n => n.getAttribute('aria-labelledby') === 'group-proactive-label').getAttribute('aria-checked'), 'true');
 });
+
+// --- who is speaking (docs/spec/0050-voice-page-shows-who-is-speaking.md, whose S6 numbers these claims) ---
+
+const chips = root => root.querySelectorAll('.speaker').map(node => (node.querySelector('path') ? `<${node.querySelector('path').getAttribute('d').slice(0, 6)}>` : '') + node.textContent);
+const groupOf = root => root.querySelectorAll('.speakers').map(node => node.getAttribute('aria-label'));
+const MIC_SIGN = '<M5.25 >';
+const PHONE_SIGN = '<M7.5 2>';
+
+test('0050 claims 1 and 4: under Hearing, a chip for each person heard, in the order given, with letters from each name', async () => {
+  const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing'), speakers: [{ from: 'phone', who: 'Noor Haddad' }, { from: 'mic', host: true }, { from: 'phone', who: 'jo-ann o’neil' }] }));
+  assert.deepEqual(chips(root), ['NH', MIC_SIGN, 'JO']);
+  assert.deepEqual(groupOf(root), ['Hearing Noor Haddad, on a phone; you, on the PC mic and jo-ann o’neil, on a phone.']);
+  assert.ok(root.querySelectorAll('.speaker').every(node => node.getAttribute('aria-hidden') === 'true'), 'a screen reader reads the group, not the letters');
+  // Letters are whole graphemes, in any script; two with the same letters show their first names, cut at 8.
+  // (The stand-in draws no creature, so its row shows three at most.)
+  const heard = (...names) => listening({ mic: mic('hearing'), speakers: names.map(who => ({ from: 'phone', who })) });
+  server.view = heard('ليلى', 'Sam', 'Samantha-Jane Okafor');
+  await passed(500);
+  assert.deepEqual(chips(root), ['ل', 'S', 'SO']);
+  server.view = heard('Sam', 'Sara');
+  await passed(500);
+  assert.deepEqual(chips(root), ['Sam', 'Sara']);
+  server.view = heard('Bartholomew Smith', 'Bartholomew Stone', 'Sam');
+  await passed(500);
+  assert.deepEqual(chips(root), ['Bartholo', 'Bartholo', 'S']);
+  // The host by name: the PC's mic and the owner's phone get the name's letters, and the unnamed owner's phone its sign.
+  server.view = listening({ mic: mic('hearing'), speakers: [{ from: 'mic', who: 'Ali Reza', host: true }, { from: 'phone', host: true }] });
+  await passed(500);
+  assert.deepEqual(chips(root), ['AR', PHONE_SIGN]);
+  assert.deepEqual(groupOf(root), ['Hearing Ali Reza, on the PC mic and you, on your phone.']);
+});
+
+test('0050 claims 2 and 3: no chip with no speakers, an empty list, or a word other than Hearing', async () => {
+  const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing') }));
+  assert.deepEqual(chips(root), []);
+  server.view = listening({ mic: mic('hearing'), speakers: [] });
+  await passed(500);
+  assert.deepEqual(groupOf(root), []);
+  server.view = listening({ mic: mic('thinking'), speakers: [{ from: 'phone', who: 'Sam' }] });
+  await passed(500);
+  assert.deepEqual(chips(root), []);
+});
+
+test('0050 S2.2: with no place for the creature the chips stand in the row after the word, three at most, the rest one count', async () => {
+  // The stand-in draws no creature, as a machine that cannot draw it: so there is no place, and the row holds them.
+  const seven = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus'].map(who => ({ from: 'phone', who }));
+  const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing'), speakers: seven.slice(0, 3) }));
+  assert.deepEqual(chips(root), ['A', 'B', 'C']);
+  assert.equal(root.querySelector('.speakers').closest('.row') !== null, true, 'in the row');
+  server.view = listening({ mic: mic('hearing'), speakers: seven });
+  await passed(500);
+  assert.deepEqual(chips(root), ['A', 'B', '+5']);
+  assert.equal(root.querySelectorAll('.speaker').at(-1).getAttribute('class'), 'speaker more');
+  assert.equal(groupOf(root)[0].startsWith('Hearing Ana, on a phone; Bo'), true, 'the group still names all seven');
+});
+
+test('0050 claim 4: on a phone its own person is you, and the PC\'s mic is the PC mic', async () => {
+  const view = { ...on({ heard: '', mic: mic('hearing') }), host: 'the owner', speakers: [{ from: 'phone', who: 'Maya', me: true }, { from: 'mic', host: true }, { from: 'phone', who: 'Sam' }] };
+  const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', view);
+  field('join-person').value = 'Maya';
+  await submit();
+  await settle();
+  const root = page.getElementById('page');
+  assert.deepEqual(chips(root), ['M', MIC_SIGN, 'S']);
+  assert.deepEqual(groupOf(root), ['Hearing you; the PC mic and Sam, on a phone.']);
+});
