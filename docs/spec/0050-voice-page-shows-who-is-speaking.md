@@ -49,9 +49,9 @@ As the approved prototype draws it. The page's DESIGN.md gains rule I41 with the
 
 ## S3. How it reaches the page
 
-1. **The listener** writes `run/speakers` beside `run/levels`: one line of JSON, `{"stamp":<epoch ms>,"tags":[...]}`. Each item is a source it hears now or heard within the last 1000 ms: `""` for this computer's mic (the recorder or the PC's page, 0044), or that phone's tag (0034, S9.1), at most 7, in the order each started. The PC's mic is left out while this computer's mute holds. It writes the file when the list changes and on the heartbeat, as it writes `run/levels`, and never a heard word.
+1. **The listener** writes `run/speakers` beside `run/levels`: one line of JSON, `{"stamp":<epoch ms>,"tags":[...]}`. Each item is a source its gate hears now (a turn is open) or heard within the last 1000 ms: `""` for this computer's mic (the recorder or the PC's page, 0044), or that phone's tag (0034, S9.1), at most 7, in the order each started. It writes the file when the list changes and on the heartbeat, as it writes `run/levels`, and never a heard word.
 2. **The service** reads the file with the levels (`readMic`), at most 4 KB. It takes the list only with a stamp within `FRESH_MS` of now, as `parseLevels` does, and only items that are `""` or a tag of 0035's S3.7; any other shape is no list.
-3. **`voice_view`** gains `speakers`, while the mic's word is `hearing` and at least one phone is joined, else none: an array of `{ from: 'mic' | 'phone', who?: string, host?: true, me?: true }`. `who` is the person's name; for the owner's own mic or phone it is the display name, with `host`, and with none set it is absent. `me` marks, on a phone's view, that phone's own entry. No tag and no phone's name is in it.
+3. **`voice_view`** gains `speakers`, while the mic's word is `hearing` and at least one phone is joined, else none: an array of `{ from: 'mic' | 'phone', who?: string, host?: true, me?: true }`. `who` is the person's name. The owner's own mic and phone have `host`, and `who` is the display name, absent when none is set. `me` marks, on a phone's view, that phone's own entry. No tag and no phone's name is in it.
 4. **The page** draws S2 from `speakers` alone. A page that gets none draws as today.
 
 ## S4. Who sees the names
@@ -67,7 +67,7 @@ Today a phone's page gets the owner's display name and no other person's name, a
 - `brigade/voice/browser.ts`: `speakers` in `view`, from the tags by the same `TAGS` as `heardLine`, with the owner's name as `named` gives it. `VoiceBrowserOptions` gains `joined(): number`, and the phone route its caller's tag, for `me`.
 - `brigade/service/service.ts`: `joined` from the phone store's joined phones. `brigade/service/phone.ts`: passes the phone's own tag.
 - `brigade/voice/page.js` and `page.css`: the chips (S2), with the prototype's rules. `DESIGN.md`: I41. `speakers.html` stays as the prototype, beside `states.html`.
-- `docs/security/brigade.md`: the line of S4.
+- `brigade/voice/DESIGN.md`: I41. `docs/security/brigade.md`: the line of S4.
 
 **Checks:** `athanor run check`, and `node --test brigade/voice/browser.test.mjs brigade/service/phone.test.mjs tests/incantation-page.test.mjs`.
 
@@ -76,7 +76,7 @@ Today a phone's page gets the owner's display name and no other person's name, a
 ## S6. Claims
 
 1. While two sources are heard at once with a phone joined, the PC's page shows a chip for each, under `Hearing`, in the order they started, and a phone's page shows the same people.
-2. A chip stays at least 800 ms and at most 1500 ms after its person stops, while the word stays `Hearing`, and every chip goes when the word changes.
+2. A source stays listed 1000 ms after its turn last held voice (the gate's own end of speech comes first), while the word stays `Hearing`, and every chip goes when the word changes.
 3. With no phone joined, `voice_view` has no `speakers`, and the page draws no chip.
 4. The letters follow S2.4, across scripts and for two people with the same letters; the PC's mic is the mic sign with no display name and the name's letters with one; a phone's own entry is `me`.
 5. A `run/speakers` that is stale, too big, or holds anything but `""` and tags of 0035's S3.7 gives no `speakers`.
