@@ -1378,6 +1378,61 @@ test('GRIM-327, S8.3: a joined page\'s Mute the voice is its own speaker: it pla
   assert.equal(page.audio.sources.length, before + 1, 'unmuted, it plays again');
 });
 
+test('GRIM-327: on a joined page the creature sleeps when the speaker is muted, and stays awake when only the mic is', async () => {
+  // The owner: "when I mute the speaker, I cannot hear you or anyone else, so I think it's valid to go into sleeping mode."
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
+  const look = () => page.page.getElementById('creature').getAttribute('data-look');
+  await page.passed(3000);
+  assert.equal(look(), 'listening');
+  await page.press('Mute the mic');
+  await page.passed(3000);
+  assert.ok(page.find('Unmute the mic'));
+  assert.equal(look(), 'listening', 'the mic muted alone leaves it awake');
+  await page.press('Mute the voice');
+  await page.passed(3000);
+  assert.equal(look(), 'muted', 'the speaker muted puts it to sleep');
+  await page.press('Unmute the voice');
+  await page.passed(3000);
+  assert.equal(look(), 'listening', 'awake again, with its mic still muted');
+});
+
+test('GRIM-327: muting a joined page\'s speaker mutes its mic too, and unmuting it gives the mic back as it was', async () => {
+  // The owner: "when we mute the speaker, we should automatically mute the mic too? Discord does that."
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
+  const sent = () => {
+    page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+    return [...new Int16Array(page.sockets.at(-1).sent.at(-1))];
+  };
+  const step = async label => {
+    await page.press(label);
+    await page.passed(3000);
+  };
+  await page.passed(3000);
+  await step('Mute the voice');
+  assert.deepEqual(sent(), [0, 0], 'the speaker muted sends silence');
+  assert.ok(page.find('Unmute the mic'), 'and shows the mic muted');
+  await step('Unmute the voice');
+  assert.deepEqual(sent(), [1200, -1200], 'the speaker back on gives the mic back');
+  assert.ok(page.find('Mute the mic'));
+  // A mic the person muted first stays muted when the speaker comes back.
+  await step('Mute the mic');
+  await step('Mute the voice');
+  await step('Unmute the voice');
+  assert.deepEqual(sent(), [0, 0]);
+  assert.ok(page.find('Unmute the mic'));
+  assert.equal(page.kept.has('sound'), false, 'muting the mic alone leaves the speaker on');
+  // Unmuting the mic while the speaker is muted turns both back on.
+  await step('Mute the voice');
+  await step('Unmute the mic');
+  assert.deepEqual(sent(), [1200, -1200]);
+  assert.equal(page.kept.has('sound'), false, 'the speaker is on again');
+  assert.equal(page.calls('voice_mute').length, 0, 'none of it asked the computer');
+});
+
 test('GRIM-327: a context the device paused is resumed, and the mic goes on up the same socket', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');

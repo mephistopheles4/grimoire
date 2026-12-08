@@ -165,6 +165,12 @@ function connectHost() {
 
   const shown = (node, isShown) => (isShown ? node.removeAttribute('hidden') : node.setAttribute('hidden', ''));
   /** This phone's own line: its mic on, or hearing alone. It names no other device (S6.7). */
+  /**
+   * Whether this page's mic sends silence: its own mute, or its speaker muted, which mutes the mic too, as Discord's
+   * deafen does (GRIM-327, the owner: "when we mute the speaker, we should automatically mute the mic too"). The
+   * person's own mute is kept apart, so the speaker back on gives the mic back as it was.
+   */
+  const isMicOff = () => sound.isMuted || !sound.isOn;
   const drawHolds = () => (holds.textContent = sound.isMine ? (sound.isMutedAtPc ? SAYS.mutedAtPc : SAYS.micOn) : sound.socket ? SAYS.listening : '');
   function drawBar() {
     shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
@@ -314,7 +320,7 @@ function connectHost() {
 
   /** Sends the mic's frames from the worklet `mic` up `socket`. While muted here the phone sends silence, so the computer knows it is still there (S8.3). */
   function sendUp(mic, socket) {
-    mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(sound.isMuted ? new ArrayBuffer(data.byteLength) : data);
+    mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(isMicOff() ? new ArrayBuffer(data.byteLength) : data);
   }
 
   /** The least time between two mends of this phone's sound: one that fails again sooner is let go. */
@@ -486,7 +492,7 @@ function connectHost() {
     if (mic?.isMine === true && sound.isMine) sound.isMutedAtPc = mic.isMutedAtPc === true;
     drawHolds();
     const word = given?.data?.mic?.word;
-    if (word !== undefined && (sound.isMuted || word === 'muted')) given.data.mic = { ...given.data.mic, word: sound.isMuted ? 'muted' : 'listening' };
+    if (word !== undefined && (isMicOff() || word === 'muted')) given.data.mic = { ...given.data.mic, word: isMicOff() ? 'muted' : 'listening' };
     // The voice shown is this device's speaker, not the computer's voice (GRIM-327).
     if (given?.data?.mic) given.data.mic = { ...given.data.mic, voice: sound.isOn ? 'on' : 'muted' };
     return given;
@@ -522,6 +528,8 @@ function connectHost() {
     // A phone's mute is its own: it sends silence while it holds the mic, and the computer's mic is not touched (S8.3).
     if (tool === 'voice_mute' && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
       sound.isMuted = inputs.act === 'mute';
+      // Unmuting the mic while the speaker is muted turns the speaker back on too, as Discord does: else the mic would stay off.
+      if (inputs.act === 'unmute' && !sound.isOn) setSound(true);
       return { data: {} };
     }
     // Its Mute the voice is its own speaker, as **Sound** is (GRIM-327, the owner: "It's supposed to mute the speaker, not you").
@@ -585,6 +593,12 @@ function connectHost() {
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));
     },
     isLink: () => false,
+    /**
+     * How the creature looks for the page's word (GRIM-327, the owner: "when I mute the speaker, I cannot hear you or
+     * anyone else, so I think it's valid to go into sleeping mode"): asleep, as muted, while this device's speaker is
+     * muted, and awake while only its mic is.
+     */
+    look: word => (!sound.isOn ? 'muted' : word === 'muted' ? 'listening' : word),
     opened,
     leave: () => {},
   };
