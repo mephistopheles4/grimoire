@@ -361,11 +361,11 @@ test('S5.3: a g with a body closes the pipe, and takes nothing', async t => {
   assert.equal(r.recorder.killed, false);
 });
 
-test('claim 9: the listener opens the pipe on Windows, macOS and Linux, but not for a listener another app holds', () => {
+test('claim 9: the listener opens the pipe on Windows, macOS and Linux, and for a listener another app holds (0053, S4.1)', () => {
   // The choice reads no platform at all; the pipe's own tests run on each OS CI runs, a Unix socket off Windows.
   assert.equal(pickSource({ holder: null }), openPhonePipe);
-  assert.equal(pickSource({ holder: {} }), null);
-  assert.equal(pickSource({ holder: {}, given: openPhonePipe }), null, 'not even when given one');
+  assert.equal(pickSource({ holder: {} }), openPhonePipe);
+  assert.equal(pickSource({ holder: {}, given: null }), null, 'a test may open none');
   assert.equal(pickSource({ holder: null, given: null }), null, 'a test may open none');
 });
 

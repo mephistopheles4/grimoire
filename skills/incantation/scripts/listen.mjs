@@ -222,9 +222,10 @@ export async function stopRecorder(child, exited, { platform = process.platform,
 }
 
 // The pipe a phone or the PC's page is heard through, on every OS (docs/spec/0044, S8.1). A listener
-// another app holds (Codex, Antigravity) opens none: specs 0034 and 0044 are for a Claude Code chat's
-// voice, and that app's voice label would put a guest's words where the owner's go. A test gives its own.
-export const pickSource = ({ holder, given }) => (holder ? null : given !== undefined ? given : openPhonePipe);
+// another app holds (Codex, Antigravity) opens it too (docs/spec/0053, S4.1): its token goes to the holder
+// alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
+// the owner's label. A test gives its own.
+export const pickSource = ({ given }) => (given !== undefined ? given : openPhonePipe);
 
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
@@ -680,6 +681,7 @@ export async function startListener(options = {}) {
       }
       const lines = [];
       let dropped = 0;
+      let tag = null;
       if (queue.ready(now)) {
         const taken = queue.take(now);
         // One speaker a delivery (docs/spec/0034, S9.1): a phone's turns come under its tag, and the
@@ -688,6 +690,7 @@ export async function startListener(options = {}) {
         const other = taken.turns.findIndex(t => (t.tag ?? null) !== speaker);
         if (other > 0) queue.items = [...taken.turns.splice(other), ...queue.items];
         if (speaker) lines.push(`from ${speaker}`);
+        tag = speaker;
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
         lines.push(`timing: wait ${settings.endOfSpeechMs} stt ${Math.round(sttMs)}`);
         // Lines the listener played since the last delivery: the skill counts a
@@ -712,6 +715,8 @@ export async function startListener(options = {}) {
       notices.clear();
       const w = waiter;
       waiter = null;
+      // A holder's wait carries its speaker's tag beside the text (docs/spec/0053, S4.1).
+      if (holder) w.tag = tag;
       clearTimeout(rateTimer);
       armNoWaiter();
       w.end(`${lines.join('\n')}\n`);
@@ -1751,6 +1756,7 @@ export async function startListener(options = {}) {
           home,
           platform,
           handshakeMs: knobs.handshakeMs,
+          held: holder !== null,
           on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), room: peers => { roomPeers = peers; }, pageTake: pageTakes, pageLeave: () => pageGone(), lost, mismatch: () => sayVoices('mismatch') },
         });
       } catch {
@@ -1758,6 +1764,8 @@ export async function startListener(options = {}) {
       }
       if (finished) phonePipe?.close();
     }
+    // The pipe's token reaches the holder alone, in its first line (docs/spec/0053, S4.1).
+    if (holder && !finished) holder.phone(phonePipe?.at?.() ?? null);
 
     parentTimer = setInterval(() => {
       if (currentPpid() !== parentPid || !parentAlive(parentPid)) finish('ended');

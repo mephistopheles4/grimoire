@@ -25,8 +25,8 @@ const frame = amp => {
 };
 
 /** The test as the service: it joins the pipe that run/phone names, with that file's token and pipe version 2 unless told others. */
-async function service(home, { token, version = 2 } = {}) {
-  const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
+async function service(home, { token, version = 2, pipe } = {}) {
+  const given = pipe ? { pipe } : JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const socket = connect(given.pipe);
   socket.on('error', () => {});
   await once(socket, 'connect');
@@ -328,12 +328,86 @@ test('S8.2: a run/phone a killed listener left is removed when the next one star
   assert.equal(existsSync(phonePath(r.home)), false);
 });
 
-test('a listener another app holds takes no phone', async t => {
-  const r = heldRig({ source: openPhonePipe });
+// A listener another app holds (docs/spec/0053, S4.1 and claim 2): the pipe opens, its token goes to the holder alone.
+async function heldPhoneRig(t) {
+  const r = heldRig({ source: openPhonePipe, settings: { nameGatedCues: false } });
+  t.after(r.cleanup);
+  const ready = r.ask('wait');
+  await tick();
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await ready, /^ready /m);
+  r.push(1000, 34);
+  return r;
+}
+
+test('0053 S4.1: a held listener opens the pipe, gives its address and token to the holder alone in its first line, and run/phone holds no token', async t => {
+  const r = await heldPhoneRig(t);
+  const [first] = r.lines;
+  assert.deepEqual(Object.keys(first), ['phone'], 'the first line is the pipe, before any answer');
+  assert.match(first.phone.token, /^[0-9a-f]{64}$/);
+  assert.equal(first.phone.pipe_version, 2);
+  assert.equal(first.phone.page, 1);
+  assert.equal(first.phone.room, 1);
+  const file = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
+  assert.equal(file.held, 1);
+  assert.equal(file.pipe, first.phone.pipe);
+  assert.equal('token' in file, false, 'no token in the file');
+  assert.equal(readFileSync(phonePath(r.home), 'utf8').includes(first.phone.token), false);
+  assert.equal(r.lines.filter(line => 'phone' in line).length, 1, 'and only once');
+});
+
+test('0053 S4.1: a service that reads run/phone cannot join a held listener\'s pipe; the holder\'s token can', async t => {
+  const r = await heldPhoneRig(t);
+  const { pipe, token } = r.lines[0].phone;
+  const stranger = connect(pipe);
+  stranger.on('error', () => {});
+  await once(stranger, 'connect');
+  stranger.write(messageOf('k', Buffer.alloc(32)));
+  stranger.write(messageOf('v', Buffer.from([2])));
+  await until(() => stranger.destroyed || stranger.readableEnded, 'a client with no token is dropped', 2000);
+  const s = await service(r.home, { pipe, token });
+  t.after(() => s.socket.destroy());
+  await tick(50);
+  assert.equal(s.closed, false, 'the holder\'s token joins');
+});
+
+test('0053 S4.1: each delivery to the holder carries its turn\'s tag, null for the PC\'s mic, and one speaker each', async t => {
+  const r = await heldPhoneRig(t);
+  const { pipe, token } = r.lines[0].phone;
+  const s = await service(r.home, { pipe, token });
+  t.after(() => s.socket.destroy());
+  const phone = (amp, count) => {
+    for (let i = 0; i < count; i++) {
+      s.send('s', Buffer.concat([numberOf(1), frame(amp)]));
+      r.t += 30;
+    }
+  };
+  s.open(1, TAG);
+  phone(1000, 34);
+  await tick(100);
+  const guest = r.ask('wait');
+  phone(3163, 15);
+  phone(1000, 15);
+  assert.match(await guest, /^Heard: "hello there"$/m);
+  const guestLine = r.lines.findLast(line => 'answer' in line && /Heard/.test(line.answer));
+  assert.equal(guestLine.tag, TAG, 'a phone\'s turn comes with its tag');
+  const pc = r.ask('wait');
+  r.push(3163, 15);
+  r.push(1000, 15);
+  assert.match(await pc, /^Heard: /m);
+  const pcLine = r.lines.findLast(line => 'answer' in line && /Heard/.test(line.answer));
+  assert.equal(pcLine.tag, null, 'the PC\'s mic has none');
+  assert.equal(r.lines.filter(line => 'answer' in line && 'tag' in line && !/Heard|ready/.test(line.answer)).length, 0, 'only a wait\'s answer has a tag');
+});
+
+test('0053 S4.1: a held listener whose pipe does not open says so in its first line, and works as before', async t => {
+  const r = heldRig({ source: null });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  await tick(100);
+  await until(() => r.lines.length > 0, 'the first line', 2000);
+  assert.deepEqual(r.lines[0], { phone: null });
   assert.equal(existsSync(phonePath(r.home)), false);
 });
 
