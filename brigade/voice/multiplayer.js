@@ -260,7 +260,7 @@ function createMultiplayer(given) {
   function place() {
     const at = document.getElementById('multiplayer-button')?.getBoundingClientRect();
     if (!at) return;
-    pop.style.right = `${Math.max(12, innerWidth - at.right)}px`;
+    pop.style.right = `${popRight(innerWidth, at.right, pop.offsetWidth)}px`;
     pop.style.maxHeight = '';
     const tall = pop.offsetHeight;
     const below = innerHeight - at.bottom - 20;
