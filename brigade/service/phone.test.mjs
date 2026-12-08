@@ -387,16 +387,16 @@ test('claim 5: a body that is not JSON, not sent as JSON, or over 64 KiB is refu
   assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', pad: 'x'.repeat(64 * 1024) }) })).status, 413);
 });
 
-test('claim 5: a call that S7.6 does not list is refused, voice_start among them, and so is a mute or an unmute of the PC\'s mic', async () => {
+test('claim 5: a call that S7.6 does not list is refused, voice_start and voice_stop among them, and so is a mute or an unmute of the PC\'s mic', async () => {
   const { port, held } = await serve();
   const phone = await joined(port);
   const call = body => ask(port, '/call', { ...phone, body: JSON.stringify(body) }).then(answer => answer.json);
-  for (const tool of ['voice_start', 'voice_sent', 'phone_on', 'status', undefined, 7]) assert.deepEqual(await call({ tool }), { refused: PHONE_SAYS.call }, String(tool));
+  for (const tool of ['voice_start', 'voice_stop', 'voice_sent', 'phone_on', 'status', undefined, 7]) assert.deepEqual(await call({ tool }), { refused: PHONE_SAYS.call }, String(tool));
   for (const act of ['unmute', 'mute', undefined]) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { refused: PHONE_SAYS.unmute }, String(act));
   for (const act of ['mute-voice', 'unmute-voice']) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { data: { tool: 'voice_mute' } });
-  for (const tool of ['voice_view', 'voice_next', 'voice_stop']) assert.deepEqual(await call({ tool }), { data: { tool } });
+  for (const tool of ['voice_view', 'voice_next']) assert.deepEqual(await call({ tool }), { data: { tool } });
   assert.deepEqual(await call({ tool: 'phone_take' }), { refused: PHONE_SAYS.noSocket });
-  assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start'));
+  assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start' && tool !== 'voice_stop'));
 });
 
 test('GRIM-276, S6.1: a joined phone, a guest\'s too, gets this on\'s join code to share the room; without its key it does not', async () => {
@@ -932,12 +932,25 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     const on = await call('voice_multiplayer', { isOn: true });
     assert.deepEqual(on, { data: { isOn: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
     const phone = await joined(port);
-    assert.deepEqual((await call('voice_multiplayer')).data.joined, [{ person: 'Maya', phone: 'Pixel' }], 'names alone: no address, id or key');
+    const [maya] = (await call('voice_multiplayer')).data.joined;
+    assert.deepEqual(Object.keys(maya), ['person', 'phone', 'ref'], 'names and a handle alone: no address, store id or key');
+    assert.deepEqual({ person: maya.person, phone: maya.phone }, { person: 'Maya', phone: 'Pixel' });
+    assert.match(maya.ref, /^[0-9a-f]{16}$/);
+    assert.ok(!readFileSync(join(folder, 'phones.json'), 'utf8').includes(maya.ref), 'the handle is not the store id');
+    assert.equal((await call('voice_multiplayer')).data.joined[0].ref, maya.ref, 'the same phone keeps its handle');
     // The same call from a phone: refused by the listener, and by the page answer it is given.
-    for (const inputs of [{ isOn: false }, {}]) {
+    for (const inputs of [{ isOn: false }, {}, { remove: maya.ref }]) {
       assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs }) })).json, { refused: PHONE_SAYS.call });
     }
     assert.equal((await call('voice_multiplayer')).data.isOn, true, 'a phone turned nothing off');
+    // Revision 16: Remove, by the handle alone; one press changes one thing, and a handle the service does not know removes nothing.
+    assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, isOn: false }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { remove: 7 }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, owner: 'Ali' }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { remove: 'abc' }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.equal((await call('voice_multiplayer', { remove: '0123456789abcdef' })).data.joined.length, 1);
+    assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [], 'Remove disconnects that phone');
+    assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'its key is refused at once');
     assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
     assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, joined: [] } });
     assert.ok(await isRefused(ask(port, '/')));
@@ -1526,7 +1539,7 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
     assert.equal(band().owner, 'Ali');
     assert.deepEqual(band().joined, [{ person: 'Ali', phone: 'Pixel', host: true }]);
-    assert.deepEqual((await call('voice_multiplayer')).data.joined, [{ person: 'Ali', phone: 'Pixel', host: true }]);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ ref, ...shown }) => shown), [{ person: 'Ali', phone: 'Pixel', host: true }]);
     assert.ok(!JSON.stringify(await mod({ status: {} })).includes('Ali'), 'no mod answer holds it');
     const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
     assert.equal(view.json.data.host, 'Ali');

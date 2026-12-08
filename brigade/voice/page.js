@@ -380,13 +380,15 @@
     mic: [h('rect', { x: 8.75, y: 2.75, width: 6.5, height: 11.5, rx: 3.25 }), h('path', { d: 'M5.25 11a6.75 6.75 0 0 0 13.5 0M12 17.75v3.5M8.75 21.25h6.5' })],
     voice: h('path', { d: 'M3.25 9.25v5.5H7l5.25 4.5V4.75L7 9.25zM15.75 9.25a4 4 0 0 1 0 5.5M18.25 6.5a7.75 7.75 0 0 1 0 11' }),
     stop: h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2.25 }),
+    // A phone's Stop leaves the room (0034, revision 16): a door, for no label is drawn.
+    door: h('path', { d: 'M3.75 20.75h16.5M6.25 20.75V4.75a1.5 1.5 0 0 1 1.5-1.5h8.5a1.5 1.5 0 0 1 1.5 1.5v16M14 12v.5' }),
   };
   let areTipsAway = false; // Escape was pressed, until the pointer or the focus goes on
   const signButton = (sign, label, act, { isMuted = false, off }) =>
     button([
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGNS[sign], isMuted && [h('path', { class: 'cut', d: SLASH }), h('path', { class: 'slash', d: SLASH })]),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, label),
-    ], act, { key: sign, off, look: `button icon-button ${sign === 'stop' ? sign : `mute-${sign}`}${isMuted ? ' muted' : ''}`, 'aria-label': label });
+    ], act, { key: sign, off, look: `button icon-button ${sign === 'stop' || sign === 'door' ? `stop ${sign}` : `mute-${sign}`}${isMuted ? ' muted' : ''}`, 'aria-label': label });
 
   // --- the band (I1 to I7) ---
 
@@ -414,8 +416,10 @@
           signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off }),
           signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off })],
         multi?.button(),
-        signButton('stop', 'Stop voice', stop, {})),
-      multi?.notice(),
+        // A phone's popover of its own mic and sharing, where the PC's page has its QR button (0034, revision 16).
+        host.button?.(h, () => render()),
+        // On a phone, Stop leaves the room, and voice goes on for everyone else (0034, revision 16).
+        host.door ? signButton('door', 'Leave the room', stop, { off: host.door().off }) : signButton('stop', 'Stop voice', stop, {})),
       versionsLine(),
       pageMicLine(),
       noteAt('mutes'), noteAt('stop'));

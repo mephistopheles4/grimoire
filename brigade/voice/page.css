@@ -59,6 +59,8 @@
 .talk .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; line-height: 18px; color: var(--soft); }
 .talk .who .icon, .talk .lost-mark .icon { width: 14px; height: 14px; }
 .talk .name { font-weight: 600; color: var(--text); }
+/* The panel's 44 px name buttons are for a press; here a name is a word on a touch screen too, and keeps its line. */
+.touch .talk .name { min-height: 0; }
 .talk li:not(.newest) .name { color: var(--soft); }
 .talk .from::before { content: '·'; margin-right: 5px; }
 .talk .lost-mark { display: flex; align-items: center; gap: 5px; margin-top: 4px; }

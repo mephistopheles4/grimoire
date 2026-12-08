@@ -1,29 +1,49 @@
 /* The voice page on a phone: what it adds to page.css (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
+/* Join: one column at the page's own side margin, labels close over their fields, and the press across the width. */
 .join { max-width: 640px; margin: 0 auto; }
-.join label { display: block; margin-top: 12px; font-weight: 600; }
-.join .find { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; font-size: 16px; }
+.join h2 { font-size: 17px; line-height: 24px; }
+.join > p:not(.hint, .bad) { color: var(--soft); }
+.join label { display: block; margin-top: 16px; font-weight: 600; }
+.join .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; font-size: 16px; color: var(--text); }
+.join .hint { margin-top: 6px; }
 .join .bad:empty { display: none; }
-.join .bad { margin-top: 10px; }
-.join .button { margin-top: 16px; min-height: 44px; }
+.join .bad { margin-top: 12px; }
+.join .button { width: 100%; min-height: 44px; margin-top: 20px; }
 .join + #page { display: none; }
-.join .hint { margin-top: 8px; }
-/* The phone's mic and speaker (S8): one bar above the page. */
-.phone-mic { max-width: 640px; margin: 0 auto 12px; }
-.phone-mic label { display: block; margin-top: 8px; font-weight: 600; }
-.phone-mic .find { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; font-size: 16px; }
-.phone-mic .button { margin-top: 10px; min-height: 44px; }
+/* The button beside the door, where the PC's page has its QR button (revision 16): lit while this phone is in the room. */
+.mutes .share { margin-left: auto; }
+.mutes .share + .stop { margin-left: 0; }
+#page .icon-button.share.live { border-color: var(--good); color: var(--good); }
+#page .icon-button.share.live::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 2px var(--ground); }
+.share .tip { left: auto; right: -1px; }
+/* The popover, made for a phone: a sheet at the foot of the screen, over the page, within reach of the thumb. */
+.phone-pop { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 560px; max-height: calc(100dvh - 24px); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--edge); border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 16px 40px -8px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .16); }
+.phone-pop::backdrop { background: rgb(0 0 0 / .32); }
+.phone-pop:popover-open { opacity: 1; transform: none; transition: opacity 180ms cubic-bezier(.2, .8, .2, 1), transform 220ms cubic-bezier(.2, .8, .2, 1); }
+@starting-style { .phone-pop:popover-open { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .phone-pop:popover-open { transition: none; } }
+.phone-mic { padding: 16px 16px 14px; }
+.phone-mic > * + * { margin-top: 12px; }
+.phone-top h2 { font-size: 17px; font-weight: 600; line-height: 24px; }
+.phone-top .host { margin-top: 2px; overflow-wrap: anywhere; }
+.phone-mic label { display: block; font-weight: 600; }
+.phone-mic .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; font-size: 16px; color: var(--text); }
+.phone-mic .asked .hint { margin-top: 6px; }
+.phone-mic > .button { width: 100%; min-height: 44px; }
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
-.host { max-width: 640px; margin: 0 auto 8px; }
-/* The bar and the host line sit above #page, so while voice is on they share the window's height with it: the body is
-   the column, the visible height (dvh, not a phone's taller vh) is its size, and only the lines scroll (GRIM-275). */
+.phone-share-row { padding-top: 10px; border-top: 1px solid var(--line); }
+.phone-share-row .share { margin-left: -6px; color: var(--text); font-size: 13px; }
+.phone-share-row .share[aria-expanded='true'] { background: var(--raised); }
+.phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
+.phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
+/* The page fills the window's visible height (dvh, not a phone's taller vh), and only the lines scroll (GRIM-275). */
 body:has(> #page.on) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 body:has(> #page.on) > * { flex: none; }
 body:has(> #page.on) > #page.on { flex: 1; min-height: 0; height: auto; width: 100%; overflow: hidden; }
-/* When the bar grows, as with the QR code open, the creature's place gives way before the lines do. */
 body:has(> #page.on) .home { flex: 0 1 auto; min-height: 0; }
-/* Sharing the room from a joined phone: the QR code and the code, as the PC's popup draws them (S6.1). */
-.phone-share { margin-top: 10px; }
+/* Sharing the room from a joined phone: the QR code and the code, in the box the PC's popup draws them in (S6.1). */
+.phone-share { display: grid; justify-items: center; gap: 8px; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); text-align: center; }
 .phone-share svg { display: block; width: min(184px, 30vh); height: min(184px, 30vh); border-radius: 4px; background: #fff; }
-.phone-share .join-code { margin: 8px 0 0; }
+.phone-share p { margin: 0; }
 .phone-share .join-code .line { font-weight: 600; letter-spacing: 0.08em; }

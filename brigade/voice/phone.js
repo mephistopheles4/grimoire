@@ -64,8 +64,8 @@ function connectHost() {
         el('h2', { id: 'join-title' }, 'Join this voice session'),
         el('p', {}, 'Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.'),
         el('label', { for: 'join-person' }, 'Your name'), person,
+        el('p', { class: 'hint small soft' }, 'Leave it empty to join as a guest.'),
         el('label', { for: 'join-phone' }, "This phone's name"), phone,
-        el('p', { class: 'hint' }, 'Leave your name empty to join as a guest.'),
         codePart, said, button);
       form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -121,21 +121,42 @@ function connectHost() {
   /** The mic while this phone holds it: the audio graph, the socket, its own mute and the lines playing. */
   const sound = { isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
-  const asked = el('div', {}, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint' }, 'Leave it empty to stay a guest.'));
+  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to stay a guest.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
-  const leaveButton = el('button', { class: 'button', type: 'button', hidden: '' }, 'Stop using this phone');
-  const holds = el('p', { class: 'soft', 'aria-live': 'polite' });
-  const bad = el('p', { class: 'bad', role: 'alert' });
-  const shareButton = el('button', { class: 'button', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'phone-share' }, 'Share this room');
+  const holds = el('p', { class: 'holds small soft', 'aria-live': 'polite' });
+  const bad = el('p', { class: 'bad small', role: 'alert' });
+  const shareButton = el('button', { class: 'text-button share', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'phone-share' }, 'Share this room');
   const sharing = el('div', { id: 'phone-share', class: 'phone-share', hidden: '' });
-  const bar = el('section', { class: 'phone-mic', 'aria-label': "This phone's mic" }, el('p', { class: 'hint' }, SAYS.provider), asked, useButton, leaveButton, holds, bad, shareButton, sharing);
+  // `Hosted by <name>` (S6.8.3), filled from a voice_view answer.
+  const hostLine = el('p', { class: 'host small soft', translate: 'no', hidden: '' });
+  // Revision 16, by the owner's ask: the phone's mic and sharing sit in a popover from a button beside Stop voice, where
+  // the PC's page has its QR button, so the page itself stays as it is on the PC. On a phone it is a sheet at the foot.
+  const bar = el('section', { class: 'phone-mic' },
+    el('div', { class: 'phone-top' }, el('h2', { id: 'phone-title' }, 'This phone'), hostLine),
+    asked, useButton, holds, bad, el('p', { class: 'hint small soft' }, SAYS.provider),
+    el('div', { class: 'phone-share-row' }, shareButton), sharing);
+  const closeButton = el('button', { class: 'button', type: 'button' }, 'Close');
+  const pop = el('div', { id: 'phone-pop', class: 'pop phone-pop', popover: '', role: 'dialog', 'aria-labelledby': 'phone-title' },
+    bar, el('div', { class: 'pop-foot' }, closeButton));
+  closeButton.addEventListener('click', () => pop.hidePopover());
+  const isOpen = () => pop.matches(':popover-open');
+  /** Opens the popover, so a reason or the next press is in sight. */
+  const showPop = () => !isOpen() && pop.showPopover();
+  /** The page's redraw, given by page.js with the button's `h`, so the button shows what the popover changed. */
+  let redraw = () => {};
+  pop.addEventListener('toggle', () => redraw());
+
+  // The phone's sign, as a line said from a phone has it (I34), drawn at the size of the page's signs.
+  const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
 
   const shown = (node, isShown) => (isShown ? node.removeAttribute('hidden') : node.setAttribute('hidden', ''));
   function drawBar() {
     shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
     shown(useButton, !sound.isMine);
-    shown(leaveButton, sound.isMine);
-    useButton.setAttribute('aria-disabled', String(sound.isBusy));
+    // The panel draws any aria-disabled as off, so the attribute is there only while a press waits.
+    if (sound.isBusy) useButton.setAttribute('aria-disabled', 'true');
+    else useButton.removeAttribute('aria-disabled');
+    redraw();
   }
 
   /** The mic and the speaker, as the PC's page has them too (mic-sound.js). */
@@ -150,6 +171,8 @@ function connectHost() {
     sound.plays.clear();
     parts.close({ stream, socket, ctx });
     if (why !== undefined) bad.textContent = why;
+    // A reason the mic closed is shown where its next press is.
+    if (why) showPop();
     drawBar();
   }
 
@@ -227,6 +250,7 @@ function connectHost() {
     if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
     if (taken.data.isGuest === false) localStorage.removeItem('guest');
     sound.isMine = true;
+    holds.textContent = holdsLine();
     drawBar();
   }
 
@@ -236,7 +260,6 @@ function connectHost() {
   }
 
   useButton.addEventListener('click', () => void use());
-  leaveButton.addEventListener('click', () => void stopUsing());
 
   // --- sharing the room (S6.1): the QR code and the code, as the PC's popup shows them ---
 
@@ -292,28 +315,31 @@ function connectHost() {
 
   // A phone that has just joined takes the mic at once (S8.1); one that joined before presses Use this phone.
   opened.then(made => {
-    document.getElementById('page').before(bar);
+    document.body.append(pop);
     drawBar();
     if (made) void use(made);
+    // One that joined before opens on its press, Use this phone, in sight.
+    else showPop();
   });
 
   // --- whose session it is (S6.8.3) ---
 
-  let hostLine;
-  /** Shows `Hosted by <name>` above the page, from a voice_view answer's host. */
+  /** Shows `Hosted by <name>` at the top of the bar, from a voice_view answer's host. */
   function showHost(host) {
     if (typeof host !== 'string' || !(host === 'the owner' || NAME.test(host))) return;
-    if (!hostLine) {
-      hostLine = el('p', { class: 'host small soft', translate: 'no' });
-      document.getElementById('page').before(hostLine);
-    }
     hostLine.textContent = `Hosted by ${host}`;
+    shown(hostLine, true);
   }
 
   async function ask(tool, inputs) {
     if (key === undefined) return { hasEnded: true };
     // A phone cannot start voice: say so here, as the listener refuses it.
     if (tool === 'voice_start') return { refused: SAYS.voiceOff };
+    // A phone's Stop is the door: it leaves the room, this phone's mic and sound, and voice goes on for everyone else (revision 16).
+    if (tool === 'voice_stop') {
+      await stopUsing();
+      return { data: {} };
+    }
     // A phone's mute is its own: it sends silence while it holds the mic, and the computer's mic is not touched (S8.3).
     if (tool === 'voice_mute' && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
       sound.isMuted = inputs.act === 'mute';
@@ -359,6 +385,21 @@ function connectHost() {
     },
     canSend: () => false,
     canShare: false,
+    /** The page draws its Stop as the door (revision 16), which is off while this phone is not in the room. */
+    door: () => ({ off: !sound.isMine }),
+    /**
+     * The button beside Stop voice that opens this phone's popover (revision 16), drawn by page.js with its own `h`; `render`
+     * redraws the page. It is lit while this phone holds the mic.
+     */
+    button: (h, render) => {
+      redraw = render;
+      return h('button', {
+        key: 'phone', id: 'phone-button', type: 'button', class: `button icon-button share${sound.isMine ? ' live' : ''}`,
+        'aria-label': 'This phone', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), 'aria-controls': 'phone-pop', onclick: () => pop.togglePopover(),
+      },
+      h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: PHONE_SIGN })),
+      h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));
+    },
     isLink: () => false,
     opened,
     leave: () => {},
