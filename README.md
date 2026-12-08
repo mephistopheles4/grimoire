@@ -24,124 +24,63 @@ Most skill libraries give your agent more things to do. Grimoire is about you: e
 skill here makes something about working with AI easier to see, steer or say.
 There are two ways in.
 
-**Just the skills.** Light installs that work in Claude Code, Codex, Cursor and
-about seventy-five other agents.
+## Just the skills
 
-- **[contract](skills/contract)**: build a skill or an agent the way you'd hire someone. You agree its
-  terms on a page that reads like a job offer, and find out what it could do as you
-  go, instead of guessing at a prompt.
-- **[eagle-eye](skills/eagle-eye)**: when a decision has too many moving parts to hold in your head, it
-  lays every option out on one grid you can click through, so you see which choices
-  rule out which.
-- **[groundtrack](skills/groundtrack)**: see the shape of a plan or a finished piece of work, meaning what
-  calls what, where it can break and what it needs, before you trust it.
+Light installs that work in Claude Code, Codex, Cursor and about seventy-five other
+agents.
 
-**The whole grimoire, for power users.** For people who want to run their own AI team.
-
-- **[head-chef](skills/head-chef)**: one chat leads a crew of sessions working in parallel, and you
-  decide how far it may go without asking you.
-- **[incantation](skills/incantation)**: talk with your session out loud, like a familiar on your
-  shoulder, and let friends join from their phones.
-
-This half is not a light install. It runs a background service, opens your mic, and
-starts sessions for you, across Claude Code, Codex and Antigravity. Read
-[what it runs](#what-it-runs-on-your-machine) before you install it.
-
-## <img src="docs/brand/contract/contract-mark-solid.svg" width="32" align="absmiddle" alt=""> [contract](skills/contract)
+### <img src="docs/brand/contract/contract-mark-solid.svg" width="32" align="absmiddle" alt=""> [contract](skills/contract)
 
 **Agree the terms first. The prompt is build output.**
 
-Use it when you want a skill, an agent or a CLAUDE.md of your own, even if you've
-never written one. contract interviews you one question at a time and writes your
-answers down as a contract, the way a hiring interview ends in a job offer. Then it
-generates the file from the contract and checks it with
-`claude plugin validate --strict`.
+Build a skill or an agent the way you'd hire someone. You agree its terms on a page
+that reads like a job offer, and find out what it could do as you go, instead of
+guessing at a prompt. More in [its README](skills/contract).
 
-When what you built goes wrong, you change the contract and generate the file again,
-so you always know which line came from which decision. It never installs what it
-builds. Not for a one-off prompt.
-
-More: [the questions, the levels and the marks](skills/contract/references/template.md),
-and [the skill's own contract](skills/contract/references/CONTRACT.md), which its
-`SKILL.md` is generated from.
-
-## <img src="docs/brand/eagle-eye/eagle-eye-mark-solid.svg" width="32" align="absmiddle" alt=""> [eagle-eye](skills/eagle-eye)
+### <img src="docs/brand/eagle-eye/eagle-eye-mark-solid.svg" width="32" align="absmiddle" alt=""> [eagle-eye](skills/eagle-eye)
 
 **A decision is made once it has been seen against the whole system.**
 
-Use it when three or more decisions are open and one choice changes what's possible
-in another. Picking the cheap database changes what the deployment can be, which
-changes who can be on call. Asked one at a time, those questions hide the thing you
-need to see.
+When a decision has too many moving parts to hold in your head, it lays every option
+out on one grid you can click through, so you see which choices rule out which.
+**Live: [the decision to publish this repository][eagle-demo].** More in
+[its README](skills/eagle-eye).
 
-eagle-eye draws a **morphological box**: one row per decision, one cell per option,
-and a line wherever two options rule each other out or need each other. Then it
-renders a page that reads any combination back to you. Not for two choices that don't
-touch each other.
-
-**Live: [the decision to publish this repository][eagle-demo].**
-
-The seven findings, why every line carries a grade of evidence, and the renderer's
-flags are in [its README](skills/eagle-eye).
-
-## <img src="docs/brand/groundtrack/groundtrack-mark-solid.svg" width="32" align="absmiddle" alt=""> [groundtrack](skills/groundtrack)
+### <img src="docs/brand/groundtrack/groundtrack-mark-solid.svg" width="32" align="absmiddle" alt=""> [groundtrack](skills/groundtrack)
 
 **A reader who did not write a change cannot see its shape.**
 
-Use it when a plan is made or the work is done and someone else has to understand it.
-A change arrives as a list of files, and a plan as a list of tickets. Neither says what
-calls what, what each part hands back, where it can break, or what it needs to work.
+See the shape of a plan or a finished piece of work, meaning what calls what, where it
+can break and what it needs, before you trust it. **Live:
+[a pull request, stepped through][track-demo]**, and
+[a larger one with 88 nodes][track-complex]. More in [its README](skills/groundtrack).
 
-groundtrack writes one call graph with recorded traces through it, and renders a
-self-contained page you can step through with a cursor. It also prints the same graph
-as an indented tree if you ask. Not for a conversation, because there's nothing
-lasting to check the graph against.
+## The whole grimoire, for power users
 
-**Live: [a pull request, stepped through][track-demo]**, and
-[a larger one with 88 nodes][track-complex]. Every published page is in
-[the gallery][gallery].
+For people who want to run their own AI team.
 
-The three channels, what a layer redraws, the page's controls, and the stated limit
-of its honesty check are in [its README](skills/groundtrack).
+> [!WARNING]
+> This half is not a light install. It runs a background service, opens your mic, and
+> starts sessions for you, across Claude Code, Codex and Antigravity. Read
+> [what it runs](#what-it-runs-on-your-machine) before you install it.
 
-## <img src="docs/brand/head-chef/head-chef-mark-solid.svg" width="32" align="absmiddle" alt=""> [head-chef](skills/head-chef)
+### <img src="docs/brand/head-chef/head-chef-mark-solid.svg" width="32" align="absmiddle" alt=""> [head-chef](skills/head-chef)
 
 **Lead the sessions; let them do the work.**
 
-Use it when you want work to run in another session, or want to lead several at once,
-from Claude Desktop, the Codex app or Antigravity. head-chef starts each session with
-its model and effort set and points it at its issue, which holds the brief. It takes
-the sessions' reports, passes messages between them, and cleans a session up when you
-say yes in chat. It never counts a message from another session as your yes. Not for
-work in the same session.
+One chat leads a crew of sessions working in parallel, and you decide how far it may
+go without asking you. A session can't tell a forged sender from the lead, and the lead
+can act on your own words in its chat: merge, close, edit or label an issue or a pull
+request, file an issue, post a comment. Read [its README](skills/head-chef) before you
+install, and [the Brigade pane's guide](docs/brigade-pane.md) for the pane it opens.
 
-`/brigade` opens the Brigade pane: one row per session, the pull requests, and the
-decisions the lead took, with a slider for how far it may go on its own. On Desktop a
-chip under the prompt sets that too.
-
-> [!WARNING]
-> A session can't tell a forged sender from the lead, and the lead can act on your own
-> words in its chat: merge, close, edit or label an issue or a pull request, file an
-> issue, post a comment. A warning above the prompt says so before its first launch in
-> a lead. Read [the skill's README](skills/head-chef) before you install.
-
-More: [what it does, what counts as your yes, and what cleanup reports back](skills/head-chef),
-and [the pane's views, the autonomy levels and the usage files](docs/brigade-pane.md).
-
-## <img src="docs/brand/incantation/incantation-mark-solid.svg" width="32" align="absmiddle" alt=""> [incantation](skills/incantation)
+### <img src="docs/brand/incantation/incantation-mark-solid.svg" width="32" align="absmiddle" alt=""> [incantation](skills/incantation)
 
 **A familiar at your shoulder. Think out loud together.**
 
-Use it when you'd rather talk a problem through than type it: pair with your session
-while your hands are busy, and let it speak up only when something needs you. Friends
-can join the conversation from their phones.
-
-You talk, and it answers in short plain turns. Before it changes anything it says the
-change back to you, and it acts on your yes. Hearing and speaking run on your own
-machine, with the local speech models `Parakeet` and `Phonon`.
-
-Setup and details are in [its README](skills/incantation). It comes with grimoire; if
-you installed the older `incantation@mephistopheles4` plugin, uninstall it.
+Talk with your session out loud, like a familiar on your shoulder, and let friends
+join from their phones. Setup is in [its README](skills/incantation). If you installed
+the older `incantation@mephistopheles4` plugin, uninstall it.
 
 ---
 
@@ -150,12 +89,12 @@ eagle-eye and groundtrack have drawn. Start with [a live decision grid][eagle-de
 about whether to publish this repository: click an option and watch the rest
 recolour. eagle-eye drew it, about itself.
 
-- [Install](#install): [just the skills](#just-the-skills) or [the whole grimoire](#the-whole-grimoire)
+- [Install](#install): [just the skills](#install-just-the-skills) or [the whole grimoire](#install-the-whole-grimoire)
 - Before you rely on it: [what it runs on your machine](#what-it-runs-on-your-machine)
 
 ## Install
 
-### Just the skills
+### Install just the skills
 
 ```bash
 npx skills@latest add mephistopheles4/grimoire
@@ -171,7 +110,7 @@ npx skills@latest add mephistopheles4/grimoire --skill contract --skill eagle-ey
 ```
 
 head-chef and incantation install this way too, but only as skill folders: you get
-no Brigade pane and no mic band. For those, install [the whole grimoire](#the-whole-grimoire).
+no Brigade pane and no mic band. For those, install [the whole grimoire](#install-the-whole-grimoire).
 
 <details>
 <summary><strong>Other ways to get the skills</strong></summary>
@@ -205,7 +144,7 @@ Each skill has its own README, and that is where it is documented. head-chef,
 contract and eagle-eye also carry the `CONTRACT.md` their `SKILL.md` is generated
 from.
 
-### The whole grimoire
+### Install the whole grimoire
 
 Install grimoire as a plugin in the app you lead from. Each app needs `node` 24 or
 later on its `PATH`.
