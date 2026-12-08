@@ -40,15 +40,18 @@ on:
   push:
     branches: [main]
   pull_request:
-  # A merge queue (spec 0040, S3): unused until the repository is on an
-  # account that offers one; then the ruleset's required job runs for each
-  # merge group too.
-  merge_group:
   # By hand, on any branch.
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push to a pull request cancels the run before it on that pull request;
+# a run on main or by hand is never cancelled (GRIM-331, as
+# in check.yml).
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('skillspector-pr-{0}', github.event.pull_request.number) || format('skillspector-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Which skills there are, read from the tree on every run rather than listed
@@ -84,8 +87,7 @@ jobs:
       # folder it changed; none when it changed no skill. Every skill when it
       # changes the scanner's pin (tests/container/skillspector.pin) or the gate
       # (this file, scripts/skillspector-*), the allowances or the root baseline, when its diff cannot be read, or
-      # when a changed path is one git quotes. A push to main and a merge group
-      # (spec 0040) scan every skill.
+      # when a changed path is one git quotes. A push to main scans every skill.
       - name: List the skills to scan
         id: list
         env:

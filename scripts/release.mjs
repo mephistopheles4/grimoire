@@ -33,8 +33,8 @@ export const RELEASE_BRANCHES = [RELEASE_BRANCH_PREFIX, `${RELEASE_BRANCH_PREFIX
 // the next version, so only the owner's account makes one (S5).
 export const RELEASE_CONFIG = 'release-please-config.json';
 
-// The workflows whose jobs the ruleset requires (S3). Each also triggers on
-// merge_group and workflow_dispatch.
+// The workflows whose jobs the ruleset requires (S3). Each can also be
+// started by hand (workflow_dispatch).
 export const RELEASE_CHECKS = ['check.yml', 'skillspector.yml', 'zizmor.yml', 'pr-title.yml'];
 
 // The types this repository uses, as the owner's stacks repository does.
@@ -98,13 +98,6 @@ export function titleSetBy(pull, events) {
   return by;
 }
 
-// gh-readonly-queue/<base>/pr-<n>-<sha>, with or without refs/heads/.
-export function prFromQueueRef(ref) {
-  const m = /^(?:refs\/heads\/)?gh-readonly-queue\/[^/]+\/pr-(\d+)-[0-9a-f]{40}$/.exec(String(ref ?? ''));
-  if (!m) throw new Error(`the merge group's head ref ${JSON.stringify(String(ref ?? ''))} is not gh-readonly-queue/<base>/pr-<n>-<sha>`);
-  return Number(m[1]);
-}
-
 // A small GitHub client. `get` follows every page of a list, on the API's own
 // host only.
 export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.github.com' }) {
@@ -142,7 +135,6 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
     events: n => get(`/repos/${repo}/issues/${n}/events?per_page=100`),
     commits: n => get(`/repos/${repo}/pulls/${n}/commits?per_page=100`),
     files: n => get(`/repos/${repo}/pulls/${n}/files?per_page=100`),
-    commit: sha => get(`/repos/${repo}/commits/${encodeURIComponent(sha)}`),
     pullsOf: sha => get(`/repos/${repo}/commits/${sha}/pulls?per_page=100`),
     // A file's text at a commit, or null when it has none there.
     fileAt: async (path, sha) => {
@@ -163,9 +155,8 @@ const isReleaseRef = ref => RELEASE_BRANCHES.includes(ref);
 const isReleasePull = (pull, repo) => isReleaseRef(pull.head?.ref) && pull.head?.repo?.full_name === repo;
 
 // Every reason one pull request's title, commits or version move is refused
-// (S4, S5). `read` reads the base's checkout. `landing`, in a merge group, is
-// the message of the commit the group would put on main.
-export async function judge({ api, repo, number, ownerId, read, landing = null }) {
+// (S4, S5). `read` reads the base's checkout.
+export async function judge({ api, repo, number, ownerId, read }) {
   const problems = [];
   const pull = await api.pull(number);
   const t = parseTitle(pull.title);
@@ -181,15 +172,6 @@ export async function judge({ api, repo, number, ownerId, read, landing = null }
   for (const c of (await api.commits(number)) ?? []) {
     const m = forcingMarker(String(c.commit?.message ?? '').split('\n').slice(1).join('\n'));
     if (m) problems.push(`commit ${String(c.sha).slice(0, 12)} carries ${m} in its body, which release-please would read past the title (spec 0040, S5)`);
-  }
-  // In the queue, the commit that lands is judged, not today's title: its
-  // subject is the title the checks above read, and its body holds nothing
-  // release-please reads past it.
-  if (landing !== null) {
-    const [subject, ...rest] = String(landing).split('\n');
-    if (subject.replace(/ \(#\d+\)$/, '') !== pull.title) problems.push('the merge group\'s commit has a subject other than the pull request\'s title now, so the title changed after the queue took it; take it out of the queue and add it again (spec 0040, S5)');
-    const m = forcingMarker(rest.join('\n'));
-    if (m) problems.push(`the merge group's commit carries ${m} in its body (spec 0040, S5)`);
   }
   const files = ((await api.files(number)) ?? []).map(f => f.filename);
   if (files.includes(RELEASE_CONFIG) && pull.user?.id !== ownerId) problems.push(`it changes ${RELEASE_CONFIG}, which can set the next version, and only a pull request the repository owner's account opened changes it (spec 0040, S5)`);
@@ -254,7 +236,6 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
     if (!Number.isSafeInteger(ownerId)) throw new Error('OWNER_ID is not a number');
     let numbers;
     if (env.PR_NUMBER) numbers = [Number(env.PR_NUMBER)];
-    else if (env.QUEUE_REF) numbers = [prFromQueueRef(env.QUEUE_REF)];
     else {
       // Started by hand, as the release job starts it: judge each open pull
       // request whose head is this commit, and only those.
@@ -262,11 +243,9 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
       numbers = ((await api.pullsOf(sha)) ?? []).filter(p => p.state === 'open' && p.head?.sha === sha).map(p => p.number);
       if (!numbers.length) say(`No open pull request has ${sha.slice(0, 12)} as its head: nothing to judge.`);
     }
-    // In the queue, the commit the group would land.
-    const landing = !env.PR_NUMBER && env.QUEUE_REF ? String((await api.commit(need('QUEUE_SHA')))?.commit?.message ?? '') : null;
     let code = 0;
     for (const number of numbers) {
-      const r = await judge({ api, repo, number, ownerId, read: readManifest(root), landing });
+      const r = await judge({ api, repo, number, ownerId, read: readManifest(root) });
       if (r.title) say(`#${number} is a ${r.title.type}${r.title.major ? ', a major' : ''}.`);
       for (const p of r.problems) {
         say(`Refused: #${number}: ${p}.`);

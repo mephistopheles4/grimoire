@@ -1,29 +1,53 @@
-# The checks that are not security scans, as one job per platform (GRIM-62).
+# The checks that are not security scans, in two tiers (GRIM-331).
 #
-# - `check`, on Linux: the check script, the table-of-contents check, the type
-#   check, Claude
-#   Code's own validation of the manifests and skills, the Brigade mod's tests,
+# - `linux`: the check script, the table-of-contents check, the type check
 #   and, when a change touches it, Incantation's speech runtime.
-# - `macos`: the table-of-contents check and, when a change touches it,
-#   Incantation's runtime and its macOS plumbing.
-# - `windows`: the table-of-contents check and the Brigade mod's tests.
+# - `linux-mod`: Claude Code's own validation of the manifests and skills, and
+#   the Brigade mod's tests.
+# - `macos`: the table-of-contents check, the Brigade service's tests and, when
+#   a change touches it, Incantation's runtime and its macOS plumbing.
+# - `windows-service`: the table-of-contents check and the Brigade service's
+#   tests.
+# - `windows-mod`: the Brigade mod's tests.
+# - `check`: the gate. It runs after the others and passes only when each one
+#   that should have run passed. The ruleset requires `check`, so it is the one
+#   name a pull request waits on, whichever tier ran.
+#
+# **The two tiers.** The fast tier is the two Linux jobs, about 6 minutes. The
+# full tier adds macOS and Windows, about 8. A draft pull request gets the fast
+# tier on each push; a pull request that is ready for review gets the full tier
+# when it is marked ready and on each push after; `main` and a run by hand
+# always get the full tier. So the `check` that lets a pull request
+# merge always comes from the full tier, on a branch the ruleset keeps up to
+# date with `main`. The rule is one expression, `FULL` below, in the `if:` of
+# each full-tier job and in the gate; change them together.
+#
+# **Cancelled when stale.** A new push to a pull request cancels the run before
+# it on that pull request. A run on `main` or by hand is never
+# cancelled: each is the evidence for one commit.
 #
 # The security scans keep their own workflows and run on every pull request:
 # skillspector.yml, zizmor.yml, and CodeQL's default setup. Intel macOS and
 # Linux on ARM are not tested in CI (GRIM-62): GitHub is retiring its Intel
 # macOS runners, and no bug so far was found only on either.
 #
-# **Why one job per platform.** Each job takes a runner from the account's 20
-# at once, 5 of them macOS, so pull requests across repositories queue on each
-# other. A failing step still fails its job, and the log names the step, so
-# steps in place of jobs lose no signal. The ruleset requires `check`, the
-# Linux job's name. The steps came from plugin-validate.yml (`validate`,
-# `plugin-test`, `plugin-test-linux`), incantation-platforms.yml (`runtime`,
-# `plumbing`) and this file's old `toc` matrix.
+# **Why these jobs.** Each job takes a runner from the account's 20 at once, 5
+# of them macOS, so pull requests across repositories queue on each other, and
+# GRIM-62 put each platform in one job. GRIM-331 measured where the time went:
+# on Linux the check script and the mod's tests, and on Windows the service's
+# tests and the mod's tests, ran one after the other, each about half the job.
+# Each pair is now two jobs, which halves the wait for one more runner on
+# Linux and one on Windows, and the cancel above gives runners back. macOS
+# stays one job, the shortest. The steps came from plugin-validate.yml
+# (`validate`, `plugin-test`, `plugin-test-linux`), incantation-platforms.yml
+# (`runtime`, `plumbing`) and this file's old `toc` matrix.
 #
-# **The order matters.** The check script runs first, on a tree nothing has
-# been installed beside, which is what CONTRIBUTING.md promises of it. Claude
-# Code and the speech runtime are fetched after, outside the checkout.
+# **The order matters.** The check script runs first in `linux`, on a tree
+# nothing has been installed beside, which is what CONTRIBUTING.md promises of
+# it. Claude Code and the speech runtime are fetched after, outside the
+# checkout, or in another job.
+#
+# FULL: github.event_name != 'pull_request' || !github.event.pull_request.draft
 #
 # **Not on the publishing path.** `contents: read` and no secret. The one
 # workflow that writes to main is release.yml (spec 0040); the help site deploys
@@ -34,11 +58,10 @@ name: check
 on:
   push:
     branches: [main]
+  # ready_for_review, so marking a draft ready starts the full tier on the
+  # commit it already has.
   pull_request:
-  # A merge queue (spec 0040, S3): unused until the repository is on an
-  # account that offers one; then the ruleset's required job runs for each
-  # merge group too.
-  merge_group:
+    types: [opened, synchronize, reopened, ready_for_review]
   # By hand, for the Incantation runtime steps on a branch that does not
   # change the paths below.
   workflow_dispatch:
@@ -46,24 +69,26 @@ on:
 permissions:
   contents: read
 
+# One group per pull request, so its newest push cancels the run before it.
+# Every other run gets a group of its own, its run id, and is never cancelled.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('check-pr-{0}', github.event.pull_request.number) || format('check-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
-    # Pinned, not ubuntu-latest, because the Claude Code fetch below names a
-    # platform package: linux, x64, glibc.
+  linux:
+    # About 3x its p90, room left for the Incantation runtime steps; a hang ends here, not at 6 h (GRIM-331).
+    timeout-minutes: 30
+    # Pinned, not ubuntu-latest, as `linux-mod` is.
     runs-on: ubuntu-24.04
     # Named, so a step runs with pipefail and a failed command before `tee`
     # fails the step.
     defaults:
       run:
         shell: bash
-    env:
-      # An update mid-job would replace the pinned binary in silence, and
-      # nothing the Claude Code steps do needs the network once the fetch is done.
-      DISABLE_AUTOUPDATER: '1'
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
     steps:
       # fetch-depth: 0 because the version check (rule 5) compares this branch
-      # against its merge base, on a pull request, in a merge group and on main.
+      # against its merge base, on a pull request and on main.
       # A shallow clone has no merge base to find.
       #
       # persist-credentials: false because every git command this job runs is a
@@ -118,6 +143,109 @@ jobs:
           tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
           cd "$GITHUB_WORKSPACE"
           node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types"
+
+      # **Incantation's runtime, only when a change touches it.** The install
+      # downloads about 1.2 GB from the hosts the plan names, so it runs by
+      # hand, or when the change touches the runtime's pins, the scripts that
+      # start its parts, or this file. A diff that cannot be read counts as a
+      # touch. The same rule sits in the `macos` job; change both together.
+      - name: Does the change touch Incantation's runtime?
+        id: runtime
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            run=true
+          elif [ "$EVENT" = pull_request ]; then
+            if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
+              run=true
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
+              run=true
+            fi
+          fi
+          echo "run=${run}" >> "$GITHUB_OUTPUT"
+          echo "Incantation runtime steps: ${run}"
+
+      # uv at an exact version, with no cache: the installer builds the venv
+      # from the lock's hashes alone.
+      - if: steps.runtime.outputs.run == 'true'
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.7'
+          enable-cache: false
+      # The installer runs a uv only from a folder that no one else can write,
+      # and each folder above it must be the same (README, "Finding ffmpeg").
+      # The runner's tool cache fails that rule, so copy uv into a private folder.
+      - name: Put uv where the installer trusts it
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          install -d -m 0755 "$HOME/uv-bin"
+          install -m 0755 "$(command -v uv)" "$HOME/uv-bin/uv"
+          echo "$HOME/uv-bin" >> "$GITHUB_PATH"
+      # The unit tests above prove the installer against fakes. These prove the
+      # pinned addon loads and the lock's wheels install, for real: plan,
+      # install and verify, then each part started once.
+      - name: Incantation runtime plan
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          node skills/incantation/scripts/setup.mjs runtime plan | tee "$RUNNER_TEMP/plan.txt"
+          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) missing [0-9]+ MB$' "$RUNNER_TEMP/plan.txt")" = 6
+          grep -qx 'uv found' "$RUNNER_TEMP/plan.txt"
+      - name: Incantation runtime install
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          node skills/incantation/scripts/setup.mjs runtime install | tee "$RUNNER_TEMP/install.txt"
+          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/install.txt")" = 6
+      - name: Incantation runtime verify
+        if: steps.runtime.outputs.run == 'true'
+        run: node skills/incantation/scripts/setup.mjs runtime verify
+      # Each worker writes its ready mark and exits when its stdin closes.
+      - name: Start each Incantation part once
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          R="$HOME/.grimoire/incantation/runtime"
+          E=skills/incantation/scripts/engines
+          node -e 'require(process.argv[1])' "$R/node_modules/sherpa-onnx-node"
+          test "$("$R/py/bin/python" -I "$E/turn-worker.py" "$R/smart-turn/smart-turn-v3.2-cpu.onnx" </dev/null | head -c 4)" = TRN1
+          test "$("$R/py/bin/python" -I "$E/aec-worker.py" </dev/null | head -c 4)" = AEC1
+          HF_HOME="$R/hf" HF_HUB_OFFLINE=1 "$R/py/bin/python" -I "$E/phonon-worker.py" </dev/null | grep -q '"ready": true'
+      # The dip (docs/spec/0018) against a real sound server: PulseAudio, installed
+      # on the runner only, with a null sink and a real stream.
+      - name: Other sound goes down and comes back, on PulseAudio
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=dip
+          pactl set-default-sink dip
+          "$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py
+
+  linux-mod:
+    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 20
+    # Pinned, not ubuntu-latest, because the Claude Code fetch below names a
+    # platform package: linux, x64, glibc.
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      # An update mid-job would replace the pinned binary in silence, and
+      # nothing the Claude Code steps do needs the network once the fetch is done.
+      DISABLE_AUTOUPDATER: '1'
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+    steps:
+      # persist-credentials: false. Nothing here runs a git command.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same Node as `linux`, for the mod's tests that start node.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
 
       # **The platform package, not the wrapper.** @anthropic-ai/claude-code
       # copies the native binary into place from a postinstall script. Without
@@ -197,89 +325,15 @@ jobs:
       # fails the run, and so does a failing test (#477). No sign-in and no
       # model call: measured on 2.1.332 with an empty config folder and no API
       # key. Here they run with the mod's paths as Linux spells them; the
-      # `windows` job runs the junction case (#481).
+      # `windows-mod` job runs the junction case (#481).
       - name: Run the mod's tests
         run: claude plugin test .
 
-      # **Incantation's runtime, only when a change touches it.** The install
-      # downloads about 1.2 GB from the hosts the plan names, so it runs by
-      # hand, or when the change touches the runtime's pins, the scripts that
-      # start its parts, or this file. A diff that cannot be read counts as a
-      # touch. The same rule sits in the `macos` job; change both together.
-      - name: Does the change touch Incantation's runtime?
-        id: runtime
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          run=false
-          if [ "$EVENT" = workflow_dispatch ]; then
-            run=true
-          elif [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
-            if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
-              run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
-              run=true
-            fi
-          fi
-          echo "run=${run}" >> "$GITHUB_OUTPUT"
-          echo "Incantation runtime steps: ${run}"
-
-      # uv at an exact version, with no cache: the installer builds the venv
-      # from the lock's hashes alone.
-      - if: steps.runtime.outputs.run == 'true'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: '0.13.7'
-          enable-cache: false
-      # The installer runs a uv only from a folder that no one else can write,
-      # and each folder above it must be the same (README, "Finding ffmpeg").
-      # The runner's tool cache fails that rule, so copy uv into a private folder.
-      - name: Put uv where the installer trusts it
-        if: steps.runtime.outputs.run == 'true'
-        run: |
-          install -d -m 0755 "$HOME/uv-bin"
-          install -m 0755 "$(command -v uv)" "$HOME/uv-bin/uv"
-          echo "$HOME/uv-bin" >> "$GITHUB_PATH"
-      # The unit tests above prove the installer against fakes. These prove the
-      # pinned addon loads and the lock's wheels install, for real: plan,
-      # install and verify, then each part started once.
-      - name: Incantation runtime plan
-        if: steps.runtime.outputs.run == 'true'
-        run: |
-          node skills/incantation/scripts/setup.mjs runtime plan | tee "$RUNNER_TEMP/plan.txt"
-          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) missing [0-9]+ MB$' "$RUNNER_TEMP/plan.txt")" = 6
-          grep -qx 'uv found' "$RUNNER_TEMP/plan.txt"
-      - name: Incantation runtime install
-        if: steps.runtime.outputs.run == 'true'
-        run: |
-          node skills/incantation/scripts/setup.mjs runtime install | tee "$RUNNER_TEMP/install.txt"
-          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/install.txt")" = 6
-      - name: Incantation runtime verify
-        if: steps.runtime.outputs.run == 'true'
-        run: node skills/incantation/scripts/setup.mjs runtime verify
-      # Each worker writes its ready mark and exits when its stdin closes.
-      - name: Start each Incantation part once
-        if: steps.runtime.outputs.run == 'true'
-        run: |
-          R="$HOME/.grimoire/incantation/runtime"
-          E=skills/incantation/scripts/engines
-          node -e 'require(process.argv[1])' "$R/node_modules/sherpa-onnx-node"
-          test "$("$R/py/bin/python" -I "$E/turn-worker.py" "$R/smart-turn/smart-turn-v3.2-cpu.onnx" </dev/null | head -c 4)" = TRN1
-          test "$("$R/py/bin/python" -I "$E/aec-worker.py" </dev/null | head -c 4)" = AEC1
-          HF_HOME="$R/hf" HF_HUB_OFFLINE=1 "$R/py/bin/python" -I "$E/phonon-worker.py" </dev/null | grep -q '"ready": true'
-      # The dip (docs/spec/0018) against a real sound server: PulseAudio, installed
-      # on the runner only, with a null sink and a real stream.
-      - name: Other sound goes down and comes back, on PulseAudio
-        if: steps.runtime.outputs.run == 'true'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=dip
-          pactl set-default-sink dip
-          "$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py
-
   macos:
+    # About 3x its p90; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 25
+    # Full tier only (FULL, at the top).
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # Apple Silicon only.
     runs-on: macos-15
     defaults:
@@ -312,7 +366,7 @@ jobs:
           run=false
           if [ "$EVENT" = workflow_dispatch ]; then
             run=true
-          elif [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
+          elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
             elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
@@ -436,12 +490,12 @@ jobs:
           console.log("steady player: ffplay started on the first frame, took a line, and ended on close");
           '
 
-  windows:
-    # Pinned, because the fetch below names a platform package: windows, x64.
+  windows-service:
+    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 25
+    # Full tier only (FULL, at the top).
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-2025
-    env:
-      DISABLE_AUTOUPDATER: '1'
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
     defaults:
       run:
         shell: bash
@@ -461,10 +515,33 @@ jobs:
       - name: The tests of the Brigade service and the voice server
         run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/code.test.mjs brigade/service/code-change.test.mjs brigade/service/code-look.test.mjs brigade/service/code-scope.test.mjs brigade/service/code-typescript.test.mjs brigade/service/edits-check.test.mjs brigade/service/local-files.test.mjs brigade/service/codex.test.mjs brigade/service/leads.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/service/phone.test.mjs brigade/voice/server.test.mjs brigade/voice/qr.test.mjs
 
-      # The `check` job's fetch, of the Windows package, whose one executable
-      # is `package/claude.exe`. Its version strings move with the `check`
-      # job's and tests/container/Dockerfile's. `tar` runs in the folder, since
-      # Git's tar reads a drive letter in a path as a remote host.
+  windows-mod:
+    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 25
+    # Full tier only (FULL, at the top).
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Pinned, because the fetch below names a platform package: windows, x64.
+    runs-on: windows-2025
+    env:
+      DISABLE_AUTOUPDATER: '1'
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # persist-credentials: false. Nothing here runs a git command.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+
+      # The `linux-mod` job's fetch, of the Windows package, whose one
+      # executable is `package/claude.exe`. Its version strings move with the
+      # `linux-mod` job's and tests/container/Dockerfile's. `tar` runs in the
+      # folder, since Git's tar reads a drive letter in a path as a remote host.
       - name: Fetch Claude Code
         run: |
           mkdir -p "$RUNNER_TEMP/claude"
@@ -488,3 +565,51 @@ jobs:
       # the answers in brigade/recorded-stats.ts were recorded on Windows (#481).
       - name: Run the mod's tests
         run: claude plugin test .
+
+  # **The gate the ruleset requires.** It runs after every other job, also when
+  # one failed or was cancelled (always(), so a cancelled run fails closed), and
+  # passes only when each fast-tier job passed and each full-tier job passed in
+  # the full tier and was skipped in the fast one. A full-tier job skipped where
+  # the full tier was due fails it, so a typo in an `if:` cannot pass a pull
+  # request on Linux alone. The results reach the script as environment, never
+  # through `${{ }}` in it.
+  #
+  # **Named `check` in the full tier only.** GitHub makes a job's check run
+  # when the job starts, and this one starts last. Were the fast tier's gate
+  # also `check`, a draft marked ready would show the fast tier's green
+  # `check` on its commit until the full tier's gate began, about 8 minutes,
+  # and could merge in that time. As `check (fast)` it never satisfies the
+  # ruleset.
+  check:
+    timeout-minutes: 5
+    name: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)' }}
+    if: always()
+    needs: [linux, linux-mod, macos, windows-service, windows-mod]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Each job that should have run passed
+        shell: bash
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+          LINUX: ${{ needs.linux.result }}
+          LINUX_MOD: ${{ needs.linux-mod.result }}
+          MACOS: ${{ needs.macos.result }}
+          WINDOWS_SERVICE: ${{ needs.windows-service.result }}
+          WINDOWS_MOD: ${{ needs.windows-mod.result }}
+        run: |
+          if [ "$FULL" = true ]; then tier=full; due=success; else tier=fast; due=skipped; fi
+          echo "tier: ${tier}"
+          bad=0
+          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due"; do
+            IFS== read -r job got want <<< "$pair"
+            if [ "$got" = "$want" ]; then
+              echo "ok: ${job} ${got}"
+            else
+              echo "FAILED: ${job} is ${got}, the ${tier} tier needs ${want}"
+              bad=1
+            fi
+          done
+          if [ "$bad" -ne 0 ]; then
+            echo "A job above did not end as its tier needs. Open that job's log for the step that failed."
+            exit 1
+          fi

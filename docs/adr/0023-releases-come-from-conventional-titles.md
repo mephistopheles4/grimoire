@@ -1,7 +1,7 @@
 # Releases come from Conventional Commit titles, through release-please
 
 Accepted when the owner merges GRIM-295, from
-[spec 0040, revision 3](../spec/0040-merge-queue-and-release-job.md).
+[spec 0040, revision 3](../spec/0040-release-after-the-merge.md).
 
 **The need.** Pull requests stopped moving the version (spec 0040), so
 something on `main` has to choose the next one and open the release pull

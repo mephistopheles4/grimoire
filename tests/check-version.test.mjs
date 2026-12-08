@@ -111,29 +111,6 @@ test('C17: a release commit that also changes another field of a manifest fails'
   assertFails(dir, /\.claude-plugin\/plugin\.json: version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
 });
 
-test('C17: in a merge group, a pull request behind the release that moves the version again fails', () => {
-  const dir = tree();
-  const git = repo(dir);
-  setVersion(dir, '99.0.0');
-  git('commit', '-aqm', 'Release 99.0.0');
-  appendFileSync(skillMd(dir), '\nOne more sentence, with a second bump.\n');
-  setVersion(dir, '99.0.1');
-  git('commit', '-aqm', 'change the skill and bump again');
-  assertFails(dir, /version moved from 99\.0\.0 to 99\.0\.1/, { GITHUB_EVENT_NAME: 'merge_group' });
-});
-
-test('C17: in a merge group, a pull request queued behind the release passes', () => {
-  // The release pull request squashed, then another one that leaves the
-  // version alone, each its own first-parent commit.
-  const dir = tree();
-  const git = repo(dir);
-  setVersion(dir, '99.0.0');
-  git('commit', '-aqm', 'Release 99.0.0');
-  appendFileSync(skillMd(dir), '\nOne more sentence, queued behind the release.\n');
-  git('commit', '-aqm', 'change the skill');
-  assertPasses(dir, { GITHUB_EVENT_NAME: 'merge_group' });
-});
-
 test('C17: a release branch with any other commit on it fails, however its commits split the change', () => {
   // The same two commits on one branch, as a pull request or a run by hand on
   // release-please's branch judges them: one branch, taken whole, is no release.
