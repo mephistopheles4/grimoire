@@ -52,7 +52,9 @@ What nobody has tried is whether either frame can reach a socket on `127.0.0.1`,
 | --- | --- | --- |
 | P1 | Can the frame open a WebSocket to `127.0.0.1` on a given port, with the page's policy naming it? | That app's page doesn't hold the mic. It says so and offers the browser page (S4.4) |
 | P2 | In Codex: does a page that asks for the microphone get frames from it, with or without a prompt? | As P1 |
-| P3 | Does `qr.js` draw in the frame, and can the owner read the join link and copy it? | The QR code is drawn as text only |
+| P3 | Can the page copy the join link to the clipboard on a press? The QR code itself is drawn by the page's own script, with no network and no permission | The link is shown for the owner to select and copy by hand |
+
+**How the probe runs.** It is a throwaway MCP server of one file, kept outside the repo and shared with nothing in grimoire, with one tool, `open_probe`. Its page runs P1 by itself on load, as a fetch and a WebSocket to a port the probe holds on `127.0.0.1` alone. It reads whether the frame's policy allows the microphone without asking, and asks for the mic (P2) and the clipboard (P3) only on the owner's press. Its page declares the origins and the microphone as the real page would. P2 opens the mic for 3 seconds, measures only the peak level, sends nothing anywhere and stops. The owner adds the probe to each app's MCP settings, opens a new chat, asks for `open_probe`, reads one line of results back, and removes it: under 5 minutes per app. The results, with each app's version, go in this section as revision 3.
 
 Phone joining doesn't depend on the frame: phones reach the room over the network, and the page reaches the voice server through tool calls, as it does today.
 
