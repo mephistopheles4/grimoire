@@ -139,8 +139,15 @@ line and the owner sets it in that session.
 - Send to a member the Brigade service runs, on any harness, by its member
   id with the service's `send`: the id the start answered, which its card's
   `bgId` holds and each Brigade note gives after its title. An idle member
-  takes it at once, and a working one once it is idle. A member may send to
-  any other, and `status` names the live members.
+  takes it at once. A working Claude Code or Codex member takes it at its next
+  tool call and works on (`delivered mid-work`); an Antigravity one takes it
+  once it is idle, and the answer says so. A member may send to any other, and
+  `status` names the live members.
+- **Interrupt and pause.** For a major correction, `interrupt` a member you
+  steer: its turn ends, its session and context stay, and your message is its
+  next prompt. `pause` ends its turn and leaves it idle with its context: it
+  takes no message until your next `send`, which unpauses it, and `status`
+  marks it `paused`. Log each as a decision, as you would the message itself.
 - Send to any other session, a Desktop one, by its session name with the
   agent's message tool. Read your own name from the first line of the session
   list. When that line names no session you recognise as yourself, ask the

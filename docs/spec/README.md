@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0052-brigade-message-mid-work](0052-brigade-message-mid-work.md) — a draft: a working Claude Code or Codex member takes a message at its next tool call through ACP steering, and the lead can `interrupt` or `pause` a member it steers, ending its turn and keeping its session
 - [0051-voice-page-shows-who-is-speaking](0051-voice-page-shows-who-is-speaking.md) — revision 1, approved by the lead (decision 17): while voice hears someone and a phone is joined, the PC's page and every phone's show each speaker's initials beside the creature, under `Hearing`, from a list the listener writes and `voice_view` gives as `speakers`
 - [0050-wisp-settings-and-group-voice](0050-wisp-settings-and-group-voice.md) — a draft: Phonon em-dash cleanup, unified `lines` transcript in Antigravity and Codex MCP Apps, Wisp Settings popover with presets and custom cues plus compact `Your name` above the QR code, and group multiplayer direct-addressing rules with name-gated audio cues
 - [0049-brigade-panel-wake-notes](0049-brigade-panel-wake-notes.md) — a draft: the Brigade panel in Antigravity pushes queued, server-verified `[brigade]` wake notes to idle leads for quiet/ended members and pull requests without mid-turn interruption, coexists with Incantation voice, stops PR polling when closed, and leaves Codex without push wakes

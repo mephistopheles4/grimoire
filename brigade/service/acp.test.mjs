@@ -21,7 +21,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
 import { isRunning, untilEnded, until as wait } from './wait.mjs';
-import { REFUSALS, refusalText } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
@@ -570,7 +570,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   };
   const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
   const tools = (await own('tools/list')).tools.map(tool => tool.name);
-  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [17, false, false]);
+  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [19, false, false]);
 
   const { id, request: held } = recordOf();
   assert.match(await call('answer', { request: held.id, decision: 'allow' }), /^Refused: only a lead may call this/);
@@ -1017,6 +1017,64 @@ test('GRIM-241: leading blank lines and blank chunks at a message start are drop
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   await until('all messages are kept', () => kept().length === 3);
   assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
+});
+
+// The claims of docs/spec/0052-brigade-message-mid-work.md over ACP: a steer into the turn, a pause and an interrupt.
+test('0052 claim 6: an agent that offers steering takes a message mid-work; a pause and an interrupt end the turn with session/cancel and keep the session', LIMIT, async () => {
+  plan({ steering: true, cancels: true });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Leave the mute buttons.' }), INBOX_SAYS.midWork('worker'));
+  const steers = got('_session/steering').map(({ params }) => params);
+  assert.deepEqual([steers.length, steers[0].prompt[0].text, steers[0]._meta], [1, `${FIRST_LINES.lead}\n\nLeave the mute buttons.`, { steering: { idleBehavior: 'promptRequired' } }]);
+  await readUntil(lead, 'steered Leave the mute buttons.');
+  assert.equal(recordOf().state, 'working', 'its turn goes on');
+
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
+  assert.equal(got('session/cancel').length, 1);
+  assert.equal(recordOf().state, 'idle');
+  assert.equal((await statusOf(lead)).paused, true);
+  assert.equal(await lead.call('send', { member: 'worker', message: 'hang' }), 'delivered', 'the lead\'s send unpauses it');
+  await becomes('working');
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'say Fixed.' }), INBOX_SAYS.interrupted('worker'));
+  assert.equal(got('session/cancel').length, 2);
+  await readUntil(lead, 'Fixed.');
+  assert.ok(prompts().at(-1).endsWith('say Fixed.'));
+  assert.equal(new Set(got('session/prompt').map(({ params }) => params.sessionId)).size, 1, 'one session throughout');
+});
+
+test('0052 claim 6: a pause of a member waiting on a request answers the request as cancelled, and the turn ends', LIMIT, async () => {
+  plan({ cancels: true, ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
+  assert.equal(recordOf().state, 'idle');
+  await until('the request was answered as cancelled', () => seen().some(message => message.id === 'p1' && message.result?.outcome?.outcome === 'cancelled'));
+  assert.equal((await statusOf(lead)).request, undefined, 'the lead sees the request no more');
+});
+
+test('0052 claim 7: an agent that offers no steering is never asked, and a message to it while it works is held with why', LIMIT, async () => {
+  plan({ cancels: true });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say Later.' }), INBOX_SAYS.noSteer('worker'));
+  assert.equal(got('_session/steering').length, 0);
+  assert.equal(await lead.call('interrupt', { member: 'worker', message: 'say Now.' }), INBOX_SAYS.interrupted('worker'));
+  await readUntil(lead, 'Now.');
+  await becomes('idle');
+  await until('the held one went out after it', () => prompts().at(-1)?.endsWith('say Later.'));
 });
 
 // The claims of docs/spec/0041-brigade-resume-acp-member.md, S11: the lead resumes a stopped ACP member.
@@ -1618,7 +1676,7 @@ test('0043 claim 6: a send prompts an idle Claude Code member, and a turn it sta
   await lead.call('send', { member: 'worker', message: 'peer' });
   await until('the peer turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('A peer turn.'));
   assert.equal(recordOf().state, 'working');
-  assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), 'held');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
   // A usage of the turn's middle carries no cost and ends nothing, so the message stays held.
   writeFileSync(join(seat, 'peer-mid'), '');
   await until('the turn has gone on past it', async () => (await lead.call('read', { member: 'worker' })).includes('Mid.'));
@@ -1641,7 +1699,7 @@ test('0043 S5.3: a costed usage inside a prompted turn ends nothing: the member 
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'costed' });
   await until('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
-  assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), 'held');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
   // Long enough for a wrong idle to have sent the held message.
   await new Promise(resolve => setTimeout(resolve, 300));
   const view = await statusOf(lead);
