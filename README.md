@@ -458,6 +458,8 @@ Tried on Windows with the command lines of Claude Code 2.1.337, Codex 0.173 and
 Antigravity 1.5.24, and with the Antigravity app. On Linux only the service's part was
 tried, in no app.
 
+</details>
+
 ---
 
 ## What it runs on your machine
