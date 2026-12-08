@@ -48,3 +48,21 @@ export class Meter {
     return closed;
   }
 }
+
+// Who is heard now, for the chips beside the creature (docs/spec/0050-voice-page-shows-who-is-speaking.md, S3.1): each source
+// by its tag, `''` for this computer's mic, in the order each started, kept `lingerMs` after it was last heard, at most `max`.
+// Tags only: never a heard word.
+export class Speakers {
+  constructor({ lingerMs = 1000, max = 7 } = {}) {
+    this.lingerMs = lingerMs;
+    this.max = max;
+    this.lastAt = new Map(); // tag -> when it was last heard; a Map keeps the order each started
+  }
+
+  // The sources heard at `now` (ms, any clock); returns the tags to show.
+  note(heard, now) {
+    for (const tag of heard) this.lastAt.set(tag, now);
+    for (const [tag, at] of this.lastAt) if (now - at > this.lingerMs) this.lastAt.delete(tag);
+    return [...this.lastAt.keys()].slice(0, this.max);
+  }
+}

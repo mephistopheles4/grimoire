@@ -1913,3 +1913,77 @@ test('0049 claim C10: phone access pushes non-mine peer count on join, mark (min
   await access.erase();
   assert.equal(pushed.at(-1), 0);
 });
+
+test('0050 claims 1, 3, 4 and 6: while it hears with a phone joined, every page gets who is heard, by name, with no tag, phone name or word; a phone is told which is its own', async () => {
+  const folder = join(work, `speakers-${places++}`);
+  const run = join(folder, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\.\pipe\grimoire-speakers-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser('win32');
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  const listener = (word, tags) => {
+    writeFileSync(join(run, 'voice'), 'on\n');
+    writeFileSync(join(run, 'levels'), `${Date.now()} ${word} ${'0'.repeat(24)}\n`);
+    writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp: Date.now(), tags })}\n`);
+  };
+  try {
+    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
+    const { call } = await inBrowser.signIn();
+    const pc = async () => (await call('voice_view')).data.speakers;
+    const SAM = '[voice from Sam on "Pixel"]';
+    const LEES = '[voice from the owner on "Desk"]';
+
+    listener('hearing', ['', SAM]);
+    assert.equal(await pc(), undefined, 'claim 3: no phone is joined');
+    await call('voice_multiplayer', { isOn: true });
+    const sam = await joined(port, 'Sam', 'Pixel');
+    const lee = await joined(port, 'Lee', 'Desk');
+    const [, { id: leeId }] = (await mod({ status: {} })).phones;
+    await mod({ mark: { id: leeId, mine: true } });
+    const phoneView = async keys => (await ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.speakers;
+
+    // Claim 1: the PC's page and each phone's get the same people, in the listener's order.
+    assert.deepEqual(await pc(), [{ from: 'mic', host: true }, { from: 'phone', who: 'Sam' }]);
+    listener('hearing', [SAM, '', LEES]);
+    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }, { from: 'mic', host: true }, { from: 'phone', host: true }]);
+    // Claim 4: a phone's own entry is `me`, and no other is.
+    assert.deepEqual(await phoneView(sam), [{ from: 'phone', who: 'Sam', me: true }, { from: 'mic', host: true }, { from: 'phone', host: true }]);
+    assert.deepEqual(await phoneView(lee), [{ from: 'phone', who: 'Sam' }, { from: 'mic', host: true }, { from: 'phone', host: true, me: true }]);
+    // Claim 4: with the owner's display name, the owner's mic and phone carry it.
+    await call('voice_multiplayer', { owner: 'Ali' });
+    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }, { from: 'mic', who: 'Ali', host: true }, { from: 'phone', who: 'Ali', host: true }]);
+    // Claim 6: no tag, phone name or the tag's words reach a page.
+    for (const view of [await call('voice_view'), { data: { speakers: await phoneView(sam) } }]) {
+      const text = JSON.stringify(view.data.speakers);
+      for (const held of ['Pixel', 'Desk', '[voice', 'owner']) assert.ok(!text.includes(held), `no ${held}`);
+    }
+    // Only while the word is hearing.
+    listener('thinking', [SAM]);
+    assert.equal(await pc(), undefined);
+    assert.equal(await phoneView(sam), undefined);
+    listener('hearing', []);
+    assert.deepEqual(await pc(), []);
+    // Claim 3: once no phone is joined, none again.
+    listener('hearing', [SAM]);
+    await call('voice_multiplayer', { isOn: false });
+    assert.equal(await pc(), undefined);
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
