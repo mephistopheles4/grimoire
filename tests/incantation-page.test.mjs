@@ -647,7 +647,7 @@ test('0035 claim 7: a view with no list draws what it drew before', async () => 
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceStop voiceWhat the chat saidHi. I am listening.');
 });
 
-test('0049 claim C3: MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
+test('0050 claim C3: MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
   // Starting with empty `lines` stays clean (no empty What was said box).
   const app = await openPage({ state: 'starting', mic: null, heard: '', said: [], lines: [], missed: [], notices: [] });
   assert.doesNotMatch(app.seen(), /Last heard|What was said/);

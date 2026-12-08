@@ -877,7 +877,7 @@ test('a listener that can\'t be started, or goes without a word, has ended', asy
   }
 });
 
-test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
+test('0050 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
   const { model, page, listener, last } = await voiceOn();
   assert.deepEqual((await page.view()).lines, []);
 
@@ -918,7 +918,7 @@ test('0049 claim C2: voice.ts returns chronological lines while on (capped at 40
   assert.deepEqual(await page.view(), { state: 'over', why: 'button' });
 });
 
-test('0049 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
+test('0050 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
   const { page, listener } = await voiceOn({
     take: async (_, n) => (n === 2 ? new Promise(done => setTimeout(() => done('taken'), 200)) : undefined),
   });
