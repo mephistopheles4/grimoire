@@ -54,6 +54,7 @@ function nodes(node, out = []) {
   return out;
 }
 const buttonOf = (tree, label) => nodes(tree).find(n => n.tag === 'button' && textOf(n).trim() === label);
+const buttonsOf = (tree, label) => nodes(tree).filter(n => n.tag === 'button' && textOf(n).trim() === label);
 async function press(w, label) {
   const b = buttonOf(w.it.draw(), label);
   assert.ok(b, `a button "${label}" in: ${textOf(w.it.draw())}`);
@@ -144,6 +145,9 @@ test('0054 claim 18: a later visit opens on the summary, and a change of model d
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
     plan: ({ hearing }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: p.part === 'hearing' && hearing === 'cohere' ? 'missing' : 'present' })) } }),
     progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Headset Mic Two' }, { index: 1, name: 'Desk Mic One' }], kept: 1 } },
+    voices: { data: { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: 'everly' } },
+    choose: { data: { chosen: true } },
   });
   assert.equal(await w.it.check(), false, 'not shown when setup is done');
   await w.it.openSummary();
@@ -162,6 +166,19 @@ test('0054 claim 18: a later visit opens on the summary, and a change of model d
   assert.match(download, /Hearing: Cohere Transcribe 2\.0 nano/);
   assert.doesNotMatch(download, /Phonon|Python/, 'what is on disk is not offered again');
   keepsTheRules(download);
+  // A change of voice alone: Play and Finish work at once, and the kept mic goes with it.
+  await w.it.openSummary();
+  buttonsOf(w.it.draw(), 'Change')[1].props.onclick({ detail: 1 });
+  await settle();
+  assert.equal(nodes(w.it.draw()).find(n => n.props?.['aria-label'] === 'Play Everly').props['aria-disabled'], undefined, 'Play works');
+  await press(w, 'Finish');
+  assert.deepEqual(w.calls.filter(c => c.act === 'choose'), [{ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'parakeet' }]);
+  // Back from the mic goes to the summary it came from.
+  await w.it.openSummary();
+  buttonsOf(w.it.draw(), 'Change')[2].props.onclick({ detail: 1 });
+  await settle();
+  await press(w, 'Back');
+  assert.match(textOf(w.it.draw()), /Voice setup/);
 });
 
 test('0054 claim 19: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', () => {

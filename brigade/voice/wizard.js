@@ -79,6 +79,8 @@ function createSetupWizard(given) {
     await check();
     isLater = Boolean(st?.set && st?.runtime);
     go(isLater ? 'done' : 'welcome');
+    // A Change goes to one step: what is on disk and the mics are known, so Play, Say a line and Finish work there.
+    if (isLater) await Promise.all([loadPlan(), loadMics()]);
   }
 
   function go(to) {
@@ -308,7 +310,7 @@ function createSetupWizard(given) {
           h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; digits = '0'.repeat(24); startLevel(); render(); } }),
           h('span', { class: 'what' }, h('span', { class: 'strong any' }, m.name), m.index === mics.kept && h('span', { class: 'facts' }, h('span', {}, 'the one you used last')), mic === m.index && levelBar()))))),
       tryBox,
-    ], foot: [back('download'), next('Continue', () => go('voice'), !chosen)] });
+    ], foot: [back(isLater ? 'done' : 'download'), next('Continue', () => go('voice'), !chosen)] });
   }
 
   function VOICE() {
