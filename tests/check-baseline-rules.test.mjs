@@ -286,8 +286,6 @@ const SHIPPED = {
     ['EA2', 'references/CONTRACT.md'],
     ['EA2', 'README.md'],
     ['EA2', 'references/contract.changelog.md'],
-    // GRIM-346: the change log's row quoting the owner's words on removing the Brigade tools' guard.
-    ['RA1', 'references/contract.changelog.md', 'remove the guard'],
     ['AR2', 'README.md', 'no warning'],
     ['AR2', 'references/CONTRACT.md', 'no warning'],
   ],
