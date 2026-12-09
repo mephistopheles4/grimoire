@@ -40,6 +40,7 @@
 //    reason, and a skill entry no broader than the root's.
 //    7a. No two paths under skills/ differ only in case.
 //    7b. The SkillSpector allowance is well formed and names files that exist.
+//    7c. A citation of a part's claim names a defined ID.
 // 8. The test suite passes. `node --test` ships with Node, so the tests cost no
 //    dependency and this stays one command.
 
@@ -291,6 +292,8 @@ for (const shipped of files.filter(f => isReadForPaths(rel(f)))) {
 // instead: a broken git step or a moved checkout must not turn the gate green.
 const NOT_TOP = 'not the top of a git work tree, or git failed';
 const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+const trackedFiles = new Set();
+const trackedParts = new Set();
 function isWorkTreeTop() {
   const top = git('rev-parse', '--show-toplevel');
   if (!top) return false;
@@ -337,6 +340,8 @@ if (!isWorkTreeTop()) {
       fail(`${shown(path)} is a submodule — the check never reads its content, and it ships. Vendor the files or remove it.`);
       continue;
     }
+    const specPart = /^docs\/spec\/([^/]+)\//.exec(path);
+    if (specPart) trackedParts.add(specPart[1]);
     let st;
     try {
       st = lstatSync(join(root, ...path.split('/')));
@@ -348,7 +353,10 @@ if (!isWorkTreeTop()) {
       continue;
     }
     if (!st.isFile() && !st.isSymbolicLink()) continue;
-    if (walked.has(process.platform === 'win32' ? path.toLowerCase() : path)) continue;
+    if (walked.has(process.platform === 'win32' ? path.toLowerCase() : path)) {
+      if (st.isFile()) trackedFiles.add(path);
+      continue;
+    }
     fail(
       `${shown(path)} is tracked by git, and the check never read it, because .gitignore matches it — so it ships unread. Read it for home paths or secrets first. Then either untrack it (its content stays in history, so rotate any secret found), or remove the ignore line so the check reads it.`,
     );
@@ -1686,6 +1694,54 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
           }
         }
       }
+    }
+  }
+}
+
+// 7c. An explicit citation must name a claim its part defines.
+const partSet = new Set(trackedParts);
+if (trackedFiles.has('docs/spec/README.md')) {
+  let inParts = false;
+  for (const raw of readFileSync(join(root, 'docs', 'spec', 'README.md'), 'utf8').split(/\r?\n/)) {
+    if (/^## /.test(raw)) {
+      inParts = raw === '## Parts';
+      continue;
+    }
+    if (!inParts) continue;
+    const match = /^-\s+(?:`([^`/\s]+)\/`|\[[^\]]+\]\(([^/\s)]+)\/)/.exec(raw);
+    if (match) partSet.add(match[1] || match[2]);
+  }
+}
+const parts = Array.from(partSet);
+
+if (parts.length && trackedFiles.size) {
+  const claimsByPart = new Map();
+  for (const part of parts) {
+    const claimsRel = `docs/spec/${part}/04-claims.md`;
+    const definitions = trackedFiles.has(claimsRel)
+      ? readFileSync(join(root, 'docs', 'spec', part, '04-claims.md'), 'utf8')
+      : '';
+    const ids = Array.from(definitions.matchAll(/^\*\*C(\d+)\.\*\*/gm), match => match[1]);
+    claimsByPart.set(part, new Set(ids));
+  }
+
+  const citation = new RegExp(`\\b(${parts.map(part => RegExp.escape(part)).join('|')}) C(\\d+)\\b`, 'g');
+  for (const path of trackedFiles) {
+    if (path.startsWith('docs/logs/') || path.endsWith('.changelog.md')) continue;
+    const bytes = readFileSync(join(root, path));
+    if (bytes.includes(0)) continue;
+    const text = bytes.toString('utf8');
+    let line = 1;
+    let newline = text.indexOf('\n');
+    for (const match of text.matchAll(citation)) {
+      const [cited, part, id] = match;
+      if (claimsByPart.get(part).has(id)) continue;
+      while (newline !== -1 && newline < match.index) {
+        line++;
+        newline = text.indexOf('\n', newline + 1);
+      }
+      const claimsPath = shown(`docs/spec/${part}/04-claims.md`);
+      fail(`${shown(path)}:${line} cites ${shown(cited)}, which is undefined.\nNEXT: Cite a claim that exists in ${claimsPath}, or drop the citation.`);
     }
   }
 }

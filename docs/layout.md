@@ -14,3 +14,10 @@ that skill's scripts. The path says which.
 ## `docs/decisions/`
 
 `docs/decisions/` holds kept eagle-eye box files. A box is a working surface, so most stay in scratch.
+
+## `docs/spec/<part>/`
+
+Each part has four numbered documents. `01-philosophy.md` gives its purpose,
+`02-design-patterns.md` explains the patterns it repeats, `03-modules.md` maps
+its modules and boundaries, and `04-claims.md` lists behaviours people rely on.
+The [spec index](spec/README.md) lists the parts and their writing rules.

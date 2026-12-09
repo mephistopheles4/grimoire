@@ -1,11 +1,45 @@
 # Specs
 
-This folder holds the repo's specs in force, one file each. A new spec is `<NNNN>-<slug>.md`: `NNNN` is four digits, the highest numbered one in the folder plus one, from `0001`; `slug` is lower-case letters, digits and hyphens. The older one, `groundtrack.md`, keeps its name. Whether a spec is in force is decided by the owner's rule, the-pact's `claude/tracker.md` ("Specs in the tree"), installed as `~/.claude/tracker.md`, not by this file. Every file here is public, so a spec holds nothing a public record may not: no secret, personal detail, open security reason, weakness in others' software that is not yet public, or Linear id beyond a team key.
+The specs describe what each part does today and the intent behind it. The code
+wins when a spec disagrees with it. See the [decision](../adr/0024-specs-describe-each-part-today.md)
+and the [contribution rules](../../CONTRIBUTING.md#specs).
 
-To add a spec: write the file, put its line at the top of "All specs" (and delete `None yet.` there if it is the first), and change nothing else. A line is one of:
+## Parts
 
-- `- [<stem>](<stem>.md) — <one-line summary>`, `<stem>` being the file name without `.md`;
-- `- history: [#<n>](<issue URL>) — <one-line summary>`, for a spec still on an issue; it names no file.
+- `incantation/` — not yet written.
+- `brigade-service/` — not yet written.
+- `brigade-panel/` — not yet written. Includes the mod and pane.
+- `head-chef/` — not yet written.
+- `groundtrack/` — not yet written.
+- `eagle-eye/` — not yet written.
+- `contract/` — not yet written.
+- `page-link/` — not yet written.
+- `checks-and-release/` — not yet written.
+
+## Writing a part's documents
+
+Each part has four documents in the present tense.
+
+1. `01-philosophy.md` records who the part serves, its purpose, its business
+   driver, and the limits and trade-offs the owner relies on.
+2. `02-design-patterns.md` explains the patterns the part repeats, where it uses
+   them, and why. Link to the ADR that chose a pattern where one exists.
+3. `03-modules.md` maps what each module owns and what crosses each boundary.
+   Link to the threat-model or security-doc row covering a boundary.
+4. `04-claims.md` records behaviours people rely on and names the test that
+   holds each claim, or says when no test does. A claim starts at the beginning
+   of a line with `**C<n>.**`. Cite it as `<part> C<n>`. Keep a claim's ID for
+   its lifetime and leave a gap when it is removed.
+
+Edit only what a change makes false. Record a lasting decision in an ADR and
+link to it. Keep work that has yet to be built on its Linear item. Reuse the
+existing home for a fact, such as a skill's contract or a page's design file.
+Ask the owner before adding a fifth document. If the four documents grow too
+long to read before a change, split the part.
+
+The remaining numbered specs are indexed below while their parts migrate. The
+owner's “Specs in the tree” rule in the-pact decides which are in force. These
+docs are public and follow the repo's rules for public records.
 
 ## Read these first
 
