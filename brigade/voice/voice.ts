@@ -218,10 +218,14 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       turns++
       own = takenOut = 0
       isWorking = false
-      if (tag === null) {
-        heard = spokenText
-        transcript = [...transcript, { from: 'mic' as const, who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
-      }
+      if (tag === null) heard = spokenText
+      // "What was said" names each line's speaker as the Claude Code page does (docs/spec/0053, S4.5): the owner's phone
+      // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (0034, S6.1).
+      const speaker = speakerOf(tag)
+      const line: TranscriptLine = speaker.kind === 'pc'
+        ? { from: 'mic', who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }
+        : { from: 'phone', who: speaker.kind === 'owner-phone' ? 'You' : speaker.person, phone: speaker.phone, text: spokenText.slice(0, MAX_LINE_CHARS) }
+      transcript = [...transcript, line].slice(-MAX_LINES)
     }
     const isReady = given.some(line => line.startsWith('ready '))
     if (isReady && phase === 'starting') phase = 'on'

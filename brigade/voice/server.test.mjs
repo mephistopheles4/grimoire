@@ -1179,6 +1179,8 @@ test('0053 claim 3: the tool descriptions name [guest as never the owner\'s, and
     }
     const say = modelTools(app).find(({ name }) => name === 'say').description;
     assert.match(say, /a guest phone \(`\[guest …`\) never confirms a say-back/);
+  }
+});
 
 // --- the phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2 and S4.3; its claims 6 and 9) ---
 
@@ -1296,4 +1298,32 @@ test('0053 claim 2: a notice heard before a guest\'s turn goes in a line of its 
 
 test('0053 S4.1: the server starts the listener with the phone pipe by name', () => {
   assert.deepEqual(LISTEN_ARGS, ['start', 'pipe', 'phone']);
+});
+
+test('0053 claim 4: "What was said" names the mic, the owner\'s phone, a guest\'s phone and the chat as the Claude Code page does, and the owner\'s display name stands for You once the room is there', async () => {
+  mock.timers.reset();
+  const { folder, room } = await roomOptions();
+  try {
+    const { app, page, listener, model, last } = await voiceOn({ hasRoom: true, room });
+    await listener.hears('from the desk');
+    await listener.hears('from my phone', { from: '[voice from the owner on "Pixel"]' });
+    await listener.hears('hello all', { from: '[voice from Maya on "Galaxy"]' });
+    await settle();
+    await model.say('Hi Maya.', last().id);
+    const before = (await page.view()).lines;
+    assert.deepEqual(before, [
+      { from: 'mic', who: 'You', text: 'from the desk' },
+      { from: 'phone', who: 'You', phone: 'Pixel', text: 'from my phone' },
+      { from: 'phone', who: 'Maya', phone: 'Galaxy', text: 'hello all' },
+      { from: 'chat', who: before[3].who, text: 'Hi Maya.' },
+    ].slice(0, before.length));
+    assert.equal(before.length, 4);
+    await page.multiplayer({ owner: 'Sam' });
+    const after = (await page.view()).lines;
+    assert.deepEqual(after.slice(0, 3).map(({ who }) => who), ['Sam (host)', 'Sam (host)', 'Maya']);
+    assert.equal((await page.view()).micFrom !== undefined, true, 'S4.5: whose mic is heard, once the room is there');
+    app.close();
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

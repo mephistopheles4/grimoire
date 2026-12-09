@@ -16,7 +16,6 @@ import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
 import { namedLines, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
-import type { Listener } from './listener.ts'
 import { openRoom } from './room.ts'
 import type { Room, RoomOptions } from './room.ts'
 import { KEY_MARK, voicePage } from './page.ts'
@@ -284,11 +283,11 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     if (setup !== 'ok') return refused(setup)
     if (voice?.isActive()) return elsewhere
     closeRoom()
-    const listener = openListener(listen(home)) as Listener & { phone?: Promise<unknown> }
+    const listener = openListener(listen(home))
     voice = startVoice({ chat, key, label, listener, readMic, home })
     const own = voice
     // The pipe's address and token, from the listener's first line alone (S4.1).
-    void listener.phone?.then(given => {
+    void listener.phone.then(given => {
       if (voice === own) phoneAt = pipeFromHolder(given, home)
     })
     void listener.ended.then(() => {
