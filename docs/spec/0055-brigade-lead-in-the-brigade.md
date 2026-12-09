@@ -165,8 +165,8 @@ Each ticket is one session and one pull request, in this order. Each one is file
 
 | # | Claim | How it is checked |
 | --- | --- | --- |
-| 1 | A lead's first call of any service tool mints one id of 32 hex digits, and `start`, `status` and `join_as_lead` answer it | `members.test.mjs` |
-| 2 | A lead with a conversation id keeps its id across a reconnect and a service restart. A lead with none takes it back with `join_as_lead`. In both cases its members lose `leadGone` at its first call | `members.test.mjs`, `service.test.mjs` |
+| 1 | A lead's first call of any service tool mints one id of 32 hex digits, and `status` and `join_as_lead` answer it | `members.test.mjs` |
+| 2 | A lead with a conversation id keeps its id across a reconnect and a service restart. A lead with none takes it back with `join_as_lead`. In both cases its members lose `leadGone` at its `join_as_lead` | `members.test.mjs`, `service.test.mjs` |
 | 3 | `join_as_lead` with a known id makes the caller that lead, and the newer of two connections gets the queue. An unknown id, a member and a taken name are refused, each with its `NEXT:` | `members.test.mjs`, `refusal-next.test.mjs` |
 | 4 | A member record from before this spec is matched, left behind and taken over as today | `members.test.mjs` |
 | 5 | A broken `lead-ids.json` is set aside, and the service starts with no lead records | `service.test.mjs` |
