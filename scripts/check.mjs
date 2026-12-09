@@ -293,6 +293,7 @@ for (const shipped of files.filter(f => isReadForPaths(rel(f)))) {
 const NOT_TOP = 'not the top of a git work tree, or git failed';
 const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 const trackedFiles = new Set();
+const trackedParts = new Set();
 function isWorkTreeTop() {
   const top = git('rev-parse', '--show-toplevel');
   if (!top) return false;
@@ -339,6 +340,8 @@ if (!isWorkTreeTop()) {
       fail(`${shown(path)} is a submodule — the check never reads its content, and it ships. Vendor the files or remove it.`);
       continue;
     }
+    const specPart = /^docs\/spec\/([^/]+)\//.exec(path);
+    if (specPart) trackedParts.add(specPart[1]);
     let st;
     try {
       st = lstatSync(join(root, ...path.split('/')));
@@ -1696,16 +1699,28 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
 }
 
 // 7c. An explicit citation must name a claim its part defines.
-const specDir = join(root, 'docs', 'spec');
-const parts = existsSync(specDir)
-  ? readdirSync(specDir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name)
-  : [];
+const partSet = new Set(trackedParts);
+if (trackedFiles.has('docs/spec/README.md')) {
+  let inParts = false;
+  for (const raw of readFileSync(join(root, 'docs', 'spec', 'README.md'), 'utf8').split(/\r?\n/)) {
+    if (/^## /.test(raw)) {
+      inParts = raw === '## Parts';
+      continue;
+    }
+    if (!inParts) continue;
+    const match = /^-\s+(?:`([^`/\s]+)\/`|\[[^\]]+\]\(([^/\s)]+)\/)/.exec(raw);
+    if (match) partSet.add(match[1] || match[2]);
+  }
+}
+const parts = Array.from(partSet);
 
 if (parts.length && trackedFiles.size) {
   const claimsByPart = new Map();
   for (const part of parts) {
-    const path = join(specDir, part, '04-claims.md');
-    const definitions = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    const claimsRel = `docs/spec/${part}/04-claims.md`;
+    const definitions = trackedFiles.has(claimsRel)
+      ? readFileSync(join(root, 'docs', 'spec', part, '04-claims.md'), 'utf8')
+      : '';
     const ids = Array.from(definitions.matchAll(/^\*\*C(\d+)\.\*\*/gm), match => match[1]);
     claimsByPart.set(part, new Set(ids));
   }
