@@ -1,0 +1,196 @@
+// Tests of the setup wizard's page (docs/spec/0054, S12, claims 18 and 19): wizard.js, drawn with the page's own
+// drawing helpers and a fake `voice_setup`, walked press by press as a person would.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { voicePage, browserVoicePage, phoneVoicePage } from './page.ts';
+import { REFUSED } from './tools.ts';
+
+const here = import.meta.dirname;
+const source = readFileSync(join(here, 'wizard.js'), 'utf8');
+// The installer's hosts, read as text: a test here imports nothing outside brigade/ (scripts/check.mjs, rule 6b).
+const PINS = readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'runtime', 'pins.mjs'), 'utf8');
+// setup.mjs's own refusal lines, which the page draws as they come.
+const WIZARD_LINES = /export const WIZARD_LINES = \{[\s\S]*?\n\};/.exec(readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'wizard.mjs'), 'utf8'))[0];
+const HOSTS = JSON.parse(/export const HOSTS = Object\.freeze\((\[[^\]]*\])\)/.exec(PINS)[1].replaceAll("'", '"'));
+const { h } = new Function(`${readFileSync(join(here, '..', 'panel', 'draw.js'), 'utf8')}\nreturn drawing();`)();
+
+const STAMP = '0123456789abcdef';
+const PLAN = {
+  ok: true, mb: 1035, minutes: 2, order: ['addon', 'detector', 'python', 'phonon', 'turn', 'hearing'],
+  parts: [['addon', 9], ['hearing', 546], ['detector', 1], ['python', 190], ['turn', 9], ['phonon', 104]].map(([part, mb]) => ({ part, state: 'missing', mb })),
+};
+
+/** The wizard with a fake `voice_setup` that answers as `answers` say, and a hand-run clock. */
+function wizard(answers) {
+  const calls = [];
+  const timers = [];
+  const call = async (name, inputs) => {
+    calls.push(inputs);
+    const got = answers[inputs.act];
+    return typeof got === 'function' ? got(inputs) : got ?? { data: {} };
+  };
+  const document = { hidden: false, addEventListener() {} };
+  const make = new Function('document', 'setTimeout', 'clearTimeout', `${source}\nreturn createSetupWizard;`);
+  const create = make(document, fn => (timers.push(fn), timers.length), () => {});
+  // What the page last drew: a step that waits on an answer shows it only once it redraws.
+  let shown;
+  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening') });
+  const tick = async () => {
+    for (const fn of timers.splice(0)) await fn();
+    await settle();
+  };
+  return { it, calls, tick, shown: () => textOf(shown) };
+}
+const settle = () => new Promise(done => setTimeout(done, 5));
+
+/** All the words a drawing holds, and its nodes, as a person would see and press them. */
+const textOf = node => (typeof node === 'string' ? node : node ? node.kids.map(textOf).join(' ') : '');
+function nodes(node, out = []) {
+  if (node && typeof node === 'object') {
+    out.push(node);
+    node.kids.forEach(kid => nodes(kid, out));
+  }
+  return out;
+}
+const buttonOf = (tree, label) => nodes(tree).find(n => n.tag === 'button' && textOf(n).trim() === label);
+const buttonsOf = (tree, label) => nodes(tree).filter(n => n.tag === 'button' && textOf(n).trim() === label);
+async function press(w, label) {
+  const b = buttonOf(w.it.draw(), label);
+  assert.ok(b, `a button "${label}" in: ${textOf(w.it.draw())}`);
+  assert.equal(b.props['aria-disabled'], undefined, `"${label}" can be pressed`);
+  b.props.onclick({ detail: 1 });
+  await settle();
+}
+
+/** The words that the owner's rules keep off every screen (S1, claim 19). */
+function keepsTheRules(text) {
+  for (const host of HOSTS) assert.ok(!text.includes(host), `no host: ${host}`);
+  assert.doesNotMatch(text, /\bfor now\b|\byet\b|coming soon/i);
+  assert.doesNotMatch(text, /other (voice )?languages|more languages/i);
+}
+
+test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen and Install as the yes', async () => {
+  let progress = { data: { running: false } };
+  let state = { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } };
+  const w = wizard({
+    state: () => state,
+    plan: () => ({ data: PLAN }),
+    install: () => ((progress = { data: { running: true, hearing: 'cohere', done: {} } }), { data: { started: true } }),
+    progress: () => progress,
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }, { index: 1, name: 'Headset Mic Two (USB)' }], kept: null } },
+    level: { data: { digits: '000000000000000000000045' } },
+    hear: { data: { text: 'Bonjour, ça marche.', lang: 'fr' } },
+    voices: { data: { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: null } },
+    play: { data: { played: true } },
+    choose: () => ((state = { data: { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two (USB)', installing: false } }), { data: { chosen: true } }),
+  });
+  const seen = [];
+  const look = () => {
+    const text = textOf(w.it.draw());
+    seen.push(text);
+    return text;
+  };
+  assert.equal(await w.it.check(), true, 'shown when nothing is set up');
+  assert.match(look(), /Set up voice/);
+  await press(w, 'Begin');
+  assert.match(look(), /How should Wisp hear you\?/);
+  const radios = nodes(w.it.draw()).filter(n => n.tag === 'input');
+  assert.deepEqual(radios.map(r => r.props.checked), [true, false], 'Cohere, the first row, is chosen');
+  assert.match(look(), /Cohere Transcribe 2\.0 nano/);
+  await press(w, 'Continue');
+  await settle();
+  const download = look();
+  assert.match(download, /Ready to download/);
+  assert.match(download, /1,035 MB · about 2 minutes/);
+  assert.match(download, /Pressing Install is your yes\. Nothing downloads before it\./);
+  assert.deepEqual(w.calls.filter(c => c.act === 'install'), [], 'nothing downloads before the press');
+  await press(w, 'Install');
+  assert.deepEqual(w.calls.filter(c => c.act === 'install'), [{ act: 'install', hearing: 'cohere' }]);
+  progress = { data: { running: true, hearing: 'cohere', done: { addon: 'ok', detector: 'ok', python: 'ok', phonon: 'ok' } } };
+  await w.tick();
+  assert.match(look(), /Downloading/);
+  await press(w, 'Set up the mic');
+  await settle();
+  await w.tick();
+  const mic = look();
+  assert.match(mic, /Which mic should Wisp use\?/);
+  assert.match(mic, /Headset Mic Two \(USB\)/);
+  assert.match(mic, /Downloading · /, 'the strip follows the download');
+  assert.ok(w.calls.some(c => c.act === 'level' && c.mic === '0' && c.stamp === STAMP), 'the level of the chosen mic');
+  assert.equal(buttonOf(w.it.draw(), 'Say a line').props['aria-disabled'], 'true', 'Say a line waits for the hearing model');
+  progress = { data: { running: false, hearing: 'cohere', done: { addon: 'ok', detector: 'ok', python: 'ok', phonon: 'ok', turn: 'ok', hearing: 'ok' }, ended: true, ok: true } };
+  await w.tick();
+  await press(w, 'Say a line');
+  assert.match(look(), /You · Desk Mic One/);
+  assert.match(look(), /Bonjour, ça marche\./);
+  await press(w, 'Continue');
+  await settle();
+  const voice = look();
+  assert.match(voice, /Choose Wisp’s voice/);
+  assert.match(w.shown(), /Everly/, 'the page redraws once the voices come');
+  assert.match(voice, /Wisp answers in English with the voice you keep, whatever language you speak to it\./);
+  await press(w, 'Finish');
+  await settle();
+  assert.deepEqual(w.calls.filter(c => c.act === 'choose'), [{ act: 'choose', mic: '0', stamp: STAMP, voice: 'everly', hearing: 'cohere' }]);
+  const done = look();
+  assert.match(done, /Voice is ready/);
+  assert.match(done, /Every language of Cohere Transcribe 2\.0 nano/);
+  assert.match(done, /Start listening/);
+  assert.match(done, /Everly/);
+  for (const text of seen) keepsTheRules(text);
+});
+
+test('0054 claim 18: a later visit opens on the summary, and a change of model downloads that part alone after its own Install', async () => {
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: ({ hearing }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: p.part === 'hearing' && hearing === 'cohere' ? 'missing' : 'present' })) } }),
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Headset Mic Two' }, { index: 1, name: 'Desk Mic One' }], kept: 1 } },
+    voices: { data: { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: 'everly' } },
+    choose: { data: { chosen: true } },
+  });
+  assert.equal(await w.it.check(), false, 'not shown when setup is done');
+  await w.it.openSummary();
+  const summary = textOf(w.it.draw());
+  assert.match(summary, /Voice setup/);
+  assert.match(summary, /English, with Parakeet/);
+  assert.match(summary, /Desk Mic One/);
+  await press(w, 'Change');
+  const radios = nodes(w.it.draw()).filter(n => n.tag === 'input');
+  assert.deepEqual(radios.map(r => r.props.checked), [false, true], 'the kept model, Parakeet');
+  radios[0].props.onchange();
+  await press(w, 'Continue');
+  await settle();
+  const download = textOf(w.it.draw());
+  assert.match(download, /One part\./);
+  assert.match(download, /Hearing: Cohere Transcribe 2\.0 nano/);
+  assert.doesNotMatch(download, /Phonon|Python/, 'what is on disk is not offered again');
+  keepsTheRules(download);
+  // A change of voice alone: Play and Finish work at once, and the kept mic goes with it.
+  await w.it.openSummary();
+  buttonsOf(w.it.draw(), 'Change')[1].props.onclick({ detail: 1 });
+  await settle();
+  assert.equal(nodes(w.it.draw()).find(n => n.props?.['aria-label'] === 'Play Everly').props['aria-disabled'], undefined, 'Play works');
+  await press(w, 'Finish');
+  assert.deepEqual(w.calls.filter(c => c.act === 'choose'), [{ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'parakeet' }]);
+  // Back from the mic goes to the summary it came from.
+  await w.it.openSummary();
+  buttonsOf(w.it.draw(), 'Change')[2].props.onclick({ detail: 1 });
+  await settle();
+  await press(w, 'Back');
+  assert.match(textOf(w.it.draw()), /Voice setup/);
+});
+
+test('0054 claim 19: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', () => {
+  assert.ok(HOSTS.length >= 8 && HOSTS.includes('huggingface.co'), 'the host list is read whole');
+  keepsTheRules(source.replace(/^\s*\/\/.*$/gm, ''));
+  keepsTheRules(WIZARD_LINES);
+  const setupRefusals = Object.entries(REFUSED).filter(([key]) => key.startsWith('setup')).map(([, line]) => line);
+  assert.ok(setupRefusals.length >= 4, 'the server\'s setup refusals are read');
+  for (const line of setupRefusals) keepsTheRules(line);
+  for (const page of [voicePage(), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
+  assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
+});

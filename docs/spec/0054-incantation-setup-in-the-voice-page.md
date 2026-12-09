@@ -19,6 +19,7 @@ Tier: Thorough, cut into four tickets, each its own session. It matches no label
 - [S9. Claims](#s9-claims)
 - [S10. Not in this version](#s10-not-in-this-version)
 - [S11. Open](#s11-open)
+- [S12. T2: the wizard as built](#s12-t2-the-wizard-as-built)
 
 <!-- /toc -->
 
@@ -122,7 +123,7 @@ Decision 109, the lead's pick, flagged for the owner. Wisp settings gets three r
 
 ## S8. How it is built
 
-The lead's decision 110 (flagged): one ticket per session, each its own pull request. T1 is in this pull request. T2 to T4 are filed as Linear tickets under GRIM-345 and wait for the owner's call on how multi-PR efforts land. T2's claims carry the on-screen rules of S1 (no hosts, no wording of a temporary limit, nothing about other voice languages).
+Each ticket is its own pull request. They land as one GitHub stack, T1 at the bottom, merged in one step (the owner's words, relayed by the lead as decision 124). T2's part is S12, with its claims 11 to 19, which carry the on-screen rules of S1 (no hosts, no wording of a temporary limit, nothing about other voice languages).
 
 | Ticket | What | Needs |
 | --- | --- | --- |
@@ -160,3 +161,45 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 - **Where `phonon-31m-en` downloads from,** and whether its size differs from today's 104 MB Phonon part (T2).
 - **The mic level before the runtime is on disk** in Codex and Antigravity, where the level comes from the voice server's meter (T2).
 - **Whether a line said in the mic test is kept.** The design keeps none (T2).
+
+## S12. T2: the wizard as built
+
+**One page tool, `voice_setup`,** answers the wizard on the voice server (Codex and Antigravity) and on the Brigade service's page for a Claude Code chat, from one module, `brigade/voice/setup.ts`. It is for the page alone, as every page tool is (0053), and takes `act` and the inputs that act needs:
+
+| `act` | Inputs | Answers the page |
+| --- | --- | --- |
+| `state` | — | whether setup is done, the kept hearing model, voice and mic name, and the install under way |
+| `plan` | `hearing` | each part with its state and size, the total and the minutes; no host |
+| `install` | `hearing` | starts the runtime install for that model, one at a time |
+| `progress` | — | each part's state as the install's own lines say it, and whether it ended |
+| `verify` | `hearing` | each part's state after a re-hash |
+| `devices` | — | the mics by name and index, the list's stamp, and the kept mic |
+| `level` | `mic`, `stamp` | the newest digits of that mic's level, 0 to 8, as the meter makes them |
+| `hear` | `mic`, `stamp`, `hearing` | the words and language of one line said into that mic |
+| `voices` | — | the voices offered, with their language |
+| `play` | `voice` | plays that voice saying its own short line |
+| `choose` | `mic`, `stamp`, `voice`, `hearing` | writes them, as `setup.mjs choose` does |
+
+Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, no shell, a fixed working folder, a time limit, and JSON on stdout from a new `setup.mjs wizard <act>` command, so the person's terminal commands keep their words. Nothing a person typed reaches a command line: a mic is its index and the list's stamp, a voice and a model are words from fixed tables.
+
+**What stays with the page.** A mic's name and a heard line go to the page's data alone, never to an answer's text, a log or a file, as heard lines are kept today (0035). A phone's page gets none of it. The Browser pane of Claude Desktop, whose page the chat's model can script, gets `state` alone, and any other act there is refused with the pop-out sign that Wisp settings already name.
+
+**The mic while voice is on.** `level`, `hear` and `play` are refused while voice is on in any chat, with a next step: stop voice first. `level` keeps its capture open while the page asks at least every 2 seconds, each capture for at most 60 seconds; `hear` records at most 6 seconds.
+
+**The install.** The page's press of Install calls `install` (S3). It runs `setup.mjs runtime install <model>` as a child of the server, which goes on when the page closes; a second `install` while one runs is refused. The installer now fetches the voice before the hearing model (`addon`, `detector`, `python`, `phonon`, `turn`, `hearing`), so Play works early; the plan's lines keep their order. A failed part shows its own state, and **Try again** runs the install again, which fetches only the parts that are not ok.
+
+**The page.** The wizard opens when `state` says setup is not done: no usable settings, or the runtime of the kept model missing. A later visit opens on the summary, from Wisp settings (T3) and from `/incantation install` (T4). Cohere is chosen by default. In Codex's small form, a page with setup not done says `Voice is not set up` and `Press Expand to set it up.` The voice list draws one list for one language. The design's **Show all** appears only when the list holds more voices than fit, and today it holds one.
+
+**Answers to S11 for T2.** Phonon's English catalog is the one voice the runtime offers today, Everly, whose line on Play is `Hi, I'm Everly. This is how I sound.`; a voice added to `VOICES` and `VOICE_LANGUAGES` shows up with no change to the page. `phonon-31m-en` is today's Phonon part, unchanged. The mic level comes from the voice server's own capture in every app, since no app frame holds the mic. A line said in the mic test is kept nowhere. Cohere on macOS and Linux: CI installs it and hears an English and a French line on both (decision 127); Cohere stays the default on every platform where that passes.
+
+**T2's claims.** Each has a test that can fail; 18 also has a manual check, recorded in the pull request.
+
+11. `setup.mjs wizard plan <model>` answers each part, its state and size, the total and the minutes as JSON, with no host, and the plan's failure line when the plan is not ok.
+12. The install fetches `phonon` before `hearing`; the plan's lines keep their order.
+13. `voice_setup` is a page tool on the voice server and on the Brigade page: refused from the model and from a phone's page, `state` alone in the Browser pane, and no answer's text holds a mic's name or a heard word.
+14. `install` starts at most one install per server with the model named; `progress` gives each part's state from the installer's lines, and its end.
+15. `devices` lists the mics by name with the kept one marked; `level` answers digits alone and ends its capture when the page stops asking; `hear` answers one line's words and language; `level`, `hear` and `play` are refused while voice is on.
+16. `play` speaks the named voice's own line, and refuses a voice that is not offered.
+17. `choose` writes the mic, the voice and the model through `setup.mjs choose`, and the summary then shows them.
+18. The page walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen, the parts, total and minutes beside Install, and no host on any screen; a later visit opens on the summary.
+19. No text the wizard draws holds a host, `for now`, `yet` or `coming soon`, or any word about other voice languages.

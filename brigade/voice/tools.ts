@@ -19,6 +19,9 @@ export type Tool = { name: string; title?: string; description: string; inputSch
 
 export const PAGE_URI = 'ui://incantation/page.html'
 
+/** The wizard's acts, as setup.ts answers them. */
+export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'choose'] as const
+
 /** The longest line that the listener speaks. */
 export const MAX_LINE = 800
 
@@ -103,6 +106,12 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_mute', 'Switches the mic or the voice.', { act: { type: 'string', enum: ['mute', 'unmute', 'mute-voice', 'unmute-voice'] } }),
   appOnly('voice_stop', 'Closes the mic.'),
   appOnly('voice_popout', 'Opens this page in the browser, served by the voice server, after the owner pressed for it.'),
+  appOnly('voice_setup', 'Sets up voice: the plan, the install, the mic and its level, a heard line, the voices and Play, and the choice (docs/spec/0054, S12).', { act: { type: 'string', enum: [...SETUP_ACTS] } }, {
+    hearing: { type: 'string', enum: ['parakeet', 'cohere'] },
+    mic: { type: 'string', maxLength: 3 },
+    stamp: { type: 'string', maxLength: 16 },
+    voice: { type: 'string', maxLength: 24 },
+  }),
   appOnly('voice_settings', 'Reads, updates, resets, or previews Wisp voice settings.', {}, {
     name: { type: 'string', maxLength: 24 },
     preset: { type: 'string', enum: ['wisp', 'crisp', 'playful', 'quiet'] },
@@ -176,6 +185,10 @@ export const REFUSED = {
   popoutFailed: 'Refused: the browser could not be opened on this computer.\nNEXT: Go on with this page: the PC\'s mic is still heard.',
   popoutStart: 'Refused: voice starts on the Incantation page in the app.\nNEXT: Press Start listening there.',
   popoutTool: 'Refused: this page in the browser has no such tool.\nNEXT: Use the Incantation page in the app.',
+  setupFailed: 'Refused: setup did not answer.\nNEXT: Try again, and type /incantation install in a chat when it fails again.',
+  setupInstalling: 'Refused: the download is already running.\nNEXT: Follow it on the Download step.',
+  setupPane: "Refused: voice can't be set up in the Browser pane.\nNEXT: Use the pop-out sign beside the mic's state to move this page to your browser.",
+  setupVoiceOn: 'Refused: voice is on, and it holds the mic and the speaker.\nNEXT: Stop voice, then try again.',
 }
 
 /** What the app's page says once the browser has been asked to open it (S4.4): the link itself is the opener's alone. */

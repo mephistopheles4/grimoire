@@ -1,0 +1,106 @@
+/* The setup wizard (docs/spec/0054, S12), from setup.html, revision 4, which the owner signed off. */
+.wiz-shell { container: wiz / inline-size; min-height: 100%; }
+.wiz { --side: 12px; position: relative; display: flex; flex-direction: column; min-height: 100%; }
+.wiz-top { padding: 12px var(--side) 0; }
+.trail { display: flex; flex-wrap: wrap; gap: 2px 12px; row-gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--soft); font-size: 12px; }
+.trail li { display: inline-flex; align-items: center; gap: 4px; }
+.trail li[aria-current] { color: var(--text); font-weight: 600; }
+.trail .done { color: var(--soft); }
+.trail-short { display: none; color: var(--soft); font-size: 12px; }
+.trail-short b { color: var(--text); font-weight: 600; }
+.wiz-body { flex: 1; padding: 14px var(--side) 18px; }
+.wiz-body > h2 { margin-bottom: 6px; font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.wiz-body > p { max-width: 60ch; }
+.wiz-body > p + p { margin-top: 8px; }
+.wiz-body > * + .choices, .wiz-body > * + .parts, .wiz-body > * + .summary { margin-top: 14px; }
+.wiz-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px var(--side) 12px; border-top: 1px solid var(--line); background: var(--ground); }
+.wiz-foot .button.main { margin-left: auto; }
+.wiz-foot .cost { color: var(--text); font-weight: 600; }
+.wiz-foot .why { flex: 1; min-width: 0; color: var(--soft); font-size: 12px; }
+
+/* One bordered list of choices, as I36's Joined list: a row of at least 44 px each. */
+.choices { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--ground); }
+.choices > li + li { border-top: 1px solid var(--line); }
+.choice { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; cursor: pointer; }
+.choice:hover { background: var(--raised); }
+.choice.on { background: color-mix(in srgb, var(--raised) 70%, var(--ground)); }
+.choice .what { flex: 1; min-width: 0; }
+.choice .what .strong { display: block; }
+.choice .facts { margin-top: 2px; color: var(--soft); font-size: 12px; }
+.choice .facts > span + span::before { content: '·'; margin-right: 10px; }
+.choice p { margin-top: 4px; }
+.choice .end { flex: none; align-self: center; display: flex; align-items: center; gap: 6px; }
+.radio { appearance: none; display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 1px 0 0; border: 1.5px solid var(--edge); border-radius: 50%; cursor: pointer; }
+.radio:checked { border-color: var(--text); }
+.radio:checked::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text); }
+.choice .box { margin-top: 1px; }
+.native { unicode-bidi: isolate; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--soft); font-size: 11px; font-weight: 500; line-height: 18px; vertical-align: 1px; }
+.choice.on .tag { background: var(--ground); }
+
+.ahead { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.ahead li { display: grid; grid-template-columns: 9ch minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+
+/* The parts of a download, each on its own row with its own state. */
+.parts { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); }
+.parts > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 9px; min-height: 40px; padding: 7px 12px; }
+.parts > li + li { border-top: 1px solid var(--line); }
+.parts .name { font-weight: 500; }
+.parts .size { color: var(--soft); font-size: 12px; text-align: right; white-space: nowrap; }
+.parts .meter-line { grid-column: 2 / 4; margin-top: 6px; }
+.parts .state-done { color: var(--good); }
+.parts .state-wait { color: var(--soft); }
+.parts .state-bad { color: var(--bad); }
+.parts li.failed { background: var(--bad-bg); }
+.parts li.failed .why { grid-column: 2 / 4; margin-top: 4px; font-size: 12px; }
+.spin { width: 14px; height: 14px; border: 1.5px solid var(--line); border-top-color: var(--text); border-radius: 50%; animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-top-color: var(--soft); } }
+/* A bar that measures something real: bytes on disk. It has no decoration of its own. */
+.bar-track { position: relative; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--text); }
+
+/* The strip that follows every step while the download runs. */
+.fetching { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 8px 10px; border-radius: var(--r); background: var(--raised); font-size: 12px; }
+.fetching .bar-track { grid-column: 1 / 3; }
+.fetching .text-button { margin: -4px -6px -4px 0; }
+
+/* The mic: a live level, in steps, under the chosen mic. */
+.level { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.level-steps { display: flex; gap: 2px; flex: 1; height: 14px; }
+.level-steps i { flex: 1; border-radius: 1px; background: var(--line); }
+.level-steps i.lit { background: var(--good); }
+.level-steps i.loud { background: var(--warn-line); }
+.level .small { min-width: 9ch; text-align: right; }
+.try { margin-top: 14px; padding: 10px; border-radius: var(--r); background: var(--raised); }
+.try .heard-line { margin-top: 8px; padding: 8px 10px; border-radius: 4px; background: var(--ground); }
+.try .heard-line .who { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 12px; }
+.try .heard-line .icon { width: 14px; height: 14px; }
+
+/* Voices: a row per language, with the voice and Play. */
+.play { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--ground); color: var(--text); }
+.play:hover { background: var(--raised); }
+.play[aria-disabled] { border-style: dashed; color: var(--soft); cursor: default; }
+.play[aria-disabled]:hover { background: var(--ground); }
+.next { margin-top: 4px; color: var(--text); }
+.play.playing { border-color: var(--text); background: var(--solid); color: var(--on-solid); }
+.play .icon { width: 14px; height: 14px; }
+.play .icon.fill { fill: currentColor; stroke: none; }
+
+
+.wiz .notice { margin: 12px 0 0; border: 0; border-radius: var(--r); }
+
+.lang-head { margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
+
+/* The summary, which is also where a later visit starts. */
+.summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; margin: 0; }
+.summary > * { padding: 9px 0; border-top: 1px solid var(--line); }
+.summary > :nth-child(-n+3) { border-top: 0; }
+.summary dt { color: var(--soft); }
+.summary dd { margin: 0; }
+.summary .text-button { margin-right: -6px; }
+
+/* In a narrow pane the trail is one line. */
+@container wiz (max-width: 379px) { .trail { display: none; } .trail-short { display: block; } .choice .end .small { display: none; } }
+.wiz .refusal .next { margin-top: 4px; color: var(--text); }
+.wiz .choice input.radio { flex: none; }

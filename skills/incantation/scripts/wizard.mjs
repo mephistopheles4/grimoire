@@ -1,0 +1,286 @@
+// `setup.mjs wizard <act>`: what the voice page's setup wizard asks of this computer (docs/spec/0054, S12).
+// Each act prints one JSON object on a line, or, for `level`, one per closed bucket, for the voice
+// server alone, which passes it to the page. A mic's name and a heard line go there and nowhere
+// else: no file, no log. A refusal is a plain line and its NEXT step, as every setup.mjs refusal is.
+//
+//   wizard state                                whether setup is done, and the kept model, voice and mic
+//   wizard plan <model>                         each part's state and size, the total and the minutes
+//   wizard devices                              the mics by name, the list's stamp, the kept one
+//   wizard level <index> <stamp>                the mic's level digits, until stdin closes or 60 s
+//   wizard hear <index> <stamp> <model>         one line said into the mic, written out
+//   wizard voices                               the voices offered, with their language
+//   wizard play <voice>                         that voice says its own line
+
+import { execFile, spawn } from 'node:child_process';
+import { captureArgs, listDevices, pickDevice, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
+import { loadEngine } from './engines/index.mjs';
+import { frameBytes, levelDb } from './gate.mjs';
+import { METER, Meter } from './meter.mjs';
+import { makePlayer } from './player.mjs';
+import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, findUv, planRuntime, platformKey } from './runtime/install.mjs';
+import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, runDir, settingsPath, voiceLanguage } from './lib.mjs';
+
+// The line each voice says on Play: its own name, so the person knows which one they hear.
+export const playLine = id => `Hi, I'm ${VOICES[id]}. This is how I sound.`;
+
+// How long `level` runs at most, and how long `hear` records.
+export const LEVEL_MS = 60_000;
+export const HEAR_MS = 5_000;
+const RATE = 16_000;
+
+export const WIZARD_LINES = {
+  usage: 'usage: setup.mjs wizard state | plan <model> | devices | level <index> <stamp> | hear <index> <stamp> <model> | voices | play <voice>\nNEXT: Run it again as the usage line above shows.',
+  recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
+  devices: 'setup: ffmpeg listed no microphone.\nNEXT: Plug a mic in, then look again.',
+  stale: 'setup: the microphone list changed since it was shown.\nNEXT: Look at the list again, and pick the mic once more.',
+  capture: 'setup: the mic gave no sound.\nNEXT: Close other programs that use it, or allow it in the settings of the system, then try again.',
+  hearing: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.',
+  heard: 'setup: the line could not be written out.\nNEXT: Try again, a little closer to the mic.',
+  voice: 'setup: no voice with that id.\nNEXT: Pick a voice from the list.',
+  play: 'setup: that voice could not play.\nNEXT: Wait for the download to finish, then press Play again.',
+};
+
+const refusal = line => ({ refused: line, code: 1 });
+const usage = () => ({ refused: WIZARD_LINES.usage, code: 2 });
+const answer = value => ({ out: [value], code: 0 });
+
+function recorderOf(o, platform) {
+  return resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+}
+
+// As setup.mjs lists them: no shell, a time limit, both streams read.
+const runListing = cwd => (file, args) =>
+  new Promise(resolve =>
+    execFile(file, args, { cwd, shell: false, windowsHide: true, timeout: 15_000, maxBuffer: 1_000_000, encoding: 'utf8' }, (error, stdout, stderr) => {
+      if (error && (error.code === 'ENOENT' || error.killed)) return resolve(null);
+      resolve(`${stdout ?? ''}\n${stderr ?? ''}`);
+    }),
+  );
+
+async function listing(o, platform) {
+  const recorder = recorderOf(o, platform);
+  if (!recorder) return { refused: WIZARD_LINES.recorder };
+  const { row, devices } = await listDevices({ recorder, platform, run: o.list ?? runListing(runDir(o.home)) });
+  if (!devices.length) return { refused: WIZARD_LINES.devices };
+  return { recorder, row, devices };
+}
+
+// The settings as the guard reads them, or undefined when there are none usable.
+function settingsOf(home) {
+  try {
+    return readSettings(home);
+  } catch {
+    return undefined;
+  }
+}
+
+// The mic the settings keep, by its keyed digests, as the listener finds it.
+function keptIndex(home, devices, settings) {
+  if (!settings?.device) return null;
+  const key = readKey(home);
+  const { device, how } = pickDevice(devices, settings.device, text => (key ? deviceDigest(key, text) : ''));
+  return device && how !== 'fallback' ? devices.indexOf(device) : null;
+}
+
+// The model the settings name, read loosely: a file that is there but out of range still names one.
+function keptHearing(home) {
+  try {
+    return hearingOf(JSON.parse(readText(settingsPath(home))));
+  } catch {
+    return HEARING[0];
+  }
+}
+
+// Whether the whole runtime is on disk for that model, as the guard checks it. A test says so itself.
+const runtimeOk = (o, platform, arch, hearing) => (o.runtimeOk ? o.runtimeOk(hearing) : checkRuntime(o.home, platformKey(platform, arch), o.pins, hearing).ok);
+
+async function state(o, platform, arch) {
+  const settings = settingsOf(o.home);
+  const hearing = settings ? hearingOf(settings) : keptHearing(o.home);
+  const runtime = runtimeOk(o, platform, arch, hearing);
+  if (!settings) return answer({ set: false, hearing, runtime });
+  const found = await listing(o, platform);
+  const index = found.devices ? keptIndex(o.home, found.devices, settings) : null;
+  const mic = index === null ? null : cleanText(found.devices[index].name, 64);
+  return answer({ set: true, hearing, runtime, voice: settings.profile, mic });
+}
+
+// The plan's lines as the page draws them: no host, no path.
+export function planOf(lines, ok) {
+  const parts = [];
+  let mb = 0;
+  let minutes = 0;
+  for (const line of lines) {
+    const part = line.split(' ', 1)[0];
+    const sized = /^(\w+) (present|missing) (\d+) MB$/.exec(line);
+    if (sized && PARTS.includes(part)) parts.push({ part, state: sized[2], mb: Number(sized[3]) });
+    else if (PARTS.includes(part) && /^\w+ (unavailable|skipped) /.test(line)) parts.push({ part, state: line.split(' ')[1] });
+    const total = /^total download (\d+) MB, .* about (\d+) min/.exec(line);
+    if (total) minutes = Number(total[2]);
+  }
+  // The total is what is missing; with nothing missing, nothing downloads.
+  mb = parts.reduce((n, p) => n + (p.state === 'missing' ? p.mb : 0), 0);
+  if (!mb) minutes = 0;
+  // The cause before what it skips: no uv, then a part this platform has none of.
+  const why = ok ? undefined : [/^uv is required/, / unavailable /, / skipped /].map(rule => lines.find(l => rule.test(l))).find(Boolean);
+  return { ok, parts, mb, minutes, ...(why ? { why } : {}) };
+}
+
+function plan(args, o, platform, arch) {
+  if (args.length !== 1 || !HEARING.includes(args[0])) return usage();
+  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  const planned = planRuntime({ home: o.home, platform, arch, uv, release: o.release, pins: o.pins, hearing: args[0] });
+  // With the order the install fetches them, so the page knows which part comes next.
+  return answer({ ...planOf(planned.lines, planned.ok), order: [...INSTALL_ORDER] });
+}
+
+async function devices(o, platform) {
+  const found = await listing(o, platform);
+  if (found.refused) return refusal(found.refused);
+  const mics = found.devices.map((d, index) => ({ index, name: cleanText(d.name, 64) }));
+  return answer({ stamp: stampOf(found.devices), mics, kept: keptIndex(o.home, found.devices, settingsOf(o.home)) });
+}
+
+// The device an index and stamp name, as `choose` checks them.
+async function picked(args, o, platform) {
+  if (!/^\d{1,3}$/.test(args[0] ?? '') || !/^[0-9a-f]{16}$/.test(args[1] ?? '')) return { usage: true };
+  const found = await listing(o, platform);
+  if (found.refused) return found;
+  if (args[1] !== stampOf(found.devices) || Number(args[0]) >= found.devices.length) return { refused: WIZARD_LINES.stale };
+  return { ...found, device: found.devices[Number(args[0])] };
+}
+
+// The mic's sound, 16-bit mono 16 kHz, until `stop()`: the listener's own capture.
+function capture({ recorder, row, device }, o, platform) {
+  if (o.capture) return o.capture(device);
+  const child = spawn(recorder, captureArgs(platform, row, device.id), { cwd: runDir(o.home), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  child.on('error', () => {});
+  return { stdout: child.stdout, stop: () => child.kill() };
+}
+
+// Frames of the capture, `frameBytes()` each, to `each` until `done` resolves.
+function frames(stream, each) {
+  const size = frameBytes();
+  let rest = Buffer.alloc(0);
+  stream.on('data', chunk => {
+    rest = Buffer.concat([rest, chunk]);
+    while (rest.length >= size) {
+      each(rest.subarray(0, size));
+      rest = rest.subarray(size);
+    }
+  });
+}
+
+async function level(args, o, platform) {
+  if (args.length !== 2) return usage();
+  const found = await picked(args, o, platform);
+  if (found.usage) return usage();
+  if (found.refused) return refusal(found.refused);
+  const meter = new Meter(METER);
+  const sound = capture(found, o, platform);
+  const clock = o.clock ?? (() => Date.now());
+  let heard = false;
+  frames(sound.stdout, frame => {
+    heard = true;
+    if (meter.add(levelDb(frame), clock())) o.emit?.({ digits: meter.digits });
+  });
+  // The page holds stdin open while it asks; its end, or the most a level runs, ends the capture.
+  await new Promise(resolve => {
+    const timer = setTimeout(resolve, o.levelMs ?? LEVEL_MS);
+    // Run as a program, setup.mjs gives the end of its stdin; with none, only the time limit or the mic ends it.
+    const ended = o.stdinEnded ? o.stdinEnded() : new Promise(() => {});
+    ended.then(() => (clearTimeout(timer), resolve()));
+    sound.stdout.on('end', () => (clearTimeout(timer), resolve()));
+  });
+  sound.stop();
+  return heard ? { out: [], code: 0 } : refusal(WIZARD_LINES.capture);
+}
+
+async function hear(args, o, platform, arch) {
+  if (args.length !== 3 || !HEARING.includes(args[2])) return usage();
+  const found = await picked(args, o, platform);
+  if (found.usage) return usage();
+  if (found.refused) return refusal(found.refused);
+  if (!runtimeOk(o, platform, arch, args[2])) return refusal(WIZARD_LINES.hearing);
+  const sound = capture(found, o, platform);
+  const chunks = [];
+  let bytes = 0;
+  const most = (RATE * 2 * (o.hearMs ?? HEAR_MS)) / 1000;
+  await new Promise(resolve => {
+    const timer = setTimeout(resolve, (o.hearMs ?? HEAR_MS) + 2_000);
+    sound.stdout.on('data', chunk => {
+      chunks.push(chunk);
+      bytes += chunk.length;
+      if (bytes >= most) (clearTimeout(timer), resolve());
+    });
+    sound.stdout.on('end', () => (clearTimeout(timer), resolve()));
+  });
+  sound.stop();
+  if (!bytes) return refusal(WIZARD_LINES.capture);
+  const pcm = Buffer.concat(chunks).subarray(0, most);
+  let engine;
+  try {
+    engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch, env: o.env ?? process.env, hearing: args[2], profile: Object.keys(VOICES)[0] });
+    const got = await engine.transcribe(pcm);
+    const text = typeof got === 'string' ? got : got?.text;
+    const lang = typeof got === 'object' && /^[a-z]{2}$/.test(got?.lang ?? '') ? got.lang : undefined;
+    if (typeof text !== 'string') return refusal(WIZARD_LINES.heard);
+    return answer({ text: cleanText(text, 500), ...(lang ? { lang } : {}) });
+  } catch {
+    return refusal(WIZARD_LINES.heard);
+  } finally {
+    try { engine?.close?.(); } catch {}
+  }
+}
+
+function voices(o) {
+  const kept = settingsOf(o.home)?.profile;
+  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id) })), kept: kept ?? null });
+}
+
+async function play(args, o, platform, arch) {
+  if (args.length !== 1) return usage();
+  if (!Object.hasOwn(VOICES, args[0])) return refusal(WIZARD_LINES.voice);
+  const recorder = recorderOf(o, platform);
+  if (!recorder) return refusal(WIZARD_LINES.recorder);
+  let engine;
+  let handle;
+  try {
+    engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch, env: o.env ?? process.env, profile: args[0], ttsOnly: true });
+    const wav = await engine.synthesize(playLine(args[0]));
+    if (!wav) return refusal(WIZARD_LINES.play);
+    const player = o.player ?? makePlayer({ platform, recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
+    handle = player.play(wav);
+    return (await handle.done) ? answer({ played: true }) : refusal(WIZARD_LINES.play);
+  } catch {
+    return refusal(WIZARD_LINES.play);
+  } finally {
+    try { handle?.stop(); } catch {}
+    try { engine?.close?.(); } catch {}
+  }
+}
+
+// One act of the wizard. Returns the objects to print, one per line, and the exit code; `level`
+// prints its digits through `o.emit` as they come.
+export async function runWizard(args, o, platform) {
+  const arch = o.arch ?? process.arch;
+  const [act, ...rest] = args;
+  switch (act) {
+    case 'state':
+      return rest.length ? usage() : state(o, platform, arch);
+    case 'plan':
+      return plan(rest, o, platform, arch);
+    case 'devices':
+      return rest.length ? usage() : devices(o, platform);
+    case 'level':
+      return level(rest, o, platform);
+    case 'hear':
+      return hear(rest, o, platform, arch);
+    case 'voices':
+      return rest.length ? usage() : voices(o);
+    case 'play':
+      return play(rest, o, platform, arch);
+    default:
+      return usage();
+  }
+}

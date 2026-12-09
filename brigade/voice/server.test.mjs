@@ -47,7 +47,7 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
   for (const app of APPS) {
     const { tools } = await (await connection({ app })).ask('tools/list');
     const ofPage = tools.filter(tool => tool._meta?.ui?.visibility?.join() === 'app').map(tool => tool.name);
-    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_popout', 'voice_settings', 'voice_multiplayer']);
+    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_popout', 'voice_setup', 'voice_settings', 'voice_multiplayer']);
     assert.deepEqual(tools.map(tool => tool.name).filter(name => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
   }
 });
@@ -849,9 +849,9 @@ test('the server as an app starts it answers, opens no mic without a setup, and 
 test('claim 4: the started server goes by the member variable and by Codex\'s argument', async () => {
   mock.timers.reset();
   for (const [args, env, client, count] of [
-    [[], {}, ANTIGRAVITY, 12],
+    [[], {}, ANTIGRAVITY, 13],
     [[], { GRIMOIRE_BRIGADE_MEMBER: 'm' }, ANTIGRAVITY, 0],
-    [['--host=codex'], {}, CODEX, 12],
+    [['--host=codex'], {}, CODEX, 13],
     [[], {}, CODEX, 0],
   ]) {
     const { ask, end } = started(args, env);

@@ -21,6 +21,7 @@ import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } f
 import { Duplex, PassThrough } from 'node:stream';
 import { readFrames } from '../service/sound-socket.ts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
+import { REFUSED } from './tools.ts';
 import { shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
 import { browserAnswer } from '../start-run.ts';
@@ -1380,4 +1381,27 @@ test('GRIM-326: a page outside the pane has no pop-out button, and its press is 
   assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, undefined);
   assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { refused: VOICE_PAGE_SAYS.tool });
   assert.equal(links.length, 1);
+});
+
+test('0054 claim 13: the Brigade page answers voice_setup; in the Browser pane only state, and never to a phone', async () => {
+  const { mod, service } = await serve();
+  const { link } = await mod({ open: { session: CHAT, isInPane: true } });
+  const { origin, hash } = new URL(link);
+  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const { token } = await post('/sign-in', { code: hash.slice(1) });
+  // setup.mjs itself, in this test's own home: nothing is set up there.
+  const state = await post('/call', { tool: 'voice_setup', inputs: { act: 'state' } }, token);
+  assert.equal(state.data.set, false);
+  assert.equal(state.data.installing, false);
+  assert.deepEqual(await post('/call', { tool: 'voice_setup', inputs: { act: 'plan', hearing: 'cohere' } }, token), { refused: REFUSED.setupPane });
+  assert.deepEqual(await post('/call', { tool: 'voice_setup', inputs: { act: 'devices' } }, token), { refused: REFUSED.setupPane });
+  assert.deepEqual(await service.voice.page({ tool: 'voice_setup', inputs: { act: 'state' } }), { refused: VOICE_PAGE_SAYS.tool });
+  // Voice on, read from the run folder, holds the mic from the wizard.
+  const own = await serve();
+  await own.mod({ open: { session: CHAT } });
+  const { call } = await own.signIn();
+  own.on();
+  const level = await call('voice_setup', { act: 'level', mic: '0', stamp: '0123456789abcdef' });
+  // The stand-in's call keeps a refusal's why, and fails one with no next step.
+  assert.deepEqual(level, { refused: REFUSED.setupVoiceOn.split('\nNEXT:')[0] });
 });
