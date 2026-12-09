@@ -154,11 +154,13 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
       continue
     }
     backoff = BACKOFF_MS
+    // One answer's entries are held together, so that they go as one prompt.
     for (const entry of answer.entries.filter(isEntry)) {
       if (holding.has(entry.n)) continue
       holding.add(entry.n)
-      hold($, { text: entry.text, n: entry.n })
+      pending.push({ text: entry.text, n: entry.n })
     }
+    void drain($).catch(() => undefined)
   }
 }
 

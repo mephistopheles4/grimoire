@@ -33,6 +33,8 @@ function world(on: On) {
   }
   w.clock = mock.clock(on)
   on('session.id', () => ({ value: SID }) as any)
+  on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
+  on('classic.SessionStart', () => ({}))
   on('env.get', (_$, e: any) => ({
     value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined,
   }))
