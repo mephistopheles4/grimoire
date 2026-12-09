@@ -100,7 +100,7 @@ have started, a member may exist: look for the name the answer gives in the
 Brigade service's `status`, tell the owner in one line, write no card, and
 retry nothing and offer no other route until the owner has checked.
 A refusal that ends "Nothing was started." means nothing was started. Without the tool
-(no mod, the tool not offered, the pane closed), say so in one line and offer
+(no mod, the tool not offered), say so in one line and offer
 `/brigade` or the Desktop route: never type a start command. When Desktop's start
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
@@ -158,7 +158,7 @@ line and the owner sets it in that session.
   shared name, send nothing to that name and tell the owner; never pick one.
   A refusal that names the row on this machine is the one exception: send to
   that row, as it says.
-- While the Brigade pane is open, it watches each `working` member on this
+- While the Brigade mod's reads run, it watches each `working` member on this
   machine, and hands you one Brigade note naming any that went idle or
   stopped with no report since your last message to it. Subscribe to no
   idle notice. Messages arrive on their own: don't poll.
@@ -196,14 +196,14 @@ line and the owner sets it in that session.
     15 minutes on.
   - Your line and your message carry no path, session id, command line or
     text from the run's output.
-- With the pane closed, nothing watches for a quiet member: tell the owner
+- With the mod's reads stopped, nothing watches for a quiet member: tell the owner
   once. A member the Brigade service started shows its permission requests
   in `status` and `wait`. Any other member, a Desktop session, waiting at a
   permission prompt may not go idle, and you will not notice it; the member's
   own chat shows the prompt.
 - By default, send no message to a member idle for over an hour: it would
   re-read its whole context at full price. Go by the Brigade refusal; with no refusal
-  to go by (the pane closed), go by when the member's last report came, and
+  to go by (the mod's reads stopped), go by when the member's last report came, and
   when you cannot tell, treat it as cold. For new work on a
   cold member's issue, including an owner's answer the member waits on, start
   a fresh session from the record on the issue, with the answer in its start
@@ -217,14 +217,14 @@ line and the owner sets it in that session.
   owner's words. Before you send, log it with `log_decision`, source `lead`,
   with a `flag` giving the reason; at levels 1 and 2 its `why` quotes those
   words. Then make the message's first line `COLD WAKE: <your reason>`, the
-  reason filled in: while the pane is open, the Brigade mod refuses a cold
+  reason filled in: while its reads run, the Brigade mod refuses a cold
   member any message without that line. A wake is the one exception to each
   rule that sends a cold member nothing, or does not ask or tell it.
 - Track and report only the sessions you started or the owner handed you.
 
 ## Pull request notes
 
-While the Brigade pane is open, it reads the pull request on each card once a
+While the Brigade mod's reads run, it reads the pull request on each card once a
 minute. It hands you one Brigade note when a pull request has failed checks, a
 conflict, an approval or a new review, or is ready to merge, once while each
 stands, and when its target branch moves. A note comes only while you are idle
@@ -266,7 +266,7 @@ and from a fresh read, so a minute or more after your turn.
   wants an up-to-date branch it can't merge until it takes in the new base. The
   new head is noted again.
 - A note is no reason to wake a cold member.
-- A one-shot timer does this work instead when the pane is closed, when a note
+- A one-shot timer does this work instead when the mod's reads are stopped, when a note
   says pull requests can't be read, until the next pull request note for that
   member, and for readiness in a repository with no checks, which is never
   noted as ready.
@@ -734,8 +734,11 @@ request's head, never a fork's. Never pop or drop a stash.
 
 ## The Brigade pane
 
-Your record is the Brigade pane's roster, while the pane is open: the
+Your record is the Brigade pane's roster: the
 sessions you started, each one's issue and state, and the to-dos.
+The Brigade mod's tools work with no pane or panel open. Its reads start at
+your first call of one, or when the pane opens, and then run with the pane
+open or closed; the pane and the Brigade panel in a browser only show them.
 Your decisions go in your decision log. Record
 nothing beyond the roster and your decision log. Call
 `set_roster`, with the whole roster, in the same turn as each act you take:

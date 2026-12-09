@@ -30,7 +30,6 @@ import type { Moves } from './view.ts'
 /** What `/brigade browser` answers the owner, beside the service's own words. */
 export const BROWSER_SAYS = {
   elsewhere: 'Type it on the computer: it opens a browser there.',
-  notPlaced: (reason: string) => `Brigade pane is open but not shown: ${reason}. No browser was opened.`,
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',
   notSent: (why: string) => `Claude Code did not pass the call on to the Brigade service: ${why}`,

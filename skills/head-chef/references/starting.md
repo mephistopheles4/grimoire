@@ -42,8 +42,8 @@ A start whose route the owner's words did not name is a background session with 
    takes no `lead`: it names you as the member's lead by your own session
    name, which it reads itself. The tool hands them to the Brigade service, which
    checks the folder, makes the member's worktree and starts it with the start prompt in "The start prompt" in
-   `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, the tool is
-   not offered, or the pane is closed), say so in one line and offer
+   `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, or the tool is
+   not offered), say so in one line and offer
    `/brigade` or the Desktop start. Send later updates to the session as
    messages, by its name.
 5. **Keep its folder,** as the tool's answer gives it ("Started <name>: member <id>. Folder: <folder>.", then the
@@ -116,7 +116,7 @@ too, so a fresh session costs no more than waking it.
 - **The tool refuses with a line that names a rule, or what failed:** say it
   in one line in plain words, with the fix or the next step it names.
   A folder that is not a plain absolute local path, not a main checkout, or
-  could not be read: say so in one line. The pane closed or the tool
+  could not be read: say so in one line. The tool
   not offered: the owner types `/brigade`. A name already used: pick another.
   Your session's name: rename this session as the refusal says. Offer the Desktop start as the other
   route: a click in the desktop app, or the owner's words naming it. Start it
