@@ -598,7 +598,7 @@ adapter, as one did for the first probe, it stops and asks the lead.
 ## S13. Readiness
 
 - **Where it runs:** the Brigade service on Windows, the only system
-  measured. macOS and Linux are deferred (S15).
+  measured. macOS and Linux are deferred (S15). Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) holds every OS for the lead's inbox, on the owner's rule that the Brigade runs on every OS and every harness in the list.
 - **Done means:** `athanor run check` passes on each pull request of the
   stack, and `athanor run scan` is clean for ticket 4. Tests use the fake agent
   (`fake-agent.mjs`) as Codex's do; claims 1 to 12 and 15 each have a test, claims 13
