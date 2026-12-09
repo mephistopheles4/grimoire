@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
-import { openListener } from './listener.ts';
+import { LISTEN_ARGS, openListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mjs';
 
@@ -1067,6 +1067,9 @@ test('0053 claim 2: a guest\'s line begins [guest, the owner\'s phone keeps the 
   await away.listener.hears('hello from the desk');
   assert.match(away.last().text, /^\[voice\] Heard: "hello from the desk" · /);
   assert.equal(away.relayed.lines.some(line => line.text.includes('from [voice')), false, 'the listener\'s from line is not passed on');
+  const view = await away.page.view();
+  assert.deepEqual(view.lines.map(line => line.text), ['hello from the desk'], 'a phone\'s turn is not drawn as the owner\'s mic');
+  assert.equal(view.heard, 'hello from the desk');
 
   const codex = await voiceOn({ app: 'codex' });
   const code = /^\[voice ([a-z0-9]{6})\] /.exec(codex.last().text)[1];
@@ -1148,12 +1151,13 @@ test('0053 S4.1: the listener\'s first line gives the phone pipe, and each wait 
     { answer: 'Heard: "hi"\n', tag: null },
     { answer: 'Heard: "hi"\n', tag: '[voice] made up' },
   ]);
-  for (const [line, phone] of [[{ phone: null }, undefined], [{ phone: { pipe: 7 } }, undefined], [{ id: 1, answer: 'x' }, undefined]]) {
+  for (const [lines, phone] of [[[{ phone: null }], undefined], [[{ phone: { pipe: 7 } }], undefined], [[{ phone: { ...at, token: 'zz' } }], undefined], [[{ id: 1, answer: 'x' }], undefined], [[{ id: 1, answer: 'x' }, { phone: at }], undefined]]) {
     const other = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill() {} });
     const opened = openListener(other);
-    other.stdout.write(`${JSON.stringify(line)}\n`);
+    for (const line of lines) other.stdout.write(`${JSON.stringify(line)}\n`);
+    await settle();
     other.emit('close');
-    assert.deepEqual(await opened.phone, phone, JSON.stringify(line));
+    assert.deepEqual(await opened.phone, phone, JSON.stringify(lines));
   }
 });
 
@@ -1176,4 +1180,42 @@ test('0053 claim 3: the tool descriptions name [guest as never the owner\'s, and
     const say = modelTools(app).find(({ name }) => name === 'say').description;
     assert.match(say, /a guest phone \(`\[guest …`\) never confirms a say-back/);
   }
+});
+
+test('0053 claim 2: when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told under the owner\'s label', async () => {
+  for (const [order, ends] of [
+    [['one', 'guest talk', "don't do that", 'stop'], /^\[voice\] Heard: "don't do that" · plays 0 \| then: Heard: "stop" · plays 0 · voice ended: the owner said so · line /],
+    // The listener ends with a guest's line the last one waiting: the end gets a line of its own.
+    [['one', 'guest talk', 'ended'], /^\[voice\] voice ended: nothing was heard for a long time · line /],
+  ]) {
+    let release;
+    const held = new Promise(done => (release = done));
+    const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
+    for (const words of order) await (words === 'ended' ? listener.end('ended') : listener.hears(words, { from: words === 'guest talk' ? GUEST : null }));
+    release();
+    await pass(3000);
+    const texts = relayed.lines.slice(1).map(line => line.text);
+    assert.ok(texts.some(text => /^\[guest from Ana on "Kitchen"\] Heard: "guest talk" · plays 0 · line /.test(text)), texts.join('\n'));
+    assert.match(texts.at(-1), ends, texts.join('\n'));
+    assert.equal(texts.filter(text => text.includes('voice ended')).length, 1);
+    assert.equal(relayed.ended.state, 'over');
+  }
+});
+
+test('0053 claim 2: a notice heard before a guest\'s turn goes in a line of its own, not under the guest\'s label', async () => {
+  let release;
+  const held = new Promise(done => (release = done));
+  const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
+  await listener.hears('one');
+  await listener.deliver('interrupted');
+  await listener.hears('yes', { from: GUEST });
+  release();
+  await pass(3000);
+  const texts = relayed.lines.slice(2).map(line => line.text);
+  assert.match(texts[0], /^\[voice\] interrupted · line /);
+  assert.match(texts[1], /^\[guest from Ana on "Kitchen"\] Heard: "yes" · plays 0 · line /);
+});
+
+test('0053 S4.1: the server starts the listener with the phone pipe by name', () => {
+  assert.deepEqual(LISTEN_ARGS, ['start', 'pipe', 'phone']);
 });

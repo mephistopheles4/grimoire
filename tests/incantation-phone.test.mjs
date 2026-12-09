@@ -401,6 +401,20 @@ test('0053 S4.1: each delivery to the holder carries its turn\'s tag, null for t
   assert.equal(r.lines.filter(line => 'answer' in line && 'tag' in line && !/Heard|ready/.test(line.answer)).length, 0, 'only a wait\'s answer has a tag');
 });
 
+test('0053 S4.1: a holder that does not ask for the pipe by name, such as a model\'s shell, gets no pipe and no token', async t => {
+  for (const phone of [false, true]) {
+    const r = heldRig({ defaultSource: true, phone });
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    await until(() => r.lines.length > 0, 'the first line', 2000);
+    if (phone) assert.match(r.lines[0].phone.token, /^[0-9a-f]{64}$/);
+    else assert.deepEqual(r.lines[0], { phone: null });
+    assert.equal(existsSync(phonePath(r.home)), phone);
+    await l.stop();
+  }
+});
+
 test('0053 S4.1: a held listener whose pipe does not open says so in its first line, and works as before', async t => {
   const r = heldRig({ source: null });
   t.after(r.cleanup);

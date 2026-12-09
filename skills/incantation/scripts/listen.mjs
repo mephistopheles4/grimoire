@@ -2,6 +2,7 @@
 //
 //   node listen.mjs start   holds the mic open until its session ends or it is stopped
 //   node listen.mjs start pipe   the same, held by the program that ran it: that program alone hears and speaks, over the listener's own input and output (holder.mjs)
+//   node listen.mjs start pipe phone   the same, and the phone pipe opens, its token given to the holder alone (docs/spec/0053, S4.1)
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
 //   node listen.mjs stop    stops the running listener, through its own channel
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
@@ -224,8 +225,9 @@ export async function stopRecorder(child, exited, { platform = process.platform,
 // The pipe a phone or the PC's page is heard through, on every OS (docs/spec/0044, S8.1). A listener
 // another app holds (Codex, Antigravity) opens it too (docs/spec/0053, S4.1): its token goes to the holder
 // alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
-// the owner's label. A test gives its own.
-export const pickSource = ({ given }) => (given !== undefined ? given : openPhonePipe);
+// the owner's label. A holder asks for it by name (`start pipe phone`, as the voice server runs it), so a
+// model that runs `start pipe` from a shell gets no token in its output. A test gives its own.
+export const pickSource = ({ holder, phone = false, given }) => (given !== undefined ? given : holder && !phone ? null : openPhonePipe);
 
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
@@ -1744,7 +1746,7 @@ export async function startListener(options = {}) {
     };
 
     openRecorder();
-    const openSource = pickSource({ holder, given: options.source });
+    const openSource = pickSource({ holder, phone: options.phone === true, given: options.source });
     if (openSource) {
       try {
         const lost = () => {
@@ -1803,7 +1805,7 @@ async function main(argv, home = homedir()) {
     const pipe = argv[3] === 'pipe' ? { input: process.stdin, output: process.stdout } : null;
     let listener;
     try {
-      listener = await startListener({ home, pipe });
+      listener = await startListener({ home, pipe, phone: pipe !== null && argv[4] === 'phone' });
     } catch (e) {
       if (pipe) return e?.reason === 'stopped' ? 0 : 1;
       return say(`listener error ${REASONS.includes(e?.reason) ? e.reason : 'settings'}`), 1;
@@ -1889,7 +1891,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | idle | status | say <8 hex>');
+  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | idle | status | say <8 hex>');
   return 2;
 }
 

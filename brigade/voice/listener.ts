@@ -48,9 +48,12 @@ const KILL_MS = 3000
 
 const envWithHome = (home?: string) => (home ? { ...process.env, HOME: home, USERPROFILE: home } : process.env)
 
+/** The listener's arguments: held by this server, with the phone pipe, whose token only this server gets (docs/spec/0053, S4.1). */
+export const LISTEN_ARGS = ['start', 'pipe', 'phone']
+
 /** Opens the mic. */
 export const runListener = (home?: string): Program =>
-  spawn(process.execPath, [script('listen.mjs'), 'start', 'pipe'], { cwd: workingFolder(home), env: envWithHome(home), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+  spawn(process.execPath, [script('listen.mjs'), ...LISTEN_ARGS], { cwd: workingFolder(home), env: envWithHome(home), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
 
 /** The setup check: `ok`, or the one line that says what is missing. */
 export function runGuard(home?: string): Promise<string> {

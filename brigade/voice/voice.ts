@@ -204,6 +204,11 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   function take(given: string[], tag: string | null): void {
     const words = given.flatMap(line => HEARD.exec(line)?.[1] ?? []).map(text => text.replace(/\\(["\\])/g, '$1'))
+    // Notices from earlier deliveries are this computer's: they never go under a phone's label (S5.1).
+    if (tag !== null && notices.length > 0) {
+      pending.push({ text: relayText(notices.join('\n')), heard: [], turn: 0, hasWords: false, tag: null })
+      notices = []
+    }
     notices.push(...given.filter(line => line !== 'progress-due').map(line => line.replace(/^plays (\d+)$/, (_, plays) => `plays ${Math.max(0, Number(plays) - takenOut)}`)))
     const spokenText = words.join(' ')
     if (words.length > 0) {
@@ -251,20 +256,17 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     open({ state: phase, line: { id: given.line.id, text: given.text } })
   }
 
-  /** How many waiting deliveries go into one line: those of one speaker, and the notices with no speaker among them (S5.1). */
+  /** How many waiting deliveries go into one line: those of the first one's speaker (S5.1). */
   function oneSpeaker(): number {
-    let speaker: string | null | undefined
-    const other = pending.findIndex(({ hasWords, tag }) => {
-      if (!hasWords) return false
-      if (speaker === undefined) speaker = tag
-      return tag !== speaker
-    })
+    const other = pending.findIndex(({ tag }) => tag !== pending[0]?.tag)
     return other < 0 ? pending.length : other
   }
 
   function make(isLast: boolean): Current {
     const batch = pending.splice(0, oneSpeaker())
-    const tag = batch.find(({ hasWords }) => hasWords)?.tag ?? null
+    const tag = batch[0]?.tag ?? null
+    // The closing line goes out once every speaker's words have, and under the owner's label (S5.2).
+    const isFinal = isLast && pending.length === 0 && isOwners(tag)
     const before = asked
     // Only the owner's turn answers a say-back (S5.4): a guest's leaves `asked` until the model's next plain `say`.
     if (asked !== undefined && batch.some(({ turn, tag }) => turn > (asked as number) && isOwners(tag))) asked = undefined
@@ -282,10 +284,10 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       namePart = [`name changed to ${pendingRename}`]
       pendingRename = undefined
     }
-    const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...namePart, ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
+    const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...namePart, ...(isFinal && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
     const made = { line, text: `${labelOf(label, tag)} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
     dropped = 0
-    if (isLast) last = 'made'
+    if (isFinal) last = 'made'
     return made
   }
 
