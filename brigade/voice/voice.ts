@@ -102,7 +102,8 @@ const FROM = /^from \[voice from /
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
-export type TranscriptLine = { from: 'mic' | 'chat'; who: string; text: string }
+/** One line of "What was said": the owner's mic, a phone's (with its person and phone, docs/spec/0053, S4.5), or the chat's. */
+export type TranscriptLine = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
 
 /** What the page draws: the state, and while voice is on, the mic and the words. */
 export type View = {
@@ -137,6 +138,8 @@ export type Voice = {
   close(end: End): void
   /** Ends the listener with nothing said and nobody told. */
   drop(): void
+  /** A notice that goes with the next line to the chat, such as `multiplayer on` (docs/spec/0053, S4.6). It holds no code or name. */
+  note(what: 'multiplayer on' | 'multiplayer off'): void
 }
 
 /** `label` is the beginning of each line: in Codex it holds the chat's code. */
@@ -215,10 +218,14 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       turns++
       own = takenOut = 0
       isWorking = false
-      if (tag === null) {
-        heard = spokenText
-        transcript = [...transcript, { from: 'mic' as const, who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
-      }
+      if (tag === null) heard = spokenText
+      // "What was said" names each line's speaker as the Claude Code page does (docs/spec/0053, S4.5): the owner's phone
+      // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (0034, S6.1).
+      const speaker = speakerOf(tag)
+      const line: TranscriptLine = speaker.kind === 'pc'
+        ? { from: 'mic', who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }
+        : { from: 'phone', who: speaker.kind === 'owner-phone' ? 'You' : speaker.person, phone: speaker.phone, text: spokenText.slice(0, MAX_LINE_CHARS) }
+      transcript = [...transcript, line].slice(-MAX_LINES)
     }
     const isReady = given.some(line => line.startsWith('ready '))
     if (isReady && phase === 'starting') phase = 'on'
@@ -624,6 +631,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     chat, key, isOn, next, sent, view, mute, say, working, reload, preview, close,
     isActive: () => phase !== 'over' || isListening,
     dip: async act => (await listener.ask(act)) ?? 'failed',
+    note(what) {
+      if (isOn()) notices.push(what)
+    },
     drop() {
       finish()
       listener.close()

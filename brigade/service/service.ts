@@ -313,6 +313,9 @@ export async function startService({ place, version, settings, harnesses = new M
     // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names and a handle alone go to the page,
     // and the join code, which this page alone gets (S6.1).
     multiplayer: async ({ isOn, owner, remove }) => {
+      // Another process hosts the phone room (docs/spec/0053, S4.2).
+      const elsewhere = phone.elsewhere()
+      if (elsewhere) return { refused: elsewhere }
       // The owner's display name, from this page alone (S6.8.1).
       const refused = owner === undefined ? undefined : phone.setOwnerName(owner)
       if (refused) return refused

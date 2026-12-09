@@ -123,6 +123,22 @@ export const PAGE_TOOLS: Tool[] = [
   }),
 ]
 
+/**
+ * The phone room in Codex and Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S7): `false` until
+ * claims 1, 5, 6 and 8 pass, so no client is told of `voice_multiplayer` and the server refuses it.
+ */
+export const VOICE_ROOM = false
+
+/** The page's multiplayer popup (S4.3): the switch, the owner's display name, or one Remove, one at a time. */
+const MULTIPLAYER = appOnly('voice_multiplayer', 'Multiplayer: turns the phone room on or off, saves the owner\'s display name, or removes one joined phone.', {}, {
+  isOn: { type: 'boolean' },
+  owner: { type: 'string', maxLength: 64 },
+  remove: { type: 'string', maxLength: 16 },
+})
+
+/** The page's tools, with the room's when it is on. */
+export const pageTools = (hasRoom = VOICE_ROOM): Tool[] => (hasRoom ? [...PAGE_TOOLS, MULTIPLAYER] : PAGE_TOOLS)
+
 export const ELSEWHERE = 'Voice is on in another chat or app. The owner stops it there first.'
 
 /** What the owner sends once in a Codex chat, so that it believes the page (S7.3). */
@@ -143,6 +159,8 @@ export const REFUSED = {
   helper: 'Refused: a helper agent may not call this, only the chat it belongs to.\nNEXT: Leave this call to the chat you belong to.',
   form: 'Refused: the app did not say which chat this call comes from, or whether it is a helper agent of it.\nNEXT: Tell the owner that grimoire may have to be updated.',
   page: 'Refused: only the Incantation page may call this.\nNEXT: Leave this call to the Incantation page.',
+  starter: 'Refused: only the page that started voice may call this.\nNEXT: Use the Incantation page where voice was started.',
+  roomOff: 'Refused: multiplayer works only while voice is on in this chat.\nNEXT: Press Start listening first, then turn multiplayer on.',
   failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',
   settingsUnset: 'Refused: Incantation is not set up yet.\nNEXT: Run /incantation install first.',
   settingsPane: "Refused: Wisp settings can't be changed in the Browser pane.\nNEXT: Use the pop-out sign beside the mic's state to move this page to your browser.",
