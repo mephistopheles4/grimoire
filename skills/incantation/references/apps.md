@@ -10,8 +10,7 @@ and the gate. Where it names a step of the listener, do what this file says inst
 
 **Run no script of this skill here,** and write no `say-` file. A listener that
 you start would open the mic with no press of the person's, and what it hears would
-be a command's output, never their words. The one exception is an install that the
-person typed and wants done in this chat.
+be a command's output, never their words.
 
 <!-- toc -->
 
@@ -41,7 +40,7 @@ person typed and wants done in this chat.
 | Mute and unmute, and other sound going down | `voice_control` with `mute`, `mute-voice`, `unmute-voice`, `dip-off` or `dip-on`, only while voice is on. You can't unmute the mic: the person presses **Unmute** on the page, or says "unmute" alone |
 | The nudge at a permission prompt | There is none. Voice still never answers one |
 | `/incantation observe` | It does not work here: say so in one line, and offer `/incantation` |
-| `/incantation install` | The person does it in a terminal, with the commands under "Install in a terminal" in the README beside `SKILL.md`. One install serves every app. Do it in this chat only when they then ask for that. The app may refuse a command, and that one is theirs to run |
+| `/incantation install` | Call `open_voice` with `setup` set to true, and run no script. The page walks the setup, and the person's press of **Install** there is the yes to the download. Pass on the tool's answer in one line as it says, make no further call and end your turn. In a terminal, the README's "Install in a terminal" still sets it up with no page |
 
 ## A heard line and its mark
 

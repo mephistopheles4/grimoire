@@ -131,39 +131,24 @@ or path read aloud, then one offer of the next.
 
 ## Install
 
-`/incantation install`, typed by the person, does the whole setup in this chat.
-Do each step in order and stop at the first failure.
+`/incantation install`, typed by the person, sets voice up on the voice page. The page shows the
+plan, the mic and the voice, and **the person's press of Install on the page is the yes** to the
+download: you ask for no yes in the chat, and a heard turn never starts a download. Do each step in
+order and stop at the first failure.
 
 1. **Node.** If `node` is not on the path, print the README's Node line and stop.
 2. **A running listener.** Run `node <skill base>/scripts/listen.mjs stop`.
-3. **Runtime.** Run `node <skill base>/scripts/setup.mjs runtime plan`. Show its lines in chat: whether
-   `uv` was found (`uv` is required — if missing, show the line and stop), each of the six runtime parts
-   and its size, the hosts it will contact, and the total download, peak disk use and expected time. If
-   the plan exits 1 or marks the platform unsupported, stop and show why. Say the plan back with its
-   size, naming the download as the cost, and ask for a yes. On a first install no mic is open, so that
-   yes is typed; on a later run a clear yes after the spoken say-back counts. A heard turn alone never
-   starts the download. On the yes, run `node <skill base>/scripts/setup.mjs runtime install` as a
-   background command: it prints one line per part (`ok`, `skipped <why>` or `failed <file>`). Show
-   each line, and stop on a `failed` one. `node <skill base>/scripts/setup.mjs runtime verify` checks
-   every file again later and prints the same lines. When the plan says every part is there, go on.
-4. **Microphone.** Run `node <skill base>/scripts/setup.mjs devices`. Show its
-   lines in chat: a stamp, then the microphones by number. If it prints a
-   `setup:` line, show it and stop. Ask the person for the number of the
-   microphone they will use. On a first install no mic is open, so the number is
-   typed. On a later run, with the mic open, a spoken number counts after the say-back.
-5. **Voice.** Run `node <skill base>/scripts/setup.mjs profiles`. Show its lines
-   and ask the person for the id of the voice they want, typed on a first install
-   and spoken or typed after that (`everly` is the built-in Phonon voice). If it
-   prints a `setup:` line, show it and stop.
-6. **Save.** Run `node <skill base>/scripts/setup.mjs choose <index> <stamp> <profile id>`
-   with the number and the id the person gave and the stamp setup printed in
-   step 4. Show its line. If the stamp is stale, run step 4 again.
-7. **Check.** Run `node <skill base>/scripts/guard.mjs`. Unless it prints `ok`, show
-   its line and stop. Nothing is registered in Claude Code: the listener speaks.
-8. **Done.** Print `Installed. Type /incantation to start.`
+3. **uv.** Run `node <skill base>/scripts/setup.mjs wizard plan cohere`. It prints one line of JSON.
+   When its `ok` is false, show its `why`, and stop. When that `why` is about `uv`, which is required,
+   show the README's `uv` line with it.
+4. **The page.** Your person's typed command has opened the voice page on the setup. Print
+   `Setup is on the voice page. Pressing Install there is your yes to the download.` and then
+   `If no page opened, type /incantation browser.` Then end your turn: the page saves the mic,
+   the voice and the hearing model, and says when voice is ready.
 
-The microphone and voice names appear in this chat during steps 4 and 5, and so
-reach the model provider. Say so once, before step 4.
+The mic's name and the words of the mic test stay on the page: none of them reaches this chat.
+In a terminal, `setup.mjs runtime plan`, `runtime install`, `devices`, `profiles` and `choose`
+still set it up with no page, as the README's "Install in a terminal" says.
 
 ## Start
 

@@ -97,7 +97,7 @@ show as your messages and are not repeated.
 | Command or phrase | What it does |
 |---|---|
 | `/incantation` | Checks setup, warms the local models, greets you, and listens continuously |
-| `/incantation install` | Downloads the six-part speech runtime (`uv` required), picks mic & voice, runs guard |
+| `/incantation install` | Checks Node and `uv`, and opens the voice page on the setup: hearing model, download, mic and voice |
 | `/incantation observe` | Runs live while logging unspoken speak-gate candidates for tuning instead of speaking unasked |
 | `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
@@ -115,8 +115,8 @@ show as your messages and are not repeated.
    permission.
 2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
    mod that relays `[voice]` messages into chat and draws the mic band), then
-   type `/incantation install` in a session. Confirm the download plan, then pick your
-   mic number and voice ID (`everly`).
+   type `/incantation install` in a session. The voice page opens on the setup: pick
+   the hearing model, press Install (your yes to the download), then pick your mic and voice.
 3. **Start.** Type `/incantation` in any Claude Code session (including a
    brigade lead).
 
@@ -566,8 +566,8 @@ settings or eval set without prompting you. Never add an allow rule for
   hash of the device list (which could confirm a guessed list), and keyed
   HMAC-SHA-256 digests of your chosen mic's ID and name using a random key in
   `~/.grimoire/incantation/key` — so do not have a session read `key` or
-  `settings.json` without need. Microphone and voice names also appear in chat
-  during `/incantation install`, reaching the model provider. Settings written
+  `settings.json` without need. Microphone and voice names stay on the voice page
+  during `/incantation install`; an install in a terminal shows them there alone. Settings written
   before this retirement (`sherpa` without `profile`, or a retired engine or
   profile) are refused: re-run `/incantation install` to update them.
 - **Loopback & Python worker isolation.** On Windows, while the listener runs

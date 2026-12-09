@@ -62,7 +62,8 @@ export type BrowserInput =
  * **Start listening** asks, as voice has started in it. `isThere` changes nothing.
  */
 export type VoiceInput = {
-  open?: { session: string; isInPane?: boolean }
+  /** `setup` opens the page on the setup's summary, for `/incantation install` (docs/spec/0054, S14). */
+  open?: { session: string; isInPane?: boolean; setup?: boolean }
   started?: { session: string }
   isThere?: { session: string }
   /** One heard line of the chat that holds voice, or the end of its voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.2). */

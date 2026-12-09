@@ -2111,6 +2111,20 @@ test('0054 claims 20 to 22: Wisp settings shows the kept hearing, voice and mic,
   assert.deepEqual(held.acts.map(a => a.act).filter(act => act !== 'state'), [], 'no step opened');
 });
 
+test('0054 claim 25: a page opened by /incantation install opens on the setup summary, or on Welcome when setup is not done', async () => {
+  const done = doneSetup();
+  const later = await openInBrowser({ state: 'ready', setup: true }, { tools: { voice_setup: done.tool } });
+  await settle();
+  assert.match(later.seen(), /Voice setup/);
+  assert.match(later.seen(), /English, with Parakeet/);
+  const plain = await openInBrowser({ state: 'ready' }, { tools: { voice_setup: doneSetup().tool } });
+  await settle();
+  assert.doesNotMatch(plain.seen(), /Voice setup/, 'a plain open with setup done is the page as before');
+  const first = await openInBrowser({ state: 'ready', setup: true }, { tools: { voice_setup: () => ({ data: { set: false, runtime: false, installing: false } }) } });
+  await settle();
+  assert.match(first.seen(), /Set up voice/);
+});
+
 test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
   const pc = await openInBrowser(listening());
   for (const [label, id] of [['Multiplayer voice', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {

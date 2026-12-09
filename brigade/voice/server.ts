@@ -141,6 +141,8 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   let page: string | undefined
   /** What the guard said last: 'ok', or what is missing. */
   let setup = 'ok'
+  /** Whether the model's last `open_voice` asked for the setup, as `/incantation install` does: the page opens on its summary (docs/spec/0054, S14). */
+  let isSetupAsked = false
   let voice: Voice | undefined
   /** Serializes settings writes and previews. */
   let settingsTurn: Promise<unknown> = Promise.resolve()
@@ -354,11 +356,17 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
 
   // --- the model's tools ---
 
-  async function openVoice(app: Host, meta: unknown): Promise<Given> {
+  async function openVoice(app: Host, args: Args, meta: unknown): Promise<Given> {
     const from = senderOf(app, meta)
     if (from.by === 'helper') return refused(REFUSED.helper)
     // The app calls it too, when the owner opens the page by hand.
     if (from.by !== 'model') return { text: OPENED.byHand }
+    if (args.setup !== undefined && typeof args.setup !== 'boolean') return refused(REFUSED.input)
+    isSetupAsked = args.setup === true
+    if (isSetupAsked) {
+      setup = await guard(home)
+      return { text: voice?.isActive() || readMic() ? OPENED.setupHeld : OPENED.setup[app] }
+    }
     const familiar = ` Familiar name: ${readWispSettings(home).name}.`
     if (voice?.isOn() && voice.chat === from.chat) return { text: `${OPENED.already}${familiar}` }
     setup = await guard(home)
@@ -368,7 +376,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   }
 
   async function callOfModel(app: Host, name: string, args: Args, meta: unknown, signal: AbortSignal): Promise<Given> {
-    if (name === 'open_voice') return openVoice(app, meta)
+    if (name === 'open_voice') return openVoice(app, args, meta)
     const from = senderOf(app, meta)
     if (from.by !== 'model') return refused(from.by === 'helper' ? REFUSED.helper : REFUSED.form)
     const own = voice?.chat === from.chat ? voice : undefined
@@ -479,10 +487,11 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     const wisp = readWispSettings(home)
     const own = voice?.chat === chat ? voice.view() : undefined
     if (voice?.isOn() && own) return { ...withRoom(own), ...sentence, wisp }
-    if (setup !== 'ok') return { state: 'guard', guard: setup, wisp }
+    const asked = isSetupAsked ? { setup: true } : {}
+    if (setup !== 'ok') return { state: 'guard', guard: setup, wisp, ...asked }
     // After a start that another voice stood in the way of, each look asks whether it still does.
     if (own && own.why !== 'busy') return { ...own, ...sentence, wisp }
-    return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence, wisp }
+    return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence, wisp, ...asked }
   }
 
   /**

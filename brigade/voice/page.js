@@ -700,7 +700,8 @@
     }
     if (setup && !isSetupAsked && !isActive()) {
       isSetupAsked = true;
-      void setup.check();
+      // Opened by /incantation install: the setup's summary, or the wizard when setup is not done (docs/spec/0054, S14).
+      void (view?.setup === true ? setup.openSummary() : setup.check());
     }
     if (!host.isDocked()) return small();
     if (isActive()) {

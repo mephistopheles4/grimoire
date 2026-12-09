@@ -74,6 +74,11 @@ async function setPageMic($: EngineInterface, asked: 'on' | 'off', origin: { kin
 }
 
 /** What `/incantation`'s args ask of the mod: the page, or whether it opens by itself. Any other text is the skill's. */
+/** `/incantation install` typed at this computer opens the page on the setup, and then goes on to the skill (docs/spec/0054, S14). */
+export function isInstallCommand(args: unknown): boolean {
+  return typeof args === 'string' && /^\s*install\s*$/i.test(args)
+}
+
 export function voicePageCommand(args: unknown): 'open' | 'default' | 'on' | 'off' | undefined {
   const asked = typeof args === 'string' ? /^\s*browser(?:\s+(on|off|default))?\s*$/i.exec(args) : null
   return asked ? ((asked[1]?.toLowerCase() as 'default' | 'on' | 'off' | undefined) ?? 'open') : undefined
@@ -97,10 +102,10 @@ function ask($: EngineInterface, { config }: Place, voice: VoiceInput) {
 }
 
 /** Opens the link that the service answers in the Browser pane. False when the app lacks one of the two tools, or one refused: a page that nobody sees is none. */
-async function openInPane($: EngineInterface, at: Place): Promise<boolean> {
+async function openInPane($: EngineInterface, at: Place, setup: boolean): Promise<boolean> {
   try {
     if (!(await hasPane($))) return false
-    const answer = await ask($, at, { open: { session: at.id, isInPane: true } })
+    const answer = await ask($, at, { open: { session: at.id, isInPane: true, ...(setup && { setup }) } })
     if (answer === undefined || 'refused' in answer || answer.link === undefined) return false
     return await showInPane($, answer.link)
   } catch {
@@ -109,11 +114,11 @@ async function openInPane($: EngineInterface, at: Place): Promise<boolean> {
 }
 
 /** Opens a new page: beside the chat, and else in the default browser. With `inDefault`, in the default browser even beside a Browser pane, where the page's mic is off. Answers what the owner is told. */
-export async function openVoicePage($: EngineInterface, inDefault = false): Promise<string> {
+export async function openVoicePage($: EngineInterface, inDefault = false, setup = false): Promise<string> {
   const at = await place($)
   if (at === undefined) return BROWSER_SAYS.noFolder
-  if (!inDefault && (await openInPane($, at))) return VOICE_SAYS.beside
-  const answer = await ask($, at, { open: { session: at.id } })
+  if (!inDefault && (await openInPane($, at, setup))) return VOICE_SAYS.beside
+  const answer = await ask($, at, { open: { session: at.id, ...(setup && { setup }) } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
   return answer.said ?? BROWSER_SAYS.updating
@@ -182,6 +187,11 @@ export function registerVoicePage(on: On): void {
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
     const mic = pageMicCommand(e.args)
     if (mic !== undefined) return { text: await setPageMic($, mic, e.origin) }
+    // The page walks the setup, and the skill checks Node and uv in the chat.
+    if (isInstallCommand(e.args)) {
+      if (isHere(e.origin)) await openVoicePage($, await isInDefault($), true).catch(() => undefined)
+      return next(e)
+    }
     const asked = voicePageCommand(e.args)
     return asked === undefined ? next(e) : { text: await reply($, asked, e.origin) }
   }).catch(($, e, next) => (pageMicCommand(e.args) !== undefined ? { text: PAGE_MIC_SAYS.failed } : voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
