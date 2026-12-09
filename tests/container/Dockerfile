@@ -15,10 +15,20 @@ FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc
 # chromium, at /usr/bin/chromium where the tests look for a Chrome, so the tests that
 # drive a real browser run here as in CI and do not skip (GRIM-334); each starts it
 # headless with --no-sandbox, as a container's user needs.
-# The packages come from Debian's archive at build time and are not pinned, so the
-# digest above holds the base image and not git, Python or Chromium.
+# Each package is pinned to the version trixie's archive had when the base image's
+# digest was last moved (GRIM-340), so a rebuild cannot swap in a new Chromium with
+# no change here; hadolint's DL3008 in .github/workflows/hadolint.yml fails a
+# package left unpinned. Debian's archive keeps only a version or two per package:
+# when it drops a pinned one, this build fails at `apt-get install` with "Version
+# ... was not found". The fix is to bump the pin: run `apt-cache policy <package>`
+# in the base image after `apt-get update`, set its Candidate here, and review the
+# diff. Bump the pins when Dependabot moves the digest above, too.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates python3-venv chromium \
+ && apt-get install -y --no-install-recommends \
+      git=1:2.47.3-0+deb13u1 \
+      ca-certificates=20250419+deb13u1 \
+      python3-venv=3.13.5-1 \
+      chromium=156.0.8078.129-1~deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 
 # Claude Code, for the `validate` and `plugin-test` commands: the same pinned
