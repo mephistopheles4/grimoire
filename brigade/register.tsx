@@ -2357,7 +2357,6 @@ type Progress = { written: boolean }
 
 async function setRoster($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: Progress) {
   if (e.agentId !== undefined) return refuse("subagent: only the lead session's own turns keep the roster", SUBAGENT_NEXT)
-  leads($)
 
   // Own entries copied into a fresh object, so no key reaches a prototype.
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.includes(k)))
@@ -2375,6 +2374,7 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
   }
   const checked = checkRoster(JSON.stringify(input), true, 'tool')
   if ('error' in checked) return refuse(`shape: ${checked.error}`, SHAPE_NEXT)
+  leads($)
   const at = await where($)
   if ('error' in at) return refuse(`path: ${at.error}`, OWNER_NEXT)
 
@@ -2491,12 +2491,12 @@ const OWNER_NEXT = 'Tell the owner.'
 async function logDecision($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: Progress) {
   if (e.agentId !== undefined) return refuseLog("subagent: only the lead session's own turns log decisions", SUBAGENT_NEXT)
   if (!(await offered($))) return refuseLog(OFFER_RULE, OFFER_NEXT)
-  leads($)
   await ensureLevelPoll($)
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.includes(k)))
   if (!rulesAllowTool(await $.tool.check({ tool: LOG_TOOL_NAME, input }))) {
     return refuseLog(RULES_RULE, RULES_NEXT)
   }
+  leads($)
   // The call is a record of what the lead decided: map it, and refuse only a field over its limit (issue 630).
   // What the mapping changed is noted, for the answer to say.
   const notes: string[] = []

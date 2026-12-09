@@ -2,9 +2,8 @@
 #
 # You are reading this because you scanned this directory before installing
 # what is in it, which is the right thing to do with a skill. Four of
-# SkillSpector's rules fire on the files here, and a fifth that is accepted.
-# The four are wrong, and this file says why for all five, so you can
-# disagree with a reason rather than with silence.
+# SkillSpector's rules fire on the files here. All four are wrong, and this
+# file says why, so you can disagree with a reason rather than with silence.
 #
 # The first finding is on `README.md`, where a sentence names the `npx skills`
 # installer to say what that route installs and what it does not. The rule
@@ -35,11 +34,6 @@
 # Antigravity has no warning band or warning tool. The same lines tell the lead
 # to say the permission warning in chat in its place: they add a warning, and
 # suppress none. Each entry names its file and the words "no warning".
-#
-# The fifth, RA1, fires on "remove the guard" in `references/contract.changelog.md`,
-# where the 2.51.0 row quotes the owner asking to remove the Brigade tools'
-# guard (GRIM-346). It records the owner's change to the mod and tells no agent
-# to remove anything; it is accepted on the owner's word, not a false positive.
 #
 # EA2 is a whole-file entry: it is off for all of `SKILL.md`,
 # `references/CONTRACT.md`, `references/contract.changelog.md` and `README.md`. Review of those files holds what the scan does not.
@@ -97,10 +91,6 @@ rules:
   - rule_id: "EA2"
     file: "references/contract.changelog.md"
     reason: "False positive. Texts that describe what an agent may do on its own and give no such instruction: the why text on an edge in an example box file, which a renderer prints for a reader; the labels, headings and comments in a format check, its bindings and its README that name the settings the check warns on because they let an agent act without asking; a step that lists unconfirmed drafts as Proposed without asking about each one, which keeps them unconfirmed until the person agrees; eagle-eye's rule that when the person asks for the box by name, it builds the box without asking again, because the request is the go-ahead; head-chef's cleanup, which at levels 1 and 2 acts at once on the owner's words naming each session, without a second yes; and head-chef's level 3, which acts toward a goal without a per-act word once a press of the slider or the level command sets level 3, and follows the owner's user-level instructions file for what waits: that part is no false positive, and is accepted on the owner's word (2026-10-28; reworded on 2026-11-04 for a press or a level command that sets level 3 at once, on the owner's word, relayed by the lead). And head-chef's README, which tells the owner that a session it starts takes its model and effort on the command line, so there is no approval card to accept: it describes the start the owner asks for, and the head chef starts a session only on the owner's ask, or toward a goal of the owner's that names the work. And the contract skill's README, which tells the person that the skill writes its interview scratch files and renders the hiring page without asking: that part is no false positive, and is accepted on the owner's word (GRIM-49, 2026-11-22), since those are the skill's own scratch files on the person's machine. None of the rest tells an agent to act without the person's say-so."
-  - rule_id: "RA1"
-    file: "references/contract.changelog.md"
-    message: "remove the guard"
-    reason: "Not a false positive, and accepted on the owner's word (GRIM-346, 2026-12-09, relayed by the head-chef lead as its decision 123). head-chef's change log quotes the owner's question, which asked to remove the Brigade tools' guards completely, in the row that records why the Brigade mod's lead tools no longer need the Brigade pane open. It records a change the owner made to the mod; it tells no agent to remove a guard."
   - rule_id: "AR2"
     file: "README.md"
     message: "no warning"

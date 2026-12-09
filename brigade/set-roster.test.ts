@@ -11840,6 +11840,8 @@ test('0021 claim 16: an act that the mod does not know is refused', async ($, on
   expect((await readLevel($)).text).toBe(LEVEL_1)
 })
 
+const reads = (w: World) => w.log.filter(l => l.startsWith('read ')).length
+
 test("0021 claim 17: the mod calls nothing for the seat before the command, nor after the page has ended or a call has failed, and the pane's close leaves the seat", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
@@ -11892,9 +11894,26 @@ test("0021 claim 17: the mod calls nothing for the seat before the command, nor 
   s.isOver = true
   await second()
   await quiet()
+  // A session that never called a lead tool reads nothing once the pane and the page are gone.
+  const left = reads(w)
+  await w.clock.advance(30000)
+  await w.clock.settle()
+  expect(reads(w)).toBe(left)
+  expect(w.ghCalls).toEqual([])
 })
 
-const reads = (w: World) => w.log.filter(l => l.startsWith('read ')).length
+test("GRIM-346: a lead tool's call the owner's rule refuses starts no reads", async ($, on) => {
+  const w = world(on)
+  await start($)
+  const quiet = reads(w)
+  w.verdict = { decision: 'deny', reason: 'managed policy says no' }
+  expect((await call($, GOOD)).ok).toBe(false)
+  expect((await decide($)).ok).toBe(false)
+  await w.clock.advance(30000)
+  await w.clock.settle()
+  expect(reads(w)).toBe(quiet)
+  expect(w.ghCalls).toEqual([])
+})
 
 test("GRIM-346: the lead's tools work with no pane or panel, the first call starts the reads, and /brigade browser opens no pane and wakes nobody", async ($, on) => {
   const w = world(on)
@@ -11908,6 +11927,8 @@ test("GRIM-346: the lead's tools work with no pane or panel, the first call star
   await w.clock.advance(30000)
   await w.clock.settle()
   expect(reads(w)).toBe(quiet)
+  expect(s.calls).toBe(0)
+  expect(w.ghCalls).toEqual([])
   // The first call of a lead tool keeps the roster with no pane, and starts the reads.
   expect((await call($, GOOD)).ok).toBe(true)
   expect(w.open).toBe(false)
@@ -11915,8 +11936,10 @@ test("GRIM-346: the lead's tools work with no pane or panel, the first call star
   await w.clock.settle()
   expect(reads(w)).toBeGreaterThan(quiet)
   expect((await decide($)).ok).toBe(true)
-  // The browser panel is a view: no pane, no wake, and the roster on the page.
+  // The browser panel is a view: no pane, no wake, no tool offered, and the roster on the page.
+  const offered = w.registered.length
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect(w.registered.length).toBe(offered)
   expect(w.open).toBe(false)
   await sent(w)
   expect(seen).toEqual([])
@@ -13096,6 +13119,33 @@ test('GRIM-71 C1: the chip names the level in force while the pane is open, on D
   w.open = false
   await w.clock.advance(5000)
   expect(await chipLabel(chip)).toBeUndefined()
+})
+
+test('GRIM-346: a lead with no pane shows no chip while its reads run, and the chip comes back with the pane', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(`${CONFIG}${SEP}plugins`)
+    w.dirs(DECISIONS)
+  })
+  await start($)
+  const chip = await chipOf($)
+  expect((await call($, GOOD)).ok).toBe(true)
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(await chipLabel(chip)).toBeUndefined()
+  await brigade($)
+  await w.clock.settle()
+  expect(await chipLabel(chip)).toBe('Brigade: Manual ▾')
+  w.open = false
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(await chipLabel(chip)).toBeUndefined()
+  const before = reads(w)
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  expect(reads(w)).toBeGreaterThan(before)
+  await brigade($)
+  await w.clock.settle()
+  expect(await chipLabel(chip)).toBe('Brigade: Manual ▾')
 })
 
 test('GRIM-71 C2: a press on the chip opens the three levels with the one in force marked, and a second press closes them', async ($, on) => {
