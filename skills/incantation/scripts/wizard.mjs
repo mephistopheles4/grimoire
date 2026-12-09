@@ -34,7 +34,7 @@ export const WIZARD_LINES = {
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: Plug a mic in, then look again.',
   stale: 'setup: the microphone list changed since it was shown.\nNEXT: Look at the list again, and pick the mic once more.',
   capture: 'setup: the mic gave no sound.\nNEXT: Close other programs that use it, or allow it in the settings of the system, then try again.',
-  hearing: 'setup: the hearing model is not on this computer yet.\nNEXT: Wait for the download to finish, then try again.',
+  hearing: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.',
   heard: 'setup: the line could not be written out.\nNEXT: Try again, a little closer to the mic.',
   voice: 'setup: no voice with that id.\nNEXT: Pick a voice from the list.',
   play: 'setup: that voice could not play.\nNEXT: Wait for the download to finish, then press Play again.',

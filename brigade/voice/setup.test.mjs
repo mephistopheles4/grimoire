@@ -51,13 +51,13 @@ test('0054 claim 13: voice_setup is the page\'s alone, and no answer\'s text hol
 test('0054 claim 13: in the Browser pane only state answers; elsewhere a refusal comes with setup.mjs\'s own next step', async () => {
   const fake = fakeSetup({
     'wizard state': { code: 0, stdout: '{"set":false,"hearing":"parakeet","runtime":false}\n' },
-    'wizard hear': { code: 1, stdout: 'setup: the hearing model is not on this computer yet.\nNEXT: Wait for the download to finish, then try again.\n' },
+    'wizard hear': { code: 1, stdout: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.\n' },
     'wizard voices': { code: 1, stdout: '/home/' + 'someone/secret path\n' },
   });
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   assert.deepEqual(await setup.answer({ act: 'state' }, 'pane'), { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } });
   assert.deepEqual(await setup.answer({ act: 'plan', hearing: 'cohere' }, 'pane'), { refused: REFUSED.setupPane });
-  assert.deepEqual(await setup.answer({ act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }, 'page'), { refused: 'setup: the hearing model is not on this computer yet.\nNEXT: Wait for the download to finish, then try again.' });
+  assert.deepEqual(await setup.answer({ act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }, 'page'), { refused: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.' });
   assert.deepEqual(await setup.answer({ act: 'voices' }, 'page'), { refused: REFUSED.setupFailed }, 'words with no next step are not passed on');
   setup.close();
 });
@@ -121,6 +121,15 @@ test('0054 claim 15: while voice is on, level, hear and play are refused, and no
   // The rest of setup reads on.
   assert.ok('data' in (await setup.answer({ act: 'voices' }, 'page')));
   setup.close();
+  // The voice server asks its own mic: voice on in another chat holds it too.
+  const served = fakeSetup();
+  for (const app of ['antigravity', 'codex']) {
+    const it = await connection({ app, readMic: () => ({ voice: 'on' }), setupRun: served.run, setupStart: served.start });
+    const page = await it.page(A);
+    assert.equal(await page.setup({ act: 'level', mic: '0', stamp: STAMP }), REFUSED.setupVoiceOn, app);
+    await it.close();
+  }
+  assert.deepEqual(served.starts, [], 'no capture started');
 });
 
 test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and the model', async () => {

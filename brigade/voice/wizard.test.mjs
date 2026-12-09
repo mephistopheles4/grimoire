@@ -6,11 +6,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { voicePage, browserVoicePage, phoneVoicePage } from './page.ts';
+import { REFUSED } from './tools.ts';
 
 const here = import.meta.dirname;
 const source = readFileSync(join(here, 'wizard.js'), 'utf8');
 // The installer's hosts, read as text: a test here imports nothing outside brigade/ (scripts/check.mjs, rule 6b).
 const PINS = readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'runtime', 'pins.mjs'), 'utf8');
+// setup.mjs's own refusal lines, which the page draws as they come.
+const WIZARD_LINES = /export const WIZARD_LINES = \{[\s\S]*?\n\};/.exec(readFileSync(join(here, '..', '..', 'skills', 'incantation', 'scripts', 'wizard.mjs'), 'utf8'))[0];
 const HOSTS = JSON.parse(/export const HOSTS = Object\.freeze\((\[[^\]]*\])\)/.exec(PINS)[1].replaceAll("'", '"'));
 const { h } = new Function(`${readFileSync(join(here, '..', 'panel', 'draw.js'), 'utf8')}\nreturn drawing();`)();
 
@@ -132,6 +135,7 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   assert.match(done, /Voice is ready/);
   assert.match(done, /Every language of Cohere Transcribe 2\.0 nano/);
   assert.match(done, /Start listening/);
+  assert.match(done, /Everly/);
   for (const text of seen) keepsTheRules(text);
 });
 
@@ -160,12 +164,13 @@ test('0054 claim 18: a later visit opens on the summary, and a change of model d
   keepsTheRules(download);
 });
 
-test('0054 claim 19: the host list is read whole', () => {
-  assert.ok(HOSTS.length >= 8 && HOSTS.includes('huggingface.co'));
-});
-
 test('0054 claim 19: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', () => {
-  keepsTheRules(source.replace(/\/\/.*$/gm, ''));
+  assert.ok(HOSTS.length >= 8 && HOSTS.includes('huggingface.co'), 'the host list is read whole');
+  keepsTheRules(source.replace(/^\s*\/\/.*$/gm, ''));
+  keepsTheRules(WIZARD_LINES);
+  const setupRefusals = Object.entries(REFUSED).filter(([key]) => key.startsWith('setup')).map(([, line]) => line);
+  assert.ok(setupRefusals.length >= 4, 'the server\'s setup refusals are read');
+  for (const line of setupRefusals) keepsTheRules(line);
   for (const page of [voicePage(), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
   assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
 });

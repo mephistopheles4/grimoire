@@ -1396,4 +1396,12 @@ test('0054 claim 13: the Brigade page answers voice_setup; in the Browser pane o
   assert.deepEqual(await post('/call', { tool: 'voice_setup', inputs: { act: 'plan', hearing: 'cohere' } }, token), { refused: REFUSED.setupPane });
   assert.deepEqual(await post('/call', { tool: 'voice_setup', inputs: { act: 'devices' } }, token), { refused: REFUSED.setupPane });
   assert.deepEqual(await service.voice.page({ tool: 'voice_setup', inputs: { act: 'state' } }), { refused: VOICE_PAGE_SAYS.tool });
+  // Voice on, read from the run folder, holds the mic from the wizard.
+  const own = await serve();
+  await own.mod({ open: { session: CHAT } });
+  const { call } = await own.signIn();
+  own.on();
+  const level = await call('voice_setup', { act: 'level', mic: '0', stamp: '0123456789abcdef' });
+  // The stand-in's call keeps a refusal's why, and fails one with no next step.
+  assert.deepEqual(level, { refused: REFUSED.setupVoiceOn.split('\nNEXT:')[0] });
 });
