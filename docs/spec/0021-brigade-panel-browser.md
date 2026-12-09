@@ -6,7 +6,7 @@ Changed on 2026-12-04 by GRIM-165: rows 2 to 6 of the audit on GRIM-164, which t
 
 Changed on 2026-12-09, on the owner's ask by voice, through the head-chef lead: the panel opens in Claude Desktop's Browser pane, as the Incantation page does, with a pop-out sign at its top right that opens it in the default browser (S3.6). The owner, on what is locked in the pane: nothing is. "The autonomy thing is literally just a file that you already have access to. I don't get why you're trying to protect me against you so much." So the page in the pane does what the page in the default browser does, and the allow stays refused from both, as before. Where there is no Browser pane, the default browser opens as before.
 
-Changed again on 2026-12-09 by GRIM-346: `/brigade browser` opens the browser panel alone, with no Brigade pane beside the chat. The owner agreed to it through the head-chef lead after PR 955: "sounds good". The lead picked how far it goes (its decision 108, at Turbo, for the owner's review): the mod's reads run, and the lead's tools work, while the pane is listed or a browser seat holds. K5 was this spec's own call, not the owner's, and that change replaces it. S5.2, S5.3 and claims 12, 17 and 20 say what is so now. The allow stays refused from every browser page.
+Changed again on 2026-12-09 by GRIM-346: `/brigade browser` opens the browser panel alone, with no Brigade pane beside the chat (the owner: "sounds good"), and the lead's tools need neither the pane nor the panel (the owner, through the head-chef lead's decision 123: "we should remove the guards for the Brigade tools completely, right?"). K5, S5.2, S5.3 and claims 12, 17 and 20 say what is so now. The allow stays refused from every browser page.
 
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 
@@ -74,7 +74,7 @@ The owner's words on the item: "Claude would be able to use it too, right? I mea
 | K2 | It works on this machine only | The lead's pick | S10 says what a phone would need. It is a spec of its own |
 | K3 | The browser sets the autonomy level and its goal, as the panel in the Antigravity app does | Owner's decision, 2026-12-04 (GRIM-164, row 4). The first draft only lowered it | Settled |
 | K4 | The panel copies a line for the lead's chat and never sends one, and has no microphone buttons | This spec's | S4.5 says what changes |
-| K5 | The mod stays the only writer of a Claude Code lead's files. Its reads run, and the lead's tools work, while the pane is listed or a browser seat holds (GRIM-346) | This spec's, which first also said that the pane must be open. The owner's "sounds good" to the panel alone replaced that part, with the head-chef lead's decision 108 | S5.5 says what the other ways cost |
+| K5 | The mod stays the only writer of a Claude Code lead's files. The lead's tools work in any session, with no pane or panel open; the first call of one makes the session a lead and starts the mod's reads, which then run with the pane open or closed. The pane and the browser panel are views of them | The owner's, 2026-12-09 (GRIM-346): "we should remove the guards for the Brigade tools completely, right?" This spec first said that the pane must be open | S5.5 says what the other ways cost |
 | K6 | Version 1 opened a browser on Windows only; since GRIM-269 it opens on Windows, macOS and Linux | The owner's ask, "Can we unblock this from Mac, please?", and the head-chef lead's pick for the owner at level 3, for the owner's review (decision 756) | S3.5 says how |
 | K7 | One page is signed in at a time | This spec's | Several pages would need a list of them, with a way to end each |
 
@@ -236,7 +236,7 @@ The mod stays the only writer, and the only one to enforce the level. It tells t
 ### S5.2 The command
 
 1. `/brigade browser` counts only when the owner typed it at the prompt of this machine: the run's origin is `composer`. A message through Remote Control is refused with `Type it on the computer: it opens a browser there.`, because it would leave a signed-in page on a screen nobody is at.
-2. It opens no pane (GRIM-346). When the mod's reads are not running, it starts them and offers the lead's tools, as `/brigade` does, and wakes the lead once with fixed words: `The owner opened the Brigade panel with /brigade browser. Call set_roster now with the full roster of the sessions you lead.` This goes under the same one-a-minute gap as the bare `/brigade` wake. The reads and the tools then go on while the seat holds (S5.3), with the pane open or closed. Plain `/brigade` opens the pane.
+2. It opens no pane (GRIM-346): the browser panel is a view. When the mod's reads are not running, it starts them; they go on while the seat holds (S5.3). Plain `/brigade` opens the pane.
 3. The mod calls `status` with `engine: { config, browser: { open: { session } } }`. The service makes a seat, then a link, and opens the browser. Its answer is a random 128-bit seat key, which the mod keeps in module memory.
 4. A session that has a seat sends its key with the next `/brigade browser`, and gets a new page on the same seat.
 5. With no service the command says what the mod's other calls say today. When Claude Code refuses the call before it leaves, the command says that, with Claude Code's words. An answer with no seat key comes from an older service that still runs: `The Brigade service is being updated. Try again when no member is running.`
@@ -247,10 +247,10 @@ The mod stays the only writer, and the only one to enforce the level. It tells t
 ### S5.3 The seat
 
 1. A seat belongs to one connection and one session id. A session id has one seat over all connections, and is never the id of a live Antigravity lead. The last to ask for a session id has its seat, and an earlier one goes at once. Every later call needs the key, because a model's calls come on the same connection as its mod's.
-2. The seat and all that the service has of that lead are dropped when the mod gives it up, which it does when its reads stop with no pane and no seat; when its connection ends; when the service answers `over`; and 15 seconds after its last call, so also after a module reload, which loses the key.
+2. The seat and all that the service has of that lead are dropped when the mod gives it up, which it does when its reads stop; when its connection ends; when the service answers `over`; and 15 seconds after its last call, so also after a module reload, which loses the key.
 3. On a clear or a resume that gives the session another id, the mod asks for a seat for the new id with the same key, and the lead with the old id leaves the list.
 4. When no page is signed in and no link waits, the service answers `over`, to a held `listen` at once, and the mod stops its calls. It stops too when a call fails. Nothing of the seat runs in a session where the owner never typed the command.
-5. The pane's close leaves the seat, with the reads and the lead's tools (GRIM-346). Once the seat has ended and no pane is listed, the next roster tick stops the reads, and the tools refuse again with `pane closed`. No footer chip is drawn for a seat with no pane.
+5. The pane's close leaves the seat and the reads (GRIM-346). The reads stop at the next roster tick when no pane is listed, no seat holds and the session has called no lead tool since the module loaded. No footer chip is drawn while no pane is listed.
 
 ### S5.4 The two calls
 
@@ -396,7 +396,7 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 17. A session id has one seat, which the last connection to ask for it has. A `state`, a `listen`, a `move` and a `leave` without its key are refused, also from the same connection, and with its key from another. A seat and its state are gone when its connection ends, and 15 seconds after its last call. After the page is signed out the mod makes no more calls, and in a session where the command was never typed it makes none for the seat. Since GRIM-346 the pane's close leaves the seat.
 18. Live, with the owner: one page in the default browser on Windows leads a Claude Code session and then an Antigravity conversation: a permission request answered, a decision flagged, a to-do ticked, a level lowered, a line copied.
 19. Since 2026-12-09 (S3.6): with both of the Browser pane's tools listed, `/brigade browser` gives the link to the pane and starts no opener; when either tool refuses, or neither is listed, the default browser opens on the same seat. The page in the pane has `inPane` in its snapshot, and its `panel_popout` opens the default browser on its lead, ends the page in the pane and keeps the seat. A page in the default browser has no `inPane`, and its `panel_popout` is refused.
-20. Since GRIM-346: with no pane, `/brigade browser` starts the reads, offers the lead's tools and wakes the lead once. `set_roster` then keeps a roster that reaches the page. Once the page ends, the reads stop and the tools refuse again.
+20. Since GRIM-346: the lead's tools, `set_roster` among them, work with no pane or panel open, and their first call starts the reads. A session that never called one and has no pane and no seat runs no reads. `/brigade browser` opens no pane.
 
 ## S13. Out of scope
 

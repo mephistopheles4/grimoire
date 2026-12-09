@@ -303,8 +303,8 @@ The small arrow out of a box at its top right opens the same page in your defaul
 Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
 
 An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you press its pane's **Open in browser** or type `/brigade browser` in
-it, and is there as long as the page is signed in, with its Brigade pane open or closed. While it is there the lead keeps
-its roster and its decision log, and reads its level, as with the pane open. The page shows what that pane shows of its
+it, and is there as long as the page is signed in, with its Brigade pane open or closed. The lead's Brigade tools work
+with no pane or page open; the pane and the page only show what they keep. The page shows what that pane shows of its
 cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 

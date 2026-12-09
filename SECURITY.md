@@ -122,7 +122,7 @@ one tool call, below, goes to whatever connected server answers to the name
 through a tool the model calls, `set_roster`, which skips Claude Code's
 permission prompt. So that write has no human and no classifier review; every
 call is still recorded in the transcript as the tool's result. The tool exists
-only once the owner runs `/brigade` or the head-chef skill loads, which offers it again when the pane is already open, or at the first turn that finds a pane the load left waiting shown, writes only while the pane is open, and
+in every session, pane or not, since GRIM-346, on the owner's words "we should remove the guards for the Brigade tools completely, right?", and
 refuses a subagent's call, a deny verdict, an owner's ask rule, any input
 outside the roster's shape and size, and a path with the wrong kind of entry on
 the way to the file. It
