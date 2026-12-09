@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -391,4 +391,109 @@ test('0050 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and clos
   } finally {
     f.remove();
   }
+});
+
+// ---- Cohere hears (docs/spec/0054, S4 and S5) ------------------------------
+
+// A fake spawn for both workers: Phonon answers a line of sound, Cohere the reply `answer` gives
+// (null: no reply, the worker dies). `ready` false: Cohere never says it is ready.
+function twoWorkers({ calls = [], sent = [], answer = () => ({ ok: true, text: 'bonjour', lang: 'fr' }), ready = true } = {}) {
+  return (file, args, opts) => {
+    calls.push({ file, args, opts });
+    const cohere = String(args[1]).endsWith('cohere-worker.py');
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stdin = new PassThrough();
+    child.exitCode = null;
+    child.kill = () => {};
+    child.stdin.on('data', chunk => {
+      const line = chunk.toString('utf8');
+      if (!cohere) return void child.stdout.write(`${JSON.stringify({ ok: true, rate: 24000, pcm: Buffer.alloc(4).toString('base64') })}\n`);
+      sent.push(line);
+      const reply = answer(JSON.parse(line));
+      if (reply === null) {
+        child.exitCode = 1;
+        return void child.emit('exit', 1);
+      }
+      child.stdout.write(`${JSON.stringify(reply)}\n`);
+    });
+    if (!cohere || ready) setImmediate(() => child.stdout.write(`${JSON.stringify({ ready: true })}\n`));
+    return child;
+  };
+}
+
+test('0054 claim 6: with Cohere, the worker starts with no shell, -I, the runtime interpreter, its model folder, the state folder and a named environment', async () => {
+  const f = fixture();
+  try {
+    const calls = [];
+    const sent = [];
+    let loaded = 0;
+    const env = { PATH: 'p', HF_TOKEN: 'secret', SystemRoot: 'r' };
+    const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, load: () => (loaded++, fakeAddon([])), spawn: twoWorkers({ calls, sent }), env, platform: 'win32' });
+    await engine.warm();
+    const cohere = calls.find(c => String(c.args[1]).endsWith('cohere-worker.py'));
+    assert.ok(cohere, 'the Cohere worker was started');
+    assert.ok(cohere.file.startsWith(runtimeDir(f.home)) && /python/i.test(cohere.file));
+    assert.deepEqual([cohere.args[0], cohere.args[2], cohere.args.length], ['-I', join(runtimeDir(f.home), 'cohere-nano'), 3]);
+    assert.equal(cohere.opts.shell, false);
+    assert.deepEqual(cohere.opts.stdio, ['pipe', 'pipe', 'ignore']);
+    assert.equal(cohere.opts.cwd, join(f.home, '.grimoire', 'incantation'));
+    assert.deepEqual(Object.keys(cohere.opts.env).sort(), ['HF_HOME', 'HF_HUB_OFFLINE', 'PATH', 'SYSTEMROOT']);
+    assert.equal(loaded, 0, 'Parakeet\'s addon is not loaded to hear with Cohere');
+    // One pcm line per turn: the turn's 16-bit samples, as sent.
+    const pcm = Buffer.alloc(3200);
+    pcm.writeInt16LE(1234, 0);
+    assert.deepEqual(await engine.transcribe(pcm), { text: 'bonjour', lang: 'fr' });
+    assert.equal(sent.length, 1);
+    const got = Buffer.from(JSON.parse(sent[0]).pcm, 'base64');
+    assert.equal(got.length, 3200);
+    assert.equal(got.readInt16LE(0), 1234);
+  } finally {
+    f.remove();
+  }
+});
+
+test('0054 claim 6: a failed turn, a dead worker or one never ready resolves to null; a language out of shape is dropped', async () => {
+  const f = fixture();
+  try {
+    const make = o => makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, spawn: twoWorkers(o) });
+    const answers = [{ ok: true, text: 'hello', lang: 'EN!' }, { ok: false }, null];
+    const engine = make({ answer: () => answers.shift() });
+    assert.deepEqual(await engine.transcribe(Buffer.alloc(3200)), { text: 'hello' });
+    assert.equal(await engine.transcribe(Buffer.alloc(3200)), null);
+    assert.equal(await engine.transcribe(Buffer.alloc(3200)), null, 'the worker died on this turn');
+    assert.equal(await engine.transcribe(Buffer.alloc(3200)), null, 'and is not there for the next');
+    engine.close();
+    const never = make({ ready: false });
+    const warm = never.warm();
+    const late = Promise.race([warm.then(() => 'warm', () => 'failed'), new Promise(r => setTimeout(() => r('waiting'), 50))]);
+    assert.equal(await late, 'waiting', 'warm waits for ready; the listener times it out with warmMs');
+    never.close();
+  } finally {
+    f.remove();
+  }
+});
+
+test('0054 claim 5: health with Cohere checks Cohere\'s files, not Parakeet\'s', async () => {
+  const f = fixture();
+  try {
+    const pins = { ...PINS, FILES: [...PINS.FILES.map(g => (g.part === 'hearing' ? { ...g, model: 'parakeet' } : g)), { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: [['c.bin', 4, '0'.repeat(64)]] }] };
+    const engine = hearing => makeEngine({ profile: 'everly', hearing, home: f.home, pins, exists: () => true });
+    installFake(f.home, ['addon', 'detector', 'python', 'turn', 'phonon']);
+    mkdirSync(join(runtimeDir(f.home), 'cohere-nano'), { recursive: true });
+    writeFileSync(join(runtimeDir(f.home), 'cohere-nano', 'c.bin'), Buffer.alloc(4));
+    assert.equal(await engine('cohere').health(), true);
+    assert.equal(await engine(undefined).health(), false, 'Parakeet is not there');
+    assert.deepEqual((await engine('cohere').profiles()).map(p => p.id).includes('everly'), true);
+  } finally {
+    f.remove();
+  }
+});
+
+const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0);
+test('0054 claim 7: the worker\'s decode loop takes the language from the slot, feeds it, and decodes to the end', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
+  const worker = fileURLToPath(new URL('../skills/incantation/scripts/engines/cohere-worker.py', import.meta.url));
+  const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-cohere-worker.py', import.meta.url)), worker], { encoding: 'utf8', timeout: 60_000 });
+  assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);
+  assert.ok(Number(/^Ran (\d+) tests/m.exec(r.stderr)?.[1]) >= 6, r.stderr);
 });
