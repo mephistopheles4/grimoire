@@ -35,12 +35,14 @@ function wizard(answers) {
   const document = { hidden: false, addEventListener() {} };
   const make = new Function('document', 'setTimeout', 'clearTimeout', `${source}\nreturn createSetupWizard;`);
   const create = make(document, fn => (timers.push(fn), timers.length), () => {});
-  const it = create({ h, call, render() {}, typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening') });
+  // What the page last drew: a step that waits on an answer shows it only once it redraws.
+  let shown;
+  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening') });
   const tick = async () => {
     for (const fn of timers.splice(0)) await fn();
     await settle();
   };
-  return { it, calls, tick };
+  return { it, calls, tick, shown: () => textOf(shown) };
 }
 const settle = () => new Promise(done => setTimeout(done, 5));
 
@@ -128,6 +130,7 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   await settle();
   const voice = look();
   assert.match(voice, /Choose Wisp’s voice/);
+  assert.match(w.shown(), /Everly/, 'the page redraws once the voices come');
   assert.match(voice, /Wisp answers in English with the voice you keep, whatever language you speak to it\./);
   await press(w, 'Finish');
   await settle();

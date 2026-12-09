@@ -156,6 +156,7 @@ function createSetupWizard(given) {
   async function loadVoices() {
     voices = await ask('voices', { act: 'voices' });
     if (voices?.kept) voice = voices.kept;
+    render();
   }
 
   async function play(id) {
