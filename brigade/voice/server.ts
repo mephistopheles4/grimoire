@@ -27,6 +27,8 @@ import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
 import type { PageSound } from './page-sound.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
+import { openSetup } from './setup.ts'
+import type { RunSetup, SetupAnswer, StartSetup } from './setup.ts'
 import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_URI, pageTools, POPOUT_SOUND, POPPED_OUT, REFUSED, sentenceOf, VOICE_ROOM } from './tools.ts'
 import type { SchemaProp, Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
@@ -55,6 +57,9 @@ export type ServerOptions = {
   opener?: Opener
   platform?: string
   pageMicDefaults?: Readonly<Record<string, readonly string[]>>
+  /** Here for the tests: what runs setup.mjs for the setup wizard (docs/spec/0054, S12). */
+  setupRun?: RunSetup
+  setupStart?: StartSetup
 }
 
 export type Server = {
@@ -128,7 +133,7 @@ const noSound = (why: keyof typeof POPOUT_SOUND) => {
   return { refused, next }
 }
 
-export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, platform = process.platform, pageMicDefaults = PAGE_MIC_DEFAULTS }: ServerOptions): Server {
+export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, platform = process.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, setupRun, setupStart }: ServerOptions): Server {
   const PAGE_TOOLS = pageTools(hasRoom)
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
@@ -164,6 +169,9 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   const soundNow = () => (sound ??= openSharedSound({ home, at: () => phoneAt }))
   const pageSoundNow = () => (pageSound ??= openPageSound({ sound: soundNow() }))
   const stateFolder = () => roomGiven.folder ?? ownPlace(undefined, home).folder
+  /** The setup wizard's acts (docs/spec/0054, S12). Voice on in any chat or app holds the mic. */
+  const wizard = openSetup({ home, isVoiceOn: () => voice?.isActive() === true || Boolean(readMic()), ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
+  const asGiven = (got: SetupAnswer): Given => ('refused' in got ? refused(got.refused) : done(got.data))
 
   /**
    * Closes the room, the pipe's connection and the pop-out page: voice stopping, the listener ending, or this server
@@ -324,6 +332,8 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
         return asPage(await multiplayer(inputs, true))
       case 'voice_sound':
         return popSound(caller, inputs.engine)
+      case 'voice_setup':
+        return wizard.answer(inputs, 'page')
       default:
         return { refused: REFUSED.popoutTool }
     }
@@ -392,6 +402,8 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     if (name === 'voice_start') return start(chat, key)
     if (name === 'voice_multiplayer') return isStarter ? multiplayer(args) : refused(REFUSED.starter)
     if (name === 'voice_popout') return isStarter ? popOut(chat) : refused(REFUSED.starter)
+    // Setup reads and changes this computer, not a chat's voice: any page of this app may, and voice on holds the mic (S12).
+    if (name === 'voice_setup') return asGiven(await wizard.answer(args, 'page'))
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
     if (name === 'voice_view') return done(view(app, chat))
     if (name === 'voice_settings') return handleSettings(args)
@@ -535,6 +547,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       return error(-32601, 'The voice server does not know this method.')
     },
     close: () => {
+      wizard.close()
       const closed = closeRoom()
       voice?.drop()
       return closed

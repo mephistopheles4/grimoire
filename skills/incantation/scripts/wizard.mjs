@@ -17,7 +17,7 @@ import { loadEngine } from './engines/index.mjs';
 import { frameBytes, levelDb } from './gate.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
-import { HEARING, PARTS, checkRuntime, findUv, planRuntime, platformKey } from './runtime/install.mjs';
+import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, findUv, planRuntime, platformKey } from './runtime/install.mjs';
 import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, runDir, settingsPath, voiceLanguage } from './lib.mjs';
 
 // The line each voice says on Play: its own name, so the person knows which one they hear.
@@ -130,7 +130,8 @@ function plan(args, o, platform, arch) {
   if (args.length !== 1 || !HEARING.includes(args[0])) return usage();
   const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   const planned = planRuntime({ home: o.home, platform, arch, uv, release: o.release, pins: o.pins, hearing: args[0] });
-  return answer(planOf(planned.lines, planned.ok));
+  // With the order the install fetches them, so the page knows which part comes next.
+  return answer({ ...planOf(planned.lines, planned.ok), order: [...INSTALL_ORDER] });
 }
 
 async function devices(o, platform) {

@@ -24,6 +24,8 @@ import { browserVoicePage } from './page.ts'
 import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
+import { openSetup } from './setup.ts'
+import type { RunSetup, StartSetup } from './setup.ts'
 import { REFUSED } from './tools.ts'
 
 export type VoiceBrowser = {
@@ -69,6 +71,9 @@ export type VoiceBrowserOptions = {
   pageMicDefaults?: Readonly<Record<string, readonly string[]>>
   /** Hears of one counted event: a refused socket, by its reason. Nothing else. */
   counted?(what: string): void
+  /** Here for the tests: what runs setup.mjs for the setup wizard (docs/spec/0054, S12). */
+  setupRun?: RunSetup
+  setupStart?: StartSetup
 }
 
 /**
@@ -178,7 +183,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -208,6 +213,8 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (0044, S7.1). */
   let isInPaneNow = false
 
+  /** The setup wizard's acts (docs/spec/0054, S12). A listener of any chat or app holds the mic. */
+  const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
   const pageSound = openPageSound({ ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
   const web = openWeb({
     page: browserVoicePage(),
@@ -358,6 +365,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         setTimeout(() => void openInTurn(false, opener), POP_OUT_MS)
         return { data: { said: POP_OUT_SAYS } }
       }
+      case 'voice_setup':
+        // Never a phone's; in the Browser pane, whose page the chat's model can script, `state` alone (S12).
+        if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
+        return wizard.answer((inputs ?? {}) as Args, isInPaneNow ? 'pane' : 'page')
       case 'voice_settings': {
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
         const action = validateWispAction((inputs ?? {}) as Args)
@@ -476,8 +487,9 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings', 'voice_popout'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
+    page: (body, tag) => (['voice_multiplayer', 'voice_sound', 'voice_settings', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag)),
     close: () => {
+      wizard.close()
       lines = []
       pageSound.close()
       web.close()

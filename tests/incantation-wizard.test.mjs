@@ -62,6 +62,7 @@ test('0054 claim 11: wizard plan answers each part, its state and size, the tota
   assert.equal(r.json.parts.find(p => p.part === 'hearing').mb, 546, "Cohere's hearing part");
   assert.equal(r.json.mb, r.json.parts.reduce((n, p) => n + p.mb, 0));
   assert.ok(r.json.minutes >= 1);
+  assert.deepEqual(r.json.order, ['addon', 'detector', 'python', 'phonon', 'turn', 'hearing']);
   for (const host of HOSTS) assert.ok(!r.lines.join('\n').includes(host), host);
   const parakeet = await wizard(['plan', 'parakeet'], { home: r.home });
   assert.equal(parakeet.json.parts.find(p => p.part === 'hearing').mb, 662, "Parakeet's");
