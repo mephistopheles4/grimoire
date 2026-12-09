@@ -471,13 +471,15 @@ test('0055 claims 2 and 3: a lead with no conversation takes its id back with jo
   const lead = await asLead();
   await run(lead, 'worker');
   const id = idOf(await lead.call('status'));
+  await lead.call('join_as_lead', { name: 'gone-1' });
   await lead.close();
   await until(() => recordOf('worker').leadGone);
+  assert.match(await (await asLead()).call('join_as_lead', { name: 'gone-1' }), /named "gone-1"/, "a lead that left holds no name");
 
   const next = await asLead();
   assert.notEqual(idOf(await next.call('status')), id, 'a new connection is a new lead until it joins');
   assert.equal(await next.call('read', { member: 'worker' }), `Refused: ${REFUSALS.notYours}.`);
-  assert.match(await next.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}\\.`));
+  assert.match(await next.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}, named "gone-1"\\.`));
   assert.equal(recordOf('worker').leadGone, false);
   assert.doesNotMatch(await next.call('read', { member: 'worker' }), /^Refused/);
   assert.equal(idOf(await next.call('status')), id);

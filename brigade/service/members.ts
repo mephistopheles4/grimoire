@@ -1760,7 +1760,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const lead = id === undefined ? leadIds.forCall(who.leadKey, who.leadUuid) : leadIds.take(id as string, who.leadKey, who.leadUuid)
     if (!lead) return { refused: REFUSALS.joinUnknown }
     if (name !== undefined) {
-      const isTaken = typeof name === 'string' && ([...members.values()].some(m => m.record.name === name && isLive(m.record)) || leadIds.all().some(other => other !== lead && other.name === name))
+      const isTaken = typeof name === 'string' && ([...members.values()].some(m => m.record.name === name && isLive(m.record)) || leadIds.all().some(other => other !== lead && other.name === name && isLiveLead(other)))
       if (typeof name !== 'string' || !goodName(name) || isTaken) return { refused: REFUSALS.joinName }
       leadIds.rename(lead.id, name)
     }
