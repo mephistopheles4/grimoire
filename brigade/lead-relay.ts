@@ -114,7 +114,9 @@ async function drain($: EngineInterface): Promise<void> {
         tries = 0
         continue
       }
-      pending.unshift(...batch)
+      // A note of the mod's own is let go at once: its own watch sends it again after its gap, as before.
+      lost(batch.filter(item => item.outcome !== undefined))
+      pending.unshift(...batch.filter(item => item.outcome === undefined))
       if (++tries >= MAX_TRIES) {
         lost(pending.splice(0))
         break
@@ -128,7 +130,8 @@ async function drain($: EngineInterface): Promise<void> {
 
 function hold($: EngineInterface, item: Item): void {
   pending.push(item)
-  void drain($)
+  // An unload of the plugin ends the engine's calls under way.
+  void drain($).catch(() => undefined)
 }
 
 /** A note of the mod's own for the lead's chat, with what follows whether the engine took it. */
@@ -166,7 +169,7 @@ export async function leadRelayStart($: EngineInterface): Promise<void> {
   holding.clear()
   busy = false
   if (!SESSION_ID.test(await $.session.id())) return
-  void loop($, mine)
+  void loop($, mine).catch(() => undefined)
 }
 
 /** The session's end: the loop stops, and what is held goes back to the service by its timer. */
@@ -184,12 +187,15 @@ export function leadTurnStart(e: { agentId?: string }): void {
 export function leadTurnEnd($: EngineInterface, e: { agentId?: string }): void {
   if (e.agentId !== undefined) return
   busy = false
-  void drain($)
+  void drain($).catch(() => undefined)
 }
 
-/** After a main-thread tool call: what is held rides its result as context, and counts as taken. */
-export function leadRide($: EngineInterface, r: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  if (r === undefined || r.deny || pending.length === 0 || draining) return r
+/**
+ * After a main-thread tool call: what is held rides its result as context, and counts as taken. The engine shows the
+ * mod's own calls to the service to this hook too; those carry `engine`, and their answer reaches code, not the model.
+ */
+export function leadRide($: EngineInterface, r: Record<string, unknown> | undefined, call: { engine?: unknown } = {}): Record<string, unknown> | undefined {
+  if (r === undefined || r.deny || pending.length === 0 || draining || call.engine !== undefined) return r
   const batch = pending.splice(0)
   landed($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []

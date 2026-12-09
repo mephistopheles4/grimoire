@@ -221,7 +221,9 @@ export async function startService({ place, version, settings, harnesses = new M
         answering++
         try {
           const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - wakes.held()) + web.answering() + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes }, who, cancel.signal)
-          if (reply) send(socket, reply)
+          // The lead's inbox entries an answer carries leave only once it is written (spec 0055, S5.4).
+          if (reply) socket.write(`${JSON.stringify(reply)}\n`, problem => members.written(who as Caller, !problem))
+          else members.written(who, false)
         } finally {
           answering--
           calls.delete(message?.id)

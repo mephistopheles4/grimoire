@@ -591,7 +591,7 @@ export function registerRelay(on: On): void {
       stepDone(mine, r !== undefined && !r.deny && r.isError !== true)
     }
     // Then the Brigade lead's queue rides the same result (lead-relay.ts): a module gets one such hook.
-    return leadRide($, finishCall($, bind, r)) as never
+    return leadRide($, finishCall($, bind, r), e) as never
   })
 
   on('classic.PermissionRequest', ($, e: { agent_id?: string }, next) => {

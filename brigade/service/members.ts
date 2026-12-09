@@ -265,13 +265,14 @@ type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boole
  * A lead's inbox, in memory alone (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.3 to S4.5): the messages in order,
  * the number the next one gets, when each member's message of the last hour was handed out, and the waits on it.
  */
-type LeadInbox = { held: LeadHeld[]; next: number; handed: number[]; waits: Set<() => void>; deliverer?: Deliverer }
+type LeadInbox = { held: LeadHeld[]; next: number; handed: number[]; waits: Set<() => void>; deliverer?: Deliverer; hourTimer?: NodeJS.Timeout }
 
 /**
  * A lead's message with its delivery (0055, S5.3): the connection that holds it out to a chat and until when,
- * the tries that failed, and whether it went to the pull after its third.
+ * the tries that failed, whether it went to the pull after its third, and the connection whose answer carries it
+ * by pull until that answer is written.
  */
-type LeadHeld = Held & { n: number; tries: number; out?: { connection: string; timer: NodeJS.Timeout }; toPull?: boolean }
+type LeadHeld = Held & { n: number; tries: number; out?: { connection: string; timer: NodeJS.Timeout }; toPull?: boolean; pulledBy?: string }
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (0055, S5.2). */
 type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void }
@@ -347,6 +348,8 @@ export type Members = {
   deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[]
   /** Calls `then` once when a message comes to that lead's inbox, or an entry is free to go again. Answers the way to stop it. */
   onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void
+  /** The answer to that connection was written, or could not be: the inbox entries it carried by pull leave, or stay (S5.4). */
+  written(caller: Caller, isWritten: boolean): void
   /** A deliverer's outcome for one entry it took out. Answers false for an entry it does not hold. */
   delivered(caller: Caller, lead: string | undefined, n: number, how: DeliveryOutcome): boolean
   /**
@@ -1193,7 +1196,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
     const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
     inbox.held.push(held)
-    if (!takable(inbox).includes(held)) return { text: INBOX_SAYS.leadCapped(lead.id) }
+    if (!takable(inbox).includes(held)) {
+      armHour(inbox)
+      return { text: INBOX_SAYS.leadCapped(lead.id) }
+    }
     const waits = [...inbox.waits]
     for (const wake of waits) wake()
     return { text: waits.length > 0 || isDelivered(inbox) ? 'delivered' : INBOX_SAYS.toLead(lead.id) }
@@ -1211,7 +1217,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** What the pull may hand out: everything that may go while no deliverer waits, else what failed three tries (S5.3 and S5.4). */
   function pullable(inbox: LeadInbox): LeadHeld[] {
-    const going = takable(inbox)
+    const going = takable(inbox).filter(held => held.pulledBy === undefined)
     return isDelivered(inbox) ? going.filter(held => held.toPull) : going
   }
 
@@ -1220,6 +1226,22 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const held of going) clearTimeout(held.out?.timer)
     inbox.held = inbox.held.filter(held => !going.includes(held))
     for (const held of going) if (held.isPeer) inbox.handed.push(Date.now())
+    armHour(inbox)
+  }
+
+  /** A member's message the cap holds frees when the oldest of the hour leaves it: a lead that waits, or its deliverer, hears it then (S4.4). */
+  function armHour(inbox: LeadInbox): void {
+    clearTimeout(inbox.hourTimer)
+    inbox.hourTimer = undefined
+    const free = takable(inbox)
+    if (!inbox.held.some(held => held.isPeer && !free.includes(held)) || inbox.handed.length === 0) return
+    const at = Math.min(...inbox.handed) + HOUR_MS
+    inbox.hourTimer = setTimeout(() => {
+      inbox.hourTimer = undefined
+      for (const wake of [...inbox.waits]) wake()
+      armHour(inbox)
+    }, Math.max(0, at - Date.now()) + 10)
+    inbox.hourTimer.unref()
   }
 
   /** An entry whose try failed: it stays first, and after the third it goes to the pull, so the rest move on (S5.3). */
@@ -1263,7 +1285,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   function deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[] {
     const inbox = queueFor(caller, lead)
     if (!inbox) return []
-    const going = takable(inbox).filter(held => !held.toPull && !held.out).slice(0, Math.max(0, max))
+    const going = takable(inbox).filter(held => !held.toPull && !held.out && held.pulledBy === undefined).slice(0, Math.max(0, max))
     for (const held of going) {
       const timer = setTimeout(() => held.out?.timer === timer && failTry(inbox, held), OUT_MS)
       timer.unref()
@@ -1363,8 +1385,21 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const box = inboxOf(who.leadId as string)
     const going = pullable(box)
     if (going.length === 0) return []
-    takeOut(box, going)
+    // They leave once the answer that carries them is written (`written`), so a write that fails loses none.
+    for (const held of going) held.pulledBy = caller.connection
     return going.map(held => INBOX_SAYS.entry(held.n, held.firstLine, held.text))
+  }
+
+  function written(caller: Caller, isWritten: boolean): void {
+    for (const box of inboxes.values()) {
+      const carried = box.held.filter(held => held.pulledBy === caller.connection)
+      if (carried.length === 0) continue
+      if (isWritten) takeOut(box, carried)
+      else {
+        for (const held of carried) held.pulledBy = undefined
+        for (const wake of [...box.waits]) wake()
+      }
+    }
   }
 
   async function status(who: Acting, request: unknown, note?: unknown): Promise<Answer> {
@@ -2107,6 +2142,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     onQueue,
     delivered,
     queue,
+    written,
     held: () => begun + holds().length,
     holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.running !== undefined && canResume(member) })),
     forRestart,

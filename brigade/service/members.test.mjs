@@ -715,6 +715,38 @@ test("0055 claim 10: an entry the mod never acknowledges is offered again after 
   assert.equal(members.inbox(lead, undefined).length, 1, 'the third failure sends it to the pull');
 });
 
+test('0055 S5.4: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
+  const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
+  await members.call('send', other, { member: id, message: 'Kept.' });
+  assert.equal(members.inbox(lead, undefined).length, 1);
+  assert.deepEqual(members.inbox(lead, undefined), [], 'not twice while its answer is on its way');
+  members.written(lead, false);
+  assert.equal(members.inbox(lead, undefined).length, 1, 'a failed write loses none');
+  members.written(lead, true);
+  assert.deepEqual(members.inbox(lead, undefined), []);
+});
+
+test("0055 S4.4: a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 20000 }, async t => {
+  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, changed: () => {} });
+  const lead = members.caller({ folder });
+  const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const sender = members.caller({ folder });
+  await members.call('start', sender, request({ folder, name: 'worker' }));
+  const member = members.caller({ folder, member: harness.members.get('worker').id });
+  await members.call('send', member, { member: id, message: 'm1' });
+  members.inbox(lead, undefined);
+  members.written(lead, true);
+  assert.equal((await members.call('send', member, { member: id, message: 'm2' })).text, INBOX_SAYS.leadCapped(id));
+  t.mock.timers.tick(HOUR - 10_000);
+  const waited = members.call('wait', lead, {});
+  await Promise.resolve();
+  t.mock.timers.tick(10_100);
+  assert.equal((await waited).text, INBOX_SAYS.came, 'before its 50 seconds ran out');
+});
+
 test('claim 11: status shows a lead its own members in full, others barely, and a member itself and its helpers', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
