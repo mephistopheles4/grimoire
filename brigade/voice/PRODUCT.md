@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-This is the product record of Incantation's voice page. The page's look is in [DESIGN.md](DESIGN.md), and its behaviour and safety are in the specs it names. Where they differ, the spec holds. The facts marked *lead's pick* came from the lead session on 2026-12-09 (GRIM-345), and the owner has not confirmed them yet.
+This is the product record of Incantation's voice page. The page's look is in [DESIGN.md](DESIGN.md), and its behaviour and safety are in the specs it names. Where they differ, the spec holds. The facts marked *lead's pick* came from the lead session on 2026-12-09 (GRIM-345), and the owner has not confirmed them yet. Those marked *owner, in chat* are the owner's words on PR 956, as the lead relayed them.
 
 ## Platform
 
@@ -10,13 +10,13 @@ web
 
 ## Users
 
-- **The owner.** A solo developer who pairs with a coding agent by voice, hands-free, and looks at the page only now and then. One look has to answer three things: is the mic open, did it hear me right, and what did the chat say. The owner also comes back to setup to change the hearing model, the languages or the voices (*lead's pick*).
+- **The owner.** A solo developer who pairs with a coding agent by voice, hands-free, and looks at the page only now and then. One look has to answer three things: is the mic open, did it hear me right, and what did the chat say. The owner also comes back to setup to change the hearing model or the voices (*lead's pick*).
 - **A newcomer** who has just installed the `grimoire` plugin and has never used Incantation. The setup wizard is mostly for them (*lead's pick*). They come in from a chat, with `/incantation install`, and they may not know what a runtime, a hearing model or a gated model is.
 - **A guest on a phone,** who joins a room from a QR code and a join code (spec 0034). A guest never sees setup.
 
 ## Product Purpose
 
-Incantation turns a coding session into a session you talk with. It greets you, speaks short plain turns, listens all the time, and says back any request that changes something before it acts. The page shows the state of voice, starts, mutes and stops it, and shows what was said. With GRIM-345 the page also holds the whole setup: the person picks a mic, a hearing model, the languages to answer in and a voice for each, and watches the download. The chat only checks that Node and uv are there and opens the page.
+Incantation turns a coding session into a session you talk with. It greets you, speaks short plain turns, listens all the time, and says back any request that changes something before it acts. The page shows the state of voice, starts, mutes and stops it, and shows what was said. With GRIM-345 the page also holds the whole setup: the person picks a hearing model, the voices Wisp answers with and a mic, and watches the download. The chat only checks that Node and uv are there and opens the page.
 
 Setup succeeds when a newcomer gets from `/incantation install` to a first heard turn without typing a command or reading the README, and when the owner can change one choice without downloading again what is already on disk (*lead's pick*).
 
@@ -30,7 +30,7 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 - **What comes before it.** The person types `/incantation install` in a chat. The chat checks Node and uv and opens the page. Today the whole install happens in the chat (`skills/incantation/SKILL.md`, Install), and the person types a yes before the download, a mic number and a voice id.
 - **What the runtime is.** Six parts, with today's sizes from `setup.mjs runtime plan`: addon 9 MB, hearing 662 MB, detector 1 MB, python 190 MB, turn 9 MB, phonon 104 MB. They come from Hugging Face, npm, GitHub and PyPI. The plan reports the total download, the peak disk use and the expected time.
 - **Hearing models.** Parakeet hears English only, and it is the model today. Cohere Transcribe 2.0 nano (q4 ONNX, about 520 MB, Apache-2.0) hears 14 languages, among them Arabic, French, German, Spanish and English. In the lead's proof of concept on 2026-12-09 it ran on CPU at Parakeet's speed with Parakeet's English accuracy, and it followed a switch of language in the middle of a sentence.
-- **Voices.** Phonon speaks. Its catalog has 37 English voices, 25 Spanish, 15 French, 13 German and 12 Portuguese, and none in Arabic yet. Everly is the default English voice. Each voice has one accent, so by default each chosen language gets a native voice, and one voice for every language is an option. The multilingual model `gradium/phonon-40m-multilingual` is gated on Hugging Face: the person signs in there and accepts its terms before it can download.
+- **Voices.** Phonon speaks. Its catalog has 37 English voices, 25 Spanish, 15 French, 13 German and 12 Portuguese, and none in Arabic yet. Everly is the default English voice. Each voice speaks one language, in one accent, so choosing a voice is choosing a language to answer in. The multilingual model `gradium/phonon-40m-multilingual` is gated on Hugging Face: the person signs in there and accepts its terms before it can download.
 
 ## Capabilities and Constraints
 
@@ -39,7 +39,8 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 - **Sizes.** The page works from 300 px wide, and it has a low-pane form under 420 px high.
 - **A press confirms.** A press of Install on the page replaces the typed yes before the download. That changes the rule in `SKILL.md`'s Install section, and the spec must carry the change.
 - **Revisitable.** Every step can be opened again later. A part already on disk is not downloaded again (*lead's pick*).
-- **A heard language with no voice** is allowed. The familiar answers in English, and the page says so plainly on the language step: `No Arabic voice yet, Wisp answers in English.` (*lead's pick*). The same holds for any heard language without a voice.
+- **Hearing takes no language choice.** The hearing model hears every language it knows and finds which one was spoken, each turn (*owner, in chat*).
+- **The voices kept are the answer languages.** Setup has no separate choice of language: the person keeps voices, grouped by language, and one of them is the main voice, Everly in English by default. Each turn, Wisp answers in the language just spoken when a kept voice speaks it, and otherwise with the main voice, in its language (*owner, in chat*). A person who speaks Arabic and gets answers in English has a normal setup, not a limit or a warning.
 - **Refusals name their next step,** as `AGENTS.md`'s Refusals section asks.
 - **Open:** whether a mic test keeps a sample of audio, and how long, is not decided. The proof of concept says nothing about it.
 

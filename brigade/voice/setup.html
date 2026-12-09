@@ -48,10 +48,14 @@
 .native { unicode-bidi: isolate; }
 .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--soft); font-size: 11px; font-weight: 500; line-height: 18px; vertical-align: 1px; }
 .choice.on .tag { background: var(--ground); }
-.heard-too { margin-top: 12px; padding: 9px 10px; border-radius: var(--r); background: var(--raised); }
-.heard-too .row { flex-wrap: nowrap; align-items: flex-start; }
-.heard-too .icon { margin-top: 2px; color: var(--soft); }
-.heard-too .langs { margin-top: 4px; color: var(--soft); }
+.main-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 2px; color: var(--soft); font-size: 12px; cursor: pointer; }
+.main-pick:has(:checked) { color: var(--text); font-weight: 600; }
+.main-pick .radio { width: 16px; height: 16px; margin: 0; }
+.main-pick .radio:checked::after { width: 7px; height: 7px; }
+.turns { margin: 12px 0 0; padding: 9px 10px; border-radius: var(--r); background: var(--raised); list-style: none; }
+.turns li { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 2px 0; }
+.turns .to { color: var(--soft); }
+.turns .icon { width: 12px; height: 12px; align-self: center; color: var(--soft); }
 
 .ahead { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .ahead li { display: grid; grid-template-columns: 9ch minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -109,6 +113,14 @@
 .voices-of .what { flex: 1; min-width: 0; }
 .one-voice { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
 .one-voice .grow p { margin-top: 2px; }
+
+.group-open { display: inline-flex; align-items: center; gap: 4px; margin: -2px 0 0 -4px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.group-open:hover { background: var(--raised); }
+.group-open .icon { width: 14px; height: 14px; color: var(--soft); }
+.choice .facts { padding-left: 18px; }
+.choice .facts .kept { color: var(--text); font-weight: 500; }
+.voices-of { margin: 0 12px 8px 30px; }
+.keep { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 
 /* The Hugging Face step: three things in order, each with its own state. */
 .access { margin: 0; padding: 0; list-style: none; counter-reset: a; }
@@ -178,6 +190,9 @@ const SIGN = {
   warn: '<path d="M8 2l6.5 11.5h-13zM8 6.5v3.2M8 11.6v.2"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.9v.2"/>',
   bad: '<circle cx="8" cy="8" r="6"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>',
+  arrow: '<path d="M3 8h9.5M9 4.5L12.5 8 9 11.5"/>',
+  down: '<path d="M4.5 6.5L8 10l3.5-3.5"/>',
+  right: '<path d="M6.5 4.5L10 8l-3.5 3.5"/>',
   disk: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 9.5h11M11 11.3v.1"/>',
 };
 const sign = (n, cls = '') => {
@@ -188,8 +203,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ---- Made-up data, from the facts in PRODUCT.md. ---- */
 const MODELS = [
-  { id: 'parakeet', name: 'Parakeet', facts: ['English only', '662 MB'], text: 'Today’s model. Choose it if you only speak English to Wisp.' },
-  { id: 'cohere', name: 'Cohere Transcribe 2.0 nano', facts: ['14 languages', 'about 520 MB', 'Apache-2.0'], text: 'Hears English as well as Parakeet, and follows you when you switch language in the middle of a sentence.' },
+  { id: 'parakeet', name: 'Parakeet', facts: ['English only', '662 MB'], text: 'Today’s model. Choose it if you only ever speak English to Wisp.' },
+  { id: 'cohere', name: 'Cohere Transcribe 2.0 nano', facts: ['14 languages', 'about 520 MB', 'Apache-2.0'], text: 'Hears every language it knows, with no choice from you, and tells which one you spoke each turn, even when you switch in the middle of a sentence. Its English is as good as Parakeet’s.' },
 ];
 const LANGS = [
   { id: 'en', native: 'English', voices: 37, voice: 'Everly' },
@@ -198,9 +213,10 @@ const LANGS = [
   { id: 'de', native: 'Deutsch', english: 'German', voices: 13, voice: 'Jonas' },
   { id: 'pt', native: 'Português', english: 'Portuguese', voices: 12, voice: 'Inês' },
 ];
-// The rest of the hearing model's languages, read from its model card when it is built. No voice for these yet.
-const NO_VOICE = [['العربية', 'Arabic'], ['Italiano', 'Italian'], ['Nederlands', 'Dutch'], ['Polski', 'Polish'], ['Ελληνικά', 'Greek'], ['日本語', 'Japanese'], ['한국어', 'Korean'], ['中文', 'Chinese'], ['Tiếng Việt', 'Vietnamese']];
-const MORE_VOICES = { en: ['Everly', 'Rowan', 'Theo', 'Mae'], fr: ['Margaux', 'Étienne', 'Aurélie', 'Benoît'] };
+// Languages Cohere hears that Phonon has no voice for yet, for the examples of the rule. The full list comes from the model card.
+const HEARD_ONLY = { ar: ['العربية', 'Arabic'], it: ['Italiano', 'Italian'] };
+// Everly is real; the other names are stand-ins until Phonon's catalog fills them.
+const MORE_VOICES = { en: ['Everly', 'Rowan', 'Theo', 'Mae'], fr: ['Margaux', 'Étienne', 'Aurélie', 'Benoît'], es: ['Lucía', 'Mateo', 'Carmen', 'Diego'], de: ['Jonas', 'Lena', 'Felix', 'Marie'], pt: ['Inês', 'Tiago', 'Beatriz', 'Rui'] };
 const MICS = [
   { name: 'Headset Microphone (Jabra Evolve2 65)', note: 'the one you used last' },
   { name: 'Microphone Array (Realtek Audio)', note: 'built in' },
@@ -213,10 +229,12 @@ const PARTS = [
   { name: 'Turn detector', mb: 9 },
   { name: 'Hearing: Cohere Transcribe 2.0 nano', mb: 520 },
   { name: 'Voice: Phonon', mb: 104 },
-  { name: 'Voices in 5 languages: Phonon multilingual', mb: 160 },
+  { name: 'Voices beyond English: Phonon multilingual', mb: 160 },
 ];
 const HOSTS = 'huggingface.co  us.aws.cdn.hf.co  registry.npmjs.org  github.com  release-assets.githubusercontent.com  objects.githubusercontent.com  pypi.org  files.pythonhosted.org';
-const STEPS = ['Hearing', 'Languages', 'Access', 'Download', 'Mic', 'Voices'];
+const STEPS = ['Hearing', 'Voices', 'Access', 'Download', 'Mic'];
+
+const beyondEnglish = s => Object.keys(s.kept ?? { en: 'Everly' }).some(l => l !== 'en');
 
 /* ---- The frame of a step: the trail, the body, the foot. ---- */
 function trail(at, skipped = []) {
@@ -249,12 +267,11 @@ const STEP = {
       <h2>Set up voice</h2>
       <p>Wisp hears you and talks back, on this computer alone. No sound leaves it: only the words it writes out reach the chat.</p>
       <ol class="ahead" aria-label="What setup asks">
-        <li><span class="strong">Hearing</span><span class="soft">English only, or 14 languages</span></li>
-        <li><span class="strong">Languages</span><span class="soft">the ones Wisp answers in</span></li>
+        <li><span class="strong">Hearing</span><span class="soft">English only, or every language the model knows</span></li>
+        <li><span class="strong">Voices</span><span class="soft">hear each one, and keep one for each language Wisp answers in</span></li>
         <li><span class="strong">Access</span><span class="soft">a free Hugging Face sign-in, only for voices beyond English</span></li>
         <li><span class="strong">Download</span><span class="soft">about 1 GB, a few minutes. You press Install</span></li>
-        <li><span class="strong">Mic</span><span class="soft">pick it by its level, and say a line</span></li>
-        <li><span class="strong">Voices</span><span class="soft">hear each one before you keep it</span></li>
+        <li><span class="strong">Mic</span><span class="soft">pick it by its level, and say a line, while the download runs</span></li>
       </ol>
       <p class="soft small" style="margin-top:12px">Nothing downloads until you press Install. You can come back and change any of it.</p>
     </div><div class="wiz-foot">${next('Begin', 'hearing')}</div></div>`,
@@ -269,31 +286,7 @@ const STEP = {
           <span class="facts">${m.facts.map(f => `<span>${f}</span>`).join(' ')}</span>
           <p>${m.text}</p></span></label></li>`;
       }).join('')}</ul>`,
-    foot: `<span class="why">You can change this later. The other model stays on disk.</span>${next('Continue', 'languages')}` }),
-
-  languages: (s = {}) => {
-    if (s.model === 'parakeet') return frame({ at: 'Languages', skipped: ['Access'], body: `
-      <h2>Wisp answers in English</h2>
-      <p>Parakeet hears English only, so Wisp speaks English too.</p>
-      <p>To talk in French, Spanish, Arabic or one of 11 more languages, choose Cohere Transcribe instead.</p>
-      <p style="margin-top:10px"><button class="text-button inline" type="button" data-go="hearing">Choose the hearing model again</button></p>`,
-      foot: `${back('hearing')}${next('Continue', 'download')}` });
-    const picked = s.langs ?? ['en', 'fr'];
-    return frame({ at: 'Languages', body: `
-      <h2>Which languages should Wisp answer in?</h2>
-      <p>It answers in the language you speak, from the ones you tick. Each gets a native voice, which you hear before you choose it.</p>
-      <ul class="choices" aria-label="Languages with a voice">${LANGS.map(l => {
-        const on = picked.includes(l.id);
-        return `<li><label class="choice${on ? ' on' : ''}"><input class="box" type="checkbox" ${on ? 'checked' : ''} data-set="lang:${l.id}">
-          <span class="what"><span class="strong"><span class="native" lang="${l.id}">${l.native}</span>${l.english ? ` <span class="soft" style="font-weight:400">${l.english}</span>` : ''}</span></span>
-          <span class="end"><span class="small soft">${l.voices} voices</span></span></label></li>`;
-      }).join('')}</ul>
-      <div class="heard-too"><div class="row">${sign('info')}<div class="grow">
-        <p><span class="strong">No Arabic voice yet, Wisp answers in English.</span> The same goes for the other languages it hears and has no voice for:</p>
-        <p class="langs">${NO_VOICE.map(([n, e]) => `<span class="native" dir="auto">${n}</span> (${e})`).join(', ')}.</p>
-      </div></div></div>`,
-      foot: `${back('hearing')}<span class="why">English is always on.</span>${next('Continue', picked.some(l => l !== 'en') ? 'access' : 'download')}` });
-  },
+    foot: `<span class="why">You can change this later. The other model stays on disk.</span>${next('Continue', 'voices')}` }),
 
   access: (s = {}) => {
     const stage = s.access ?? 'start';
@@ -320,21 +313,22 @@ const STEP = {
           <div class="row"><button class="button${stage === 'ok' ? '' : ' main'}" type="button" data-set="access:checking">${stage === 'refused' ? 'Check again' : 'Check'}</button></div>
           ${result}</div></li>
       </ol>`,
-      foot: `${back('languages')}<button class="text-button" type="button" data-go="download" data-set="langs:en">English only for now</button>${next('Continue', 'download', stage !== 'ok')}` });
+      foot: `${back('voices')}<button class="text-button" type="button" data-go="download" data-set="english-only">English voices only for now</button>${next('Continue', 'download', stage !== 'ok')}` });
   },
 
   download: (s = {}) => {
     const stage = s.dl ?? 'review';
-    const total = PARTS.reduce((n, p) => n + p.mb, 0);
+    const parts = beyondEnglish(s) ? PARTS : PARTS.slice(0, -1);
+    const total = parts.reduce((n, p) => n + p.mb, 0);
     if (stage === 'review') return frame({ at: 'Download', body: `
       <h2>Ready to download</h2>
-      <p>${PARTS.length} parts, from the hosts below. Each file is checked against its pinned hash before it is used. Nothing goes out but the requests for them, and no sound ever does.</p>
-      <ul class="parts" style="margin-top:12px">${PARTS.map(p => `<li>${sign('disk', 'soft')}<span class="name">${p.name}</span><span class="size">${p.mb} MB</span></li>`).join('')}</ul>
+      <p>${parts.length} parts, from the hosts below. Each file is checked against its pinned hash before it is used. Nothing goes out but the requests for them, and no sound ever does.</p>
+      <ul class="parts" style="margin-top:12px">${parts.map(p => `<li>${sign('disk', 'soft')}<span class="name">${p.name}</span><span class="size">${p.mb} MB</span></li>`).join('')}</ul>
       <dl class="costs"><dt>Download</dt><dd>${total.toLocaleString('en')} MB</dd><dt>Disk at most</dt><dd>${(total + 190).toLocaleString('en')} MB, and 41 GB is free</dd><dt>Time</dt><dd>about ${Math.ceil(total / 600)} minutes at 10 MB/s</dd></dl>
       <div class="hosts"><span class="strong">Hosts it contacts</span><span class="line">${HOSTS.split('  ').map(h => `<span>${h}</span>`).join(' · ')}</span></div>`,
-      foot: `${back(s.model === 'parakeet' ? 'languages' : 'access')}<span class="why">Pressing Install is your yes. Nothing downloads before it.</span>${next('Install', 'mic')}` });
+      foot: `${back(beyondEnglish(s) ? 'access' : 'voices')}<span class="why">Pressing Install is your yes. Nothing downloads before it.</span>${next('Install', 'mic')}` });
     const at = s.at ?? 3;
-    const rows = PARTS.map((p, i) => {
+    const rows = parts.map((p, i) => {
       if (stage === 'failed' && i === 4) return `<li class="failed">${sign('bad', 'state-bad')}<span class="name">${p.name}</span><button class="button" type="button">Try again</button>
         <p class="why">The connection to huggingface.co broke off at 212 of 520 MB. Try again: it carries on from there.</p></li>`;
       if (i < at) return `<li>${sign('check', 'state-done')}<span class="name">${p.name}</span><span class="size">${p.mb} MB</span></li>`;
@@ -342,7 +336,7 @@ const STEP = {
         <div class="meter-line bar-track"><div class="bar-fill" style="width:42%"></div></div></li>`;
       return `<li><span></span><span class="name soft">${p.name}</span><span class="size">waiting</span></li>`;
     }).join('');
-    const done = PARTS.slice(0, at).reduce((n, p) => n + p.mb, 0) + Math.round(PARTS[at].mb * .42);
+    const done = parts.slice(0, at).reduce((n, p) => n + p.mb, 0) + Math.round(parts[Math.min(at, parts.length - 1)].mb * .42);
     return frame({ at: 'Download', body: `
       <h2>${stage === 'failed' ? 'One part did not arrive' : 'Downloading'}</h2>
       <p>${stage === 'failed' ? 'The rest carries on. Setup goes on when this part is here too.' : `${done} of ${total.toLocaleString('en')} MB · about 2 minutes left. Set up your mic while it runs.`}</p>
@@ -360,7 +354,7 @@ const STEP = {
       <div class="heard-line"><p class="who">${sign('mic')}You · ${esc(MICS[s.pick ?? 0].name.split(' (')[0])}</p><p class="words" dir="auto">Can you hear me? Je teste le micro, ça marche bien.</p></div>
       <p class="small soft" style="margin-top:6px">If a word is wrong here, it will be wrong in the chat too. Try the other mic, or come closer.</p></div>`;
     else tryBox = `<div class="try"><div class="row"><div class="grow"><span class="strong">Say a line</span>
-      <p class="small soft">${ready ? 'Say anything, in any language you ticked. Wisp writes it out here.' : 'This works once the hearing model is on this computer: 218 of 520 MB.'}</p></div>
+      <p class="small soft">${ready ? 'Say anything, in any language. Wisp writes it out here.' : 'This works once the hearing model is on this computer: 218 of 520 MB.'}</p></div>
       <button class="button${ready ? ' main' : ''}" type="button"${ready ? '' : ' aria-disabled="true"'}>${sign('mic')} Say a line</button></div></div>`;
     return frame({ at: 'Mic', strip: s.fetching === false ? '' : strip(512, 993, 'about 1 minute left'), body: `
       <h2 style="margin-top:14px">Which mic should Wisp use?</h2>
@@ -374,41 +368,50 @@ const STEP = {
           </span></label></li>`;
       }).join('')}</ul>`}
       ${tryBox}`,
-      foot: `${back('download')}${next('Continue', 'voices')}` });
+      foot: `${back('download')}${next('Finish', 'done')}` });
   },
 
   voices: (s = {}) => {
-    const langs = LANGS.filter(l => (s.langs ?? ['en', 'fr']).includes(l.id));
+    const kept = s.kept ?? { en: 'Everly' };
+    const main = s.main ?? 'en';
+    const open = s.open ?? 'en';
     const playing = s.playing;
-    const play = (id, label) => `<button class="play${playing === id ? ' playing' : ''}" type="button" aria-label="${playing === id ? 'Stop' : 'Play'} ${label}">${sign(playing === id ? 'stop' : 'play')}</button>`;
-    const rows = s.one ? `<li><div class="choice on" style="cursor:default"><span class="what"><span class="strong">Everly, in every language</span>
-        <span class="facts"><span>English accent</span></span></span><span class="end">${play('one', 'Everly')}<button class="text-button" type="button">Change</button></span></div></li>`
-      : langs.map(l => `<li><div class="choice" style="cursor:default"><span class="what"><span class="strong"><span class="native" lang="${l.id}">${l.native}</span> · ${l.voice}</span>
-        <span class="facts"><span>${l.id === 'en' ? 'the default voice' : `native ${l.english} voice`}</span><span>${l.voices} to choose from</span></span></span>
-        <span class="end">${play(l.id, `${l.voice}, ${l.english ?? 'English'}`)}<button class="text-button" type="button" aria-expanded="${s.open === l.id}">${s.open === l.id ? 'Close' : 'Change'}</button></span></div>
-        ${s.open === l.id ? `<ul class="voices-of" aria-label="${l.english ?? 'English'} voices">${(MORE_VOICES[l.id] ?? []).map((v, i) => `<li><input class="radio" type="radio" name="v-${l.id}-${s.k ?? ''}" ${i === 0 ? 'checked' : ''} aria-label="${v}">
-          <span class="what">${v}</span>${play(`${l.id}-${v}`, v)}</li>`).join('')}
-          <li><button class="text-button" type="button" style="margin-left:-6px">Show all ${l.voices}</button></li></ul>` : ''}</li>`).join('');
-    const ready = s.voicesReady ?? true;
-    return frame({ at: 'Voices', strip: s.fetching ? strip(870, 993, 'less than a minute left') : '', body: `
-      <h2${s.fetching ? ' style="margin-top:14px"' : ''}>Choose how Wisp sounds</h2>
-      <p>Press play to hear each voice say a line in its own language.${ready ? '' : ' The voices play once they are on this computer.'}</p>
-      <ul class="choices" style="margin-top:14px">${rows}</ul>
-      <div class="one-voice"><button class="switch" type="button" role="switch" aria-checked="${!!s.one}" aria-label="One voice for every language"></button>
-        <div class="grow"><span class="strong">One voice for every language</span>
-        <p class="small soft">Each voice has one accent, so in French an English voice sounds English.</p></div></div>`,
-      foot: `${back('mic')}${next('Finish', 'done')}` });
+    const play = (id, label) => `<button class="play${playing === id ? ' playing' : ''}" type="button" aria-label="${playing === id ? 'Stop' : 'Play'} ${label}" data-set="play:${id}">${sign(playing === id ? 'stop' : 'play')}</button>`;
+    const nameOf = id => LANGS.find(l => l.id === id) ? `<span class="native" lang="${id}">${LANGS.find(l => l.id === id).native}</span>` : `<span class="native" dir="auto">${HEARD_ONLY[id][0]}</span>`;
+    const groups = LANGS.map(l => {
+      const voice = kept[l.id];
+      const isOpen = open === l.id;
+      const pick = voice ? `<label class="main-pick"><input class="radio" type="radio" name="main-${s.k ?? ''}" ${l.id === main ? 'checked' : ''} data-set="main:${l.id}">Main</label>` : '';
+      const head = `<div class="choice${voice ? ' on' : ''}" style="cursor:default">
+          <span class="what"><button class="group-open" type="button" aria-expanded="${isOpen}" data-set="open:${l.id}">${sign(isOpen ? 'down' : 'right')}<span class="strong"><span class="native" lang="${l.id}">${l.native}</span>${l.english ? ` <span class="soft" style="font-weight:400">${l.english}</span>` : ''}</span></button>
+          <span class="facts"><span>${voice ? `<b class="kept">${voice}</b>` : 'no voice kept'}</span><span>${l.voices} voices</span></span></span>
+          <span class="end">${pick}</span></div>`;
+      if (!isOpen) return `<li>${head}</li>`;
+      const voices = (MORE_VOICES[l.id] ?? []).map(v => `<li><label class="what keep"><input class="radio" type="radio" name="v-${l.id}-${s.k ?? ''}" ${voice === v ? 'checked' : ''} data-set="keep:${l.id}:${v}">${v}</label>${play(`${l.id}-${v}`, v)}</li>`).join('');
+      const none = l.id === main ? '' : `<li><label class="what keep soft"><input class="radio" type="radio" name="v-${l.id}-${s.k ?? ''}" ${voice ? '' : 'checked'} data-set="keep:${l.id}:">No ${l.english ?? 'English'} voice</label></li>`;
+      return `<li>${head}<ul class="voices-of" aria-label="${l.english ?? 'English'} voices">${voices}<li><button class="text-button" type="button" style="margin-left:-6px">Show all ${l.voices}</button></li>${none}</ul></li>`;
+    }).join('');
+    // The rule, on the person's own voices: a language with a kept voice, then one without.
+    const spoken = [...new Set([Object.keys(kept).find(l => l !== main) ?? main, 'ar', ...(main === 'en' ? [] : ['en'])])].slice(0, 3);
+    const answerer = id => kept[id] ? [kept[id], id] : [kept[main], main];
+    const turns = `<ul class="turns" aria-label="For example">${spoken.map(id => { const [v, l] = answerer(id); return `<li><span>You speak ${nameOf(id)}</span>${sign('arrow')}<span class="to">${v} answers in ${nameOf(l)}</span></li>`; }).join('')}</ul>`;
+    const beyond = Object.keys(kept).some(l => l !== 'en');
+    return frame({ at: 'Voices', body: `
+      <h2>Choose Wisp’s voices</h2>
+      <p>Each voice speaks one language. Keep one for each language you want answers in. When you speak a language with a kept voice, Wisp answers in it. Otherwise your main voice answers, in its own language.</p>
+      <ul class="choices" aria-label="Voices by language" style="margin-top:14px">${groups}</ul>
+      ${turns}`,
+      foot: `${back('hearing')}<span class="why">${beyond ? 'Voices beyond English need a free Hugging Face sign-in, next.' : 'You can keep more later.'}</span>${next('Continue', beyond ? 'access' : 'download')}` });
   },
 
   done: (s = {}) => {
     const later = s.later;
     return `<div class="wiz">${later ? '' : trail('Done')}<div class="wiz-body"${later ? ' style="padding-top:18px"' : ''}>
       <h2>${later ? 'Voice setup' : 'Voice is ready'}</h2>
-      <p>${later ? 'Change one thing. What is on this computer already stays, and only what is new downloads.' : 'Press Start listening and say hello. Wisp greets you first.'}</p>
+      <p>${later ? 'Change one thing. What is on this computer already stays, and only what is new downloads, after its own Install.' : 'Press Start listening and say hello. Wisp greets you first.'}</p>
       <dl class="summary">
-        <dt>Hearing</dt><dd>Cohere Transcribe 2.0 nano</dd><button class="text-button" type="button" data-go="hearing">Change</button>
-        <dt>Answers in</dt><dd>English, Français</dd><button class="text-button" type="button" data-go="languages">Change</button>
-        <dt>Voices</dt><dd>Everly, Margaux</dd><button class="text-button" type="button" data-go="voices">Change</button>
+        <dt>Hears</dt><dd>Every language of Cohere Transcribe 2.0 nano</dd><button class="text-button" type="button" data-go="hearing">Change</button>
+        <dt>Voices</dt><dd>Everly, English <span class="soft">(main)</span> · Margaux, Français</dd><button class="text-button" type="button" data-go="voices">Change</button>
         <dt>Mic</dt><dd class="any">Headset Microphone (Jabra Evolve2 65)</dd><button class="text-button" type="button" data-go="mic">Change</button>
         <dt>On disk</dt><dd>1,183 MB <span class="soft">· checked today</span></dd><button class="text-button" type="button">Check</button>
       </dl>
@@ -434,14 +437,13 @@ uv     missing</pre>
 const GROUPS = [
   ['In the chat', 'The only chat step left: /incantation install checks Node and uv and opens the page. In Codex and Antigravity it opens the page as the app.', null],
   ['Welcome', 'What setup is, that it stays on this computer, and the one cost, before any choice.', [['welcome', {}]]],
-  ['1. Hearing', 'Two models, one press. Cohere is chosen by default, because it hears English as well as Parakeet and more besides.', [['hearing', {}], ['hearing', { model: 'parakeet', k: 'p' }]]],
-  ['2. Languages', 'Only languages with a voice can be ticked. Those the model hears with no voice are named, and Wisp answers them in English. With Parakeet the step says why there is no choice, and Access drops out.', [['languages', {}], ['languages', { model: 'parakeet' }]]],
-  ['3. Access to the voices', 'Only when a language other than English is ticked. Three things in order, each with its own state. English only for now skips it.', [['access', {}], ['access', { access: 'refused' }], ['access', { access: 'ok', token: 'found' }]]],
-  ['4. Download', 'Install is the yes. The page names every part, its size, the hosts and the disk before the press. After it, the mic and the voices can go on while it runs.', [['download', {}], ['download', { dl: 'running' }], ['download', { dl: 'failed' }]]],
-  ['5. Mic', 'A live level for the chosen mic, and a line to say once the hearing model is here. What it writes out is what the chat will get.', [['mic', {}], ['mic', { hearingReady: true, tried: true, level: 14, fetching: false, k: 't' }], ['mic', { noMic: true, fetching: false }]]],
-  ['6. Voices', 'One native voice per language, each played before it is kept. One voice for every language is a switch, with its trade said plainly.', [['voices', { open: 'fr', playing: 'fr-Margaux', k: 'o' }], ['voices', { one: true }]]],
+  ['1. Hearing', 'Two models, one press, and no language to choose: Cohere hears every language it knows and tells which one you spoke each turn. It is chosen by default, because its English is as good as Parakeet’s.', [['hearing', {}], ['hearing', { model: 'parakeet', k: 'p' }]]],
+  ['2. Voices', 'The only choice of language. Voices are grouped by language, each with Play; the voices kept set the languages Wisp answers in, and one kept voice is the main one (Everly, English, by default). Each turn Wisp answers in the language you just spoke when a kept voice speaks it, and else with the main voice. A person who speaks Arabic and gets answers in English has a normal setup. The examples under the list follow the person’s own voices. It comes before the download, because a voice beyond English adds a part to it. Play works before anything downloads: see setup-design.md, Open.', [['voices', {}], ['voices', { kept: { en: 'Everly', fr: 'Margaux' }, open: 'fr', playing: 'fr-Margaux', k: 'f' }], ['voices', { kept: { en: 'Everly', fr: 'Margaux' }, main: 'fr', open: '', k: 'm' }]]],
+  ['3. Access to the voices', 'Only when a voice beyond English is kept. Three things in order, each with its own state. English voices only for now skips it.', [['access', {}], ['access', { access: 'refused' }], ['access', { access: 'ok', token: 'found' }]]],
+  ['4. Download', 'Install is the yes. The page names every part, its size, the hosts and the disk before the press. The multilingual voices are a part only when a voice beyond English is kept. After the press, the mic can go on while it runs.', [['download', { kept: { en: 'Everly', fr: 'Margaux' } }], ['download', { dl: 'running', kept: { en: 'Everly', fr: 'Margaux' } }], ['download', { dl: 'failed', kept: { en: 'Everly', fr: 'Margaux' } }]]],
+  ['5. Mic', 'While the download runs: a live level for the chosen mic, and a line to say once the hearing model is here. What it writes out is what the chat will get. Finish leads to Done.', [['mic', {}], ['mic', { hearingReady: true, tried: true, level: 14, fetching: false, k: 't' }], ['mic', { noMic: true, fetching: false }]]],
   ['Done, and every later visit', 'The same summary closes setup and opens it the next time, so one thing can change without the rest.', [['done', {}], ['done', { later: true }]]],
-  ['Narrow and in the chat', 'At 320 px the trail is one line. In Codex’s small form, a line in place of the state.', [['languages', { k: 'n' }, 'narrow'], ['mic', { k: 'nm' }, 'narrow'], ['smallForm', {}, 'short']]],
+  ['Narrow and in the chat', 'At 320 px the trail is one line. In Codex’s small form, a line in place of the state.', [['voices', { k: 'n' }, 'narrow'], ['mic', { k: 'nm' }, 'narrow'], ['smallForm', {}, 'short']]],
 ];
 
 function gallery() {
@@ -461,13 +463,13 @@ function gallery() {
   root.innerHTML = parts.join('');
 }
 function caption(step, s) {
-  const bits = Object.entries(s).filter(([k]) => k !== 'k').map(([k, v]) => `${k}: ${v}`);
+  const bits = Object.entries(s).filter(([k]) => k !== 'k').map(([k, v]) => `${k}: ${typeof v === 'object' ? Object.values(v).join(' + ') : v || 'none'}`);
   return bits.length ? `${step} (${bits.join(', ')})` : step;
 }
 
 /* ---- The walk: one page, clickable. ---- */
 function walk() {
-  const st = { step: 'welcome', model: 'cohere', langs: ['en', 'fr'], access: 'start', dl: 'review', at: 0, level: 6, k: 'w' };
+  const st = { step: 'welcome', model: 'cohere', kept: { en: 'Everly' }, main: 'en', open: 'en', access: 'start', dl: 'review', at: 0, level: 6, k: 'w' };
   const root = document.getElementById('root');
   root.innerHTML = `<div class="walk-shell"><p>A walk through setup, with made-up answers. <a href="?">Back to all the comps</a>.</p><div class="pane" id="pane"></div></div>`;
   const pane = document.getElementById('pane');
@@ -483,14 +485,17 @@ function walk() {
     if (set) {
       const [k, v] = set.split(':');
       if (k === 'model') st.model = v;
-      if (k === 'lang') st.langs = st.langs.includes(v) ? st.langs.filter(l => l !== v || l === 'en') : [...st.langs, v];
-      if (k === 'langs') st.langs = ['en'];
+      const [k2, v2] = [v, set.split(':')[2]];
+      if (k === 'keep') { if (v2) st.kept = { ...st.kept, [k2]: v2 }; else if (k2 !== st.main) { const { [k2]: _, ...rest } = st.kept; st.kept = rest; } }
+      if (k === 'main') st.main = v;
+      if (k === 'open') st.open = st.open === v ? '' : v;
+      if (k === 'play') st.playing = st.playing === v ? '' : v;
+      if (k === 'english-only') { st.kept = { en: st.kept.en ?? 'Everly' }; st.main = 'en'; }
       if (k === 'access') { st.access = 'checking'; draw(); setTimeout(() => { st.access = 'ok'; draw(); }, 900); return; }
     }
     const go = t.dataset.go;
     if (go) {
       if (st.step === 'download' && go === 'mic' && st.dl === 'review') { st.dl = 'running'; run(); }
-      if (go === 'languages' && st.model === 'parakeet') st.langs = ['en'];
       st.step = go;
     }
     draw();
