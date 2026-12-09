@@ -6,7 +6,10 @@ and the [contribution rules](../../CONTRIBUTING.md#specs).
 
 ## Parts
 
-- `incantation/` — not yet written.
+- [Incantation](incantation/01-philosophy.md) — hands-free voice and invited
+  multiplayer for Claude Code, Codex and Antigravity. See the
+  [patterns](incantation/02-design-patterns.md), [modules](incantation/03-modules.md)
+  and [claims](incantation/04-claims.md).
 - `brigade-service/` — not yet written.
 - `brigade-panel/` — not yet written. Includes the mod and pane.
 - `head-chef/` — not yet written.
