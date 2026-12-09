@@ -208,6 +208,11 @@ Each lands with the step that needs it, not in this proposal's PR.
 - **`docs/agents/issue-tracker.md`:** "the parent item keeps the spec until it
   lands in `docs/spec/`" becomes "until its edit to the part's documents
   merges".
+- **`tests/spec-index.test.mjs`:** it holds the README to naming every
+  top-level spec file under "All specs" and "Read these first", a rule that
+  came from the pact. It reads only top-level files, so part folders pass it
+  untouched; once the numbered files are gone, it either checks the list of
+  parts or goes, decided with the pact's rule below.
 - **`scripts/toc.config.json`:** no change. Part documents over 100 lines get
   a table of contents like any other doc; none needs an exclusion.
 - **`CONTEXT.md`:** a term for **Part** (a boundary of the app with its own
