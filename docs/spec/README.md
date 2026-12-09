@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0054-incantation-setup-in-the-voice-page](0054-incantation-setup-in-the-voice-page.md) — a draft, revision 1: Incantation is set up in the voice page by a wizard (hearing, download, mic, voice) whose Install press is the yes; Cohere Transcribe 2.0 nano hears 14 languages from a pinned, ungated ONNX build and finds each turn's language, and Wisp answers in its voice's language; no sign-in, token or hosts on screen
 - [0053-voice-page-the-same-in-every-app](0053-voice-page-the-same-in-every-app.md) — a draft, revision 7, on the sensitive route, with the probe's results: Codex and Antigravity get the Claude Code voice page, with phones joining a room the voice server hosts under one lock per computer, a pop-out the voice server serves for the mic, since no frame holds it, and the named "What was said" list; a guest is never the owner: never their label, a say-back's end or voice's end
 - [0052-brigade-message-mid-work](0052-brigade-message-mid-work.md) — a draft: a working Claude Code or Codex member takes a message at its next tool call through ACP steering, and the lead can `interrupt` or `pause` a member it steers, ending its turn and keeping its session
 - [0051-voice-page-shows-who-is-speaking](0051-voice-page-shows-who-is-speaking.md) — revision 1, approved by the lead (decision 17): while voice hears someone and a phone is joined, the PC's page and every phone's show each speaker's initials beside the creature, under `Hearing`, from a list the listener writes and `voice_view` gives as `speakers`

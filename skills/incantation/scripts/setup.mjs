@@ -5,8 +5,11 @@
 //
 //   node setup.mjs devices                              the stamp and each microphone, by index
 //   node setup.mjs profiles                             the speech runtime's profiles, by id
-//   node setup.mjs choose <index> <stamp> <profile id>  checks all three, pins ffmpeg, writes the settings
-//   node setup.mjs runtime plan | install | verify      the speech runtime (docs/spec/0001, S5.9)
+//   node setup.mjs choose <index> <stamp> <profile id> [parakeet | cohere]
+//                                                       checks all three, pins ffmpeg, writes the settings
+//   node setup.mjs runtime plan | install | verify [parakeet | cohere]
+//                                                       the speech runtime (docs/spec/0001, S5.9), with the
+//                                                       hearing model named, else the settings' (docs/spec/0054)
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (docs/spec/0037)
 
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
@@ -15,15 +18,15 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
-import { findUv, installRuntime, planRuntime, verifyRuntime } from './runtime/install.mjs';
+import { HEARING, findUv, installRuntime, planRuntime, verifyRuntime } from './runtime/install.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { makePlayer } from './player.mjs';
-import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanCueText, cleanText, isName, observeDir, patchSettings, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText, cleanText, isName, observeDir, patchSettings, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify | name [<8 hex>] | settings --stdin | preview --stdin\nNEXT: Run it again as the usage line above shows.',
+  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | name [<8 hex>] | settings --stdin | preview --stdin\nNEXT: Run it again as the usage line above shows.',
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
@@ -66,17 +69,18 @@ const runUv = (file, args, { cwd, env }) =>
 // own then.
 async function runtimeCommand(args, o, platform) {
   const arch = o.arch ?? process.arch;
-  if (!['plan', 'install', 'verify'].includes(args[0]) || args.length !== 1) return { lines: [LINES.usage], code: 2 };
+  if (!['plan', 'install', 'verify'].includes(args[0]) || args.length > 2 || (args.length === 2 && !HEARING.includes(args[1]))) return { lines: [LINES.usage], code: 2 };
+  const hearing = args[1] ?? keptHearing(o.home);
   if (args[0] === 'verify') {
-    const verified = verifyRuntime({ home: o.home, platform, arch });
+    const verified = verifyRuntime({ home: o.home, platform, arch, hearing });
     return { lines: verified.code ? [...verified.lines, RUNTIME_NEXT.verify] : verified.lines, code: verified.code };
   }
   const find = () => findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   if (args[0] === 'plan') {
-    const planned = planRuntime({ home: o.home, platform, arch, uv: find(), release: o.release });
+    const planned = planRuntime({ home: o.home, platform, arch, uv: find(), release: o.release, hearing });
     return { lines: planned.ok ? planned.lines : [...planned.lines, RUNTIME_NEXT.plan], code: planned.ok ? 0 : 1 };
   }
-  const done = await installRuntime({ home: o.home, platform, arch, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, release: o.release, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
+  const done = await installRuntime({ home: o.home, platform, arch, hearing, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, release: o.release, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
   if (done.code) o.log?.(RUNTIME_NEXT.install);
   return { lines: o.log ? [] : done.code ? [...done.lines, RUNTIME_NEXT.install] : done.lines, code: done.code };
 }
@@ -104,6 +108,16 @@ function kept(home) {
     if (Object.hasOwn(old ?? {}, k) && SETTINGS_KEYS[k](old[k])) keep[k] = old[k];
   }
   return keep;
+}
+
+// The settings' hearing model, read as kept() reads its keys: a missing or
+// unreadable file, or a value out of range, is Parakeet (docs/spec/0054, S4).
+function keptHearing(home) {
+  try {
+    return hearingOf(JSON.parse(readText(settingsPath(home))));
+  } catch {
+    return HEARING[0];
+  }
 }
 
 const MAX_STDIN = 65_536;
@@ -281,7 +295,9 @@ export async function runSetup(argv, o) {
     return { lines: [LINES.state], code: 1 };
   }
   if (command === 'runtime') return runtimeCommand(args, o, platform);
-  const engine = o.engine ?? (await loadEngine(FRESH_ENGINE, { home: o.home, platform, arch: o.arch ?? process.arch }));
+  // The engine of the hearing model being chosen: named, else kept (docs/spec/0054, S4).
+  const hearing = command === 'choose' && HEARING.includes(args[3]) ? args[3] : keptHearing(o.home);
+  const engine = o.engine ?? (await (o.loadEngine ?? loadEngine)(FRESH_ENGINE, { home: o.home, platform, arch: o.arch ?? process.arch, hearing }));
   const recorderOf = () => resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   const listOf = async recorder => listDevices({ recorder, platform, run: o.list ?? runListing(runDir(o.home)) });
 
@@ -296,7 +312,7 @@ export async function runSetup(argv, o) {
   if (!devices.length) return { lines: [LINES.devices], code: 1 };
   if (command === 'devices') return { lines: listingLines(devices), code: 0 };
 
-  if (args.length !== 3 || !/^\d{1,3}$/.test(args[0]) || !/^[0-9a-f]{16}$/.test(args[1])) return { lines: [LINES.usage], code: 2 };
+  if (args.length < 3 || args.length > 4 || !/^\d{1,3}$/.test(args[0]) || !/^[0-9a-f]{16}$/.test(args[1]) || (args.length === 4 && !HEARING.includes(args[3]))) return { lines: [LINES.usage], code: 2 };
   const index = Number(args[0]);
   if (args[1] !== stampOf(devices)) return { lines: [LINES.stale], code: 1 };
   if (index >= devices.length) return { lines: [LINES.index], code: 1 };
@@ -307,7 +323,7 @@ export async function runSetup(argv, o) {
   // The mic is kept as keyed digests of its id and name, never as text (S13.5);
   // the key is made at the first choose and stays, so older digests keep matching.
   const key = ensureKey(o.home);
-  const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...kept(o.home) };
+  const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...kept(o.home), ...(hearing === 'cohere' ? { hearing } : {}) };
   for (const [k, v] of Object.entries(settings)) if (!SETTINGS_KEYS[k](v)) return { lines: [LINES.usage], code: 2 };
   writeWhole(settingsPath(o.home), `${JSON.stringify(settings, null, 2)}\n`);
   return { lines: [LINES.saved], code: 0 };

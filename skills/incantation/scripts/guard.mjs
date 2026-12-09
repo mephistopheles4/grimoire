@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
-import { ensureState, readSettings } from './lib.mjs';
+import { ensureState, hearingOf, readSettings } from './lib.mjs';
 import { checkRuntime, platformKey } from './runtime/install.mjs';
 
 const DEADLINE_MS = 2000;
@@ -59,7 +59,7 @@ async function check(o) {
   // An installed part with a missing or short file is a fault (sizes only;
   // `setup.mjs runtime verify` re-hashes); engine.health checks every required
   // part and the runtime interpreter.
-  const runtime = (o.checkRuntime ?? checkRuntime)(o.home, platformKey(platform, o.arch ?? process.arch));
+  const runtime = (o.checkRuntime ?? checkRuntime)(o.home, platformKey(platform, o.arch ?? process.arch), undefined, hearingOf(settings));
   if (runtime.damaged.length) fail('runtime');
   if (!(await engine.health())) fail('runtime');
   const recorder = resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });

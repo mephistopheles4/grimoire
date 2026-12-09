@@ -294,6 +294,7 @@ show the line, print `Stopped listening.` and print the README's line on the mod
   - `dip-none`: say once, with your next line, that other sound can't be turned down on this machine.
   - `dropped <n>`: turns were lost; note it in chat.
   - `progress-due`: you have worked a while with nothing said; see Requests, "Working".
+  - `spoken <codes> answer <code>`: the turns were spoken in a language the voice does not speak (for example `spoken fr answer en`). Write your spoken reply in the answer language, since the voice reads it as written.
   - `room: group` or `room: group proactive`: 2+ people are in the room (non-host phone joined); see "Is it for me?" and "A clear yes".
   - `timing:` is for the practice record, not for speech. `plays <n>` counts the lines the listener said (played, or silent while your voice is muted) since the last delivery.
 - **The mic and the voice are the person's.** Never mute either on your own;
