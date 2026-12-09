@@ -3,6 +3,10 @@
 Skills, agents and a Claude Code mod that help one owner run AI work, with
 the owner's judgment kept above the agents'.
 
+**Part**:
+A boundary of the app with its own folder under `docs/spec/`.
+_Avoid_: module, component, area
+
 ## Brigade
 
 **Lead**:

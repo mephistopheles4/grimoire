@@ -14,6 +14,7 @@ computer. That is the reason for the rules below, and it is the only reason.
   - [Type check](#type-check)
 - [Eval cases](#eval-cases)
 - [Docs say what holds now](#docs-say-what-holds-now)
+- [Specs](#specs)
 - [What a good patch looks like](#what-a-good-patch-looks-like)
 - [Rules that are specific to skills](#rules-that-are-specific-to-skills)
 - [Adding a new skill](#adding-a-new-skill)
@@ -546,8 +547,8 @@ budget for each skill and fails when a skill holds more cases than its budget,
 or holds cases and has no budget. A case is a subfolder of `evals/<skill>/` with
 a `prompt.md`; a folder with none, such as the git-ignored `evals/results/` an
 eval run writes, is not counted. To add a case past the budget, merge or cut
-another one in the same change. **Raising a budget is a spec change:** it needs
-the owner's yes in the issue, and only review holds that line.
+another one in the same change. Raising a budget is an edit to the part's
+claims. It needs the owner's yes in the issue, and only review holds that line.
 
 A case is added only when all three hold:
 
@@ -569,6 +570,21 @@ other reason to keep the count down.
 An agent-facing doc says what holds now: the history of a rule (the issue or
 decision that raised it, the version that changed it, the date it was settled)
 belongs in an ADR, a change log or a dated log (`docs/logs/`), never in the doc.
+
+## Specs
+
+At Design, propose the edit to the [part's documents](docs/spec/README.md) in a
+draft pull request for the owner to review. Keep the change's acceptance
+claims, measurements and ticket cut on Linear. Build in the same pull request
+or stack the code above it.
+
+Edit only what the change makes false, in the present tense. When a document
+disagrees with the code, fix it in the change at hand or file it on Linear.
+Record a choice that is hard to reverse or rejects a likely alternative in an
+ADR in the same pull request, and link it from the part's documents.
+
+The check validates claim IDs where someone cites them. A code change needs a
+spec edit only when it changes what the documents say.
 
 ## What a good patch looks like
 

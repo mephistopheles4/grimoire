@@ -1,0 +1,32 @@
+# Specs describe each part today
+
+Accepted in GRIM-360, from the proposal in PR 964.
+
+**The need.** Numbered specs described one change each. Later specs amended
+earlier ones without rewriting their bodies, so a reader had to assemble the
+current behaviour from several files. The owner wanted specs to explain human
+intent, with the code as the source of truth.
+
+**Decision.** Each part has a folder under `docs/spec/` with four
+present-tense documents for its philosophy, design patterns, modules and
+claims. Brigade has two parts. The service has its own folder, and the panel,
+mod and pane share another. The [spec index](../spec/README.md) gives the
+writing rules.
+
+A change updates the sentences it makes false. Lasting decisions live in ADRs,
+and unbuilt work stays on its Linear item. When the code and a document
+disagree, the code wins.
+
+**What it costs.** Readers can go to one folder for the intent of a part, but
+going back to an earlier design means reading Git history and ADRs. Migrate
+one part at a time. Verify the current documents against the code and tests,
+keep decisions still worth knowing in ADRs, and update or drop old citations
+before deleting their numbered specs. A spec spanning parts stays until its
+last part migrates. The spec index records the last commit that held the
+numbered specs when their removal is complete.
+
+**Alternatives.** An archive would keep stale specs in the tree and in agents'
+search results. Git already keeps them. A check that requires a spec edit for
+each code change would invite filler. The check only verifies that an explicit
+claim citation names an existing ID. The pact's own “Specs in the tree” rule
+belongs in the-pact.

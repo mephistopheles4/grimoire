@@ -213,8 +213,9 @@ Create a Linear item in team `GRIM`, project `grimoire`.
 
 ## Cut a spec into tickets: one item each, under the parent
 
-The parent item keeps the spec until it lands in `docs/spec/`. A ticket never
-lives only as a section of the parent's description or a comment on it.
+The parent item keeps the spec until its edit to the part's documents merges.
+A ticket never lives only as a section of the parent's description or a
+comment on it.
 
 - **One item per ticket, as a sub-issue.** File each ticket as its own item
   with `parentId` set to the parent. Its description names its parent, its
