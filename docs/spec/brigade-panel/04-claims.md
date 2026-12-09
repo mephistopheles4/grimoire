@@ -1,0 +1,114 @@
+# Brigade panel claims
+
+Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened.
+
+<!-- toc -->
+
+- [The autonomy level](#the-autonomy-level)
+- [The decision log](#the-decision-log)
+- [Notes to the lead](#notes-to-the-lead)
+- [Lead tools in Claude Code](#lead-tools-in-claude-code)
+- [Owner's presses](#owners-presses)
+- [The page](#the-page)
+- [Cards and reads](#cards-and-reads)
+- [The shared view](#the-shared-view)
+
+<!-- /toc -->
+
+## The autonomy level
+
+**C1.** A slider press moves the level and logs an Owner entry, and `read_autonomy` answers the level; a raise that cannot be logged does not happen, while a lowering happens logged or not. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L8291), "a press moves the slider, logs an Owner entry drawn as Owner, and read_autonomy…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L8329), "a raise that cannot be logged does not happen and says so; a lowering happens…".
+
+**C2.** `/brigade auto` with a goal sets Auto and its goal, which `read_autonomy` names, and any `/brigade level` form is refused and sets nothing. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L10264), "/brigade auto with a goal sets Auto and its goal, which read_autonomy names…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L10223), "/brigade level is no alias in any form: every one is refused with the NEXT line…".
+
+**C3.** A stored level other than 1, 2 or 3 reads as 1, and the level in force is 1 while a Pane entry waits or for a 3 with no press time. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L433), "a stored level other than the number 1, 2 or 3 reads as 1, and only this…" · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L442), "the level in force is the last level set, 1 while a Pane entry waits or for a 3…".
+
+**C4.** A reload of the mod keeps a pressed or commanded level with its time and goal, and a clear or a resume ends it; a record that fails its check resets to 1 with a Pane entry. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L8604), "with the pane open, a reload keeps a command 3 and a command 2 with their time…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L8628), "a record that passes its check is put back; one an older version wrote, or…".
+
+**C5.** In an app's panel and in a browser the owner sets the level and its goal, a lower level is told to the lead in one fixed line, and opening or closing a page changes none. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L408), "the owner sets the level with a goal, and is told the one before" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L508), "a lower level is told to the lead in one fixed line, and a higher one is not" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1039), "a browser sets the level and the goal as the panel in the app does, and a page…".
+
+## The decision log
+
+**C6.** `log_decision` stamps each entry's id, time and level itself, refuses an input carrying them or a source other than lead or relayed, and refuses a subagent's call. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L66), "an input carrying id, at or level, or a source other than lead or relayed, is…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L7199), "log_decision refuses a subagent's call, a deny verdict and an ask naming a rule…".
+
+**C7.** A missing pick is logged as "not given", never as the first option, and a call claiming the owner as source is logged as the lead's. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L1332), 'a missing pick on an entry that does not wait is "not given", never the first…' · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L1407), "a call sending decision, id, source owner and no pick logs lead and…".
+
+**C8.** The Decisions tab draws this session's log alone: nothing from another session's log or marks file is drawn, counted, marked or read. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L641), "the tab draws this session's log alone: no entry of another log, of any kind…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L7530), "nothing from another session's log or marks file is drawn, counted, taken by…".
+
+**C9.** A full log drops read, unflagged entries oldest first and never reuses an id; unread, flagged and unanswered waiting entries never drop, and Owner, Pane and alarm entries never drop. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L161), "a full log drops read, unflagged entries oldest first, and ids are never reused" · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L199), "an unread, flagged or unanswered waiting entry never drops; a flagged one moves…" · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L228), "Owner, Pane and alarm entries never drop, even as the oldest and read".
+
+**C10.** The archive keeps ids and marks, and the tab draws the log and its archive as one session's, each entry once. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L1561), "archiveMove adds to the newest part, keeps ids and marks, prunes it, leaves out…" · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L1597), "withArchive draws the log and its parts as one session's, each entry once".
+
+**C11.** The review queue puts the oldest unread entry first, a lead's flagged entry stays under Flagged until the owner marks it, and History shows at most 50 a page. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L393), "reviewQueue puts the oldest unread entry of the logs it is given first, with n…" · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L967), "this lead's flagged entry sits in Flagged and never in To review until the owner…" · [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L570), "History holds every entry newest first, at most 50 a page until Show more".
+
+**C12.** Mark all as read takes everything under To review in this session's log, and a press whose set has moved marks nothing. Test: [`tests/brigade-decisions.test.mjs`](../../../tests/brigade-decisions.test.mjs#L861), "Mark all as read takes everything under To review, of every kind of this…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L7573), "a press whose set has moved marks nothing: the same key pressed twice marks once".
+
+## Notes to the lead
+
+**C13.** A working member that goes idle, done or failed with no report is noted to the lead once, after the grace period, in fixed text; a report or a new send re-arms or stops the note. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L25), "a working member idle with no report is noted once, and only after the grace…" · [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L78), "a report by session id, or by name from a wrapper with no id, at or after the…" · [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L127), "a new send re-arms the member; busy then idle again inside one window is not…" · [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L283), "a working card whose Codex, Antigravity or Claude Code member went idle, done or…".
+
+**C14.** One pull request move gives one note, nothing is told while the lead works, and after it only what still stands. Test: [`tests/brigade-prs.test.mjs`](../../../tests/brigade-prs.test.mjs#L247), "one move gives one reminder, with what each pull request is now, and its…" · [`tests/brigade-prs.test.mjs`](../../../tests/brigade-prs.test.mjs#L331), "while the lead works nothing is told, and after it only what still stands".
+
+**C15.** The `gh` run for pull requests is fixed and reads only, and three failed reads in a row are told once. Test: [`tests/brigade-prs.test.mjs`](../../../tests/brigade-prs.test.mjs#L216), "the run is fixed, reads only, and asks for no title or text; a repository that…" · [`tests/brigade-prs.test.mjs`](../../../tests/brigade-prs.test.mjs#L194), "three failed reads in a row are told once, and again only after a good read…".
+
+**C16.** A send or a background start after the last `set_roster` gets the roster reminder, and a turn end gives the roster note alone. Test: [`tests/brigade-reminder.test.mjs`](../../../tests/brigade-reminder.test.mjs#L11), "a send after the last set_roster gets the reminder, so the order counts" · [`tests/brigade-reminder.test.mjs`](../../../tests/brigade-reminder.test.mjs#L18), "a background start after the last set_roster gets the reminder too, and…" · [`tests/brigade-reminder.test.mjs`](../../../tests/brigade-reminder.test.mjs#L39), "a turn end gives the roster note alone, and clears the tally".
+
+**C17.** In Antigravity an armed lead gets a wake note in fixed words, with a mark `status` verifies, when its member or helper goes idle, finishes or fails; the lead's own read, send or stop drops a pending note, and one lead's note never reaches another. Test: [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L100), "armed Antigravity member and helper transitions emit safe wakes (idle, done…".
+
+## Lead tools in Claude Code
+
+**C18.** A send to a member whose last turn ended over 60 minutes ago is refused in fixed words unless its first line is the cold-wake line with a reason; 60 minutes or less, or a busy member, passes. Test: [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs#L151), "a message to an idle member whose last turn ended 61 minutes ago is refused…" · [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs#L161), "a message whose first line is the wake line with a reason passes to a cold member" · [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs#L193), "59 minutes, exactly 60, or a busy row at any time passes on".
+
+**C19.** A send to a twin name is refused, naming the local row by its ref. Test: [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs#L13), "a twin is refused, naming the local row by its ref, in either order and for…".
+
+**C20.** Until the mod has offered them, `log_decision` refuses and writes nothing and `read_autonomy` answers 1; the tools are offered again on a reload and a head-chef load. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L7223), "until the mod has offered it, log_decision refuses and writes nothing, and…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L7892), "log_decision, read_autonomy, stop_background_session and read_context are…".
+
+**C21.** The permission warning hides for good only on an acknowledgement of its current wording, and the owner's deny or ask rule naming the tool refuses the call and shows nothing. Test: [`tests/brigade-warning.test.mjs`](../../../tests/brigade-warning.test.mjs#L42), "only an acknowledgement of the current wording hides the warning for good" · [`brigade/warning.test.tsx`](../../../brigade/warning.test.tsx#L156), "the owner's deny rule, or an ask rule naming the tool, refuses the call and…".
+
+## Owner's presses
+
+**C22.** A tool of the panel is hidden from the model and refused to it. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L228), "a tool of the panel is hidden from the model, and refused to it".
+
+**C23.** The owner answers a request once, and allows a long one only after the page has loaded the whole of it; what one connection loaded allows nothing on another. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L334), "the owner answers a request once, and allows a long one only after loading the…" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L395), "what one connection loaded allows nothing on another" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L310), "a long request is allowed only after this page drew all of it, whatever the…".
+
+**C24.** A page in a browser allows nothing: a held request and a list entry show with Deny and Leave and no Allow. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1061), "a page in a browser allows nothing, a request or a list entry, loaded or not" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1251), "in a browser a held request and an entry show with Deny and Leave and no Allow".
+
+**C25.** A new request's buttons take no press for half a second, buttons that moved take none, and a quick action goes out only on a second press, word for word. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L262), "a new request's buttons are off for half a second, and again when they move or…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L294), "buttons that moved since the last drawing take no press" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L367), "a quick action goes out on the second press, word for word".
+
+**C26.** A quick press does nothing when the card's place, slug, action or digest no longer matches. Test: [`tests/brigade-quick.test.mjs`](../../../tests/brigade-quick.test.mjs#L113), "quickPress returns undefined when the place, slug, action or digest no longer…".
+
+## The page
+
+**C27.** The page is one document whose policy names its own script and style, and in Chrome it makes no markup from a string and runs no other script. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L123), "the page is one document whose policy names its own script and style" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1191), "in Chrome the page makes no markup from a string and runs no other script, and…".
+
+**C28.** The page takes no message but its app's, keeps hostile text as text, and draws each hidden character. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L70), "the page takes no message but the app's, and answers a ping" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L89), "hostile text stays text" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L341), "each hidden character is drawn, and plain text that looks the same is not".
+
+**C29.** A link opens only on a press, through the app, and only to an `https` address with no userinfo, port or IP host. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L116), "a link opens only on a press, through the app, and only to an https address…".
+
+**C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L94), "a client that cannot show the panel gets what it got before, and so do a member…" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L294), "a lead sees and steers its own members alone, and takes back those of a…".
+
+**C31.** A browser page lists the live leads and refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L849), "a page in a browser lists the live leads, and a call for any other is refused" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L888), "what is pressed in a browser is done as the owner, for the chosen lead's…".
+
+**C32.** The panel opens a Codex member's chat without ever being told the chat's id. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L948), "the panel can open the chat of a Codex member, live or ended, and is never told…".
+
+**C33.** A damaged file is told of in its own tab, and the rest still draws. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L560), "a damaged file is told of in its own tab, and the rest is still there".
+
+## Cards and reads
+
+**C34.** A member with no roster card has a card while it lives and for a day after it ended by itself. Test: [`tests/brigade-dispatch.test.mjs`](../../../tests/brigade-dispatch.test.mjs#L144), "a member with no roster card has a card while it lives and for a day after it…".
+
+**C35.** A member's newest five messages show, newest first, and no control sequence or hidden character reaches the pane. Test: [`tests/brigade-messages.test.mjs`](../../../tests/brigade-messages.test.mjs#L34), "the newest five show, the newest first, with their line breaks" · [`tests/brigade-messages.test.mjs`](../../../tests/brigade-messages.test.mjs#L50), "a control sequence and a hidden character do not reach the pane".
+
+**C36.** The roster file is capped at 256 KiB of written UTF-8, and its strict check holds every rule the pane's read does. Test: [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L92), "the cap is 256 KiB" · [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L60), "the strict check holds every rule the normal one does".
+
+**C37.** No folder path, transcript text, model text or message id reaches any value the pane sets. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L3058), "no folder path, transcript text, model text or message id reaches any value the…".
+
+**C38.** A transcript over 4 MiB is not read, and a name on two rows is reported as shared with neither transcript read. Test: [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L1484), "a transcript over 4 MiB is not read: a passing summary file feeds the card…" · [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L1502), "a name on two rows is reported as shared, and neither transcript is read".
+
+**C39.** The mod's modules never ask for the costly usage breakdown, and the writer names no cost or limits of its own. Test: [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L489), "the mod's modules never ask for the costly breakdown" · [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L502), "the writer names no breakdown, no cost and no limits of its own".
+
+## The shared view
+
+**C40.** The shared view file imports nothing, the page gets the same rules as Node, and no copy of them is left in the pane or the panel. Test: [`tests/brigade-view-model.test.mjs`](../../../tests/brigade-view-model.test.mjs#L18), "the shared file imports nothing, and the page gets the same rules as Node" · [`tests/brigade-view-model.test.mjs`](../../../tests/brigade-view-model.test.mjs#L112), "no copy of the shared rules is left in the pane or the panel".
+
+**C41.** The Sessions groups and the levels' names read the same on both surfaces. Test: [`tests/brigade-view-model.test.mjs`](../../../tests/brigade-view-model.test.mjs#L59), "the Sessions groups are titled the same on both surfaces" · [`tests/brigade-view-model.test.mjs`](../../../tests/brigade-view-model.test.mjs#L85), "the levels' names, and one line each in the panel's words".

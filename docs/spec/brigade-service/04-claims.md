@@ -1,0 +1,124 @@
+# Brigade service claims
+
+Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened.
+
+<!-- toc -->
+
+- [The service and its shim](#the-service-and-its-shim)
+- [Callers](#callers)
+- [Starting a member](#starting-a-member)
+- [Steering and messages](#steering-and-messages)
+- [Permission requests](#permission-requests)
+- [Rejoin](#rejoin)
+- [Records and logs](#records-and-logs)
+- [Code tools](#code-tools)
+
+<!-- /toc -->
+
+## The service and its shim
+
+**C1.** A shim with no service running starts one, and two shims started at once reach one service. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L132), "a shim with no service running starts one, and a lead lists twenty tools" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L151), "two shims at once both reach a service, and of services started at once one…".
+
+**C2.** Every installed copy of the plugin shares one service, and each test copy starts its own; a copy with a `.git` at its root, outside the apps' plugin folders, is a test copy. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L184), "every installed copy starts and shares one service, and each test copy starts its own" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L240), "a copy with a .git at its root, outside the folders where Antigravity and…".
+
+**C3.** The service outlives the shim that started it, and exits when it has no connection and no live member for its idle time. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L295), "the service outlives the shim that started it, when the whole process tree is killed" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L307), "the service exits when idle, and a connection or a live member keeps it".
+
+**C4.** A newer shim gets a service of its version once no member is live, and an older shim is still served; while a member lives, the restart waits. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L344), "a newer shim gets a restarted service of its version when no member lives…" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L465), "with a live member the older service stays and says a restart waits, then…".
+
+**C5.** A lead learns what a restart now would end, and restarts only with `confirm`; a member may not restart. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L486), "a lead learns what a restart now would end, and restarts the waiting service on…".
+
+**C6.** A signal, an uncaught error or an unhandled rejection writes a log line as the service ends. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L622), "a signal, an uncaught error and an unhandled rejection each write a line…".
+
+## Callers
+
+**C7.** A connection from inside a live member's worktree, or with its id, is that member, and a member whose program the service runs cannot pass for the mod. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L108), "a connection from inside a live member's worktree, or with its id, is that member" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L655), "a member whose program the service runs cannot pass for the mod".
+
+**C8.** Only the starter of a member reads and stops it, and only the lead at the top of its chain waits on it and answers its requests; once a helper's starter has ended, the lead of the chain steers it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L159), "…reads and stops, and only the lead of its chain answers" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L185), "once the member that started a helper has ended, the lead of the chain steers…".
+
+**C9.** A member is taken over only once its lead has gone, and a lead whose connection restarted is told once which members it can take back. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L346), "a member is taken over only once its lead has gone, by a logged call, and then…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L387), "a lead whose connection restarted is told once, by name, which members it can…".
+
+**C10.** `status` shows a lead its own members in full and other live members barely. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L431), "status shows a lead its own members in full, others barely, and a member…".
+
+**C11.** In Codex, two chats on one connection each see and steer their own members alone, and a call without the chat's model marks is refused every tool but the code tools. Test: [`brigade/service/codex.test.mjs`](../../../brigade/service/codex.test.mjs#L193), "two chats on one connection, and two on two, see and steer their own members alone" · [`brigade/service/codex.test.mjs`](../../../brigade/service/codex.test.mjs#L176), "a call that lacks one mark of the chat's model, or has one of something else…".
+
+## Starting a member
+
+**C12.** A start on an unknown harness or from a folder that fails its check is refused; a start at depth 3, past the live limit or under a live name is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L69), "a start on an unknown harness or from a folder that fails its check is refused…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L773), "a start at depth 3, past the live limit or under a live name is refused".
+
+**C13.** A member starts only in a folder its harness already trusts: Claude Code's `.claude.json`, Codex's settings, or Antigravity's trusted workspaces or projects, by an exact match. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1488), "a Claude Code start passes only in a folder that .claude.json names exactly…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L701), "a Codex start passes only in a folder that Codex's settings name exactly and trust" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L123), "an Antigravity start passes only in a folder that Antigravity's list of trusted…".
+
+**C14.** A start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle; one that cannot make its worktree or open its agent fails in fixed words and leaves no lock. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L177), "a start goes from the fetched commit to a locked worktree, the install, the…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L261), "a start that cannot make its worktree, or whose agent does not open, fails in…".
+
+**C15.** The model is set, then an effort of that model, then the mode, before the first prompt, and an Antigravity member runs in its auto mode. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L332), "the model is set, then an effort of that model, then the mode, before the first…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L304), "an Antigravity member is put in auto mode before its first prompt".
+
+**C16.** With no Claude Code adapter named, the first start installs the plugin's lockfile, which pins every package by its sha512 with no install script. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L2152), 'with no agents["claude-code"], the first start installs the plugin's lockfile…' · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L2334), "the plugin's lockfile pins every package to the registry by its sha512…".
+
+**C17.** An agent the settings file names starts by its name, and its command appears in no answer. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L590), "an agent the settings file names starts by its name, and its command is nowhere".
+
+## Steering and messages
+
+**C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L483), "any session sends to any live member, whose first line names the sender…".
+
+**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only with the cold-wake line. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L455), "messages to a working member are held in order, the 21st is refused, and an idle…".
+
+**C20.** Past the hourly wake cap another member's message waits and its sender is told, while a lead's goes at once. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L508), "past the cap another member's message waits and its sender is told, a lead's…".
+
+**C21.** A working member whose harness steers takes a message mid-work, in order; on a harness that cannot, the message is held, the sender is told why, and it goes at the next idle. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L533), "a working member whose harness steers takes a lead's and a member's message…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L551), "a harness that takes no message mid-work, or a turn that just ended, holds it…".
+
+**C22.** A pause ends the turn and holds every message until the lead's next send, and an interrupt is the steering lead's alone and hands its message as the next prompt; both keep the session. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L573), "a pause ends the turn and holds every message until the lead's next send…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L609), "an interrupt is its steering lead's, ends the turn and hands the message as…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1023), "an agent that offers steering takes a message mid-work; a pause and an…".
+
+**C23.** `read` answers at most the last 20,000 characters a member wrote since the last read, and `wait` returns at once on a change or within 60 seconds. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L664), "read answers the last 20,000 characters of the member's messages since the last…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L746), "wait returns at once on a change" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L761), "wait returns within 60 seconds with no change".
+
+**C24.** Stop cancels a member, ends its program and those under it, and unlocks its worktree; after a crash only the program its record names is ended. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1816), "stop cancels a Claude Code member, ends its program and those under it, and…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L968), "after a crash a stale member is failed and unlocked, and only the very program…".
+
+**C25.** A stopped member is resumed from its own session and goes on where it was. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1109), "a stopped member is resumed from its session, idle, and goes on where it was".
+
+## Permission requests
+
+**C26.** A request is held whole, denied once with the reason as the member's next message, and never allowed by a lead or any tool call. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L429), "a request is held whole, denied once with the reason as the next message, and…" · [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L88), "no tool call allows; the request stays held; the in-app panel's press still does".
+
+**C27.** A request passed to the owner is denied at once and goes on the owner's list; one nobody answers is denied at its deadline and goes there too. Test: [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L130), "a request passed to the owner is denied at once with the reason of S4.4…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L532), "a request nobody answers, a Codex file change among them, is denied at its…".
+
+**C28.** The owner's Allow passes the same member, tool and input once, until the pass's time runs out (a day by default; the default's length has no test), and no pass outlives a restart; a cut input passes nothing. Test: [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L215), "the owner's Allow on an entry sends the message of S5.3, and passes the same…" · [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L247), "a pass covers only the input the owner saw; a cut input, one with no raw…" · [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L295), "a pass lasts its 24 hours and no longer" · [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L309), "no pass outlives a restart of the service".
+
+**C29.** A connection gets one pane key, on its first ask; only a press with a valid HMAC over the service's nonce and the input's SHA-256 allows, once. Test: [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs#L90), "a connection gets one key, on its first ask, never again; another connection…" · [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs#L115), "a press with a valid HMAC over the service's nonce and the SHA-256 of the input…" · [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs#L138), "no key, a wrong key, a used nonce, another input's SHA-256, or a key or nonce…".
+
+**C30.** After a restart a lead's own connection gets no key, and the shim's secret is taken on its first connection only; a second key ask contests the key. Test: [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs#L226), "after the service started again, a lead's own connection gets no key, and a…" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L694), "the shim takes a secret on its first connection only…" · [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs#L362), "a second key ask on a connection that gave a key contests it, and the shim is…".
+
+**C31.** A member code tool call is allowed by the service itself, once, for an Antigravity member and for a Claude Code member under the plugin's own adapter; under an adapter the owner names, and for any other request or a look-alike tool, the request is held. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L477), "an Antigravity member's request named for a member code tool is allowed once at…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L2283), "under the plugin's own install of the adapter, a Claude Code member's request…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1792), 'under an adapter the owner names in agents["claude-code"], a request for a…'.
+
+**C32.** The record keeps no reason text, and the logs no input, title, reason or note. Test: [`brigade/service/policy.test.mjs`](../../../brigade/service/policy.test.mjs#L332), "the record keeps no reason text, and the logs no input, title, reason or note…".
+
+## Rejoin
+
+**C33.** `rejoin` opens a request only for an ended member a lead started, and only an allow ties the session to it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1267), "rejoin opens a request only for an ended member a lead started, and nothing but…".
+
+**C34.** Only the steering lead sees a request, unverified, and `admit` is that lead's, never the asker's; it allows only a member it steered when it ended. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1350), "only the steering lead sees a request, unverified, with three facts and no text…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1404), "admit is the steering lead's, never the asker's, and allow only by the lead…".
+
+**C35.** A tie ends with its connection, the lead's stop or refuse, a take-over or a restart. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1498), "a tie ends with its connection, the lead's stop or refuse, a take_over and a…".
+
+## Records and logs
+
+**C36.** A member's messages are kept apart from `read`, cut from the oldest past 100,000 characters, and removed with the record 30 days after the end. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L689), "a member's messages are kept by themselves, and read neither sees nor empties…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L713), "of over 100,000 characters the oldest go, and the file says so" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L731), "the messages go with the record, 30 days after the end".
+
+**C37.** An agent's or a harness's error text is in the service log and in nothing the service answers or keeps elsewhere. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L610), "an agent's error text is in the service log, and in no answer, record or start log" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L848), "error text of a harness is in the service log, and in nothing the service…".
+
+**C38.** The start log holds ids and fixed words, and no typed input, client name, report or message reaches a log. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1548), "the start log holds ids and fixed words, and no typed input, client name…".
+
+## Code tools
+
+**C39.** A Codex or Antigravity chat gets a file's errors and uses by its full path, in a checkout no list names. Test: [`brigade/service/code-scope.test.mjs`](../../../brigade/service/code-scope.test.mjs#L124), "a Codex and an Antigravity chat get the errors and uses of a file by its full…".
+
+**C40.** The service opens only local paths: the caller's, a `.git` file's, and one a language server's answer names. Test: [`brigade/service/code-scope.test.mjs`](../../../brigade/service/code-scope.test.mjs#L278), "the service opens only local paths: the caller's, a .git file's, and one that…" · [`brigade/service/local-files.test.mjs`](../../../brigade/service/local-files.test.mjs#L88), "with the module, the file calls of a process, of one it starts and of a thread…".
+
+**C41.** A member and a Claude Code lead change their own worktree; any other change needs the caller's own app to trust that checkout, and Codex's no wins over its yes. Test: [`brigade/service/code-scope.test.mjs`](../../../brigade/service/code-scope.test.mjs#L339), "a member and a Claude Code lead change their own worktree though no list names…" · [`brigade/service/code-change.test.mjs`](../../../brigade/service/code-change.test.mjs#L401), "for a fix and a move: outside the caller's own worktree they need an entry of…" · [`brigade/service/code-scope.test.mjs`](../../../brigade/service/code-scope.test.mjs#L198), "Codex's no for a main checkout or for its worktree wins over its yes for the other".
+
+**C42.** A rename, fix or move changes nothing when one file is outside, linked or changed meanwhile, and a failed step leaves every file as it was. Test: [`brigade/service/code-change.test.mjs`](../../../brigade/service/code-change.test.mjs#L269), "changes nothing when one file is outside, linked, changed meanwhile, or one…" · [`brigade/service/code-change.test.mjs`](../../../brigade/service/code-change.test.mjs#L298), "when a step of a ${what} fails, every file is as it was".
+
+**C43.** No code or interpreter of the worktree's runs; a project's own TypeScript runs only for Claude Code, in a checkout Claude Code's list trusts. Test: [`brigade/service/code.test.mjs`](../../../brigade/service/code.test.mjs#L196), "no code and no interpreter of the worktree's runs" · [`brigade/service/code-typescript.test.mjs`](../../../brigade/service/code-typescript.test.mjs#L96), "in a checkout that Claude Code's list trusts, the project's own TypeScript…" · [`brigade/service/code-typescript.test.mjs`](../../../brigade/service/code-typescript.test.mjs#L175), "no TypeScript of the project's runs for another app, and the service's copy…".
+
+**C44.** A code tool with no server installed names the missing language and downloads nothing; `install_language_server` takes a listed language alone, and a failed install says so in fixed words. Test: [`brigade/service/code.test.mjs`](../../../brigade/service/code.test.mjs#L528), "with no server installed, a code tool names the missing language and starts no…" · [`brigade/service/code.test.mjs`](../../../brigade/service/code.test.mjs#L542), "install_language_server takes a listed language and nothing else" · [`brigade/service/code.test.mjs`](../../../brigade/service/code.test.mjs#L601), "an install that fails says so in fixed words, the service log has the words of…".
+
+**C45.** With no marker file, or with the setting off, the code tools are off, and a language server stops after its idle limit. Test: [`brigade/service/code.test.mjs`](../../../brigade/service/code.test.mjs#L167), "with no marker file, or with the setting off, the code tools are off" · [`brigade/service/code.test.mjs`](../../../brigade/service/code.test.mjs#L361), "a language server stops after its idle limit, counted from its last call".
+
+**C46.** After an edit, an app's hook tells the agent the errors that edit brought and no other, and an edit that brings none says nothing. Test: [`brigade/service/edits-check.test.mjs`](../../../brigade/service/edits-check.test.mjs#L87), "an edit that brings an error answers that one and no other, and one that brings…".

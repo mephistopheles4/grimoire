@@ -29,6 +29,18 @@ across apps.
 [Transcript decision](../../adr/0034-incantation-shows-what-the-chat-heard.md) ·
 [Name decision](../../adr/0033-incantation-keeps-the-familiar-name-in-local-settings.md)
 
+## The page sets voice up
+
+A wizard in the voice page walks hearing, download, mic and voice, and the
+listener's own setup and runtime scripts do the work behind its page tools.
+The tools are the page's alone and refuse anything that opens the mic or the
+speaker while voice is on. Wisp settings reopens one step of the wizard. When
+the hearing model gives a turn's language, the delivery tells the chat which
+language to answer in: the one spoken when a kept voice speaks it, otherwise
+the main voice's.
+[Install decision](../../adr/0049-incantation-installs-on-the-owners-press-in-the-page.md) ·
+[Hearing decision](../../adr/0050-incantation-hears-many-languages-and-answers-in-a-kept-voice.md)
+
 ## Audio follows a bounded channel
 
 The listener's local control socket requires a token. A signed-in browser
