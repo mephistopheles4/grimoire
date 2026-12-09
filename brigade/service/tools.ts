@@ -92,6 +92,13 @@ const STEERING: Tool[] = [
     },
   ),
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
+  // A lead's Brigade id (docs/spec/0055-brigade-lead-in-the-brigade.md, S3.4).
+  tool(
+    'join_as_lead',
+    "Answers your Brigade lead id, which your members reach you by, and sets your name. After a reconnect in an app that gives no conversation id, give the id from an earlier start or status answer to be that lead again, with its members. Any session that gives an id becomes that lead.",
+    {},
+    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.' },
+  ),
   // A session that left asks to rejoin, and the lead decides (docs/spec/0038-brigade-rejoin.md, S3, S5 and S6).
   tool(
     'rejoin',

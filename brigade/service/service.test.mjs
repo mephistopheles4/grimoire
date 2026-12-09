@@ -31,10 +31,12 @@ import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { nextOf, REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
+// A lead's status with no members names its Brigade id first (docs/spec/0055-brigade-lead-in-the-brigade.md, S3.6).
+const NO_MEMBERS = /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
 const TOOLS = [
-  'start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume',
+  'start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume',
   'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart',
 ];
 
@@ -129,7 +131,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists twenty tools', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists twenty-one tools', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);
@@ -572,16 +574,19 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   // The mod's own call, whose answer reaches no model, does not use the warning up.
   assert.equal((await session.ask('tools/call', { name: 'start', arguments: { engine: { config: 'x' } } })).result.content.length, 1);
   const [answer, warning] = await status();
-  assert.equal(answer, 'No members.');
+  assert.match(answer, NO_MEMBERS);
   assert.match(warning, OLD);
-  assert.deepEqual(await status(), ['No members.']);
+  const again = await status();
+  assert.equal(again.length, 1);
+  assert.match(again[0], NO_MEMBERS);
   // A Codex chat, by a call with each mark of its model, is told Codex's command alone.
   // Its shim's first message can still go to the service that has ended, and gets an error then.
   await until("Codex's shim has reached the second service", async () => !(await codex.ask('ping')).error);
   const id = '0199a000-0000-7000-8000-000000000001';
   const _meta = { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't' } };
   const { content } = (await codex.ask('tools/call', { name: 'status', arguments: {}, _meta })).result;
-  assert.deepEqual([content[0].text, updates(content[1].text)], ['No members.', ['codex plugin marketplace upgrade']]);
+  assert.match(content[0].text, NO_MEMBERS);
+  assert.deepEqual(updates(content[1].text), ['codex plugin marketplace upgrade']);
   await codex.close();
   await session.close();
   await second.close();
