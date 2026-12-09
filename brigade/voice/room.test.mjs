@@ -146,7 +146,7 @@ test('0053 claim 8: a phone\'s wait answers whether voice is on and nothing else
 });
 
 test('0053 claim 10: the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async () => {
-  const secret = `C:/Users/someone/${CODE} 192.168.1.7:47613 ticket-abc`;
+  const secret = `D:/work/${CODE} 192.168.1.7:47613 ticket-abc`;
   const { room: made, told } = await room({ load: async () => { throw new Error(secret); }, recheckMs: 20 });
   // The owner's press fails; each recheck after it fails too, and goes to stderr in fixed words.
   await made.multiplayer({ isOn: true }).catch(() => {});

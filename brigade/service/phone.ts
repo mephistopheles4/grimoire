@@ -227,6 +227,8 @@ export type HostLock = {
   holds(): boolean
   /** Whether another live process holds it now. */
   elsewhere(): boolean
+  /** Whether the last take took a stale lock over from a holder that ended without letting it go. */
+  tookOver?(): boolean
 }
 
 export type HostLockOptions = {
@@ -260,6 +262,7 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
   /** This lock's own mark: a second lock of the same process, or a process that reuses a dead holder's id, is not this one. */
   const mark = `${pid} ${randomBytes(12).toString('hex')}`
   let isHeld = false
+  let wasTakenOver = false
 
   /** What the file says: its holder's id and mark, `unread` for a file that does not read, or undefined for none. */
   function holder(): { pid: number; mark: string; at: number } | 'unread' | undefined {
@@ -308,6 +311,7 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
         return true
       }
       isHeld = false
+      wasTakenOver = false
       if (make()) return (isHeld = true)
       const other = holder()
       if (other === undefined || isLive(other)) return false
@@ -319,7 +323,9 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
         return false
       }
       await new Promise(done => setTimeout(done, settleMs))
-      return (isHeld = holds())
+      isHeld = holds()
+      wasTakenOver = isHeld
+      return isHeld
     },
     release() {
       if (isHeld && holds()) rmSync(file, { force: true })
@@ -327,6 +333,7 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
     },
     holds,
     elsewhere: () => isLive(holder()),
+    tookOver: () => wasTakenOver,
   }
 }
 
@@ -454,7 +461,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       store.reload()
       // The voice server's room is new at each press: a guest of a room that ended unclosed, as when the app was
       // killed, joins again with this room's code. The owner's own phone keeps its mark (0053, S5.3).
-      if (!keepsSwitch) store.clearGuests()
+      // A room taken over from a holder that ended unclosed is new too, in either host: its guests join with this code.
+      if (!keepsSwitch || lock.tookOver?.()) store.clearGuests()
       wasHolder = true
     }
     const network = await networkNow()

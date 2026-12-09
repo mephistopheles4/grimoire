@@ -2206,3 +2206,15 @@ test('0053 claim 5: a lock whose id a live process reuses, but that nobody kept 
   assert.ok(lock.holds(), 'a twin releases nothing of the holder\'s');
   lock.release();
 });
+
+test('0053 S4.2: a service that takes a stale lock over lets in no guest of the room that ended unclosed', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  const store = openPhoneStore(folder);
+  const guest = store.join('Maya', 'Pixel', ADDRESS, Date.now());
+  writeFileSync(join(folder, HOST_LOCK), `${DEAD} ${'d'.repeat(24)}`);
+  const service = accessWith(folder, port, { lock: openHostLock(folder, { pid: 555, isAlive: aliveBut([DEAD]), settleMs: 5 }) });
+  await service.on();
+  assert.deepEqual(service.status().phones, []);
+  assert.equal((await ask(port, '/call', { key: guest.key.header, cookie: guest.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
+});
