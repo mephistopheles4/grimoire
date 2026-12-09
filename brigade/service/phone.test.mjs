@@ -15,13 +15,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
-import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
+import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openHostLock, openPhoneAccess } from './phone.ts';
 import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer } from './phone-sound.ts';
 import { acceptOf } from './sound-socket.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
-import { OWNER_NAME_SAYS, PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
+import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { browser, connect } from './stand-in.mjs';
@@ -80,6 +80,8 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
     recheckMs: 100,
     newCode: () => CODE,
     lookMs: 50,
+    // phone-voice-host.test.mjs runs the room's rules again as the voice server of Codex or Antigravity holds them (0053, claim 7).
+    ...(process.env.GRIMOIRE_PHONE_HOST === 'voice' ? { keepsSwitch: false, hostSays: PHONE_HOST_SAYS.service } : {}),
     ...rest,
   });
   opened.push(access);
@@ -1984,6 +1986,189 @@ test('0051 claims 1, 3, 4 and 6: while it hears with a phone joined, every page 
     listener('hearing', [SAM]);
     await call('voice_multiplayer', { isOn: false });
     assert.equal(await pc(), undefined);
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+// --- one host on a computer (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2; its claims 5 and 6) ---
+
+/** A fresh state folder. */
+function folderNow() {
+  const folder = join(work, String(places++));
+  mkdirSync(folder);
+  return folder;
+}
+const DEAD = 999_999;
+const aliveBut = dead => pid => !dead.includes(pid);
+
+test('0053 claim 5: one process holds phone-host.lock; another is refused while it lives, and sees it is elsewhere', async () => {
+  const folder = folderNow();
+  const alive = aliveBut([]);
+  const one = openHostLock(folder, { pid: 101, isAlive: alive, settleMs: 5 });
+  const two = openHostLock(folder, { pid: 202, isAlive: alive, settleMs: 5 });
+  assert.equal(await one.take(), true);
+  assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), '101');
+  assert.equal(await two.take(), false);
+  assert.equal(two.elsewhere(), true);
+  assert.equal(one.elsewhere(), false);
+  assert.equal(await one.take(), true, 'taking again keeps it');
+  two.release();
+  assert.ok(existsSync(join(folder, HOST_LOCK)), 'one that does not hold it frees nothing');
+  one.release();
+  assert.ok(!existsSync(join(folder, HOST_LOCK)));
+  assert.equal(await two.take(), true);
+});
+
+test('0053 claim 5: a lock whose process is gone, or that does not read, is taken over at the next attempt', async () => {
+  for (const stale of [String(DEAD), 'not a pid']) {
+    const folder = folderNow();
+    writeFileSync(join(folder, HOST_LOCK), stale);
+    const lock = openHostLock(folder, { pid: 303, isAlive: aliveBut([DEAD]), settleMs: 5 });
+    assert.equal(lock.elsewhere(), false);
+    assert.equal(await lock.take(), true, stale);
+    assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), '303');
+  }
+});
+
+test('0053 claim 5: two takeovers of a stale lock at once leave one holder', async () => {
+  for (let round = 0; round < 5; round++) {
+    const folder = folderNow();
+    writeFileSync(join(folder, HOST_LOCK), String(DEAD));
+    const alive = aliveBut([DEAD]);
+    const locks = [404, 505, 606].map(pid => openHostLock(folder, { pid, isAlive: alive, settleMs: 20 }));
+    const took = await Promise.all(locks.map(lock => lock.take()));
+    assert.equal(took.filter(Boolean).length, 1, JSON.stringify(took));
+    assert.equal(locks.filter(lock => lock.holds()).length, 1);
+  }
+});
+
+/** Phone access as `serve` makes it, over a lock the test holds. */
+const accessWith = (folder, port, more = {}) => {
+  const access = openPhoneAccess({
+    folder, port,
+    readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+    interfaces: () => 'a',
+    newCode: () => CODE,
+    certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    page: { html: '', policy: "default-src 'none'" },
+    answerPage: async () => ({}),
+    recheckMs: 100,
+    ...more,
+  });
+  opened.push(access);
+  return access;
+};
+
+test('0053 claim 5: while the voice server holds the lock, the service opens no room, writes no phone file, and refuses each phone command with its NEXT line', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  const alive = aliveBut([]);
+  const voice = accessWith(folder, port, { keepsSwitch: false, hostSays: PHONE_HOST_SAYS.service, lock: openHostLock(folder, { pid: 111, isAlive: alive }) });
+  assert.equal((await voice.on()).isOn, true);
+  assert.ok(voice.listening());
+  const service = accessWith(folder, port, { lock: openHostLock(folder, { pid: 222, isAlive: alive }) });
+  const status = await service.on();
+  assert.deepEqual({ isOn: status.isOn, why: status.why }, { isOn: false, why: 'host' });
+  assert.equal(service.listening(), undefined);
+  assert.ok(!existsSync(join(folder, 'phone.on')));
+  assert.deepEqual(service.setOwnerName('Sam'), { refused: PHONE_HOST_SAYS.voice });
+  assert.ok(!existsSync(join(folder, 'phone-owner.json')));
+  assert.match(PHONE_HOST_SAYS.voice, /\nNEXT: /);
+  assert.match(PHONE_HOST_SAYS.service, /\nNEXT: /);
+  await voice.off();
+  assert.ok(!existsSync(join(folder, HOST_LOCK)), 'off lets the lock go');
+  assert.equal((await service.on()).isOn, true);
+  assert.ok(service.listening());
+});
+
+test('0053 claim 5: a host that took the lock over reads phones.json and the owner\'s name afresh', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  const access = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 333, isAlive: aliveBut([]) }) });
+  const store = openPhoneStore(folder);
+  store.setOwner('Sam');
+  store.join('Maya', 'Pixel', ADDRESS, Date.now());
+  assert.equal(access.ownerName(), undefined, 'read at its start, before the other host wrote');
+  await access.on();
+  assert.equal(access.ownerName(), 'Sam');
+  assert.deepEqual(access.status().phones.map(p => p.person), ['Maya']);
+});
+
+test('0053 claim 6: the voice server\'s switch is in memory alone: it starts off, never writes or deletes phone.on, and leaves none when killed on', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  writeFileSync(join(folder, 'phone.on'), '');
+  const voice = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 444, isAlive: aliveBut([]) }) });
+  assert.equal(voice.status().isOn, false, 'the service\'s switch does not open it');
+  await voice.on();
+  await voice.off();
+  assert.ok(existsSync(join(folder, 'phone.on')), 'nor does it delete the service\'s');
+  rmSync(join(folder, 'phone.on'));
+  const killed = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: DEAD, isAlive: aliveBut([DEAD]) }) });
+  await killed.on();
+  assert.ok(killed.listening());
+  assert.ok(!existsSync(join(folder, 'phone.on')));
+  // Killed with the room on: its lock is stale, and no switch is left for a started service to open on.
+  killed.close();
+  writeFileSync(join(folder, HOST_LOCK), String(DEAD));
+  const service = accessWith(folder, port, { lock: openHostLock(folder, { pid: 555, isAlive: aliveBut([DEAD]) }) });
+  await sleep(200);
+  assert.equal(service.status().isOn, false);
+  assert.equal(service.listening(), undefined);
+});
+
+test('0053 claim 6: off and close free the port and let the lock go', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  const access = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 666, isAlive: aliveBut([]) }) });
+  await access.on();
+  assert.ok(existsSync(join(folder, HOST_LOCK)));
+  access.close();
+  assert.ok(!existsSync(join(folder, HOST_LOCK)));
+  const probe = net.createServer().listen(port, ADDRESS);
+  await once(probe, 'listening');
+  probe.close();
+});
+
+test('0053 claim 5: a started service joins no held listener\'s pipe: its run/phone has no token', () => {
+  const home = folderNow();
+  mkdirSync(join(home, '.grimoire', 'incantation', 'run'), { recursive: true });
+  writeFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), JSON.stringify({ pipe: `\\\\.\\pipe\\grimoire-phone-${'a'.repeat(32)}`, pipe_version: 2, page: 1, room: 1, held: 1 }));
+  assert.equal(knowsPage(home), false);
+  assert.equal(versionsDiffer(home), false);
+});
+
+test('0053 claim 5: in the service, each phone command is refused with its NEXT line while another live process holds the lock', async () => {
+  const folder = join(work, `service-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  // A live process that is not this one: the test's parent.
+  writeFileSync(join(folder, HOST_LOCK), String(process.ppid));
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    for (const phone of [{ on: {} }, { off: {} }, { renew: {} }, { erase: {} }, { status: {} }, { mark: { id: '0a1b2c3d-0000-4000-8000-00000000000a', mine: true } }, { disconnect: { id: '0a1b2c3d-0000-4000-8000-00000000000a' } }]) {
+      assert.deepEqual(await mod(phone), { refused: PHONE_HOST_SAYS.voice }, JSON.stringify(phone));
+    }
+    assert.ok(await isRefused(ask(port, '/')));
+    for (const file of ['phone.on', 'phones.json', 'phone-owner.json']) assert.ok(!existsSync(join(folder, file)), file);
+    assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), String(process.ppid), 'the other host keeps its lock');
   } finally {
     who.close?.();
     await service.close();

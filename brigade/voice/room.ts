@@ -1,0 +1,185 @@
+// The phone room of voice in Codex or Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2):
+// the voice server hosts it itself, from the Brigade service's own modules, on the pipe its listener gave it, so it
+// needs no Brigade service. It is off at each start, its switch lives in memory alone, and only the holder of
+// `phone-host.lock` opens it. It logs fixed words only, and counts nothing.
+
+import { randomBytes } from 'node:crypto'
+import { readSpeakers } from '../service/mic.ts'
+import { openPhoneAccess } from '../service/phone.ts'
+import type { PhoneAccess, PhoneOptions } from '../service/phone.ts'
+import { shownPhones } from '../service/phone-calls.ts'
+import { openPhoneCertificate } from '../service/phone-certificate.ts'
+import { interfacesNow, readNetwork } from '../service/phone-network.ts'
+import { openSharedSound } from '../service/phone-sound.ts'
+import type { PipeAt } from '../service/phone-sound.ts'
+import { PHONE_HOST_SAYS } from '../service/words.ts'
+import { namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
+import type { Line, Multiplayer } from './browser.ts'
+import { phoneVoicePage } from './page.ts'
+
+/** How long a phone's wait for voice to start or end lasts, and how often it looks, as the service's page has it. */
+const NEXT_MS = 9 * 1000
+const LOOK_MS = 250
+
+/** What the room reads of the voice that hosts it. Nothing here gives a phone a line meant for the chat. */
+export type RoomVoice = {
+  isOn(): boolean
+  /** "What was said" and the mic, as the PC's page has them, with no notice, mark, code or label. */
+  view(): { mic?: unknown; said?: string[]; lines?: readonly Line[] }
+}
+
+export type RoomOptions = {
+  /** The person's home folder: the listener's state, for the speakers and the run folder's pipe names. */
+  home: string
+  /** The Brigade service's state folder: the lock, `phones.json`, `phone-owner.json` and the certificate. */
+  folder: string
+  port: number
+  /** The pipe the listener gave this server in its first line (S4.1), or undefined while there is none. */
+  at(): PipeAt | undefined
+  voice(): RoomVoice | undefined
+  /** The familiar's name, for the chat's lines. */
+  chatName(): string
+  /** The room opened or closed: the page shows it, and the chat gets its notice (S4.6). */
+  changed(isOn: boolean): void
+  /** Writes one fixed line to stderr. */
+  failed(what: string): void
+  /** Here for the tests. */
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'lock' | 'limits' | 'recheckMs'>>
+}
+
+export type Room = {
+  /** The page's `voice_multiplayer`: the switch, the owner's display name, or one Remove. No join code: S6.2's safe form. */
+  multiplayer(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
+  isOn(): boolean
+  ownerName(): string | undefined
+  /** How many phones are joined: `speakers` go to the pages only while one is (0051, S2.1). */
+  joined(): number
+  /** Here for the tests: the phone access, and a phone's call as phone.ts hands it on. */
+  access(): PhoneAccess
+  phonePage(body: unknown, tag?: string): Promise<object>
+  /** Turns the room off, frees its port and lets the lock go. */
+  close(): Promise<void>
+}
+
+export function openRoom({ home, folder, port, at, voice, chatName, changed, failed, phone: given = {} }: RoomOptions): Room {
+  /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (0034, S4.6). */
+  const refs = new Map<string, string>()
+  const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
+  let wasOn = false
+  let isClosed = false
+
+  const sound = openSharedSound({ home, at })
+  const access = openPhoneAccess({
+    folder,
+    port,
+    readNetwork: given.readNetwork ?? (() => readNetwork()),
+    interfaces: given.interfaces ?? interfacesNow,
+    certificate: given.certificate ?? openPhoneCertificate(folder),
+    ...(given.newCode ? { newCode: given.newCode } : {}),
+    ...(given.lock ? { lock: given.lock } : {}),
+    ...(given.limits ? { limits: given.limits } : {}),
+    ...(given.recheckMs ? { recheckMs: given.recheckMs } : {}),
+    page: phoneVoicePage(),
+    home,
+    sound,
+    keepsSwitch: false,
+    hostSays: PHONE_HOST_SAYS.service,
+    answerPage: (body, tag) => phonePage(body, tag),
+    // Fixed words alone: no error text, address, port, path, name, code or ticket (S4.2).
+    failed: what => failed(`phone room: ${what === 'phone call' ? 'a call failed' : 'a check failed'}`),
+    changed: () => {
+      const isOn = access.status().isOn
+      if (isOn === wasOn) return
+      wasOn = isOn
+      changed(isOn)
+    },
+  })
+
+  const ownerName = () => access.ownerName()
+  const joined = () => (access.status().isOn ? access.status().phones.length : 0)
+
+  /**
+   * A phone's view of the page (S6.3): the lines, the speakers and the owner's display name. Never the sentence, a label
+   * or its code, `missed`, `notices`, `wisp`, `micFrom`, or a line taken from the queue to the chat.
+   */
+  function phoneView(me: string | undefined): object {
+    const host = { host: ownerName() ?? NO_OWNER_NAME }
+    const now = voice()
+    if (!now?.isOn()) return { data: { state: 'ready', ...host } }
+    const { mic, said, lines } = now.view()
+    const isHearing = (mic as { word?: unknown } | null | undefined)?.word === 'hearing'
+    const speakers = isHearing && joined() > 0 ? { speakers: speakersOf(readSpeakers(home), ownerName(), me) } : {}
+    return {
+      data: {
+        state: 'on', mic, heard: '', said: [...(said ?? [])],
+        lines: namedLines(lines ?? [], ownerName(), chatName(), true),
+        missed: [], notices: [], ...host, ...speakers,
+      },
+    }
+  }
+
+  /** A phone's wait: it answers when voice is no longer as the phone knows it, at the latest after `NEXT_MS`. */
+  function phoneNext(isOn: unknown): Promise<object> {
+    const isOnNow = () => voice()?.isOn() === true
+    return new Promise(done => {
+      const end = () => {
+        clearInterval(looks)
+        clearTimeout(patience)
+        done({ data: { isOn: isOnNow() } })
+      }
+      const looks = setInterval(() => void (isOnNow() !== isOn && end()), LOOK_MS)
+      const patience = setTimeout(end, NEXT_MS)
+      if (isOnNow() !== isOn) end()
+    })
+  }
+
+  /** What a phone may call, which phone.ts has already narrowed to `voice_view` and `voice_next` (0034, S7.6). */
+  async function phonePage(body: unknown, tag?: string): Promise<object> {
+    const { tool, inputs } = (body ?? {}) as { tool?: unknown; inputs?: { isOn?: unknown } }
+    if (tool === 'voice_view') return phoneView(tag)
+    if (tool === 'voice_next') return phoneNext(inputs?.isOn)
+    return { refused: PHONE_HOST_SAYS.service }
+  }
+
+  return {
+    async multiplayer({ isOn, owner, remove }) {
+      if (isClosed) return { refused: PHONE_HOST_SAYS.service }
+      const elsewhere = access.elsewhere()
+      if (elsewhere) return { refused: elsewhere }
+      const refused = owner === undefined ? undefined : access.setOwnerName(owner)
+      if (refused) return refused
+      const removed = remove === undefined ? undefined : [...refs].find(([, ref]) => ref === remove)?.[0]
+      if (removed !== undefined) {
+        access.disconnect(removed)
+        refs.delete(removed)
+      }
+      // Only while voice is on (S9: no phone room while voice is off).
+      const wantsOn = isOn === true && voice()?.isOn() === true
+      const status = isOn === undefined ? access.status() : wantsOn ? await access.on() : await access.off()
+      const name = ownerName()
+      return {
+        isOn: status.isOn,
+        ...(status.link ? { link: status.link } : {}),
+        ...(status.why ? { why: status.why } : {}),
+        ...(name ? { owner: name } : {}),
+        joined: shownPhones(status, name).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i]!.id) })),
+      }
+    },
+    isOn: () => access.status().isOn,
+    ownerName,
+    joined,
+    access: () => access,
+    phonePage,
+    async close() {
+      if (isClosed) return
+      isClosed = true
+      try {
+        await access.off()
+      } catch {
+        failed('phone room: it did not close cleanly')
+      }
+      access.close()
+      sound.close()
+    },
+  }
+}

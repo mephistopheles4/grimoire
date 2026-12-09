@@ -218,6 +218,14 @@ export const PHONE_SAYS = {
   failed: 'The computer did not answer. Try again.',
 } as const
 
+/** Why a phone command is refused while another process hosts the phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2). */
+export const PHONE_HOST_SAYS = {
+  /** The service's, while the voice server of Codex or Antigravity hosts it. */
+  voice: 'Phones are hosted by voice in another app now.\nNEXT: Stop voice there, or turn multiplayer off on its page.',
+  /** The voice server's, while the Brigade service or another app's voice hosts it. */
+  service: 'Phones are hosted elsewhere on this computer now: by a Claude Code chat, or by voice in another app.\nNEXT: Turn multiplayer off there, or stop voice there.',
+} as const
+
 /** What the popup says of a display name it did not save (docs/spec/0034-incantation-from-a-phone.md, S6.8). */
 export const OWNER_NAME_SAYS = {
   name: PHONE_SAYS.name,

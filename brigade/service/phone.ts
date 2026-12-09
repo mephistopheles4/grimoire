@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
@@ -18,7 +18,7 @@ import type { Down, PhoneSound, SharedSound, SoundRoute } from './phone-sound.ts
 import type { Speakers } from './sound-socket.ts'
 import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
-import { OWNER_NAME_SAYS, PHONE_SAYS } from './words.ts'
+import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts'
 
 /** The one interface the service may listen on, or why there is none (S4.2). */
 export type Network = { address: string; name: string } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
@@ -36,7 +36,7 @@ export type Certificate = {
 }
 
 /** Why nothing listens while the switch is on (S4.4, S5.5). */
-export type Why = Extract<Network, { refused: string }>['refused'] | 'port' | 'expired' | 'certificate' | 'renew'
+export type Why = Extract<Network, { refused: string }>['refused'] | 'port' | 'expired' | 'certificate' | 'renew' | 'host'
 
 /** What the band and `/incantation phones` show. Addresses go to this computer's own band alone; names also go to the note and the phones reply, which reach the model's provider (S10). */
 export type PhoneStatus = {
@@ -82,6 +82,15 @@ export type PhoneOptions = {
   limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number; unread?: number }
   /** Here for the tests: wraps the mic's pipe, so a test can hold a take while it joins. */
   wrapSound?(sound: PhoneSound): PhoneSound
+  /**
+   * Whether the switch is kept in `phone.on`, as the service keeps it. The voice server of Codex or Antigravity keeps it in
+   * memory alone: it never reads, writes or deletes that file, and starts with the room off (0053, S4.2).
+   */
+  keepsSwitch?: boolean
+  /** The lock that keeps one room on a computer (0053, S4.2). With none, `phone-host.lock` in `folder`. */
+  lock?: HostLock
+  /** Why another host's lock refuses this one's commands: the service's words, or the voice server's. */
+  hostSays?: string
 }
 
 export type PhoneAccess = {
@@ -107,6 +116,8 @@ export type PhoneAccess = {
   joinCode(): string | undefined
   /** Here for the tests: the address it listens on. */
   listening(): { address: string; port: number } | undefined
+  /** Another live process hosts the phone room: each phone command is refused with this, which names its next step (0053, S4.2). */
+  elsewhere(): string | undefined
   close(): void
 }
 
@@ -198,13 +209,122 @@ export function codeOf(typed: unknown): string | undefined {
 }
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
 
+// --- one host on a computer (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2) ---
+
+/** The lock that the Brigade service and the voice server of Codex or Antigravity both take before they open a phone room. */
+export const HOST_LOCK = 'phone-host.lock'
+/** How long a taker waits after taking over a stale lock before it reads it back: two at once leave the last one's. */
+const SETTLE_MS = 100
+
+export type HostLock = {
+  /** Takes the lock, or keeps it. False while another live process holds it, or when this one lost it. */
+  take(): Promise<boolean>
+  /** Lets it go, when this process holds it. */
+  release(): void
+  /** Whether this process holds it now, as the file says. */
+  holds(): boolean
+  /** Whether another live process holds it now. */
+  elsewhere(): boolean
+}
+
+export type HostLockOptions = {
+  /** Here for the tests: whose lock it is, and whether a process lives. */
+  pid?: number
+  isAlive?(pid: number): boolean
+  settleMs?: number
+}
+
+/** Whether a process of that id runs: one this account may not signal runs too. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (problem) {
+    return (problem as { code?: string }).code === 'EPERM'
+  }
+}
+
+/**
+ * The lock file holds the holder's process id alone. It is made only if absent, by a hard link from a file already written,
+ * so nobody reads it half made. A lock whose process is gone is taken over by an atomic rename of a new lock onto it; the
+ * taker then reads it back and goes on only if it holds its own process id.
+ */
+export function openHostLock(folder: string, { pid = process.pid, isAlive: alive = isAlive, settleMs = SETTLE_MS }: HostLockOptions = {}): HostLock {
+  const file = join(folder, HOST_LOCK)
+  let isHeld = false
+
+  function holder(): number | undefined {
+    try {
+      const text = readFileSync(file, 'utf8').trim()
+      return /^[1-9]\d{0,9}$/.test(text) ? Number(text) : 0
+    } catch {
+      return undefined
+    }
+  }
+
+  function written(): string {
+    mkdirSync(folder, { recursive: true })
+    const temp = `${file}.${pid}.${randomBytes(6).toString('hex')}.tmp`
+    writeFileSync(temp, String(pid))
+    return temp
+  }
+
+  function make(): boolean {
+    const temp = written()
+    try {
+      linkSync(temp, file)
+      return true
+    } catch {
+      return false
+    } finally {
+      rmSync(temp, { force: true })
+    }
+  }
+
+  const holds = () => holder() === pid
+  return {
+    async take() {
+      if (isHeld && holds()) return true
+      isHeld = false
+      if (make()) return (isHeld = true)
+      const other = holder()
+      if (other === pid) return (isHeld = true)
+      // A lock with a live process is that process's; one with none, or that does not read, is stale.
+      if (other === undefined || (other !== 0 && alive(other))) return false
+      const temp = written()
+      try {
+        renameSync(temp, file)
+      } catch {
+        rmSync(temp, { force: true })
+        return false
+      }
+      await new Promise(done => setTimeout(done, settleMs))
+      return (isHeld = holds())
+    },
+    release() {
+      if (isHeld && holds()) rmSync(file, { force: true })
+      isHeld = false
+    },
+    holds,
+    elsewhere() {
+      const other = holder()
+      return other !== undefined && other !== 0 && other !== pid && alive(other)
+    },
+  }
+}
+
 export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const { folder, port, readNetwork, interfaces, certificate, page, answerPage, changed = () => {}, counted = () => {}, failed = () => {} } = options
   const now = options.now ?? Date.now
   const store: PhoneStore = openPhoneStore(folder)
   const switchFile = join(folder, SWITCH_FILE)
+  const keepsSwitch = options.keepsSwitch ?? true
+  const lock = options.lock ?? openHostLock(folder)
+  const hostSays = options.hostSays ?? PHONE_HOST_SAYS.voice
+  /** Whether this process held the lock at the last look: a new take reads the store afresh (0053, S4.2). */
+  let wasHolder = false
 
-  let isOn = existsSync(switchFile)
+  let isOn = keepsSwitch && existsSync(switchFile)
   /** The join code, in memory only: a new one at each `on`, and at each start with the switch on. */
   let code: string | undefined = isOn ? (options.newCode ?? makeJoinCode)() : undefined
   let isClosed = false
@@ -302,8 +422,20 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   async function check(): Promise<void> {
     if (!isOn || isClosed) {
       stop()
+      letGo()
       why = undefined
       return
+    }
+    // One room on a computer: the other host opens none, and one that lost the lock closes its own (0053, S4.2).
+    if (!(await lock.take())) {
+      stop()
+      wasHolder = false
+      why = 'host'
+      return
+    }
+    if (!wasHolder) {
+      store.reload()
+      wasHolder = true
     }
     const network = await networkNow()
     if ('refused' in network) {
@@ -645,15 +777,22 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   function setSwitch(wanted: boolean): void {
     isOn = wanted
+    code = wanted ? (options.newCode ?? makeJoinCode)() : undefined
+    if (!keepsSwitch) return
     if (wanted) {
       mkdirSync(folder, { recursive: true })
       writeFileSync(switchFile, '')
-      code = (options.newCode ?? makeJoinCode)()
-    } else {
-      rmSync(switchFile, { force: true })
-      code = undefined
-    }
+    } else rmSync(switchFile, { force: true })
   }
+
+  /** Lets the lock go, so the other host may open its room. */
+  function letGo(): void {
+    lock.release()
+    wasHolder = false
+  }
+
+  /** Only the lock's holder writes `phones.json` and `phone-owner.json`; with no live holder, so may this one. */
+  const mayWrite = () => !lock.elsewhere()
 
   function dropPhone(id: string): void {
     sound?.leave(id)
@@ -665,6 +804,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   return {
     on: () =>
       inTurn(async () => {
+        // Another host's room stays its own: this one writes no switch, and says why (0053, S4.2).
+        if (lock.elsewhere()) return { ...status(), why: 'host' as const }
         setSwitch(true)
         await check()
         pushRoom()
@@ -676,7 +817,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         setSwitch(false)
         stop()
         why = undefined
-        store.clear()
+        if (mayWrite()) store.clear()
+        letGo()
         sound?.room(0)
         changed()
         return status()
@@ -697,8 +839,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         stop()
         why = undefined
         cert = undefined
-        store.erase()
-        certificate.erase()
+        if (mayWrite()) {
+          store.erase()
+          certificate.erase()
+        }
+        letGo()
         sound?.room(0)
         changed()
         return status()
@@ -707,6 +852,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     ownerName: () => store.owner(),
     setOwnerName(typed) {
       // An empty name clears it; one with no letter or digit, such as `---`, is no name people can read.
+      if (!mayWrite()) return { refused: hostSays }
       const name = nameOf(typed)
       if (name === null || (name !== '' && foldName(name) === '')) return { refused: OWNER_NAME_SAYS.name }
       const set = store.setOwner(name)
@@ -716,6 +862,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     },
     joinCode: () => (isOn && server ? code : undefined),
     disconnect(id) {
+      if (!mayWrite()) return false
       const was = store.disconnect(id)
       dropPhone(id)
       pushRoom()
@@ -723,6 +870,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return was
     },
     mark(id, mine) {
+      if (!mayWrite()) return false
       const before = store.list().find(p => p.id === id)
       const was = store.mark(id, mine)
       if (!was) return was
@@ -738,11 +886,13 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return phone && tagOf(phone)
     },
     listening: () => (server && at ? { address: at.address, port } : undefined),
+    elsewhere: () => (lock.elsewhere() ? hostSays : undefined),
     close() {
       isClosed = true
       clearInterval(rechecks)
       clearInterval(looks)
       stop()
+      letGo()
       sound?.close()
     },
   }

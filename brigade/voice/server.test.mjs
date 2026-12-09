@@ -6,7 +6,7 @@ import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -1179,6 +1179,84 @@ test('0053 claim 3: the tool descriptions name [guest as never the owner\'s, and
     }
     const say = modelTools(app).find(({ name }) => name === 'say').description;
     assert.match(say, /a guest phone \(`\[guest …`\) never confirms a say-back/);
+
+// --- the phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2 and S4.3; its claims 6 and 9) ---
+
+/** A room over a real TLS listener on 127.0.0.1, with a lock of its own. */
+async function roomOptions() {
+  const { fakeCertificate } = await import('../service/fake-certificate.mjs');
+  const { openHostLock } = await import('../service/phone.ts');
+  const net = await import('node:net');
+  const folder = mkdtempSync(join(tmpdir(), 'gvs-'));
+  const probe = net.createServer().listen(0, '127.0.0.1');
+  await new Promise(done => probe.once('listening', done));
+  const { port } = probe.address();
+  await new Promise(done => probe.close(done));
+  const cert = fakeCertificate(['testpc.local', '127.0.0.1']);
+  return {
+    folder,
+    room: {
+      folder, port,
+      phone: {
+        readNetwork: async () => ({ address: '127.0.0.1', name: 'testpc' }),
+        interfaces: () => 'a',
+        newCode: () => 'ABCD-EFGH',
+        certificate: { load: async () => ({ tls: { cert: cert.cert, key: cert.key }, endsAt: cert.endsAt, sha256: cert.sha256 }), make: async () => true, erase: () => {} },
+        lock: openHostLock(folder, { pid: 4242, isAlive: () => true }),
+      },
+    },
+  };
+}
+
+test('0053 S7: with VOICE_ROOM off no client is told of voice_multiplayer, and a call of it is no tool', async () => {
+  const app = await connection();
+  const { tools } = await app.ask('tools/list');
+  assert.equal(tools.some(tool => tool.name === 'voice_multiplayer'), false);
+  const page = await app.page(A);
+  assert.match(await app.text(app.call('voice_multiplayer', { key: page.key, isOn: true }, app.marks.page(A))), /^error: The voice server has no such tool/);
+});
+
+for (const name of APPS) {
+  test(`0053 claim 9: in ${name} voice_multiplayer is the page's alone: refused to the model, a helper, another page and a page without the starter's key`, async () => {
+    const { folder, room } = await roomOptions();
+    try {
+      const { app, page } = await voiceOn({ app: name, hasRoom: true, room });
+      const { tools } = await app.ask('tools/list');
+      assert.deepEqual(tools.find(tool => tool.name === 'voice_multiplayer')._meta, { ui: { visibility: ['app'] } });
+      for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_multiplayer', { key: page.key, isOn: true }, marks)).isError, true);
+      const other = await app.page(A);
+      assert.match(await other.multiplayer({ isOn: true }), /^Refused: only the page that started voice/);
+      assert.match(await app.text(app.call('voice_multiplayer', { key: 'made-up', isOn: true }, app.marks.page(A))), /\nNEXT: /);
+      assert.equal(existsSync(join(folder, 'phone-host.lock')), false, 'no refused call opened a room');
+      assert.match(await page.multiplayer({ isOn: true, owner: 'Sam' }), /^Refused: the input/, 'one change at a time');
+      app.close();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+}
+
+test('0053 claims 6 and 10: the room opens on the starter page\'s press, gives no join code, tells the chat, and closes when voice stops', async () => {
+  mock.timers.reset();
+  const { folder, room } = await roomOptions();
+  try {
+    const { app, page, listener, relayed } = await voiceOn({ hasRoom: true, room });
+    const on = await page.multiplayer({ isOn: true });
+    assert.equal(on.isOn, true);
+    assert.ok(!JSON.stringify(on).includes('ABCD-EFGH'), 'S6.2: no join code in a page answer');
+    assert.ok(existsSync(join(folder, 'phone-host.lock')));
+    await listener.hears('hello there');
+    await settle();
+    assert.match(relayed.lines.at(-1).text, /multiplayer on/);
+    assert.doesNotMatch(relayed.lines.at(-1).text, /ABCD|Sam|127\.0\.0\.1/);
+    await page.stop();
+    await settle();
+    await page.view();
+    for (let n = 0; n < 50 && existsSync(join(folder, 'phone-host.lock')); n++) await new Promise(done => setTimeout(done, 20));
+    assert.equal(existsSync(join(folder, 'phone-host.lock')), false, 'voice stopping closed the room and let the lock go');
+    app.close();
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });
 

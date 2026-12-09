@@ -102,7 +102,8 @@ const FROM = /^from \[voice from /
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
-export type TranscriptLine = { from: 'mic' | 'chat'; who: string; text: string }
+/** One line of "What was said": the owner's mic, a phone's (with its person and phone, docs/spec/0053, S4.5), or the chat's. */
+export type TranscriptLine = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
 
 /** What the page draws: the state, and while voice is on, the mic and the words. */
 export type View = {
@@ -137,6 +138,8 @@ export type Voice = {
   close(end: End): void
   /** Ends the listener with nothing said and nobody told. */
   drop(): void
+  /** A notice that goes with the next line to the chat, such as `multiplayer on` (docs/spec/0053, S4.6). It holds no code or name. */
+  note(what: 'multiplayer on' | 'multiplayer off'): void
 }
 
 /** `label` is the beginning of each line: in Codex it holds the chat's code. */
@@ -624,6 +627,9 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     chat, key, isOn, next, sent, view, mute, say, working, reload, preview, close,
     isActive: () => phase !== 'over' || isListening,
     dip: async act => (await listener.ask(act)) ?? 'failed',
+    note(what) {
+      if (isOn()) notices.push(what)
+    },
     drop() {
       finish()
       listener.close()

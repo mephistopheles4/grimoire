@@ -1,0 +1,159 @@
+// The phone room of voice in Codex or Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2, S4.3,
+// S6.2 and S6.3), over a real TLS listener on 127.0.0.1, which stands in for the one private interface. The claim
+// numbers are that spec's S8. The rules it shares with the service's room run again in phone-voice-host.test.mjs.
+
+import { after, afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fakeCertificate } from '../service/fake-certificate.mjs';
+import { HOST_LOCK, openHostLock } from '../service/phone.ts';
+import { PHONE_HOST_SAYS } from '../service/words.ts';
+import { openRoom } from './room.ts';
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+const rooms = [];
+afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
+
+const ADDRESS = '127.0.0.1';
+const NAME = 'testpc';
+const CODE = 'ABCD-EFGH';
+const CERT = fakeCertificate([`${NAME}.local`, ADDRESS]);
+let folders = 0;
+
+async function freePort() {
+  const probe = net.createServer().listen(0, ADDRESS);
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise(done => probe.close(done));
+  return port;
+}
+
+/** A voice that the test holds: on or off, with what its page view says. */
+const voiceOf = (view = {}) => {
+  const it = { on: true, view: () => ({ mic: { word: 'hearing' }, said: ['Hello.'], lines: [{ from: 'mic', who: 'You', text: 'the purple walrus' }, { from: 'chat', who: 'Chat', text: 'Hello.' }], missed: ['lost words'], notices: [{ what: 'stt-dropped' }], sentence: 'Voice is on', wisp: {}, micFrom: 'pc', ...view }) };
+  return { ...it, isOn: () => it.on, set: on => (it.on = on) };
+};
+
+async function room({ voice = voiceOf(), load, pid = 777, alive = () => true, recheckMs } = {}) {
+  const folder = join(work, String(folders++));
+  const home = join(work, `home-${folders}`);
+  mkdirSync(folder);
+  mkdirSync(home);
+  const port = await freePort();
+  const told = { changed: [], failed: [] };
+  let isVoiceOn = true;
+  const made = openRoom({
+    home, folder, port,
+    at: () => undefined,
+    voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }),
+    chatName: () => 'Wisp',
+    changed: isOn => told.changed.push(isOn),
+    failed: line => told.failed.push(line),
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make: async () => true, erase: () => {} },
+      lock: openHostLock(folder, { pid, isAlive: alive, settleMs: 5 }),
+      ...(recheckMs ? { recheckMs } : {}),
+    },
+  });
+  rooms.push(made);
+  return { room: made, folder, home, port, told, voiceOff: () => (isVoiceOn = false) };
+}
+
+test('0053 S4.2: the room is off at its start, opens on the owner\'s press while voice is on, and tells the chat each change', async () => {
+  const { room: made, told, folder } = await room();
+  assert.equal(made.isOn(), false);
+  const on = await made.multiplayer({ isOn: true });
+  assert.equal(on.isOn, true);
+  assert.equal(on.link, `https://${ADDRESS}:${(made.access().listening()).port}/`);
+  assert.ok(existsSync(join(folder, HOST_LOCK)));
+  assert.equal(existsSync(join(folder, 'phone.on')), false, 'the switch is in memory alone');
+  const off = await made.multiplayer({ isOn: false });
+  assert.equal(off.isOn, false);
+  assert.deepEqual(told.changed, [true, false]);
+  assert.equal(existsSync(join(folder, HOST_LOCK)), false);
+});
+
+test('0053 S9: with voice off the room does not open', async () => {
+  const { room: made, voiceOff } = await room();
+  voiceOff();
+  assert.equal((await made.multiplayer({ isOn: true })).isOn, false);
+  assert.equal(made.access().listening(), undefined);
+});
+
+test('0053 claim 10: the join code is in no page answer while the safe form of S6.2 stands', async () => {
+  const { room: made } = await room();
+  const answers = [await made.multiplayer({ isOn: true }), await made.multiplayer({}), await made.multiplayer({ owner: 'Sam' })];
+  for (const answer of answers) assert.ok(!JSON.stringify(answer).includes(CODE), JSON.stringify(answer));
+  assert.equal(answers[2].owner, 'Sam');
+});
+
+test('0053 claim 5: while another live process holds the lock the room opens nothing, and its switch is refused with its NEXT line', async () => {
+  const { room: first, folder } = await room({ pid: 801 });
+  await first.multiplayer({ isOn: true });
+  const second = openRoom({
+    home: work, folder, port: await freePort(), at: () => undefined,
+    voice: () => ({ isOn: () => true, view: () => ({}) }),
+    chatName: () => 'Wisp', changed: () => {}, failed: () => {},
+    phone: { readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },
+  });
+  rooms.push(second);
+  assert.deepEqual(await second.multiplayer({ isOn: true }), { refused: PHONE_HOST_SAYS.service });
+  assert.equal(second.access().listening(), undefined);
+  assert.match(PHONE_HOST_SAYS.service, /\nNEXT: /);
+});
+
+test('0053 claim 6: closing the room frees its port, lets the lock go and tells the chat, and the next room starts off', async () => {
+  const { room: made, folder, told } = await room();
+  await made.multiplayer({ isOn: true });
+  const { port } = made.access().listening();
+  await made.close();
+  assert.equal(existsSync(join(folder, HOST_LOCK)), false);
+  assert.deepEqual(told.changed, [true, false]);
+  const probe = net.createServer().listen(port, ADDRESS);
+  await once(probe, 'listening');
+  probe.close();
+  const { room: next } = await room();
+  assert.equal(next.isOn(), false);
+});
+
+test('0053 claim 8: a phone\'s view holds the lines, the speakers\' names and the host, and never the sentence, a label, missed, notices, wisp or micFrom', async () => {
+  const { room: made } = await room();
+  await made.access().setOwnerName('Sam');
+  const { data } = await made.phonePage({ tool: 'voice_view', inputs: {} });
+  for (const never of ['sentence', 'missed', 'notices', 'wisp', 'micFrom', 'label', 'line']) {
+    if (never === 'missed' || never === 'notices') assert.deepEqual(data[never], [], never);
+    else assert.equal(data[never], undefined, never);
+  }
+  assert.equal(data.host, 'Sam');
+  assert.deepEqual(data.lines, [{ from: 'mic', who: 'Sam (host)', text: 'the purple walrus' }, { from: 'chat', who: 'Wisp', text: 'Hello.' }]);
+  assert.doesNotMatch(JSON.stringify(data), /lost words|stt-dropped|Voice is on|\[voice/);
+});
+
+test('0053 claim 8: a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {
+  const { room: made } = await room();
+  assert.deepEqual(await made.phonePage({ tool: 'voice_next', inputs: { isOn: false } }), { data: { isOn: true } });
+  for (const tool of ['voice_multiplayer', 'voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
+    assert.deepEqual(await made.phonePage({ tool, inputs: {} }), { refused: PHONE_HOST_SAYS.service }, tool);
+  }
+});
+
+test('0053 claim 10: the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async () => {
+  const secret = `C:/Users/someone/${CODE} 192.168.1.7:47613 ticket-abc`;
+  const { room: made, told } = await room({ load: async () => { throw new Error(secret); }, recheckMs: 20 });
+  // The owner's press fails; each recheck after it fails too, and goes to stderr in fixed words.
+  await made.multiplayer({ isOn: true }).catch(() => {});
+  await new Promise(done => setTimeout(done, 150));
+  made.access().close();
+  assert.ok(told.failed.length > 0, 'a failed recheck is told');
+  for (const line of told.failed) {
+    assert.match(line, /^phone room: (a call failed|a check failed|it did not close cleanly)$/, line);
+  }
+});

@@ -7,15 +7,21 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { HOST_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
-import { readMic as readOwnMic } from '../service/mic.ts'
-import { VERSION } from '../service/names.ts'
+import { readMic as readOwnMic, readMicFrom, readSpeakers } from '../service/mic.ts'
+import { ownPlace, readSettings, VERSION } from '../service/names.ts'
+import { pipeFromHolder } from '../service/phone-sound.ts'
+import type { PipeAt } from '../service/phone-sound.ts'
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
+import { namedLines, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
+import type { Listener } from './listener.ts'
+import { openRoom } from './room.ts'
+import type { Room, RoomOptions } from './room.ts'
 import { KEY_MARK, voicePage } from './page.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
-import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_TOOLS, PAGE_URI, REFUSED, sentenceOf } from './tools.ts'
+import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_URI, pageTools, REFUSED, sentenceOf, VOICE_ROOM } from './tools.ts'
 import type { SchemaProp, Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
 import type { Say, Voice } from './voice.ts'
@@ -33,6 +39,12 @@ export type ServerOptions = {
   readMic?: () => ReturnType<typeof readOwnMic>
   applySettings?: typeof applyWispPatch
   previewOffVoice?: typeof runOffVoicePreview
+  /** The phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2): `VOICE_ROOM` unless a test says otherwise. */
+  hasRoom?: boolean
+  /** Here for the tests: the room's folder, port, network, certificate and lock. */
+  room?: Partial<Pick<RoomOptions, 'folder' | 'port' | 'phone'>>
+  /** Where the room's fixed error words go: stderr. */
+  failed?(line: string): void
 }
 
 export type Server = {
@@ -90,7 +102,10 @@ function fits(tool: Tool, args: Args): boolean {
   return true
 }
 
-export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview }: ServerOptions): Server {
+const REF = /^[0-9a-f]{16}$/
+
+export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`) }: ServerOptions): Server {
+  const PAGE_TOOLS = pageTools(hasRoom)
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
   /** Read once, so every page of a connection is the same one. */
@@ -110,6 +125,46 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   const calls = new Map<unknown, AbortController>()
   const code = randomMark(6)
   const label = isCodex ? `${LABEL.slice(0, -1)} ${code}]` : LABEL
+  /** The phone room of this voice, from the owner's first press: none at each start (S4.2). */
+  let room: Room | undefined
+  /** The pipe the listener of this voice gave in its first line (S4.1): its token is in memory alone. */
+  let phoneAt: PipeAt | undefined
+
+  /** Closes the room: voice stopping, the listener ending, or this server ending (S4.2). */
+  function closeRoom(): void {
+    const was = room
+    room = undefined
+    phoneAt = undefined
+    void was?.close()
+  }
+
+  function makeRoom(): Room {
+    const folder = roomGiven.folder ?? ownPlace(undefined, home).folder
+    const own = voice
+    return openRoom({
+      home,
+      folder,
+      port: roomGiven.port ?? readSettings(folder).phonePort,
+      at: () => phoneAt,
+      voice: () => (voice === own ? own : undefined),
+      chatName: () => readWispSettings(home).name,
+      // The page shows it, and the next line to the chat carries the notice, with no code or name (S4.6).
+      changed: isOn => own?.note(isOn ? 'multiplayer on' : 'multiplayer off'),
+      failed,
+      ...(roomGiven.phone ? { phone: roomGiven.phone } : {}),
+    })
+  }
+
+  /** The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. */
+  async function multiplayer(args: Args): Promise<Given> {
+    const { isOn, owner, remove } = args as { isOn?: boolean; owner?: string; remove?: string }
+    if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return refused(REFUSED.input)
+    if (remove !== undefined && !REF.test(remove)) return refused(REFUSED.input)
+    if (!voice?.isOn()) return refused(REFUSED.roomOff)
+    room ??= makeRoom()
+    const answer = await room.multiplayer({ ...(isOn !== undefined && { isOn }), ...(owner !== undefined && { owner }), ...(remove !== undefined && { remove }) })
+    return 'refused' in answer ? refused(answer.refused) : done(answer)
+  }
 
   function greet(params: Message): Host | undefined {
     if (isMember) return undefined
@@ -170,7 +225,9 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     const { chat } = from
     const key = args.key as string
     const isStarter = voice?.key === key && voice.chat === chat
+    if (room && !voice?.isOn()) closeRoom()
     if (name === 'voice_start') return start(chat, key)
+    if (name === 'voice_multiplayer') return isStarter ? multiplayer(args) : refused(REFUSED.starter)
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
     if (name === 'voice_view') return done(view(app, chat))
     if (name === 'voice_settings') return handleSettings(args)
@@ -226,7 +283,17 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     setup = await guard(home)
     if (setup !== 'ok') return refused(setup)
     if (voice?.isActive()) return elsewhere
-    voice = startVoice({ chat, key, label, listener: openListener(listen(home)), readMic, home })
+    closeRoom()
+    const listener = openListener(listen(home)) as Listener & { phone?: Promise<unknown> }
+    voice = startVoice({ chat, key, label, listener, readMic, home })
+    const own = voice
+    // The pipe's address and token, from the listener's first line alone (S4.1).
+    void listener.phone?.then(given => {
+      if (voice === own) phoneAt = pipeFromHolder(given, home)
+    })
+    void listener.ended.then(() => {
+      if (voice === own) closeRoom()
+    })
     return done({ state: 'starting' })
   }
 
@@ -235,11 +302,23 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     const sentence = app === 'codex' ? { sentence: sentenceOf(code) } : {}
     const wisp = readWispSettings(home)
     const own = voice?.chat === chat ? voice.view() : undefined
-    if (voice?.isOn() && own) return { ...own, ...sentence, wisp }
+    if (voice?.isOn() && own) return { ...withRoom(own), ...sentence, wisp }
     if (setup !== 'ok') return { state: 'guard', guard: setup, wisp }
     // After a start that another voice stood in the way of, each look asks whether it still does.
     if (own && own.why !== 'busy') return { ...own, ...sentence, wisp }
     return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence, wisp }
+  }
+
+  /**
+   * What the PC's page gets as `browser.ts` gives it (S4.5): the owner's display name in place of `You`, whose mic is heard,
+   * and who speaks while a phone is joined (0051). Only while the room is there; with none, the view is as before.
+   */
+  function withRoom(own: ReturnType<Voice['view']>): object {
+    if (!room) return own
+    const owner = room.ownerName()
+    const lines = namedLines(own.lines ?? [], owner, readWispSettings(home).name)
+    const speakers = own.mic?.word === 'hearing' && room.joined() > 0 ? { speakers: speakersOf(readSpeakers(home), owner, undefined) } : {}
+    return { ...own, lines, micFrom: readMicFrom(home), ...speakers }
   }
 
   async function call(app: Host, { id, params }: Message): Promise<Given | undefined> {
@@ -290,6 +369,9 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       }
       return error(-32601, 'The voice server does not know this method.')
     },
-    close: () => voice?.drop(),
+    close: () => {
+      closeRoom()
+      voice?.drop()
+    },
   }
 }

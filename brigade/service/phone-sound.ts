@@ -89,10 +89,25 @@ function runPhoneOf(home: string): { pipe: string; token: Buffer; page: boolean;
     return undefined
   }
 }
+/** Where a pipe is and how to join it. */
+export type PipeAt = { pipe: string; token: Buffer; page: boolean; room: boolean }
+
 /** The pipe to join: only a listener of this end's version (S8.2). */
-function pipeOf(home: string): { pipe: string; token: Buffer; page: boolean; room: boolean } | undefined {
+function pipeOf(home: string): PipeAt | undefined {
   const at = runPhoneOf(home)
   return at && at.version === PIPE_VERSION ? at : undefined
+}
+
+/**
+ * The pipe a held listener gave its holder in its first line (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.1),
+ * read as `run/phone` is: its token never goes to a file, so the holder passes it here. Undefined for anything else.
+ */
+export function pipeFromHolder(given: unknown, home: string): PipeAt | undefined {
+  const at = given as { pipe?: unknown; token?: unknown; pipe_version?: unknown; page?: unknown; room?: unknown } | null
+  if (typeof at !== 'object' || at === null || typeof at.pipe !== 'string' || typeof at.token !== 'string' || !/^[0-9a-f]{64}$/.test(at.token)) return undefined
+  if (!PIPE.test(at.pipe) && !(SOCKET.test(at.pipe) && at.pipe.startsWith(join(home, '.grimoire', 'incantation', 'run')))) return undefined
+  if (at.pipe_version !== PIPE_VERSION) return undefined
+  return { pipe: at.pipe, token: Buffer.from(at.token, 'hex'), page: at.page === 1, room: at.room === 1 }
 }
 
 /** Whether the listener running now takes the page as the PC's mic: its `run/phone` has `"page": 1` (0044, S5.4) and this pipe version. */
@@ -117,10 +132,13 @@ export type SoundRoute = {
   refused?(id: string): void
 }
 
-export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = () => {}, refused = () => {}, connectMs = 2000 }: SoundRoute & {
+export function openPhoneSound({ home, at: given, down, ended, muted = () => {}, dropped = () => {}, refused = () => {}, connectMs = 2000 }: SoundRoute & {
   home: string
+  /** The pipe from its caller, a listener's holder, in place of `run/phone` (docs/spec/0053, S4.1). */
+  at?: () => PipeAt | undefined
   connectMs?: number
 }): PhoneSound {
+  const locate = given ?? (() => pipeOf(home))
   let pipe: Socket | undefined
   /** Each phone whose mic is open, by id, with its number on this pipe (S8.2): new at each `o`, never used again on it. */
   const phones = new Map<string, number>()
@@ -157,7 +175,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
       if (pipeKnowsRoom) send(messageOf('u', numberOf(latestPeers)))
       return
     }
-    const at = pipeOf(home)
+    const at = locate()
     if (at && (hearing.size > 0 || (latestPeers > 0 && at.room))) void joinPipe()
   }
 
@@ -187,7 +205,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   }
 
   function joinPipeNow(): Promise<Socket | undefined> {
-    const at = pipeOf(home)
+    const at = locate()
     if (!at) return Promise.resolve(undefined)
     return new Promise(resolve => {
       const socket = connect(at.pipe)
@@ -381,11 +399,12 @@ export type SharedSound = {
   close(): void
 }
 
-export function openSharedSound({ home, connectMs }: { home: string; connectMs?: number }): SharedSound {
+export function openSharedSound({ home, at, connectMs }: { home: string; at?: () => PipeAt | undefined; connectMs?: number }): SharedSound {
   const routes: { route: SoundRoute; isMine(id: string): boolean }[] = []
   const routeOf = (id: string) => routes.find(r => r.isMine(id))?.route
   const sound = openPhoneSound({
     home,
+    ...(at ? { at } : {}),
     ...(connectMs === undefined ? {} : { connectMs }),
     down: (id, what) => routeOf(id)?.down(id, what),
     ended: id => routeOf(id)?.ended(id),
