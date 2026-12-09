@@ -297,6 +297,10 @@ computer. The button answers in the pane with the command's words. The Codex app
 page starts on the lead that opened it, and **Change** lists the others. There is one page at a time: opening another ends
 the one before.
 
+In Claude Desktop a Claude Code lead's page opens in the app's Browser pane, beside the chat, as the Incantation page does.
+The small arrow out of a box at its top right opens the same page in your default browser and ends the one in the pane.
+Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
+
 An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you press its pane's **Open in browser** or type `/brigade browser` in
 it, and is there as long as its Brigade pane is open and the page is signed in. The page shows what that pane shows of its
 cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card

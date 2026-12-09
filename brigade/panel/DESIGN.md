@@ -446,6 +446,8 @@ B4. **The level** goes up and down as in the app, with a goal at Turbo. After a 
 
 B5. **Sign out** is a text button at the right of the lead's bar, and stands below the list and below `No lead is open`. It asks nothing first: the owner can open the page again at once, and nothing is lost.
 
+B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (spec 0021, S3.6): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and ends the page in the pane. Its answer, or why it was refused, shows under it.
+
 B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6.
 
 B7. **What is not there:** **Send it**, because there is no chat to send to, so each line is there to copy (Q3); and Incantation's line, because what the microphone hears can count as the owner's words.

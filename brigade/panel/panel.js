@@ -610,6 +610,7 @@
     draft: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 3.5v.1M11.5 7v.1`,
     right: 'M6 4l4 4l-4 4', down: 'M4 6l4 4l4-4', search: 'M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.5 10.5l3 3',
     flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8',
+    popout: 'M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3.5a.5.5 0 0 1-.5.5h-8.5a.5.5 0 0 1-.5-.5v-8.5a.5.5 0 0 1 .5-.5h3.5',
   };
   const icon = (name, look = '') => h('svg', { class: `icon ${look}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: ICONS[name] }));
 
@@ -1379,8 +1380,20 @@
     const id = snap.activeLead;
     const { label, harness } = shownLead();
     return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
-      button('Change', change, { look: 'text-button' }), signOut());
+      button('Change', change, { look: 'text-button' }), signOut(), popOut());
   }
+
+  /**
+   * The page in Claude Desktop's Browser pane opens itself in the default browser, on the lead it shows, which ends this
+   * copy (spec 0021, S3.6). The service says whether this page is in the pane.
+   */
+  const popOut = () => snap?.inPane === true && h('button', {
+    key: 'popout', type: 'button', class: 'icon-button popout', 'aria-label': 'Open in your browser', title: 'Open in your browser',
+    'aria-disabled': isWaiting('popout') ? 'true' : undefined,
+    onclick: () => press('popout', undefined, 'panel_popout', {}, ({ said }) => note('popout', said)),
+  }, icon('popout'));
+  /** The sign where no lead bar is: at the top right of the page. */
+  const popOutLine = () => snap?.inPane === true && h('div', { key: 'popout-line', class: 'popout-line' }, popOut(), noteAt('popout'));
 
   /** Where the page has signed in, it can sign out (B5). */
   const signOut = () => {
@@ -1396,6 +1409,7 @@
   const passage = ({ title, says }) => [h('h2', { tabindex: '-1' }, title), says.map(text => h('p', { class: 'soft' }, text))];
 
   const picker = () => whole(
+    popOutLine(),
     passage(host.words.pick),
     h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt, harness }) => {
       const name = nameOf(id, label);
@@ -1427,10 +1441,11 @@
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none), signOut());
+    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), signOut());
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
+        noteAt('popout'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
         ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),

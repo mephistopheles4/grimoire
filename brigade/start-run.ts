@@ -49,7 +49,7 @@ export type EngineAnswer =
 
 /** What the mod asks: to open a page, to give its seat another session id, to keep what its pane shows, to hear of a press, or to end the seat. */
 export type BrowserInput =
-  | { open: { session: string }; seat?: string }
+  | { open: { session: string; isInPane?: boolean }; seat?: string }
   | { seat: string; move: { session: string } }
   | { seat: string; state: LeadState }
   | { seat: string; listen: { results: PressResult[] } }

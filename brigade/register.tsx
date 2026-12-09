@@ -94,9 +94,11 @@ import {
   NOT_CONNECTED,
   askPage,
   checkPress,
+  hasPane,
   isBrowserCommand,
   isTypedHere,
   pressId,
+  showInPane,
   stateOf,
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
@@ -3701,7 +3703,12 @@ async function openInBrowser($: EngineInterface, proof: unknown): Promise<string
   const at = await where($)
   if ('error' in at) return BROWSER_SAYS.noFolder
   const before = browserSeat
-  const answer = await askPage($, { config: at.config, browser: { open: { session: at.id }, ...(before === undefined ? {} : { seat: before.key }) } })
+  const ask = (isInPane: boolean, seat = before?.key) => askPage($, { config: at.config, browser: { open: { session: at.id, ...(isInPane && { isInPane }) }, ...(seat === undefined ? {} : { seat }) } })
+  // In Claude Desktop the panel opens in its Browser pane, as the Incantation page does, and else
+  // in the default browser (spec 0021, S3.6). An older service gives no link and opens the
+  // browser itself. When the pane refuses the link, the default browser opens, on the same seat.
+  let answer = await ((await hasPane($)) ? ask(true) : ask(false))
+  if (answer !== undefined && !('refused' in answer) && answer.link !== undefined && !(await showInPane($, answer.link))) answer = await ask(false, answer.seat ?? before?.key)
   if (answer === undefined) return BROWSER_SAYS.noAnswer
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
   if (answer.said === undefined) return BROWSER_SAYS.updating

@@ -4,6 +4,8 @@ Status: Draft, revision 3, after Design round 2, the final one. In force when th
 
 Changed on 2026-12-04 by GRIM-165: rows 2 to 6 of the audit on GRIM-164, which the owner approved ("All 23"). What held no website and no steered model without another road is gone, and the text says what is so now. The seat's key was in row 2 and stayed: a steered model shares its mod's connection, and the key is what it lacks. So the answers to questions 2, 3 and 5 of S14, and the tickets of S11, are the record of what was first built.
 
+Changed on 2026-12-09, on the owner's ask by voice, through the head-chef lead: the panel opens in Claude Desktop's Browser pane, as the Incantation page does, with a pop-out sign at its top right that opens it in the default browser (S3.6). The owner, on what is locked in the pane: nothing is. "The autonomy thing is literally just a file that you already have access to. I don't get why you're trying to protect me against you so much." So the page in the pane does what the page in the default browser does, and the allow stays refused from both, as before. Where there is no Browser pane, the default browser opens as before.
+
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 
 Route: sensitive, for it adds a sign-in. Thorough, with the security pair on this spec and on each ticket's diff.
@@ -18,6 +20,7 @@ Route: sensitive, for it adds a sign-in. Thorough, with the security pair on thi
   - [S3.3 Each request](#s33-each-request)
   - [S3.4 What is written to disk](#s34-what-is-written-to-disk)
   - [S3.5 macOS and Linux](#s35-macos-and-linux)
+  - [S3.6 The Browser pane of Claude Desktop](#s36-the-browser-pane-of-claude-desktop)
 - [S4. `web-panel`](#s4-web-panel)
   - [S4.1 One page, two hosts](#s41-one-page-two-hosts)
   - [S4.2 Which lead](#s42-which-lead)
@@ -122,7 +125,7 @@ New file `brigade/service/web.ts`, on Node's own `http` and `crypto`. No depende
 
 1. **Who asks.** The mod, for `/brigade browser`, over the pipe (S5.2); or the panel in the Antigravity app, with a new app-only tool `panel_open_browser`. That tool has the guard of the panel's other tools: it refuses any call marked as the model's. Where the app names no conversation (the panel's fallback mode) no lead asks, so the button is not there and the tool refuses.
 2. **The link.** The service makes a random 256-bit code and the address `http://127.0.0.1:<port>/#<code>`. The code works once, for 60 seconds. A new link first ends all that was there: the link before it, the page that is signed in, every connection and the port. The service then listens on a new port. So whoever held the old page or its connections cannot keep the new page out.
-3. **Who opens it.** The service itself starts `explorer.exe`, by its full path in the folder `SystemRoot` names, with the address as one argument and no shell. The address is in no answer on the pipe, so no model, transcript or tool result has it. The opener runs in the service's data folder.
+3. **Who opens it.** The service itself starts `explorer.exe`, by its full path in the folder `SystemRoot` names, with the address as one argument and no shell. The address is in no answer on the pipe, so no model, transcript or tool result has it. The opener runs in the service's data folder. Since 2026-12-09 the one exception is the Browser pane of Claude Desktop (S3.6), where the mod gets the address and hands it to the app's own tool.
 4. **Whether it opened.** An opener that started counts as opened, whatever its exit code, because `explorer.exe` exits 1 also when it worked. One that still runs after 15 seconds is ended and counts too. Only one that could not be started is a failure.
 5. **The exchange.** The page takes the code out of its address with `history.replaceState` before anything else, then sends `POST /sign-in` with it. The answer is a new random 256-bit token and the lead that asked. The service keeps both in memory and compares them as text.
 6. **One page.** A page whose token has ended or whose port has closed says `This page has ended. To go on, open the panel again from your lead.` A code that was used or is wrong gets the same. The same words serve a lead in Claude Code and one in the Antigravity app.
@@ -166,6 +169,16 @@ Since GRIM-269 the panel opens there too (the head-chef lead's pick for the owne
 
 **What it costs.** The one-time link is the opener's argument, so on Linux another account of a shared computer can read it from the command line, and a managed host's endpoint telemetry can carry it. That was why version 1 kept to Windows; it is the residual accepted for the Incantation page (decision 748), and it now covers this page too.
 
+### S3.6 The Browser pane of Claude Desktop
+
+Since 2026-12-09, on the owner's ask (see the top). The route is the Incantation page's ([spec 0028](0028-voice-page-in-a-browser.md); [spec 0044](0044-incantation-hears-through-the-page.md), S7.1, GRIM-326), and the code is shared: `hasPane` and `showInPane` in `brigade/browser-panel.ts`.
+
+1. **Where it opens.** `/brigade browser` and **Open in browser** in the pane first ask whether the engine lists both of the app's tools, `mcp__Claude_Browser__preview_start` and `mcp__ccd_view__show_pane`, by those exact names. When it does, the mod's `open` call carries `isInPane: true`. The service then makes the link as in S3.2, starts no opener, and answers the link with the seat and `Opened the Brigade panel beside the chat.` The mod gives the link to the first tool and has the second show the pane. It keeps the link nowhere. With no such tools, outside Claude Desktop, the call is as before and the default browser opens.
+2. **When the pane refuses.** When either tool refuses or fails, the mod asks again without `isInPane`, with the seat key the first answer gave, so the default browser opens on the same seat and its new link ends the one the pane did not take. An older service, which knows no `isInPane`, opens the default browser itself and gives no link, and the mod then calls no tool.
+3. **What the page in the pane may do.** The same as in the default browser: the tools of S4.3, with the allow refused, as from any page a model can drive (spec 0033, S5.2). Nothing more is locked there, by the owner's words above.
+4. **The pop-out sign.** The snapshot of a page in the pane says `inPane: true`, and the page draws a small icon button, **Open in your browser**, at the right of the lead bar, or at the top right where no lead is chosen. Its press calls `panel_popout`, a tool of the page in a browser alone, which takes only `lead`. The service answers `Opening this page in your browser.`, and 200 ms later makes a new link for the default browser on that lead when it is live, or on none. That link ends the page in the pane, which then says that it has ended. The seat of a Claude Code lead stays, because a page that is being opened counts as one that is there. A page in the default browser has no sign, and its `panel_popout` is refused: `only the Brigade panel in the Browser pane opens itself in the default browser`, with `NEXT: Type /brigade browser in the lead's chat to open the panel again.`
+5. **What it costs.** The link passes through the mod's `status` answer and the app's tool call, so Claude Code's own program and other plugins' `tool.call` hooks see it (outside the scope), as for the Incantation page. A model of the chat in Claude Desktop has the Browser pane's tools, and can read and press the page there; the owner took that above, and the same model could already drive a page in the default browser on that computer.
+
 ## S4. `web-panel`
 
 ### S4.1 One page, two hosts
@@ -192,7 +205,7 @@ A browser names no conversation, so the panel runs as it does in fallback mode t
 
 `panel.ts` splits in two what `callOfPage` does now: finding out who asks and for which lead, and doing it. A page in the app and a page in a browser differ in the first part only.
 
-1. `POST /call` takes `{ tool, inputs }`. `tool` is one of `panel_snapshot`, `panel_request_detail`, `panel_set_autonomy`, `panel_mark_decision`, `panel_toggle_todo`, `panel_answer_request`, `panel_stop_member`, `panel_take_over`, and since [spec 0026](0026-brigade-member-messages.md) `panel_member_messages`, and `panel_open_member` (GRIM-159). Every other name is refused: the service's own tools for leads, `panel_open_browser` and `panel_mic_command` included. The inputs are checked as they are for the app, and a snapshot for a browser never holds the microphone's state.
+1. `POST /call` takes `{ tool, inputs }`. `tool` is one of `panel_snapshot`, `panel_request_detail`, `panel_set_autonomy`, `panel_mark_decision`, `panel_toggle_todo`, `panel_answer_request`, `panel_stop_member`, `panel_take_over`, and since [spec 0026](0026-brigade-member-messages.md) `panel_member_messages`, and `panel_open_member` (GRIM-159), and since 2026-12-09 `panel_popout`, which only the page in the Browser pane may use (S3.6). Every other name is refused: the service's own tools for leads, `panel_open_browser` and `panel_mic_command` included. The inputs are checked as they are for the app, and a snapshot for a browser never holds the microphone's state.
 2. An act runs as the owner, on the connection of the chosen lead and under that lead's own key, so a member of another lead is out of its reach. For an Antigravity lead the key is the connection with the conversation, as today. For a seat it is the bare connection, which is how the service files the members that a Claude Code lead started. That holds for finding its members, for an answer, for a stop and for a takeover.
 3. "The whole input was loaded before **Allow once**" is kept for each page by itself. One page's loading does not let another allow.
 4. The panel's own guards stay: the half second before a new request's buttons work, the two presses for **Stop**, the digest for **Mark all as read**.
@@ -379,6 +392,7 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 16. A mark, a tick and a level with its goal from the browser are written by the mod, through the paths of the pane, once each. A press that the mod did not fetch within 5 seconds is never applied later. The mod refuses any other act in a `listen` answer, and leaves a field that it does not know.
 17. A session id has one seat, which the last connection to ask for it has. A `state`, a `listen`, a `move` and a `leave` without its key are refused, also from the same connection, and with its key from another. A seat and its state are gone when its connection ends, and 15 seconds after its last call. After the page is signed out the mod makes no more calls, and in a session where the command was never typed it makes none for the seat.
 18. Live, with the owner: one page in the default browser on Windows leads a Claude Code session and then an Antigravity conversation: a permission request answered, a decision flagged, a to-do ticked, a level lowered, a line copied.
+19. Since 2026-12-09 (S3.6): with both of the Browser pane's tools listed, `/brigade browser` gives the link to the pane and starts no opener; when either tool refuses, or neither is listed, the default browser opens on the same seat. The page in the pane has `inPane` in its snapshot, and its `panel_popout` opens the default browser on its lead, ends the page in the pane and keeps the seat. A page in the default browser has no `inPane`, and its `panel_popout` is refused.
 
 ## S13. Out of scope
 

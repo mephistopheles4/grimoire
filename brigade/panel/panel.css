@@ -71,6 +71,9 @@ header:empty { display: none; }
 footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--line); background: var(--ground); }
 .views { flex: 1; padding: 0 var(--side) 20px; }
 .lead { display: flex; align-items: center; gap: 8px; padding: 8px var(--side); border-bottom: 1px solid var(--line); background: var(--raised); }
+/* The pop-out sign of the page in Claude Desktop's Browser pane (spec 0021, S3.6). */
+.lead .popout { width: var(--low); height: var(--low); }
+.popout-line { display: flex; flex-direction: column; align-items: flex-end; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 0 var(--side); }
 .tabs button { display: flex; align-items: center; gap: 6px; height: max(40px, var(--tall)); margin: 0 -4px -1px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-weight: 500; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }

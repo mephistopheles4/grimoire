@@ -182,9 +182,10 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     giveUp(seat)
   }
 
-  async function open(who: Caller, lead: unknown, own: Seat | undefined): Promise<BrowserAnswer | { refused: string }> {
+  /** With `isInPane`, the link is in the answer, for the mod to give to Claude Desktop's Browser pane (spec 0021, S3.6). */
+  async function open(who: Caller, lead: unknown, own: Seat | undefined, isInPane: boolean): Promise<BrowserAnswer | { refused: string }> {
     if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
-    if (!web.canOpen()) return { said: WEB_SAYS.unsupported }
+    if (!isInPane && !web.canOpen()) return { said: WEB_SAYS.unsupported }
     const seat = own ?? { key: randomBytes(16).toString('hex'), who, lead, presses: new Map() }
     if (own) {
       move(own, lead)
@@ -193,12 +194,14 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       clear(lead)
       seats.set(lead, seat)
     }
-    const opened = await web.open(lead)
+    let link: string | undefined
+    const opened = await web.open(lead, isInPane ? given => void (link = given) : undefined)
     if (opened !== 'opened' && !own) drop(seat)
+    const said = link === undefined ? WEB_SAYS[opened] : WEB_SAYS.beside
     // Its connection can have ended meanwhile, and the page its sign-in.
-    if (seats.get(lead) !== seat) return { said: WEB_SAYS[opened] }
+    if (seats.get(lead) !== seat) return { said }
     keep(seat)
-    return { said: WEB_SAYS[opened], seat: seat.key }
+    return { said, seat: seat.key, ...(link === undefined ? {} : { link }) }
   }
 
   function settle(seat: Seat, results: PressResult[]): void {
@@ -244,7 +247,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     const given = (engine.browser ?? {}) as Args
     const own = [...seats.values()].find(seat => seat.key === given.seat && seat.who === who)
     if (given.open) {
-      const opened = await open(who, (given.open as Args).session, own)
+      const opened = await open(who, (given.open as Args).session, own, (given.open as Args).isInPane === true)
       return 'said' in opened && who.olderCopy ? { ...opened, said: `${opened.said} ${chatCopyIsOld(who.olderCopy)}` } : opened
     }
     if (!own) return { refused: SEAT_REFUSALS.seat }

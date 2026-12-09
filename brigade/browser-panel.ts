@@ -1,7 +1,8 @@
 // What the mod tells the Brigade service for the panel in a browser, and what it takes from it
 // (docs/spec/0021-brigade-panel-browser.md, S5). The writes are register.tsx's. No runtime import
 // from the engine, and erasable syntax, so Node can run it as it is. `askPage` is the one call,
-// also for the Incantation page (./voice-page.ts).
+// also for the Incantation page (./voice-page.ts), and `showInPane` the one way into Claude
+// Desktop's Browser pane for both pages (spec 0021, S3.6; spec 0028).
 
 import type { EngineInterface } from 'claude-code'
 import {
@@ -51,6 +52,35 @@ export async function askPage($: EngineInterface, engine: { config: string } & (
     return browserAnswer(await $.mcp.call(server.server, 'status', { engine }))
   } catch (err) {
     return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
+  }
+}
+
+/** The app's own tools: one opens an address in a new tab of the Browser pane, and the other shows that pane. A chat outside Claude Desktop has none. */
+export const PANE_TOOL = 'mcp__Claude_Browser__preview_start'
+export const SHOW_TOOL = 'mcp__ccd_view__show_pane'
+
+/** Whether the engine lists both of the Browser pane's tools by those exact names. */
+export async function hasPane($: EngineInterface): Promise<boolean> {
+  try {
+    const tools = new Set((await $.tool.list()).map(({ name }) => name))
+    return tools.has(PANE_TOOL) && tools.has(SHOW_TOOL)
+  } catch {
+    return false
+  }
+}
+
+/** Calls a tool of the app's own, which asks nobody. Answers whether it did what it is for. */
+async function callTool($: EngineInterface, call: { tool: string } & Record<string, unknown>): Promise<boolean> {
+  const { deny, isError } = (await $.tool.call(call as never)) as { deny?: unknown; isError?: unknown }
+  return deny === undefined && isError !== true
+}
+
+/** Opens a one-time link in a new tab of the Browser pane, and shows the pane. False when one of the two refused: a page that nobody sees is none. The link is kept nowhere. */
+export async function showInPane($: EngineInterface, link: string): Promise<boolean> {
+  try {
+    return (await callTool($, { tool: PANE_TOOL, url: link })) && (await callTool($, { tool: SHOW_TOOL, pane: 'preview' }))
+  } catch {
+    return false
   }
 }
 
