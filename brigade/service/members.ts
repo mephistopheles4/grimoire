@@ -261,6 +261,12 @@ type Reported = { at: number; by: Tie['by']; text: string; isCut: boolean }
 /** `isUrgent` marks the lead's interrupt and its unpausing send: never steered, and handed ahead of a service notice (docs/spec/0052-brigade-message-mid-work.md, S4). */
 type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean }
 
+/**
+ * A lead's inbox, in memory alone (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.3 to S4.5): the messages in order,
+ * the number the next one gets, when each member's message of the last hour was handed out, and the waits on it.
+ */
+type LeadInbox = { held: (Held & { n: number })[]; next: number; handed: number[]; waits: Set<() => void> }
+
 /** What a caller may ask the code tools about (./code.ts). */
 export type Reach = {
   /** A member's worktree, and for a lead the checkout it was launched in. A rename there asks for no trust, and a member changes nothing else. */
@@ -318,6 +324,8 @@ export type Members = {
   reset(caller: Caller): void
   /** The fixed lines for a lead's answer: one for each member it steers that a session asks to rejoin as, once in 10 minutes (0038, S4.2). */
   rejoinNotes(caller: Caller, lead: string | undefined): string[]
+  /** The messages in a lead's inbox that the cap lets go, each marked as data, taken out of it to go beside its answer (0055, S5.4). */
+  inbox(caller: Caller, lead: string | undefined): string[]
   /** Attaches the Antigravity wake tracker after service startup. */
   setWakes?(wakes: Wakes): void
 }
@@ -410,6 +418,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const leadIds = openLeadIds(folder, { error: problem => files.error('lead-ids', problem) })
   /** The callers by the lead key they last called under, to tell a live lead (spec 0055, S3.6). */
   const keyCallers = new Map<string, Caller>()
+  /** Each lead's inbox, by its Brigade id. */
+  const inboxes = new Map<string, LeadInbox>()
   const members = new Map<string, Member>()
   let passes: Pass[] = []
   let rejoins: Rejoin[] = []
@@ -1066,18 +1076,102 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   async function wait(who: Acting, member: Member): Promise<Answer> {
+    // A lead's wait returns early too when a message comes to its inbox (0055, S5.4).
+    const inbox = who.member || who.leadId === undefined ? undefined : inboxOf(who.leadId)
+    const isWaiting = isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0
     // A member that has ended changes no more.
-    const isChanged =
-      (isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0) &&
-      (await new Promise<boolean>(resolve => {
-        const watcher = () => (clearTimeout(timer), resolve(true))
-        const timer = setTimeout(() => (member.watchers.delete(watcher), resolve(false)), WAIT_MS)
-        member.watchers.add(watcher)
-      }))
+    const woke =
+      inbox && takable(inbox).length > 0
+        ? 'inbox'
+        : isWaiting
+          ? await new Promise<'member' | 'inbox' | undefined>(resolve => {
+              const done = (why?: 'member' | 'inbox') => (clearTimeout(timer), member.watchers.delete(watcher), inbox?.waits.delete(onInbox), resolve(why))
+              const watcher = () => done('member')
+              const onInbox = () => done('inbox')
+              const timer = setTimeout(done, WAIT_MS)
+              member.watchers.add(watcher)
+              inbox?.waits.add(onInbox)
+            })
+          : undefined
     if (!who.member && !who.isStranger && who.leadUuid) {
       wakes?.onMemberAck('wait', who.leadUuid, member.record.id, member.record.state, member.record.stateAt)
     }
-    return { text: `${isChanged ? 'Changed.' : 'No change.'}\n${JSON.stringify(view(who, member))}` }
+    const head = woke === 'member' ? 'Changed.' : woke === 'inbox' ? `No change. ${INBOX_SAYS.came}` : 'No change.'
+    return { text: `${head}\n${JSON.stringify(view(who, member))}` }
+  }
+
+  // --- a lead's inbox (docs/spec/0055-brigade-lead-in-the-brigade.md, S4 and S5.4) ---
+
+  function inboxOf(id: string): LeadInbox {
+    let inbox = inboxes.get(id)
+    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set() }))
+    return inbox
+  }
+
+  /** A lead by its Brigade id, or by its name. */
+  function findLead(wanted: unknown): LeadIdRecord | undefined {
+    if (typeof wanted !== 'string' || wanted === '') return undefined
+    return leadIds.byId(wanted) ?? leadIds.all().find(lead => lead.name === wanted)
+  }
+
+  /** The members' messages handed to this lead in the last hour (S4.4). */
+  function handedOf(inbox: LeadInbox): number {
+    inbox.handed = inbox.handed.filter(at => at > Date.now() - HOUR_MS)
+    return inbox.handed.length
+  }
+
+  /** The messages that may go now, in order: a member's only while the cap has room, and a lead's always (S4.4). */
+  function takable(inbox: LeadInbox): LeadInbox['held'] {
+    let room = settings.maxWakesPerHour - handedOf(inbox)
+    return inbox.held.filter(held => !held.isPeer || room-- > 0)
+  }
+
+  // Any session to any lead, live or not: it may come back (S4.1). COLD WAKE does not apply to a lead.
+  function sendToLead(who: Acting, lead: LeadIdRecord, message: unknown): Answer {
+    if (typeof message !== 'string' || message.trim() === '') return { refused: REFUSALS.message }
+    if (message.length > MAX_READ) return { refused: REFUSALS.long }
+    if (who.leadId === lead.id) return { refused: REFUSALS.self }
+    const inbox = inboxOf(lead.id)
+    if (inbox.held.length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
+    // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not (S4.4).
+    const isPeer = who.member !== undefined
+    const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
+    const held = { text: message, firstLine, isPeer, n: inbox.next++ }
+    inbox.held.push(held)
+    if (!takable(inbox).includes(held)) return { text: INBOX_SAYS.leadCapped(lead.id) }
+    const waits = [...inbox.waits]
+    for (const wake of waits) wake()
+    return { text: waits.length > 0 ? 'delivered' : INBOX_SAYS.toLead(lead.id) }
+  }
+
+  /** A lead's wait on its own inbox: at once when a message may go, else up to WAIT_MS for one (S5.4). */
+  async function waitInbox(who: Acting): Promise<Answer> {
+    if (who.leadId === undefined) return { refused: REFUSALS.member }
+    const inbox = inboxOf(who.leadId)
+    const came =
+      takable(inbox).length > 0 ||
+      (await new Promise<boolean>(resolve => {
+        const done = (why: boolean) => (clearTimeout(timer), inbox.waits.delete(onInbox), resolve(why))
+        const onInbox = () => done(true)
+        const timer = setTimeout(() => done(false), WAIT_MS)
+        inbox.waits.add(onInbox)
+      }))
+    return { text: came ? INBOX_SAYS.came : INBOX_SAYS.none }
+  }
+
+  /** Takes what may go out of a lead's inbox, as the texts to go beside its answer (S5.4). */
+  function inbox(caller: Caller, lead: string | undefined): string[] {
+    // An answer to a connection that has ended reaches nobody, so the messages stay; and its lead has gone.
+    if (!caller.isOpen) return []
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}`, leadUuid: lead })
+    // A code tool's call is a lead's first call too (S3.1).
+    asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
+    const box = inboxOf(who.leadId as string)
+    const going = takable(box)
+    if (going.length === 0) return []
+    box.held = box.held.filter(held => !going.includes(held))
+    for (const held of going) if (held.isPeer) box.handed.push(Date.now())
+    return going.map(held => INBOX_SAYS.entry(held.n, held.firstLine, held.text))
   }
 
   async function status(who: Acting, request: unknown, note?: unknown): Promise<Answer> {
@@ -1688,7 +1782,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (tool === 'answer') return answer(who, args, whoOverride)
     if (tool === OWNER_ENTRY) return whoOverride === 'owner' ? ownerEntry(who, args) : { refused: REFUSALS.ownerOnly }
 
+    // A lead waits on its own inbox (0055, S5.4).
+    if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
     const member = find(args.member)
+    // A send reaches a lead by its id or its name too, a live member's name first (0055, S4.1).
+    const lead = member || tool !== 'send' ? undefined : findLead(args.member)
+    if (lead) return sendToLead(who, lead, args.message)
     if (!member) return { refused: REFUSALS.member }
     if (tool === 'take_over') return takeOver(who, member)
     // A rejoined member's tie takes its steering lead's messages (0038, S6); any other send goes to the inbox (0042, S3).
@@ -1765,7 +1864,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       leadIds.rename(lead.id, name)
     }
     asLead(who, lead, true)
-    return { text: `You are Brigade lead ${lead.id}${nameOfLead(lead)}. Members reach you with send, by this id.` }
+    const waiting = inboxes.get(lead.id)?.held.length ?? 0
+    return { text: `You are Brigade lead ${lead.id}${nameOfLead(lead)}. Members reach you with send, by this id. ${INBOX_SAYS.waiting(waiting)}` }
   }
 
   // --- what an earlier run of the service left ---
@@ -1806,6 +1906,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     reachOf,
     reset: who => reset(who),
     rejoinNotes,
+    inbox,
     held: () => begun + holds().length,
     holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.running !== undefined && canResume(member) })),
     forRestart,
