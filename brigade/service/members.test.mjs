@@ -435,13 +435,13 @@ test('claim 48: a lead with no members is told nothing after its connection rest
 const LEAD_ID = /You are Brigade lead ([0-9a-f]{32})/;
 const idOf = text => LEAD_ID.exec(text)?.[1];
 
-test('0055 claims 1 and 3: a lead gets one id at its first call, start and join_as_lead answer it, and a known id, a name and a member are checked', async () => {
+test('0055 claims 1 and 3: a lead gets one id at its first call, status and join_as_lead answer it, and a known id, a name and a member are checked', async () => {
   await serve();
   const lead = await asLead();
   const id = idOf(await lead.call('status'));
   assert.ok(id, 'status names the id');
   assert.equal(idOf(await lead.call('status')), id, 'the same id at the next call');
-  assert.equal(idOf(await run(lead, 'worker')), id, "start's answer names it");
+  await run(lead, 'worker');
   assert.match(await lead.call('join_as_lead', { name: 'kitchen-1' }), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));
   assert.match(await lead.call('status'), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));
 
@@ -474,7 +474,7 @@ test('0055 claims 2 and 3: a lead with no conversation takes its id back with jo
   assert.equal(idOf(await next.call('status')), id);
 });
 
-test('0055 claim 2: a lead whose conversation comes back on a new connection keeps its id and its members', async () => {
+test('0055 claim 2: a lead whose conversation comes back on a new connection keeps its id, and join_as_lead brings its members back', async () => {
   await serve();
   const CHAT = { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000001') };
   const chat = await asLead();
@@ -485,6 +485,8 @@ test('0055 claim 2: a lead whose conversation comes back on a new connection kee
 
   const again = await asLead();
   assert.equal(idOf(await again.call('status', {}, CHAT)), id);
+  assert.equal(recordOf('of-chat').leadGone, true, 'a call alone keeps the left-behind path of today');
+  await again.call('join_as_lead', { id }, CHAT);
   assert.equal(recordOf('of-chat').leadGone, false);
   assert.doesNotMatch(await again.call('read', { member: 'of-chat' }, CHAT), /^Refused/);
 });

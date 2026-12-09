@@ -958,9 +958,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const running = await member.starting
     if (!running) return { refused: FAILED[record.reason ?? 'start'], more }
     const copy = copyNote(member)
-    // The lead's own Brigade id, which its members reach it by (spec 0055, S3.1).
-    const leadLine = who.leadId === undefined ? undefined : `You are Brigade lead ${who.leadId}.`
-    const text = [`Started ${record.name}: member ${record.id}. Folder: ${record.worktree}.`, running.said, copy, leadLine].filter(Boolean).join(' ')
+    const text = [`Started ${record.name}: member ${record.id}. Folder: ${record.worktree}.`, running.said, copy].filter(Boolean).join(' ')
     return isMods ? toMod({ result: text }) : { text }
   }
 
@@ -1721,10 +1719,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   // --- a lead's Brigade id (spec 0055, S3) ---
 
-  /** Ties the caller to its lead record, and brings back the members filed under the lead's earlier keys (S3.5). */
-  function asLead(who: Acting, lead: LeadIdRecord): void {
+  /** Ties the caller to its lead record. With `isJoin`, it also brings back the members filed under the lead's earlier keys (S3.5). */
+  function asLead(who: Acting, lead: LeadIdRecord, isJoin = false): void {
     who.leadId = lead.id
     keyCallers.set(who.leadKey, who)
+    if (!isJoin) return
     const earlier = new Set(lead.keys.filter(key => key !== who.leadKey))
     for (const member of members.values()) {
       const { record } = member
@@ -1765,7 +1764,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (typeof name !== 'string' || !goodName(name) || isTaken) return { refused: REFUSALS.joinName }
       leadIds.rename(lead.id, name)
     }
-    asLead(who, lead)
+    asLead(who, lead, true)
     return { text: `You are Brigade lead ${lead.id}${nameOfLead(lead)}. Members reach you with send, by this id.` }
   }
 
