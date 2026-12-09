@@ -78,20 +78,19 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
     'if (!rulesAllowTool(await $.tool.check({ tool: START_NAME, input }))) return refuseStart(…)',
     'if (!(await offered($))) return refuseStart(…)',
     'leads($)',
+    'const checked = checkInputs(input)',
+    "if ('why' in checked) return refuseStart(…)",
+    'const leadId = await askLeadId($)',
+    'if (leadId === NOT_CONNECTED) return refuseStart(…)',
+    'if (leadId === undefined) return refuseStart(…)',
     'const at = await where($)',
     "const sessions = 'error' in at ? undefined : await readSessions(at.config, sessionIo($))",
-    "const own = 'error' in at ? undefined : sessions?.rows.find(r => r.sessionId === at.id)",
-    'if (sessions === undefined) return refuseStart(…)',
-    'if (own === undefined) return refuseStart(…)',
-    'const checked = checkInputs(input, own.name)',
-    "if ('why' in checked && checked.why.startsWith('lead:')) return refuseStart(…)",
-    "if ('why' in checked) return refuseStart(…)",
-    "return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)",
+    "return startRun($, checked.value, leadId, 'error' in at ? '' : at.config, sessions, progress)",
     '})',
     "return 'answered' in done ? await done.answered : done",
     '}',
   ]);
-  for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|checked\.why), (?:[A-Z_]+|'[^'$]*'|answer\.next \?\? [A-Z_]+)\)$/, l);
+  for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|NOT_CONNECTED\.refused|checked\.why), (?:[A-Z_]+|'[^'$]*'|NOT_CONNECTED\.next|answer\.next \?\? [A-Z_]+)\)$/, l);
   const handler = between("on('tool.call', { tool: START_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /startBackground\(\$, e as unknown as Record<string, unknown>, next\.signal, progress\)/, "the handler passes the call's own signal");
   // The service checks and starts the member; its order is tested in brigade/service/acp.test.mjs.

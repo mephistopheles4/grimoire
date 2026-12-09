@@ -877,13 +877,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const facts = engine === undefined ? undefined : engineFacts(engine)
     const isMods = engine !== undefined
     if (isMods && (!facts || harness !== CLAUDE_CODE)) return { refused: REFUSALS.input }
-    // The service cannot know a caller's name: only the mod's start, which read it from its session file, names the lead (spec 0046, S2.1).
-    const checked = checkInputs(fields, facts?.leadName)
+    // The prompt names the starting lead by its Brigade id, from the service's own records, on every route (spec 0055, S6).
+    const starting = startingLead(who, facts?.leadId)
+    if (facts && !starting) return { refused: REFUSALS.input }
+    const checked = checkInputs(fields, starting && (starting.name === undefined ? { id: starting.id } : { id: starting.id, name: starting.name }))
     if ('why' in checked) return { refused: checked.why === NOTE_REASONS.keys ? REFUSALS.input : checked.why }
     const input = checked.value
     const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
     // The mod's start sends what its pane knows of the names in use: the cards, the sessions and its own tries (spec 0017, S5.2).
-    const lead = input.lead === undefined ? [] : [input.lead]
+    const lead = input.lead?.name === undefined ? [] : [input.lead.name]
     const known = (): Known =>
       facts
         ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, ...lead], tried: facts.tried, isComplete: facts.isComplete }
@@ -970,6 +972,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const copy = copyNote(member)
     const text = [`Started ${record.name}: member ${record.id}. Folder: ${record.worktree}.`, running.said, copy].filter(Boolean).join(' ')
     return isMods ? toMod({ result: text }) : { text }
+  }
+
+  /** The lead a start names: the one whose id the mod sent, the caller's own, or for a member the lead it was started under (spec 0055, S6.1 and S7.1). */
+  function startingLead(who: Acting, sent: string | undefined): LeadIdRecord | undefined {
+    if (sent !== undefined) return leadIds.byId(sent)
+    if (who.member) {
+      const key = who.member.record.lead
+      return leadIds.all().find(lead => lead.keys.includes(key))
+    }
+    return who.leadId === undefined ? undefined : leadIds.byId(who.leadId)
   }
 
   // What the lead is told of a new member's copy of the plugin.
@@ -1779,6 +1791,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const given = await start(who, args, signal)
       return 'refused' in given ? toMod({ refused: given.refused, next: nextOf(given.refused) }) : given
     }
+    // The mod learns its lead's id, which its start sends back (spec 0055, S5.2 and S6.2). A member has none.
+    if (engine && tool === 'status' && engine.lead === true) return { text: JSON.stringify(who.member || who.leadId === undefined ? {} : { leadId: who.leadId }) }
     if (who.member && LEAD_ONLY.has(tool)) return { refused: REFUSALS.leadOnly }
     if (tool === 'status') return status(who, args.request, args.note)
     // A member that has ended may ask to rejoin as itself, and report once admitted (0038, S3.2).

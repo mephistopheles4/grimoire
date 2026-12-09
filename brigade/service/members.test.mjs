@@ -458,6 +458,9 @@ test('0055 claims 1 and 3: a lead gets one id at its first call, status and join
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   assert.equal(await member.call('join_as_lead', { id }), `Refused: ${REFUSALS.joinMember}.`);
   assert.doesNotMatch(await member.call('status'), LEAD_ID, 'a member has no lead id');
+  // The mod's question for its lead's id (0055, S6.2): a lead's own, and none for a member.
+  assert.deepEqual(JSON.parse(await lead.call('status', { engine: { lead: true } })), { leadId: id });
+  assert.deepEqual(JSON.parse(await member.call('status', { engine: { lead: true } })), {});
 
   const otherId = idOf(await other.call('status'));
   assert.match(await other.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));

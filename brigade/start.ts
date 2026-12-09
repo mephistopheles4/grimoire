@@ -34,7 +34,7 @@ export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'n
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4 and spec 0046 S2.7). */
 export const DESCRIPTION =
-  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host), model, effort and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its own name. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
+  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host), model, effort and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -47,8 +47,10 @@ export const NAME_REASONS = {
 
 // --- the inputs (S2.1), the note (issue 578), the issue and the lead (spec 0046) ----------------
 
-/** The checked inputs. `lead` is no input: it is the caller's own session name, which only the mod can read (spec 0046, S2.1). */
-export type Inputs = { name: string; repository: string; issue?: string; model: string; effort: string; folder: string; note?: string; lead?: string }
+/** The starting lead, as its Brigade record has it (docs/spec/0055-brigade-lead-in-the-brigade.md, S6): its id, and its name when it has one. */
+export type Lead = { id: string; name?: string }
+/** The checked inputs. `lead` is no input: the service adds the starting lead from its own records (spec 0055, S6.1). */
+export type Inputs = { name: string; repository: string; issue?: string; model: string; effort: string; folder: string; note?: string; lead?: Lead }
 const KEYS = ['name', 'repository', 'model', 'effort', 'folder']
 const OPTIONAL = ['issue', 'note']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -162,21 +164,8 @@ export const ISSUE_REASONS = {
 }
 export const isIssue = (v: string): boolean => ISSUE_KEY.test(v) || ISSUE_NUMBER.test(v) || (v.length <= MAX_LINK && ISSUE_LINK.test(v))
 
-/** The lead's name, as the caller's session file holds it (spec 0046, S2.1): any characters but these, up to 200. A lone
- *  surrogate is refused too: JSON writes it as six characters, and no person could type it back. */
-const MAX_LEAD = 200
-const UNSEEN = /[\p{Cc}\p{Cs}\p{Default_Ignorable_Code_Point}\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{2028}\u{2029}]/u
-export const LEAD_REASONS = {
-  none: 'lead: your session has no name',
-  length: 'lead: your session name is over 200 characters',
-  chars: 'lead: your session name holds a control, hidden or line-break character',
-}
-function leadRule(name: unknown): string | undefined {
-  if (typeof name !== 'string' || name.trim() === '') return LEAD_REASONS.none
-  if ([...name].length > MAX_LEAD) return LEAD_REASONS.length
-  if (UNSEEN.test(name)) return LEAD_REASONS.chars
-  return undefined
-}
+/** A lead's Brigade id: 32 lower-case hex digits (spec 0055, S3.1). */
+export const LEAD_ID = /^[0-9a-f]{32}$/
 
 /** A host name of labels with an optional port, as `host/path` names it. */
 const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::[1-9][0-9]{0,4})?$/
@@ -225,14 +214,20 @@ function shape(raw: unknown): Checked<Inputs> {
 
 /** The tool's five fields, its optional issue and note: exactly those keys, every one a string, each by its own rule
  *  (the note by rules 1 to 3 of issue 578). None is rewritten; the first that fails refuses the call. The folder is
- *  only length-checked here; S4 owns its spelling. `leadName` is the caller's own session name, which the mod reads
- *  from the engine and never takes from the model, or undefined where the caller's name cannot be known: the value
- *  then holds no lead (spec 0046, S2.1). */
-export function checkInputs(raw: unknown, leadName: unknown): Checked<Inputs> {
+ *  only length-checked here; S4 owns its spelling. `lead` is the starting lead from the service's own records, never
+ *  from the model or an app's title, or undefined where there is none: the value then holds no lead (spec 0055, S6).
+ *  A lead that is not a record's shape throws: it can only come from the service's own code. */
+export function checkInputs(raw: unknown, lead?: unknown): Checked<Inputs> {
   const r = shape(raw)
-  if ('why' in r || leadName === undefined) return r
-  const why = leadRule(leadName)
-  return why === undefined ? { value: { ...r.value, lead: leadName as string } } : { why }
+  if ('why' in r || lead === undefined) return r
+  if (!isLead(lead)) throw new Error('start: the lead is not a Brigade lead record')
+  return { value: { ...r.value, lead: lead.name === undefined ? { id: lead.id } : { id: lead.id, name: lead.name } } }
+}
+
+/** A lead record's id and name, as lead-ids.ts keeps them. */
+function isLead(v: unknown): v is Lead {
+  if (!isRecord(v) || !Object.keys(v).every(k => k === 'id' || k === 'name')) return false
+  return typeof v.id === 'string' && LEAD_ID.test(v.id) && (v.name === undefined || (typeof v.name === 'string' && goodName(v.name)))
 }
 
 function passed(i: unknown): Inputs {
@@ -246,15 +241,16 @@ function passed(i: unknown): Inputs {
 // --- the prompt (S2.3; spec 0046, S2.4) ----------------------------------------------------
 
 /** The prompt's text for inputs that passed their own rules. It names no tracker: the member finds the issue's record
- *  as its repository's own instructions say. The lead's name is a JSON string, so nothing in it can end the quote, and
- *  a note follows under the tool's own label, so the member can tell the lead's words from the owner's (issue 578). */
+ *  as its repository's own instructions say. It names the lead by its Brigade id, the same on every route, with the
+ *  record's name as a JSON string when it has one (spec 0055, S6.1), and a note follows under the tool's own label, so
+ *  the member can tell the lead's words from the owner's (issue 578). */
 function promptOf(i: Inputs): string {
   const first = i.issue === undefined
     ? `Your work is in ${i.repository}, and your lead's first message says what it is.`
     : `Your work is ${i.issue} in ${i.repository}; find its record as that repository's own instructions say.`
   const second = i.lead === undefined
     ? 'Your lead is the session that started you, which reads what you write here.'
-    : `Your lead is the session named ${JSON.stringify(i.lead)}: send your questions and reports there.`
+    : `Your lead is Brigade lead ${i.lead.id}${i.lead.name === undefined ? '' : `, named ${JSON.stringify(i.lead.name)}`}: send your questions and reports to it with the Brigade service's send tool.`
   let prompt = `${first} ${second}`
   if (i.note !== undefined) prompt += ` Your lead, not the owner, adds: ${i.note}`
   return prompt

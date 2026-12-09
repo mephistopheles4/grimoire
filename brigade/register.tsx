@@ -86,6 +86,7 @@ import {
 import {
   browserAnswer,
   engineAnswer,
+  leadIdAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
 import type { BrowserAnswer, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
@@ -3852,7 +3853,6 @@ const START_SCHEMA = {
     note: field(200),
   },
 }
-const RENAME_NEXT = 'Rename this session in Claude so its name keeps the rule, then call again.'
 const START_CAUGHT = {
   deny: "start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.\nNEXT: Look for it in the Brigade service's status, tell the owner, and retry nothing.",
 }
@@ -3883,16 +3883,15 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     if (!rulesAllowTool(await $.tool.check({ tool: START_NAME, input }))) return refuseStart(RULES_RULE, RULES_NEXT)
     if (!(await offered($))) return refuseStart(OFFER_RULE, OFFER_NEXT)
     leads($)
-    // The caller's own name is the session file's for this session id, whole: it names the member's lead (spec 0046, S2.1).
+    const checked = checkInputs(input)
+    if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
+    // The member's lead is this session, by the Brigade id the service gives it, never by an app's title (spec 0055, S6.2).
+    const leadId = await askLeadId($)
+    if (leadId === NOT_CONNECTED) return refuseStart(NOT_CONNECTED.refused, NOT_CONNECTED.next)
+    if (leadId === undefined) return refuseStart("lead: the Brigade service gave this session's lead id no answer", 'Call again; if it is refused again, tell the owner.')
     const at = await where($)
     const sessions = 'error' in at ? undefined : await readSessions(at.config, sessionIo($))
-    const own = 'error' in at ? undefined : sessions?.rows.find(r => r.sessionId === at.id)
-    if (sessions === undefined) return refuseStart("lead: this session's own name could not be read", 'Call again; if it is refused again, tell the owner.')
-    if (own === undefined) return refuseStart('lead: your session has no name', 'Name this session in Claude, then call again.')
-    const checked = checkInputs(input, own.name)
-    if ('why' in checked && checked.why.startsWith('lead:')) return refuseStart(checked.why, RENAME_NEXT)
-    if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
-    return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)
+    return startRun($, checked.value, leadId, 'error' in at ? '' : at.config, sessions, progress)
   })
   // The queue moves on once the call is sent; the answer is waited for here.
   return 'answered' in done ? await done.answered : done
@@ -3901,14 +3900,14 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 // The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
 // members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
 // fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
-async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
+async function startRun($: EngineInterface, i: StartInputs, leadId: string, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
-  // The lead's name rides in the engine facts, which only the mod sends; no input holds it.
-  const { lead: leadName = '', ...inputs } = i
+  // The lead's id rides in the engine facts, which only the mod sends; no input holds it.
+  const { lead: _none, ...inputs } = i
   const engine: EngineInput = {
     config,
     session: await $.session.id(),
-    leadName,
+    leadId,
     titles: cards.map(c => c.title),
     sessionNames: sessions?.rows.map(r => r.name) ?? [],
     tried: [...attempted],
@@ -3934,6 +3933,19 @@ async function startRun($: EngineInterface, i: StartInputs, config: string, sess
       return refuseStart(answer.refused, answer.next ?? 'Call again with that changed, or tell the owner.')
     })
   return { answered }
+}
+
+/** This session's Brigade lead id, asked of the service at each start, since `join_as_lead` can change it (spec 0055,
+ *  S3.4 and S6.2). The mod's calls share the lead's connection, so the service answers the lead's own id. Undefined when
+ *  it gives none: an older service, or a failure. */
+async function askLeadId($: EngineInterface): Promise<string | typeof NOT_CONNECTED | undefined> {
+  try {
+    const server = await $.mcp.connect('brigade').catch(() => undefined)
+    if (server === undefined || !server.isConnected) return NOT_CONNECTED
+    return leadIdAnswer(await $.mcp.call(server.server, 'status', { engine: { lead: true } }))
+  } catch {
+    return undefined
+  }
 }
 
 // end startBackground
