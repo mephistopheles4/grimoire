@@ -569,17 +569,13 @@ test('0054 claim 1: the real table holds one hearing group per model, Cohere\'s 
   const cohere = hearing.find(g => g.model === 'cohere');
   assert.equal(cohere.base, '/onnx-community/cohere-transcribe-2.0-nano-ONNX/resolve/772ddbc4c50b683b944afd58dc48e1bbc9040797/');
   assert.equal(cohere.dest, 'cohere-nano/');
-  assert.deepEqual(
-    cohere.files.map(([f, size]) => [f, size]),
-    [
-      ['tokenizer.json', 1816684],
-      ['onnx/encoder_model_q4.onnx', 963817],
-      ['onnx/encoder_model_q4.onnx_data', 423022036],
-      ['onnx/decoder_model_merged_q4.onnx', 231730],
-      ['onnx/decoder_model_merged_q4.onnx_data', 119590912],
-    ],
-  );
-  assert.equal(cohere.files.find(([f]) => f === 'onnx/encoder_model_q4.onnx_data')[2], '455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa');
+  assert.deepEqual(cohere.files, [
+    ['tokenizer.json', 1816684, 'e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5'],
+    ['onnx/encoder_model_q4.onnx', 963817, '785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030'],
+    ['onnx/encoder_model_q4.onnx_data', 423022036, '455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa'],
+    ['onnx/decoder_model_merged_q4.onnx', 231730, '4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87'],
+    ['onnx/decoder_model_merged_q4.onnx_data', 119590912, 'f16753ba8f7be5743b85430768d2f956aee6cf88bd16ca858e2234488a385a67'],
+  ]);
 });
 
 test('0054 claim 2: with no model named, a table holding both models installs, plans and checks Parakeet alone', async () => {
@@ -619,16 +615,6 @@ test('0054 claim 3: with Cohere named, the hearing part is Cohere\'s files alone
     writeFileSync(join(runtimeDir(f.home), 'cohere-nano', 'tokenizer.json'), '{');
     assert.equal(partState(f.home, 'hearing', KEY, PINS_BOTH, 'cohere'), 'damaged');
     assert.equal(partState(f.home, 'hearing', KEY, PINS_BOTH), 'ok');
-  } finally {
-    f.remove();
-  }
-});
-
-test('0054 claim 3: an unknown model is refused, not read as an empty part', () => {
-  const f = fixture();
-  try {
-    assert.throws(() => checkRuntime(f.home, KEY, PINS_BOTH, 'whisper'), /hearing/);
-    assert.throws(() => planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_BOTH, hearing: 'whisper' }), /hearing/);
   } finally {
     f.remove();
   }

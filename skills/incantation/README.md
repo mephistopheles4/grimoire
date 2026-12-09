@@ -361,7 +361,7 @@ nowhere else.
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX
 conversion the sherpa-onnx project publishes. It is not changed beyond that.
 Cohere Transcribe 2.0 nano is Cohere's, licensed Apache-2.0, here as the q4 ONNX
-conversion that onnx-community publishes on Hugging Face, unchanged.
+conversion that onnx-community publishes, unchanged.
 
 **Where it comes from.** Downloads come from `huggingface.co` and its CDN,
 `registry.npmjs.org`, `github.com` and its release hosts

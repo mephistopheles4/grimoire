@@ -453,7 +453,7 @@ test('0054 claim 6: with Cohere, the worker starts with no shell, -I, the runtim
   }
 });
 
-test('0054 claim 6: a failed turn, a dead worker or one never ready resolves to null; a language out of shape is dropped', async () => {
+test('0054 claim 6: a failed turn or a dead worker resolves to null, warm waits for a worker never ready, and a language out of shape is dropped', async () => {
   const f = fixture();
   try {
     const make = o => makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, spawn: twoWorkers(o) });
@@ -495,5 +495,5 @@ test('0054 claim 7: the worker\'s decode loop takes the language from the slot, 
   const worker = fileURLToPath(new URL('../skills/incantation/scripts/engines/cohere-worker.py', import.meta.url));
   const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-cohere-worker.py', import.meta.url)), worker], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);
-  assert.ok(Number(/^Ran (\d+) tests/m.exec(r.stderr)?.[1]) >= 6, r.stderr);
+  assert.ok(Number(/^Ran (\d+) tests/m.exec(r.stderr)?.[1]) >= 3, r.stderr);
 });

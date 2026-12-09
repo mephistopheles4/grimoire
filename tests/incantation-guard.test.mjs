@@ -189,6 +189,9 @@ test('0054 claim 5: with hearing cohere, the guard checks the runtime for Cohere
   writeWhole(join(root, 'py.manifest.json'), JSON.stringify({ files: [[python, 0]] }));
   const run = () => runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs });
   assert.equal(await run(), 'ok', 'Cohere\'s files alone are a whole runtime when Cohere is the model');
+  const parakeet = FILES.find(g => g.model === 'parakeet');
+  put(`${parakeet.dest}${parakeet.files[0][0]}`, 1);
+  assert.equal(await run(), 'ok', 'a short Parakeet file left on disk is not damage while Cohere is the model');
   const cohere = FILES.find(g => g.model === 'cohere');
   put(`${cohere.dest}${cohere.files[0][0]}`, 1);
   assert.equal(await run(), LINES.runtime, 'a short Cohere file fails');

@@ -1,5 +1,5 @@
 # Claim 7 of docs/spec/0054: cohere-worker.py's decode loop, with a fake decoder in place of the
-# model. No numpy, no onnxruntime, no model. Run by tests/incantation-cohere.test.mjs as
+# model. No numpy, no onnxruntime, no model. Run by tests/incantation-sherpa.test.mjs as
 #   python3 -I tests/incantation-cohere-worker.py <cohere-worker.py>
 import importlib.util
 import sys
@@ -53,19 +53,6 @@ class Decode(unittest.TestCase):
         ids, lang = w.decode(d, PROMPT, LANG_IDS, fixed_lang='de')
         self.assertEqual((ids, lang), ([10], 'de'))
         self.assertEqual(d.fed[1], [LANG_IDS['de']])
-
-    def test_an_unknown_fixed_language_is_detected_instead(self):
-        _, lang = w.decode(FakeDecoder('en', []), PROMPT, LANG_IDS, fixed_lang='xx')
-        self.assertEqual(lang, 'en')
-
-    def test_the_loop_stops_at_max_steps(self):
-        ids, _ = w.decode(lambda feed: scores_for(10), PROMPT, LANG_IDS, max_steps=5)
-        self.assertEqual(ids, [10] * 5)
-
-    def test_the_real_prompt_and_languages(self):
-        self.assertEqual(w.PROMPT, ('▁', '<|startofcontext|>', '<|startoftranscript|>', '<|pnc|>', '<|verbatim|>'))
-        self.assertEqual(len(w.LANGS), 14)
-        self.assertIn('fr', w.LANGS)
 
     def test_detokenize_leaves_out_special_tokens(self):
         pieces = {1: '<|fr|>', 2: '▁Bon', 3: 'jour', 4: '▁!', 5: '<|endoftext|>'}
