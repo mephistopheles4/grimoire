@@ -1,0 +1,162 @@
+# Spec: Incantation is set up in the voice page, and hears every language Cohere knows
+
+Status: a draft, revision 2, for the owner's review. Not in force until the owner merges it. The owner signed off on the design ("I like where the wizard landed so far. I'm ready to build this.", relayed by the lead), which is [`brigade/voice/setup-design.md`](../../brigade/voice/setup-design.md), revision 4, with its comps in [`setup.html`](../../brigade/voice/setup.html). The lead cut the build into four tickets and asked for the first one alone in this pull request (S8). Revision 2 answers the spec pair (executability and unstated lenses); their findings and what became of each are in the record of GRIM-345.
+
+Request: GRIM-345. It builds on [spec 0001](0001-incantation-from-the-prototype.md) (the runtime and its installer), [spec 0003](0003-incantation-retire-voicebox-and-kokoro.md) (the sherpa engine), [spec 0023](0023-incantation-page.md) (the page in Codex and Antigravity), [spec 0050](0050-wisp-settings-and-group-voice.md) (Wisp settings) and [spec 0053](0053-voice-page-the-same-in-every-app.md) (the same page in every app).
+
+Tier: Thorough, cut into four tickets, each its own session. It matches no label on the sensitive-work list: no sign-in, no token, no secret and no access control is added or changed. It does add a download from a new Hugging Face repository, which S7 covers.
+
+<!-- toc -->
+
+- [S1. What it is for](#s1-what-it-is-for)
+- [S2. The wizard](#s2-the-wizard)
+- [S3. Install is the yes](#s3-install-is-the-yes)
+- [S4. Cohere hears](#s4-cohere-hears)
+- [S5. The language of a turn](#s5-the-language-of-a-turn)
+- [S6. Wisp settings](#s6-wisp-settings)
+- [S7. What leaves the machine](#s7-what-leaves-the-machine)
+- [S8. How it is built](#s8-how-it-is-built)
+- [S9. Claims](#s9-claims)
+- [S10. Not in this version](#s10-not-in-this-version)
+- [S11. Open](#s11-open)
+
+<!-- /toc -->
+
+## S1. What it is for
+
+**Objective.** A newcomer gets from `/incantation install` to a first heard turn without typing a command or reading the README: the voice page walks them through hearing, the download, the mic and the voice. The owner changes one of those later without downloading the rest again. Hearing understands any of the 14 languages Cohere Transcribe 2.0 nano knows, and finds which one each turn was spoken in, while Wisp answers in the language of its voice.
+
+**The owner's rules,** relayed by the lead, which every part of this spec keeps:
+
+- No sign-in, no token anywhere, no gated model and no redistribution: "I especially do not want people to be putting their token in my app."
+- English voices only, from Phonon's ungated English model.
+- Nothing on screen is worded as a temporary limit ("for now", "yet", "coming soon").
+- No list of hosts on screen.
+- The Voice step is built so that more voice languages can slot in, with nothing on screen about it.
+
+**Trade-offs.**
+
+- *Interaction capability against compatibility.* Cohere becomes the default for a new install in the wizard (T2), but a setup with no `hearing` setting keeps hearing with Parakeet. Nobody who has Incantation today downloads anything new or loses a working setup when this lands. The driver is what is cheaper to reverse: the default changes in one place, in the wizard.
+- *Flexibility against size.* Cohere runs in the runtime's own Python, as Phonon does, from a pinned ONNX build. That adds no new Python package (numpy and onnxruntime are pinned already), at the cost of one more worker process while voice is on.
+
+## S2. The wizard
+
+The wizard is the design in [`setup-design.md`](../../brigade/voice/setup-design.md), revision 4, as signed off. In short:
+
+1. `/incantation install` checks Node and uv in the chat and opens the voice page. A missing uv stops in the chat with its next step.
+2. **Welcome**, then **Hearing** (Cohere, chosen by default, or Parakeet; no language to choose), **Download** (the parts, their sizes, the total and the time beside **Install**; no hosts), **Mic** (by name, with a live level and **Say a line**), **Voice** (Phonon's English voices, each with **Play**; Everly by default), and **Done** (a summary with **Change** on each line, and **Start listening**).
+3. The mic and the voice are set up while the download runs. The voice part downloads before the hearing model, so **Play** works early.
+4. A later visit opens on the summary, titled `Voice setup`. A change that needs a new part shows that part alone on the Download step, with its own **Install**.
+5. In Codex and Antigravity the page is the MCP app, so the same wizard runs there. Codex's small form says `Voice is not set up` and `Press Expand to set it up.`
+
+The page talks to the voice server through new page tools for the plan, an install with progress per part, the mic list and its level, a test line, and the voice list with a preview. T2 names and specifies those tools against the page's present API (`voice_view`, `voice_settings` and the rest), keeping 0053's rules for what a page tool may answer.
+
+## S3. Install is the yes
+
+Today `SKILL.md`'s Install section has the person type a yes in the chat before anything downloads, because on a first install no mic is open. With the wizard, the page shows the same plan, and **the press of Install on the page is that yes.** A part needed later gets its own plan and its own press. A heard turn never starts a download.
+
+`SKILL.md`'s Install section then shrinks to checking Node and uv and opening the page (T4). Until T4 lands, the typed yes stays as it is, and `setup.mjs runtime plan` and `runtime install` keep working from the chat.
+
+## S4. Cohere hears
+
+**The part.** Hearing is one runtime part, `hearing`, which holds the chosen model: Parakeet (today's, in `parakeet/`) or Cohere (new, in `cohere-nano/`). `pins.mjs` gains one `FILES` group, and each hearing group names its model:
+
+| Model | Repository and commit | Files | Size |
+| --- | --- | --- | --- |
+| `parakeet` | `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` at `84b478d5…` (unchanged) | 4 | 662 MB |
+| `cohere` | `onnx-community/cohere-transcribe-2.0-nano-ONNX` at `772ddbc4c50b683b944afd58dc48e1bbc9040797` | 5, below | 546 MB |
+
+A hearing group in `FILES` carries `model: 'parakeet'` or `model: 'cohere'`; a group with none is Parakeet's. Cohere's rows, each pinned by size and sha256 as every other file is:
+
+| File | Bytes | sha256 |
+| --- | --- | --- |
+| `tokenizer.json` | 1816684 | `e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5` |
+| `onnx/encoder_model_q4.onnx` | 963817 | `785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030` |
+| `onnx/encoder_model_q4.onnx_data` | 423022036 | `455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa` |
+| `onnx/decoder_model_merged_q4.onnx` | 231730 | `4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87` |
+| `onnx/decoder_model_merged_q4.onnx_data` | 119590912 | `f16753ba8f7be5743b85430768d2f956aee6cf88bd16ca858e2234488a385a67` |
+
+The model is Apache-2.0 and ungated. The four ONNX files' sha256 values equal the ones Hugging Face lists for that commit. `tokenizer.json`'s was computed from a downloaded copy whose git blob id equals the one Hugging Face lists. The worker loads only files the guard found at their pinned sizes, and the install keeps only files that passed their sha256 (the threat model's pinning control).
+
+**The choice.** The settings file gains one key, `hearing`, whose value is `cohere`. It is written only when it is `cohere`, as `dip` is written only when false, so a settings file without it reads the same on an older grimoire. An older grimoire refuses a settings file that holds it, as it refuses any key it does not know, with the guard's `settings` line; the way back is `setup.mjs choose … parakeet` on this version before going back, and the README says so. With no `hearing` key the model is Parakeet. Every reader of the runtime takes the model as a value, never from the environment:
+
+- `checkRuntime`, `partState`, `planRuntime`, `installRuntime` and `verifyRuntime` take `hearing` (`parakeet` by default) and treat the `hearing` part as that model's files. The other model, if it is on disk, is left alone: it is not checked, counted or deleted, so switching back downloads nothing.
+- `setup.mjs runtime plan | install | verify [parakeet | cohere]`: the model named, or else the settings' model, read as `kept()` reads its keys (a missing or unreadable file, or a value out of range, means Parakeet), or else Parakeet. The plan's lines keep their shape (`hearing missing 546 MB`). Any other word is the usage refusal, whose text names the new arguments and keeps its `NEXT:` line.
+- `setup.mjs choose <index> <stamp> <profile id> [parakeet | cohere]` writes the model named, or keeps the one the settings held. It loads the engine with that model, so on a computer with Cohere's files alone the voices are offered and `choose` succeeds.
+- The guard checks the runtime for the settings' model, so a setup set to Cohere with Cohere's files missing or short stops with today's `runtime` line (`Run /incantation install.`). A settings file whose `hearing` is out of range stops with today's `settings` line.
+
+**The engine.** `makeEngine` takes `hearing` from the settings, as it takes `profile`. With `hearing: 'cohere'`, the sherpa engine hears through `engines/cohere-worker.py <runtime>/cohere-nano`, run like Phonon's worker: the runtime's own interpreter with `-I`, no shell, stdin and stdout pipes only, stderr discarded, the state folder as its working folder and the named environment of `workerEnv`. It loads the q4 encoder and decoder once on the CPU and keeps them warm. One JSON line goes in per turn (`{"pcm": <base64 16-bit mono 16 kHz>}`) and one comes out (`{"ok": true, "text": …, "lang": …}` or `{"ok": false}`); `{"ready": true}` follows its warm-up. Turns go to it one at a time, in order. It exits when its stdin closes, and writes nothing. A worker that never sends `ready` makes `warm()` fail within the listener's `warmMs`, as a Parakeet worker that fails to load does today; a worker that dies makes each later turn `null`, which the listener's existing count of failed turns turns into its `stt` stop. It is not restarted in this version. The addon still loads, for the speech detector. Parakeet runs as today.
+
+The worker keeps its decode loop in a function that takes the decoder as a callable and the token ids as values, and loads numpy, onnxruntime and the model only when run as a program, so a test drives the loop with a fake decoder from a plain Python.
+
+## S5. The language of a turn
+
+**Where Cohere says it.** Cohere's prompt is `▁<|startofcontext|><|startoftranscript|><|pnc|><|verbatim|><|xx|>`, with the language token last. The worker runs the decoder on the prompt up to that slot, takes the highest score among the model's 14 language tokens, feeds that token, and decodes greedily from there. The language it took is the turn's `lang`. (The prompt that forced `<|unklang|>` never got a language back, because the model never emits one after the prompt.)
+
+**How it rides with the turn.** An engine's `transcribe(pcm)` may now resolve to a string, as before, or to `{ text, lang }`. The listener reads both in one place, so Parakeet and the test engines need no change. A `lang` is two lower-case letters or is dropped. A queued item carries `langs`, the languages of its turns; when the joiner joins two turns into one, the joined item's `langs` is the union of both.
+
+**The rule of a turn.** Wisp answers:
+
+1. in the language just spoken, when a kept voice speaks it, with that voice;
+2. otherwise with the main voice, in the main voice's language.
+
+It is one function, `answerLanguage(spoken, voiceLanguages, mainLanguage)`. The kept voice is the settings' `profile`, and the main voice is that same one: there is one kept voice today. A voice's language comes from one table beside `VOICES`, where every Phonon voice offered is `en`. So today every answer is in English.
+
+**What the model is told.** When a delivery's turns carry a language that is not the answer language, the delivery gets one more line after its heard lines: `spoken <codes> answer <code>`, for example `spoken fr answer en`, the codes being the distinct languages of its turns. `SKILL.md` says what it means: write the spoken reply in the answer language. A turn in English, or one heard by Parakeet, adds no line. Without that line a French turn would get a French reply, read aloud by an English voice. The chat's relay passes the line on as it passes every delivery line but `timing:`.
+
+## S6. Wisp settings
+
+Decision 109, the lead's pick, flagged for the owner. Wisp settings gets three rows built from the wizard's own components, so there is one copy of each step:
+
+- **Mic** and **Voice** open those steps in place: no download is needed for either.
+- **Hearing** opens the wizard at Hearing and goes on through Download, where the new model is its own part with its own **Install** (S3).
+
+`/incantation install` opens the full wizard. Wisp's preset cues are not part of this.
+
+## S7. What leaves the machine
+
+- **The download.** Cohere's files come from `huggingface.co` and redirect to `us.aws.cdn.hf.co` (the ONNX files) or to `huggingface.co` itself (`tokenizer.json`), the two Hugging Face hosts the installer already names in `SOURCES` and `HOSTS`; this was checked against the pinned commit before revision 2. No host is added. If a Cohere file ever redirects elsewhere, the installer refuses it as it refuses any host the table does not name, and the host list changes only by the owner's decision. The plan line `hosts …` stays for the chat's plan; the page shows no hosts (S2).
+- **No sign-in and no token.** The installer sends no cookie, token or credential to any host (0001 S13.11), and the worker runs with `HF_HUB_OFFLINE=1`. Nothing asks for or stores a Hugging Face account.
+- **No redistribution.** Grimoire ships no model file and no voice sample: every model is fetched from its own repository, at its pinned commit, by the person's own install.
+- **Audio and text.** The worker reads a turn's audio from its stdin and answers on its stdout. It writes no file, opens no socket and keeps nothing between turns. The written-out words reach the chat, as Parakeet's do.
+
+## S8. How it is built
+
+The lead's decision 110 (flagged): one ticket per session, each its own pull request. T1 is in this pull request. T2 to T4 are filed as Linear tickets under GRIM-345 and wait for the owner's call on how multi-PR efforts land. T2's claims carry the on-screen rules of S1 (no hosts, no wording of a temporary limit, nothing about other voice languages).
+
+| Ticket | What | Needs |
+| --- | --- | --- |
+| T1 | Hearing: the Cohere part pinned (S4); the `hearing` setting through setup, the guard and the engine; the worker; the language of a turn and the rule of a turn (S5); README and `SKILL.md` lines for them | — |
+| T2 (GRIM-347) | The wizard in the voice page and its page tools (S2), in every app | T1 |
+| T3 (GRIM-348) | Wisp settings' Mic, Voice and Hearing rows (S6) | T2 |
+| T4 (GRIM-349) | `SKILL.md`'s Install section shrinks to Node, uv and the page (S3) | T2 |
+
+## S9. Claims
+
+T1's claims; each has a test that can fail.
+
+1. The pins hold one `hearing` group per model, each at a 40-hex commit, and Cohere's group names the five files of S4 with their sizes and sha256 values.
+2. With no `hearing` setting, every runtime function and command acts on Parakeet exactly as before: the same parts, plan lines, install and verify.
+3. With `hearing: 'cohere'`, the `hearing` part is Cohere's files alone: the plan counts 546 MB for it, the install fetches them into `cohere-nano/`, verify checks them, and Parakeet's files, on disk or not, are neither needed nor touched.
+4. `hearing` is a known settings key whose only value is `cohere`; `choose` writes it when named or kept and removes it on `parakeet`; `choose … cohere` succeeds on a computer with Cohere's files alone; a setup with any other value is refused as settings out of range; `runtime` and `choose` refuse any other model word with the usage line and its `NEXT:` line.
+5. The guard and `health()` check the runtime for the settings' model, and `runtime plan` with no settings file plans Parakeet.
+6. With `hearing: 'cohere'`, the engine starts `cohere-worker.py` with no shell, `-I`, the runtime interpreter, the state folder and the named environment, sends one `pcm` line per turn, and resolves `transcribe` to `{ text, lang }`; a failed or dead worker resolves it to `null`, as a failed Parakeet turn does.
+7. The worker detects the language at the language slot. The unit test drives its decode loop with a fake decoder whose scores at the slot favour `<|fr|>`, and gets `fr` and the decoded words back; with a fixed language it feeds that one. A manual check with the real model, recorded in the pull request with the machine, the time per turn and the worker's warm-up time: a recorded English line answers `en` and a French one `fr`, each with the right words. Its budget: a 5-second line is heard in under 2 seconds on that machine; past it, T2 keeps Parakeet the default and brings the numbers to the owner.
+8. `answerLanguage` returns the spoken language when a kept voice speaks it, and the main voice's language otherwise.
+9. A delivery with a turn in another language than the answer's carries `spoken <codes> answer <code>`, its codes sorted; two joined turns carry both their languages; a delivery of English turns, or of turns with no language, carries none.
+10. The README and `SKILL.md` lines T1 adds name no host and word nothing as a temporary limit.
+
+## S10. Not in this version
+
+- Voices in other languages than English. Phonon's other models are gated, and the owner keeps English alone until they are not.
+- A choice of hearing language. Cohere finds it by itself; the worker's fixed-language argument exists for tests only.
+- Wisp's preset cues.
+- Cohere on a GPU. The provider is `cpu` everywhere (0003, O6).
+
+## S11. Open
+
+- **Cohere on each platform.** The pinned onnxruntime is 1.32.0 on every lock but Intel macOS (1.23.2). Cohere's q4 graph was loaded and run on Windows x64 only. The others are checked when T2 makes Cohere the default: where it cannot load, that platform's wizard keeps Parakeet as its default, with no wording of a limit.
+- **Phonon's English catalog**: the real voice names and the line each says on **Play** (T2).
+- **Where `phonon-31m-en` downloads from,** and whether its size differs from today's 104 MB Phonon part (T2).
+- **The mic level before the runtime is on disk** in Codex and Antigravity, where the level comes from the voice server's meter (T2).
+- **Whether a line said in the mic test is kept.** The design keeps none (T2).
