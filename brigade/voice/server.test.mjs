@@ -13,7 +13,6 @@ import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
-import { startOf } from '../../skills/incantation/scripts/listen.mjs';
 import { speakerOf } from './voice.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mjs';
 
@@ -1217,11 +1216,9 @@ test('0053 claim 2: a notice heard before a guest\'s turn goes in a line of its 
   assert.match(texts[1], /^\[guest from Ana on "Kitchen"\] Heard: "yes" · plays 0 · line /);
 });
 
-test('0053 S4.1: the server starts the listener with the phone pipe by name, and the command line reads it so', () => {
+// tests/incantation-phone.test.mjs reads LISTEN_ARGS through listen.mjs's own command line.
+test('0053 S4.1: the server starts the listener with the phone pipe by name', () => {
   let given;
   runListener(undefined, (_file, args) => ((given = args), new EventEmitter()));
   assert.deepEqual(given.slice(1), LISTEN_ARGS);
-  assert.deepEqual(startOf(['node', 'listen.mjs', ...LISTEN_ARGS]), { isHeld: true, phone: true });
-  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'pipe']), { isHeld: true, phone: false }, 'a shell\'s start pipe gets no pipe');
-  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'phone']), { isHeld: false, phone: false }, 'with no holder there is no token to give');
 });
