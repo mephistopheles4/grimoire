@@ -25,7 +25,7 @@ The voices offered are Phonon's English voices, so the kept voice is the main on
 0. **In the chat.** `/incantation install` checks Node and uv and opens the page. In Codex and Antigravity the page is the MCP app, so the same wizard is there too. A missing uv stops in the chat, with the README's line and its next step.
 1. **Welcome.** One sentence on the promise (nothing but the written-out words leaves the computer), then the steps with what each needs, and **Begin**. It says that nothing downloads before Install, and that the mic and the voice are set up while it runs.
 2. **Hearing.** Two rows and no language to choose: Parakeet (English only, 662 MB, today's model) and Cohere Transcribe 2.0 nano (14 languages, about 520 MB, Apache-2.0), which hears every language it knows and finds which one was spoken. Cohere is chosen by default, because the proof of concept found its English as good as Parakeet's.
-3. **Download.** Before the press: six parts with their sizes, the total (833 MB with Cohere), the most disk it takes against what is free, the time, and every host. Nothing needs a sign-in. The sticky foot says `Pressing Install is your yes. Nothing downloads before it.` After the press: one bar, and a row per part with its own state, the voice before the hearing model. A failed part has **Try again**, which carries on from where it broke off, while the other parts carry on. **Set up the mic** goes on without waiting.
+3. **Download.** Before the press: six parts with their sizes. Beside **Install**, in the sticky foot, the total and the time (`833 MB · about 2 minutes`) and `Pressing Install is your yes. Nothing downloads before it.` The hosts are not on screen (owner, in chat): they are listed under Open, for the spec. A disk without room is a refusal before the press, with its next step, and not a line on every install. Nothing needs a sign-in. After the press: one bar, and a row per part with its own state, the voice before the hearing model. A failed part has **Try again**, which carries on from where it broke off, while the other parts carry on. **Set up the mic** goes on without waiting.
 4. **Mic.** The mics by name, never by number, and a live level under the chosen one (`Silent`, `Good`, `Too loud`). **Say a line** waits for the hearing model, says how far it has to go, and then writes out what it heard, labelled as the chat will label it (`You · <mic>`). A strip at the top shows the download, with **Details**.
 5. **Voice.** Phonon's English voices, each with **Play**, and one kept: Everly by default. Until Phonon is on disk, Play is dashed and a line says how far it has to go. **Show all 37** opens the rest. **Finish** leads to Done.
 6. **Done.** A summary of every choice, each with **Change**, what is on disk, and **Start listening**. Wisp greets first.
@@ -36,7 +36,7 @@ The voices offered are Phonon's English voices, so the kept voice is the main on
 
 ## Rule change the spec must carry
 
-**A press of Install on the page replaces the typed yes.** Today `SKILL.md`'s Install section has the person type a yes before the download, because on a first install no mic is open. With the wizard, the page shows the same plan (the parts, sizes, hosts, disk and time) and the press of **Install** is that yes. A later part gets its own plan and its own press. A heard turn still never starts a download. The spec states this, and `SKILL.md`'s Install section shrinks to checking Node and uv and opening the page.
+**A press of Install on the page replaces the typed yes.** Today `SKILL.md`'s Install section has the person type a yes before the download, because on a first install no mic is open. With the wizard, the page shows the same plan (the parts, their sizes, the total and the time) and the press of **Install** is that yes. A later part gets its own plan and its own press. A heard turn still never starts a download. The spec states this, and `SKILL.md`'s Install section shrinks to checking Node and uv and opening the page.
 
 ## Decisions
 
@@ -46,20 +46,23 @@ The owner's, in chat on PR 956, through the lead:
 2. The voice sets the answer language, and there is no other choice of language.
 3. No sign-in, no token in the app, no gated model, and no redistribution. Cohere's ONNX build from onnx-community is ungated and stays. Phonon's English model, `phonon-31m-en`, is ungated and gives the voices. Phonon's other models are gated and are not used.
 4. No wording of a temporary limit: no "for now", "yet" or "coming soon".
+5. No list of hosts on screen: the Download step keeps the parts, the total and the time.
 
 The lead's picks, flagged:
 
-5. Everything happens on the page. The chat keeps only the check of Node and uv.
-6. Every step can be visited again, and nothing on disk downloads twice.
+6. Everything happens on the page. The chat keeps only the check of Node and uv.
+7. Every step can be visited again, and nothing on disk downloads twice.
 
 This design's picks, for the owner to confirm:
 
-7. **Cohere is the default** hearing model on a first install. Parakeet stays one press away.
-8. **The order is Hearing, Download, Mic, Voice.** Only Hearing changes what downloads. The mic and the voice are chosen while the files arrive, and the voice part downloads before the hearing model so that Play works early. No sample ships with the plugin, so nothing is redistributed.
-9. **The step trail is words, not numbers.** Below about 380 px it becomes `Setup · Mic · 3 of 4`.
-10. **Codex's small form** says `Voice is not set up` and `Press Expand to set it up.`
+8. **Cohere is the default** hearing model on a first install. Parakeet stays one press away.
+9. **The order is Hearing, Download, Mic, Voice.** Only Hearing changes what downloads. The mic and the voice are chosen while the files arrive, and the voice part downloads before the hearing model so that Play works early. No sample ships with the plugin, so nothing is redistributed.
+10. **The step trail is words, not numbers.** Below about 380 px it becomes `Setup · Mic · 3 of 4`.
+11. **Codex's small form** says `Voice is not set up` and `Press Expand to set it up.`
 
 ## Open, for the spec
+
+- **The hosts.** Today's runtime plan contacts huggingface.co, us.aws.cdn.hf.co, registry.npmjs.org, github.com, release-assets.githubusercontent.com, objects.githubusercontent.com, pypi.org and files.pythonhosted.org. The spec keeps that list and checks it, and the page shows none of it.
 
 - **Phonon's English catalog.** The real voice names (only Everly is real in the comp) and the line each voice says on Play.
 - **Where `phonon-31m-en` downloads from,** and whether its size differs from today's 104 MB Phonon part.

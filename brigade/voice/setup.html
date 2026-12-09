@@ -27,6 +27,7 @@
 .wiz-body > * + .choices, .wiz-body > * + .parts, .wiz-body > * + .summary { margin-top: 14px; }
 .wiz-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px var(--side) 12px; border-top: 1px solid var(--line); background: var(--ground); }
 .wiz-foot .button.main { margin-left: auto; }
+.wiz-foot .cost { color: var(--text); font-weight: 600; }
 .wiz-foot .why { flex: 1; min-width: 0; color: var(--soft); font-size: 12px; }
 
 /* One bordered list of choices, as I36's Joined list: a row of at least 44 px each. */
@@ -70,12 +71,6 @@
 /* A bar that measures something real: bytes on disk. It has no decoration of its own. */
 .bar-track { position: relative; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--text); }
-.costs { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin-top: 12px; }
-.costs dt { color: var(--soft); }
-.costs dd { margin: 0; }
-.hosts { margin-top: 12px; }
-.hosts .line span { white-space: nowrap; }
-.hosts .line { display: block; margin-top: 4px; padding: 7px 9px; border-radius: 4px; background: var(--raised); line-height: 1.7; user-select: text; }
 
 /* The strip that follows every step while the download runs. */
 .fetching { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 8px 10px; border-radius: var(--r); background: var(--raised); font-size: 12px; }
@@ -194,7 +189,6 @@ const PARTS = [
   { name: 'Hearing: Cohere Transcribe 2.0 nano', mb: 520 },
 ];
 const VOICE_PART = 4, HEARING_PART = 5;
-const HOSTS = 'huggingface.co  us.aws.cdn.hf.co  registry.npmjs.org  github.com  release-assets.githubusercontent.com  objects.githubusercontent.com  pypi.org  files.pythonhosted.org';
 const STEPS = ['Hearing', 'Download', 'Mic', 'Voice'];
 const TOTAL = PARTS.reduce((n, p) => n + p.mb, 0);
 
@@ -255,11 +249,10 @@ const STEP = {
     const total = TOTAL;
     if (stage === 'review') return frame({ at: 'Download', body: `
       <h2>Ready to download</h2>
-      <p>${parts.length} parts, from the hosts below. Each file is checked against its pinned hash before it is used. Nothing goes out but the requests for them, and no sound ever does.</p>
+      <p>${parts.length} parts. Each file is checked before it is used, and no sound ever leaves this computer.</p>
       <ul class="parts" style="margin-top:12px">${parts.map(p => `<li>${sign('disk', 'soft')}<span class="name">${p.name}</span><span class="size">${p.mb} MB</span></li>`).join('')}</ul>
-      <dl class="costs"><dt>Download</dt><dd>${total.toLocaleString('en')} MB</dd><dt>Disk at most</dt><dd>${(total + 190).toLocaleString('en')} MB, and 41 GB is free</dd><dt>Time</dt><dd>about ${Math.ceil(total / 600)} minutes at 10 MB/s</dd></dl>
-      <div class="hosts"><span class="strong">Hosts it contacts</span><span class="line">${HOSTS.split('  ').map(h => `<span>${h}</span>`).join(' · ')}</span></div>`,
-      foot: `${back('hearing')}<span class="why">Pressing Install is your yes. Nothing downloads before it.</span>${next('Install', 'mic')}` });
+`,
+      foot: `${back('hearing')}<span class="why"><b class="cost">${total.toLocaleString('en')} MB · about ${Math.ceil(total / 600)} minutes</b><br>Pressing Install is your yes. Nothing downloads before it.</span>${next('Install', 'mic')}` });
     const at = s.at ?? 3;
     const rows = parts.map((p, i) => {
       if (stage === 'failed' && i === HEARING_PART) return `<li class="failed">${sign('bad', 'state-bad')}<span class="name">${p.name}</span><button class="button" type="button">Try again</button>
@@ -358,7 +351,7 @@ const GROUPS = [
   ['In the chat', 'The only chat step left: /incantation install checks Node and uv and opens the page. In Codex and Antigravity it opens the page as the app.', null],
   ['Welcome', 'What setup is, that it stays on this computer, and the one cost, before any choice.', [['welcome', {}]]],
   ['1. Hearing', 'Two models, one press, and no language to choose: Cohere hears every language it knows and tells which one you spoke each turn. It is chosen by default, because its English is as good as Parakeet’s. Both download with no sign-in.', [['hearing', {}], ['hearing', { model: 'parakeet', k: 'p' }]]],
-  ['2. Download', 'Install is the yes. The page names every part, its size, the hosts and the disk before the press. Nothing needs a sign-in. The voice downloads before the hearing model, so Play works early. After the press, the mic and the voice are set up while it runs.', [['download', {}], ['download', { dl: 'running' }], ['download', { dl: 'failed' }]]],
+  ['2. Download', 'Install is the yes. The page names every part and its size, and the total and the time sit beside Install. Nothing needs a sign-in, and no host list is on screen. The voice downloads before the hearing model, so Play works early. After the press, the mic and the voice are set up while it runs.', [['download', {}], ['download', { dl: 'running' }], ['download', { dl: 'failed' }]]],
   ['3. Mic', 'A live level for the chosen mic, and a line to say once the hearing model is here. What it writes out is what the chat will get.', [['mic', {}], ['mic', { hearingReady: true, tried: true, level: 14, fetching: false, k: 't' }], ['mic', { noMic: true, fetching: false }]]],
   ['4. Voice', 'One choice, by ear: Play each voice, keep one. Wisp hears every language its model knows, and answers in English with this voice. A turn in Arabic or French gets an English answer, as a normal case, and nothing on the page calls it a limit.', [['voices', { fetching: true, voiceReady: false, k: 'w' }], ['voices', { fetching: true, playing: 'Rowan', voice: 'Rowan', k: 'p' }]]],
   ['Done, and every later visit', 'The same summary closes setup and opens it the next time, so one thing can change without the rest.', [['done', {}], ['done', { later: true }]]],

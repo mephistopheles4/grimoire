@@ -22,7 +22,7 @@ Setup succeeds when a newcomer gets from `/incantation install` to a first heard
 
 ## Positioning
 
-Hearing and speaking run locally on the CPU, in the listener's own processes. No audio leaves the machine, and only the heard text reaches the model provider. The setup must keep that claim true and visible. The only network contact is the download, and the page names every host before the person presses Install (*lead's pick*). Nothing in setup asks for a sign-in, an account or a token, and no model is gated (*owner, in chat*).
+Hearing and speaking run locally on the CPU, in the listener's own processes. No audio leaves the machine, and only the heard text reaches the model provider. The setup must keep that claim true and visible. The only network contact is the download, and nothing downloads before the person presses Install. The page shows the parts, the total and the time, and no list of hosts (*owner, in chat*). Nothing in setup asks for a sign-in, an account or a token, and no model is gated (*owner, in chat*).
 
 ## Operating Context
 
@@ -61,7 +61,7 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 
 ## Product Principles
 
-1. **Local is the promise.** Every screen that touches the network names what it contacts and why. Nothing else leaves the machine.
+1. **Local is the promise.** Every screen that touches the network says what it downloads and how much. Nothing else leaves the machine.
 2. **One press, one consequence.** A press that downloads or changes the mic says what it will do before it does it, and the person can see that it happened.
 3. **Hear before you choose.** Mics and voices are picked by ear and by eye, never by number or id.
 4. **Come back without cost.** Changing one choice never makes the person redo or download again the rest.
