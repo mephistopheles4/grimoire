@@ -348,6 +348,9 @@
     fill(root, [!hasBand() && view?.inPane === true && h('p', { key: 'popout-line', class: 'popout-line small soft' }, popOut()), page()].flat(9).filter(Boolean));
   }
 
+  /** The PC's page: asleep while its voice is muted, awake with its mic muted alone (0034, S8.7.5, GRIM-342). */
+  const pcLook = word => (mic?.voice === 'muted' && view.state === 'on' && !isSilent() ? 'muted' : word === 'muted' ? 'listening' : word);
+
   function render() {
     clearTimeout(alarm);
     const focused = document.activeElement;
@@ -366,8 +369,8 @@
     }
     isTop = isAtEnd = isWarned = false;
     isFollowing = isEndInSight();
-    // A joined page's creature sleeps with its speaker, not its mic (GRIM-327): `host.look` says how it looks.
-    const look = hasBand() ? (host.look?.(wordNow()) ?? wordNow()) : 'muted';
+    // Every page's creature sleeps with its speaker, not its mic (GRIM-327, GRIM-342): a joined page's `host.look` says how it looks.
+    const look = hasBand() ? (host.look?.(wordNow()) ?? pcLook(wordNow())) : 'muted';
     canvas?.setAttribute('data-look', look);
     creature.set({ state: look, digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
@@ -429,14 +432,13 @@
   }, h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: POP_OUT_SIGN })));
   // --- the page in an app's frame holds no mic (docs/spec/0053-voice-page-the-same-in-every-app.md, S3 and S4.4) ---
 
-  const FRAME_MIC = "This page doesn't use the mic inside the app. The PC's mic is still heard. To hear through the page, open it in your browser.";
   /** The voice server serves this page in the browser itself, and hands its link to the system's opener alone. */
   const popOutOfFrame = () => !busy.has('popout') && press('popout', 'voice_popout', {}, { taken: ({ said }) => said });
-  /** In the band, where the Claude Code page says whether it holds the mic. */
-  const frameMicLine = () => !isBrowser && view.state === 'on' && h('div', { key: 'frame-mic', class: 'frame-mic' },
-    h('p', { class: 'small soft' }, FRAME_MIC),
-    button('Open in your browser', popOutOfFrame, { key: 'popout', off: busy.has('popout'), look: 'text-button' }),
-    noteAt('popout'));
+  /** In an app's frame, an icon button right after the mic and the voice: the page opens in the browser, where it hears through its own mic (GRIM-342). */
+  const framePopOut = () => !isBrowser && view.state === 'on' && button([
+    h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: POP_OUT_SIGN })),
+    h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Open in your browser'),
+  ], popOutOfFrame, { key: 'popout', off: busy.has('popout'), look: 'button icon-button popout-button', 'aria-label': 'Open in your browser' });
   const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
   const graphemes = text => (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment) : [...text]);
   const wordsOf = name => name.trim().split(/[\s\-‐]+/u).filter(Boolean);
@@ -497,7 +499,8 @@
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
         word !== 'starting' && [
           signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off }),
-          signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off })],
+          signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off }),
+          framePopOut()],
         multi?.button(),
         wisp?.button(),
         // A phone's popover of its own mic and sharing, where the PC's page has its QR button (0034, revision 16).
@@ -506,7 +509,7 @@
         host.door ? signButton('door', 'Leave the room', stop, { off: host.door().off }) : signButton('stop', 'Stop voice', stop, {})),
       versionsLine(),
       pageMicLine(),
-      frameMicLine(),
+      noteAt('popout'),
       noteAt('mutes'), noteAt('stop'));
   }
 

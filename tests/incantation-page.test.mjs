@@ -57,6 +57,7 @@ async function started(options) {
   return opened;
 }
 
+/** The line the app's page dropped for its pop-out button (GRIM-342). */
 const FRAME_MIC = "This page doesn't use the mic inside the app. The PC's mic is still heard. To hear through the page, open it in your browser.";
 
 const LINE = { id: '2-q4tz', text: '[voice] Heard: "rename the file" · plays 1 · line 2-q4tz' };
@@ -235,9 +236,9 @@ const STATES = [
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
   [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Multiplayer voiceWisp settingsStop voice'],
-  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voice${FRAME_MIC}Open in your browserLast heardrename the fileWhat the chat saidHi. I am listening.`]),
-  [on({ mic: mic('muted', 'muted') }), () => `MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceMultiplayer voiceWisp settingsStop voice${FRAME_MIC}Open in your browserLast heardrename the fileWhat the chat saidHi. I am listening.`],
-  [on({ heard: '', said: [] }), () => `ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voice${FRAME_MIC}Open in your browserLast heardNothing yet.`],
+  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceOpen in your browserMultiplayer voiceWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
+  [on({ mic: mic('muted', 'muted') }), () => `MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserMultiplayer voiceWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
+  [on({ heard: '', said: [] }), () => `ListeningThe mic is openMute the micMute the voiceOpen in your browserMultiplayer voiceWisp settingsStop voiceLast heardNothing yet.`],
   [{ state: 'closing', why: 'phrase' }, () => 'StoppingThe mic is offThe last words are on their way to the chat.'],
   [over('sleep'), () => 'Voice is offThe computer slept, so the mic was closed.Start listeningWisp settings'],
   [over('engine'), typed => `Voice is offThe setup has a problem. Type ${typed} to check it.Start listeningWisp settings`],
@@ -426,7 +427,7 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
 test('I7 and I21: the mutes send what their words say, and a refused press shows the server\'s words', async () => {
   const { app, server, press, passed, isOff, seen, callsOf, page } = await openPage(on());
   const names = () => page.getElementById('page').querySelectorAll('.icon-button').map(node => node.getAttribute('aria-label'));
-  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
+  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Open in your browser', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
   app.holds.add('voice_mute');
   await press('Mute the mic');
   assert.deepEqual(['Mute the mic', 'Mute the voice', 'Stop voice'].map(isOff), [true, true, false]);
@@ -438,7 +439,7 @@ test('I7 and I21: the mutes send what their words say, and a refused press shows
   assert.equal(page.getElementById('live').textContent, 'The mic is muted');
   server.view = on({ mic: mic('muted', 'muted') });
   await passed(500);
-  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
+  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Open in your browser', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
   await press('Unmute the mic', { detail: 2 });
   await press('Unmute the mic');
   await press('Unmute the voice');
@@ -1034,9 +1035,10 @@ test('0053 S4.4: the app\'s page is assembled with the QR, the popup and their s
 });
 
 for (const app of APPS) {
-  test(`0053 claim 12: in ${app} the page says in one line that it holds no mic, and its button asks the voice server for the page in the browser`, async () => {
+  test(`0053 claim 12: in ${app} an icon button right after the mic and the voice, with no line of explanation, asks the voice server for the page in the browser`, async () => {
     const { server, seen, find, callsOf } = await started({ app });
-    assert.ok(seen().includes(FRAME_MIC), seen());
+    assert.ok(!seen().includes(FRAME_MIC), seen());
+    assert.match(seen(), /Mute the voiceOpen in your browserMultiplayer voice/, 'mic, voice, then the pop-out (GRIM-342)');
     assert.equal(callsOf('voice_sound').length, 0);
     find('Open in your browser').onclick({ detail: 1 });
     await settle();
@@ -1780,6 +1782,10 @@ test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
 
   // Name Save updates familiar name.
   const nameInput = page.getElementById('wisp-name');
+  // GRIM-342: a field's key handler cancels no key; `false` from an on-property would drop each letter and Backspace.
+  for (const id of ['wisp-name', 'wisp-custom-cue']) {
+    for (const key of ['a', 'Backspace']) assert.notEqual(page.getElementById(id).onkeydown({ key, preventDefault() {} }), false, `${id}: ${key}`);
+  }
   nameInput.value = 'Nova';
   nameInput.oninput({ target: nameInput });
   await pressIn(pop, 'Save');
@@ -2038,4 +2044,12 @@ test("0044 S7.1, GRIM-326: the pop-out link sits in the band beside the mic's st
   link.onclick({ detail: 1, preventDefault() {} });
   await settle();
   assert.deepEqual(calls, [{}]);
+});
+
+test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, and stays awake when only the mic is (0034, S8.7.5)', async () => {
+  const { page } = await openPage(on({ mic: mic('muted') }));
+  const look = () => page.getElementById('creature').getAttribute('data-look');
+  assert.equal(look(), 'listening', 'the mic muted alone leaves it awake');
+  const asleep = await openPage(on({ mic: mic('listening', 'muted') }));
+  assert.equal(asleep.page.getElementById('creature').getAttribute('data-look'), 'muted', 'the voice muted puts it to sleep');
 });
