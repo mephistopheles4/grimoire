@@ -284,6 +284,15 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  test('0054 claim 24: with no Browser pane, `/incantation install` opens the default browser on the setup', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await typed($, 'install')
+    expect(w.asked).toEqual([{ open: { session: w.sid, setup: true } }])
+    expect(w.skills).toEqual([{ args: 'install', kind: 'composer' }])
+    await finish($, w, band)
+  })
+
   test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)

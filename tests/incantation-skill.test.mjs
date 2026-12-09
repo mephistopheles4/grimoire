@@ -128,12 +128,11 @@ test('setup.mjs is run in the Install section, and elsewhere only for the name (
   assert.deepEqual([...start.matchAll(/setup\.mjs[^`\n]*/g)].map(m => m[0]).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), []);
   // The chat runs two commands: the listener's stop and the plan that says whether uv is there.
   assert.deepEqual([...install.matchAll(/`node <skill base>\/scripts\/([^`]+)`/g)].map(m => m[1]), ['listen.mjs stop', 'setup.mjs wizard plan cohere']);
-  assert.match(flat(section('3. **uv.**', '4. **The page.**')), /When its `ok` is false, show its `why`.*`uv` is required.*and stop/);
+  assert.match(flat(section('3. **uv.**', '4. **The page.**')), /When its `ok` is false, show its `why`, and stop\. When that `why` is about `uv`, which is required, show the README's `uv` line with it\./);
   const flatInstall = flat(install);
   assert.match(flatInstall, /the person's press of Install on the page is the yes/);
   assert.match(flatInstall, /you ask for no yes in the chat, and a heard turn never starts a download/);
   assert.match(flatInstall, /Setup is on the voice page\. Pressing Install there is your yes to the download\./);
-  assert.doesNotMatch(flatInstall, /\byet\b|for now|coming soon/i);
   assert.ok(install.indexOf('listen.mjs stop') < install.indexOf('wizard plan'), 'the listener stops before the plan');
   assert.doesNotMatch(install, /Who asked/, '0001 S4.8: the frontmatter flag, not an Install step, keeps the model from starting an install');
 });

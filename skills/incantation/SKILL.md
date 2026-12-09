@@ -139,7 +139,8 @@ order and stop at the first failure.
 1. **Node.** If `node` is not on the path, print the README's Node line and stop.
 2. **A running listener.** Run `node <skill base>/scripts/listen.mjs stop`.
 3. **uv.** Run `node <skill base>/scripts/setup.mjs wizard plan cohere`. It prints one line of JSON.
-   When its `ok` is false, show its `why` and the README's line for it (`uv` is required), and stop.
+   When its `ok` is false, show its `why`, and stop. When that `why` is about `uv`, which is required,
+   show the README's `uv` line with it.
 4. **The page.** Your person's typed command has opened the voice page on the setup. Print
    `Setup is on the voice page. Pressing Install there is your yes to the download.` and then
    `If no page opened, type /incantation browser.` Then end your turn: the page saves the mic,
