@@ -1,6 +1,6 @@
 # Spec: the lead is in the brigade, version 1
 
-Status: Draft, revision 3. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. The security pair has not run on it: it is offered to the owner (S12.6).
+Status: Draft, revision 3. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. The security pair did not run: the one high finding of the final round is the owner's accepted trade-off (S1).
 Request: GRIM-351. It reopens [spec 0042](0042-brigade-inbox-for-every-member.md), S10's "a lasting name for a lead" and S11.5. It changes [spec 0046](0046-start-for-any-lead-and-tracker.md), S2.1 and S2.4, [spec 0049](0049-brigade-panel-wake-notes.md)'s Antigravity-only wake, and [spec 0022](0022-brigade-panel-codex.md)'s rule that the Codex page sends nothing into the chat (M7 and S4). Anything this spec does not name stays as those specs say.
 Tier: Thorough, the lead's pick (decisions 116 and 117). It is cut into five tickets (S9).
 
@@ -41,6 +41,7 @@ Spec 0017's driver holds too: there is one user, so the design with the least up
 | One delivery path against what each app allows | Incantation's path: one queue in the service, and each app's deliverer brings it into the chat (S5) | The owner's words. Incantation already delivers this way in all three apps |
 | Trust against simplicity: check that a session that names a lead id is that lead, or take its word | Take its word (S3.4) | The owner rejected guards against their own agents. A message stays information, as it is today (spec 0042) |
 | One lead against several | Several, as an experiment (S7) | The owner asked for the experiment |
+| Reach against care: a member's text comes into the lead's chat as a message that can start its turn, or stays data the lead asks for | It comes in as a message, marked as data (S5, S8.3) | The owner's trade-off: "stop telling me that agents are evil and throw away that bias out the window." The final spec round raised it as a high finding; the owner accepts it, so no security pair runs on it |
 
 **The idle-lead limit, for the owner to see.** While the lead's chat has a deliverer (S5.2), a message reaches an idle lead as a new message in its chat and starts its turn, as a heard line does. With no deliverer (the Brigade page closed in Codex or Antigravity, or the Brigade mod not loaded in Claude Code), an idle lead sees a member's message only at its next Brigade call (S5.4).
 
@@ -121,7 +122,7 @@ The research for this spec, on `main` at the commit this spec branches from:
 2. **`docs/security/brigade.md`:** the lead id, its file and its records. The paragraph that says a member knows its lead by name only now says it knows its lead by Brigade id, quoting the owner's words in S1. Member text reaches the lead's chat as a message marked as data. No sender check is added, on the owner's words.
 3. **`docs/security/threat-model.md`** gains two residuals, on boundary B1 (text into a session), each accepted on the owner's words of 2026-12-09 (S1):
    - `join_as_lead` gives a lead's powers to any local session that names its id, its members' steering and `take_over` included.
-   - On every app, a member's or another lead's text comes into a lead's chat as a message that can start its turn, where before it came only as data the lead asked for. It is marked as data, and the lead's own rules hold for it, as for a member's message today. In Codex, a vouched page can put any queued entry into the chat as Incantation's page can (0022, M7).
+   - On every app, a member's or another lead's text comes into a lead's chat as a message that can start its turn, where before it came only as data the lead asked for. It is marked as data, and the lead's own rules hold for it, as for a member's message today. In Codex, a vouched page can put any queued entry into the chat as Incantation's page can (0022, M7). This is the owner's accepted trade-off: "stop telling me that agents are evil and throw away that bias out the window."
 4. **The tools' own text:** `send`, `wait`, `status` and the new `join_as_lead`.
 5. **The text this replaces.** The lead's audit of `main` found the lines below. Each holds a member's route to its lead by session name, Claude Code's own message tool, or the rule that a page or the service cannot reach a lead's chat. The ticket named for each corrects it to this spec.
 
@@ -192,6 +193,6 @@ Commands: `athanor run check`, and `athanor run scan` for the head-chef change.
 3. **The lead id lasts** in a file for 30 days unseen (S3.2). The inbox does not (S4.5).
 4. **The Codex page sends after the owner's sentence,** as Incantation's page does (S5.2).
 5. **Several leads are an experiment** in version 1 (S7.5).
-6. **The security pair on S5.** The final spec round found that member text now reaches a lead's chat as a message that can start its turn, a new path on boundary B1 (S8.3). No security lens has read it. It is offered to the owner: run `adversarial-lens` and `data-lens` on this spec before T5 starts, or accept S8.3's residual as written.
+6. **Member text as a message in the lead's chat** (S5, S8.3): accepted by the owner as a trade-off (S1), with no security pair.
 
 Signed: lead-id
