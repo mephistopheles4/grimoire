@@ -27,3 +27,15 @@ updates:
           - '*'
     commit-message:
       prefix: 'Bump'
+
+  # The base image of athanor's check image, tests/container/Dockerfile, pinned
+  # by digest (GRIM-340). Dependabot moves the digest and nothing else here: the
+  # apt pins, Claude Code and the SkillSpector wheels are bumped by hand, as the
+  # Dockerfile says. A digest bump can come with a newer trixie point release,
+  # so check the apt pins still install when reviewing it.
+  - package-ecosystem: docker
+    directory: /tests/container
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'Bump'
