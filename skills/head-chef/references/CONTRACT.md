@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.50.0
+Version: 2.51.0
 Kind: skill
 Level: Thorough
 
@@ -750,8 +750,14 @@ your later logged entries, and its work is checked not to be done already.
   the goal follows 2 Auto.
 
 **Merging.** Merge toward the goal only the head the last review covered,
-with CI passed on it, using `gh pr merge <n> --squash --match-head-commit
-<full sha>`, logged first; a head that moved waits for a new round. Close a
+with CI passed on it, logged first; a head that moved waits for a new round.
+Merge as GitHub's stacked pull requests do, never with `gh pr merge`, which
+GitHub refuses on a stacked pull request. A single pull request takes the
+asynchronous merge, pinned to that head: `gh api -X PUT
+repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash -f
+sha=<full sha> -F commit_message=@<post file>`, which answers 202 and merges in
+the background. A stack takes `gh stack merge <top pr> --yes --squash`, which
+pins no head and takes no body, so read each of its heads just before. Close a
 pull request another one replaces. Every other merge or close, and a merge
 that changes a threat model's scope or classes, is a checkpoint. At level 2
 every merge or close waits for the owner's yes, as 2 Auto says. Write the

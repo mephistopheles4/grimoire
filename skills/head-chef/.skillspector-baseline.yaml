@@ -37,7 +37,7 @@
 # suppress none. Each entry names its file and the words "no warning".
 #
 # The fifth, RA1, fires on "remove the guard" in `references/contract.changelog.md`,
-# where the 2.50.0 row quotes the owner asking to remove the Brigade tools'
+# where the 2.51.0 row quotes the owner asking to remove the Brigade tools'
 # guard (GRIM-346). It records the owner's change to the mod and tells no agent
 # to remove anything; it is accepted on the owner's word, not a false positive.
 #

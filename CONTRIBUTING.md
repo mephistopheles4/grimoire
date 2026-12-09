@@ -57,7 +57,10 @@ for review starts the full tier, Linux, macOS and Windows, in about 8 minutes,
 and so does each push after. Only the full tier's gate is named `check`, so a
 pull request can merge only once the full tier passed on its head, and on a
 branch up to date with `main`, which the ruleset requires. A new push to a pull
-request cancels its run in flight; runs on `main` are never cancelled.
+request cancels its run in flight; runs on `main` are never cancelled. It
+merges as one of GitHub's stacked pull requests, never with `gh pr merge`: a
+stack with `gh stack merge`, a single pull request with the asynchronous merge,
+as [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md#merge-it) says.
 
 Other CI checks things the command above does not. One workflow runs SkillSpector
 over the prose of each skill a pull request changes and fails on any finding the baselines do not cover, and on
@@ -222,6 +225,12 @@ code in it in its own words (no path, token or pasted error text), and names
 that in its report. `node scripts/check.mjs` prints the reason as one note and
 runs as it always does. The flag is a way to
 make a skip visible, not to stop one: the refusal names it.
+
+The same hook refuses `gh pr merge`, by any path to `gh` and through a helper
+that runs it, whether athanor works or not (GRIM-353). Its `NEXT:` names
+`gh stack merge` for a stack and the asynchronous merge for a single pull
+request. It reads the words only: it asks GitHub nothing and reads no REST
+path, so a merge made another way passes.
 
 - **Athanor works** when `athanor --version` exits 0 and prints a version
   within five seconds. A shim that dangles (mise says "athanor is not a valid
