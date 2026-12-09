@@ -107,6 +107,24 @@ export function writeWhole(path, text) {
 export const VOICES = Object.freeze({ everly: 'Everly' });
 export const isProfile = name => typeof name === 'string' && Object.hasOwn(VOICES, name);
 
+// The language each voice speaks (docs/spec/0054, S5). Every Phonon voice offered is English.
+const VOICE_LANGUAGES = Object.freeze({ everly: 'en' });
+export const voiceLanguage = profile => (isProfile(profile) ? VOICE_LANGUAGES[profile] ?? null : null);
+
+/** The rule of a turn (docs/spec/0054, S5): Wisp answers in the language just spoken when a kept
+ *  voice speaks it, and otherwise in the main voice's language. */
+export const answerLanguage = (spoken, voiceLanguages, mainLanguage) => (voiceLanguages.includes(spoken) ? spoken : mainLanguage);
+
+/** The delivery line that tells the model the answer language, or null when the turns were in it, or
+ *  carry no language. `langs` are the turns' languages; the one kept voice is the settings' profile. */
+export function spokenLine(langs, profile) {
+  const main = voiceLanguage(profile);
+  const codes = [...new Set(langs)].filter(l => /^[a-z]{2}$/.test(l)).sort();
+  if (!main || !codes.length) return null;
+  const answer = codes.length === 1 ? answerLanguage(codes[0], [main], main) : main;
+  return codes.every(l => l === answer) ? null : `spoken ${codes.join(' ')} answer ${answer}`;
+}
+
 // Wisp-native starter cues and presets (docs/spec/0050-wisp-settings-and-group-voice.md, S5.2).
 export const WISP_CUES = Object.freeze([
   'Listening.',

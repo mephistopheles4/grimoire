@@ -133,7 +133,7 @@ The lead's decision 110 (flagged): one ticket per session, each its own pull req
 
 ## S9. Claims
 
-T1's claims; each has a test that can fail.
+T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check, and 10 is checked in review.
 
 1. The pins hold one `hearing` group per model, each at a 40-hex commit, and Cohere's group names the five files of S4 with their sizes and sha256 values.
 2. With no `hearing` setting, every runtime function and command acts on Parakeet exactly as before: the same parts, plan lines, install and verify.

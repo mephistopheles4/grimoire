@@ -1078,3 +1078,29 @@ test('0023 claims 1 and 2: the command line start pipe writes nothing but the ho
   };
   assert.deepEqual(await run(hung, close, { PATH: `${bin}:${process.env.PATH}` }), [0, '{"ended":"stopped"}\n', '']);
 });
+
+test('0054 claims 8 and 9: a turn in another language than the voice\'s tells the model the answer language; an English turn, or one with no language, does not', async t => {
+  const { answerLanguage, voiceLanguage, VOICES } = await import('../skills/incantation/scripts/lib.mjs');
+  assert.ok(Object.keys(VOICES).every(id => voiceLanguage(id) === 'en'), 'every Phonon voice offered speaks English');
+  assert.equal(answerLanguage('fr', ['en'], 'en'), 'en');
+  assert.equal(answerLanguage('en', ['en'], 'en'), 'en');
+  assert.equal(answerLanguage('fr', ['en', 'fr'], 'en'), 'fr', 'a kept voice that speaks it answers in it');
+  assert.equal(answerLanguage(undefined, ['en'], 'en'), 'en');
+  for (const [said, line] of [
+    [{ text: 'bonjour à tous', lang: 'fr' }, 'spoken fr answer en'],
+    [{ text: 'hello there', lang: 'en' }, null],
+    ['hello there', null],
+  ]) {
+    const r = rig({ engineOptions: { text: () => said } });
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    await tick();
+    r.turn();
+    await tick(80);
+    const out = await wait(r.home);
+    assert.match(out, /^Heard: "/m);
+    if (line) assert.match(out, new RegExp(`^${line}$`, 'm'));
+    else assert.doesNotMatch(out, /^spoken /m);
+  }
+});

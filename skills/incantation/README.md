@@ -265,6 +265,13 @@ The second one prints a stamp and your microphones by number, and the third one 
 voices. Put your picks into the fourth. Then type `/incantation` in the chat. To change
 the microphone later, run the second and the fourth again.
 
+To hear with Cohere Transcribe 2.0 nano in place of Parakeet, add `cohere` to the first
+command and to the fourth: `runtime install cohere` and `choose <number> <stamp> <voice id> cohere`.
+It understands 14 languages and finds which one each turn was spoken in. Wisp answers in
+the language of its voice, English, whatever language you speak to it. `choose … parakeet`
+goes back to Parakeet; run it before you install an older grimoire, which does not read
+the choice.
+
 ## Reference & privacy
 
 <details>
@@ -344,6 +351,7 @@ nowhere else.
 |---|---|---|
 | The addon: `sherpa-onnx-node` 1.13.8 and its platform package, CPU build | 30 MB order | Apache-2.0 |
 | Hearing: Parakeet TDT 0.6b v2, int8 | 660 MB | CC-BY-4.0, see below |
+| Hearing, when chosen in place of Parakeet: Cohere Transcribe 2.0 nano, q4 ONNX | 546 MB | Apache-2.0 |
 | The speech detector: Silero VAD | 0.6 MB | MIT |
 | The Python layer, one venv from `uv` (CPython 3.12): `livekit`, `onnxruntime`, `numpy`, `ptts` and their dependencies | 190 MB | Apache-2.0, MIT, BSD |
 | End of turn: Smart Turn v3.2 (CPU) | 9 MB | BSD-2-Clause |
@@ -352,6 +360,8 @@ nowhere else.
 **Attribution.** The hearing model is NVIDIA's Parakeet TDT 0.6b v2, licensed
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX
 conversion the sherpa-onnx project publishes. It is not changed beyond that.
+Cohere Transcribe 2.0 nano is Cohere's, licensed Apache-2.0, here as the q4 ONNX
+conversion that onnx-community publishes on Hugging Face, unchanged.
 
 **Where it comes from.** Downloads come from `huggingface.co` and its CDN,
 `registry.npmjs.org`, `github.com` and its release hosts
