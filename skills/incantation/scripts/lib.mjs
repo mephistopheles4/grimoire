@@ -222,7 +222,13 @@ export const SETTINGS_KEYS = {
   customCues: isCustomCues,
   nameGatedCues: v => typeof v === 'boolean',
   proactiveGroup: v => typeof v === 'boolean',
+  // The hearing model (docs/spec/0054, S4). Written only when it is Cohere: no key is Parakeet,
+  // so a settings file without it reads the same on an older grimoire.
+  hearing: v => v === 'cohere',
 };
+
+/** The hearing model a settings object names: Cohere, or Parakeet when it names none. */
+export const hearingOf = settings => (settings?.hearing === 'cohere' ? 'cohere' : 'parakeet');
 
 // The name the greeting gives when the settings hold none.
 export const DEFAULT_NAME = 'Wisp';

@@ -170,3 +170,29 @@ test('a machine where setup has not run is missing its settings, not an unsafe f
   rmSync(join(f.home, '.grimoire'), { recursive: true, force: true });
   assert.equal(await guard(f), LINES.settings);
 });
+
+test('0054 claim 5: with hearing cohere, the guard checks the runtime for Cohere\'s files, and refuses a hearing value out of range', async t => {
+  const f = fixture({ settings: { hearing: 'cohere' } });
+  t.after(f.remove);
+  const root = runtimeDir(f.home);
+  const put = (rel, size) => {
+    const p = join(root, ...rel.split('/'));
+    mkdirSync(join(p, '..'), { recursive: true });
+    writeFileSync(p, '');
+    truncateSync(p, size);
+  };
+  const key = platformKey(process.platform, process.arch);
+  for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [file, size] of a.files) put(`${a.dest}/${file}`, size);
+  for (const g of FILES.filter(g => g.model !== 'parakeet')) for (const [file, size] of g.files) put(`${g.dest}${file}`, size);
+  const python = win ? 'Scripts/python.exe' : 'bin/python';
+  put(`py/${python}`, 0);
+  writeWhole(join(root, 'py.manifest.json'), JSON.stringify({ files: [[python, 0]] }));
+  const run = () => runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs });
+  assert.equal(await run(), 'ok', 'Cohere\'s files alone are a whole runtime when Cohere is the model');
+  const cohere = FILES.find(g => g.model === 'cohere');
+  put(`${cohere.dest}${cohere.files[0][0]}`, 1);
+  assert.equal(await run(), LINES.runtime, 'a short Cohere file fails');
+  const g = fixture({ settings: { hearing: 'whisper' } });
+  t.after(g.remove);
+  assert.equal(await guard(g), LINES.settings);
+});

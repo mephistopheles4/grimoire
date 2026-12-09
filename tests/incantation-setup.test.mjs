@@ -383,3 +383,70 @@ test('0050 claim C6: setup preview --stdin refuses pre-install without mkdir and
   assert.equal(played, 1);
   assert.equal(closed, true);
 });
+
+// ---- the hearing model (docs/spec/0054, S4) -------------------------------
+
+test('0054 claim 4: hearing is a known settings key whose only value is cohere', () => {
+  const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: STAMP }, recorder: RECORDER };
+  assert.equal(parseSettings(JSON.stringify({ ...base, hearing: 'cohere' })).hearing, 'cohere');
+  for (const bad of ['parakeet', 'whisper', '', 1, null]) assert.throws(() => parseSettings(JSON.stringify({ ...base, hearing: bad })), /settings/, String(bad));
+});
+
+test('0054 claim 4: choose writes cohere when named, keeps it, and removes it on parakeet', async t => {
+  const r = await setup(['choose', '1', STAMP, 'everly', 'cohere']);
+  t.after(r.remove);
+  assert.deepEqual(r.lines, [LINES.saved]);
+  const read = () => JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
+  assert.equal(read().hearing, 'cohere');
+  const again = (...extra) => runSetup(['choose', '0', STAMP, 'everly', ...extra], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  await again();
+  assert.equal(read().hearing, 'cohere', 'kept');
+  await again('parakeet');
+  assert.equal(Object.hasOwn(read(), 'hearing'), false, 'Parakeet is written as no key');
+  await again();
+  assert.equal(Object.hasOwn(read(), 'hearing'), false);
+});
+
+test('0054 claim 4: choose loads the engine with the model being chosen', async t => {
+  const asked = [];
+  const loadEngine = async (_name, opts) => (asked.push(opts.hearing), engine);
+  const r = await setup(['choose', '1', STAMP, 'everly', 'cohere'], { engine: undefined, loadEngine });
+  t.after(r.remove);
+  assert.deepEqual(r.lines, [LINES.saved]);
+  await runSetup(['choose', '1', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, loadEngine });
+  await runSetup(['choose', '1', STAMP, 'everly', 'parakeet'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, loadEngine });
+  assert.deepEqual(asked, ['cohere', 'cohere', 'parakeet']);
+});
+
+test('0054 claim 4: runtime and choose refuse another model word with the usage line and its next step', async () => {
+  for (const argv of [['runtime', 'plan', 'whisper'], ['runtime', 'install', 'Cohere'], ['runtime', 'verify', 'cohere', 'x'], ['choose', '1', STAMP, 'everly', 'whisper'], ['choose', '1', STAMP, 'everly', 'cohere', 'x']]) {
+    const r = await setup(argv, { fs: fsUv, arch: ARCH });
+    r.remove();
+    assert.deepEqual(r.lines, [LINES.usage], argv.join(' '));
+    assert.equal(r.code, 2);
+  }
+  assert.match(LINES.usage, /runtime plan \| install \| verify \[parakeet \| cohere\]/);
+  assert.match(LINES.usage, /choose <index> <stamp> <profile id> \[parakeet \| cohere\]/);
+  assert.match(LINES.usage, /\nNEXT: /);
+});
+
+test('0054 claim 5: runtime plan takes the model named, else the settings\' model, else Parakeet', async t => {
+  const size = model => {
+    const g = FILES.find(g => g.part === 'hearing' && g.model === model);
+    return `hearing missing ${Math.ceil(g.files.reduce((n, [, b]) => n + b, 0) / 1e6)} MB`;
+  };
+  const bare = await setup(['runtime', 'plan'], { fs: fsUv, arch: ARCH });
+  t.after(bare.remove);
+  assert.ok(bare.lines.includes(size('parakeet')), bare.lines.join('\n'));
+  const named = await runSetup(['runtime', 'plan', 'cohere'], { home: bare.home, pathValue: BIN, startDir: bare.home, fs: fsUv, arch: ARCH });
+  assert.ok(named.lines.includes(size('cohere')), named.lines.join('\n'));
+  assert.ok(size('cohere').endsWith(' 546 MB'));
+  // Settings that hold Cohere plan it; settings out of range plan Parakeet.
+  const chose = await runSetup(['choose', '1', STAMP, 'everly', 'cohere'], { home: bare.home, pathValue: BIN, startDir: bare.home, fs, list: async () => LISTING, engine });
+  assert.deepEqual(chose.lines, [LINES.saved]);
+  const fromSettings = await runSetup(['runtime', 'plan'], { home: bare.home, pathValue: BIN, startDir: bare.home, fs: fsUv, arch: ARCH });
+  assert.ok(fromSettings.lines.includes(size('cohere')), fromSettings.lines.join('\n'));
+  writeFileSync(settingsPath(bare.home), JSON.stringify({ ...JSON.parse(readFileSync(settingsPath(bare.home), 'utf8')), hearing: 'whisper' }));
+  const outOfRange = await runSetup(['runtime', 'plan'], { home: bare.home, pathValue: BIN, startDir: bare.home, fs: fsUv, arch: ARCH });
+  assert.ok(outOfRange.lines.includes(size('parakeet')), outOfRange.lines.join('\n'));
+});

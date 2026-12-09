@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { VOICES, isProfile, stateDir } from '../lib.mjs';
+import { VOICES, hearingOf, isProfile, stateDir } from '../lib.mjs';
 import { checkRuntime, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
 import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
@@ -145,11 +145,13 @@ function wav16(samples, rate) {
 
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
 // replaceable by a test. Everything else comes from the settings and the home.
-export function makeEngine({ profile, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false } = {}) {
+export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false } = {}) {
   let sherpa = null;
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
   const root = runtimeDir(home);
+  // The hearing model (docs/spec/0054, S4): Cohere when the settings name it, else Parakeet.
+  const model = hearingOf({ hearing });
   const phononVoice = isProfile(profile) ? VOICES[profile] : undefined;
   let phonon = null;
 
@@ -190,14 +192,14 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
     tailMs: VALUES.tailMs.value,
     // Cheap: all six runtime parts and the worker interpreter are present.
     async health() {
-      if (!checkRuntime(home, key, pins).ok) return false;
+      if (!checkRuntime(home, key, pins, model).ok) return false;
       return exists(pythonExe(home, platform));
     },
     transcribe,
     // A voice is offered only when the full runtime and its worker interpreter
     // are present: a voice the guard would refuse is not one to pick.
     async profiles() {
-      const rt = checkRuntime(home, key, pins);
+      const rt = checkRuntime(home, key, pins, model);
       return rt.ok && exists(pythonExe(home, platform)) ? Object.keys(VOICES).map(id => ({ id, name: id, engine: 'phonon' })) : [];
     },
     // Loads Parakeet in every worker and the Phonon worker and runs each once, so the first real turns and line are warm.
