@@ -1108,10 +1108,18 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return inbox
   }
 
-  /** A lead by its Brigade id, or by its name. */
-  function findLead(wanted: unknown): LeadIdRecord | undefined {
+  /**
+   * A lead by its Brigade id, or by its name: the live lead that holds it, else the one seen last. Two live leads can
+   * hold one name, since join_as_lead by id brings its record's name back, and then a name names neither.
+   */
+  function findLead(wanted: unknown): LeadIdRecord | 'shared' | undefined {
     if (typeof wanted !== 'string' || wanted === '') return undefined
-    return leadIds.byId(wanted) ?? leadIds.all().find(lead => lead.name === wanted)
+    const byId = leadIds.byId(wanted)
+    if (byId) return byId
+    const named = leadIds.all().filter(lead => lead.name === wanted)
+    const live = named.filter(isLiveLead)
+    if (live.length > 1) return 'shared'
+    return live[0] ?? named.sort((a, b) => b.seenAt - a.seenAt)[0]
   }
 
   /** The members' messages handed to this lead in the last hour (S4.4). */
@@ -1787,6 +1795,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const member = find(args.member)
     // A send reaches a lead by its id or its name too, a live member's name first (0055, S4.1).
     const lead = tool !== 'send' || (member && isLive(member.record)) ? undefined : findLead(args.member)
+    if (lead === 'shared') return { refused: REFUSALS.leadNameShared }
     if (lead) return sendToLead(who, lead, args.message)
     if (!member) return { refused: REFUSALS.member }
     if (tool === 'take_over') return takeOver(who, member)

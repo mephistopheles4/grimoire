@@ -574,6 +574,16 @@ test("0055 claim 6: another lead's send names it as a lead that does not lead yo
   assert.equal(await other.call('send', { member: id, message: ' ' }), `Refused: ${REFUSALS.message}.`);
   assert.equal(await other.call('send', { member: id, message: 'x'.repeat(20001) }), `Refused: ${REFUSALS.long}.`);
   assert.equal(await other.call('send', { member: 'f'.repeat(32), message: 'Nobody.' }), `Refused: ${REFUSALS.member}.`);
+
+  // A lead that comes back by its id brings its name back, which another live lead may hold by then: that name names neither.
+  const first = await asLead();
+  const firstId = idOf(await first.call('join_as_lead', { name: 'pass-2' }));
+  await first.close();
+  const second = await asLead();
+  await second.call('join_as_lead', { name: 'pass-2' });
+  await (await asLead()).call('join_as_lead', { id: firstId });
+  assert.equal(await other.call('send', { member: 'pass-2', message: 'Which one?' }), `Refused: ${REFUSALS.leadNameShared}.`);
+  assert.match(await other.call('send', { member: firstId, message: 'This one.' }), /^held: in the inbox/);
 });
 
 test("0055 claim 7: the 21st message is refused, the members' messages past the cap wait for the hour, and a lead's are not counted", async t => {
