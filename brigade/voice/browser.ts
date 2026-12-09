@@ -212,6 +212,8 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (0044, S7.1). */
   let isInPaneNow = false
+  /** Whether the page open now was opened by `/incantation install`, so it opens on the setup's summary (docs/spec/0054, S14). */
+  let isSetupAsked = false
 
   /** The setup wizard's acts (docs/spec/0054, S12). A listener of any chat or app holds the mic. */
   const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
@@ -286,9 +288,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
     // The page in the Browser pane shows its pop-out sign (0044, S7.1, GRIM-326).
     const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
+    const asked = !isPhone && isSetupAsked ? { setup: true } : {}
     if (!mic) {
       lines = []
-      return { data: { state: 'ready', ...host, ...wisp, ...pane } }
+      return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked } }
     }
     sound?.syncRoom()
     // The page that the holder opened gets the list (0035, S3.6), and so does every joined phone: the same chat
@@ -411,10 +414,11 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   // --- the mod's calls (S5) ---
 
-  async function open(isInPane: boolean, asker: Chat): Promise<BrowserAnswer> {
+  async function open(isInPane: boolean, asker: Chat, setup: boolean): Promise<BrowserAnswer> {
     let link: string | undefined
     takeLink = isInPane ? given => void (link = given) : undefined
     isInPaneNow = isInPane
+    isSetupAsked = setup
     const opened = await web.open('')
     // Each open ends the page before, so the new one is the asker's.
     pageOpener = asker
@@ -424,8 +428,8 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   // One after another, as the link of one could else go where the other's belongs.
   let opening: Promise<unknown> = Promise.resolve()
-  function openInTurn(isInPane: boolean, asker: Chat): Promise<BrowserAnswer> {
-    const mine = opening.then(() => open(isInPane, asker))
+  function openInTurn(isInPane: boolean, asker: Chat, setup = false): Promise<BrowserAnswer> {
+    const mine = opening.then(() => open(isInPane, asker, setup))
     opening = mine.catch(() => {})
     return mine
   }
@@ -473,7 +477,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       forget()
       sound?.syncRoom()
     }
-    if (wanted) return openInTurn(wanted.isInPane === true, asker)
+    if (wanted) return openInTurn(wanted.isInPane === true, asker, wanted.setup === true)
     return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS }
   }
 

@@ -57,8 +57,8 @@ export const modelTools = (host: Host): Tool[] => [
   {
     name: 'open_voice',
     title: 'Incantation',
-    description: `Opens the Incantation page beside this chat and checks the setup. Takes no input. It opens no mic: only the owner does, with a press on that page. Call it when the incantation skill says so. ${WHOSE}`,
-    inputSchema: schema({}, []),
+    description: `Opens the Incantation page beside this chat and checks the setup. With setup true, as /incantation install asks, the page opens on the voice setup. It opens no mic and downloads nothing: only the owner does, with a press on that page. Call it when the incantation skill says so. ${WHOSE}`,
+    inputSchema: schema({ setup: { type: 'boolean', description: 'True for /incantation install: the page opens on the voice setup.' } }, []),
     annotations,
     _meta: { ui: { resourceUri: PAGE_URI }, ...ENTRY[host] },
   },
@@ -160,6 +160,11 @@ export const OPENED = {
   codex: 'ready. The Incantation page is open. Tell the owner in one line to press Expand when it is inside the chat, to send the sentence that it shows, and then to press Start listening. Then make no further call and end your turn.',
   already: 'Voice is already on in this chat.',
   byHand: 'The page is open. Voice starts when the owner presses Start listening there.',
+  setup: {
+    antigravity: 'ready. The Incantation page is open beside this chat, on the voice setup. Tell the owner in one line that setup is on that page, and that their press of Install there is the yes to the download. Then make no further call and end your turn.',
+    codex: 'ready. The Incantation page is open, on the voice setup. Tell the owner in one line to press Expand when it is inside the chat, that setup is on that page, and that their press of Install there is the yes to the download. Then make no further call and end your turn.',
+  },
+  setupHeld: 'Voice is on, and it holds the mic and the speaker. Tell the owner in one line to stop voice, then to type /incantation install again. Then make no further call and end your turn.',
 }
 
 /** Each refusal says what failed, then on a line of its own what to do instead (AGENTS.md, "Every refusal names its way out"). */

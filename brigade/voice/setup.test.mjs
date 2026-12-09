@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openSetup, LEVEL_IDLE_MS } from './setup.ts';
-import { REFUSED } from './tools.ts';
+import { OPENED, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -138,4 +138,26 @@ test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and th
   assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'cohere' }, 'page'), { data: { chosen: true } });
   assert.deepEqual(fake.runs, [['choose', '1', STAMP, 'everly', 'cohere']]);
   setup.close();
+});
+
+test('0054 claim 24: open_voice with setup opens the page on the setup, until an open without it; held while voice is on', async () => {
+  for (const app of ['antigravity', 'codex']) {
+    let mic = null;
+    const it = await connection({ app, readMic: () => mic });
+    const page = await it.page(A);
+    const open = inputs => it.text(it.call('open_voice', inputs, it.marks.model(A)));
+    assert.equal((await page.view()).setup, undefined, 'a page nobody asked setup of');
+    assert.equal(await open({ setup: true }), OPENED.setup[app]);
+    assert.equal((await page.view()).setup, true);
+    it.state.guard = 'guard: no settings.';
+    assert.equal(await open({ setup: true }), OPENED.setup[app], 'nothing set up is what install is for');
+    assert.deepEqual([(await page.view()).state, (await page.view()).setup], ['guard', true]);
+    it.state.guard = 'ok';
+    await open({});
+    assert.equal((await page.view()).setup, undefined, 'a plain open is a plain page');
+    assert.equal(await open({ setup: 'yes' }), REFUSED.input);
+    mic = { voice: 'on' };
+    assert.equal(await open({ setup: true }), OPENED.setupHeld);
+    await it.close();
+  }
 });

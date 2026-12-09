@@ -270,6 +270,20 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  test('0054 claim 24: `/incantation install` typed here opens the page on the setup and goes on to the skill; from elsewhere it opens none', async ($, on) => {
+    const w = world(on, { hasPane: true })
+    const band = await chat($, w)
+    await typed($, ' Install ')
+    expect(w.asked).toEqual([{ open: { session: w.sid, isInPane: true, setup: true } }])
+    expect(w.skills).toEqual([{ args: ' Install ', kind: 'composer' }])
+    await typed($, 'install', 'bridge')
+    expect(w.asked.length).toBe(1)
+    expect(w.skills.length).toBe(2)
+    await typed($, 'browser')
+    expect(w.asked.slice(1)).toEqual([{ open: { session: w.sid, isInPane: true } }])
+    await finish($, w, band)
+  })
+
   test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)

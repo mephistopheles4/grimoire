@@ -21,6 +21,7 @@ Tier: Thorough, cut into four tickets, each its own session. It matches no label
 - [S11. Open](#s11-open)
 - [S12. T2: the wizard as built](#s12-t2-the-wizard-as-built)
 - [S13. T3: Wisp settings as built](#s13-t3-wisp-settings-as-built)
+- [S14. T4: install opens the page](#s14-t4-install-opens-the-page)
 
 <!-- /toc -->
 
@@ -221,3 +222,21 @@ The pre-install line of Wisp settings drops its `yet`: `Incantation is not set u
 20. Wisp settings shows the kept hearing model, voice and mic in the summary's words, with no host, `for now`, `yet` or `coming soon`.
 21. **Change** opens that step of the wizard: Mic and Voice download nothing and **Finish** writes the kept settings with the one changed; **Back** from Hearing, Mic or Voice goes to the summary with the kept model; Hearing goes on through Download, where the new model is one part and nothing downloads before its **Install**.
 22. While voice is on, each **Change** is held and the section says why; a press opens no step.
+
+## S14. T4: install opens the page
+
+**The chat checks, the page sets up.** `SKILL.md`'s Install section shrinks to four steps: Node, the listener's stop, `setup.mjs wizard plan cohere` for `uv` (its `why` and the README's line when `ok` is false), and a line that setup is on the voice page and that the press of **Install** there is the yes (S3). No mic number, voice id or yes is asked in the chat, and the mic's name stays on the page. `setup.mjs runtime plan`, `runtime install`, `devices`, `profiles` and `choose` keep working from a terminal, as the README's "Install in a terminal" says.
+
+**How the page opens on the setup.**
+
+- **Claude Code.** The mod takes `/incantation install` typed at this computer: it opens the page as `/incantation browser` does, with `setup` in the service's `open`, and then hands the command on to the skill. From a phone or another client it opens no page, as `browser` does not. The Brigade page whose `open` had `setup` says `setup: true` in its `voice_view` while it is in the ready state; the next open without it does not.
+- **Codex and Antigravity.** `open_voice` takes one optional input, `setup`, a boolean. With `setup: true` the server runs the guard, answers that the page is on the setup, and its page's `voice_view` says `setup: true` until an `open_voice` without it. While voice is on, it answers that voice holds the mic and the speaker, and to stop voice first. `references/apps.md` has the model call it for `/incantation install` and run no script.
+- **The page.** A first look whose view says `setup: true` opens the summary (`openSummary`), which is Welcome when setup is not done. Any other first look asks `state` as before (S12).
+
+`setup` opens a page and nothing else: it starts no download, opens no mic and plays nothing, and every act behind it stays the page's alone (S12).
+
+**T4's claims.** Each has a test that can fail.
+
+23. `SKILL.md`'s Install runs only `listen.mjs stop` and `setup.mjs wizard plan cohere` in the chat, stops with the plan's `why` when `uv` is missing, says the press of Install on the page is the yes, and asks no yes in the chat.
+24. `/incantation install` typed at this computer opens the page with `setup` and goes on to the skill, and from elsewhere opens none; `open_voice` with `setup: true` answers that setup is on the page, refuses a `setup` that is not a boolean, and is held while voice is on; on both, the page's view says `setup: true` until an open without it.
+25. A page whose first view says `setup: true` opens on the summary when setup is done and on Welcome when it is not; a plain page with setup done opens as before.
