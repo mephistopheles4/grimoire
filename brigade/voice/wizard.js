@@ -211,6 +211,14 @@ function createSetupWizard(given) {
     h('button', { key, type: 'button', class: look, ...props, 'aria-disabled': off ? 'true' : undefined, onclick: ({ detail }) => { if (!off && !(detail > 1)) act(); } }, label);
   const next = (label, act, off = false) => button(label, act, { look: 'button main', off, key: `next ${label}` });
   const back = to => button('Back', () => go(to), { look: 'text-button', key: 'back' });
+  /** Back to a later visit's summary: a step left there changes nothing, so the kept model and its plan come back. */
+  function toSummary() {
+    const isOther = Boolean(st?.hearing) && hearing !== st.hearing;
+    if (isOther) hearing = st.hearing;
+    if (isOther || !plan) void loadPlan();
+    go('done');
+  }
+  const backToSummary = () => button('Back', toSummary, { look: 'text-button', key: 'back' });
   const SIGNS = {
     check: 'M3.5 8.5l3 3 6-7',
     bad: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4',
@@ -254,7 +262,7 @@ function createSetupWizard(given) {
       h('label', { class: `choice${hearing === m.id ? ' on' : ''}` },
         h('input', { class: 'radio', type: 'radio', name: 'hearing', checked: hearing === m.id, onchange: () => { hearing = m.id; plan = undefined; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, m.name), h('span', { class: 'facts' }, m.facts.map(f => h('span', { key: f }, f))), h('p', {}, m.text)))))),
-  ], foot: [isLater && back('done'), h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
+  ], foot: [isLater && backToSummary(), h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
 
   function partRow(p) {
     const state = prog?.done?.[p.part];
@@ -324,7 +332,7 @@ function createSetupWizard(given) {
           h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; digits = '0'.repeat(24); startLevel(); render(); } }),
           h('span', { class: 'what' }, h('span', { class: 'strong any' }, m.name), m.index === mics.kept && h('span', { class: 'facts' }, h('span', {}, 'the one you used last')), mic === m.index && levelBar()))))),
       tryBox,
-    ], foot: [back(isLater ? 'done' : 'download'), next('Continue', () => go('voice'), !chosen)] });
+    ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });
   }
 
   function VOICE() {
@@ -343,7 +351,7 @@ function createSetupWizard(given) {
       noteAt('voices'), note?.place?.startsWith('play ') && noteAt(note.place),
       h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices', style: 'margin-top:14px' }, list),
       noteAt('finish'),
-    ], foot: [back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), next('Finish', finish, !ready || mic === undefined || !mics || busy.has('finish'))] });
+    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), next('Finish', finish, !ready || mic === undefined || !mics || busy.has('finish'))] });
   }
 
   function DONE() {
