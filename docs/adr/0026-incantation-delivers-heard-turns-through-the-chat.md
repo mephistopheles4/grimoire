@@ -2,7 +2,7 @@
 
 The owner wants a spoken request to reach the same chat and prompt hooks as
 a typed request, with a label that shows how it arrived. In Claude Code the
-mod submits heard words in the person’s role between turns. When the chat
+mod submits heard words in the person's role between turns. When the chat
 is busy, words can ride on the next tool result so the chat can react while
 it works. A yes in that mid-turn context does not take the place of an answer
 to a say-back.

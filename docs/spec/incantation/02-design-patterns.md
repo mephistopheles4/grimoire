@@ -5,25 +5,25 @@
 The listener owns turn detection, recognition, synthesis and playback
 decisions. A browser page or phone captures and plays sound when asked, and
 sends frames and playback results to the listener. The PC page can use the
-browser’s echo canceller. The listener falls back to its own capture and
+browser's echo canceller. The listener falls back to its own capture and
 output when the page hands back the mic.
 [Local runtime](../../adr/0025-incantation-uses-one-local-speech-runtime.md) ·
 [Browser audio](../../adr/0030-incantation-uses-browser-echo-cancellation.md)
 
 ## One route carries a heard turn into each chat
 
-The Claude Code mod submits an idle chat’s heard words in the person’s role
-and carries words heard during work on a tool result. In page apps, the
-starter page relays the delivery for its own chat. The server checks the
-latest delivery mark before accepting a model’s speaking or working call.
-The yes to a say-back belongs to a delivered turn heard after that say-back
-plays. The marks establish which delivery the call refers to. Speaker tags
-distinguish the PC, the owner’s phone and guests.
+The Claude Code mod submits an idle chat's heard words in the person's role
+and carries words heard during work on a tool result. In the page apps (Codex
+and Antigravity), the starter page relays the delivery for its own chat. The
+server checks the latest delivery mark before accepting a model's speaking or
+working call. The yes to a say-back belongs to a delivered turn heard after
+that say-back plays. The marks establish which delivery the call refers to.
+Speaker tags distinguish the PC, the owner's phone and guests.
 [Relay decision](../../adr/0026-incantation-delivers-heard-turns-through-the-chat.md) ·
 [App boundary](../../adr/0028-incantation-follows-each-apps-start-boundary.md)
 
 The voice page shows heard turns alongside spoken replies so the owner can
-check what the chat hears. Its host holds the voice’s list in memory and
+check what the chat hears. Its host holds the voice's list in memory and
 scopes it to that voice. The local settings give the chat its familiar name
 across apps.
 [Transcript decision](../../adr/0034-incantation-shows-what-the-chat-heard.md) ·
@@ -31,9 +31,9 @@ across apps.
 
 ## Audio follows a bounded channel
 
-The listener’s local control socket requires a token. A signed-in browser
+The listener's local control socket requires a token. A signed-in browser
 page gets a short-lived sound ticket tied to that page. A joined phone uses
-the room’s own session and sound ticket on the Private network. Frame
+the room's own session and sound ticket on the Private network. Frame
 limits keep sound traffic bounded, and the page and the phone share the
 frame reader. Heard text stays in memory inside Incantation until the chat
 receives it. Local run files carry control, status and, in Claude Code, a
@@ -45,7 +45,7 @@ temporary list of spoken replies for the band.
 ## Text goes in a body
 
 The Claude Code say command takes a reference to a disposable file. The
-page-app server sends speech through the listener’s pipe. The progress
+page-app server sends speech through the listener's pipe. The progress
 nudge puts the filtered step on stdin. The player takes audio rather than
 reply text, through stdin or a private temporary file.
 
@@ -53,7 +53,7 @@ reply text, through stdin or a private temporary file.
 
 The guard, listener, page and phone room use fixed reasons for start, stop
 and transport failures. Tool and socket refusals name the next step. The
-listener’s fixed reason gives the relay and the page a value to display
+listener's fixed reason gives the relay and the page a value to display
 without forwarding worker exceptions or input. A failed line frees playback
 for the next one, and a dip ends with playback.
 [Output decision](../../adr/0032-incantation-follows-the-current-output.md) ·

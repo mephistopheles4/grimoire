@@ -10,7 +10,7 @@ address. App answers omit the code and the local browser shows it.
 
 The Brigade service and page-app voice server share the room implementation
 and contend for one host lock. That gives the room a single writer for phone
-identity and its owner mark, even when both servers run. The owner’s
+identity and its owner mark, even when both servers run. The owner's
 mark is how a phone participates as the owner. A join code grants room
 access and guest speech. The
 [multiplayer decision](0023-multiplayer-voice-everyone-steers-talks-and-hears.md)
