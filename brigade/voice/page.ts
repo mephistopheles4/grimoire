@@ -1,4 +1,4 @@
-// The voice page as one document (docs/spec/0023-incantation-page.md, S6.1): this folder's files,
+// The voice page as one document (docs/spec/incantation/03-modules.md): this folder's files,
 // with what it shares with the Brigade panel.
 
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ const script = () => read('creature.js') + read('page.js')
 
 /**
  * The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. With the phone room, it has the
- * QR button and its popup (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.4). It never has the page's mic:
+ * QR button and its popup (docs/spec/incantation/03-modules.md). It never has the page's mic:
  * no frame asks for it, in either app (S3).
  */
 export const voicePage = (hasRoom = VOICE_ROOM) =>
@@ -26,8 +26,8 @@ export const voicePage = (hasRoom = VOICE_ROOM) =>
   )
 
 /**
- * The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it.
- * It holds the mic itself while voice is on (docs/spec/0044-incantation-hears-through-the-page.md, S4), with the phone's mic and speaker and its worklet at /worklet.js.
+ * The same page for a browser, for a Claude Code chat (incantation C27), and the policy that goes with it.
+ * It holds the mic itself while voice is on (incantation C28), with the phone's mic and speaker and its worklet at /worklet.js.
  */
 export const browserVoicePage = () => ({
   ...assembleBrowserPage(
@@ -38,7 +38,7 @@ export const browserVoicePage = () => ({
   worklet: read('worklet.js'),
 })
 
-/** The same page for a phone (docs/spec/0034-incantation-from-a-phone.md, S3.4): its own way out, which joins first, in place of the sign-in of a link. */
+/** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */
 export const phoneVoicePage = () => ({
   ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), read('qr.js') + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
   /** The phone's mic, at /worklet.js (S8.1). */

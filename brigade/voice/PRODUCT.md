@@ -12,7 +12,7 @@ web
 
 - **The owner.** A solo developer who pairs with a coding agent by voice, hands-free, and looks at the page only now and then. One look has to answer three things: is the mic open, did it hear me right, and what did the chat say. The owner also comes back to setup to change the hearing model or the voice (*lead's pick*).
 - **A newcomer** who has just installed the `grimoire` plugin and has never used Incantation. The setup wizard is mostly for them (*lead's pick*). They come in from a chat, with `/incantation install`, and they may not know what a runtime or a hearing model is.
-- **A guest on a phone,** who joins a room from a QR code and a join code (spec 0034). A guest never sees setup.
+- **A guest on a phone,** who joins a room from a QR code and a join code (docs/spec/incantation/03-modules.md). A guest never sees setup.
 
 ## Product Purpose
 
@@ -26,7 +26,7 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 
 ## Operating Context
 
-- **Where the page runs.** In Claude Code it opens in a browser, or in the Browser pane of Claude Desktop (spec 0028, spec 0044). In Codex and Antigravity it is an MCP app inside the chat (spec 0053), so the same wizard serves those apps. On a phone it is a joined copy with no setup.
+- **Where the page runs.** In Claude Code it opens in a browser, or in the Browser pane of Claude Desktop (incantation C27, incantation C28). In Codex and Antigravity it is an MCP app inside the chat (docs/spec/incantation/03-modules.md), so the same wizard serves those apps. On a phone it is a joined copy with no setup.
 - **What comes before it.** The person types `/incantation install` in a chat. The chat checks Node and uv and opens the page. Today the whole install happens in the chat (`skills/incantation/SKILL.md`, Install), and the person types a yes before the download, a mic number and a voice id.
 - **What the runtime is.** Six parts, with today's sizes from `setup.mjs runtime plan`: addon 9 MB, hearing 662 MB, detector 1 MB, python 190 MB, turn 9 MB, phonon 104 MB. They come from Hugging Face, npm, GitHub and PyPI. The plan reports the total download, the peak disk use and the expected time.
 - **Hearing models.** Parakeet hears English only, and it is the model today. Cohere Transcribe 2.0 nano (q4 ONNX, about 520 MB, Apache-2.0) hears 14 languages, among them Arabic, French, German, Spanish and English. In the lead's proof of concept on 2026-12-09 it ran on CPU at Parakeet's speed with Parakeet's English accuracy, and it followed a switch of language in the middle of a sentence.
@@ -49,7 +49,7 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 
 - The name is **Incantation**, and its familiar is **Wisp** by default (the owner can rename it).
 - The words are plain, in short sentences, one fact at a time, with the panel's terms and none of its jargon.
-- The creature from the owner's website lives under the page. The owner approved it on a demo (spec 0029).
+- The creature from the owner's website lives under the page. The owner approved it on a demo (brigade/voice/DESIGN.md).
 - The page looks like the Brigade panel, and its rules I1 and on are in [DESIGN.md](DESIGN.md).
 
 ## Evidence on Hand

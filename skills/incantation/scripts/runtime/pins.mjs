@@ -1,5 +1,5 @@
 // The pins: every file the installer may keep, with its size and sha256, and
-// where it comes from (docs/spec/0001, S5.9). One table in code. Nothing here is
+// where it comes from (docs/spec/incantation/03-modules.md). One table in code. Nothing here is
 // read from the network or the environment. A file the table does not name is
 // not kept, and a file whose size or sha256 differs is not kept either.
 //

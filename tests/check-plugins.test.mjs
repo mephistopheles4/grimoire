@@ -1,5 +1,5 @@
 // Tests of scripts/check.mjs: the rules widened to every plugin under
-// plugins/<name>/ (spec docs/spec/incantation.md, S5 and claim 7). One case per
+// plugins/<name>/ (docs/spec/incantation/03-modules.md). One case per
 // widened rule. The fixture they share, and why every case copies the tree, is
 // in check-fixture.mjs.
 

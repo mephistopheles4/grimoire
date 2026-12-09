@@ -1,4 +1,4 @@
-// The Incantation page's way out on a phone (docs/spec/0034-incantation-from-a-phone.md, S6 and S7):
+// The Incantation page's way out on a phone (docs/spec/incantation/03-modules.md):
 // the same connectHost() shape as ../panel/browser.js, for a page that the phone listener serves. Before
 // the page can call, the person joins with their name, the phone's and the join code, which the QR
 // code's link carries after '#' or the person types. Join gives two halves of a

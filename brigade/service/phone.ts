@@ -1,5 +1,5 @@
 // The phone listener: the Incantation page for phones on the same network, over HTTPS on one private
-// interface, while the owner's switch is on (docs/spec/0034-incantation-from-a-phone.md, S4, S6 and S7).
+// interface, while the owner's switch is on (docs/spec/incantation/03-modules.md).
 // It holds the joined phones and the checks. It hears and says nothing itself: a phone's calls go to the
 // same answers as the page on this computer, but for the ones a phone may not make. It logs counts only.
 
@@ -62,10 +62,10 @@ export type PhoneOptions = {
   page: { html: string; policy: string; worklet?: string }
   /** The person's home folder, where the listener's run folder names its pipe (S8.2). With none, a phone cannot take the mic. */
   home?: string
-  /** The service's one pipe to the listener, which the PC's page shares (docs/spec/0044-incantation-hears-through-the-page.md, S3). With it, `home` names no pipe of its own. */
+  /** The service's one pipe to the listener, which the PC's page shares (incantation C28). With it, `home` names no pipe of its own. */
   sound?: SharedSound
   /** Answers one call of the voice page, as for the page on this computer. */
-  /** `tag` is the calling phone's own, so its view can mark it among those heard (docs/spec/0051, S3.3). */
+  /** `tag` is the calling phone's own, so its view can mark it among those heard (incantation C55). */
   answerPage(body: unknown, tag?: string): Promise<object>
   /** Hears that what the band shows has changed. */
   changed?(): void
@@ -84,10 +84,10 @@ export type PhoneOptions = {
   wrapSound?(sound: PhoneSound): PhoneSound
   /**
    * Whether the switch is kept in `phone.on`, as the service keeps it. The voice server of Codex or Antigravity keeps it in
-   * memory alone: it never reads, writes or deletes that file, and starts with the room off (0053, S4.2).
+   * memory alone: it never reads, writes or deletes that file, and starts with the room off (docs/spec/incantation/03-modules.md).
    */
   keepsSwitch?: boolean
-  /** The lock that keeps one room on a computer (0053, S4.2). With none, `phone-host.lock` in `folder`. */
+  /** The lock that keeps one room on a computer (docs/spec/incantation/03-modules.md). With none, `phone-host.lock` in `folder`. */
   lock?: HostLock
   /** Why another host's lock refuses this one's commands: the service's words, or the voice server's. */
   hostSays?: string
@@ -116,7 +116,7 @@ export type PhoneAccess = {
   joinCode(): string | undefined
   /** Here for the tests: the address it listens on. */
   listening(): { address: string; port: number } | undefined
-  /** Another live process hosts the phone room: each phone command is refused with this, which names its next step (0053, S4.2). */
+  /** Another live process hosts the phone room: each phone command is refused with this, which names its next step (docs/spec/incantation/03-modules.md). */
   elsewhere(): string | undefined
   close(): void
 }
@@ -209,7 +209,7 @@ export function codeOf(typed: unknown): string | undefined {
 }
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
 
-// --- one host on a computer (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2) ---
+// --- one host on a computer (docs/spec/incantation/03-modules.md) ---
 
 /** The lock that the Brigade service and the voice server of Codex or Antigravity both take before they open a phone room. */
 export const HOST_LOCK = 'phone-host.lock'
@@ -345,7 +345,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const keepsSwitch = options.keepsSwitch ?? true
   const lock = options.lock ?? openHostLock(folder)
   const hostSays = options.hostSays ?? PHONE_HOST_SAYS.voice
-  /** Whether this process held the lock at the last look: a new take reads the store afresh (0053, S4.2). */
+  /** Whether this process held the lock at the last look: a new take reads the store afresh (docs/spec/incantation/03-modules.md). */
   let wasHolder = false
 
   let isOn = keepsSwitch && existsSync(switchFile)
@@ -404,7 +404,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     ? options.sound.join(route, id => id !== PAGE_HOLDER)
     : options.home === undefined ? undefined : openPhoneSound({ home: options.home, ...route })
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
-  // Non-mine joined phones count toward a 2+ group room (docs/spec/0050, S6.1); `mine: true` stays 1-on-1.
+  // Non-mine joined phones count toward a 2+ group room (incantation C56); `mine: true` stays 1-on-1.
   const nonMineCount = () => (isOn ? store.list().filter(p => !p.mine).length : 0)
   const pushRoom = () => sound?.room(nonMineCount())
   if (isOn && nonMineCount() > 0) pushRoom()
@@ -450,7 +450,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       why = undefined
       return
     }
-    // One room on a computer: the other host opens none, and one that lost the lock closes its own (0053, S4.2).
+    // One room on a computer: the other host opens none, and one that lost the lock closes its own (docs/spec/incantation/03-modules.md).
     if (!(await lock.take())) {
       stop()
       wasHolder = false
@@ -460,7 +460,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (!wasHolder) {
       store.reload()
       // The voice server's room is new at each press: a guest of a room that ended unclosed, as when the app was
-      // killed, joins again with this room's code. The owner's own phone keeps its mark (0053, S5.3).
+      // killed, joins again with this room's code. The owner's own phone keeps its mark (docs/spec/incantation/03-modules.md).
       // A room taken over from a holder that ended unclosed is new too, in either host: its guests join with this code.
       if (!keepsSwitch || lock.tookOver?.()) store.clearGuests()
       wasHolder = true
@@ -832,7 +832,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   return {
     on: () =>
       inTurn(async () => {
-        // Another host's room stays its own: this one writes no switch, and says why (0053, S4.2).
+        // Another host's room stays its own: this one writes no switch, and says why (docs/spec/incantation/03-modules.md).
         if (lock.elsewhere()) return { ...status(), why: 'host' as const }
         setSwitch(true)
         await check()

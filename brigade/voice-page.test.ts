@@ -6,7 +6,7 @@ import { PAGE_MIC_SAYS, PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts
 import { NO_HOLDER } from './voice-relay.ts'
 
 // The Incantation page in a browser, as the owner meets it in a chat
-// (docs/spec/0028-voice-page-in-a-browser.md): voice starts, the band is drawn, its button is
+// (incantation C27): voice starts, the band is drawn, its button is
 // pressed, a command is typed, and the page asks for a start. The Brigade service is a script of
 // answers. Runs under `claude plugin test .`. The claim numbers are the spec's S9.
 
@@ -52,7 +52,7 @@ function world(on: On, { hasPane = false } = {}) {
     heard: [] as Record<string, unknown>[], // the heard calls the service got, without the config folder
     service: 'answers' as 'answers' | 'errs' | 'throws' | 'gone', // how the service takes a heard call
     refuse: 0, // the engine refuses this many submits
-    holds: 'this chat' as 'this chat' | 'nobody' | 'another chat', // who holds voice in the service (0035, S3.9)
+    holds: 'this chat' as 'this chat' | 'nobody' | 'another chat', // who holds voice in the service (incantation C48)
     taking: true, // a `started` makes this chat the holder
     startRefused: false, // the service refuses a `started`
     order: [] as string[], // heard and started calls, in the order the service got them
@@ -341,7 +341,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0044 S7.3, claim 13: `page-mic on` and `off`, typed at this computer, run the listener to keep it; all else changes nothing', async ($, on) => {
+  test('`page-mic on` and `off`, typed at this computer, run the listener to keep it; all else changes nothing', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const norm = (path: string | undefined) => path?.replaceAll('\\', '/')
@@ -366,7 +366,7 @@ describe('the Incantation page', () => {
   // times a second, and as one test the claim took nearly all of the 5 s a test has on Windows CI.
   // A Windows tail, as claim 4's: median 3.33 s, slowest pass 4.17 s in 20 green Windows runs, and three timeouts at the
   // engine's 5 s default (GRIM-331, the runs to 2026-12-08). 40 s bounds a hang and not the test's speed.
-  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload', { timeoutMs: 40_000 }, async ($, on) => {
+  test('Hide takes the band away while a page is open, also through a reload', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
@@ -393,7 +393,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0029 claim 10: a hidden band is back once the page has gone, and when voice starts', async ($, on) => {
+  test('a hidden band is back once the page has gone, and when voice starts', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
@@ -451,7 +451,7 @@ describe('the Incantation page', () => {
     expect(w.skills.length).toBe(2)
     await finish($, w, band)
   })
-  test('0035 claim 10: each heard line goes to the service once, in order, when the chat takes the turn, and the end of voice says so', async ($, on) => {
+  test('each heard line goes to the service once, in order, when the chat takes the turn, and the end of voice says so', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)
@@ -472,7 +472,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0035 S3.9, claim 11: after a service restart the holding chat sends started once and the same line again, and the line after it goes once', async ($, on) => {
+  test('after a service restart the holding chat sends started once and the same line again, and the line after it goes once', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)
@@ -485,7 +485,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0035 S3.9: a started that does not take drops the line, the next line tries once more, and an ended with no holder sends no started', async ($, on) => {
+  test('a started that does not take drops the line, the next line tries once more, and an ended with no holder sends no started', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)
@@ -505,7 +505,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0035 S3.9: with another chat holding voice, the relay sends nothing more and never takes it back', async ($, on) => {
+  test('with another chat holding voice, the relay sends nothing more and never takes it back', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)
@@ -519,7 +519,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0035 claim 10: a turn refused twice sends its lines once it is taken, and one dropped after its last try sends none', async ($, on) => {
+  test('a turn refused twice sends its lines once it is taken, and one dropped after its last try sends none', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)
@@ -540,7 +540,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0035 claim 10: lines heard while the chat works go when they ride a tool result', async ($, on) => {
+  test('lines heard while the chat works go when they ride a tool result', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)
@@ -556,7 +556,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0035 claim 9: whatever the service does, every heard turn reaches the chat', async ($, on) => {
+  test('whatever the service does, every heard turn reaches the chat', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await startVoice($, w)

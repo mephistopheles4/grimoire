@@ -1,10 +1,10 @@
-// The PC's Incantation page as a holder of the mic (docs/spec/0044-incantation-hears-through-the-page.md,
+// The PC's Incantation page as a holder of the mic (incantation C28,
 // S4 to S6): its one ticket at a time, its one WebSocket at /sound, and the listener's pipe, which it
 // shares with the phone listener. Samples go up and lines come down through memory only: no sound, line
 // or ticket goes to a file, a log or an answer but `voice_sound`'s to the page signed in now.
 //
 // Up, from the page: binary samples, and the text `{"played": <line>}`, `{"failed": <line>}` or `{"leave": true}`.
-// Down, to the page: a binary message whose first byte is its kind (0034 S8.7.3, the same as a phone's): 1 a line
+// Down, to the page: a binary message whose first byte is its kind (docs/spec/incantation/03-modules.md, the same as a phone's): 1 a line
 // (a 4-byte line number and the WAV), 2 a phone's voice (a speaker byte and 16 kHz samples); and the text `{"stop": <line>}`,
 // `{"ended": true}`, `{"letGo": true}` (with `"refused": true` when the take was not made) or `{"mutedAtPc": <boolean>}`.
 
@@ -70,7 +70,7 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
       // The listener ended while the page held the mic: voice is off.
       ended: () => letGo({ ended: true }),
       muted: (_id, isMuted) => textTo({ mutedAtPc: isMuted }),
-      // 5 seconds with no frame (S4.5). From spec 0034 revision 15 no phone takes the mic from the page.
+      // 5 seconds with no frame (S4.5). From docs/spec/incantation/03-modules.md no phone takes the mic from the page.
       dropped: () => letGo(),
       // The page waits before it asks again, so a listener that keeps refusing opens no mic each second.
       refused: () => {

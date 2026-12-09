@@ -1,4 +1,4 @@
-// The mic's state and the panel's line (GRIM-111, S5 and claim 11; docs/spec/0023-incantation-page.md, S8): what the
+// The mic's state and the panel's line (GRIM-111, S5 and claim 11; docs/spec/incantation/03-modules.md): what the
 // service reads from Incantation's run folder, the word it writes there, and the stop it sends.
 
 import { after, beforeEach, test } from 'node:test';
@@ -158,7 +158,7 @@ test('with no listener, or a file that is not its own, a stop is refused and not
   assert.deepEqual(got, []);
 });
 
-test('0050 claim C6: reloadMic and previewMic talk to the listener channel and detect older listeners via ping', async t => {
+test('reloadMic and previewMic talk to the listener channel and detect older listeners via ping', async t => {
   const { got, port } = await channel(t, 'reloaded\n');
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port, token: TOKEN }));
   assert.equal(await reloadMic(home), true);
@@ -188,12 +188,12 @@ test('0050 claim C6: reloadMic and previewMic talk to the listener channel and d
   assert.deepEqual(await previewMic('One sec.', home), { status: 'older-listener' });
 });
 
-// docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.2 and claim 5: who the listener hears now, read only in its one shape.
+// incantation C55 and claim 5: who the listener hears now, read only in its one shape.
 const SAM = '[voice from Sam on "Pixel"]';
 const OWNERS = '[voice from the owner on "Lee phone"]';
 const speakers = (tags, stamp = NOW) => writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp, tags })}\n`);
 
-test('0051 claim 5: a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
+test('a fresh speakers file gives its tags, the PC mic as an empty one, in their order', () => {
   speakers(['', SAM, OWNERS]);
   assert.deepEqual(readSpeakers(home, NOW), ['', SAM, OWNERS]);
   assert.deepEqual(readSpeakers(home, NOW + FRESH_MS), ['', SAM, OWNERS]);
@@ -201,7 +201,7 @@ test('0051 claim 5: a fresh speakers file gives its tags, the PC mic as an empty
   assert.deepEqual(readSpeakers(home, NOW), []);
 });
 
-test('0051 claim 5: a stale, absent, oversized or misshapen speakers file gives no one', () => {
+test('a stale, absent, oversized or misshapen speakers file gives no one', () => {
   assert.deepEqual(readSpeakers(home, NOW), [], 'absent');
   speakers([SAM]);
   assert.deepEqual(readSpeakers(home, NOW + FRESH_MS + 1), [], 'stale');

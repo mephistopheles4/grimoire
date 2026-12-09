@@ -1,5 +1,5 @@
 // Tests of brigade/mic-view.ts: what the Incantation mic band reads from the
-// listener's levels file and how it draws it (docs/spec/incantation.md, T16).
+// listener's levels file and how it draws it (docs/spec/incantation/03-modules.md).
 // The band's own behaviour under the engine is in brigade/mic-band.test.tsx.
 
 import { test } from 'node:test';
@@ -69,19 +69,19 @@ test('the two files are in the listener\'s run folder under the person\'s home, 
   assert.equal(commandFile('/home/someone/'), '/home/someone/.grimoire/incantation/run/command');
 });
 
-test('0034 S8.3, claim 7: once the phone left, the band says how to get the PC\'s mic back, from the file the listener writes', () => {
+test('once the phone left, the band says how to get the PC\'s mic back, from the file the listener writes', () => {
   const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
   assert.equal(micFile(home), micPath(home), 'the band reads the file the listener writes');
   assert.equal(micNote('left\n'), "The phone left. Unmute here to use this PC's mic.");
   assert.equal(micNote('phone'), null, 'a phone that holds the mic gets no line');
-  // The PC's page let go, and ffmpeg holds the mic again (docs/spec/0044, S4.5).
+  // The PC's page let go, and ffmpeg holds the mic again (incantation C28).
   assert.equal(micNote('page-left\n'), "The page let go of the mic, so the PC's mic is used.");
   assert.equal(micNote('page'), null, 'the page that holds the mic gets no line');
   assert.equal(micNote(''), null);
   assert.equal(micNote(undefined), null);
 });
 
-test('0034 S8.2, claim 19: the band says the versions differ from the word the listener writes in run/voices, and nothing for any other', () => {
+test('the band says the versions differ from the word the listener writes in run/voices, and nothing for any other', () => {
   const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
   assert.equal(voicesFile(home), voicesPath(home), 'the band reads the file the listener writes');
   const line = 'Voice and the Brigade service are from different versions. Stop voice and start it again.';
@@ -91,7 +91,7 @@ test('0034 S8.2, claim 19: the band says the versions differ from the word the l
   assert.equal(voicesNote(undefined), null);
 });
 
-test('0034 S8.7.2, claims 17 and 20: the band says what the voices\' words in run/voices mean, in one line, and nothing for an unknown word', () => {
+test('the band says what the voices\' words in run/voices mean, in one line, and nothing for an unknown word', () => {
   const heard = 'Joined phones hear this mic.';
   const noEcho = "This PC has no echo canceller, so phones don't hear this mic.";
   const unmixed = "This PC can't play the phones' voices here; the lines still play.";

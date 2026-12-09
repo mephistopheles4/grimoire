@@ -1,11 +1,11 @@
 // The Incantation page of a Claude Code chat, in a browser on this computer
-// (docs/spec/0028-voice-page-in-a-browser.md). The Brigade service answers it, on a web server and
+// (incantation C27). The Brigade service answers it, on a web server and
 // a sign-in of its own. It shows and switches the listener that a chat started, as the mod's band
 // does and by the same files. It starts no listener. While voice is on, the page may hold the mic
-// itself and play the chat's lines, through a socket of its own (docs/spec/0044-incantation-hears-through-the-page.md).
+// itself and play the chat's lines, through a socket of its own (incantation C28).
 //
 // The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
-// only, for that chat's own page (docs/spec/0035-voice-page-shows-who-said-what.md, S3). No heard word
+// only, for that chat's own page (incantation C48). No heard word
 // goes to a file, a log, an error or any answer but that page's `voice_view`: never to a phone's.
 
 import { homedir } from 'node:os'
@@ -34,9 +34,9 @@ export type VoiceBrowser = {
   /** How many calls of the page a restart waits for: not those that only wait for voice to start or end. */
   answering(): number
   /** Answers one call of a phone's page, for the phone listener, which says what a phone may call
-   *  (docs/spec/0034-incantation-from-a-phone.md, S7.6): as this computer's page has it, without the
+   *  (docs/spec/incantation/03-modules.md): as this computer's page has it, without the
    *  heard lines and without the switch. `tag` is the calling phone's own, which its view marks `me` among those heard
-   *  (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.3). */
+   *  (incantation C55). */
   page(body: unknown, tag?: string): Promise<object>
   close(): void
   /** How many lines the list holds. Here for the tests. */
@@ -53,20 +53,20 @@ export type VoiceBrowserOptions = {
   applySettings?: typeof applyWispPatch
   previewOffVoice?: typeof runOffVoicePreview
   /**
-   * Multiplayer voice for this computer's page (docs/spec/0034-incantation-from-a-phone.md, S4.1): what it is now, or it
+   * Multiplayer voice for this computer's page (docs/spec/incantation/03-modules.md): what it is now, or it
    * turned on or off, or the owner's display name saved (S6.8.1), or a joined phone removed by its handle (S4.6), as the page
    * draws it; or why the name was not saved.
    */
   multiplayer?(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
-  /** The owner's display name, or undefined for none (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
+  /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined
-  /** How many phones are joined: who is heard goes to the pages only while one is (docs/spec/0051, S2.1). With none, never. */
+  /** How many phones are joined: who is heard goes to the pages only while one is (incantation C55). With none, never. */
   joined?(): number
-  /** The service's state folder, where the page's port is kept (docs/spec/0044-incantation-hears-through-the-page.md, S7.2). With none, a new port at each link. */
+  /** The service's state folder, where the page's port is kept (incantation C28). With none, a new port at each link. */
   folder?: string
-  /** The service's one pipe to the listener, which the phone listener shares (0044, S3). With none, the page holds no mic. */
+  /** The service's one pipe to the listener, which the phone listener shares (incantation C28). With none, the page holds no mic. */
   sound?: SharedSound
-  /** Here for the tests: the system, and the browser engines on which the page's mic is on with no `pageMic` set (0044, S8.4). */
+  /** Here for the tests: the system, and the browser engines on which the page's mic is on with no `pageMic` set (incantation C28). */
   platform?: string
   pageMicDefaults?: Readonly<Record<string, readonly string[]>>
   /** Hears of one counted event: a refused socket, by its reason. Nothing else. */
@@ -77,7 +77,7 @@ export type VoiceBrowserOptions = {
 }
 
 /**
- * The browser engines on which the page's mic is on with no `pageMic` set, by system (0044, S8.4): those P3 passed there.
+ * The browser engines on which the page's mic is on with no `pageMic` set, by system (incantation C28): those P3 passed there.
  * P3 has run nowhere yet (GRIM-266), so it is on nowhere by default; `/incantation page-mic on` turns it on. A follow-up adds each that passes.
  */
 export const PAGE_MIC_DEFAULTS: Readonly<Record<string, readonly string[]>> = { win32: [], darwin: [], linux: [] }
@@ -86,7 +86,7 @@ const ENGINE = /^[a-z]{1,16}$/
 
 /** What the popup draws of phone access: names and a handle alone, no address, store id or key of a phone. */
 export type Multiplayer = {
-  /** The join code, for this computer's page alone (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
+  /** The join code, for this computer's page alone (docs/spec/incantation/03-modules.md). */
   code?: string
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
@@ -104,14 +104,14 @@ const THERE_MS = 10 * 1000
 
 type PageAnswer = { data: object } | { refused: string }
 
-/** One line of the list, as the page gets it (0035, S3.6). */
+/** One line of the list, as the page gets it (incantation C48). */
 export type Line = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
-/** One source heard now, for the chips beside the creature (docs/spec/0051, S3.3): a name at most, never a tag or a phone's name. */
+/** One source heard now, for the chips beside the creature (incantation C55): a name at most, never a tag or a phone's name. */
 export type Speaker = { from: 'mic' | 'phone'; who?: string; host?: true; me?: true }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
 type Chat = { connection: string; chat: string }
 
-/** What a phone's page says the owner is called with no display name set (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
+/** What a phone's page says the owner is called with no display name set (docs/spec/incantation/03-modules.md). */
 export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
@@ -120,7 +120,7 @@ const MAX_OWNER = 64
 const POP_OUT_MS = 200
 export const POP_OUT_SAYS = 'Opening this page in your browser.'
 
-/** The newest lines the list keeps, and the most of one line (0035, S3.4). */
+/** The newest lines the list keeps, and the most of one line (incantation C48). */
 const MAX_LINES = 40
 const MAX_TEXT = 4000
 /** The newest spoken lines the listener keeps, as the page's MAX_SAID. */
@@ -142,7 +142,7 @@ const TAGS: [RegExp, (m: RegExpExecArray) => Omit<Line, 'text'>][] = [
   [new RegExp(`^\\[voice from (${NAME}) on "(${NAME})"\\] ([^]*)$`, 'u'), m => ({ from: 'phone', who: m[1]!, phone: m[2]! })],
 ]
 
-/** Who said a heard line and where, from the tag it came in with (0035, S3.7). A tag that matches none is a mic line with its whole text. */
+/** Who said a heard line and where, from the tag it came in with (incantation C48). A tag that matches none is a mic line with its whole text. */
 export function heardLine(text: string): Line {
   for (const [tag, who] of TAGS) {
     const m = tag.exec(text)
@@ -155,7 +155,7 @@ export function heardLine(text: string): Line {
  * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (0034,
  * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
  * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
- * The chat's lines go under the familiar's name. Both hosts of a phone room name lines by this (0053, S4.5).
+ * The chat's lines go under the familiar's name. Both hosts of a phone room name lines by this (docs/spec/incantation/03-modules.md).
  */
 export function namedLines(kept: readonly Line[], owner: string | undefined, chatName: string, isPhone = false): Line[] {
   const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
@@ -169,7 +169,7 @@ export function namedLines(kept: readonly Line[], owner: string | undefined, cha
 }
 
 /**
- * Who is heard now, in the listener's order (docs/spec/0051, S3.3), from its tags ('' the PC's mic). The owner's mic and
+ * Who is heard now, in the listener's order (incantation C55), from its tags ('' the PC's mic). The owner's mic and
  * phone are the host, under the display name when one is set; any other phone is its person's name. `me` marks the
  * calling phone's own.
  */
@@ -192,7 +192,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   const waiting = new Set<() => void>()
   /** Takes the next link in place of the browser. */
   let takeLink: ((link: string) => void) | undefined
-  /** The chat that holds voice: the connection and chat of the mod's last `started` (0035, S3.3). */
+  /** The chat that holds voice: the connection and chat of the mod's last `started` (incantation C48). */
   let holder: Chat | undefined
   /** Who asked for the page that is open now. */
   let pageOpener: Chat | undefined
@@ -210,7 +210,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     return next
   }
 
-  /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (0044, S7.1). */
+  /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (incantation C28). */
   let isInPaneNow = false
   /** Whether the page open now was opened by `/incantation install`, so it opens on the setup's summary (docs/spec/0054, S14). */
   let isSetupAsked = false
@@ -225,7 +225,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     answered,
     ended: () => [...waiting].forEach(end => end()),
     failed,
-    // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (0044, S8.2).
+    // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (incantation C28).
     // The Brigade panel's server stays on Windows alone.
     platforms: ['win32', 'darwin', 'linux'],
     ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
@@ -235,7 +235,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   // --- the page's calls (S3) ---
 
-  /** Whether a listener is there. With none, the list is emptied (0035, S3.4). */
+  /** Whether a listener is there. With none, the list is emptied (incantation C48). */
   const isOnNow = () => {
     const isOn = readMic(home) !== null
     if (!isOn) lines = []
@@ -248,7 +248,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     spokenSeen = readSpoken(home)
   }
 
-  /** Adds the spoken lines that are new since the last read, then the line given (0035, S3.5). */
+  /** Adds the spoken lines that are new since the last read, then the line given (incantation C48). */
   function add(line?: Line): void {
     const spoken = readSpoken(home)
     const added = addedTo(spokenSeen, spoken)
@@ -283,10 +283,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   function view(isPhone: boolean, me?: string): PageAnswer {
     const mic = readMic(home)
-    // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
+    // A phone's page says whose session it is (docs/spec/incantation/03-modules.md).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
-    // The page in the Browser pane shows its pop-out sign (0044, S7.1, GRIM-326).
+    // The page in the Browser pane shows its pop-out sign (incantation C28, GRIM-326).
     const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
     const asked = !isPhone && isSetupAsked ? { setup: true } : {}
     if (!mic) {
@@ -294,24 +294,24 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked } }
     }
     sound?.syncRoom()
-    // The page that the holder opened gets the list (0035, S3.6), and so does every joined phone: the same chat
-    // everywhere, by the owner's ask (docs/spec/0034-incantation-from-a-phone.md, S10, revision 18).
+    // The page that the holder opened gets the list (incantation C48), and so does every joined phone: the same chat
+    // everywhere, by the owner's ask (docs/spec/incantation/03-modules.md).
     const isHolders = isPhone || isSame(pageOpener, holder)
     if (isHolders) add()
-    // Whose mic is heard, for the page's take (0044, S4.2), and whether its port is not the kept one (S7.2). Neither goes to a phone.
+    // Whose mic is heard, for the page's take (incantation C28), and whether its port is not the kept one (S7.2). Neither goes to a phone.
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
-    // The listener's pipe version is not this service's (docs/spec/0034-incantation-from-a-phone.md, S8.2, claim 19): every page says so.
+    // The listener's pipe version is not this service's (docs/spec/incantation/03-modules.md): every page says so.
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
-    // Who is heard now, while it hears and a phone is joined (docs/spec/0051, S2.1): on every page, a phone's included (S4).
+    // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
     return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane } }
   }
 
-  /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
+  /** A refusal of the page's mic, with its next step (incantation C28). */
   const noSound = (why: keyof typeof SOUND_REFUSALS): PageAnswer & { next: string } => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] })
 
   /**
-   * A ticket for the page's socket, when the page may hold the mic now (0044, S4.2 and S6.2): voice is on in a Claude Code chat,
+   * A ticket for the page's socket, when the page may hold the mic now (incantation C28): voice is on in a Claude Code chat,
    * the listener knows the page, `pageMic` is on or its default for this system and engine is, the page is not in the pane the
    * chat's model can script, and ffmpeg holds the mic. The ticket is in this answer alone.
    */
@@ -361,7 +361,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         return 'refused' in answer ? answer : { data: answer }
       }
       case 'voice_popout': {
-        // The pane's pop-out sign (0044, S7.1, GRIM-326): the page opens in the default browser, which ends the pane's copy.
+        // The pane's pop-out sign (incantation C28, GRIM-326): the page opens in the default browser, which ends the pane's copy.
         if (isPhone || caller === undefined || !isInPaneNow || pageOpener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
         // After this answer has gone: the new page ends this one, and its server with it.
         const opener = pageOpener
@@ -434,10 +434,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     return mine
   }
 
-  /** A heard line, or the end of voice, from the holder's mod. Its answer is fixed and holds no heard word (0035, S3.4). */
+  /** A heard line, or the end of voice, from the holder's mod. Its answer is fixed and holds no heard word (incantation C48). */
   function hear(asker: Chat, heard: NonNullable<VoiceInput['heard']>): object {
     if (!isSame(asker, holder)) {
-      // One fixed line each, naming neither the chat nor a word (0035, S3.3).
+      // One fixed line each, naming neither the chat nor a word (incantation C48).
       const why = holder === undefined ? SEAT_REFUSALS.noHolder : SEAT_REFUSALS.holder
       failed('voice heard', `refused: ${why}`)
       return { refused: why }
@@ -471,7 +471,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     // A chat that only asks whether a page is there has started nothing.
     if (wanted || started) chat = session
     if (started) {
-      // A new holder, or a new voice of the same chat: the list starts empty (0035, S3.4).
+      // A new holder, or a new voice of the same chat: the list starts empty (incantation C48).
       holder = asker
       isOver = false
       forget()

@@ -2,7 +2,7 @@
 
 Status: a draft, revision 2, for the owner's review. Not in force until the owner merges it. The owner signed off on the design ("I like where the wizard landed so far. I'm ready to build this.", relayed by the lead), which is [`brigade/voice/setup-design.md`](../../brigade/voice/setup-design.md), revision 4, with its comps in [`setup.html`](../../brigade/voice/setup.html). The lead cut the build into four tickets and asked for the first one alone in this pull request (S8). Revision 2 answers the spec pair (executability and unstated lenses); their findings and what became of each are in the record of GRIM-345.
 
-Request: GRIM-345. It builds on [spec 0001](0001-incantation-from-the-prototype.md) (the runtime and its installer), [spec 0003](0003-incantation-retire-voicebox-and-kokoro.md) (the sherpa engine), [spec 0023](0023-incantation-page.md) (the page in Codex and Antigravity), [spec 0050](0050-wisp-settings-and-group-voice.md) (Wisp settings) and [spec 0053](0053-voice-page-the-same-in-every-app.md) (the same page in every app).
+Request: GRIM-345. It builds on [Incantation](incantation/01-philosophy.md) (the local runtime in [ADR 0025](../adr/0025-incantation-uses-one-local-speech-runtime.md), the page in Codex and Antigravity in [ADR 0028](../adr/0028-incantation-follows-each-apps-start-boundary.md), Wisp settings in [ADR 0033](../adr/0033-incantation-keeps-the-familiar-name-in-local-settings.md), and the shared page in [Incantation modules](incantation/03-modules.md)).
 
 Tier: Thorough, cut into four tickets, each its own session. It matches no label on the sensitive-work list: no sign-in, no token, no secret and no access control is added or changed. It does add a download from a new Hugging Face repository, which S7 covers.
 
@@ -119,7 +119,7 @@ Decision 109, the lead's pick, flagged for the owner. Wisp settings gets three r
 ## S7. What leaves the machine
 
 - **The download.** Cohere's files come from `huggingface.co` and redirect to `us.aws.cdn.hf.co` (the ONNX files) or to `huggingface.co` itself (`tokenizer.json`), the two Hugging Face hosts the installer already names in `SOURCES` and `HOSTS`; this was checked against the pinned commit before revision 2. No host is added. If a Cohere file ever redirects elsewhere, the installer refuses it as it refuses any host the table does not name, and the host list changes only by the owner's decision. The plan line `hosts …` stays for the chat's plan; the page shows no hosts (S2).
-- **No sign-in and no token.** The installer sends no cookie, token or credential to any host (0001 S13.11), and the worker runs with `HF_HUB_OFFLINE=1`. Nothing asks for or stores a Hugging Face account.
+- **No sign-in and no token.** The installer sends no cookie, token or credential to any host (incantation C43), and the worker runs with `HF_HUB_OFFLINE=1`. Nothing asks for or stores a Hugging Face account.
 - **No redistribution.** Grimoire ships no model file and no voice sample: every model is fetched from its own repository, at its pinned commit, by the person's own install.
 - **Audio and text.** The worker reads a turn's audio from its stdin and answers on its stdout. It writes no file, opens no socket and keeps nothing between turns. The written-out words reach the chat, as Parakeet's do.
 
@@ -166,7 +166,7 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 
 ## S12. T2: the wizard as built
 
-**One page tool, `voice_setup`,** answers the wizard on the voice server (Codex and Antigravity) and on the Brigade service's page for a Claude Code chat, from one module, `brigade/voice/setup.ts`. It is for the page alone, as every page tool is (0053), and takes `act` and the inputs that act needs:
+**One page tool, `voice_setup`,** answers the wizard on the voice server (Codex and Antigravity) and on the Brigade service's page for a Claude Code chat, from one module, `brigade/voice/setup.ts`. It is for the page alone, as every page tool is (incantation C1, C30), and takes `act` and the inputs that act needs:
 
 | `act` | Inputs | Answers the page |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 
 Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, no shell, a fixed working folder, a time limit, and JSON on stdout from a new `setup.mjs wizard <act>` command, so the person's terminal commands keep their words. Nothing a person typed reaches a command line: a mic is its index and the list's stamp, a voice and a model are words from fixed tables.
 
-**What stays with the page.** A mic's name and a heard line go to the page's data alone, never to an answer's text, a log or a file, as heard lines are kept today (0035). A phone's page gets none of it. The Browser pane of Claude Desktop, whose page the chat's model can script, gets `state` alone, and any other act there is refused with the pop-out sign that Wisp settings already name.
+**What stays with the page.** A mic's name and a heard line go to the page's data alone, never to an answer's text, a log or a file, as heard lines are kept today (incantation C39, C48). A phone's page gets none of it. The Browser pane of Claude Desktop, whose page the chat's model can script, gets `state` alone, and any other act there is refused with the pop-out sign that Wisp settings already name.
 
 **The mic while voice is on.** `level`, `hear` and `play` are refused while voice is on in any chat, with a next step: stop voice first. `level` keeps its capture open while the page asks at least every 2 seconds, each capture for at most 60 seconds; `hear` records at most 6 seconds.
 

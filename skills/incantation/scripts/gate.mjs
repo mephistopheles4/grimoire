@@ -1,4 +1,4 @@
-// The gate and the heard queue (docs/spec/0001, S6, and its trial
+// The gate and the heard queue (docs/spec/incantation/03-modules.md, and its trial
 // amendments), from #622's listener with the engine seam in place of the sound
 // server. Pure: time comes in with each call, so a test drives it with scripted
 // frames and scripted playback, and nothing here reads a clock, a file or the
@@ -52,12 +52,12 @@ export const KNOBS = {
   parentPollMs: 500,
   preRollFrames: 20, // about 0.6 s kept from before a voice is confirmed, so a first word is not lost (was 3)
   silentStartMs: 3000, // all-zero frames this long at start: the OS mic permission is off
-  phoneQuietMs: 5000, // no frame from a phone, or from the PC's page as its mic, this long: the listener stops hearing it (docs/spec/0034, S8.3)
-  maxPhoneMics: 6, // phone mics heard at once (docs/spec/0034, S8.3; P8)
-  twiceMs: 1500, // the longest a PC turn waits for a phone that may have heard the same words (docs/spec/0034, S8.3)
+  phoneQuietMs: 5000, // no frame from a phone, or from the PC's page as its mic, this long: the listener stops hearing it (docs/spec/incantation/03-modules.md)
+  maxPhoneMics: 6, // phone mics heard at once (docs/spec/incantation/03-modules.md; P8)
+  twiceMs: 1500, // the longest a PC turn waits for a phone that may have heard the same words (docs/spec/incantation/03-modules.md)
   warmMs: 60_000,
   handshakeMs: 2000,
-  dipDb: 6, // other sound goes this much lower while a line plays (docs/spec/0018)
+  dipDb: 6, // other sound goes this much lower while a line plays (incantation C24)
   feedOpenMs: 5000, // the playback feed must answer before the mic opens
 };
 
@@ -322,7 +322,7 @@ export class Joiner {
 
   // Items to queue now, in order.
   offer(item, now) {
-    // Words of two speakers are never one turn: a held turn from another mic goes on alone first (docs/spec/0034, S9.1).
+    // Words of two speakers are never one turn: a held turn from another mic goes on alone first (docs/spec/incantation/03-modules.md).
     if (this.hold && (this.hold.tag ?? null) !== (item.tag ?? null)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];

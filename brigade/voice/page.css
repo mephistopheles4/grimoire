@@ -51,7 +51,7 @@
 .icon-button .slash { stroke-width: 1.75; }
 .tip { position: absolute; z-index: 2; bottom: calc(100% + 7px); left: -1px; padding: 4px 8px; border-radius: 4px; background: var(--solid); color: var(--on-solid); font-size: 12px; font-weight: 500; line-height: 1.45; white-space: nowrap; visibility: hidden; }
 .stop .tip { left: auto; right: -1px; }
-/* The pane's pop-out sign, in the band's line beside the mic's state (spec 0044, S7.1, GRIM-326). */
+/* The pane's pop-out sign, in the band's line beside the mic's state (incantation C28, GRIM-326). */
 .popout { display: inline-flex; vertical-align: -0.15em; margin-left: 2px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .popout svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .popout:hover { color: var(--text); }
@@ -103,7 +103,7 @@
 .small-form { display: flex; gap: 9px; padding: 12px; }
 @media (max-height: 419px) { .home { display: none; } .band > .home + * { margin-top: 10px; } .heard .words.short { -webkit-line-clamp: 2; } }
 @media (min-width: 640px) { body { --side: 24px; } }
-/* Shared popover and switch chrome for PC popovers (Multiplayer and Wisp settings; docs/spec/0050, S5.5). */
+/* Shared popover and switch chrome for PC popovers (Multiplayer and Wisp settings; incantation C56). */
 .pop .line { user-select: all; overflow-wrap: anywhere; }
 .pop { position: fixed; inset: auto; margin: 0; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--ground); color: var(--text); box-shadow: 0 12px 32px -8px rgb(0 0 0 / .28), 0 2px 6px rgb(0 0 0 / .12); }
 .pop::backdrop { background: transparent; }

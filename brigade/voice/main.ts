@@ -1,4 +1,4 @@
-// The voice server, as an app starts it (docs/spec/0023-incantation-page.md, S5): an MCP server
+// The voice server, as an app starts it (docs/spec/incantation/03-modules.md): an MCP server
 // over standard input and output, for that one app. It ends with its input, and the listener
 // ends with it.
 //
@@ -8,7 +8,7 @@ import { MEMBER_VARIABLE } from '../service/names.ts'
 import { onLines, parse } from '../service/wire.ts'
 import { openServer } from './server.ts'
 
-/** How long the end waits for the phone room to close: its port, its phones and its lock (docs/spec/0053, S4.2). */
+/** How long the end waits for the phone room to close: its port, its phones and its lock (docs/spec/incantation/03-modules.md). */
 const CLOSE_MS = 2000
 let isLeaving = false
 

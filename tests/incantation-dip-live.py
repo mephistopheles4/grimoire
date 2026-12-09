@@ -1,4 +1,4 @@
-# Claim 10 of docs/spec/0018: the real dip-worker.py against the runner's own sound,
+# Claim 10 of incantation C24: the real dip-worker.py against the runner's own sound,
 # in check.yml. It changes levels, so it runs nowhere else.
 #   python -I incantation-dip-live.py <dip-worker.py>
 # Linux: a PulseAudio server with a null sink must run. The stream is pacat under

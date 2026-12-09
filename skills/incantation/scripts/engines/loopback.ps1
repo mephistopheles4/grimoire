@@ -1,11 +1,11 @@
 # Everything the default speaker plays, as 16 kHz mono 16-bit PCM on stdout,
-# for the echo canceller's reference (docs/spec/0001, S5.8). WASAPI loopback,
+# for the echo canceller's reference (docs/spec/incantation/03-modules.md). WASAPI loopback,
 # shared mode, through COM interop compiled here: nothing to install. Writes the
 # magic LBK1 once capture runs. While nothing plays, Windows sends no packets and
 # this writes nothing; the listener pads the gap with silence. The samples go to
 # stdout only and are never written to a file.
 #
-# It follows the default output (docs/spec/0012, S4): every 500 ms it asks for it,
+# It follows the default output (incantation C23): every 500 ms it asks for it,
 # moves the capture when it is another one, and writes fixed words to stderr, one
 # a line, with no device name or id:
 #   changed   the default output is another one, or there is none now

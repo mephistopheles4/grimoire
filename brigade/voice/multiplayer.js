@@ -1,7 +1,7 @@
-// Multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6): the
+// Multiplayer voice on the PC's page (docs/spec/incantation/03-modules.md): the
 // QR button beside Stop voice, and its popup with the switch, the warning, the QR code of the join
 // address and who has joined, each with Remove. The PC's page in a browser has it, and the app's page of Codex or
-// Antigravity while the voice server hosts the room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.4). A phone's
+// Antigravity while the voice server hosts the room (docs/spec/incantation/03-modules.md). A phone's
 // page is assembled without this file, and the phone listener refuses `voice_multiplayer`. In an app's frame, given
 // `popOut`, it shows the join address alone to select by hand: no QR code, no join code and no Copy, as the frame's
 // clipboard is refused and its answers may be kept (S3, S6.2). The popup draws with the page's own `h` and `fill`, as
@@ -10,7 +10,7 @@ function createMultiplayer(given) {
   'use strict';
   const { h, fill, call, render, onOpen, wisp, onWisp, popOut, isLive } = given;
   // In a frame each call goes through the app, so the popup looks only while it is open, and the button is lit from the
-  // page's own view (`isLive`) the rest of the time (docs/spec/0053, S4.6).
+  // page's own view (`isLive`) the rest of the time (docs/spec/incantation/03-modules.md).
   const inFrame = typeof popOut === 'function';
   const isLit = () => (inFrame && !isOpen() ? isLive?.() === true : state.isOn);
 
@@ -252,7 +252,7 @@ function createMultiplayer(given) {
           'aria-describedby': 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
-        // The up-front notice, in one concise sentence with zero private config jargon (spec 0050, S6.2).
+        // The up-front notice, in one concise sentence with zero private config jargon (incantation C56).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
           `Anyone on this Wi-Fi with the code can join and talk to ${familiarName}, which can run commands on this PC.`),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),

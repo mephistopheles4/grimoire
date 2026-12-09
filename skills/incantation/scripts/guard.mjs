@@ -1,4 +1,4 @@
-// The setup check (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md). Node built-ins only.
+// The setup check (docs/adr/0025-incantation-uses-one-local-speech-runtime.md). Node built-ins only.
 //
 //   node guard.mjs   prints `ok`, or the first failure and the README step that fixes it
 //

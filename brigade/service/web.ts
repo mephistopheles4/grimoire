@@ -19,11 +19,11 @@ export type Opened = 'opened' | 'failed' | 'unsupported'
 export type WebOptions = {
   /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js. */
   page: { html: string; policy: string; worklet?: string }
-  /** The systems this server opens a browser on (docs/spec/0044-incantation-hears-through-the-page.md, S8.2). Windows alone when not given. */
+  /** The systems this server opens a browser on (incantation C28). Windows alone when not given. */
   platforms?: readonly string[]
-  /** The port kept for this page, so a browser's grant for its origin holds (0044, S7.2). With none, or `undefined`, any free one. */
+  /** The port kept for this page, so a browser's grant for its origin holds (incantation C28). With none, or `undefined`, any free one. */
   keptPort?(): number | undefined
-  /** Takes a WebSocket at /sound of the page signed in now, once the server's own checks held (0044, S6.3). Answers whether it was taken; a refusal it writes itself. With none, no upgrade is taken. */
+  /** Takes a WebSocket at /sound of the page signed in now, once the server's own checks held (incantation C28). Answers whether it was taken; a refusal it writes itself. With none, no upgrade is taken. */
   upgrade?(request: IncomingMessage, socket: Duplex, caller: object): boolean
   /** Hears of one counted event: a refused upgrade, by its reason. Nothing else. */
   counted?(what: string): void
@@ -51,7 +51,7 @@ export type Web = {
   isOpen(): boolean
   /** Whether the page or link there is now was handed to `take`, so it stands in the Browser pane (spec 0021, S3.6). */
   isInPane(): boolean
-  /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (0044, S7.2). */
+  /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (incantation C28). */
   isOffKeptPort(): boolean
   /** How many calls are not answered yet. */
   answering(): number
@@ -66,7 +66,7 @@ const MAX_CONNECTIONS = 32
 const MAX_BODY = 64 * 1024
 
 const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
-/** How long a new page waits for the old one's port to close before it binds the kept port (0044, S7.2). */
+/** How long a new page waits for the old one's port to close before it binds the kept port (incantation C28). */
 const CLOSE_MS = 2 * 1000
 
 const HEADERS = {
@@ -125,7 +125,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     const code = newSecret()
     let token: string | undefined
     let isOver = false
-    /** The page's sound socket, which ends with it (0044, S6.3): http's own close does not reach an upgraded socket. */
+    /** The page's sound socket, which ends with it (incantation C28): http's own close does not reach an upgraded socket. */
     const sockets = new Set<Duplex>()
     const closed = new Promise<void>(done => server.once('close', () => done()))
     // A link that nobody used ends. A page lasts until it signs out, another takes its place or the service ends.
@@ -158,7 +158,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
         return reply(response, 200, page.worklet, { 'Content-Type': 'text/javascript; charset=utf-8' })
       }
       if (method === 'GET') {
-        // The one script by path is the mic's worklet, at this page's own address (0044, S6.6).
+        // The one script by path is the mic's worklet, at this page's own address (incantation C28).
         const policy = page.worklet === undefined ? page.policy : page.policy.replace('script-src ', `script-src http://${own}/worklet.js `)
         return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy })
       }
@@ -180,14 +180,14 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       return answerCall(body, caller, response)
     }
 
-    /** The checks of the server's own on a socket (0044, S6.3): exact Host and Origin, the path, a page signed in now. The ticket is the caller's. */
+    /** The checks of the server's own on a socket (incantation C28): exact Host and Origin, the path, a page signed in now. The ticket is the caller's. */
     function takeSocket(request: IncomingMessage, socket: Duplex): void {
       const { host, origin, upgrade: asked, 'sec-websocket-key': key, 'sec-websocket-version': version } = request.headers
       const no = (status: number, reason: keyof typeof SOUND_REFUSALS) => {
         counted(`refused: ${reason}`)
         return refuseUpgrade(socket, status, refusalText({ refused: SOUND_REFUSALS[reason] }))
       }
-      // The Brigade panel's server answers no upgrade (0044, S6.1).
+      // The Brigade panel's server answers no upgrade (incantation C28).
       if (!upgrade) return void no(404, 'path')
       if (host !== own) return void no(403, 'host')
       if (request.url !== '/sound' || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return void no(404, 'path')
@@ -213,7 +213,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       try {
         takeSocket(request, socket)
       } catch {
-        // No malformed request stops the service (0044, S6.5).
+        // No malformed request stops the service (incantation C28).
         socket.destroy()
       }
     })
@@ -254,7 +254,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     return doorClosed
   }
 
-  /** A server for the new page: on the kept port, once the old page's server has closed on it (0044, S7.2), or else on any free one, after which the old one ends. */
+  /** A server for the new page: on the kept port, once the old page's server has closed on it (incantation C28), or else on any free one, after which the old one ends. */
   async function serverForNewPage(): Promise<http.Server> {
     const kept = keptPort?.()
     if (kept === undefined) {

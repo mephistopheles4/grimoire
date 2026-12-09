@@ -1,4 +1,4 @@
-# Phonon worker (docs/spec/0001, S5.10). Loads Phonon 31m English once and keeps
+# Phonon worker (docs/spec/incantation/03-modules.md). Loads Phonon 31m English once and keeps
 # it warm across turns. One JSON line in per reply ({"text": ...}),
 # one JSON line out ({"ok": true, "rate": n, "pcm": base64 16-bit mono} or
 # {"ok": false}). Exits when stdin closes, so it ends with the listener.

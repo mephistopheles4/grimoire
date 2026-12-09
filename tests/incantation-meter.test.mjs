@@ -1,12 +1,12 @@
-// Tests of meter.mjs (docs/spec/0001, T16): the mic's loudness as a
+// Tests of meter.mjs (docs/spec/incantation/03-modules.md, T16): the mic's loudness as a
 // row of digits, numbers only.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { METER, Meter, Speakers, digit, levelsLine } from '../skills/incantation/scripts/meter.mjs';
 
-// docs/spec/0051-voice-page-shows-who-is-speaking.md, S2.6 and claim 2: a source stays a second after it was last heard.
-test('0051 claim 2: each source is kept in the order it started, for 1000 ms after it was last heard, and seven at most', () => {
+// incantation C55 and claim 2: a source stays a second after it was last heard.
+test('each source is kept in the order it started, for 1000 ms after it was last heard, and seven at most', () => {
   const s = new Speakers();
   const ANA = '[voice from Ana on "Kitchen"]';
   const OMAR = '[voice from Omar on "Galaxy"]';

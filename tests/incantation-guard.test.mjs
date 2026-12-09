@@ -1,4 +1,4 @@
-// Tests of guard.mjs (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md),
+// Tests of guard.mjs (docs/adr/0025-incantation-uses-one-local-speech-runtime.md),
 // on a fake engine, a fake recorder file system and a fixture home.
 
 import { test } from 'node:test';

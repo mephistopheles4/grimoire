@@ -1,5 +1,5 @@
 // The voice server's tools, as a client is told of them, and its fixed words
-// (docs/spec/0023-incantation-page.md, S5.3). What the model may never forget stands in the
+// (docs/spec/incantation/03-modules.md). What the model may never forget stands in the
 // descriptions, because they outlive a compaction of the chat.
 
 import type { Host } from '../service/wire.ts'
@@ -134,7 +134,7 @@ export const PAGE_TOOLS: Tool[] = [
 ]
 
 /**
- * The phone room in Codex and Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S7): on once claims 1, 5, 6
+ * The phone room in Codex and Antigravity (docs/spec/incantation/03-modules.md): on once claims 1, 5, 6
  * and 8 pass. Off, no client is told of `voice_multiplayer`, the server refuses it, and the page has no QR button.
  */
 export const VOICE_ROOM = true
@@ -199,7 +199,7 @@ export const REFUSED = {
 /** What the app's page says once the browser has been asked to open it (S4.4): the link itself is the opener's alone. */
 export const POPPED_OUT = 'Opening this page in your browser.'
 
-/** Why the pop-out page does not hold the mic, each with its next step (0044, S5.4, as the voice server has it). */
+/** Why the pop-out page does not hold the mic, each with its next step (incantation C28, as the voice server has it). */
 export const POPOUT_SOUND = {
   voiceOff: 'Refused: voice is off in the chat that opened this page.\nNEXT: Start voice on the Incantation page in the app.',
   predates: "Refused: the voice running now predates the page's mic.\nNEXT: Stop voice and start it again.",

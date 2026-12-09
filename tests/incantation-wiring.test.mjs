@@ -1,4 +1,4 @@
-// The echo stack as the listener wires it (docs/spec/0001, S5.8; claim 9), with a
+// The echo stack as the listener wires it (docs/spec/incantation/03-modules.md; claim 9), with a
 // fake recorder, engine, player, canceller and turn judge. Each layer is used
 // when present and passed through when it fails; the text guard drops a heard
 // echo and keeps a stop word; the turn hold joins and never loses a turn.

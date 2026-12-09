@@ -1,5 +1,5 @@
 # Turns other programs' sound down while a line plays, and puts it back
-# (docs/spec/0018). One script for Windows, macOS and Linux.
+# (incantation C24). One script for Windows, macOS and Linux.
 #
 # Started as `python -I dip-worker.py <dB>`, in the state folder. Words on stdin,
 # one a line: `down <n>` and `up`. On stdout: `ready` after the first pass, then

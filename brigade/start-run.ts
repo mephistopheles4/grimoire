@@ -57,7 +57,7 @@ export type BrowserInput =
 
 /**
  * What the mod asks for the Incantation page in a browser, in `engine: { config, voice }`
- * (docs/spec/0028-voice-page-in-a-browser.md, S5): to open one, where `isInPane` asks for its link
+ * (incantation C27): to open one, where `isInPane` asks for its link
  * in place of a browser, or whether one is there. `started` also makes this chat the one that
  * **Start listening** asks, as voice has started in it. `isThere` changes nothing.
  */
@@ -66,7 +66,7 @@ export type VoiceInput = {
   open?: { session: string; isInPane?: boolean; setup?: boolean }
   started?: { session: string }
   isThere?: { session: string }
-  /** One heard line of the chat that holds voice, or the end of its voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.2). */
+  /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
 }
 

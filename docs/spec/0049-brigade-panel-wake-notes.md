@@ -4,7 +4,7 @@ Status: Draft, version 3 (revises version 2 against Design Round 2 final finding
 Request: a team GRIM issue for pushing automatic idle and pull request wake notes to Antigravity leads through the Brigade MCP App panel, with Incantation coexistence.
 Tier: Standard, with the security pair (`adversarial-lens`, `data-lens`) added alongside the spec and QA pairs on Design and Test, because `[brigade]` wake notes use the app's `ui/message` path (`app.sendMessage()`), which speaks into the lead's conversation, and poll GitHub pull requests.
 
-It extends [spec 0020](0020-brigade-panel-antigravity.md) (S6, S7, S8), [spec 0006](0006-brigade-quiet-members.md) (S13), [spec 0019](0019-brigade-pull-request-notes.md), [spec 0022](0022-brigade-panel-codex.md) (recording why Codex stays without push wakes), and [spec 0023](0023-incantation-page.md) (S7, Incantation coexistence). What it does not change stays as written there.
+It extends [spec 0020](0020-brigade-panel-antigravity.md) (S6, S7, S8), [spec 0006](0006-brigade-quiet-members.md) (S13), [spec 0019](0019-brigade-pull-request-notes.md), [spec 0022](0022-brigade-panel-codex.md) (recording why Codex stays without push wakes), and [Incantation](incantation/03-modules.md) (Incantation coexistence). What it does not change stays as written there.
 
 Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) (S5.1 and S5.2) opens wake notes to Codex leads, whose page delivers them after the owner's sentence, and sends them through the same page loop as the lead's inbox. What this spec says of Codex staying without wake notes no longer holds.
 

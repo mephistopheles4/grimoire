@@ -1,5 +1,5 @@
 // Parity tests between skills/incantation/scripts/lib.mjs and brigade/voice/settings.ts
-// (docs/spec/0050-wisp-settings-and-group-voice.md, S5.1, claim C4).
+// (incantation C56).
 // brigade/ cannot import from skills/ (scripts/check.mjs rule 6b), so this test holds both copies identical.
 
 import { test } from 'node:test';
@@ -27,7 +27,7 @@ import {
   readWispSettings as bReadWispSettings,
 } from '../brigade/voice/settings.ts';
 
-test('0050 claim C4: brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCueText', () => {
+test('brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCueText', () => {
   assert.equal(B_DEFAULT_NAME, DEFAULT_NAME);
   assert.deepEqual(B_WISP_CUES, WISP_CUES);
   assert.deepEqual(B_FAMILIAR_PRESETS, FAMILIAR_PRESETS);
@@ -50,7 +50,7 @@ test('0050 claim C4: brigade/voice/settings.ts matches lib.mjs constants, preset
   }
 });
 
-test('0050 claim C4: readWispSettings handles pre-install, valid, corrupt, and stat-cached updates identically', t => {
+test('readWispSettings handles pre-install, valid, corrupt, and stat-cached updates identically', t => {
   const home = mkdtempSync(join(tmpdir(), 'incantation-parity-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
 

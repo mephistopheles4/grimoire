@@ -1,4 +1,4 @@
-# End-of-turn check (docs/spec/0001, S5.8): Pipecat's Smart Turn v3.2 (BSD-2-Clause,
+# End-of-turn check (docs/spec/incantation/03-modules.md): Pipecat's Smart Turn v3.2 (BSD-2-Clause,
 # Whisper Tiny encoder, int8 ONNX for CPU) hears from the voice itself whether
 # the person sounds finished, so a pause mid-thought does not end the turn.
 #

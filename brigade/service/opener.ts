@@ -3,7 +3,7 @@
 // (./panel.ts). The link is the program's one argument, with no shell.
 //
 // The program runs by its full path and gets a fixed environment, never the service's own
-// (docs/spec/0044-incantation-hears-through-the-page.md, S8.2). A session's settings set the
+// (incantation C28). A session's settings set the
 // service's environment, and the link now leads to the page that holds the mic: no value
 // there may choose the program that gets it. `xdg-open` is itself a shell script that picks
 // its program from files under the home folder, so that home is the account's own.

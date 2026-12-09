@@ -1,4 +1,4 @@
-// The phone room of voice in Codex or Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2):
+// The phone room of voice in Codex or Antigravity (docs/spec/incantation/03-modules.md):
 // the voice server hosts it itself, from the Brigade service's own modules, on the pipe its listener gave it, so it
 // needs no Brigade service. It is off at each start, its switch lives in memory alone, and only the holder of
 // `phone-host.lock` opens it. It logs fixed words only, and counts nothing.
@@ -57,7 +57,7 @@ export type Room = {
   multiplayer(change: { isOn?: boolean; owner?: string; remove?: string }, withCode?: boolean): Promise<Multiplayer | { refused: string }>
   isOn(): boolean
   ownerName(): string | undefined
-  /** How many phones are joined: `speakers` go to the pages only while one is (0051, S2.1). */
+  /** How many phones are joined: `speakers` go to the pages only while one is (incantation C55). */
   joined(): number
   /** Here for the tests: the phone access, and a phone's call as phone.ts hands it on. */
   access(): PhoneAccess
@@ -67,7 +67,7 @@ export type Room = {
 }
 
 export function openRoom({ home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
-  /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (0034, S4.6). */
+  /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
   const refs = new Map<string, string>()
   const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
   let wasOn = false
@@ -138,7 +138,7 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
     })
   }
 
-  /** What a phone may call, which phone.ts has already narrowed to `voice_view` and `voice_next` (0034, S7.6). */
+  /** What a phone may call, which phone.ts has already narrowed to `voice_view` and `voice_next` (docs/spec/incantation/03-modules.md). */
   async function phonePage(body: unknown, tag?: string): Promise<object> {
     const { tool, inputs } = (body ?? {}) as { tool?: unknown; inputs?: { isOn?: unknown } }
     if (tool === 'voice_view') return phoneView(tag)

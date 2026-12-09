@@ -1,4 +1,4 @@
-# Echo canceller (docs/spec/0001, S5.8): WebRTC's AEC3 through the livekit
+# Echo canceller (docs/spec/incantation/03-modules.md): WebRTC's AEC3 through the livekit
 # package's AudioProcessingModule. Writes b"AEC1" once ready. Then, for each
 # 1920 bytes in (30 ms of mic, then 30 ms of what was playing, both 16 kHz
 # 16-bit mono), writes 960 bytes out: the mic with the echo taken out. Exits

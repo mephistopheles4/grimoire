@@ -1,4 +1,4 @@
-// Tests of the listener's voices (docs/spec/0034-incantation-from-a-phone.md, S8.7.2; claims 17 and 20, the
+// Tests of the listener's voices (docs/spec/incantation/03-modules.md; claims 17 and 20, the
 // listener's half): each device's voice goes down the pipe as `y` while its speech detector hears speech and
 // 300 ms after, after its echo canceller; no voice 0 without one; every phone's voice is mixed into the PC's
 // steady output, never voice 0; and run/voices says `heard`, `no-echo` and `unmixed`. The test is the Brigade

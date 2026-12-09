@@ -53,7 +53,7 @@ import {
 const frameAtom = atom({ plugin: 'grimoire', key: 'micFrame' } as const, null)
 const prevAtom = atom({ plugin: 'grimoire', key: 'micPrev' } as const, '')
 const voiceAtom = atom({ plugin: 'grimoire', key: 'micVoiceMuted' } as const, false)
-// The line for a phone that left the mic (0034 S8.3), or ''.
+// The line for a phone that left the mic (docs/spec/incantation/03-modules.md), or ''.
 const noteAtom = atom({ plugin: 'grimoire', key: 'micPhoneNote' } as const, '')
 // The lines themselves are in `said` below; state holds only a count that redraws the band, and the scroll.
 const spokenAtom = atom({ plugin: 'grimoire', key: 'micSpoken' } as const, 0)

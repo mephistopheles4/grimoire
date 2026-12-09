@@ -1,4 +1,4 @@
-// Tests of the echo stack's modules (docs/spec/0001, S5.8; claim 9), with fake
+// Tests of the echo stack's modules (docs/spec/incantation/03-modules.md; claim 9), with fake
 // workers. Each layer is used when present and passed through when missing or
 // failing, and every worker is started the one way the spec names.
 
@@ -103,7 +103,7 @@ test('claim 9: every Python worker starts with no shell, -I, the given interpret
   makeTurnJudge({ home: HOME, platform: 'win32', env: ENV, python: 'PY', worker: 'T.py', model: 'M.onnx', exists: always, spawn: spawnOf(turnCalls, fakeChild()) });
   const watchCalls = [];
   for (const platform of ['win32', 'linux', 'darwin']) makeOutputWatch({ home: HOME, platform, env: ENV, python: 'PY', worker: 'O.py', exists: always, spawn: spawnOf(watchCalls, fakeChild()) });
-  assert.equal(watchCalls.length, 1, '0012 claim 9: the output watcher starts on macOS only');
+  assert.equal(watchCalls.length, 1, 'incantation C23: the output watcher starts on macOS only');
   // SystemRoot is matched without regard to case on Windows only.
   for (const [{ file, args, opts }, tail, root] of [[aecCalls[0], ['W.py'], ['SYSTEMROOT']], [turnCalls[0], ['T.py', 'M.onnx'], ['SYSTEMROOT']], [watchCalls[0], ['O.py'], []]]) {
     assert.equal(file, 'PY');
@@ -205,7 +205,7 @@ test('claim 9: a player closed before the mic started never starts ffplay', () =
   assert.equal(spawned.length, 0);
 });
 
-// The player follows the output (docs/spec/0012). Each ffplay started is a fake
+// The player follows the output (incantation C23). Each ffplay started is a fake
 // child that keeps the samples it was given and whether it was killed. It prints
 // what ffplay -stats prints, once a frame: its clock, `nan` until its output
 // takes audio, and the KB waiting to be played. A test sets `clock` and `kb`, or
@@ -258,7 +258,7 @@ function outputRig(kidIs = () => ({})) {
 const settledAs = async line => Promise.race([line.done, new Promise(r => setImmediate(() => r('playing')))]);
 const LEAD = (300 * OUT_RATE) / 1000;
 
-test('0012 claims 1 and 3: a change of output starts one new ffplay, and the next lines play there', async () => {
+test('a change of output starts one new ffplay, and the next lines play there', async () => {
   const r = outputRig();
   r.player.changed();
   r.player.lost();
@@ -280,7 +280,7 @@ test('0012 claims 1 and 3: a change of output starts one new ffplay, and the nex
   r.player.close();
 });
 
-test('0012 claim 2: a line playing when the output changes ends where it is, and the one behind it goes whole to the new ffplay', async () => {
+test('a line playing when the output changes ends where it is, and the one behind it goes whole to the new ffplay', async () => {
   const r = outputRig();
   await r.pump(30);
   const first = r.say(5, 600);
@@ -297,7 +297,7 @@ test('0012 claim 2: a line playing when the output changes ends where it is, and
   r.player.close();
 });
 
-test('0012 claim 4: a new ffplay gets the lead and nothing more until its output opens, and a line then runs the lead ahead', async () => {
+test('a new ffplay gets the lead and nothing more until its output opens, and a line then runs the lead ahead', async () => {
   const r = outputRig(n => (n ? { clock: 'nan' } : {}));
   await r.pump(300);
   r.player.changed();
@@ -318,7 +318,7 @@ test('0012 claim 4: a new ffplay gets the lead and nothing more until its output
   r.player.close();
 });
 
-test('0012 claim 5: a line on an output that is gone settles failed, and the next one plays on a new ffplay', async () => {
+test('a line on an output that is gone settles failed, and the next one plays on a new ffplay', async () => {
   const r = outputRig();
   await r.pump(30);
   const cut = r.say(5, 900);
@@ -344,7 +344,7 @@ test('0012 claim 5: a line on an output that is gone settles failed, and the nex
   r.player.close();
 });
 
-test('0012 claim 6: a line the output stops taking settles failed within a second, and the next one starts a new ffplay', async () => {
+test('a line the output stops taking settles failed within a second, and the next one starts a new ffplay', async () => {
   const r = outputRig();
   await r.pump(300);
   assert.ok(r.kids[0].args.includes('-stats'));
@@ -371,7 +371,7 @@ test('0012 claim 6: a line the output stops taking settles failed within a secon
   r.player.close();
 });
 
-test('0012 claim 6: a stall in the last 200 ms of a line settles it failed, not ended', async () => {
+test('a stall in the last 200 ms of a line settles it failed, not ended', async () => {
   const r = outputRig();
   await r.pump(300);
   const line = r.say(5, 600);
@@ -384,7 +384,7 @@ test('0012 claim 6: a stall in the last 200 ms of a line settles it failed, not 
   r.player.close();
 });
 
-test('0012 claim 6: a stall is found with the listener frozen just after it, and with the queue of ffplay full', async () => {
+test('a stall is found with the listener frozen just after it, and with the queue of ffplay full', async () => {
   const frozen = outputRig();
   await frozen.pump(300);
   const line = frozen.say(5, 300);
@@ -412,7 +412,7 @@ test('0012 claim 6: a stall is found with the listener frozen just after it, and
   full.player.close();
 });
 
-test('0012 claim 6: a line on an output that never opens settles failed at three seconds, on the first ffplay and on a later one', async () => {
+test('a line on an output that never opens settles failed at three seconds, on the first ffplay and on a later one', async () => {
   const r = outputRig(() => ({ clock: 'nan' }));
   const first = r.say(5, 500);
   const ms = await r.until(first);
@@ -429,7 +429,7 @@ test('0012 claim 6: a line on an output that never opens settles failed at three
   r.player.close();
 });
 
-test('0012 claim 6: a line with no verdict three seconds after its end settles failed', async () => {
+test('a line with no verdict three seconds after its end settles failed', async () => {
   const r = outputRig();
   await r.pump(300);
   const line = r.say(5);
@@ -447,7 +447,7 @@ test('0012 claim 6: a line with no verdict three seconds after its end settles f
   r.player.close();
 });
 
-test('0012 claim 6: a backlog that stays, level or rising and falling, does not hold a line from ended', async () => {
+test('a backlog that stays, level or rising and falling, does not hold a line from ended', async () => {
   const r = outputRig();
   await r.pump(300);
   const line = r.say(5);
@@ -461,7 +461,7 @@ test('0012 claim 6: a backlog that stays, level or rising and falling, does not 
   r.player.close();
 });
 
-test('0012 claim 6: an ffplay that prints no numbers is taken as open after three seconds and never judged', async () => {
+test('an ffplay that prints no numbers is taken as open after three seconds and never judged', async () => {
   const r = outputRig(() => ({ mute: true }));
   await r.pump(30);
   r.player.changed();
@@ -477,7 +477,7 @@ test('0012 claim 6: an ffplay that prints no numbers is taken as open after thre
   r.player.close();
 });
 
-test('0012 claim 7: when ffplay exits its line settles failed, and only a line or a change starts another', async () => {
+test('when ffplay exits its line settles failed, and only a line or a change starts another', async () => {
   const r = outputRig();
   await r.pump(30);
   const line = r.say(5);
@@ -501,7 +501,7 @@ test('0012 claim 7: when ffplay exits its line settles failed, and only a line o
   assert.equal(r.say(7), null);
 });
 
-test('0012 claim 7: with no output at all each line settles failed once', async () => {
+test('with no output at all each line settles failed once', async () => {
   const r = outputRig(() => ({ clock: 'nan' }));
   const lines = [5, 6, 7].map(v => r.say(v, 600));
   const settled = [];
@@ -512,7 +512,7 @@ test('0012 claim 7: with no output at all each line settles failed once', async 
   r.player.close();
 });
 
-test('0012 claims 2 and 8: the Windows watcher\'s words reach the player, and the reference is the capture\'s only while it holds what is sounding', async () => {
+test('the Windows watcher\'s words reach the player, and the reference is the capture\'s only while it holds what is sounding', async () => {
   const feed = new RefFeed();
   const kids = [];
   let t = 0; // each frame moves it 30 ms, as a mic does
@@ -568,7 +568,7 @@ test('0012 claims 2 and 8: the Windows watcher\'s words reach the player, and th
   output.close();
 });
 
-test('0012 claim 9: the macOS watcher\'s words reach the player, and closing ends it', async () => {
+test('the macOS watcher\'s words reach the player, and closing ends it', async () => {
   const kids = [];
   const output = makeOutput({ refFeed: new RefFeed(), ffplay: 'ffplay', home: HOME, platform: 'darwin', env: ENV, exists: always, spawn: () => (kids.push(fakeChild()), kids.at(-1)) });
   const [watcher] = kids;
@@ -636,7 +636,7 @@ test('claim 9: the turn hold joins a turn judged unfinished with what follows, a
   assert.equal(released.length, 1);
   assert.equal(released[0].pcm.toString(), 'aabbcc', 'the three joined');
   assert.equal(released[0].overlap, true);
-  assert.equal(released[0].nearLine, true, 'with one part near a line, all of it is (0023, S4.8)');
+  assert.equal(released[0].nearLine, true, 'with one part near a line, all of it is (docs/spec/incantation/03-modules.md)');
   assert.equal(released[0].joins, 2);
   // Quiet long enough lets a held turn go.
   const quiet = [];

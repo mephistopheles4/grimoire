@@ -14,7 +14,7 @@ themselves are in [`lines.json`](lines.json); the times are in
 [`index.html`](index.html).
 
 On screen: a Claude Code chat on the left, and on the right the Incantation page
-as it opens in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md)),
+as it opens in a browser ([Incantation modules](../../docs/spec/incantation/03-modules.md)),
 re-created at video size, with the page's own creature moving by its state and
 by the voices' loudness.
 

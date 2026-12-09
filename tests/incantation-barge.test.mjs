@@ -1,4 +1,4 @@
-// Tests of the gate's echo-stack knobs (docs/spec/0001, S5.8; claim 9): with the
+// Tests of the gate's echo-stack knobs (docs/spec/incantation/03-modules.md; claim 9): with the
 // canceller running, only a frame well over the voice level, left mostly alone
 // by the canceller, and past the settle time counts toward a barge-in; without
 // it the plain rule holds. Scripted tones and silence only.

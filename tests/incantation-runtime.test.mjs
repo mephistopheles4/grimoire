@@ -1,4 +1,4 @@
-// Tests of the runtime installer and its checks (docs/spec/0001, S5.9; claims
+// Tests of the runtime installer and its checks (docs/spec/incantation/03-modules.md; claims
 // 14 and 15), against a fake transport and a fake uv, in a fixture home. No
 // network, no real model, no real uv.
 

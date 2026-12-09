@@ -1,4 +1,4 @@
-// Other sound goes down while a line plays (docs/spec/0018).
+// Other sound goes down while a line plays (incantation C24).
 //
 //   makeDip   starts engines/dip-worker.py, which lowers other programs' sound and
 //             puts it back; `down()` before a line, `up()` after it

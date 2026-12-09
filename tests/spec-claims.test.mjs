@@ -46,7 +46,7 @@ test('prose and code-only edits without citations pass, and history, binary and 
   const dir = tree();
   modFile(dir, claims, 'There are no claims yet.\n');
   const source = modFile(dir, 'src/feature.mjs', 'export const ready = true;\n');
-  modFile(dir, 'note.md', 'Voice-fixture and C7 are separate words.\nvoice-fixture is a part.\nC7 is an id.\nSee spec 0012.\nSee scratch-part C1.\n');
+  modFile(dir, 'note.md', 'Voice-fixture and C7 are separate words.\nvoice-fixture is a part.\nC7 is an id.\nSee incantation C23.\nSee scratch-part C1.\n');
   modFile(dir, 'docs/logs/history.md', `See ${citation(7)}.\n`);
   modFile(dir, 'notes/history.changelog.md', `See ${citation(7)}.\n`);
   modFile(dir, 'binary.fixture', `\0See ${citation(7)}.\n`);

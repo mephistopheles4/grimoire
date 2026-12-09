@@ -1,4 +1,4 @@
-// The QR code of the join address (brigade/voice/qr.js; docs/spec/0034-incantation-from-a-phone.md,
+// The QR code of the join address (brigade/voice/qr.js; docs/spec/incantation/03-modules.md,
 // S4.6). It is checked against fixed values of ISO/IEC 18004: the worked example's error correction,
 // the format bits of level M and the version bits. A code it makes is read back here: its two copies
 // of the format bits agree, each block's Reed-Solomon syndromes are zero, and its data is the text.

@@ -1,4 +1,4 @@
-// The voice server's rules (docs/spec/0023-incantation-page.md, S5.1 to S5.4): which client gets
+// The voice server's rules (docs/spec/incantation/03-modules.md to S5.4): which client gets
 // its tools, whose call each one is, and what opens the mic. No input of the model's tools opens
 // it or undoes its mute, and no answer to the model holds heard words: those reach the chat as
 // the page's message alone.
@@ -47,7 +47,7 @@ export type ServerOptions = {
   readMic?: () => ReturnType<typeof readOwnMic>
   applySettings?: typeof applyWispPatch
   previewOffVoice?: typeof runOffVoicePreview
-  /** The phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2): `VOICE_ROOM` unless a test says otherwise. */
+  /** The phone room (docs/spec/incantation/03-modules.md): `VOICE_ROOM` unless a test says otherwise. */
   hasRoom?: boolean
   /** Here for the tests: the room's folder, port, network, certificate and lock. */
   room?: Partial<Pick<RoomOptions, 'folder' | 'port' | 'phone'>>
@@ -65,7 +65,7 @@ export type ServerOptions = {
 export type Server = {
   /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
   answer(message: Message | undefined): Promise<Message | undefined>
-  /** Ends the listener, and closes the phone room: its port, its phones and its lock (docs/spec/0053, S4.2). */
+  /** Ends the listener, and closes the phone room: its port, its phones and its lock (docs/spec/incantation/03-modules.md). */
   close(): Promise<void>
 }
 
@@ -118,7 +118,7 @@ function fits(tool: Tool, args: Args): boolean {
 }
 
 const REF = /^[0-9a-f]{16}$/
-/** What the pop-out page may name as its browser's engine (0044, S8.4). */
+/** What the pop-out page may name as its browser's engine (incantation C28). */
 const ENGINE = /^[a-z]{1,16}$/
 /** How long the pop-out page's wait for voice to start or end lasts, and how often it looks, as browser.ts has it. */
 const NEXT_MS = 9 * 1000
@@ -291,7 +291,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     })
   }
 
-  /** A ticket for the pop-out page's socket, under browser.ts's gates (0044, S4.2): voice on, a listener that knows the page, the page's mic on, the PC's mic heard. */
+  /** A ticket for the pop-out page's socket, under browser.ts's gates (incantation C28): voice on, a listener that knows the page, the page's mic on, the PC's mic heard. */
   function popSound(caller: object, engine: unknown): object {
     if (!popVoice()?.isOn()) return noSound('voiceOff')
     if (phoneAt?.page !== true) return noSound('predates')
@@ -496,7 +496,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
 
   /**
    * What the PC's page gets as `browser.ts` gives it (S4.5): the owner's display name in place of `You`, whose mic is heard,
-   * and who speaks while a phone is joined (0051). Only while the room is there; with none, the view is as before.
+   * and who speaks while a phone is joined (incantation C55). Only while the room is there; with none, the view is as before.
    */
   function withRoom(own: ReturnType<Voice['view']>): object {
     if (!room) return own

@@ -339,7 +339,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
   }
 
-  /** The panel shows no loudness (docs/spec/0023-incantation-page.md, S8), so it gets none. */
+  /** The panel shows no loudness (docs/spec/incantation/03-modules.md), so it gets none. */
   function shownMic() {
     const mic = readMic()
     return mic && { isMuted: mic.word === 'muted' }

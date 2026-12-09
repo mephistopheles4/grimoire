@@ -1,11 +1,11 @@
 // The line to a listener's holder: the program that ran `listen.mjs start pipe`
-// and alone hears and speaks through it (docs/spec/0023, S4). One JSON object a
+// and alone hears and speaks through it (docs/spec/incantation/03-modules.md). One JSON object a
 // line, UTF-8, over the listener's own standard input and output, so no heard
 // word and no line to be spoken is in a file or on a command line.
 //
 //   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
-//                     with none (docs/spec/0053, S4.1); then { "id", "answer" } for each, a "wait" also with
+//                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
 //                     "tag", its speaker's tag or null for the PC's mic; and { "ended": "<reason>" } as the last line
 //
 // A line that is none of these, or over 16 KiB, is dropped without an answer.

@@ -1,4 +1,4 @@
-// Tests of the listener's side of the PC page's mic (docs/spec/0044-incantation-hears-through-the-page.md,
+// Tests of the listener's side of the PC page's mic (incantation C28,
 // S4, S5 and S8.1; claims 1 and 13 (the listener's half), 3, 4, 5 and 9), with the test as the Brigade
 // service on the pipe and a fake page behind it. Tones and silence only.
 
@@ -43,7 +43,7 @@ const WAV = (() => {
   return b;
 })();
 
-/** The test as the service, joined with run/phone's token and pipe version 2 (docs/spec/0034, S8.2). */
+/** The test as the service, joined with run/phone's token and pipe version 2 (docs/spec/incantation/03-modules.md). */
 async function service(home) {
   const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const socket = connect(given.pipe);
@@ -361,7 +361,7 @@ test('S5.3: a g with a body closes the pipe, and takes nothing', async t => {
   assert.equal(r.recorder.killed, false);
 });
 
-test('claim 9: the listener opens the pipe on Windows, macOS and Linux, and for a listener another app holds (0053, S4.1)', () => {
+test('claim 9: the listener opens the pipe on Windows, macOS and Linux, and for a listener another app holds (docs/spec/incantation/03-modules.md)', () => {
   // The choice reads no platform at all; the pipe's own tests run on each OS CI runs, a Unix socket off Windows.
   assert.equal(pickSource({ holder: null }), openPhonePipe);
   assert.equal(pickSource({ holder: {}, phone: true }), openPhonePipe, 'a holder that asks for it by name');
@@ -405,7 +405,7 @@ test('claim 13: page-mic-off and page-mic-on write the setting, with no listener
   assert.equal(readSettings(r.home).pageMic, true);
 });
 
-test('0050 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
+test('live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
   const { r } = await pageRig(t);
   const { previewMic } = await import('../brigade/service/mic.ts');
   const { openPhoneSound } = await import('../brigade/service/phone-sound.ts');
@@ -434,7 +434,7 @@ test('0050 claim C6: live preview uses z PC-only frame on page mic and phone-sou
   await sayP;
 });
 
-test('0050 claims C6 & C8: live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
+test('live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
   const { reloadMic, previewMic } = await import('../brigade/service/mic.ts');
   const { readAsk } = await import('../skills/incantation/scripts/holder.mjs');
   const { worthATurn } = await import('../brigade/voice-relay.ts');
@@ -496,7 +496,7 @@ function spyRoom() {
   return { state, source };
 }
 
-test('0050 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
+test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
   const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
   const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
   const { reloadMic } = await import('../brigade/service/mic.ts');
@@ -714,7 +714,7 @@ test('0050 claims C10, C12, C13, C14 & C15: room peer count (u frame), isNameAdd
   assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
 });
 
-test('0050 claim C13: group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
+test('group mode handles cut-over before STT settle, 3-chunk chainNamed persistence, and real barge-in', async t => {
   const { openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
 
   // (a) Cut-over before chunk-1 STT settles: chunk-1 addressed Wisp -> plays 1 cue when STT resolves.

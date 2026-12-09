@@ -1,4 +1,4 @@
-/* The voice page on a phone: what it adds to page.css (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
+/* The voice page on a phone: what it adds to page.css (docs/spec/incantation/03-modules.md). */
 /* Join: one column at the page's own side margin, labels close over their fields, and the press across the width. */
 .join { max-width: 640px; margin: 0 auto; }
 .join h2 { font-size: 17px; line-height: 24px; }

@@ -1,4 +1,4 @@
-// The runtime and its installer (docs/spec/0001, S5.9, S13.9 to S13.12). The
+// The runtime and its installer (docs/spec/incantation/03-modules.md to S13.12). The
 // runtime is one folder, ~/.grimoire/incantation/runtime/, held to the state
 // folder's rules. Everything in it comes from the table in pins.mjs: fetched
 // whole into runtime.partial/, checked against its size and sha256, and only

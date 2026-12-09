@@ -1,4 +1,4 @@
-// Wisp settings constants and cached reader for brigade/voice/ (docs/spec/0050, S5.1).
+// Wisp settings constants and cached reader for brigade/voice/ (incantation C56).
 // Parity-tested against skills/incantation/scripts/lib.mjs by tests/incantation-settings-parity.test.mjs
 // so brigade/ never imports outside brigade/ or hooks/ (scripts/check.mjs rule 6b).
 
@@ -219,7 +219,7 @@ export type WispAction =
   | { kind: 'preview'; text: string }
   | { kind: 'patch'; patch: Record<string, unknown> }
 
-/** Validates voice_settings arguments (excluding `key`) with strict mutual exclusion (docs/spec/0050, S5.1 & S5.3). */
+/** Validates voice_settings arguments (excluding `key`) with strict mutual exclusion (incantation C56). */
 export function validateWispAction(inputs: Record<string, unknown>): WispAction | null {
   if (inputs === null || typeof inputs !== 'object' || Array.isArray(inputs)) return null
   const entries = Object.entries(inputs).filter(([k]) => k !== 'key')

@@ -1,4 +1,4 @@
-// Parakeet, the recognizer, in worker threads (docs/spec/0034-incantation-from-a-phone.md, S8.3; P8).
+// Parakeet, the recognizer, in worker threads (docs/spec/incantation/03-modules.md; P8).
 // With every mic open at once, turns can end together. On the listener's own thread four decodes in a
 // row held every mic's frames and the player's pacing for 600 ms; in 2 workers of 4 threads each the
 // frame clock stayed within 16 ms. Each turn goes to the first free worker, in the order the turns
@@ -12,7 +12,7 @@ export const RATE = 16_000;
 export const WORKERS = 2;
 export const THREADS = 4;
 
-/** The recognizer's settings: the provider is `cpu` everywhere (docs/spec/0003, O6). */
+/** The recognizer's settings: the provider is `cpu` everywhere (docs/adr/0025-incantation-uses-one-local-speech-runtime.md, O6). */
 export const recognizerConfig = (dir, threads = THREADS) => ({
   featConfig: { sampleRate: RATE, featureDim: 80 },
   modelConfig: {

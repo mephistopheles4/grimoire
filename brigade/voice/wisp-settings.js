@@ -1,4 +1,4 @@
-// Wisp settings popover for PC Incantation pages (docs/spec/0050-wisp-settings-and-group-voice.md, S5.5).
+// Wisp settings popover for PC Incantation pages (incantation C56).
 // Loaded in MCP App (Antigravity/Codex) and default PC browser; never loaded on phones.
 
 /**

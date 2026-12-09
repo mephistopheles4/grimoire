@@ -1,4 +1,4 @@
-// Tests of the steady output's mix of the phones' voices (docs/spec/0034-incantation-from-a-phone.md, S8.7.2;
+// Tests of the steady output's mix of the phones' voices (docs/spec/incantation/03-modules.md;
 // claim 17, the listener's half): each voice frame is summed with any line and other voice, clipped at full scale,
 // and handed to the canceller's reference with the rest; a frame more than 200 ms late is dropped; and a voice
 // meets GRIM-294's late-burst trim by losing the samples the trim skips, never by holding the stream back.

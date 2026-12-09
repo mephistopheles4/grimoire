@@ -62,7 +62,7 @@ test('turns that pile up go as one message, in order, joined by | then:', () => 
   assert.equal(joinPending(['[voice] a', '[voice] b', '[voice] c']), '[voice] a | then: b | then: c');
 });
 
-test('0034 S9.1, claim 13: a phone\'s words come under its tag, never under [voice] alone, joined or not', () => {
+test('a phone\'s words come under its tag, never under [voice] alone, joined or not', () => {
   const out = 'from [voice from Ana on "Kitchen"]\nHeard: "check the \\"build\\""\ntiming: wait 1500 stt 200\nplays 0\n';
   assert.equal(worthATurn(out), true);
   assert.equal(relayText(out), '[voice from Ana on "Kitchen"] Heard: "check the \\"build\\"" · plays 0');
@@ -149,7 +149,7 @@ test('the relay writes no file, reads no file, and keeps no heard text: its only
     assert.doesNotMatch(SOURCE, banned, String(banned));
   }
   // It reads the chat's start (an id and a transcript path) only to find the config folder for the
-  // voice page's calls (spec 0035, S3.2), which keep no heard text here.
+  // voice page's calls (incantation C48), which keep no heard text here.
   assert.match(SOURCE, /const startKey = \{ plugin: 'grimoire', key: 'start' \} as const/);
   // The one file it names is the listener's status file, which it stats and never opens.
   assert.match(SOURCE, /\$\.fs\.stat\(statusFile/);

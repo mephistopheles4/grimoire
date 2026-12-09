@@ -99,7 +99,7 @@ const underMod = src => MOD_DIRS.some(d => src.startsWith(`${d}/`));
 // A second plugin lives at plugins/<name>/, with its own manifest, skills and
 // version, and is listed in the marketplace beside the root plugin. Everything
 // in its folder ships to whoever installs it, so every rule that holds the root
-// plugin's skills holds its folder too (docs/spec/incantation.md, S5). It has
+// plugin's skills holds its folder too (docs/spec/incantation/03-modules.md). It has
 // no mod: the engine's mod places are refused in it by rule 6c.
 const PLUGINS_DIR = 'plugins';
 const underPlugin = src => src.startsWith(`${PLUGINS_DIR}/`);
@@ -1205,7 +1205,7 @@ if (plugin.mcpServers !== undefined) {
 // compared as text, as Claude Code's is. Its working folder is the plugin's data
 // folder: in the plugin's own, an open session would stop an update on Windows.
 // The service's time limit is longer than the longest start, which Antigravity's own is not.
-// The second server is Incantation's (docs/spec/0023-incantation-page.md, S9), which Claude
+// The second server is Incantation's (docs/spec/incantation/03-modules.md, incantation C30), which Claude
 // Code does not get. Its longest call, a spoken line, ends itself after 280 seconds.
 // The manifest's displayName and logo are what Antigravity shows for the plugin;
 // they load and run nothing.

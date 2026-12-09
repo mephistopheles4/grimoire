@@ -1,4 +1,4 @@
-// The creature of the owner's website as the voice page's picture (docs/spec/0029-incantation-creature.md,
+// The creature of the owner's website as the voice page's picture (brigade/voice/DESIGN.md,
 // and I4 in DESIGN.md beside this file). It lives under the whole page and moves by the voice state and the
 // loudness. The shader, the scales and the spring are the website's. A state gives only a rough shape,
 // and all else comes from random values, so no two runs are the same.
@@ -20,7 +20,7 @@ const createCreature = (() => {
   /** How far the skin reaches past the body under it. */
   const FULL = 1.34;
   const STEP = 1 / 120;
-  /** What it costs (0029, S6): the most points in a picture, the least time between two pictures, usually and while
+  /** What it costs (brigade/voice/DESIGN.md): the most points in a picture, the least time between two pictures, usually and while
    * muted, the mean time between two from which they get coarser, and how long it takes to fall asleep. */
   const MAX_POINTS = 2.5e6;
   const FULL_GAP_MS = 13;
@@ -195,7 +195,7 @@ void main() {
 
   /**
    * How strong it may be under text: up to what looks right, and no more than leaves the softest text a
-   * contrast of 4.5 to 1 on each of its colours, also in an app's own colours (0029, S4.1). The colours are
+   * contrast of 4.5 to 1 on each of its colours, also in an app's own colours (brigade/voice/DESIGN.md). The colours are
    * reckoned as the shader does, at their brightest by night and their darkest by day.
    */
   function strengthUnder(text, ground, isDark) {
@@ -213,7 +213,7 @@ void main() {
    * The loudness as a flowing value, and what it was a moment ago. Digits come in jumps of one or more,
    * so the new ones wait their turn and are played at the pace they were measured. Claude's voice is
    * nearly as loud in each digit as in the next, so there each digit is a swell of its own and the
-   * loudest ones stand out (0029, S3.4).
+   * loudest ones stand out (brigade/voice/DESIGN.md).
    */
   function createEar(isCalm) {
     const past = new Float32Array(256);
@@ -335,7 +335,7 @@ void main() {
       };
     }
 
-    // --- how sharp it is (0029, S6.4) ---
+    // --- how sharp it is (brigade/voice/DESIGN.md) ---
 
     const SHARP = [1, 0.75, 0.5];
     let sharp = 0;
@@ -441,7 +441,7 @@ void main() {
         const low = isHigh ? room.y + room.h - near * 0.4 : H - near;
         return { x: W / 2 + (random() - 0.5) * (wide - 2 * near), y: top + random() * max(1, low - top) };
       };
-      // While it hears it does not wander, so its wandering starts again from where it is (0035, S4.3).
+      // While it hears it does not wander, so its wandering starts again from where it is (incantation C48).
       if (!body.roam || w.listening + w.working < 0.02) {
         body.roam = { x: head.x, y: head.y, way: Math.atan2(head.y - next.y, head.x - next.x), to: place(), left: 5, sway: 0, swayTo: 0, swayLeft: 0 };
       }
@@ -474,7 +474,7 @@ void main() {
 
     function step(dt) {
       let total = 0;
-      // Into thinking it changes at under half the pace, so its way back to the middle is slow (0035, S4.2).
+      // Into thinking it changes at under half the pace, so its way back to the middle is slow (incantation C48).
       const blend = state === 'thinking' ? 1.5 : 3.6;
       for (const name of STATES) total += weight[name] += (Number(name === state) - weight[name]) * (1 - exp(-dt * blend));
       for (const name of STATES) weight[name] /= total;
@@ -518,7 +518,7 @@ void main() {
       const broad = mix(1, 3.8, s.flat) * long;
       const coil = { x: m.x + cos(body.turn) * around * broad * winding, y: m.y + (sin(body.turn) * around * winding) / long };
       const wander = isStill ? { x: W / 2 + sin(2 * body.lap) * min(W, 640) * 0.31, y: mix(room.y, H, 0.5) - cos(body.lap) * (H - room.y) * 0.36 } : roam(dt, s, level);
-      // While it hears, its head stays at the place it speaks from, and the rest of it reacts as before (0035, S4.1).
+      // While it hears, its head stays at the place it speaks from, and the rest of it reacts as before (incantation C48).
       const pin = isStill ? 0 : (rest > 0.001 ? w.hearing / rest : 0);
       const lap = { x: mix(wander.x, m.x, pin), y: mix(wander.y, m.y, pin) };
       const free = loose > 0.001 ? w.thinking / loose : 0;
@@ -538,7 +538,7 @@ void main() {
       });
       const held = ease(1 - loose, 0.08, 0.85);
       const to = { x: mix(mix(lap.x, coil.x, free), poses[0].x, held), y: mix(mix(lap.y, coil.y, free), poses[0].y, held) };
-      // A softer spring while it is still on its way into thinking, which firms up as it gets there (0035, S4.2).
+      // A softer spring while it is still on its way into thinking, which firms up as it gets there (incantation C48).
       const stiff = mix(9, 11, free) * (state === 'thinking' ? mix(0.5, 1, ease(w.thinking, 0.6, 0.98)) : 1);
       body.v.x += ((to.x - head.x) * stiff * stiff - 2 * stiff * body.v.x) * dt;
       body.v.y += ((to.y - head.y) * stiff * stiff - 2 * stiff * body.v.y) * dt;

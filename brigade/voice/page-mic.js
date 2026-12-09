@@ -1,4 +1,4 @@
-// The PC's Incantation page as a holder of the mic (docs/spec/0044-incantation-hears-through-the-page.md,
+// The PC's Incantation page as a holder of the mic (incantation C28,
 // S4 and S5). While voice is on and the PC's own mic (ffmpeg) is the one heard, the page opens the mic
 // itself, with no press, with the browser's echo canceller, sends 20 ms frames to the listener on one
 // WebSocket at /sound, and plays the chat's lines in the same AudioContext, so the canceller hears what

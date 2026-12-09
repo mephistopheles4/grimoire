@@ -1,4 +1,4 @@
-// The voice page (docs/spec/0023-incantation-page.md, S6), as its script runs: on the stand-in
+// The voice page (docs/spec/incantation/03-modules.md), as its script runs: on the stand-in
 // document and app of page-stand-in.mjs, once on the voice server itself, and at the end in a
 // real Chrome. The claim numbers are that spec's S13, and a letter I with a number is a rule of
 // brigade/voice/DESIGN.md. No test opens a microphone, and every heard word is made up.
@@ -553,7 +553,7 @@ test('an app that takes no messages gets no Start listening', async () => {
 
 // --- in a real browser, inside a sandboxed frame as an app has it ---
 
-// --- the page for a browser (docs/spec/0028-voice-page-in-a-browser.md, whose S9 numbers these claims) ---
+// --- the page for a browser (incantation C27, whose S9 numbers these claims) ---
 
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
 async function openInBrowser(view, options = {}) {
@@ -566,7 +566,7 @@ async function openInBrowser(view, options = {}) {
     voice_mute: () => ({ data: {} }),
     voice_stop: () => ({ data: {} }),
     voice_start: () => ({ data: {} }),
-    // Multiplayer voice (docs/spec/0034-incantation-from-a-phone.md): what the service says of phone access, and what a press makes it.
+    // Multiplayer voice (docs/spec/incantation/03-modules.md): what the service says of phone access, and what a press makes it.
     voice_multiplayer: ({ isOn, owner, remove }) => {
       // Remove (S4.6, revision 16): the phone with that handle goes, and the answer comes when the test says.
       if (typeof remove === 'string') return new Promise(done => (server.removing = () => done({ data: (server.multi = { ...server.multi, joined: server.multi.joined.filter(one => one.ref !== remove) }) })));
@@ -600,7 +600,7 @@ const listening = (more = {}) => on({ heard: '', ...more });
 
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());
-  assert.match(browserVoicePage().html, /<canvas id="creature"/, '0029 claim 2: the creature has its canvas here too');
+  assert.match(browserVoicePage().html, /<canvas id="creature"/, 'brigade/voice/DESIGN.md: the creature has its canvas here too');
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.');
   server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
   await passed(500);
@@ -608,7 +608,7 @@ test('claim 1: in a browser the page shows the state, the loudness and what the 
   assert.ok(find('Stop voice'));
 });
 
-// --- what was said, by whom and from where (docs/spec/0035-voice-page-shows-who-said-what.md, whose S7 numbers these claims) ---
+// --- what was said, by whom and from where (incantation C48, whose S7 numbers these claims) ---
 
 const chatSaid = text => ({ from: 'chat', who: 'Chat', text });
 const youSaid = text => ({ from: 'mic', who: 'You', text });
@@ -622,7 +622,7 @@ const TALK = [
   chatSaid('It is open.'),
 ];
 
-test('0035 claim 2: in a browser one list says who said each line and where, the newest last', async () => {
+test('in a browser one list says who said each line and where, the newest last', async () => {
   const { seen, root } = await openInBrowser(listening({ lines: TALK }));
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat was said'
     + 'Chat:Hi. I am listening.YouPC mic:Look at the tide table.Samphone:Fix it where the page reads it.Linaphone:Check the berth planner too.YouPC mic:Open a pull request.Chat:It is open.');
@@ -630,12 +630,12 @@ test('0035 claim 2: in a browser one list says who said each line and where, the
   assert.deepEqual(root.querySelectorAll('path').filter(node => node.closest('.who')).map(node => node.getAttribute('d').slice(0, 6)), ['M2.4 3', 'M8 1.8', 'M5.2 1', 'M5.2 1', 'M8 1.8', 'M2.4 3']);
 });
 
-test('0035 claim 3: the newest line of each speaker is in full text, and two people on phones are two speakers', async () => {
+test('the newest line of each speaker is in full text, and two people on phones are two speakers', async () => {
   const { root } = await openInBrowser(listening({ lines: [...TALK, phoneSaid('You', 'From my phone.', 'Mine'), phoneSaid('Sam Lee', 'One.', 'x'), phoneSaid('Sam', 'Two.', 'Lee x')] }));
   assert.deepEqual(root.querySelectorAll('li').filter(node => node.closest('.talk')).map(node => node.getAttribute('class')), ['', '', 'newest', 'newest', 'newest', 'newest', 'newest', 'newest', 'newest']);
 });
 
-test('0035 claim 3: a new heard line is followed like a spoken one, also when the list is full', async () => {
+test('a new heard line is followed like a spoken one, also when the list is full', async () => {
   const { server, passed, seen, page } = await openInBrowser(listening({ lines: TALK }));
   page.window.innerHeight = -100; // the newest line is out of sight
   server.view = listening({ lines: [...TALK, youSaid('One more.')] });
@@ -649,12 +649,12 @@ test('0035 claim 3: a new heard line is followed like a spoken one, also when th
   assert.match(seen(), /line 40\.?42 newer lines$/);
 });
 
-test('0035 claim 7: a view with no list draws what it drew before', async () => {
+test('a view with no list draws what it drew before', async () => {
   const { seen } = await openInBrowser(listening({ said: ['Hi. I am listening.'] }));
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.');
 });
 
-test('0050 claim C3: MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
+test('MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
   // Starting with empty `lines` stays clean (no empty What was said box).
   const app = await openPage({ state: 'starting', mic: null, heard: '', said: [], lines: [], missed: [], notices: [] });
   assert.doesNotMatch(app.seen(), /Last heard|What was said/);
@@ -889,15 +889,15 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     const [, early, , , last] = shown.slice(STATES.length);
     assert.deepEqual([early.markup, early.other, early.load, early.buttons.includes('Start listening')], ['TypeError', undefined, 'TypeError', true]);
     assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
-    assert.deepEqual([last.drawn, last.home], [undefined, 0], '0029 claim 5: with no graphics card there is no picture and no empty place');
+    assert.deepEqual([last.drawn, last.home], [undefined, 0], 'brigade/voice/DESIGN.md: with no graphics card there is no picture and no empty place');
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
   // The runner has no graphics card, so here the processor may draw, which the page itself refuses.
   const picture = assemblePage(style, (script + PROBE).replace('failIfMajorPerformanceCaveat: true', 'preserveDrawingBuffer: true').replace('SwiftShader|', ''), readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
   const moments = await runInChrome(picture, ['hearing', 'hearing', 'speaking'].map(word => ({ view: on({ mic: mic(word) }), height: 500, wait: 2000 })), ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']);
   const pictures = moments.shown.map(({ drawn }) => drawn);
-  assert.ok(pictures.every(drawn => drawn?.length > 20_000), `0029 claim 2: there is a picture, and not one colour alone: ${pictures.map(drawn => drawn?.length)}`);
-  assert.equal(new Set(pictures).size, 3, '0029 claim 2: the picture moves');
+  assert.ok(pictures.every(drawn => drawn?.length > 20_000), `brigade/voice/DESIGN.md: there is a picture, and not one colour alone: ${pictures.map(drawn => drawn?.length)}`);
+  assert.equal(new Set(pictures).size, 3, 'brigade/voice/DESIGN.md: the picture moves');
   const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'elsewhere' } }]);
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
 });
@@ -931,7 +931,7 @@ test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voic
   }
 });
 
-// --- multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6) ---
+// --- multiplayer voice on the PC's page (docs/spec/incantation/03-modules.md) ---
 
 const popOf = page => page.getElementById('multiplayer');
 const pressIn = async (node, label) => {
@@ -948,7 +948,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join and talk to Wisp, which can run commands on this PC\.Turn it on/, '0050 S6.2: concise workstation warning');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join and talk to Wisp, which can run commands on this PC\.Turn it on/, 'incantation C56: concise workstation warning');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -986,7 +986,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.doesNotMatch(seen(), /Multiplayer is on/);
 });
 
-test("0034 claim 14: the popup's Your name opens with the saved name, saves the name alone, says why one was not saved, and marks the owner's phone (host)", async () => {
+test("the popup's Your name opens with the saved name, saves the name alone, says why one was not saved, and marks the owner's phone (host)", async () => {
   const { server, page, press, callsOf } = await openInBrowser(listening());
   server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', host: true, ref: '0123456789abcdef' }, { person: 'AIi', phone: 'Tab', ref: 'fedcba9876543210' }] };
   await press('Multiplayer voice');
@@ -1026,9 +1026,9 @@ test('S4.1: a phone\'s page has no QR button and no multiplayer at all, nor the 
   assert.equal(find('Multiplayer voice'), undefined);
 });
 
-// --- the app's page of Codex and Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.4) ---
+// --- the app's page of Codex and Antigravity (docs/spec/incantation/03-modules.md) ---
 
-test('0053 S4.4: the app\'s page is assembled with the QR, the popup and their style, and without the page\'s mic', () => {
+test('the app\'s page is assembled with the QR, the popup and their style, and without the page\'s mic', () => {
   const html = voicePage(true);
   assert.match(scriptOf(html), /function createMultiplayer/);
   assert.match(scriptOf(html), /function qrModules/);
@@ -1037,7 +1037,7 @@ test('0053 S4.4: the app\'s page is assembled with the QR, the popup and their s
 });
 
 for (const app of APPS) {
-  test(`0053 claim 12: in ${app} an icon button right after the mic and the voice, with no line of explanation, asks the voice server for the page in the browser`, async () => {
+  test(`in ${app} an icon button right after the mic and the voice, with no line of explanation, asks the voice server for the page in the browser`, async () => {
     const { server, seen, find, callsOf } = await started({ app });
     assert.ok(!seen().includes(FRAME_MIC), seen());
     assert.match(seen(), /Mute the voiceOpen in your browserMultiplayer voice/, 'mic, voice, then the pop-out (GRIM-342)');
@@ -1049,7 +1049,7 @@ for (const app of APPS) {
     assert.ok(seen().includes('Opening this page in your browser.'));
   });
 
-  test(`0053 S6.2: in ${app} the popup shows the join address alone to select, with no QR code, join code or Copy, and sends the owner to the browser for them`, async () => {
+  test(`in ${app} the popup shows the join address alone to select, with no QR code, join code or Copy, and sends the owner to the browser for them`, async () => {
     const { server, page, find, callsOf, passed } = await started({ app });
     await passed(5000);
     assert.equal(callsOf('voice_multiplayer').length, 0, 'C6: a closed popup in a frame asks nothing through the app');
@@ -1072,7 +1072,7 @@ for (const app of APPS) {
   });
 }
 
-// --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
+// --- the phone's Join (docs/spec/incantation/03-modules.md) ---
 
 /** The phone's page, not joined: `hash` is what its address holds after '#'. */
 async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
@@ -1114,7 +1114,7 @@ test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the
   assert.equal(form.parent, undefined, 'joined: the form is gone');
 });
 
-test('0034 claim 14: a joined phone shows who hosts the session, from its view', async () => {
+test('a joined phone shows who hosts the session, from its view', async () => {
   const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'Ali' });
   field('join-person').value = 'Maya';
   await submit();
@@ -1174,7 +1174,7 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
   assert.equal(sent.find(one => one.path === '/join').body.code, 'abcd-efgh');
 });
 
-// --- the phone's mic and speaker (docs/spec/0034-incantation-from-a-phone.md, S8; claims 6 and 7) ---
+// --- the phone's mic and speaker (docs/spec/incantation/03-modules.md; claims 6 and 7) ---
 
 /**
  * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
@@ -1321,7 +1321,7 @@ test('S8.1: the worklet turns the phone\'s mic into 16 kHz 16-bit samples in fra
 });
 
 /** A line as the computer sends it down: the line number in 4 bytes, then the WAV. */
-/** A line down the socket: kind 1, its 4-byte number, then its WAV (0034 S8.7.3). */
+/** A line down the socket: kind 1, its 4-byte number, then its WAV (docs/spec/incantation/03-modules.md). */
 const lineDown = (line, wav) => {
   const bytes = new Uint8Array(5 + wav.length);
   bytes[0] = 1;
@@ -1598,7 +1598,7 @@ const voiceDown = (speaker, samples) => {
   return bytes.buffer;
 };
 
-test('0034 claim 16, S8.7.4: a page that opened with no press plays nothing and shows Listen, which opens /listen and no mic, and then plays the lines', async () => {
+test('docs/spec/incantation/03-modules.md, S8.7.4: a page that opened with no press plays nothing and shows Listen, which opens /listen and no mic, and then plays the lines', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
@@ -1625,7 +1625,7 @@ test('0034 claim 16, S8.7.4: a page that opened with no press plays nothing and 
   assert.ok(page.button('Listen'));
 });
 
-test('0034 claim 16, S8.7.2: each other speaker\'s voice plays here one frame after another, a speaker at a time, and a frame held over 200 ms is dropped', async () => {
+test('docs/spec/incantation/03-modules.md, S8.7.2: each other speaker\'s voice plays here one frame after another, a speaker at a time, and a frame held over 200 ms is dropped', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
   const [socket] = page.sockets;
@@ -1647,7 +1647,7 @@ test('0034 claim 16, S8.7.2: each other speaker\'s voice plays here one frame af
   assert.equal(page.audio.sources.filter(source => source.buffer?.voice).length, 4, 'a frame past 200 ms is dropped');
 });
 
-test('0034 claim 16, S8.7.5: with Sound off the phone plays nothing, lines or voices, keeps it, and asks nothing of the computer', async () => {
+test('docs/spec/incantation/03-modules.md, S8.7.5: with Sound off the phone plays nothing, lines or voices, keeps it, and asks nothing of the computer', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
   const [socket] = page.sockets;
@@ -1672,7 +1672,7 @@ test('0034 claim 16, S8.7.5: with Sound off the phone plays nothing, lines or vo
   assert.equal(page.audio.sources.length, 1, 'on again, it plays');
 });
 
-test('0034 claim 16, S8.3, S8.7.4: a seventh mic refused, or a phone the computer stopped hearing, goes on hearing on /listen in the same sound with no new press', async () => {
+test('docs/spec/incantation/03-modules.md, S8.3, S8.7.4: a seventh mic refused, or a phone the computer stopped hearing, goes on hearing on /listen in the same sound with no new press', async () => {
   const talking = 'Six phones are talking already. Wait for one to close its mic, or press Listen.';
   const page = await openWithMic({ answers: { phone_take: { refused: talking } } });
   await page.click('Use this phone');
@@ -1700,7 +1700,7 @@ test('0034 claim 16, S8.3, S8.7.4: a seventh mic refused, or a phone the compute
   assert.equal(dropped.sockets[1].closed, true, '/listen gives way to the mic\'s socket');
 });
 
-test('0034 S8.7.4: the computer closing the old socket before the new one opens neither loses the phone its line nor closes its sound', async () => {
+test('the computer closing the old socket before the new one opens neither loses the phone its line nor closes its sound', async () => {
   const page = await openWithMic();
   await page.click('Listen');
   // The computer drops the /listen socket as the mic's socket comes, and its close is heard first.
@@ -1721,7 +1721,7 @@ test('0034 S8.7.4: the computer closing the old socket before the new one opens 
   assert.match(page.bar().textContent, /lost its line/);
 });
 
-test('0034 S6.7, revision 15: the phone names no device that has the mic', async () => {
+test('docs/spec/incantation/03-modules.md, revision 15: the phone names no device that has the mic', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [], phoneMic: { isMine: false, who: 'Omar on "Galaxy"' } } };
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
@@ -1764,7 +1764,7 @@ test('S6.1, claim 13: a guest is asked Who\'s speaking? at Use this phone, and t
   assert.ok(named.page.getElementById('phone-person').closest('[hidden]'), 'a named person is not asked');
 });
 
-test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {
+test('Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {
   let wispState = { installed: true, name: 'Wisp', preset: 'wisp', cues: ['Mm-hmm.', 'One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
   const calls = [];
   const { page, server, app, find, press } = await openInBrowser(listening({ wisp: wispState }));
@@ -1889,7 +1889,7 @@ test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   assert.equal(phone.find('Wisp settings'), undefined, 'phone page has no Wisp settings');
 });
 
-test('0050 claim C11: Multiplayer popover reads live view.wisp, toggles group switches via voice_settings, shows This is me note, and uses live familiar name in caution', async () => {
+test('Multiplayer popover reads live view.wisp, toggles group switches via voice_settings, shows This is me note, and uses live familiar name in caution', async () => {
   let wispState = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
   const calls = [];
   const { page, app, press } = await openInBrowser(listening({ wisp: wispState }));
@@ -1922,14 +1922,14 @@ test('0050 claim C11: Multiplayer popover reads live view.wisp, toggles group sw
   assert.equal(pop.all().find(n => n.getAttribute('aria-labelledby') === 'group-proactive-label').getAttribute('aria-checked'), 'true');
 });
 
-// --- who is speaking (docs/spec/0051-voice-page-shows-who-is-speaking.md, whose S6 numbers these claims) ---
+// --- who is speaking (incantation C55, whose S6 numbers these claims) ---
 
 const chips = root => root.querySelectorAll('.speaker').map(node => (node.querySelector('path') ? `<${node.querySelector('path').getAttribute('d').slice(0, 6)}>` : '') + node.textContent);
 const groupOf = root => root.querySelectorAll('.speakers').map(node => node.getAttribute('aria-label'));
 const MIC_SIGN = '<M5.25 >';
 const PHONE_SIGN = '<M7.5 2>';
 
-test('0051 claims 1 and 4: under Hearing, a chip for each person heard, in the order given, with letters from each name', async () => {
+test('under Hearing, a chip for each person heard, in the order given, with letters from each name', async () => {
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing'), speakers: [{ from: 'phone', who: 'Noor Haddad' }, { from: 'mic', host: true }, { from: 'phone', who: 'jo-ann o’neil' }] }));
   assert.deepEqual(chips(root), ['NH', MIC_SIGN, 'JO']);
   assert.deepEqual(groupOf(root), ['Hearing Noor Haddad, on a phone; you, on the PC mic and jo-ann o’neil, on a phone.']);
@@ -1957,7 +1957,7 @@ test('0051 claims 1 and 4: under Hearing, a chip for each person heard, in the o
   assert.deepEqual(groupOf(root), ['Hearing Ali Reza, on the PC mic and you, on your phone.']);
 });
 
-test('0051 claims 2 and 3: no chip with no speakers, an empty list, or a word other than Hearing', async () => {
+test('no chip with no speakers, an empty list, or a word other than Hearing', async () => {
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing') }));
   assert.deepEqual(groupOf(root), []);
   server.view = listening({ mic: mic('hearing'), speakers: [] });
@@ -1968,7 +1968,7 @@ test('0051 claims 2 and 3: no chip with no speakers, an empty list, or a word ot
   assert.deepEqual(chips(root), []);
 });
 
-test('0051 claim 8, S2.2: with no place for the creature the chips stand in the row after the word, three at most, the rest one count', async () => {
+test('incantation C55, S2.2: with no place for the creature the chips stand in the row after the word, three at most, the rest one count', async () => {
   // The stand-in draws no creature, as a machine that cannot draw it: so there is no place, and the row holds them.
   const seven = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus'].map(who => ({ from: 'phone', who }));
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing'), speakers: seven.slice(0, 3) }));
@@ -1985,7 +1985,7 @@ test('0051 claim 8, S2.2: with no place for the creature the chips stand in the 
   assert.deepEqual(chips(root), ['S', 'B', '+2']);
 });
 
-test('0051 claim 4: on a phone its own person is you, and the PC\'s mic is the PC mic', async () => {
+test('on a phone its own person is you, and the PC\'s mic is the PC mic', async () => {
   const view = { ...on({ heard: '', mic: mic('hearing') }), host: 'the owner', speakers: [{ from: 'phone', who: 'Maya', me: true }, { from: 'mic', host: true }, { from: 'phone', who: 'Sam' }] };
   const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', view);
   field('join-person').value = 'Maya';
@@ -2151,7 +2151,7 @@ test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover
   assert.equal(pop.matches(':popover-open'), false, 'the phone sheet closes on a second press');
 });
 
-test("0044 S7.1, GRIM-326: the pop-out link sits in the band beside the mic's state, on the page in the Browser pane alone, and its press calls voice_popout", async () => {
+test("incantation C28, GRIM-326: the pop-out link sits in the band beside the mic's state, on the page in the Browser pane alone, and its press calls voice_popout", async () => {
   const plain = await openInBrowser(listening());
   assert.equal(plain.page.body.all().some(node => node.getAttribute?.('class') === 'popout'), false, 'none outside the pane');
   const pane = await openInBrowser(listening({ inPane: true }));
@@ -2168,7 +2168,7 @@ test("0044 S7.1, GRIM-326: the pop-out link sits in the band beside the mic's st
   assert.deepEqual(calls, [{}]);
 });
 
-test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, and stays awake when only the mic is (0034, S8.7.5)', async () => {
+test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, and stays awake when only the mic is (docs/spec/incantation/03-modules.md)', async () => {
   const { page } = await openPage(on({ mic: mic('muted') }));
   const look = () => page.getElementById('creature').getAttribute('data-look');
   assert.equal(look(), 'listening', 'the mic muted alone leaves it awake');

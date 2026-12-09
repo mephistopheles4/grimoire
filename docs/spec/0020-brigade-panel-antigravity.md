@@ -147,7 +147,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
 
 ## S5. `telemetry-bridge`
 
-1. **Incantation mic band (local files only).** Since 0.247.0 the panel has one line in its place, with `mute`, `unmute` and `stop` alone, and neither loudness nor the voice's switch: [0023](0023-incantation-page.md), S8 and question 5. That replaces what this point, S6.3, S7.3 and claim 11 say of the band.
+1. **Incantation mic band (local files only).** Since 0.247.0 the panel has one line in its place, with `mute`, `unmute` and `stop` alone, and neither loudness nor the voice's switch: [Incantation modules](incantation/03-modules.md) and incantation C4. That replaces what this point, S6.3, S7.3 and claim 11 say of the band.
    - Before reading `~/.grimoire/incantation/run/levels` or `run/voice`, verify each is a regular file (`statSync`, matching `brigade/service/files.ts`; `lstatSync` declined by owner under `Hardening: 0`) within its byte cap (`levels` <= 80 bytes, `voice` <= 16 bytes). Parse `levels` via `brigade/mic-view.ts` `parseLevels` (`FRESH_MS = 10_000`) and `voice` strictly as `'muted'` or `'on'` (trimmed). If absent, invalid, or stale, return `null` and hide the mic band.
    - App-only `panel_mic_command({ command })` accepts only the 4 fixed words (`mute`, `unmute`, `mute-voice`, `unmute-voice`). If `~/.grimoire/incantation/run/` does not exist, refuse cleanly (never `mkdirSync` it); otherwise verify `run/command` is a plain file or absent before writing.
 2. **Claude member usage summaries deferred** (see S12). Built later, by GRIM-126 and GRIM-127, with the tool `panel_open_plan`.

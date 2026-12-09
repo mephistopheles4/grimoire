@@ -32,7 +32,7 @@ import {
 // kept are three numbers in this module's memory.
 //
 // The relay also hands each heard line to the Brigade service, for the voice page of this chat
-// (docs/spec/0035-voice-page-shows-who-said-what.md, S3.1 and S3.2): once, when the engine takes its
+// (incantation C48): once, when the engine takes its
 // delivery, and never for one that was dropped. Nothing that the service does changes what reaches the
 // chat. The relay reads one answer, NO_HOLDER, which a restarted service with no holder gives. The relay
 // then sends `started` once and the line once more (S3.9).
@@ -74,7 +74,7 @@ export const HEARD_WHILE_WORKING = '(heard while you worked)'
 /** What the chat is told when a reload took the binding up again and no listener is there. */
 export const ENDED_AT_RELOAD = `${LABEL} listener error ended (voice has stopped; type /incantation to start it again)`
 
-/** A phone's speaker, as the listener's `from` line gives it (docs/spec/0034-incantation-from-a-phone.md, S9.1). */
+/** A phone's speaker, as the listener's `from` line gives it (docs/spec/incantation/03-modules.md). */
 const FROM_LINE = /^from (\[voice from [\p{L}\p{N} -]{1,32} on "[\p{L}\p{N} -]{1,32}"\])$/u
 /** The delivery's tag: a phone's, when the listener named one, else `[voice]`, the owner's at this computer. */
 const tagOfDelivery = (out: string): string =>
@@ -95,7 +95,7 @@ export const worthATurn = (out: string): boolean =>
 
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
 // The first keeps its own tag. A later line drops `[voice]` only when the line before it is also the PC's, and a
-// phone's line always keeps its tag: no one's words come under another speaker's tag (0034, S9.1).
+// phone's line always keeps its tag: no one's words come under another speaker's tag (docs/spec/incantation/03-modules.md).
 export const joinPending = (items: readonly string[]): string => {
   if (items.length === 1) return items[0]!
   const isPc = (t: string) => t.startsWith('[voice] ')
@@ -103,7 +103,7 @@ export const joinPending = (items: readonly string[]): string => {
 }
 
 const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
-/** The person's words in a delivery, each with its tag (a phone's, 0034 S9.1), in order: notices are not words (0035, S3.1). */
+/** The person's words in a delivery, each with its tag (a phone's, docs/spec/incantation/03-modules.md), in order: notices are not words (incantation C48). */
 export const heardOf = (out: string): string[] =>
   out
     .split('\n')
@@ -245,7 +245,7 @@ const startKey = { plugin: 'grimoire', key: 'start' } as const
 
 /**
  * The service's refusal of a heard line while no chat holds voice, as after it started again
- * (docs/spec/0035-voice-page-shows-who-said-what.md, S3.9). The mod imports nothing of the service's, so
+ * (incantation C48). The mod imports nothing of the service's, so
  * this is a copy of its `SEAT_REFUSALS.noHolder`, which a test holds equal.
  */
 export const NO_HOLDER = 'heard: no chat holds voice'

@@ -1,4 +1,4 @@
-# Watches the default output on macOS (docs/spec/0012, S4), for the steady
+# Watches the default output on macOS (incantation C23), for the steady
 # player. Asks CoreAudio every 250 ms and writes two fixed words to stdout, one a
 # line: `changed` when the default output is another one, then `lost` once the
 # output used before is no longer there. It never writes a device's name or id.

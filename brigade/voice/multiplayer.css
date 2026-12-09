@@ -1,4 +1,4 @@
-/* Multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.6): the QR button
+/* Multiplayer voice on the PC's page (docs/spec/incantation/03-modules.md): the QR button
    beside Stop voice, lit while it is on, and the popup, as the owner approved the prototype and revision 16 trimmed it. */
 #page .icon-button.share.live { border-color: var(--good); color: var(--good); }
 #page .icon-button.share.live::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 2px var(--ground); }
@@ -25,7 +25,7 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
-/* Your name: compact row directly above the QR code inside .pop-body (docs/spec/0050, S5.5). */
+/* Your name: compact row directly above the QR code inside .pop-body (incantation C56). */
 .owner { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .owner label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
 .owner-row { display: flex; gap: 6px; }
@@ -33,7 +33,7 @@
 .owner-row .find::placeholder { color: var(--soft); opacity: 1; }
 .owner-row .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
 .owner .small { margin-top: 6px; }
-/* Group room switches (docs/spec/0050, S6.2). */
+/* Group room switches (incantation C56). */
 .group-rules { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .group-rules h3 { font-size: 12px; font-weight: 600; }
 .group-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

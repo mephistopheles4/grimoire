@@ -2,7 +2,7 @@
 // (docs/spec/0021-brigade-panel-browser.md, S5). The writes are register.tsx's. No runtime import
 // from the engine, and erasable syntax, so Node can run it as it is. `askPage` is the one call,
 // also for the Incantation page (./voice-page.ts), and `showInPane` the one way into Claude
-// Desktop's Browser pane for both pages (spec 0021, S3.6; spec 0028).
+// Desktop's Browser pane for both pages (spec 0021, S3.6; incantation C27).
 
 import type { EngineInterface } from 'claude-code'
 import {

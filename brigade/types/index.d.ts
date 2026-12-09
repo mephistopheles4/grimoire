@@ -188,7 +188,7 @@ declare module 'claude-code' {
       /** Whether the listener's voice is muted, as run/voice says (`muted`
        *  or `on`): a flag. A missing or unreadable file is a voice that is on. */
       micVoiceMuted: boolean
-      /** The band's line once a phone left the mic, from run/mic (docs/spec/0034-incantation-from-a-phone.md, S8.3):
+      /** The band's line once a phone left the mic, from run/mic (docs/spec/incantation/03-modules.md):
        *  fixed text, or empty. Nothing that was said. No tool gives the lead this state. */
       micPhoneNote: string
       /** A count that moves when the spoken lines in the mic band change. The
@@ -201,7 +201,7 @@ declare module 'claude-code' {
       /** The session that started the voice listener and when, so that a
        *  reload goes on with it; an empty id for none. Nothing that was said. */
       voiceBound: { session: string; at: number }
-      /** run/network as last read: the phone access line, with the address, the joined names and the owner's display name (docs/spec/0034-incantation-from-a-phone.md, S4.6, S6.8); no lead tool reads it. */
+      /** run/network as last read: the phone access line, with the address, the joined names and the owner's display name (docs/spec/incantation/03-modules.md); no lead tool reads it. */
       phoneBand: string
     }
   }
