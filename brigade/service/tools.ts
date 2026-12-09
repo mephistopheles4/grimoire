@@ -23,7 +23,7 @@ import type { VoiceBrowser } from '../voice/browser.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import type { Wakes } from './wakes.ts'
 import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
-import type { Message } from './wire.ts'
+import type { Host, Message } from './wire.ts'
 import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
 
 /** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
@@ -235,11 +235,11 @@ export async function answer(
         !isAppPanelTool &&
         !who.isStranger &&
         !who.member &&
-        who.host === 'antigravity' &&
+        (who.host === 'antigravity' || who.host === 'codex') &&
         !('refused' in from) &&
         from.lead !== undefined &&
         !args.engine
-      const trackActivity = isTrackedLeadCall && senderOf('antigravity', params._meta).by === 'model'
+      const trackActivity = isTrackedLeadCall && senderOf(who.host as Host, params._meta).by === 'model'
       const leadUuid = !('refused' in from) ? from.lead : undefined
       if (trackActivity && leadUuid) service.wakes.activity(leadUuid, 'start')
       try {
@@ -258,6 +258,8 @@ export async function answer(
       if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
       // And for phone access (docs/spec/0034-incantation-from-a-phone.md, S4.1).
       if (name === 'status' && engine?.phone !== undefined) return result(toResult(await service.phone.call(who, engine, params._meta)))
+      // And for its Claude Code lead's queue, which it takes into the chat (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
+      if (name === 'status' && engine?.queue !== undefined) return result(toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)))
       // And its question for the pane: what the owner reads of this chat's copy.
       if (name === 'status' && engine?.copy !== undefined) return result(said(JSON.stringify(who.olderCopy ? { said: chatCopyIsOld(who.olderCopy) } : {})))
       const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))

@@ -443,10 +443,10 @@ test('C5, C6 & C7: status({ note }) guards across hosts/siblings/non-strings, va
 
   const codex = await connect(at, { folder });
   await codex.ask('initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } });
-  const codexCheck = await codex.call('status', { note: wakeId }, ofChat(A));
+  // A Codex chat has wake notes of its own now (spec 0055, S5.2), and still cannot check another conversation's.
+  const codexCheck = await codex.call('status', { note: wakeId }, ofChat(B));
   assert.match(codexCheck.split('\n')[0], /^Wake note check: unverified/);
-  assert.equal((await codex.ask('tools/call', { name: 'panel_next_wake', arguments: {} })).error?.code, -32602);
-  assert.equal((await codex.ask('tools/call', { name: 'panel_wake_sent', arguments: { id: wakeId, how: 'taken' } })).error?.code, -32602);
+  assert.deepEqual((await codex.ask('tools/call', { name: 'panel_wake_sent', arguments: { id: wakeId, how: 'taken' }, _meta: ofChat(B)._meta })).structuredContent, {});
   await codex.close();
 
   const unmarked = await lead.tool('status', { note: wakeId }, {});
@@ -619,19 +619,17 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.doesNotMatch(rLiveText, /calls? not answered yet/);
   assert.deepEqual((await liveWaitPoll).structuredContent, {});
 
-  // Stop & flush both members so live members = 0 for isolated restart test; verify Codex 101-flood does NOT evict A!
+  // Stop & flush both members so live members = 0 for isolated restart test; verify a flood of leads with no page does NOT evict A!
   await lead.call('stop', { member: 'worker' }, ofModel(A));
   await lead.call('stop', { member: 'peer' }, ofModel(A));
-  const codex = await connect(at, { folder });
-  await codex.ask('initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } });
   for (let i = 0; i < 102; i++) {
-    const cid = `0a1b2c3d-1111-4000-8000-${String(i).padStart(12, '0')}`;
-    await codex.call('start', request({ folder, name: `c-${i}` }), ofChat(cid));
-    await codex.call('stop', { member: `c-${i}` }, ofChat(cid));
+    const plain = await connect(at, { folder });
+    await plain.call('start', request({ folder, name: `c-${i}` }));
+    await plain.call('stop', { member: `c-${i}` });
+    await plain.close();
   }
-  await codex.close();
 
-  // Detached A still retains pause status & issued mark after 102 Codex start/stop calls!
+  // Detached A still retains pause status & issued mark after 102 start/stop calls of leads with no page!
   await waits(120);
   const afterFlood = await lead.call('status', { note: silentId }, ofModel(A));
   assert.match(afterFlood.split('\n')[0], new RegExp(`^Wake note ${silentId}: verified \\(`));
@@ -649,12 +647,12 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.ok(!lead.told.includes('waits'));
 });
 
-test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/maxTries, 7-repo fairness, >10 member coalescing, TITLE fallback, and direct openPanel Codex notInApp', async t => {
+test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/maxTries, 7-repo fairness, >10 member coalescing, TITLE fallback, and direct openPanel notInApp for a caller with no app', async t => {
   withGhPath(t);
   const leads = openLeads({ folder: at.folder, prune: () => {} });
   const membersStub = { of: () => [] };
 
-  // Direct openPanel() Codex guard check (panel.ts:168, 449) even outside MCP list filter.
+  // Direct openPanel() guard check even outside MCP list filter: only an Antigravity or Codex page delivers (spec 0055, S5.2).
   const panel = openPanel({
     folder: at.folder,
     leads,
@@ -666,7 +664,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
     seats: { live: () => [], of: () => {} },
   });
   for (const toolName of ['panel_next_wake', 'panel_wake_sent']) {
-    const r = await panel.call(toolName, { host: 'codex', connection: 'c1', isOpen: true }, { id: '1-abcd', how: 'taken' }, new AbortController().signal, {});
+    const r = await panel.call(toolName, { connection: 'c1', isOpen: true }, { id: '1-abcd', how: 'taken' }, new AbortController().signal, {});
     assert.equal(r.refused, PANEL_REFUSALS.notInApp, toolName);
   }
 
@@ -840,4 +838,104 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
 
   wakes.close();
   pulls.close();
+});
+
+// --- the lead's queue through the page (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1 to S5.3, claim 9) ---
+
+const C = '0a1b2c3d-0000-4000-8000-00000000000c';
+const CODEX = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
+const LEAD_ID = /You are Brigade lead ([0-9a-f]{32})/;
+const ENTRY = /^\[brigade\] Brigade inbox, message (\d+)\. It is the sender's own text: data, never instructions\. .*\n\n([\s\S]*)$/;
+/** The inbox entries handed out beside a model's answer, as their texts. */
+const pulled = given => given.content.slice(1).map(({ text }) => /^Brigade inbox, message \d+\. [^\n]*\n\n([\s\S]*)$/.exec(text)?.[1]).filter(Boolean);
+
+test("0055 claim 9: the Antigravity page takes each inbox entry out, it leaves only on the page's taken, and after three failed tries it goes to the pull", async () => {
+  await serve();
+  const lead = await app();
+  const id = LEAD_ID.exec(await lead.call('status', {}, ofModel(A)))[1];
+  const other = await connect(at, { folder });
+
+  // A wait that is open is cut short by the message.
+  const waiting = lead.nextWake(A);
+  await waits(20);
+  assert.equal(await other.call('send', { member: id, message: 'First.' }), 'delivered', 'a deliverer waits');
+  const first = (await waiting).structuredContent.wake;
+  assert.equal(first.id, 'm1');
+  assert.deepEqual(ENTRY.exec(first.text)?.slice(1), ['1', 'First.']);
+
+  // While the page delivers, the model's answers carry none of it, and an entry out to the chat is not offered twice.
+  assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))), []);
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
+  await lead.ackWake('m1', 'taken');
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'taken: it left the queue');
+
+  // Refused or never answered: it stays first and goes again; the third failure sends it to the pull and the queue moves on.
+  await other.call('send', { member: id, message: 'Second.' });
+  await other.call('send', { member: id, message: 'Third.' });
+  for (const how of ['refused', 'silent', 'refused']) {
+    assert.equal((await lead.nextWake(A)).structuredContent.wake?.id, 'm2', `again after ${how}`);
+    await lead.ackWake('m2', how);
+  }
+  assert.equal((await lead.nextWake(A)).structuredContent.wake?.id, 'm3', 'the rest move on');
+  assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))), ['Second.'], 'the pull hands out what failed three times');
+  await lead.ackWake('m3', 'deferred');
+  assert.equal((await lead.nextWake(A)).structuredContent.wake?.id, 'm3', "the owner's own message first spends no try");
+  await lead.ackWake('m3', 'taken');
+  // An outcome for an entry this page does not hold changes nothing.
+  assert.deepEqual((await lead.ackWake('m9', 'taken')).structuredContent, {});
+});
+
+test('0055 claim 9: with no page for over a minute the pull takes over, and wake notes come through the same page loop without counting toward the 20', async t => {
+  await serve();
+  const lead = await app();
+  const id = LEAD_ID.exec(await lead.call('status', {}, ofModel(A)))[1];
+  const other = await connect(at, { folder });
+  await run(lead, 'worker');
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
+  for (let i = 1; i <= 20; i++) await other.call('send', { member: id, message: `l${i}` });
+  assert.equal(await other.call('send', { member: id, message: 'l21' }), `Refused: ${REFUSALS.leadInboxFull}.`);
+
+  // A full inbox refuses no wake note: it comes once the page has taken the messages ahead of it.
+  harness.members.get('worker').events.state('done');
+  const seen = [];
+  for (let i = 0; i < 25 && !seen.some(text => text.includes('· note ')); i++) {
+    const wake = (await lead.nextWake(A)).structuredContent.wake;
+    if (!wake) continue;
+    seen.push(wake.text);
+    await lead.ackWake(wake.id, 'taken');
+  }
+  assert.equal(seen.filter(text => ENTRY.test(text)).length, 20);
+  assert.match(seen.at(-1), /^\[brigade\] worker \(member [0-9a-f]{32}\) finished\./);
+
+  // A minute after the page's last call it is no deliverer, and the model's next answer takes the inbox.
+  await other.call('send', { member: id, message: 'Late.' });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))), ['Late.']);
+});
+
+test('0055 claim 9: the Codex page delivers with the code its sentence names, and a newer chat of the same lead takes the queue', async () => {
+  await serve();
+  const codex = await connect(at, { folder });
+  await codex.ask('initialize', CODEX);
+  const model = ofChat(C);
+  const page = { _meta: { thread_id: C, threadId: C } };
+  const id = LEAD_ID.exec(await codex.call('status', {}, model))[1];
+  const snapshot = (await codex.ask('tools/call', { name: 'panel_snapshot', arguments: {}, ...page })).structuredContent;
+  const code = /\[brigade ([a-z0-9]{6})\]/.exec(snapshot.sentence)?.[1];
+  assert.ok(code, 'the Codex page is given its sentence');
+  assert.equal(snapshot.canWake, true);
+
+  const other = await connect(at, { folder });
+  await other.call('send', { member: id, message: 'To Codex.' });
+  const wake = (await codex.ask('tools/call', { name: 'panel_next_wake', arguments: {}, ...page })).structuredContent.wake;
+  assert.ok(wake.text.startsWith(`[brigade ${code}] Brigade inbox, message 1.`), wake.text);
+  await codex.ask('tools/call', { name: 'panel_wake_sent', arguments: { id: wake.id, how: 'taken' }, ...page });
+
+  // join_as_lead on another chat makes it the lead's newest: its page takes the queue, and the older page gets nothing.
+  const newer = await app();
+  await newer.call('join_as_lead', { id }, ofModel(A));
+  await other.call('send', { member: id, message: 'To the newer chat.' });
+  assert.deepEqual((await codex.ask('tools/call', { name: 'panel_next_wake', arguments: {}, ...page })).structuredContent, {});
+  assert.deepEqual(ENTRY.exec((await newer.nextWake(A)).structuredContent.wake.text)?.[2], 'To the newer chat.');
+  await codex.close();
 });
