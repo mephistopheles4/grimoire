@@ -35,7 +35,8 @@ export function standInListener() {
   const answer = (id, text) => write({ id, answer: text });
   const serve = () => {
     if (waiter === undefined || queue.length === 0) return;
-    answer(waiter, queue.shift());
+    const { text, tag } = queue.shift();
+    write({ id: waiter, answer: text, tag });
     waiter = undefined;
   };
   const it = {
@@ -50,11 +51,15 @@ export function standInListener() {
     },
     /** One delivery, by its lines. */
     deliver(...lines) {
-      queue.push(`${lines.join('\n')}\n`);
+      return it.deliverFrom(null, ...lines);
+    },
+    /** One delivery of a phone's, under its tag as the listener gives it (docs/spec/0053, S4.1). */
+    deliverFrom(tag, ...lines) {
+      queue.push({ text: `${[...(tag ? [`from ${tag}`] : []), ...lines].join('\n')}\n`, tag });
       serve();
       return settle();
     },
-    hears: (text, { plays = 0, mark = '', more = [] } = {}) => it.deliver(`Heard${mark}: "${text}"`, 'timing: wait 1500 stt 80', `plays ${plays}`, ...more),
+    hears: (text, { plays = 0, mark = '', more = [], from = null } = {}) => it.deliverFrom(from, `Heard${mark}: "${text}"`, 'timing: wait 1500 stt 80', `plays ${plays}`, ...more),
     /** The line that was asked for with `end` is over. */
     over(outcome) {
       answer(it.playing, outcome);

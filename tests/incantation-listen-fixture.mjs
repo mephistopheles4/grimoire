@@ -138,6 +138,7 @@ export function rig(options = {}) {
       speech: options.speech,
       phoneSpeech: options.phoneSpeech,
       pipe: options.pipe,
+      phone: options.phone,
       // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike;
       // `defaultSource` leaves the listener its own choice (docs/spec/0044, S8.1).
       source: options.defaultSource ? undefined : (options.source ?? null),

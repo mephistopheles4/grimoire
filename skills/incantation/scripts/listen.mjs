@@ -2,6 +2,7 @@
 //
 //   node listen.mjs start   holds the mic open until its session ends or it is stopped
 //   node listen.mjs start pipe   the same, held by the program that ran it: that program alone hears and speaks, over the listener's own input and output (holder.mjs)
+//   node listen.mjs start pipe phone   the same, and the phone pipe opens, its token given to the holder alone (docs/spec/0053, S4.1)
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
 //   node listen.mjs stop    stops the running listener, through its own channel
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
@@ -222,9 +223,11 @@ export async function stopRecorder(child, exited, { platform = process.platform,
 }
 
 // The pipe a phone or the PC's page is heard through, on every OS (docs/spec/0044, S8.1). A listener
-// another app holds (Codex, Antigravity) opens none: specs 0034 and 0044 are for a Claude Code chat's
-// voice, and that app's voice label would put a guest's words where the owner's go. A test gives its own.
-export const pickSource = ({ holder, given }) => (holder ? null : given !== undefined ? given : openPhonePipe);
+// another app holds (Codex, Antigravity) opens it too (docs/spec/0053, S4.1): its token goes to the holder
+// alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
+// the owner's label. A holder asks for it by name (`start pipe phone`, as the voice server runs it), so a
+// model that runs `start pipe` from a shell gets no token in its output. A test gives its own.
+export const pickSource = ({ holder, phone = false, given }) => (given !== undefined ? given : holder && !phone ? null : openPhonePipe);
 
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
@@ -680,6 +683,7 @@ export async function startListener(options = {}) {
       }
       const lines = [];
       let dropped = 0;
+      let tag = null;
       if (queue.ready(now)) {
         const taken = queue.take(now);
         // One speaker a delivery (docs/spec/0034, S9.1): a phone's turns come under its tag, and the
@@ -688,6 +692,7 @@ export async function startListener(options = {}) {
         const other = taken.turns.findIndex(t => (t.tag ?? null) !== speaker);
         if (other > 0) queue.items = [...taken.turns.splice(other), ...queue.items];
         if (speaker) lines.push(`from ${speaker}`);
+        tag = speaker;
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
         lines.push(`timing: wait ${settings.endOfSpeechMs} stt ${Math.round(sttMs)}`);
         // Lines the listener played since the last delivery: the skill counts a
@@ -712,6 +717,8 @@ export async function startListener(options = {}) {
       notices.clear();
       const w = waiter;
       waiter = null;
+      // A holder's wait carries its speaker's tag beside the text (docs/spec/0053, S4.1).
+      if (holder) w.tag = tag;
       clearTimeout(rateTimer);
       armNoWaiter();
       w.end(`${lines.join('\n')}\n`);
@@ -1739,7 +1746,7 @@ export async function startListener(options = {}) {
     };
 
     openRecorder();
-    const openSource = pickSource({ holder, given: options.source });
+    const openSource = pickSource({ holder, phone: options.phone === true, given: options.source });
     if (openSource) {
       try {
         const lost = () => {
@@ -1751,6 +1758,7 @@ export async function startListener(options = {}) {
           home,
           platform,
           handshakeMs: knobs.handshakeMs,
+          held: holder !== null,
           on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), room: peers => { roomPeers = peers; }, pageTake: pageTakes, pageLeave: () => pageGone(), lost, mismatch: () => sayVoices('mismatch') },
         });
       } catch {
@@ -1758,6 +1766,8 @@ export async function startListener(options = {}) {
       }
       if (finished) phonePipe?.close();
     }
+    // The pipe's token reaches the holder alone, in its first line (docs/spec/0053, S4.1).
+    if (holder && !finished) holder.phone(phonePipe?.at?.() ?? null);
 
     parentTimer = setInterval(() => {
       if (currentPpid() !== parentPid || !parentAlive(parentPid)) finish('ended');
@@ -1787,15 +1797,22 @@ export async function startListener(options = {}) {
   }
 }
 
+/** What the command line's `start` asks for: held over standard input and output, and with the phone pipe (docs/spec/0053, S4.1). */
+export const startOf = argv => {
+  const isHeld = argv[3] === 'pipe';
+  return { isHeld, phone: isHeld && argv[4] === 'phone' };
+};
+
 async function main(argv, home = homedir()) {
   const say = text => process.stdout.write(`${text}\n`);
   const command = argv[2];
   if (command === 'start') {
     // With `pipe`, standard output holds the holder's lines and nothing else.
-    const pipe = argv[3] === 'pipe' ? { input: process.stdin, output: process.stdout } : null;
+    const asked = startOf(argv);
+    const pipe = asked.isHeld ? { input: process.stdin, output: process.stdout } : null;
     let listener;
     try {
-      listener = await startListener({ home, pipe });
+      listener = await startListener({ home, pipe, phone: asked.phone });
     } catch (e) {
       if (pipe) return e?.reason === 'stopped' ? 0 : 1;
       return say(`listener error ${REASONS.includes(e?.reason) ? e.reason : 'settings'}`), 1;
@@ -1881,7 +1898,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | idle | status | say <8 hex>');
+  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | idle | status | say <8 hex>');
   return 2;
 }
 

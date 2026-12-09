@@ -6,6 +6,8 @@
 // listener makes the pipe at its start, with a name and a 256-bit token that are new each time, and
 // writes both to `run/phone`, with `"page": 1` and `"pipe_version": 2`, and deletes the file when it ends. The
 // service reads that file, joins the pipe and sends the token first, then `v` with its pipe version.
+// A listener another app holds (docs/spec/0053, S4.1) writes `run/phone` with `"held": 1` and no token,
+// and gives the token to its holder alone, so no service joins its pipe.
 // Nothing is written to a client before its token and version match, and one that sends anything else
 // first, or nothing in time, is dropped.
 //
@@ -92,9 +94,10 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
  *   open(n, tag), retag(n, tag), samples(n, frame) (n 0: the PC's page), close(n), pageTake() (true when taken,
  *   and the client is sent `a`; on false `r`), pageLeave(), lost() when it closes, and mismatch() when a client
  *   gave the token but not this pipe's version.
- * Resolves { play, send, failAll, muted, dropped, close, isJoined }.
+ * With `held`, `run/phone` holds no token (docs/spec/0053, S4.1): `at` gives it, for the holder alone.
+ * Resolves { at, play, send, failAll, muted, dropped, close, isJoined }.
  */
-export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, on }) {
+export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, held = false, on }) {
   const token = randomBytes(32);
   const address = addressOf(home, platform, randomBytes(16).toString('hex'));
   let client = null;
@@ -196,9 +199,12 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
     server.once('error', reject);
     server.listen(address, resolve);
   });
-  writeWhole(phonePath(home), JSON.stringify({ pipe: address, token: token.toString('hex'), page: 1, room: 1, pipe_version: PIPE_VERSION }));
+  const at = { pipe: address, token: token.toString('hex'), page: 1, room: 1, pipe_version: PIPE_VERSION };
+  writeWhole(phonePath(home), JSON.stringify(held ? { pipe: address, page: 1, room: 1, pipe_version: PIPE_VERSION, held: 1 } : at));
 
   return {
+    /** The pipe's address and token, as `run/phone` has them without `held`. */
+    at: () => ({ ...at }),
     isJoined: () => client !== null,
     /** One line for the PC's page to play as the PC's output: { done, stop }, as the listener's own player gives, or null with no service joined. */
     play(wav) {

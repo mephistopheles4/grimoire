@@ -4,7 +4,9 @@
 // word and no line to be spoken is in a file or on a command line.
 //
 //   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true
-//   to the holder     { "id", "answer" } for each, and { "ended": "<reason>" } as the last line
+//   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
+//                     with none (docs/spec/0053, S4.1); then { "id", "answer" } for each, a "wait" also with
+//                     "tag", its speaker's tag or null for the PC's mic; and { "ended": "<reason>" } as the last line
 //
 // A line that is none of these, or over 16 KiB, is dropped without an answer.
 
@@ -69,7 +71,7 @@ export function openHolder({ input, output, error = new Error('gone') }) {
       if (ask.destroyed) return;
       ask.destroyed = true;
       open.delete(ask);
-      send({ id: ask.id, answer: ask.verb === 'wait' ? text : text.trim() });
+      send(ask.verb === 'wait' ? { id: ask.id, answer: text, tag: ask.tag ?? null } : { id: ask.id, answer: text.trim() });
       ask.emit('close');
     };
     open.add(ask);
@@ -102,6 +104,10 @@ export function openHolder({ input, output, error = new Error('gone') }) {
     gone,
     get closed() {
       return closed;
+    },
+    /** The phone pipe's address and token, or null: once, before any answer. */
+    phone(at) {
+      if (!ended) send({ phone: at ?? null });
     },
     /** Every ask goes to `fn` from here, those that came early first. */
     listen(fn) {
