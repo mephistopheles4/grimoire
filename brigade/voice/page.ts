@@ -3,6 +3,7 @@
 
 import { join } from 'node:path'
 import { assembleBrowserPage, assemblePage, browserScript, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
+import { VOICE_ROOM } from './tools.ts'
 
 const read = (name: string) => readPart(import.meta.dirname, name)
 
@@ -12,8 +13,17 @@ export const KEY_MARK = '{{key}}'
 /** The creature, and then what the page does with it. */
 const script = () => read('creature.js') + read('page.js')
 
-/** The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. */
-export const voicePage = () => assemblePage(sharedStyle() + read('page.css') + read('wisp-settings.css'), sharedScript() + read('wisp-settings.js') + script(), read('page.html'))
+/**
+ * The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. With the phone room, it has the
+ * QR button and its popup (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.4). It never has the page's mic:
+ * no frame asks for it, in either app (S3).
+ */
+export const voicePage = (hasRoom = VOICE_ROOM) =>
+  assemblePage(
+    sharedStyle() + read('page.css') + read('wisp-settings.css') + (hasRoom ? read('multiplayer.css') : ''),
+    sharedScript() + (hasRoom ? read('qr.js') + read('multiplayer.js') : '') + read('wisp-settings.js') + script(),
+    read('page.html'),
+  )
 
 /**
  * The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it.

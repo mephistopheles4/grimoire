@@ -31,9 +31,10 @@
   const wisp = host.canShare !== false && typeof createWispSettings === 'function'
     ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed })
     : undefined;
-  // Multiplayer voice: only on the page a Claude Code chat opened at this computer, whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1).
-  multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); } })
+  // Multiplayer voice: on every PC page whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1). In an app's
+  // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/0053, S6.2).
+  multi = host.canShare !== false && typeof createMultiplayer === 'function'
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, ...(!isBrowser && { popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (docs/spec/0044-incantation-hears-through-the-page.md, S4).
   const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
@@ -426,6 +427,16 @@
     key: 'popout', type: 'button', class: 'popout', 'aria-label': 'Open in your browser', title: 'Open in your browser',
     'aria-disabled': busy.has('popout') ? 'true' : undefined, onclick: () => !busy.has('popout') && press('popout', 'voice_popout', {}, { taken: ({ said }) => said }),
   }, h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: POP_OUT_SIGN })));
+  // --- the page in an app's frame holds no mic (docs/spec/0053-voice-page-the-same-in-every-app.md, S3 and S4.4) ---
+
+  const FRAME_MIC = "This page doesn't use the mic inside the app. The PC's mic is still heard. To hear through the page, open it in your browser.";
+  /** The voice server serves this page in the browser itself, and hands its link to the system's opener alone. */
+  const popOutOfFrame = () => !busy.has('popout') && press('popout', 'voice_popout', {}, { taken: ({ said }) => said });
+  /** In the band, where the Claude Code page says whether it holds the mic. */
+  const frameMicLine = () => !isBrowser && view.state === 'on' && h('div', { key: 'frame-mic', class: 'frame-mic' },
+    h('p', { class: 'small soft' }, FRAME_MIC),
+    button('Open in your browser', popOutOfFrame, { key: 'popout', off: busy.has('popout'), look: 'text-button' }),
+    noteAt('popout'));
   const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
   const graphemes = text => (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment) : [...text]);
   const wordsOf = name => name.trim().split(/[\s\-‐]+/u).filter(Boolean);
@@ -495,6 +506,7 @@
         host.door ? signButton('door', 'Leave the room', stop, { off: host.door().off }) : signButton('stop', 'Stop voice', stop, {})),
       versionsLine(),
       pageMicLine(),
+      frameMicLine(),
       noteAt('mutes'), noteAt('stop'));
   }
 

@@ -14,6 +14,7 @@ import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
+import { REFUSED } from './tools.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -46,7 +47,7 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
   for (const app of APPS) {
     const { tools } = await (await connection({ app })).ask('tools/list');
     const ofPage = tools.filter(tool => tool._meta?.ui?.visibility?.join() === 'app').map(tool => tool.name);
-    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_settings']);
+    assert.deepEqual(ofPage, ['voice_start', 'voice_next', 'voice_sent', 'voice_view', 'voice_mute', 'voice_stop', 'voice_popout', 'voice_settings', 'voice_multiplayer']);
     assert.deepEqual(tools.map(tool => tool.name).filter(name => !ofPage.includes(name)), ['open_voice', 'say', 'voice_control']);
   }
 });
@@ -848,9 +849,9 @@ test('the server as an app starts it answers, opens no mic without a setup, and 
 test('claim 4: the started server goes by the member variable and by Codex\'s argument', async () => {
   mock.timers.reset();
   for (const [args, env, client, count] of [
-    [[], {}, ANTIGRAVITY, 10],
+    [[], {}, ANTIGRAVITY, 12],
     [[], { GRIMOIRE_BRIGADE_MEMBER: 'm' }, ANTIGRAVITY, 0],
-    [['--host=codex'], {}, CODEX, 10],
+    [['--host=codex'], {}, CODEX, 12],
     [[], {}, CODEX, 0],
   ]) {
     const { ask, end } = started(args, env);
@@ -1212,7 +1213,7 @@ async function roomOptions() {
 }
 
 test('0053 S7: with VOICE_ROOM off no client is told of voice_multiplayer, and a call of it is no tool', async () => {
-  const app = await connection();
+  const app = await connection({ hasRoom: false });
   const { tools } = await app.ask('tools/list');
   assert.equal(tools.some(tool => tool.name === 'voice_multiplayer'), false);
   const page = await app.page(A);
@@ -1343,5 +1344,153 @@ test('0053 claim 6: the server\'s end closes the room: it frees the lock and kee
     assert.equal(existsSync(join(folder, 'phone-host.lock')), false);
   } finally {
     rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// --- the pop-out: the page in the browser, which the voice server serves itself (docs/spec/0053, S4.4; its claims 8, 9, 10 and 12) ---
+
+/** An opener that keeps each link it is given, as the system's opener would get it, or fails as one can. */
+function keptOpener({ fails = false } = {}) {
+  const links = [];
+  return {
+    links,
+    platform: 'win32',
+    canOpen: () => true,
+    canOpenApp: () => true,
+    async open(link) {
+      if (fails) throw Object.assign(new Error(`spawn explorer.exe ${link} ENOENT`), { spawnargs: [link] });
+      links.push(link);
+    },
+  };
+}
+
+/** The pop-out page, signed in with the link the opener got: each call answers what the page gets. */
+async function signIn(link) {
+  const { origin, hash } = new URL(link);
+  const post = async (path, body, token) => {
+    const response = await fetch(`${origin}${path}`, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    return response.json();
+  };
+  const { token } = await post('/sign-in', { code: hash.slice(1) });
+  return { call: (tool, inputs = {}) => post('/call', { tool, inputs }, token) };
+}
+
+for (const name of APPS) {
+  test(`0053 claims 9 and 12: in ${name} voice_popout is the starter page's alone, while voice is on, and its link goes to the opener and nowhere else`, async () => {
+    mock.timers.reset();
+    const opener = keptOpener();
+    const app = await connection({ app: name, opener });
+    try {
+      const { tools } = await app.ask('tools/list');
+      assert.deepEqual(tools.find(tool => tool.name === 'voice_popout')._meta, { ui: { visibility: ['app'] } });
+      const first = await app.page(A);
+      assert.match(await first.popout(), /^Refused: only the page that started voice/, 'no voice yet, so no starter');
+      await app.model(A).open();
+      await first.start();
+      relay(first);
+      await settle();
+      await app.listener.deliver('ready 900 voice made-up');
+      for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.equal((await app.call('voice_popout', { key: first.key }, marks)).isError, true);
+      assert.match(await (await app.page(A)).popout(), /^Refused: only the page that started voice/);
+      assert.equal(opener.links.length, 0, 'claim 12: no listener opens for the frame, nor before the press');
+      const answer = await app.call('voice_popout', { key: first.key }, app.marks.page(A));
+      assert.deepEqual(answer.structuredContent, { said: 'Opening this page in your browser.' });
+      assert.equal(opener.links.length, 1);
+      assert.match(opener.links[0], /^http:\/\/127\.0\.0\.1:\d+\/#[\w-]{43}$/);
+      assert.ok(!JSON.stringify(answer).includes(new URL(opener.links[0]).port), 'the answer through the app holds no link');
+      const page = await signIn(opener.links[0]);
+      assert.equal((await page.call('voice_view')).data.state, 'on');
+      await first.stop();
+      await settle();
+      assert.match(await first.popout(), /^Refused: the page opens in the browser only while voice is on in this chat\.\nNEXT: /);
+      assert.equal(opener.links.length, 1);
+    } finally {
+      await app.close();
+    }
+  });
+}
+
+test('0053 claim 8: the pop-out page gets the PC\'s view and switches, and none of the chat\'s tools: no sentence, lost line, queue or start', async () => {
+  mock.timers.reset();
+  const opener = keptOpener();
+  const { app, page: frame, listener } = await voiceOn({ app: 'codex', opener });
+  try {
+    await frame.popout();
+    const page = await signIn(opener.links[0]);
+    await listener.hears('from the desk');
+    await settle();
+    const { data } = await page.call('voice_view');
+    assert.equal(data.state, 'on');
+    assert.deepEqual(data.lines.map(({ from, text }) => [from, text]).filter(([from]) => from === 'mic'), [['mic', 'from the desk']]);
+    assert.deepEqual(data.missed, []);
+    assert.equal(data.sentence, undefined, 'never the Codex sentence');
+    assert.equal(typeof data.wisp, 'object');
+    assert.equal(data.micFrom !== undefined, true, 'whose mic is heard, for the page\'s mic');
+    for (const tool of ['voice_sent', 'voice_popout', 'open_voice', 'say', 'voice_control']) assert.match((await page.call(tool, { line: 'x', how: 'taken' })).refused, /^Refused: this page in the browser has no such tool\.\nNEXT: /, tool);
+    assert.match((await page.call('voice_start')).refused, /^Refused: voice starts on the Incantation page in the app\.\nNEXT: /);
+    // Its voice_next is the browser page's wait, never a line taken from the queue to the chat.
+    assert.deepEqual(await page.call('voice_next', { isOn: false }), { data: { isOn: true } });
+    assert.ok((await page.call('voice_mute', { act: 'mute' })).data, 'it mutes as the PC\'s page does');
+    await page.call('voice_stop');
+    await settle();
+    for (let n = 0; n < 50 && (await page.call('voice_view').then(() => true, () => false)); n++) await new Promise(done => setTimeout(done, 20));
+    await assert.rejects(page.call('voice_view'), 'its Stop ends voice, and the pop-out with it: the next voice needs a new press');
+  } finally {
+    await app.close();
+  }
+});
+
+test('0053 S4.4: the pop-out page holds the mic only under the page\'s gates, and each refusal names its next step', async () => {
+  mock.timers.reset();
+  const opener = keptOpener();
+  const { app, page: frame } = await voiceOn({ opener });
+  try {
+    await frame.popout();
+    const page = await signIn(opener.links[0]);
+    const answer = await page.call('voice_sound', { engine: 'chrome' });
+    assert.equal(answer.data, undefined, 'no ticket by default: the page\'s mic is on nowhere by default (0044, S8.4)');
+    assert.equal(typeof answer.refused, 'string');
+    assert.equal(typeof answer.next, 'string');
+    assert.doesNotMatch(`${answer.refused} ${answer.next}`, /NEXT:/, 'the reason and its next step apart, as page-mic.js reads them');
+  } finally {
+    await app.close();
+  }
+});
+
+test('0053 S6.2: the join code goes to the pop-out page in the browser, and never in an answer through the app', async () => {
+  mock.timers.reset();
+  const { folder, room } = await roomOptions();
+  const opener = keptOpener();
+  try {
+    const { app, page: frame } = await voiceOn({ hasRoom: true, room, opener });
+    try {
+      const on = await frame.multiplayer({ isOn: true });
+      assert.equal(on.isOn, true);
+      assert.ok(!JSON.stringify(on).includes('ABCD-EFGH'));
+      assert.equal((await frame.view()).multiplayer, true, 'S4.6: the app\'s page sees the room is open from its view');
+      assert.ok(!JSON.stringify(await frame.view()).includes('ABCD-EFGH'), 'nor in the app\'s view');
+      await frame.popout();
+      const page = await signIn(opener.links[0]);
+      const { data } = await page.call('voice_multiplayer', {});
+      assert.equal(data.code, 'ABCD-EFGH');
+      assert.equal(data.isOn, true);
+      assert.ok(!JSON.stringify(await frame.multiplayer({})).includes('ABCD-EFGH'), 'still none through the app');
+    } finally {
+      await app.close();
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('0053 claim 10: an opener that fails is told in fixed words: no link, port or code', async () => {
+  mock.timers.reset();
+  const lines = [];
+  const { app, page } = await voiceOn({ opener: keptOpener({ fails: true }), failed: line => lines.push(line) });
+  try {
+    assert.equal(await page.popout(), REFUSED.popoutFailed);
+    assert.deepEqual(lines, ['pop-out: the browser did not open']);
+  } finally {
+    await app.close();
   }
 });

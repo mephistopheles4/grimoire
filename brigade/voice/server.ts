@@ -7,20 +7,27 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { HOST_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
-import { readMic as readOwnMic, readMicFrom, readSpeakers } from '../service/mic.ts'
+import { readMic as readOwnMic, readMicFrom, readPageMic, readSpeakers } from '../service/mic.ts'
 import { ownPlace, readSettings, VERSION } from '../service/names.ts'
-import { pipeFromHolder } from '../service/phone-sound.ts'
-import type { PipeAt } from '../service/phone-sound.ts'
+import { makeOpener } from '../service/opener.ts'
+import type { Opener } from '../service/opener.ts'
+import { openSharedSound, pipeFromHolder } from '../service/phone-sound.ts'
+import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
+import { openWeb } from '../service/web.ts'
+import type { Web } from '../service/web.ts'
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
-import { namedLines, speakersOf } from './browser.ts'
+import { namedLines, PAGE_MIC_DEFAULTS, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
 import type { Room, RoomOptions } from './room.ts'
-import { KEY_MARK, voicePage } from './page.ts'
+import { browserVoicePage, KEY_MARK, voicePage } from './page.ts'
+import { keptPagePort } from './page-port.ts'
+import { openPageSound } from './page-sound.ts'
+import type { PageSound } from './page-sound.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
-import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_URI, pageTools, REFUSED, sentenceOf, VOICE_ROOM } from './tools.ts'
+import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_URI, pageTools, POPOUT_SOUND, POPPED_OUT, REFUSED, sentenceOf, VOICE_ROOM } from './tools.ts'
 import type { SchemaProp, Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
 import type { Say, Voice } from './voice.ts'
@@ -44,6 +51,10 @@ export type ServerOptions = {
   room?: Partial<Pick<RoomOptions, 'folder' | 'port' | 'phone'>>
   /** Where the room's fixed error words go: stderr. */
   failed?(line: string): void
+  /** Here for the tests: what opens the pop-out page's link (S4.4), and the system and browser engines of the page's mic. */
+  opener?: Opener
+  platform?: string
+  pageMicDefaults?: Readonly<Record<string, readonly string[]>>
 }
 
 export type Server = {
@@ -102,8 +113,22 @@ function fits(tool: Tool, args: Args): boolean {
 }
 
 const REF = /^[0-9a-f]{16}$/
+/** What the pop-out page may name as its browser's engine (0044, S8.4). */
+const ENGINE = /^[a-z]{1,16}$/
+/** How long the pop-out page's wait for voice to start or end lasts, and how often it looks, as browser.ts has it. */
+const NEXT_MS = 9 * 1000
+const LOOK_MS = 250
+const MUTES = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
+/** How long the pop-out page's last answer has to go out before its server closes, as browser.ts has it. */
+const POP_OUT_MS = 200
 
-export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`) }: ServerOptions): Server {
+/** A refusal for the pop-out page's mic, its reason and its next step apart, as page-mic.js reads them. */
+const noSound = (why: keyof typeof POPOUT_SOUND) => {
+  const [refused, next] = POPOUT_SOUND[why].split('\nNEXT: ') as [string, string]
+  return { refused, next }
+}
+
+export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, platform = process.platform, pageMicDefaults = PAGE_MIC_DEFAULTS }: ServerOptions): Server {
   const PAGE_TOOLS = pageTools(hasRoom)
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
@@ -128,17 +153,41 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   let room: Room | undefined
   /** The pipe the listener of this voice gave in its first line (S4.1): its token is in memory alone. */
   let phoneAt: PipeAt | undefined
+  /** This voice's one connection to that pipe, which the room and the pop-out page's mic share; made at the first need. */
+  let sound: SharedSound | undefined
+  /** The chat whose starter page asked for the pop-out: the page answers for that chat's voice alone. */
+  let popChat: string | undefined
+  /** The pop-out page's one web server, made at the first press. */
+  let web: Web | undefined
+  /** The pop-out page's mic (S4.4): its tickets and its one socket, for this voice alone. */
+  let pageSound: PageSound | undefined
+  const soundNow = () => (sound ??= openSharedSound({ home, at: () => phoneAt }))
+  const pageSoundNow = () => (pageSound ??= openPageSound({ sound: soundNow() }))
+  const stateFolder = () => roomGiven.folder ?? ownPlace(undefined, home).folder
 
-  /** Closes the room: voice stopping, the listener ending, or this server ending (S4.2). */
+  /**
+   * Closes the room, the pipe's connection and the pop-out page: voice stopping, the listener ending, or this server
+   * ending (S4.2). A pop-out lasts one voice: the next one needs a new press on its starter page (S4.4).
+   */
   function closeRoom(): Promise<void> {
+    // After the answer under way has gone: the pop-out's own Stop ends voice, and its answer is still to be sent.
+    const wasWeb = web
+    if (wasWeb) setTimeout(() => wasWeb.close(), POP_OUT_MS).unref?.()
+    web = undefined
+    popChat = undefined
     const was = room
+    const wasSound = sound
+    const wasPage = pageSound
     room = undefined
     phoneAt = undefined
-    return was?.close() ?? Promise.resolve()
+    sound = undefined
+    pageSound = undefined
+    wasPage?.close()
+    return (was?.close() ?? Promise.resolve()).finally(() => wasSound?.close())
   }
 
   function makeRoom(): Room {
-    const folder = roomGiven.folder ?? ownPlace(undefined, home).folder
+    const folder = stateFolder()
     const own = voice
     return openRoom({
       home,
@@ -150,19 +199,134 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       // The page shows it, and the next line to the chat carries the notice, with no code or name (S4.6).
       changed: isOn => own?.note(isOn ? 'multiplayer on' : 'multiplayer off'),
       failed,
+      sound: soundNow(),
       ...(roomGiven.phone ? { phone: roomGiven.phone } : {}),
     })
   }
 
-  /** The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. */
-  async function multiplayer(args: Args): Promise<Given> {
-    const { isOn, owner, remove } = args as { isOn?: boolean; owner?: string; remove?: string }
+  /**
+   * The page's `voice_multiplayer` (S4.3): one change at a time, as the service's page has it. The join code goes only to
+   * the pop-out page in the browser (`withCode`), never to an answer through the app (S6.2).
+   */
+  async function multiplayer(args: Args, withCode = false): Promise<Given> {
+    const { isOn, owner, remove } = args as { isOn?: unknown; owner?: unknown; remove?: unknown }
+    if (isOn !== undefined && typeof isOn !== 'boolean') return refused(REFUSED.input)
+    if (owner !== undefined && (typeof owner !== 'string' || owner.length > 64)) return refused(REFUSED.input)
     if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return refused(REFUSED.input)
-    if (remove !== undefined && !REF.test(remove)) return refused(REFUSED.input)
+    if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return refused(REFUSED.input)
     if (!voice?.isOn()) return refused(REFUSED.roomOff)
     room ??= makeRoom()
-    const answer = await room.multiplayer({ ...(isOn !== undefined && { isOn }), ...(owner !== undefined && { owner }), ...(remove !== undefined && { remove }) })
+    const change = { ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) }
+    const answer = await room.multiplayer(change, withCode)
     return 'refused' in answer ? refused(answer.refused) : done(answer)
+  }
+
+  // --- the pop-out: this page in the browser, which the voice server serves itself (S4.4) ---
+
+  /** The web server of the pop-out page, made at the first press in each voice. Its link goes to the opener alone. */
+  function webNow(): Web {
+    web ??= openWeb({
+      page: browserVoicePage(),
+      answer: (body, caller) => answerPopout(body, caller),
+      opener: openerGiven ?? makeOpener({ folder: home }),
+      // Fixed words alone: an opener's error holds the link in its arguments (S4.2).
+      failed: what => failed(`pop-out: ${what === 'browser' ? 'the browser did not open' : 'a call failed'}`),
+      platforms: ['win32', 'darwin', 'linux'],
+      // The kept page port is the lock holder's to use (S4.4): only while this server's room is on, which holds the lock.
+      keptPort: () => (room?.isOn() ? keptPagePort(stateFolder()) : undefined),
+      // With no ticket given in this voice, the socket meets a page sound with no pipe, which refuses it.
+      upgrade: (request, socket, caller) => (pageSound ?? openPageSound({})).upgrade(request, socket, caller),
+    })
+    return web
+  }
+
+  /** The voice the pop-out page shows and switches: the one of the chat that opened it, while it lasts. */
+  const popVoice = () => (popChat !== undefined && voice?.chat === popChat ? voice : undefined)
+
+  /** What voice left open when it ended with no call from the page: the room and the pipe's connection go with it. */
+  function tidy(): void {
+    if ((room || sound || pageSound) && !voice?.isOn()) void closeRoom()
+  }
+
+  /** The page's `voice_popout`, from the starter page while voice is on: the browser opens on a new link, and the page gets no link. */
+  async function popOut(chat: string): Promise<Given> {
+    if (!voice?.isOn()) return refused(REFUSED.popoutOff)
+    popChat = chat
+    const opened = await webNow().open('')
+    return opened === 'opened' ? done({ said: POPPED_OUT }) : refused(REFUSED.popoutFailed)
+  }
+
+  /** The pop-out page's view (S4.4): the PC's view, as browser.ts answers this computer's page. Never the sentence, nor a line taken from the queue to the chat. */
+  function popView(): object {
+    const wisp = readWispSettings(home)
+    const own = popVoice()
+    if (!own) return { state: voice?.isActive() || readMic() ? 'elsewhere' : 'ready', wisp }
+    const shown = own.view()
+    if (!own.isOn()) return { ...shown, wisp }
+    return { ...withRoom(shown), missed: [], micFrom: readMicFrom(home), ...(web?.isOffKeptPort() && { isOffKeptPort: true }), wisp }
+  }
+
+  /** The pop-out page's wait (browser.ts's `next`): it answers when voice is no longer as the page knows it, at the latest after `NEXT_MS`. */
+  function popNext(isOn: unknown): Promise<object> {
+    const isOnNow = () => popVoice()?.isOn() === true
+    return new Promise(done => {
+      const end = () => {
+        clearInterval(looks)
+        clearTimeout(patience)
+        done({ data: { isOn: isOnNow() } })
+      }
+      const looks = setInterval(() => void (isOnNow() !== isOn && end()), LOOK_MS)
+      const patience = setTimeout(end, NEXT_MS)
+      if (isOnNow() !== isOn) end()
+    })
+  }
+
+  /** A ticket for the pop-out page's socket, under browser.ts's gates (0044, S4.2): voice on, a listener that knows the page, the page's mic on, the PC's mic heard. */
+  function popSound(caller: object, engine: unknown): object {
+    if (!popVoice()?.isOn()) return noSound('voiceOff')
+    if (phoneAt?.page !== true) return noSound('predates')
+    const pageMic = readPageMic(home)
+    if (pageMic === false) return noSound('off')
+    if (pageMic === undefined && !(typeof engine === 'string' && ENGINE.test(engine) && (pageMicDefaults[platform] ?? []).includes(engine))) return noSound('engine')
+    if (readMicFrom(home) !== 'pc') return noSound('notPc')
+    return { data: { ticket: pageSoundNow().ticket(caller) } }
+  }
+
+  /** As a page's answer: `data`, or a refusal with its next step. */
+  const asPage = ({ text, data, isError }: Given): object => (isError ? { refused: text } : { data: data ?? {} })
+
+  /** All that the pop-out page may call (S4.4). None of the chat's: no `voice_next` of the queue, `voice_sent`, sentence or lost line. */
+  async function answerPopout(body: unknown, caller: object): Promise<object> {
+    const { tool, inputs: given } = (body ?? {}) as { tool?: unknown; inputs?: unknown }
+    const inputs = (given !== null && typeof given === 'object' && !Array.isArray(given) ? given : {}) as Args
+    tidy()
+    const own = popVoice()
+    switch (tool) {
+      case 'voice_next':
+        return popNext(inputs.isOn)
+      case 'voice_view':
+        return { data: popView() }
+      case 'voice_start':
+        return { refused: REFUSED.popoutStart }
+      case 'voice_mute':
+        if (typeof inputs.act !== 'string' || !MUTES.includes(inputs.act)) return { refused: REFUSED.popoutTool }
+        if (!own?.isOn()) return { refused: REFUSED.popoutOver }
+        return { data: { said: await own.mute(inputs.act) } }
+      case 'voice_stop':
+        if (own?.isOn()) own.close(ENDS.button)
+        return { data: {} }
+      case 'voice_settings':
+        // As the app's page: voice that is on in another chat is not this page's to change.
+        if (voice?.isActive() && !own) return { refused: REFUSED.popoutOver }
+        return asPage(await handleSettings(inputs))
+      case 'voice_multiplayer':
+        if (!hasRoom || !own?.isOn()) return { refused: hasRoom ? REFUSED.roomOff : REFUSED.popoutTool }
+        return asPage(await multiplayer(inputs, true))
+      case 'voice_sound':
+        return popSound(caller, inputs.engine)
+      default:
+        return { refused: REFUSED.popoutTool }
+    }
   }
 
   function greet(params: Message): Host | undefined {
@@ -173,7 +337,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   }
 
   function read(app: Host): object {
-    page ??= voicePage()
+    page ??= voicePage(hasRoom)
     const text = page.replace(KEY_MARK, randomBytes(16).toString('hex')).replace(HOST_MARK, app)
     return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: looks(app) }] }
   }
@@ -224,9 +388,10 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     const { chat } = from
     const key = args.key as string
     const isStarter = voice?.key === key && voice.chat === chat
-    if (room && !voice?.isOn()) void closeRoom()
+    tidy()
     if (name === 'voice_start') return start(chat, key)
     if (name === 'voice_multiplayer') return isStarter ? multiplayer(args) : refused(REFUSED.starter)
+    if (name === 'voice_popout') return isStarter ? popOut(chat) : refused(REFUSED.starter)
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
     if (name === 'voice_view') return done(view(app, chat))
     if (name === 'voice_settings') return handleSettings(args)
@@ -317,7 +482,8 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     const owner = room.ownerName()
     const lines = namedLines(own.lines ?? [], owner, readWispSettings(home).name)
     const speakers = own.mic?.word === 'hearing' && room.joined() > 0 ? { speakers: speakersOf(readSpeakers(home), owner, undefined) } : {}
-    return { ...own, lines, micFrom: readMicFrom(home), ...speakers }
+    // Whether the room is open, so the app's page lights its QR button with no call of its own (S4.6).
+    return { ...own, lines, micFrom: readMicFrom(home), multiplayer: room.isOn(), ...speakers }
   }
 
   async function call(app: Host, { id, params }: Message): Promise<Given | undefined> {

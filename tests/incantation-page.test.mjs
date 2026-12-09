@@ -40,6 +40,8 @@ async function openPage(view, { app = 'antigravity', context = app === 'codex' ?
     voice_sent: () => ({}),
     voice_mute: ({ act }) => ({ said: { mute: 'mic-muted', unmute: 'mic-unmuted' }[act] ?? 'voice-muted' }),
     voice_stop: () => { server.view = { state: 'over', why: 'button' }; return {}; },
+    voice_multiplayer: () => server.multi ?? { isOn: false, joined: [] },
+    voice_popout: () => (server.poppedOut = (server.poppedOut ?? 0) + 1, { said: 'Opening this page in your browser.' }),
   };
   const opened = await openDocument({ script, roots: ['page', 'live', 'creature'], data: { 'page-key': KEY, 'page-host': app }, tools, context, ...options });
   return { ...opened, server, asked: () => opened.callsOf('voice_view').length };
@@ -54,6 +56,8 @@ async function started(options) {
   await opened.passed(500);
   return opened;
 }
+
+const FRAME_MIC = "This page doesn't use the mic inside the app. The PC's mic is still heard. To hear through the page, open it in your browser.";
 
 const LINE = { id: '2-q4tz', text: '[voice] Heard: "rename the file" · plays 1 · line 2-q4tz' };
 
@@ -230,10 +234,10 @@ const STATES = [
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
-  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Wisp settingsStop voice'],
-  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
-  [on({ mic: mic('muted', 'muted') }), () => 'MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.'],
-  [on({ heard: '', said: [] }), () => 'ListeningThe mic is openMute the micMute the voiceWisp settingsStop voiceLast heardNothing yet.'],
+  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Multiplayer voiceWisp settingsStop voice'],
+  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voice${FRAME_MIC}Open in your browserLast heardrename the fileWhat the chat saidHi. I am listening.`]),
+  [on({ mic: mic('muted', 'muted') }), () => `MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceMultiplayer voiceWisp settingsStop voice${FRAME_MIC}Open in your browserLast heardrename the fileWhat the chat saidHi. I am listening.`],
+  [on({ heard: '', said: [] }), () => `ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voice${FRAME_MIC}Open in your browserLast heardNothing yet.`],
   [{ state: 'closing', why: 'phrase' }, () => 'StoppingThe mic is offThe last words are on their way to the chat.'],
   [over('sleep'), () => 'Voice is offThe computer slept, so the mic was closed.Start listeningWisp settings'],
   [over('engine'), typed => `Voice is offThe setup has a problem. Type ${typed} to check it.Start listeningWisp settings`],
@@ -422,7 +426,7 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
 test('I7 and I21: the mutes send what their words say, and a refused press shows the server\'s words', async () => {
   const { app, server, press, passed, isOff, seen, callsOf, page } = await openPage(on());
   const names = () => page.getElementById('page').querySelectorAll('.icon-button').map(node => node.getAttribute('aria-label'));
-  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Wisp settings', 'Stop voice']);
+  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
   app.holds.add('voice_mute');
   await press('Mute the mic');
   assert.deepEqual(['Mute the mic', 'Mute the voice', 'Stop voice'].map(isOff), [true, true, false]);
@@ -434,7 +438,7 @@ test('I7 and I21: the mutes send what their words say, and a refused press shows
   assert.equal(page.getElementById('live').textContent, 'The mic is muted');
   server.view = on({ mic: mic('muted', 'muted') });
   await passed(500);
-  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Wisp settings', 'Stop voice']);
+  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
   await press('Unmute the mic', { detail: 2 });
   await press('Unmute the mic');
   await press('Unmute the voice');
@@ -1012,12 +1016,57 @@ test('S4.4: on a network that is not Private the popup says why nothing listens,
   assert.ok(!pop.all().some(node => node.tag === 'svg'));
 });
 
-test('S4.1: the app\'s page and a phone\'s page have no QR button and no multiplayer at all', async () => {
-  assert.doesNotMatch(scriptOf(voicePage()), /function createMultiplayer|voice_multiplayer/);
+test('S4.1: a phone\'s page has no QR button and no multiplayer at all, nor the app\'s page while the voice server hosts no room', async () => {
+  assert.doesNotMatch(scriptOf(voicePage(false)), /function createMultiplayer|voice_multiplayer/);
   assert.doesNotMatch(phoneVoicePage().html, /function createMultiplayer|voice_multiplayer/);
-  const { find } = await openPage(on());
+  const { find } = await openPage(on(), { script: scriptOf(voicePage(false)) });
   assert.equal(find('Multiplayer voice'), undefined);
 });
+
+// --- the app's page of Codex and Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.4) ---
+
+test('0053 S4.4: the app\'s page is assembled with the QR, the popup and their style, and without the page\'s mic', () => {
+  const html = voicePage(true);
+  assert.match(scriptOf(html), /function createMultiplayer/);
+  assert.match(scriptOf(html), /function qrModules/);
+  assert.match(html.split('<style>')[1], /\.joined h3/, 'multiplayer.css, which page.css does not hold');
+  assert.doesNotMatch(html, /function createPageMic|function micAndSpeaker|voice_sound|getUserMedia/, 'no frame asks for the mic (S3)');
+});
+
+for (const app of APPS) {
+  test(`0053 claim 12: in ${app} the page says in one line that it holds no mic, and its button asks the voice server for the page in the browser`, async () => {
+    const { server, seen, find, callsOf } = await started({ app });
+    assert.ok(seen().includes(FRAME_MIC), seen());
+    assert.equal(callsOf('voice_sound').length, 0);
+    find('Open in your browser').onclick({ detail: 1 });
+    await settle();
+    assert.equal(server.poppedOut, 1);
+    assert.deepEqual(callsOf('voice_popout').at(-1), { tool: 'voice_popout', key: KEY }, 'no input of its own: the link goes to the opener alone');
+    assert.ok(seen().includes('Opening this page in your browser.'));
+  });
+
+  test(`0053 S6.2: in ${app} the popup shows the join address alone to select, with no QR code, join code or Copy, and sends the owner to the browser for them`, async () => {
+    const { server, page, find, callsOf, passed } = await started({ app });
+    await passed(5000);
+    assert.equal(callsOf('voice_multiplayer').length, 0, 'C6: a closed popup in a frame asks nothing through the app');
+    assert.doesNotMatch(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
+    server.view = { ...server.view, multiplayer: true };
+    await passed(600);
+    assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/, 'C6: lit from the page\'s own view');
+    assert.equal(callsOf('voice_multiplayer').length, 0);
+    server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', joined: [] };
+    find('Multiplayer voice').onclick({ detail: 1 });
+    await settle();
+    const pop = popOf(page);
+    assert.equal(pop.isOpen, true);
+    assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/Open the address on the phone and type the join code\. The QR code and the join code are on this page in your browser\.Open in your browser/);
+    assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no QR code in the frame');
+    assert.ok(!pop.all().some(node => node.tag === 'button' && node.textContent === 'Copy'), 'no Copy: the frame\'s clipboard is refused (P3)');
+    assert.doesNotMatch(pop.textContent, /Code /);
+    await pressIn(pop, 'Open in your browser');
+    assert.equal(callsOf('voice_popout').length, 1);
+  });
+}
 
 // --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
 
