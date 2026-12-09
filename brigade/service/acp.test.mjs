@@ -1535,6 +1535,7 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   });
   for (const name of planted) process.env[name] = SECRET;
   const { lead, setup } = await claudeReady(t);
+  const leadId = await leadIdOf(lead);
   assert.match(await runClaude(lead), /^Started worker/);
   await becomes('idle');
   const [first] = seen();

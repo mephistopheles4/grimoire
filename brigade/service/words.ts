@@ -110,6 +110,8 @@ export const FIRST_LINES = {
   service: "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:",
   member: (name: string, harness: string) => `A message from ${name}, a member on ${harness}, not from the owner:`,
   otherLead: 'A message from a lead session that does not lead you, not from the owner:',
+  /** To a lead from another lead, by the id the service knows, so the receiver can answer it with send (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.2 and S7.2). */
+  fromLead: (id: string) => `A message from Brigade lead ${id}, a lead session that does not lead you, not from the owner:`,
 } as const
 
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (spec 0042, S6). */

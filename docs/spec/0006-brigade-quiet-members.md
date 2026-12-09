@@ -72,7 +72,7 @@ holds its state in module memory, keyed by card title:
 
 | Map | Set by | Value |
 | --- | --- | --- |
-| `sent` | the lead's `SendMessage` hook, a delivered send with a message, main conversation only, pane open | engine-clock ms |
+| `sent` | the lead's `SendMessage` hook, a delivered send with a message, main conversation only, pane open | engine-clock ms | Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) adds the Brigade service's `send` (S8.5). |
 | `heard` | `session.receive`, origin `peer` or `peer-send-message`, main conversation only, pane open | engine-clock ms |
 | `idleSeen` | the poll, when a row is idle and has no update time | the first poll that saw it idle; dropped once the row is not idle |
 | `seen` and `goneSeen` | the poll | whether the card had one row at an earlier full read; the first full read that found it with none |
@@ -97,7 +97,8 @@ The `to` of the call as the lead wrote it (before any readdressing), trimmed,
 with a trailing listing ref (` [<hex>]`) cut as `stillOnLead` cuts it. A card
 matches when its one matched row has that `name`. A `to` that names no card's
 row records nothing; so does an address (`uds:`, `bridge:`), an id or an
-object.
+object. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) adds the service's `send`: a member id
+it took moves that member's card (S5, S8.5).
 
 ### S3.2 Matching a report to a card
 
@@ -111,7 +112,8 @@ The delivery's text opens with the engine's wrapper. Observed on this machine
 `from-session` there is the row's `hostId` (the session file's
 `hostSessionId`), and `from-name` is the session file's `name`. A background
 sender's `from-session` was not observed; the name fallback covers it when
-the wrapper has none.
+the wrapper has none. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces Claude Code's
+message tool: a member reports to its lead with the service's `send` (S5, S8.5).
 `quiet.ts` reads the two attributes from the opening tag only, each at most 200
 characters. A card matches when its one matched row has `sessionId` or
 `hostId` equal to `from-session`. Only a wrapper with no `from-session`
@@ -318,6 +320,8 @@ submit lands, and other plugins' hooks.
   wrapper shape records a report; the poll submits the note framed as the
   plugin's (`origin` `{ kind: 'plugin', name: 'grimoire' }`). Test: cases in
   `brigade/set-roster.test.ts`, run by `athanor run plugin-test`.
+  Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) adds a delivered lead `send` of the Brigade
+  service, which records a send too (S8.5).
 - **C9.** Head-chef's `SKILL.md`, `README.md`, `references/starting.md` and
   `references/desktop.md`, and the five evals' prompts, hold no
   `notify_when_idle`, no "subscribe again", no "subscribe to its idle notice" or

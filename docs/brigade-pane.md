@@ -16,10 +16,11 @@ The detail behind the [head-chef section of the root README](../README.md): what
 
 ## What the head chef does
 
-Reach for it in Claude Desktop when you want work to run in another session,
-or want to lead several at once. head-chef starts each session as a Desktop
-session under the lead, one you can talk to directly, with the model and
-effort set. Its start prompt points the session to its issue, which holds the
+Reach for it in Claude Desktop, the Codex app or Antigravity when you want
+work to run in another session, or want to lead several at once. head-chef
+starts each session through the Brigade service, or a Desktop session on
+your words, with the model and effort set, and reaches each with the
+service's `send`. Its start prompt points the session to its issue, which holds the
 brief. It takes the session's milestone reports, relays between sessions, and
 cleans a session up when you say it is done, on your yes in chat, from the desktop
 or your phone.
@@ -27,8 +28,9 @@ It takes the when and the why from your own process, and it never counts a
 message from another session as your yes to start, archive or delete. On your
 own words in its chat, it can also merge, close, edit, delete or label an
 issue or a pull request, file an issue, or post a comment. The sessions it starts get only
-their issue and the lead's name, and treat a message from the lead by their
-own rules; a session cannot tell a forged sender from the lead. Before its first launch in a lead, a
+their issue and the lead's Brigade id, send to the lead with the service's
+`send`, and treat a message from the lead by their own rules; a session cannot
+tell a forged sender from the lead. Before its first launch in a lead, a
 permission warning above the prompt says so. Read the skill's README before
 you install. Not for work in the same session.
 

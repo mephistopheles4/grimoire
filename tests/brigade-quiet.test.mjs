@@ -137,6 +137,18 @@ test('C4: a new send re-arms the member; busy then idle again inside one window 
   assert.equal(quietCheck(w, cards, at('idle', 50 + 2 * GRACE_MS), 50 + 10 * GRACE_MS), undefined, 'new window noted once');
 });
 
+test("0055 S8.5: the service's send names a card by the member id its bgId holds, and another id records nothing", () => {
+  const w = newWatch();
+  const id = '0123456789abcdef'.repeat(2);
+  const cards = [card('build-1', { bgId: id })];
+  const matched = one([['build-1', row('build-1', 'idle', { updatedAt: 0 })]]);
+  sentTo(w, cards, matched, 'f'.repeat(32), 5 * GRACE_MS);
+  assert.ok(quietCheck(w, cards, matched, 5 * GRACE_MS), 'another id moved no window');
+  const w2 = newWatch();
+  sentTo(w2, cards, matched, id, 5 * GRACE_MS);
+  assert.equal(quietCheck(w2, cards, matched, 5 * GRACE_MS), undefined, 'the id moved the window');
+});
+
 test('C4: a send names the card only by its row name, and an address or an unknown name records nothing', () => {
   const w = newWatch();
   const { cards, matched } = world(0);

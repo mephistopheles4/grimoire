@@ -974,9 +974,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return isMods ? toMod({ result: text }) : { text }
   }
 
-  /** The lead a start names: the one whose id the mod sent, the caller's own, or for a member the lead it was started under (spec 0055, S6.1 and S7.1). */
+  /** The lead a start names: the caller's own, which the mod's start must send as its `leadId`, or for a member the lead it was started under (spec 0055, S6.1 and S7.1). */
   function startingLead(who: Acting, sent: string | undefined): LeadIdRecord | undefined {
-    if (sent !== undefined) return leadIds.byId(sent)
+    if (sent !== undefined) return sent === who.leadId ? leadIds.byId(sent) : undefined
     if (who.member) {
       const key = who.member.record.lead
       return leadIds.all().find(lead => lead.keys.includes(key))
@@ -1155,7 +1155,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (inbox.held.length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
     // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not (S4.4).
     const isPeer = who.member !== undefined
-    const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
+    const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
     const held = { text: message, firstLine, isPeer, n: inbox.next++ }
     inbox.held.push(held)
     if (!takable(inbox).includes(held)) return { text: INBOX_SAYS.leadCapped(lead.id) }

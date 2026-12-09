@@ -81,7 +81,7 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
     'const checked = checkInputs(input)',
     "if ('why' in checked) return refuseStart(…)",
     'const leadId = await askLeadId($)',
-    'if (leadId === NOT_CONNECTED) return refuseStart(…)',
+    "if (typeof leadId === 'object') return refuseStart(…)",
     'if (leadId === undefined) return refuseStart(…)',
     'const at = await where($)',
     "const sessions = 'error' in at ? undefined : await readSessions(at.config, sessionIo($))",

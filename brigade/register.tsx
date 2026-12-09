@@ -3887,7 +3887,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
     // The member's lead is this session, by the Brigade id the service gives it, never by an app's title (spec 0055, S6.2).
     const leadId = await askLeadId($)
-    if (leadId === NOT_CONNECTED) return refuseStart(NOT_CONNECTED.refused, NOT_CONNECTED.next)
+    if (typeof leadId === 'object') return refuseStart(NOT_CONNECTED.refused, NOT_CONNECTED.next)
     if (leadId === undefined) return refuseStart("lead: the Brigade service gave this session's lead id no answer", 'Call again; if it is refused again, tell the owner.')
     const at = await where($)
     const sessions = 'error' in at ? undefined : await readSessions(at.config, sessionIo($))
@@ -4585,13 +4585,21 @@ export const register: Register = on => {
     return r
   })
 
-  // The lead's message to a member the service runs, by the service's own
-  // `send` (GRIM-298): a delivered one ends that member's waiting line, as a
-  // message tool send does. The call goes on unchanged.
+  // The lead's message by the service's own `send` (GRIM-298), the way a lead
+  // reaches a member or another lead on every harness (spec 0055, S8.5): a
+  // delivered one ends that member's waiting line, owes the roster an update
+  // and moves the quiet watch's window, as a message tool send does. The
+  // service holds the cold rule itself (COLD WAKE). The call goes on unchanged.
   on('tool.call', { tool: SERVICE_SEND }, async ($, e, next) => {
     const r = await next(e)
     try {
-      if (e.agentId === undefined && delivered(r)) onLead = { ...onLead, members: stillOnLead(onLead.members, e) }
+      if (e.agentId === undefined && delivered(r)) {
+        onLead = { ...onLead, members: stillOnLead(onLead.members, e) }
+        if (timers.length > 0 && sendsMessage(e)) {
+          tally(owedRoster, 'send')
+          sentTo(watch, loadedCards, quietRows, (e as { member?: unknown }).member, await $.clock.now())
+        }
+      }
     } catch {
       // The send goes on unchanged.
     }

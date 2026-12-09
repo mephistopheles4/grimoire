@@ -13043,6 +13043,23 @@ test("GRIM-298: a waiting member the service runs is named by its member id, and
   expect(waitNotes(w).length).toBe(2)
 })
 
+test("0055 S8.5: a delivered message by the service's send owes the roster an update; a refused one or one with no message does not", async ($, on) => {
+  const w = sendingWorld(on)
+  const answers: unknown[] = [{ result: 'refused', isError: true }, { result: 'delivered' }, { result: 'delivered' }]
+  on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => answers.shift() as any)
+  const id = '0123456789abcdef'.repeat(2)
+  await start($)
+  await brigade($)
+  await call($, roster(card('plan-a', { status: 'working', bgId: id })))
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: ' ' })
+  await turnEnd($)
+  expect(reminders(w).length).toBe(0)
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await turnEnd($)
+  expect(reminders(w).length).toBe(1)
+})
+
 test('GRIM-76: a send that fails keeps the line', async ($, on) => {
   const answer: Record<string, unknown> = {}
   const w = sendingWorld(on, answer)
