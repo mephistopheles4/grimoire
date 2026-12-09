@@ -9,9 +9,14 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { VoiceInput } from './start-run.ts'
+import {
+  leadRelayStop, leadRide, leadTurnEnd, leadTurnStart, serial,
+// @ts-ignore TS5097: Node needs the extension.
+} from './lead-relay.ts'
 
 // Incantation's relay and nudge, in grimoire's own mod. Three jobs, none of them drawn in the pane,
-// and no lead tool reads them:
+// and no lead tool reads them. Its turn and tool-call hooks also carry the Brigade lead relay (lead-relay.ts),
+// and its prompts go one at a time with that relay's:
 //
 //   1. The relay holds the listener's one `wait` and sends each delivery into the chat as a message
 //      labelled [voice]: between turns as a prompt in the person's role, while the session works as
@@ -347,7 +352,8 @@ async function drain($: EngineInterface): Promise<void> {
       const text = joinPending(batch.map(b => b.text))
       let refused = false
       try {
-        const r: { drop?: unknown } | undefined = await $.prompt.submit({ text, asUser: true })
+        // One prompt at a time with the Brigade lead relay's (lead-relay.ts).
+        const r: { drop?: unknown } | undefined = await serial(() => $.prompt.submit({ text, asUser: true }))
         refused = Boolean(r?.drop)
       } catch {
         refused = true
@@ -470,6 +476,8 @@ export async function relayStart($: EngineInterface): Promise<void> {
 
 /** The lead's turn start (register.tsx's own hook calls it): what is heard from here rides a tool result. */
 export function relayTurnStart(e: { agentId?: string }): void {
+  // The Brigade lead relay rides the same turn (lead-relay.ts).
+  leadTurnStart(e)
   if (e.agentId !== undefined) return
   busy = true
   step = undefined
@@ -477,6 +485,7 @@ export function relayTurnStart(e: { agentId?: string }): void {
 
 /** The lead's turn end (the writer's turn-end hook and the abort hook call it): what was heard after the last tool step goes now. */
 export function relayTurnEnd($: EngineInterface, e: { agentId?: string }): void {
+  leadTurnEnd($, e)
   if (e.agentId !== undefined) return
   busy = false
   step = undefined
@@ -557,6 +566,7 @@ function nudge($: EngineInterface, e: { agent_id?: string }): void {
 export function registerRelay(on: On): void {
   on('session.end', ($, e, next) => {
     unbind($)
+    leadRelayStop()
     return next(e)
   })
 
@@ -580,7 +590,8 @@ export function registerRelay(on: On): void {
     } finally {
       stepDone(mine, r !== undefined && !r.deny && r.isError !== true)
     }
-    return finishCall($, bind, r) as never
+    // Then the Brigade lead's queue rides the same result (lead-relay.ts): a module gets one such hook.
+    return leadRide($, finishCall($, bind, r)) as never
   })
 
   on('classic.PermissionRequest', ($, e: { agent_id?: string }, next) => {
