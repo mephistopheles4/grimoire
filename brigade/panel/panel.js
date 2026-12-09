@@ -189,8 +189,7 @@
   }
 
   let moves = 0;
-  /** The code of the sentence the owner said they sent in this chat: page memory alone, so a new page asks again. */
-  let vouched;
+  let vouched; // the code of the sentence the owner sent here
   /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
   function dock() {
     moves++;
@@ -363,10 +362,9 @@
   };
   // Before a lead's first answer nobody knows whether the app named a conversation.
   const canSend = () => snap?.fallbackMode === false && host.canSend();
-  // The lead's queue comes into its chat through this page (spec 0055, S5.2). Where the service gives a sentence, only once
-  // the owner has sent it, which vouches for the page's lines as Incantation's page asks, and only for the code it names.
+  // The lead's queue comes in here; with a sentence, once the owner sent it.
   const codeOf = sentence => /\[brigade ([a-z0-9]+)\]/.exec(sentence ?? '')?.[1];
-  const isVouched = () => typeof snap?.sentence === 'string' && codeOf(snap.sentence) !== undefined && vouched === codeOf(snap.sentence);
+  const isVouched = () => vouched !== undefined && vouched === codeOf(snap?.sentence);
   const canDeliver = () => snap?.fallbackMode === false && host.canDeliver(isVouched());
   const canWake = () => Boolean(isDocked && !hasEnded && snap?.activeLead && snap.canWake === true && canDeliver());
 
@@ -1438,16 +1436,16 @@
       noteAt('copy level')));
   }
 
-  /** The sentence that lets the lead's queue into this chat, where the service gives one, until the owner says it was sent (spec 0055, S5.2). */
+  /** The owner's sentence (spec 0055, S5.2). */
   function vouch() {
     const sent = () => {
       vouched = codeOf(snap.sentence);
-      speak('Messages to the lead now come into this chat');
+      speak('Brigade messages now come in here');
       render();
       if (canWake() && !wakeLoopOn) void runWakes();
     };
     return h('section', { key: 'vouch', class: 'notice' }, h('div', { class: 'grow' },
-      h('p', {}, 'Messages to this lead and Brigade notes come into this chat once you send this in it as your own message, once:'),
+      h('p', {}, 'Send this here once, as your own message, to let the lead\'s Brigade messages in:'),
       h('p', { id: 'line-sentence', class: 'line any' }, snap.sentence),
       h('p', { class: 'soft' }, 'Until then the lead gets them at its next Brigade call.'),
       h('div', { class: 'row' }, copyButton('sentence'), button('I sent it', sent)),

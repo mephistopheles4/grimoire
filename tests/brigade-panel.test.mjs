@@ -1266,7 +1266,7 @@ test('0055 claim 9: in Codex the page shows the sentence and delivers nothing un
   const opened = await openPage({ canWake: true, sentence: SENTENCE }, { ...DOCKED, tools: { panel_next_wake: () => queue.shift() ?? {}, panel_wake_sent: () => ({}) } });
   await opened.passed(3000);
   assert.deepEqual(opened.callsOf('panel_next_wake'), [], 'no deliverer before the sentence');
-  assert.match(opened.seen(), /once you send this in it as your own message, once:/);
+  assert.match(opened.seen(), /Send this here once, as your own message, to let the lead's Brigade messages in:/);
   assert.match(opened.seen(), /\[brigade k3x9q2\]/);
   assert.match(opened.seen(), /Until then the lead gets them at its next Brigade call\./);
 

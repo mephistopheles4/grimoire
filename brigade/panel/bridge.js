@@ -17,8 +17,7 @@
 //   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came. A later one goes to `late`.
 //   canSend()                   whether this page sends here. Without it there is no `send`.
-//   canDeliver(isVouched)       whether the Brigade panel may take its lead's queue into the chat here: in Codex
-//                               only once the owner has sent the sentence the service gave it (spec 0055, S5.2).
+//   canDeliver(isVouched)       whether the lead's queue may come into the chat here (spec 0055, S5.2).
 //   isLink(url), open(url)      whether an address may be opened, and whether it was.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost(page) {
