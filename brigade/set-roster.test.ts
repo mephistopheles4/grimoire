@@ -22,6 +22,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
+import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
@@ -11472,13 +11473,13 @@ const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($,
 // with the presses the test put in.
 function browserService(w: World, $: any) {
   w.top = $
-  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown> }
+  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
     const b = e.args.engine?.browser
     if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
-    if ('open' in b) return s.opens.push(b), says(s.opened)
+    if ('open' in b) return s.opens.push(b), says((b.open.isInPane && s.inPane) || s.opened)
     if (b.seat !== 'seat-key') return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
     if ('state' in b) return s.states.push(b.state), s.order.push('state'), says({})
@@ -11515,6 +11516,49 @@ test('0021 claim 12: /brigade browser opens the pane and a browser for the owner
   // A second one sends the key, and gets a new page on the same seat.
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
   expect(s.opens[1]).toEqual({ open: { session: SID }, seat: 'seat-key' })
+})
+
+test('0021 S3.6: in Claude Desktop the panel opens in the Browser pane, and in the default browser where the pane refuses or is not there', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  const BESIDE = 'Opened the Brigade panel beside the chat.'
+  const LINK = 'http://127.0.0.1:4000/#code'
+  const called: any[] = []
+  let refuses = ''
+  // The app's own tools ask nobody, as for the Incantation page. The world shows the mod's own `status` call to the
+  // `tool.call` hooks too, so with this verdict that call needs an answer here; the world's `mcp.call` serves it.
+  w.verdict = { decision: 'allow' }
+  on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__status' }, (() => ({ result: 'ok' })) as any)
+  for (const tool of [PANE_TOOL, SHOW_TOOL]) on('tool.call', { tool }, ((_$: any, e: any) => (called.push(e), e.tool === refuses ? { deny: 'no' } : { result: 'ok' })) as any)
+  w.tools = [PANE_TOOL, SHOW_TOOL].map(name => ({ name, description: '', mcp: true }))
+  s.inPane = { said: BESIDE, seat: 'seat-key', link: LINK }
+  await start($)
+  expect((await typedBrowser($)).text).toBe(BESIDE)
+  expect(s.opens).toEqual([{ open: { session: SID, isInPane: true } }])
+  expect(called.map(({ tool, url, pane }) => [tool, url ?? pane])).toEqual([[PANE_TOOL, LINK], [SHOW_TOOL, 'preview']])
+  // The seat is the mod's, as from the default browser.
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(s.listens).toBeGreaterThan(0)
+  // A pane that refuses either tool: the default browser opens, on the same seat.
+  for (const tool of [PANE_TOOL, SHOW_TOOL]) {
+    refuses = tool
+    s.opens.length = 0
+    expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+    expect(s.opens).toEqual([{ open: { session: SID, isInPane: true }, seat: 'seat-key' }, { open: { session: SID }, seat: 'seat-key' }])
+  }
+  // No Browser pane, outside Claude Desktop: the default browser, and no tool of the pane is called.
+  w.tools = [PANE_TOOL].map(name => ({ name, description: '', mcp: true }))
+  s.opens.length = 0
+  called.length = 0
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect([s.opens, called]).toEqual([[{ open: { session: SID }, seat: 'seat-key' }], []])
+  // An older service gives no link and opens the browser itself: its words, once.
+  w.tools = [PANE_TOOL, SHOW_TOOL].map(name => ({ name, description: '', mcp: true }))
+  s.inPane = undefined
+  s.opens.length = 0
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect([s.opens.length, called]).toEqual([1, []])
 })
 
 test('0021 claim 12: with the pane not placed it says so and opens no browser, and it says what the service says when it opens none', async ($, on) => {

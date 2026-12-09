@@ -42,10 +42,15 @@ export type WebOptions = {
 export type Web = {
   /** Whether this system has a way to open a browser on a link. */
   canOpen(): boolean
-  /** Ends the page or the link there was, and opens the browser on a new link. Its page starts on `lead`. */
-  open(lead: string): Promise<Opened>
-  /** Whether a page is signed in or a link waits. */
+  /**
+   * Ends the page or the link there was, and opens the browser on a new link. Its page starts on `lead`. With `take`, the
+   * link goes to it in place of the browser, for Claude Desktop's Browser pane, and no opener is needed (spec 0021, S3.6).
+   */
+  open(lead: string, take?: (link: string) => void): Promise<Opened>
+  /** Whether a page is signed in or a link waits, or a new one is being opened. */
   isOpen(): boolean
+  /** Whether the page or link there is now was handed to `take`, so it stands in the Browser pane (spec 0021, S3.6). */
+  isInPane(): boolean
   /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (0044, S7.2). */
   isOffKeptPort(): boolean
   /** How many calls are not answered yet. */
@@ -111,6 +116,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   let doorClosed: Promise<void> = Promise.resolve()
   let isClosed = false
   let isOffKept = false
+  let isInPaneNow = false
   let answering = 0
 
   function openDoor(server: http.Server, lead: string): Door {
@@ -273,14 +279,17 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
 
   /** One open after another: the new page's server waits for the old one's to close, and two at once would each end none. */
   let opening: Promise<unknown> = Promise.resolve()
-  function open(lead: string): Promise<Opened> {
-    const mine = opening.then(() => openNow(lead))
+  /** Opens not settled yet. While one runs the page before is ending, and a seat must not take that for the end (spec 0021, S3.6). */
+  let pending = 0
+  function open(lead: string, take?: (link: string) => void): Promise<Opened> {
+    pending++
+    const mine = opening.then(() => openNow(lead, take)).finally(() => pending--)
     opening = mine.catch(() => {})
     return mine
   }
 
-  async function openNow(lead: string): Promise<Opened> {
-    if (!canOpen()) return 'unsupported'
+  async function openNow(lead: string, take?: (link: string) => void): Promise<Opened> {
+    if (!take && !canOpen()) return 'unsupported'
     let end = () => {}
     try {
       const server = await serverForNewPage()
@@ -292,7 +301,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       const door = openDoor(server, lead)
       end = endDoor = door.end
       doorClosed = door.closed
-      await opener.open(door.address)
+      isInPaneNow = take !== undefined
+      if (take) take(door.address)
+      else await opener.open(door.address)
       return 'opened'
     } catch (problem) {
       end()
@@ -304,7 +315,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   return {
     canOpen,
     open,
-    isOpen: () => endDoor !== undefined,
+    isOpen: () => endDoor !== undefined || pending > 0,
+    isInPane: () => endDoor !== undefined && isInPaneNow,
     isOffKeptPort: () => endDoor !== undefined && isOffKept,
     answering: () => answering,
     close() {

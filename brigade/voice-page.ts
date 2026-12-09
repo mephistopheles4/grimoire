@@ -2,7 +2,7 @@ import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import {
-  BROWSER_SAYS, askPage,
+  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, showInPane,
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import {
@@ -38,9 +38,8 @@ export const VOICE_SAYS = {
   notHidden: 'The band stays: no Incantation page is open in a browser to show that the mic is on.',
 } as const
 
-/** The app's own tools: one opens an address in a new tab of the Browser pane, and the other shows that pane. A chat outside Claude Desktop has none. */
-export const PANE_TOOL = 'mcp__Claude_Browser__preview_start'
-export const SHOW_TOOL = 'mcp__ccd_view__show_pane'
+/** The Browser pane's two tools, which ./browser-panel.ts names for both pages. */
+export { PANE_TOOL, SHOW_TOOL }
 
 /** In `$.store`, so for every chat: `true` when the page does not open by itself. */
 const PAGE_OFF = 'voicePageOff'
@@ -97,20 +96,13 @@ function ask($: EngineInterface, { config }: Place, voice: VoiceInput) {
   return askPage($, { config, voice })
 }
 
-/** Calls a tool of the app's own, which asks nobody. Answers whether it did what it is for. */
-async function callTool($: EngineInterface, call: { tool: string } & Record<string, unknown>): Promise<boolean> {
-  const { deny, isError } = (await $.tool.call(call as never)) as { deny?: unknown; isError?: unknown }
-  return deny === undefined && isError !== true
-}
-
 /** Opens the link that the service answers in the Browser pane. False when the app lacks one of the two tools, or one refused: a page that nobody sees is none. */
 async function openInPane($: EngineInterface, at: Place): Promise<boolean> {
   try {
-    const tools = new Set((await $.tool.list()).map(({ name }) => name))
-    if (!tools.has(PANE_TOOL) || !tools.has(SHOW_TOOL)) return false
+    if (!(await hasPane($))) return false
     const answer = await ask($, at, { open: { session: at.id, isInPane: true } })
     if (answer === undefined || 'refused' in answer || answer.link === undefined) return false
-    return (await callTool($, { tool: PANE_TOOL, url: answer.link })) && (await callTool($, { tool: SHOW_TOOL, pane: 'preview' }))
+    return await showInPane($, answer.link)
   } catch {
     return false
   }

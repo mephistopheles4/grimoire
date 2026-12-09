@@ -66,6 +66,9 @@ const SEAT_NAME = 'Claude Code'
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
+/** How long the pop-out's answer has to reach the page in the pane before the new page ends it (spec 0021, S3.6). */
+const POP_OUT_MS = 200
+
 /** By lead, the requests that a page was shown. */
 type Asked = Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>>
 
@@ -88,7 +91,7 @@ export type Asker = {
   isBrowser?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
 
 export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, wakes }: Parts): Panel {
   const page = assemblePage()
@@ -208,8 +211,22 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       : // Its calls name no conversation, so its members have the connection alone as their lead.
         seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
     if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
-    if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...snapshot(asker, args) })
+    // The page in Claude Desktop's Browser pane shows its pop-out sign (spec 0021, S3.6).
+    if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...(web.isInPane() ? { inPane: true } : {}), ...snapshot(asker, args) })
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
+  }
+
+  /**
+   * The pane's pop-out sign (spec 0021, S3.6): the page opens in the default browser on the lead it shows, and that new
+   * page ends this one. Its seat, if a Claude Code lead's, stays. Only the page in the pane has it.
+   */
+  function popOut(args: Args): PanelAnswer {
+    if (Object.keys(args).some(input => input !== 'lead')) return { refused: PANEL_REFUSALS.input }
+    if (!web.isInPane() || !web.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
+    const lead = typeof args.lead === 'string' && liveLeads().some(one => one.lead === args.lead) ? args.lead : ''
+    // After this answer has gone.
+    setTimeout(() => void web.open(lead), POP_OUT_MS)
+    return done({ said: WEB_SAYS.popOut })
   }
 
   const liveLeads = () =>
@@ -457,7 +474,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     async callInBrowser(body, page) {
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
-      const given = BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
+      const given = tool === 'panel_popout' ? popOut(args) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
       return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
     },

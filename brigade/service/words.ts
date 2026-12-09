@@ -168,6 +168,7 @@ export const PANEL_REFUSALS = {
   noChat: 'this member has no chat that the Codex app on this computer can open',
   unopened: 'the Codex app could not be opened on this machine',
   notInApp: 'only the Brigade panel in Antigravity uses this',
+  notInPane: 'only the Brigade panel in the Browser pane opens itself in the default browser',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
@@ -187,6 +188,9 @@ export const WEB_SAYS = {
   opened: 'Opened the Brigade panel in your browser.',
   failed: 'The browser could not be opened on this machine.',
   unsupported: 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.',
+  /** Spec 0021, S3.6: the page in Claude Desktop's Browser pane, and its pop-out sign's answer. */
+  beside: 'Opened the Brigade panel beside the chat.',
+  popOut: 'Opening this page in your browser.',
 } as const
 
 /** What the owner is told of the Incantation page in a browser, and on it (docs/spec/0028-voice-page-in-a-browser.md). */
@@ -550,6 +554,7 @@ export const PANEL_REFUSAL_NEXTS = {
   noChat: "Read the member's messages in the Brigade pane instead.",
   unopened: 'Open the Codex app by hand, then press again.',
   notInApp: 'Leave this to the Brigade panel in Antigravity.',
+  notInPane: "Type /brigade browser in the lead's chat to open the panel again.",
 } as const satisfies Nexts<typeof PANEL_REFUSALS>
 
 export const SEAT_REFUSAL_NEXTS = {

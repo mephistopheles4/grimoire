@@ -955,6 +955,36 @@ test("0021 claim 13: an app's chat and a member get no seat, and a Claude Code s
   assert.equal(web.links.length, 1);
 });
 
+test('0021 S3.6: in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the seat kept', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const lead = await claude();
+  const given = await lead.ask({ open: { session: ONE, isInPane: true } });
+  assert.equal(given.said, WEB_SAYS.beside);
+  assert.match(given.link, /^http:\/\/127\.0\.0\.1:\d+\/#[\w-]{43}$/);
+  assert.equal(web.links.length, 0, 'no browser was started');
+  assert.deepEqual(await lead.ask({ seat: given.seat, state: shown() }), {});
+  web.links.push(new URL(given.link));
+  const pane = await web.signIn();
+  assert.equal(pane.lead, ONE);
+  assert.equal((await pane.snapshot()).inPane, true);
+  assert.equal((await pane.snapshot({ lead: ONE })).inPane, true);
+  // Everything else is as in the default browser: the page has the same tools, and allows nothing.
+  assert.deepEqual(await pane.call('panel_answer_request', { lead: ONE, request: 'r', decision: 'allow' }), { refused: `Refused: ${REFUSALS.request}.` });
+  assert.deepEqual(await pane.call('panel_popout', { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
+
+  assert.deepEqual(await pane.call('panel_popout', { lead: ONE }), { data: { said: WEB_SAYS.popOut } });
+  await until(() => web.links.length === 2);
+  const out = await web.signIn();
+  assert.equal(out.lead, ONE);
+  await assert.rejects(pane.snapshot(), 'the new page ended the one in the pane');
+  const drawn = await out.snapshot({ lead: ONE });
+  assert.deepEqual([drawn.activeLead, drawn.inPane], [ONE, undefined]);
+  assert.deepEqual(await lead.ask({ seat: given.seat, state: shown() }), {}, 'the seat stays');
+  // A page in the default browser has no pop-out.
+  assert.deepEqual(await out.call('panel_popout', { lead: ONE }), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
+  assert.equal(web.links.length, 2);
+});
+
 test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const old = "This chat runs Brigade 0.0.0, older than the service's 0.0.1: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.";
