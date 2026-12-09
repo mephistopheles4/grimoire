@@ -221,6 +221,20 @@ jobs:
           pactl load-module module-null-sink sink_name=dip
           pactl set-default-sink dip
           "$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py
+      # Cohere, the hearing a person may choose in place of Parakeet (docs/spec/0054):
+      # installed beside the rest, then its worker hears one English and one French
+      # line, spoken by the runner's own speech synthesis, and must name each language.
+      # Nothing caches the runtime here, so the 546 MB come down each time.
+      - name: Cohere hears an English and a French line
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          node skills/incantation/scripts/setup.mjs runtime install cohere | tee "$RUNNER_TEMP/cohere.txt"
+          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/cohere.txt")" = 6
+          sudo apt-get install -y -q --no-install-recommends espeak-ng
+          espeak-ng -v en-us -w "$RUNNER_TEMP/en.wav" "Can you open the test file and check why the build failed this morning?"
+          espeak-ng -v fr-fr -w "$RUNNER_TEMP/fr.wav" "Est-ce que tu peux ouvrir le fichier de test et vérifier pourquoi la compilation a échoué ce matin ?"
+          R="$HOME/.grimoire/incantation/runtime"
+          "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
 
   linux-mod:
     # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
@@ -417,6 +431,22 @@ jobs:
       - name: Other sound goes down and comes back, through CoreAudio
         if: steps.runtime.outputs.run == 'true'
         run: '"$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py'
+      # Cohere, the hearing a person may choose in place of Parakeet (docs/spec/0054):
+      # installed beside the rest, then its worker hears one English and one French
+      # line, spoken by the runner's own speech synthesis, and must name each language.
+      # Nothing caches the runtime here, so the 546 MB come down each time.
+      - name: Cohere hears an English and a French line
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          node skills/incantation/scripts/setup.mjs runtime install cohere | tee "$RUNNER_TEMP/cohere.txt"
+          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/cohere.txt")" = 6
+          voice() { say -v '?' | sed -nE "s/^(.*[^ ]) +$1 +#.*/\\1/p" | head -n 1; }
+          EN="$(voice en_US)"; FR="$(voice fr_FR)"
+          test -n "$EN" && test -n "$FR"
+          say -v "$EN" -o "$RUNNER_TEMP/en.wav" --file-format=WAVE --data-format=LEI16@16000 "Can you open the test file and check why the build failed this morning?"
+          say -v "$FR" -o "$RUNNER_TEMP/fr.wav" --file-format=WAVE --data-format=LEI16@16000 "Est-ce que tu peux ouvrir le fichier de test et vérifier pourquoi la compilation a échoué ce matin ?"
+          R="$HOME/.grimoire/incantation/runtime"
+          "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
 
       # **The listener's macOS plumbing**, with real processes: the listener's
       # tests on darwin, the recorder's stop with a real child, and the steady
