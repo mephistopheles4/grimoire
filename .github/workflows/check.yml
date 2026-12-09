@@ -105,11 +105,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # check-latest: true so '24' resolves to the newest 24, not an older
-      # one the runner has cached. Node 24 is the floor (CONTRIBUTING.md).
+      # check-latest: true so '26' resolves to the newest 26, not an older
+      # one the runner has cached. Node 24 is still the floor (CONTRIBUTING.md); the `node24` job holds it.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           check-latest: true
       - run: node scripts/check.mjs
       # Fails on a missing or stale table of contents in a doc
@@ -244,7 +244,7 @@ jobs:
       # The same Node as `linux`, for the mod's tests that start node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           check-latest: true
 
       # **The platform package, not the wrapper.** @anthropic-ai/claude-code
@@ -348,7 +348,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           check-latest: true
       # macOS reaches folders through links.
       - run: node scripts/toc.mjs --check
@@ -506,7 +506,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           check-latest: true
       # A Windows checkout ends lines in CRLF.
       - run: node scripts/toc.mjs --check
@@ -535,7 +535,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           check-latest: true
 
       # The `linux-mod` job's fetch, of the Windows package, whose one
@@ -566,6 +566,24 @@ jobs:
       - name: Run the mod's tests
         run: claude plugin test .
 
+  # Node 24 is the floor (CONTRIBUTING.md) while the other jobs run Node 26
+  # (GRIM-341). This job runs the check script alone on 24, in both tiers, so a
+  # break on 24 shows up.
+  node24:
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      # fetch-depth and persist-credentials as in `linux`, for the same reasons.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+      - run: node scripts/check.mjs
+
   # **The gate the ruleset requires.** It runs after every other job, also when
   # one failed or was cancelled (always(), so a cancelled run fails closed), and
   # passes only when each fast-tier job passed and each full-tier job passed in
@@ -584,7 +602,7 @@ jobs:
     timeout-minutes: 5
     name: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)' }}
     if: always()
-    needs: [linux, linux-mod, macos, windows-service, windows-mod]
+    needs: [linux, linux-mod, node24, macos, windows-service, windows-mod]
     runs-on: ubuntu-24.04
     steps:
       - name: Each job that should have run passed
@@ -593,6 +611,7 @@ jobs:
           FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
           LINUX: ${{ needs.linux.result }}
           LINUX_MOD: ${{ needs.linux-mod.result }}
+          NODE24: ${{ needs.node24.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS_SERVICE: ${{ needs.windows-service.result }}
           WINDOWS_MOD: ${{ needs.windows-mod.result }}
@@ -600,7 +619,7 @@ jobs:
           if [ "$FULL" = true ]; then tier=full; due=success; else tier=fast; due=skipped; fi
           echo "tier: ${tier}"
           bad=0
-          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due"; do
+          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due"; do
             IFS== read -r job got want <<< "$pair"
             if [ "$got" = "$want" ]; then
               echo "ok: ${job} ${got}"
