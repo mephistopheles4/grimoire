@@ -224,6 +224,15 @@
         "static_patterns_tool_misuse"
       ],
       "reason": "The runtime installer, which /incantation install runs on the person's clear yes: it downloads pinned files over https, checks each against its size and sha256, unpacks npm archives with a reader that refuses links and escapes, and runs the person's own uv with an argument list to make one venv. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. Read by hand on 2026-11-22 (GRIM-36): the file holds no eval, no Function constructor and no shell string; its only removals are recursive deletes of folders it made itself under the runtime folder (the partial and staging folders, a part's old folder, the venv and its manifest), by paths built from the runtime folder and the pins table and never from a downloaded name; it starts only uv, shell false, with a named environment, and sends no cookie, token or Authorization header. Re-read on 2026-11-23 (GRIM-56): the plan and the install now read the OS release from Node's os module and give an upstream reason for a missing addon or Python layer; the change adds no removal, no program start, no eval and no shell string. Re-read on 2026-11-23 (GRIM-56, review): the install checks the platform's Python gap before uv, and still adds no removal, program start, eval or shell string. Re-read on 2026-11-27 (GRIM-78): unifies PARTS to the 6 required parts with uv mandatory and no engine pick, refuses early before downloads when uv or platform support is absent, and preserves all GRIM-56 platform/floor checks; adds no new removal, program start, eval, or shell string."
+    },
+    {
+      "skill": "incantation",
+      "path": "scripts/engines/sherpa.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The speech engine: Parakeet or Cohere hears, Phonon speaks. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-09 (GRIM-345, spec 0054): the file holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string, and deletes no file; its one program start is the runtime's own Python with -I, an argument list of a worker script beside this file and a model folder or voice name, shell false, stdin and stdout pipes only and a named environment, for the Phonon worker and, when the settings name Cohere, the Cohere worker."
     }
   ],
   "references": [

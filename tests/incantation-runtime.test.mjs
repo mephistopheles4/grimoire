@@ -552,3 +552,70 @@ test('GRIM-56: install below the floor or on an unsupported platform refuses ear
     f.remove();
   }
 });
+
+// ---- the hearing model (docs/spec/0054, S4) -------------------------------
+
+const COHERE = { 'tokenizer.json': Buffer.from('{"model":{}}'), 'onnx/enc.onnx': Buffer.from('cohere encoder') };
+const PINS_BOTH = { ...PINS, FILES: [...PINS.FILES, { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: rows(COHERE) }] };
+function servedBoth() {
+  const m = served();
+  for (const [f, d] of Object.entries(COHERE)) m.set(`huggingface.co/o/c/resolve/abc/${f}`, d);
+  return m;
+}
+
+test('0054 claim 1: the real table holds one hearing group per model, Cohere\'s at a full commit with its five files', () => {
+  const hearing = FILES.filter(g => g.part === 'hearing');
+  assert.deepEqual(hearing.map(g => g.model).sort(), ['cohere', 'parakeet']);
+  const cohere = hearing.find(g => g.model === 'cohere');
+  assert.equal(cohere.base, '/onnx-community/cohere-transcribe-2.0-nano-ONNX/resolve/772ddbc4c50b683b944afd58dc48e1bbc9040797/');
+  assert.equal(cohere.dest, 'cohere-nano/');
+  assert.deepEqual(cohere.files, [
+    ['tokenizer.json', 1816684, 'e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5'],
+    ['onnx/encoder_model_q4.onnx', 963817, '785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030'],
+    ['onnx/encoder_model_q4.onnx_data', 423022036, '455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa'],
+    ['onnx/decoder_model_merged_q4.onnx', 231730, '4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87'],
+    ['onnx/decoder_model_merged_q4.onnx_data', 119590912, 'f16753ba8f7be5743b85430768d2f956aee6cf88bd16ca858e2234488a385a67'],
+  ]);
+});
+
+test('0054 claim 2: with no model named, a table holding both models installs, plans and checks Parakeet alone', async () => {
+  const f = fixture();
+  try {
+    const { code } = await install(f, { pins: PINS_BOTH, transport: fakeTransport(servedBoth()) });
+    assert.equal(code, 0);
+    assert.ok(existsSync(join(runtimeDir(f.home), 'parakeet', 'enc.bin')));
+    assert.equal(existsSync(join(runtimeDir(f.home), 'cohere-nano')), false);
+    assert.equal(checkRuntime(f.home, KEY, PINS_BOTH).ok, true);
+    assert.ok(planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_BOTH }).lines.some(l => /^hearing present \d+ MB$/.test(l)));
+  } finally {
+    f.remove();
+  }
+});
+
+test('0054 claim 3: with Cohere named, the hearing part is Cohere\'s files alone, and Parakeet\'s are neither needed nor touched', async () => {
+  const f = fixture();
+  try {
+    const log = [];
+    const plan = planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_BOTH, hearing: 'cohere' });
+    const bytes = Object.values(COHERE).reduce((n, d) => n + d.length, 0);
+    assert.ok(plan.lines.includes(`hearing missing ${Math.max(1, Math.ceil(bytes / 1e6))} MB`));
+    const { code } = await install(f, { pins: PINS_BOTH, hearing: 'cohere', transport: fakeTransport(servedBoth(), log) });
+    assert.equal(code, 0);
+    assert.ok(existsSync(join(runtimeDir(f.home), 'cohere-nano', 'onnx', 'enc.onnx')));
+    assert.equal(existsSync(join(runtimeDir(f.home), 'parakeet')), false, 'Parakeet is not fetched');
+    assert.ok(!log.some(r => r.path.startsWith('/o/p/')), 'no request for Parakeet');
+    assert.equal(checkRuntime(f.home, KEY, PINS_BOTH, 'cohere').ok, true);
+    assert.equal(checkRuntime(f.home, KEY, PINS_BOTH).ok, false, 'Parakeet is still absent');
+    assert.ok(verifyRuntime({ home: f.home, platform, arch, pins: PINS_BOTH, hearing: 'cohere' }).lines.includes('hearing ok'));
+    // Back to Parakeet: Cohere's files stay as they were.
+    await install(f, { pins: PINS_BOTH, transport: fakeTransport(servedBoth()) });
+    assert.equal(checkRuntime(f.home, KEY, PINS_BOTH).ok, true);
+    assert.equal(checkRuntime(f.home, KEY, PINS_BOTH, 'cohere').ok, true, 'Cohere is kept');
+    // A Cohere file short on disk is damage to the hearing part only when Cohere is the model.
+    writeFileSync(join(runtimeDir(f.home), 'cohere-nano', 'tokenizer.json'), '{');
+    assert.equal(partState(f.home, 'hearing', KEY, PINS_BOTH, 'cohere'), 'damaged');
+    assert.equal(partState(f.home, 'hearing', KEY, PINS_BOTH), 'ok');
+  } finally {
+    f.remove();
+  }
+});

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { VOICES, isProfile, stateDir } from '../lib.mjs';
+import { VOICES, hearingOf, isProfile, stateDir } from '../lib.mjs';
 import { checkRuntime, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
 import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
@@ -58,13 +58,15 @@ const inThreadWorker = (sherpa, dir) => () => {
   return worker;
 };
 const PHONON_WORKER = fileURLToPath(new URL('./phonon-worker.py', import.meta.url));
+const COHERE_WORKER = fileURLToPath(new URL('./cohere-worker.py', import.meta.url));
 
-// One long-running Phonon process; replies come back in order, one per line.
-// No shell, `-I`, the runtime's own interpreter, stdin and stdout pipes only,
-// stderr discarded, the state folder as its working folder, a named
-// environment; it exits when its stdin closes.
-function phononWorker(voice, { python, home, spawn, env, platform }) {
-  const child = spawn(python, ['-I', PHONON_WORKER, voice], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, shell: false, cwd: stateDir(home), env: workerEnv(home, env, platform) });
+// One long-running Python worker; replies come back in order, one JSON line
+// each. No shell, `-I`, the runtime's own interpreter, stdin and stdout pipes
+// only, stderr discarded, the state folder as its working folder, a named
+// environment; it exits when its stdin closes. `ask` resolves to the reply
+// when it is ok, else null; a worker that has exited answers null.
+function lineWorker(script, args, { python, home, spawn, env, platform }) {
+  const child = spawn(python, ['-I', script, ...args], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, shell: false, cwd: stateDir(home), env: workerEnv(home, env, platform) });
   const waiting = [];
   let ready;
   const readyP = new Promise((res, rej) => {
@@ -92,18 +94,18 @@ function phononWorker(voice, { python, home, spawn, env, platform }) {
   });
   child.stdin.on('error', () => {});
   const fail = () => {
-    ready.rej(new Error('phonon'));
+    ready.rej(new Error('worker'));
     while (waiting.length) waiting.shift()(null);
   };
   child.on('exit', fail);
   child.on('error', fail);
   return {
     ready: readyP,
-    say(text) {
+    ask(request) {
       return new Promise(res => {
         if (child.exitCode !== null) return res(null);
         waiting.push(res);
-        child.stdin.write(`${JSON.stringify({ text })}\n`);
+        child.stdin.write(`${JSON.stringify(request)}\n`);
       });
     },
     close() {
@@ -119,6 +121,31 @@ function phononWorker(voice, { python, home, spawn, env, platform }) {
       }
     },
   };
+}
+
+const phononWorker = (voice, o) => {
+  const w = lineWorker(PHONON_WORKER, [voice], o);
+  return { ready: w.ready, say: text => w.ask({ text }), close: w.close };
+};
+
+// Cohere Transcribe 2.0 nano (docs/spec/0054, S4 and S5), in place of the
+// recognizer pool: one worker, turns in order. A turn resolves to { text, lang },
+// lang only when it is two lower-case letters, or to null when it failed.
+function cohereWorker(dir, o) {
+  const w = lineWorker(COHERE_WORKER, [dir], o);
+  const run = samples =>
+    w.ready.then(
+      async () => {
+        const pcm = Buffer.alloc(samples.length * 2);
+        for (let i = 0; i < samples.length; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32768))), i * 2);
+        const r = await w.ask({ pcm: pcm.toString('base64') });
+        if (typeof r?.text !== 'string') return null;
+        return typeof r.lang === 'string' && /^[a-z]{2}$/.test(r.lang) ? { text: r.text, lang: r.lang } : { text: r.text };
+      },
+      () => null,
+    );
+  // The worker warms itself before it says it is ready.
+  return { run, warmAll: () => w.ready.then(() => ['']), close: w.close };
 }
 
 export const VALUES = Object.freeze({ tailMs: { value: 150, verified: false } });
@@ -145,11 +172,13 @@ function wav16(samples, rate) {
 
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
 // replaceable by a test. Everything else comes from the settings and the home.
-export function makeEngine({ profile, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false } = {}) {
+export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false } = {}) {
   let sherpa = null;
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
   const root = runtimeDir(home);
+  // The hearing model (docs/spec/0054, S4): Cohere when the settings name it, else Parakeet.
+  const model = hearingOf({ hearing });
   const phononVoice = isProfile(profile) ? VOICES[profile] : undefined;
   let phonon = null;
 
@@ -157,7 +186,9 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
   const loadAddon = load ?? (() => createRequire(import.meta.url)(addonPath));
   const loadModels = () => {
     if (!phononVoice) throw new Error('profile');
-    if (!ttsOnly && !sherpa) {
+    if (!ttsOnly && !asr && model === 'cohere') {
+      asr = cohereWorker(join(root, 'cohere-nano'), { python: pythonExe(home, platform), home, spawn, env, platform });
+    } else if (!ttsOnly && !asr) {
       sherpa = loadAddon();
       // The addon loaded here first, so one that is missing fails here, and not in a worker.
       asr = recognizerPool({ count: workers, spawnWorker: load ? inThreadWorker(sherpa, join(root, 'parakeet')) : threadWorker({ addon: addonPath, dir: join(root, 'parakeet') }) });
@@ -173,7 +204,8 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
   };
 
   // pcm: 16-bit mono 16 kHz, as the listener captures it.
-  // Each turn goes to the first free worker (docs/spec/0034, S8.3).
+  // Each turn goes to the first free worker (docs/spec/0034, S8.3). Parakeet
+  // resolves to the text, Cohere to { text, lang } (docs/spec/0054, S5).
   const transcribe = async pcm => {
     try {
       loadModels();
@@ -190,17 +222,17 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
     tailMs: VALUES.tailMs.value,
     // Cheap: all six runtime parts and the worker interpreter are present.
     async health() {
-      if (!checkRuntime(home, key, pins).ok) return false;
+      if (!checkRuntime(home, key, pins, model).ok) return false;
       return exists(pythonExe(home, platform));
     },
     transcribe,
     // A voice is offered only when the full runtime and its worker interpreter
     // are present: a voice the guard would refuse is not one to pick.
     async profiles() {
-      const rt = checkRuntime(home, key, pins);
+      const rt = checkRuntime(home, key, pins, model);
       return rt.ok && exists(pythonExe(home, platform)) ? Object.keys(VOICES).map(id => ({ id, name: id, engine: 'phonon' })) : [];
     },
-    // Loads Parakeet in every worker and the Phonon worker and runs each once, so the first real turns and line are warm.
+    // Loads the hearing model (Parakeet in every worker, or the Cohere worker) and the Phonon worker, and runs each once, so the first real turns and line are warm.
     async warm() {
       const began = performance.now();
       loadModels();

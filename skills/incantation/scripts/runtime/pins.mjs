@@ -182,10 +182,12 @@ export const ARCHIVES = Object.freeze([
 ]);
 
 // Files fetched one by one. base is the path on the source's origin; each row
-// is [file, size, sha256] and is kept at dest/file.
+// is [file, size, sha256] and is kept at dest/file. The hearing part has one
+// group per model; the installer takes the one the settings name.
 export const FILES = Object.freeze([
   {
     part: 'hearing',
+    model: 'parakeet',
     src: 'hf',
     base: '/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/',
     dest: 'parakeet/',
@@ -194,6 +196,21 @@ export const FILES = Object.freeze([
       ["encoder.int8.onnx", 652282309, '92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b'],
       ["joiner.int8.onnx", 1739080, '77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428'],
       ["tokens.txt", 9384, 'ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d'],
+    ],
+  },
+  // Cohere Transcribe 2.0 nano, the q4 ONNX build (docs/spec/0054, S4): Apache-2.0, ungated.
+  {
+    part: 'hearing',
+    model: 'cohere',
+    src: 'hf',
+    base: '/onnx-community/cohere-transcribe-2.0-nano-ONNX/resolve/772ddbc4c50b683b944afd58dc48e1bbc9040797/',
+    dest: 'cohere-nano/',
+    files: [
+      ['tokenizer.json', 1816684, 'e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5'],
+      ['onnx/encoder_model_q4.onnx', 963817, '785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030'],
+      ['onnx/encoder_model_q4.onnx_data', 423022036, '455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa'],
+      ['onnx/decoder_model_merged_q4.onnx', 231730, '4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87'],
+      ['onnx/decoder_model_merged_q4.onnx_data', 119590912, 'f16753ba8f7be5743b85430768d2f956aee6cf88bd16ca858e2234488a385a67'],
     ],
   },
   {

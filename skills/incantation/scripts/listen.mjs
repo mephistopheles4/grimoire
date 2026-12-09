@@ -36,7 +36,7 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
@@ -119,6 +119,7 @@ const WAIT_LINE = new RegExp(
     '|from \\[voice from [\\p{L}\\p{N} -]{1,32} on "[\\p{L}\\p{N} -]{1,32}"\\]',
     '|timing: wait \\d{1,5} stt \\d{1,6}',
     '|plays \\d{1,4}',
+    '|spoken [a-z]{2}(?: [a-z]{2}){0,13} answer [a-z]{2}',
     '|ready \\d{1,6} voice [A-Za-z0-9-]{1,64}',
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
@@ -694,6 +695,8 @@ export async function startListener(options = {}) {
         if (speaker) lines.push(`from ${speaker}`);
         tag = speaker;
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
+        const answerIn = spokenLine(taken.turns.flatMap(t => t.langs ?? []), settings.profile);
+        if (answerIn) lines.push(answerIn);
         lines.push(`timing: wait ${settings.endOfSpeechMs} stt ${Math.round(sttMs)}`);
         // Lines the listener played since the last delivery: the skill counts a
         // heard yes only when exactly one, its own say-back, came between.
@@ -941,7 +944,10 @@ export async function startListener(options = {}) {
       // A turn the gate cut for length, or the rest of one: the two are joined, and
       // if either is lost the session is told at once, not left to wonder (S5.7, bug fix).
       const chained = !!turn.cut || !!turn.continued;
-      const text = await said;
+      // An engine resolves to the text, or to { text, lang } (docs/spec/0054, S5).
+      const heardAs = await said;
+      const text = typeof heardAs === 'string' ? heardAs : typeof heardAs?.text === 'string' ? heardAs.text : null;
+      const lang = typeof heardAs?.lang === 'string' && /^[a-z]{2}$/.test(heardAs.lang) ? heardAs.lang : null;
       sttMs = turn.sttMs ?? 0;
       if (finished) return;
       if (text === null) {
@@ -1028,6 +1034,7 @@ export async function startListener(options = {}) {
         // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs.
         holdUntil: !turn.tag && isPhoneBusy() ? Date.now() + knobs.twiceMs : 0,
         text,
+        langs: lang ? [lang] : [],
         tag: turn.tag ?? null,
         afterReply: turn.afterReply,
         exempt: turn.firstAfterReply || passes,

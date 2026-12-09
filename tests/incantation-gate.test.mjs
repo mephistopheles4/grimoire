@@ -386,3 +386,15 @@ test('heard text is printed with hidden characters removed, quotes escaped and c
   const long = formatHeard('x'.repeat(900), false);
   assert.equal(long, `Heard: "${'x'.repeat(500)}"`);
 });
+
+test('0054 claim 9: two joined turns carry both their languages', () => {
+  const item = (text, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
+  const j = new Joiner();
+  assert.deepEqual(j.offer(item('Bonjour,', { cut: true, chain: 1, langs: ['fr'] }), 0), []);
+  const [joined] = j.offer(item('and the rest.', { continued: true, chain: 1, langs: ['en'] }), 10);
+  assert.deepEqual([...joined.langs].sort(), ['en', 'fr']);
+  const k = new Joiner();
+  k.offer(item('one', { cut: true, chain: 2 }), 0);
+  const [plain] = k.offer(item('two.', { continued: true, chain: 2, langs: ['de'] }), 10);
+  assert.deepEqual(plain.langs, ['de'], 'a turn with no language adds none');
+});

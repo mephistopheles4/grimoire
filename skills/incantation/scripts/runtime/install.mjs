@@ -26,6 +26,14 @@ const PINS = Object.freeze({ ARCHIVES, FILES, LOCKS, PYTHON_FLOOR, GAPS });
 
 export const PARTS = Object.freeze(['addon', 'hearing', 'detector', 'python', 'turn', 'phonon']);
 
+// The hearing part's models (docs/spec/0054, S4). The first is the one a setup
+// that names none hears with.
+export const HEARING = Object.freeze(['parakeet', 'cohere']);
+const modelOf = hearing => {
+  if (!HEARING.includes(hearing)) throw new Error('hearing');
+  return hearing;
+};
+
 // The estimated download of the Python layer: its wheels and uv's CPython. The
 // wheels are pinned by hash in the lock files, not by size, so this is a figure
 // for the plan only.
@@ -66,7 +74,7 @@ const encodePath = p => p.split('/').map(encodeURIComponent).join('/');
  *  one piece, with its files), each file as { rel, size, sha256 } under the
  *  runtime folder, and where it comes from. `supported` is false when no pinned
  *  build exists for the platform. */
-export function specOf(part, key, pins = PINS) {
+export function specOf(part, key, pins = PINS, hearing = HEARING[0]) {
   if (part === 'addon') {
     const archives = pins.ARCHIVES.filter(a => a.platform === null || a.platform === key);
     const supported = archives.some(a => a.platform === key);
@@ -80,7 +88,8 @@ export function specOf(part, key, pins = PINS) {
   if (part === 'python') {
     return { supported: Object.hasOwn(pins.LOCKS, key), units: [], bytes: PYTHON_BYTES };
   }
-  const groups = pins.FILES.filter(g => g.part === part);
+  const model = part === 'hearing' ? modelOf(hearing) : null;
+  const groups = pins.FILES.filter(g => g.part === part && (model === null || (g.model ?? HEARING[0]) === model));
   const units = groups.map(g => ({
     dest: g.dest.replace(/\/$/, ''),
     group: g,
@@ -131,7 +140,7 @@ function readManifest(home) {
 
 /** `absent`, `ok` or `damaged` for a part, by presence and pinned size alone
  *  (the guard's check; `verify` re-hashes). A file that is a link is damage. */
-export function partState(home, part, key, pins = PINS) {
+export function partState(home, part, key, pins = PINS, hearing = HEARING[0]) {
   const root = runtimeDir(home);
   if (part === 'python') {
     const m = readManifest(home);
@@ -140,7 +149,7 @@ export function partState(home, part, key, pins = PINS) {
     if (!m) return 'damaged';
     return m.files.every(([rel, size]) => sizeOf(join(root, 'py', ...rel.split('/'))) === size) ? 'ok' : 'damaged';
   }
-  const { units } = specOf(part, key, pins);
+  const { units } = specOf(part, key, pins, hearing);
   let any = false;
   let bad = false;
   for (const u of units) {
@@ -155,8 +164,8 @@ export function partState(home, part, key, pins = PINS) {
 
 /** The guard's check: each part that is installed but short or changed in
  *  size, and whether every required part of the runtime is there. */
-export function checkRuntime(home, key, pins = PINS) {
-  const states = Object.fromEntries(PARTS.map(p => [p, partState(home, p, key, pins)]));
+export function checkRuntime(home, key, pins = PINS, hearing = HEARING[0]) {
+  const states = Object.fromEntries(PARTS.map(p => [p, partState(home, p, key, pins, hearing)]));
   const damaged = PARTS.filter(p => states[p] === 'damaged');
   return { states, damaged, ok: PARTS.every(p => states[p] === 'ok') };
 }
@@ -174,16 +183,17 @@ export function findUv({ platform, pathValue, startDir, fs }) {
 /** The plan, as lines: each part's state and download size, whether uv was
  *  found, whether the runtime can install here (`ok`), the total, the peak
  *  disk use and the time at 10 MB/s, and every host that will be contacted. */
-export function planRuntime({ home, platform, arch, uv, release = osRelease(), pins = PINS }) {
+export function planRuntime({ home, platform, arch, uv, release = osRelease(), pins = PINS, hearing = HEARING[0] }) {
   const key = platformKey(platform, arch);
+  modelOf(hearing);
   const noPython = pythonGap(key, release, pins);
   const lines = [];
   let ok = true;
   let download = 0;
   let unpacked = 0;
   for (const part of PARTS) {
-    const spec = specOf(part, key, pins);
-    const state = partState(home, part, key, pins);
+    const spec = specOf(part, key, pins, hearing);
+    const state = partState(home, part, key, pins, hearing);
     if (part === 'addon' && !spec.supported) {
       ok = false;
       lines.push(`addon unavailable ${addonGap(key, pins)}`);
@@ -409,6 +419,7 @@ export async function installRuntime(o) {
     o.log?.(l);
   };
   const pins = o.pins ?? PINS;
+  const hearing = modelOf(o.hearing ?? HEARING[0]);
   const release = o.release ?? osRelease();
   if (!specOf('addon', key, pins).supported) {
     say(`addon failed ${addonGap(key, pins)}`);
@@ -424,7 +435,7 @@ export async function installRuntime(o) {
     say('python failed no uv');
     return { lines, code: 1 };
   }
-  const plan = planRuntime({ home, platform, arch, uv, release, pins });
+  const plan = planRuntime({ home, platform, arch, uv, release, pins, hearing });
   const free = (o.free ?? freeBytes)(home);
   if (free < plan.peak * 1.1) {
     say('install: not enough free disk space on the home drive');
@@ -445,7 +456,7 @@ export async function installRuntime(o) {
   let failed = false;
 
   const installPart = async part => {
-    const spec = specOf(part, key, pins);
+    const spec = specOf(part, key, pins, hearing);
     const stage = join(partial, part);
     rmSync(stage, { recursive: true, force: true });
     mkdirSync(stage, { recursive: true, mode: 0o700 });
@@ -509,7 +520,7 @@ export async function installRuntime(o) {
   };
   const partCurrent = part => {
     if (part === 'python') return readManifest(home)?.stamp === stampOf();
-    return specOf(part, key, pins).units.flatMap(u => u.files).every(f => hashFile(join(root, ...f.rel.split('/'))) === f.sha256);
+    return specOf(part, key, pins, hearing).units.flatMap(u => u.files).every(f => hashFile(join(root, ...f.rel.split('/'))) === f.sha256);
   };
 
   const installPython = async () => {
@@ -547,7 +558,7 @@ export async function installRuntime(o) {
     // Installed and the right size is not enough here: a part is current only when
     // its files hash to this table's pins (python: the lock and the interpreter it
     // was built from), so a pin changed by a later release is applied, not skipped.
-    if (partState(home, part, key, pins) === 'ok' && partCurrent(part)) {
+    if (partState(home, part, key, pins, hearing) === 'ok' && partCurrent(part)) {
       say(`${part} ok`);
       continue;
     }
@@ -573,8 +584,9 @@ export async function installRuntime(o) {
 
 /** Re-hashes everything installed. One line per part: ok, failed <file>, or
  *  skipped not installed. */
-export function verifyRuntime({ home, platform, arch, pins = PINS }) {
+export function verifyRuntime({ home, platform, arch, pins = PINS, hearing = HEARING[0] }) {
   const key = platformKey(platform, arch);
+  modelOf(hearing);
   const root = runtimeDir(home);
   const lines = [];
   let code = 0;
@@ -589,8 +601,8 @@ export function verifyRuntime({ home, platform, arch, pins = PINS }) {
       const bad = m.files.find(([rel, size, sha]) => sizeOf(join(root, 'py', ...rel.split('/'))) !== size || hashFile(join(root, 'py', ...rel.split('/'))) !== sha);
       if (bad) result = `failed ${bad[0]}`;
     } else {
-      const spec = specOf(part, key, pins);
-      if (partState(home, part, key, pins) === 'absent') {
+      const spec = specOf(part, key, pins, hearing);
+      if (partState(home, part, key, pins, hearing) === 'absent') {
         lines.push(`${part} skipped not installed`);
         continue;
       }
