@@ -1068,7 +1068,8 @@ test('0053 claim 2: a guest\'s line begins [guest, the owner\'s phone keeps the 
   assert.match(away.last().text, /^\[voice\] Heard: "hello from the desk" · /);
   assert.equal(away.relayed.lines.some(line => line.text.includes('from [voice')), false, 'the listener\'s from line is not passed on');
   const view = await away.page.view();
-  assert.deepEqual(view.lines.map(line => line.text), ['hello from the desk'], 'a phone\'s turn is not drawn as the owner\'s mic');
+  // Since GRIM-321 (claim 4) a phone's turn is drawn as that phone's, never as the owner's mic.
+  assert.deepEqual(view.lines.map(({ from, who, text }) => [from, who, text]), [['phone', 'Ana', 'hello from the kitchen'], ['phone', 'You', 'hello from my phone'], ['mic', 'You', 'hello from the desk']], 'a phone\'s turn is not drawn as the owner\'s mic');
   assert.equal(view.heard, 'hello from the desk');
 
   const codex = await voiceOn({ app: 'codex' });
