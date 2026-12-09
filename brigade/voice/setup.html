@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<!-- The setup wizard's comps (GRIM-345): every step of setup on the voice page, with made-up data.
+     setup-design.md beside this file gives the walkthrough and the open decisions. Open this file in a
+     browser: it needs no server and no mic. It is a design comp, no part of the page that ships.
+     ?walk opens one clickable page that steps through setup as a person would. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incantation setup: comps</title>
+<link rel="stylesheet" href="../panel/panel.css">
+<link rel="stylesheet" href="page.css">
+<style>
+/* ---- The wizard: what it would add to page.css. ---- */
+.wiz { --side: 12px; position: relative; display: flex; flex-direction: column; min-height: 100%; }
+.wiz-top { padding: 12px var(--side) 0; }
+.trail { display: flex; flex-wrap: wrap; gap: 2px 12px; row-gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--soft); font-size: 12px; }
+.trail li { display: inline-flex; align-items: center; gap: 4px; }
+.trail li[aria-current] { color: var(--text); font-weight: 600; }
+.trail .done { color: var(--soft); }
+.trail-short { display: none; color: var(--soft); font-size: 12px; }
+.trail-short b { color: var(--text); font-weight: 600; }
+.wiz-body { flex: 1; padding: 14px var(--side) 18px; }
+.wiz-body > h2 { margin-bottom: 6px; font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.wiz-body > p { max-width: 60ch; }
+.wiz-body > p + p { margin-top: 8px; }
+.wiz-body > * + .choices, .wiz-body > * + .parts, .wiz-body > * + .access, .wiz-body > * + .summary { margin-top: 14px; }
+.wiz-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px var(--side) 12px; border-top: 1px solid var(--line); background: var(--ground); }
+.wiz-foot .button.main { margin-left: auto; }
+.wiz-foot .why { flex: 1; min-width: 0; color: var(--soft); font-size: 12px; }
+
+/* One bordered list of choices, as I36's Joined list: a row of at least 44 px each. */
+.choices { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--ground); }
+.choices > li + li { border-top: 1px solid var(--line); }
+.choice { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; cursor: pointer; }
+.choice:hover { background: var(--raised); }
+.choice.on { background: color-mix(in srgb, var(--raised) 70%, var(--ground)); }
+.choice .what { flex: 1; min-width: 0; }
+.choice .what .strong { display: block; }
+.choice .facts { margin-top: 2px; color: var(--soft); font-size: 12px; }
+.choice .facts > span + span::before { content: '·'; margin-right: 10px; }
+.choice p { margin-top: 4px; }
+.choice .end { flex: none; align-self: center; display: flex; align-items: center; gap: 6px; }
+.radio { appearance: none; display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 1px 0 0; border: 1.5px solid var(--edge); border-radius: 50%; cursor: pointer; }
+.radio:checked { border-color: var(--text); }
+.radio:checked::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text); }
+.choice .box { margin-top: 1px; }
+.native { unicode-bidi: isolate; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--soft); font-size: 11px; font-weight: 500; line-height: 18px; vertical-align: 1px; }
+.choice.on .tag { background: var(--ground); }
+.heard-too { margin-top: 12px; padding: 9px 10px; border-radius: var(--r); background: var(--raised); }
+.heard-too .row { flex-wrap: nowrap; align-items: flex-start; }
+.heard-too .icon { margin-top: 2px; color: var(--soft); }
+.heard-too .langs { margin-top: 4px; color: var(--soft); }
+
+.ahead { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.ahead li { display: grid; grid-template-columns: 9ch minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+
+/* The parts of a download, each on its own row with its own state. */
+.parts { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); }
+.parts > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 9px; min-height: 40px; padding: 7px 12px; }
+.parts > li + li { border-top: 1px solid var(--line); }
+.parts .name { font-weight: 500; }
+.parts .size { color: var(--soft); font-size: 12px; text-align: right; white-space: nowrap; }
+.parts .meter-line { grid-column: 2 / 4; margin-top: 6px; }
+.parts .state-done { color: var(--good); }
+.parts .state-wait { color: var(--soft); }
+.parts .state-bad { color: var(--bad); }
+.parts li.failed { background: var(--bad-bg); }
+.parts li.failed .why { grid-column: 2 / 4; margin-top: 4px; font-size: 12px; }
+.spin { width: 14px; height: 14px; border: 1.5px solid var(--line); border-top-color: var(--text); border-radius: 50%; animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-top-color: var(--soft); } }
+/* A bar that measures something real: bytes on disk. It has no decoration of its own. */
+.bar-track { position: relative; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--text); }
+.costs { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin-top: 12px; }
+.costs dt { color: var(--soft); }
+.costs dd { margin: 0; }
+.hosts { margin-top: 12px; }
+.hosts .line span { white-space: nowrap; }
+.hosts .line { display: block; margin-top: 4px; padding: 7px 9px; border-radius: 4px; background: var(--raised); line-height: 1.7; user-select: text; }
+
+/* The strip that follows every step while the download runs. */
+.fetching { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 8px 10px; border-radius: var(--r); background: var(--raised); font-size: 12px; }
+.fetching .bar-track { grid-column: 1 / 3; }
+.fetching .text-button { margin: -4px -6px -4px 0; }
+
+/* The mic: a live level, in steps, under the chosen mic. */
+.level { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.level-steps { display: flex; gap: 2px; flex: 1; height: 14px; }
+.level-steps i { flex: 1; border-radius: 1px; background: var(--line); }
+.level-steps i.lit { background: var(--good); }
+.level-steps i.loud { background: var(--warn-line); }
+.level .small { min-width: 9ch; text-align: right; }
+.try { margin-top: 14px; padding: 10px; border-radius: var(--r); background: var(--raised); }
+.try .heard-line { margin-top: 8px; padding: 8px 10px; border-radius: 4px; background: var(--ground); }
+.try .heard-line .who { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 12px; }
+.try .heard-line .icon { width: 14px; height: 14px; }
+
+/* Voices: a row per language, with the voice and Play. */
+.play { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--ground); color: var(--text); }
+.play:hover { background: var(--raised); }
+.play.playing { border-color: var(--text); background: var(--solid); color: var(--on-solid); }
+.play .icon { width: 14px; height: 14px; }
+.play .icon.fill { fill: currentColor; stroke: none; }
+.voices-of { margin: 8px 0 0 28px; padding: 0; list-style: none; border-left: 1px solid var(--line); }
+.voices-of li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0 4px 12px; }
+.voices-of .what { flex: 1; min-width: 0; }
+.one-voice { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.one-voice .grow p { margin-top: 2px; }
+
+/* The Hugging Face step: three things in order, each with its own state. */
+.access { margin: 0; padding: 0; list-style: none; counter-reset: a; }
+.access > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.access > li:first-child { border-top: 0; padding-top: 0; }
+.access .n { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--edge); border-radius: 50%; font-size: 11px; font-weight: 600; }
+.access .n.ok { border-color: var(--good); background: var(--good); color: var(--ground); }
+.access .n .icon { width: 12px; height: 12px; stroke-width: 2.2; }
+.access p { margin-top: 2px; }
+.access .row { margin-top: 8px; }
+.field { width: 100%; min-height: 32px; padding: 5px 9px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); font-family: var(--mono); font-size: 12px; }
+.ext { display: inline-flex; align-items: center; gap: 5px; }
+.ext .icon { width: 13px; height: 13px; }
+.result { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 12px; }
+.result .icon { margin-top: 1px; width: 14px; height: 14px; }
+.wiz .notice { margin: 12px 0 0; border: 0; border-radius: var(--r); }
+.next { margin-top: 4px; color: var(--text); }
+
+/* The summary, which is also where a later visit starts. */
+.summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; margin: 0; }
+.summary > * { padding: 9px 0; border-top: 1px solid var(--line); }
+.summary > :nth-child(-n+3) { border-top: 0; }
+.summary dt { color: var(--soft); }
+.summary dd { margin: 0; }
+.summary .text-button { margin-right: -6px; }
+
+/* In a pane under 360 px the trail is one line. */
+@container wiz (max-width: 379px) { .trail { display: none; } .trail-short { display: block; } .choice .end .small { display: none; } }
+.pane { container: wiz / inline-size; }
+
+/* ---- The gallery around the comps; no part of the design. ---- */
+.gallery { padding: 24px; }
+.gallery > h1 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+.gallery > p { max-width: 72ch; }
+.gallery > p + p { margin-top: 6px; }
+.gallery h2.group-title { margin: 32px 0 2px; font-size: 15px; font-weight: 600; }
+.gallery .group-note { max-width: 72ch; color: var(--soft); }
+.frames { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 12px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { margin-bottom: 6px; font-size: 12px; color: var(--soft); }
+.pane { width: 400px; height: 640px; overflow: auto; border: 1px solid var(--edge); border-radius: 6px; background: var(--ground); color: var(--text); }
+.pane.narrow { width: 320px; }
+.pane.short { height: auto; }
+.pane.dark { color-scheme: dark; }
+.pane.light { color-scheme: light; }
+.chat { width: 400px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 6px; font-size: 13px; }
+.chat .you { margin-left: auto; width: fit-content; padding: 6px 10px; border-radius: 10px; background: var(--raised); font-family: var(--mono); font-size: 12px; }
+.chat .said { padding: 0; margin-top: 10px; }
+.chat .said p + p, .chat .said pre { margin-top: 6px; }
+.chat pre { margin: 0; padding: 7px 9px; border-radius: 4px; background: var(--raised); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+.walk-shell { display: grid; place-items: start center; min-height: 100vh; padding: 24px 12px; }
+.walk-shell .pane { height: min(720px, calc(100vh - 80px)); }
+.walk-shell > p { margin-bottom: 8px; color: var(--soft); font-size: 12px; }
+</style>
+</head>
+<body>
+<main id="root"></main>
+<script>
+'use strict';
+/* ---- Signs: one stroke, as the panel's icons. ---- */
+const SIGN = {
+  check: '<path d="M3.5 8.5l3 3 6-7"/>',
+  play: '<path class="f" d="M5 3.5v9l7-4.5z"/>',
+  stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1"/>',
+  mic: '<rect x="6" y="2" width="4" height="8" rx="2"/><path d="M3.5 8a4.5 4.5 0 0 0 9 0M8 12.5V14.5"/>',
+  out: '<path d="M9.5 2.5h4v4M13.5 2.5L8 8M12 9.5v3.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5H6"/>',
+  warn: '<path d="M8 2l6.5 11.5h-13zM8 6.5v3.2M8 11.6v.2"/>',
+  info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.9v.2"/>',
+  bad: '<circle cx="8" cy="8" r="6"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>',
+  disk: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 9.5h11M11 11.3v.1"/>',
+};
+const sign = (n, cls = '') => {
+  const fill = n === 'play';
+  return `<svg class="icon ${fill ? 'fill' : ''} ${cls}" viewBox="0 0 16 16" aria-hidden="true">${SIGN[n].replace('class="f" ', '')}</svg>`;
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---- Made-up data, from the facts in PRODUCT.md. ---- */
+const MODELS = [
+  { id: 'parakeet', name: 'Parakeet', facts: ['English only', '662 MB'], text: 'Today’s model. Choose it if you only speak English to Wisp.' },
+  { id: 'cohere', name: 'Cohere Transcribe 2.0 nano', facts: ['14 languages', 'about 520 MB', 'Apache-2.0'], text: 'Hears English as well as Parakeet, and follows you when you switch language in the middle of a sentence.' },
+];
+const LANGS = [
+  { id: 'en', native: 'English', voices: 37, voice: 'Everly' },
+  { id: 'fr', native: 'Français', english: 'French', voices: 15, voice: 'Margaux' },
+  { id: 'es', native: 'Español', english: 'Spanish', voices: 25, voice: 'Lucía' },
+  { id: 'de', native: 'Deutsch', english: 'German', voices: 13, voice: 'Jonas' },
+  { id: 'pt', native: 'Português', english: 'Portuguese', voices: 12, voice: 'Inês' },
+];
+// The rest of the hearing model's languages, read from its model card when it is built. No voice for these yet.
+const NO_VOICE = [['العربية', 'Arabic'], ['Italiano', 'Italian'], ['Nederlands', 'Dutch'], ['Polski', 'Polish'], ['Ελληνικά', 'Greek'], ['日本語', 'Japanese'], ['한국어', 'Korean'], ['中文', 'Chinese'], ['Tiếng Việt', 'Vietnamese']];
+const MORE_VOICES = { en: ['Everly', 'Rowan', 'Theo', 'Mae'], fr: ['Margaux', 'Étienne', 'Aurélie', 'Benoît'] };
+const MICS = [
+  { name: 'Headset Microphone (Jabra Evolve2 65)', note: 'the one you used last' },
+  { name: 'Microphone Array (Realtek Audio)', note: 'built in' },
+  { name: 'USB Audio (Yeti Nano)', note: '' },
+];
+const PARTS = [
+  { name: 'Python for the voice', mb: 190 },
+  { name: 'Mic and speaker addon', mb: 9 },
+  { name: 'Speech detector', mb: 1 },
+  { name: 'Turn detector', mb: 9 },
+  { name: 'Hearing: Cohere Transcribe 2.0 nano', mb: 520 },
+  { name: 'Voice: Phonon', mb: 104 },
+  { name: 'Voices in 5 languages: Phonon multilingual', mb: 160 },
+];
+const HOSTS = 'huggingface.co  us.aws.cdn.hf.co  registry.npmjs.org  github.com  release-assets.githubusercontent.com  objects.githubusercontent.com  pypi.org  files.pythonhosted.org';
+const STEPS = ['Hearing', 'Languages', 'Access', 'Download', 'Mic', 'Voices'];
+
+/* ---- The frame of a step: the trail, the body, the foot. ---- */
+function trail(at, skipped = []) {
+  const shown = STEPS.filter(s => !skipped.includes(s));
+  const items = shown.map((s, i) => {
+    const n = shown.indexOf(at);
+    if (at === 'Done' || i < n) return `<li class="done">${s}</li>`;
+    if (i === n) return `<li aria-current="step">${s}</li>`;
+    return `<li>${s}</li>`;
+  }).join('');
+  const n = at === 'Done' ? shown.length : shown.indexOf(at) + 1;
+  return `<div class="wiz-top"><ol class="trail" aria-label="Setup steps">${items}</ol>
+    <p class="trail-short">Setup · <b>${at === 'Done' ? 'Done' : at}</b> · ${n} of ${shown.length}</p></div>`;
+}
+function frame({ at, skipped, body, foot, strip = '' }) {
+  return `<div class="wiz">${trail(at, skipped)}<div class="wiz-body">${strip}${body}</div>${foot ? `<div class="wiz-foot">${foot}</div>` : ''}</div>`;
+}
+const back = (to = '') => `<button class="text-button" type="button" data-go="${to}">Back</button>`;
+const next = (label, to = '', off = false) => `<button class="button main" type="button" data-go="${to}"${off ? ' aria-disabled="true"' : ''}>${label}</button>`;
+
+function strip(done, of, left) {
+  return `<div class="fetching" role="status"><span>Downloading · ${done} of ${of} MB · ${left}</span>
+    <button class="text-button" type="button" data-go="download">Details</button>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.round(done / of * 100)}%"></div></div></div>`;
+}
+
+/* ---- Each step. `s` is a made-up state. ---- */
+const STEP = {
+  welcome: () => `<div class="wiz"><div class="wiz-body" style="padding-top:18px">
+      <h2>Set up voice</h2>
+      <p>Wisp hears you and talks back, on this computer alone. No sound leaves it: only the words it writes out reach the chat.</p>
+      <ol class="ahead" aria-label="What setup asks">
+        <li><span class="strong">Hearing</span><span class="soft">English only, or 14 languages</span></li>
+        <li><span class="strong">Languages</span><span class="soft">the ones Wisp answers in</span></li>
+        <li><span class="strong">Access</span><span class="soft">a free Hugging Face sign-in, only for voices beyond English</span></li>
+        <li><span class="strong">Download</span><span class="soft">about 1 GB, a few minutes. You press Install</span></li>
+        <li><span class="strong">Mic</span><span class="soft">pick it by its level, and say a line</span></li>
+        <li><span class="strong">Voices</span><span class="soft">hear each one before you keep it</span></li>
+      </ol>
+      <p class="soft small" style="margin-top:12px">Nothing downloads until you press Install. You can come back and change any of it.</p>
+    </div><div class="wiz-foot">${next('Begin', 'hearing')}</div></div>`,
+
+  hearing: (s = {}) => frame({ at: 'Hearing', body: `
+      <h2>How should Wisp hear you?</h2>
+      <p>A hearing model turns what you say into words, on this computer.</p>
+      <ul class="choices" role="radiogroup" aria-label="Hearing model">${MODELS.map(m => {
+        const on = (s.model ?? 'cohere') === m.id;
+        return `<li><label class="choice${on ? ' on' : ''}"><input class="radio" type="radio" name="model-${s.k ?? ''}" ${on ? 'checked' : ''} data-set="model:${m.id}">
+          <span class="what"><span class="strong">${m.name}</span>
+          <span class="facts">${m.facts.map(f => `<span>${f}</span>`).join(' ')}</span>
+          <p>${m.text}</p></span></label></li>`;
+      }).join('')}</ul>`,
+    foot: `<span class="why">You can change this later. The other model stays on disk.</span>${next('Continue', 'languages')}` }),
+
+  languages: (s = {}) => {
+    if (s.model === 'parakeet') return frame({ at: 'Languages', skipped: ['Access'], body: `
+      <h2>Wisp answers in English</h2>
+      <p>Parakeet hears English only, so Wisp speaks English too.</p>
+      <p>To talk in French, Spanish, Arabic or one of 11 more languages, choose Cohere Transcribe instead.</p>
+      <p style="margin-top:10px"><button class="text-button inline" type="button" data-go="hearing">Choose the hearing model again</button></p>`,
+      foot: `${back('hearing')}${next('Continue', 'download')}` });
+    const picked = s.langs ?? ['en', 'fr'];
+    return frame({ at: 'Languages', body: `
+      <h2>Which languages should Wisp answer in?</h2>
+      <p>It answers in the language you speak, from the ones you tick. Each gets a native voice, which you hear before you choose it.</p>
+      <ul class="choices" aria-label="Languages with a voice">${LANGS.map(l => {
+        const on = picked.includes(l.id);
+        return `<li><label class="choice${on ? ' on' : ''}"><input class="box" type="checkbox" ${on ? 'checked' : ''} data-set="lang:${l.id}">
+          <span class="what"><span class="strong"><span class="native" lang="${l.id}">${l.native}</span>${l.english ? ` <span class="soft" style="font-weight:400">${l.english}</span>` : ''}</span></span>
+          <span class="end"><span class="small soft">${l.voices} voices</span></span></label></li>`;
+      }).join('')}</ul>
+      <div class="heard-too"><div class="row">${sign('info')}<div class="grow">
+        <p><span class="strong">No Arabic voice yet, Wisp answers in English.</span> The same goes for the other languages it hears and has no voice for:</p>
+        <p class="langs">${NO_VOICE.map(([n, e]) => `<span class="native" dir="auto">${n}</span> (${e})`).join(', ')}.</p>
+      </div></div></div>`,
+      foot: `${back('hearing')}<span class="why">English is always on.</span>${next('Continue', picked.some(l => l !== 'en') ? 'access' : 'download')}` });
+  },
+
+  access: (s = {}) => {
+    const stage = s.access ?? 'start';
+    const ok = n => (stage === 'ok' || (stage === 'check' && n < 3) || (stage === 'refused' && n < 2)) ? `<span class="n ok">${sign('check')}</span>` : `<span class="n">${n}</span>`;
+    let result = '';
+    if (stage === 'checking') result = `<p class="result soft"><span class="spin" aria-hidden="true"></span>Asking Hugging Face…</p>`;
+    if (stage === 'ok') result = `<p class="result good">${sign('check')}This computer can download the voices.</p>`;
+    if (stage === 'refused') result = `<div class="notice bad" role="alert">${sign('bad')}<div class="grow">
+        <p class="strong" style="color:var(--text)">Hugging Face says the terms are not accepted yet.</p>
+        <p class="next">Open the model page, press Agree and access repository, then check again.</p></div></div>`;
+    return frame({ at: 'Access', body: `
+      <h2>Let this computer fetch the voices</h2>
+      <p>The voices for languages other than English come from a model on Hugging Face that asks you to accept its terms first. It is free.</p>
+      <ol class="access" style="margin-top:14px">
+        <li>${ok(1)}<div><span class="strong">Sign in to Hugging Face</span>
+          <p class="soft">Or make an account. It opens in your browser.</p>
+          <div class="row"><button class="button" type="button"><span class="ext">Open Hugging Face ${sign('out')}</span></button></div></div></li>
+        <li>${ok(2)}<div><span class="strong">Accept the terms of phonon-40m-multilingual</span>
+          <p class="soft">On the model’s page, press <b style="color:var(--text);font-weight:500">Agree and access repository</b>.</p>
+          <div class="row"><button class="button" type="button"><span class="ext">Open the model page ${sign('out')}</span></button></div></div></li>
+        <li>${ok(3)}<div><span class="strong">Check that it works</span>
+          <p class="soft">${s.token === 'found' ? 'This computer is signed in to Hugging Face already.' : 'Paste a read token from your Hugging Face settings. It stays on this computer, in Hugging Face’s own place for it, and this page never shows it again.'}</p>
+          ${s.token === 'found' ? '' : `<input class="field" type="password" aria-label="Hugging Face read token" placeholder="hf_…" value="${stage === 'start' ? '' : 'hf_xxxxxxxxxxxxxxxxxxxxxxxx'}" style="margin-top:8px">`}
+          <div class="row"><button class="button${stage === 'ok' ? '' : ' main'}" type="button" data-set="access:checking">${stage === 'refused' ? 'Check again' : 'Check'}</button></div>
+          ${result}</div></li>
+      </ol>`,
+      foot: `${back('languages')}<button class="text-button" type="button" data-go="download" data-set="langs:en">English only for now</button>${next('Continue', 'download', stage !== 'ok')}` });
+  },
+
+  download: (s = {}) => {
+    const stage = s.dl ?? 'review';
+    const total = PARTS.reduce((n, p) => n + p.mb, 0);
+    if (stage === 'review') return frame({ at: 'Download', body: `
+      <h2>Ready to download</h2>
+      <p>${PARTS.length} parts, from the hosts below. Each file is checked against its pinned hash before it is used. Nothing goes out but the requests for them, and no sound ever does.</p>
+      <ul class="parts" style="margin-top:12px">${PARTS.map(p => `<li>${sign('disk', 'soft')}<span class="name">${p.name}</span><span class="size">${p.mb} MB</span></li>`).join('')}</ul>
+      <dl class="costs"><dt>Download</dt><dd>${total.toLocaleString('en')} MB</dd><dt>Disk at most</dt><dd>${(total + 190).toLocaleString('en')} MB, and 41 GB is free</dd><dt>Time</dt><dd>about ${Math.ceil(total / 600)} minutes at 10 MB/s</dd></dl>
+      <div class="hosts"><span class="strong">Hosts it contacts</span><span class="line">${HOSTS.split('  ').map(h => `<span>${h}</span>`).join(' · ')}</span></div>`,
+      foot: `${back(s.model === 'parakeet' ? 'languages' : 'access')}<span class="why">Pressing Install is your yes. Nothing downloads before it.</span>${next('Install', 'mic')}` });
+    const at = s.at ?? 3;
+    const rows = PARTS.map((p, i) => {
+      if (stage === 'failed' && i === 4) return `<li class="failed">${sign('bad', 'state-bad')}<span class="name">${p.name}</span><button class="button" type="button">Try again</button>
+        <p class="why">The connection to huggingface.co broke off at 212 of 520 MB. Try again: it carries on from there.</p></li>`;
+      if (i < at) return `<li>${sign('check', 'state-done')}<span class="name">${p.name}</span><span class="size">${p.mb} MB</span></li>`;
+      if (i === at) return `<li><span class="spin" aria-hidden="true"></span><span class="name">${p.name}</span><span class="size">${Math.round(p.mb * .42)} of ${p.mb} MB</span>
+        <div class="meter-line bar-track"><div class="bar-fill" style="width:42%"></div></div></li>`;
+      return `<li><span></span><span class="name soft">${p.name}</span><span class="size">waiting</span></li>`;
+    }).join('');
+    const done = PARTS.slice(0, at).reduce((n, p) => n + p.mb, 0) + Math.round(PARTS[at].mb * .42);
+    return frame({ at: 'Download', body: `
+      <h2>${stage === 'failed' ? 'One part did not arrive' : 'Downloading'}</h2>
+      <p>${stage === 'failed' ? 'The rest carries on. Setup goes on when this part is here too.' : `${done} of ${total.toLocaleString('en')} MB · about 2 minutes left. Set up your mic while it runs.`}</p>
+      ${stage === 'failed' ? '' : `<div class="bar-track" style="margin-top:10px" role="progressbar" aria-valuenow="${done}" aria-valuemax="${total}" aria-label="Downloaded"><div class="bar-fill" style="width:${Math.round(done / total * 100)}%"></div></div>`}
+      <ul class="parts" style="margin-top:12px">${rows}</ul>`,
+      foot: `<span class="why">Closing this page does not stop the download.</span>${next('Set up the mic', 'mic')}` });
+  },
+
+  mic: (s = {}) => {
+    const level = s.level ?? 9;
+    const steps = Array.from({ length: 24 }, (_, i) => `<i class="${i < level ? (i > 19 ? 'loud' : 'lit') : ''}"></i>`).join('');
+    const ready = s.hearingReady ?? false;
+    let tryBox;
+    if (s.tried) tryBox = `<div class="try"><div class="row"><span class="strong grow">Say a line</span><button class="button" type="button">Again</button></div>
+      <div class="heard-line"><p class="who">${sign('mic')}You · ${esc(MICS[s.pick ?? 0].name.split(' (')[0])}</p><p class="words" dir="auto">Can you hear me? Je teste le micro, ça marche bien.</p></div>
+      <p class="small soft" style="margin-top:6px">If a word is wrong here, it will be wrong in the chat too. Try the other mic, or come closer.</p></div>`;
+    else tryBox = `<div class="try"><div class="row"><div class="grow"><span class="strong">Say a line</span>
+      <p class="small soft">${ready ? 'Say anything, in any language you ticked. Wisp writes it out here.' : 'This works once the hearing model is on this computer: 218 of 520 MB.'}</p></div>
+      <button class="button${ready ? ' main' : ''}" type="button"${ready ? '' : ' aria-disabled="true"'}>${sign('mic')} Say a line</button></div></div>`;
+    return frame({ at: 'Mic', strip: s.fetching === false ? '' : strip(512, 993, 'about 1 minute left'), body: `
+      <h2 style="margin-top:14px">Which mic should Wisp use?</h2>
+      <p>Talk, and watch its level. A headset keeps Wisp from hearing itself.</p>
+      ${s.noMic ? `<div class="notice warn" role="alert">${sign('warn')}<div class="grow"><p class="strong" style="color:var(--text)">No mic was found.</p><p class="next">Plug one in. The list updates by itself.</p></div></div>` : `
+      <ul class="choices" role="radiogroup" aria-label="Microphone">${MICS.map((m, i) => {
+        const on = (s.pick ?? 0) === i;
+        return `<li><label class="choice${on ? ' on' : ''}"><input class="radio" type="radio" name="mic-${s.k ?? ''}" ${on ? 'checked' : ''}>
+          <span class="what"><span class="strong any">${esc(m.name)}</span>${m.note ? `<span class="facts"><span>${m.note}</span></span>` : ''}
+          ${on ? `<span class="level" aria-hidden="true"><span class="level-steps">${steps}</span><span class="small ${level > 19 ? 'warn' : level < 3 ? 'soft' : 'good'}">${level > 19 ? 'Too loud' : level < 3 ? 'Silent' : 'Good'}</span></span>` : ''}
+          </span></label></li>`;
+      }).join('')}</ul>`}
+      ${tryBox}`,
+      foot: `${back('download')}${next('Continue', 'voices')}` });
+  },
+
+  voices: (s = {}) => {
+    const langs = LANGS.filter(l => (s.langs ?? ['en', 'fr']).includes(l.id));
+    const playing = s.playing;
+    const play = (id, label) => `<button class="play${playing === id ? ' playing' : ''}" type="button" aria-label="${playing === id ? 'Stop' : 'Play'} ${label}">${sign(playing === id ? 'stop' : 'play')}</button>`;
+    const rows = s.one ? `<li><div class="choice on" style="cursor:default"><span class="what"><span class="strong">Everly, in every language</span>
+        <span class="facts"><span>English accent</span></span></span><span class="end">${play('one', 'Everly')}<button class="text-button" type="button">Change</button></span></div></li>`
+      : langs.map(l => `<li><div class="choice" style="cursor:default"><span class="what"><span class="strong"><span class="native" lang="${l.id}">${l.native}</span> · ${l.voice}</span>
+        <span class="facts"><span>${l.id === 'en' ? 'the default voice' : `native ${l.english} voice`}</span><span>${l.voices} to choose from</span></span></span>
+        <span class="end">${play(l.id, `${l.voice}, ${l.english ?? 'English'}`)}<button class="text-button" type="button" aria-expanded="${s.open === l.id}">${s.open === l.id ? 'Close' : 'Change'}</button></span></div>
+        ${s.open === l.id ? `<ul class="voices-of" aria-label="${l.english ?? 'English'} voices">${(MORE_VOICES[l.id] ?? []).map((v, i) => `<li><input class="radio" type="radio" name="v-${l.id}-${s.k ?? ''}" ${i === 0 ? 'checked' : ''} aria-label="${v}">
+          <span class="what">${v}</span>${play(`${l.id}-${v}`, v)}</li>`).join('')}
+          <li><button class="text-button" type="button" style="margin-left:-6px">Show all ${l.voices}</button></li></ul>` : ''}</li>`).join('');
+    const ready = s.voicesReady ?? true;
+    return frame({ at: 'Voices', strip: s.fetching ? strip(870, 993, 'less than a minute left') : '', body: `
+      <h2${s.fetching ? ' style="margin-top:14px"' : ''}>Choose how Wisp sounds</h2>
+      <p>Press play to hear each voice say a line in its own language.${ready ? '' : ' The voices play once they are on this computer.'}</p>
+      <ul class="choices" style="margin-top:14px">${rows}</ul>
+      <div class="one-voice"><button class="switch" type="button" role="switch" aria-checked="${!!s.one}" aria-label="One voice for every language"></button>
+        <div class="grow"><span class="strong">One voice for every language</span>
+        <p class="small soft">Each voice has one accent, so in French an English voice sounds English.</p></div></div>`,
+      foot: `${back('mic')}${next('Finish', 'done')}` });
+  },
+
+  done: (s = {}) => {
+    const later = s.later;
+    return `<div class="wiz">${later ? '' : trail('Done')}<div class="wiz-body"${later ? ' style="padding-top:18px"' : ''}>
+      <h2>${later ? 'Voice setup' : 'Voice is ready'}</h2>
+      <p>${later ? 'Change one thing. What is on this computer already stays, and only what is new downloads.' : 'Press Start listening and say hello. Wisp greets you first.'}</p>
+      <dl class="summary">
+        <dt>Hearing</dt><dd>Cohere Transcribe 2.0 nano</dd><button class="text-button" type="button" data-go="hearing">Change</button>
+        <dt>Answers in</dt><dd>English, Français</dd><button class="text-button" type="button" data-go="languages">Change</button>
+        <dt>Voices</dt><dd>Everly, Margaux</dd><button class="text-button" type="button" data-go="voices">Change</button>
+        <dt>Mic</dt><dd class="any">Headset Microphone (Jabra Evolve2 65)</dd><button class="text-button" type="button" data-go="mic">Change</button>
+        <dt>On disk</dt><dd>1,183 MB <span class="soft">· checked today</span></dd><button class="text-button" type="button">Check</button>
+      </dl>
+      <p class="small soft" style="margin-top:12px">Closing this page does not stop the mic.</p>
+    </div><div class="wiz-foot">${later ? `<button class="text-button" type="button">Done</button>` : ''}<button class="button main" type="button" style="margin-left:auto">Start listening</button></div></div>`;
+  },
+
+  smallForm: () => `<div class="small-form">${sign('mic')}<div><p class="strong">Voice is not set up yet</p><p class="soft">Press Expand to set it up.</p></div></div>`,
+};
+
+/* ---- The chat's part: the one step left there. ---- */
+const CHAT = `<div class="chat"><p class="you">/incantation install</p><div class="said">
+  <pre>node   found, v22.11.0
+uv     found, 0.5.4
+page   opened in your browser</pre>
+  <p>Setup goes on in the voice page. Nothing downloads until you press Install there.</p></div></div>`;
+const CHAT_MISSING = `<div class="chat"><p class="you">/incantation install</p><div class="said">
+  <pre>node   found, v22.11.0
+uv     missing</pre>
+  <p>Voice needs uv to set up its Python. Install it with the line in Incantation’s README, step 1, then type /incantation install again.</p></div></div>`;
+
+/* ---- The gallery. ---- */
+const GROUPS = [
+  ['In the chat', 'The only chat step left: /incantation install checks Node and uv and opens the page. In Codex and Antigravity it opens the page as the app.', null],
+  ['Welcome', 'What setup is, that it stays on this computer, and the one cost, before any choice.', [['welcome', {}]]],
+  ['1. Hearing', 'Two models, one press. Cohere is chosen by default, because it hears English as well as Parakeet and more besides.', [['hearing', {}], ['hearing', { model: 'parakeet', k: 'p' }]]],
+  ['2. Languages', 'Only languages with a voice can be ticked. Those the model hears with no voice are named, and Wisp answers them in English. With Parakeet the step says why there is no choice, and Access drops out.', [['languages', {}], ['languages', { model: 'parakeet' }]]],
+  ['3. Access to the voices', 'Only when a language other than English is ticked. Three things in order, each with its own state. English only for now skips it.', [['access', {}], ['access', { access: 'refused' }], ['access', { access: 'ok', token: 'found' }]]],
+  ['4. Download', 'Install is the yes. The page names every part, its size, the hosts and the disk before the press. After it, the mic and the voices can go on while it runs.', [['download', {}], ['download', { dl: 'running' }], ['download', { dl: 'failed' }]]],
+  ['5. Mic', 'A live level for the chosen mic, and a line to say once the hearing model is here. What it writes out is what the chat will get.', [['mic', {}], ['mic', { hearingReady: true, tried: true, level: 14, fetching: false, k: 't' }], ['mic', { noMic: true, fetching: false }]]],
+  ['6. Voices', 'One native voice per language, each played before it is kept. One voice for every language is a switch, with its trade said plainly.', [['voices', { open: 'fr', playing: 'fr-Margaux', k: 'o' }], ['voices', { one: true }]]],
+  ['Done, and every later visit', 'The same summary closes setup and opens it the next time, so one thing can change without the rest.', [['done', {}], ['done', { later: true }]]],
+  ['Narrow and in the chat', 'At 320 px the trail is one line. In Codex’s small form, a line in place of the state.', [['languages', { k: 'n' }, 'narrow'], ['mic', { k: 'nm' }, 'narrow'], ['smallForm', {}, 'short']]],
+];
+
+function gallery() {
+  const root = document.getElementById('root');
+  const parts = [`<div class="gallery"><h1>Incantation setup: the wizard in the voice page</h1>
+    <p>Design comps for GRIM-345, for the owner to sign off before anything is built. Every frame is 400 px wide, the size of the page beside a chat, in light and in dark. The data is made up. <a href="?walk">Walk through it</a> as one page.</p>
+    <p>The walkthrough and the open decisions are in setup-design.md beside this file.</p>`];
+  for (const [title, note, frames] of GROUPS) {
+    parts.push(`<h2 class="group-title">${title}</h2><p class="group-note">${note}</p><div class="frames">`);
+    if (!frames) parts.push(`<figure><figcaption>Node and uv found</figcaption>${CHAT}</figure><figure><figcaption>uv missing</figcaption>${CHAT_MISSING}</figure>`);
+    else for (const [step, s, size] of frames) for (const theme of ['light', 'dark']) {
+      parts.push(`<figure><figcaption>${caption(step, s)} · ${theme}</figcaption><div class="pane ${theme} ${size ?? ''}">${STEP[step]({ ...s, k: `${s.k ?? ''}${theme}` })}</div></figure>`);
+    }
+    parts.push('</div>');
+  }
+  parts.push('</div>');
+  root.innerHTML = parts.join('');
+}
+function caption(step, s) {
+  const bits = Object.entries(s).filter(([k]) => k !== 'k').map(([k, v]) => `${k}: ${v}`);
+  return bits.length ? `${step} (${bits.join(', ')})` : step;
+}
+
+/* ---- The walk: one page, clickable. ---- */
+function walk() {
+  const st = { step: 'welcome', model: 'cohere', langs: ['en', 'fr'], access: 'start', dl: 'review', at: 0, level: 6, k: 'w' };
+  const root = document.getElementById('root');
+  root.innerHTML = `<div class="walk-shell"><p>A walk through setup, with made-up answers. <a href="?">Back to all the comps</a>.</p><div class="pane" id="pane"></div></div>`;
+  const pane = document.getElementById('pane');
+  const draw = () => {
+    const view = { ...st, fetching: st.dl === 'running' };
+    if (st.step === 'mic') Object.assign(view, { hearingReady: st.at > 4, fetching: st.dl === 'running' });
+    pane.innerHTML = STEP[st.step](view);
+  };
+  pane.addEventListener('click', e => {
+    const t = e.target.closest('[data-go],[data-set]');
+    if (!t || t.getAttribute('aria-disabled')) return;
+    const set = t.dataset.set;
+    if (set) {
+      const [k, v] = set.split(':');
+      if (k === 'model') st.model = v;
+      if (k === 'lang') st.langs = st.langs.includes(v) ? st.langs.filter(l => l !== v || l === 'en') : [...st.langs, v];
+      if (k === 'langs') st.langs = ['en'];
+      if (k === 'access') { st.access = 'checking'; draw(); setTimeout(() => { st.access = 'ok'; draw(); }, 900); return; }
+    }
+    const go = t.dataset.go;
+    if (go) {
+      if (st.step === 'download' && go === 'mic' && st.dl === 'review') { st.dl = 'running'; run(); }
+      if (go === 'languages' && st.model === 'parakeet') st.langs = ['en'];
+      st.step = go;
+    }
+    draw();
+  });
+  function run() {
+    const tick = setInterval(() => {
+      st.at += 1;
+      if (st.at >= PARTS.length - 1) { clearInterval(tick); st.dl = 'done'; }
+      draw();
+    }, 1800);
+  }
+  setInterval(() => { if (st.step === 'mic') { st.level = 4 + Math.round(Math.random() * 12); draw(); } }, 160);
+  draw();
+}
+
+new URLSearchParams(location.search).has('walk') ? walk() : gallery();
+</script>
+</body>
+</html>
