@@ -1177,7 +1177,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
   assert.deepEqual(await tracks(), ['live']);
-  assert.match(await tab.run('document.body.innerText'), /The mic is this page\./);
+  assert.doesNotMatch(await tab.run('document.body.innerText'), /The mic is this page|the PC's mic is used|port was busy/, 'no line while the page holds the mic');
   // A line plays in the page with no press, as it holds the mic (GRIM-266); a short silent WAV.
   const wav = Buffer.alloc(44 + 3200);
   wav.write('RIFF', 0, 'latin1');

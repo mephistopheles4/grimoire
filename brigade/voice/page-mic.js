@@ -177,9 +177,9 @@ function createPageMic(given) {
     letGo();
   }
 
-  /** The one line the page shows of its mic, or nothing. */
+  /** The one line the page shows of its mic, or nothing: none while it holds the mic (the owner's ask, 2026-12-09). */
   function line() {
-    if (isHolding) return { text: 'The mic is this page.' };
+    if (isHolding) return undefined;
     if (!isOn) return undefined;
     if (why) return why;
     if (isOffKeptPort) return { text: SAYS.busyPort };
