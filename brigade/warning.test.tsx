@@ -147,9 +147,10 @@ describe('permission warning', () => {
   test('a clear or a resume offers the tool again', async ($, on) => {
     const w = session(on)
     await $.session.start(START)
-    expect(w.registered).toEqual(['show_permission_warning'])
+    const warnings = () => w.registered.filter((name: string) => name === 'show_permission_warning')
+    expect(warnings()).toEqual(['show_permission_warning'])
     await $.classic.SessionStart({ source: 'clear', session_id: 'a1b2c3d4-0000-4000-8000-000000000000', transcript_path: TRANSCRIPT })
-    expect(w.registered).toEqual(['show_permission_warning', 'show_permission_warning'])
+    expect(warnings()).toEqual(['show_permission_warning', 'show_permission_warning'])
   })
 
   test("the owner's deny rule, or an ask rule naming the tool, refuses the call and shows nothing", async ($, on) => {

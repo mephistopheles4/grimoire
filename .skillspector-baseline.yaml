@@ -73,3 +73,5 @@ rules:
   - rule_id: "TR2"
     file: "*SKILL.md"
     reason: "False positive. The rule reads a skill description as taking over a built-in command when one clause holds a common command word and a slash command. The head-chef skill is for someone who asks for work to run in another session, or to start one, or who types /head-chef: run and start are verbs about sessions there, and the only slash command is the skill's own name. The incantation skill is for someone who types its own /incantation commands or asks in their own typed words in this chat to pair by voice: chat is a word in that sentence, not the built-in command. Neither skill takes over a built-in command."
+  - rule_id: "RA1"
+    reason: "Not a false positive, and accepted on the owner's word (GRIM-346, 2026-12-09, relayed by the head-chef lead as its decision 123). head-chef's change log quotes the owner's question, which asked to remove the Brigade tools' guards completely, in the row that records why the Brigade mod's lead tools no longer need the Brigade pane open. It records a change the owner made to the mod; it tells no agent to remove a guard."

@@ -493,10 +493,10 @@ test('the mod\'s modules never ask for the costly breakdown', () => {
   }
 });
 
-test('0021 claim 17: the close of the pane gives up the seat in the browser panel', () => {
+test('0021 claim 17: the close of the pane gives up the seat in the browser panel only when no seat holds the reads (GRIM-346)', () => {
   const text = readFileSync(join(root, 'brigade/register.tsx'), 'utf8');
   const hook = text.slice(text.indexOf("on('ui.close', { id: PANE }")).split(/\n {2}\}\)/)[0];
-  assert.match(hook, /^ {4}leaveBrowser\(\$\)\r?$/m);
+  assert.match(hook, /^ {4}if \(seatHolds\(\)\) shutFooter\(\)\r?\n {4}else \{\r?\n {6}disarm\(\)\r?\n {6}leaveBrowser\(\$\)\r?$/m);
 });
 
 test('the writer names no breakdown, no cost and no limits of its own (GRIM-126)', () => {
