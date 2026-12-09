@@ -811,8 +811,8 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
   await passed(2500);
   assert.deepEqual(root.querySelectorAll('.plan-open').map(node => node.getAttribute('id')), ['plan-antigravity-claude-gpt']);
   assert.equal(root.querySelectorAll('.plan').filter(node => node.is('.of-antigravity')).length, 2);
-  assert.match(root.querySelector('.plan-open').textContent, /starts on use/);
-  assert.equal(root.querySelectorAll('.mark').length, 1);
+  assert.match(root.querySelector('.plan-open').textContent, /Week32%resets in 4don pace for 80%5 hours0%starts on use$/);
+  assert.equal(root.querySelectorAll('.ahead').length, 1);
   assert.equal(app.posts.some(({ body }) => body.tool === 'panel_open_plan'), false);
 });
 
@@ -826,21 +826,18 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   await settle();
   assert.match(seen(), /Claudeweek 32%/);
   assert.doesNotMatch(seen(), /resets in/);
-  assert.equal(root.querySelectorAll('.mark').length, 0);
+  assert.equal(root.querySelectorAll('.ahead').length, 0, 'the closed button has no pace');
   const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map(node => node.getAttribute('class'));
   app.tools.panel_open_plan = ({ isOpen }) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
   await press('Claudeweek 32%');
   assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true }]);
-  assert.match(seen(), /ClaudeWeek32%resets in 4d5 hours18%resets in 3h/);
+  assert.match(seen(), /ClaudeWeek32%resets in 4don pace for 80%5 hours18%resets in 3hon pace for 72%/);
   assert.deepEqual(amber(), []);
   assert.equal(root.querySelector('.plan').getAttribute('aria-expanded'), 'true');
   assert.ok(page.getElementById(root.querySelector('.plan').getAttribute('aria-controls')));
-  // How far round each mark stands, clockwise from the top: 68 of the week's 168 hours, and a quarter of the 5.
-  const turned = root.querySelectorAll('.mark').map(mark => {
-    const [x, y] = /L(\S+) (\S+)$/.exec(mark.getAttribute('d')).slice(1).map(Number);
-    return (Math.atan2(x - 18, 18 - y) / (2 * Math.PI) + 1) % 1;
-  });
-  assert.deepEqual(turned.map(part => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
+  // How far round each pace's arc runs: 32.4% in 68 of the week's 168 hours, and 18% in a quarter of the 5.
+  const ahead = root.querySelectorAll('.ahead').map(arc => Number(arc.getAttribute('stroke-dasharray').split(' ')[0]).toFixed(1));
+  assert.deepEqual(ahead, [(32.4 * 168 / 68).toFixed(1), '72.0']);
   await press('Claudeweek 32%');
   assert.equal(callsOf('panel_open_plan').at(-1).isOpen, false);
   assert.doesNotMatch(seen(), /resets in/);
@@ -850,8 +847,8 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   assert.doesNotMatch(seen(), /resets in/, 'a press on the opened part closes it too');
   snapshot.usage = [plan({ isOpen: true, readAt: Date.parse('2026-12-03T11:20:00Z'), hours: { percent: 89.6, resetsAt: Date.parse('2026-12-03T14:20:40Z') } })];
   await passed(2500);
-  assert.match(seen(), /Clauderead 3h agoWeek32%resets in 4d5 hours90%resets in 1mClaude5h 90%/);
-  assert.deepEqual(amber(), ['arc low', 'limit small warn', 'arc low', 'icon warn', 'plan-says small warn']);
+  assert.match(seen(), /Clauderead 3h agoWeek32%resets in 4don pace for 80%5 hours90%resets in 1mon pace for 90%Claude5h 90%/);
+  assert.deepEqual(amber(), ['ahead low', 'arc low', 'limit small warn', 'arc low', 'icon warn', 'plan-says small warn']);
   app.holds.add('panel_open_plan');
   await press('Claude5h 90%');
   const last = snapshot.usage;
@@ -864,6 +861,16 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   snapshot.usage = last;
   await passed(2500);
   assert.equal(root.querySelector('.plan').getAttribute('aria-disabled'), null, 'a plan that went away during a press can be pressed when it is back');
+});
+
+test('U4: a limit that runs out before its reset says how early, and a window under a tenth gone has no pace', async () => {
+  const now = Date.parse('2026-12-03T14:20:00Z');
+  // 60% in the first 75 of 300 minutes runs out 50 minutes later, 175 minutes before the reset; 10 of 168 hours is under a tenth.
+  const usage = [plan({ isOpen: true, hours: { percent: 60, resetsAt: now + 3.75 * HOUR }, week: { percent: 5, resetsAt: now + 158 * HOUR } })];
+  const { root } = await openPage({ usage });
+  assert.match(root.querySelector('.plan-open').textContent, /Week5%resets in 6d5 hours60%resets in 3hruns out about 3h early$/);
+  assert.deepEqual(root.querySelectorAll('.pace').map(node => node.getAttribute('class')), ['pace small warn']);
+  assert.deepEqual(root.querySelectorAll('.ahead').map(arc => arc.getAttribute('stroke-dasharray')), ['100 200'], 'its arc fills the ring');
 });
 
 test('X4: requests that come together are all spoken, and so is what a search found', async () => {

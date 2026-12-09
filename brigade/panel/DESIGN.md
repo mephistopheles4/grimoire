@@ -396,15 +396,15 @@ M4. **Mute** and **Unmute** change only when a new state says so. If the service
 
 ### The plan usage
 
-U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has separate entries for Gemini and Claude and GPT. Codex has one entry, from its app server. Each entry appears only when figures are available. When a read of Antigravity or Codex fails, the entry keeps its last figures until each limit resets. A quota window that has yet to start shows `starts on use` when opened and has no pace mark.
+U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has separate entries for Gemini and Claude and GPT. Codex has one entry, from its app server. Each entry appears only when figures are available. When a read of Antigravity or Codex fails, the entry keeps its last figures until each limit resets. A quota window that has yet to start shows `starts on use` when opened and has no pace.
 
 U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring.
 
 U3. **A press opens it** above the line of buttons, and another one closes it, on the button or on the opened part. Each app opens for itself. They are closed at first, and the service remembers what is open, for every lead.
 
-U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. A mark across each ring shows how much of that week or of those 5 hours has passed. An arc that ends before the mark is slower than the plan allows, and one past it is faster.
+U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. Under it the pace says where the limit lands at its reset if it goes on as it has since its window began: `on pace for 58%`, or past 100% `runs out about 2h early`, in amber. On the ring a faint arc runs on from the limit's arc to that landing point, and fills the ring when it runs out. The pace is left out until a tenth of the window has passed, for a limit at 0% or one that has run out, and in the closed button. The panel keeps no samples of the figures, so its pace is the percent over the part of the window that has passed. The Claude pane measures its 5 hours over recent samples, so the two can differ early in a window.
 
-U5. **From 90%** the limit's arc and its line are amber, and the warning sign stands on its line and beside the name on the button.
+U5. **From 90%** the limit's arc, its pace's arc and its line are amber, and the warning sign stands on its line and beside the name on the button.
 
 U6. **Old figures.** Figures read more than 15 minutes ago say so in the opened part: `read 3h ago`. A limit whose reset has passed is not in the data.
 
@@ -546,7 +546,7 @@ These are choices that the spec does not make.
 6. **Allow once** stands after the whole input, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).
 8. A decision that the lead flagged adds no number to the Decisions tab (F3).
-9. The dial, with no graph of how the context grew, and the plan usage with the pace mark (C13 to C16, U1 to U6).
+9. The dial, with no graph of how the context grew, and the plan usage with its pace (C13 to C16, U1 to U6).
 10. A colour for each app and for each state of a pull request (K9, K10).
 11. No button at the right of a row (C5, Q1). That the button goes into the opened row was the lead's pick, from the owner's words.
 

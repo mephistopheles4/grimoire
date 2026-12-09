@@ -195,7 +195,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .plan:hover, .plan[aria-expanded='true'] { background: var(--raised); }
 .plan[aria-disabled] { cursor: default; }
 .rings { flex: none; width: 28px; height: 28px; fill: none; stroke-width: 4; } .rings.large { width: 52px; height: 52px; }
-.mark-edge { stroke: var(--raised); stroke-width: 3.4; } .mark { stroke: var(--text); stroke-width: 1.5; }
+.ahead { stroke: color-mix(in srgb, var(--app) 30%, var(--raised)); } .ahead.low { stroke: color-mix(in srgb, var(--warn-line) 35%, var(--raised)); }
 .plan-name { display: flex; align-items: center; gap: 4px; font-weight: 500; line-height: 17px; }
 .plan-name .small { margin-left: 4px; font-weight: 400; }
 .plan-name .icon, .limit .icon { width: 13px; height: 13px; }
@@ -203,6 +203,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .limit { display: flex; align-items: center; gap: 6px; line-height: 19px; white-space: nowrap; }
 .limit .strong { min-width: 30px; text-align: right; }
 .resets { min-width: 78px; text-align: right; } .limit:not(.warn) .resets { color: var(--soft); }
+.pace { line-height: 16px; margin-bottom: 2px; white-space: nowrap; }
 .key-week { color: var(--app); } .key-hours { color: color-mix(in srgb, var(--app) 70%, var(--ground)); }
 .autonomy { padding: 10px var(--side) 12px; }
 .autonomy > .row { align-items: baseline; margin-bottom: 6px; }
