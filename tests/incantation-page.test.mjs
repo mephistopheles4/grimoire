@@ -1858,7 +1858,7 @@ test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   pre.app.tools.voice_settings = inputs => (preCalls.push(inputs), { data: { wisp: pre.server.view.wisp } });
   await pre.press('Wisp settings');
   const prePop = pre.page.getElementById('wisp-settings');
-  assert.match(prePop.textContent, /not set up yet/i);
+  assert.match(prePop.textContent, /not set up\./i);
   const preCount = preCalls.length;
   prePop.all().find(el => el.getAttribute('data-preset') === 'wisp').onkeydown({ key: 'ArrowRight', preventDefault() {} });
   await settle();
@@ -2004,6 +2004,112 @@ const pressAgain = async (button, pop) => {
   button.onclick({ detail: 1, preventDefault() {} });
   await settle();
 };
+
+/** A setup that is done, as voice_setup answers it, with what each act was asked (docs/spec/0054, S13). */
+function doneSetup() {
+  const acts = [];
+  const PARTS = ['addon', 'detector', 'python', 'phonon', 'turn', 'hearing'];
+  const answers = {
+    state: () => ({ set: true, runtime: true, hearing: 'parakeet', voice: 'everly', mic: 'Desk Mic One', installing: false }),
+    plan: ({ hearing }) => ({ ok: true, order: PARTS, mb: hearing === 'cohere' ? 300 : 0, minutes: hearing === 'cohere' ? 2 : 0, parts: PARTS.map(part => ({ part, mb: 50, state: part === 'hearing' && hearing === 'cohere' ? 'missing' : 'present' })) }),
+    progress: () => ({ running: false }),
+    devices: () => ({ stamp: '0123456789abcdef', mics: [{ index: 0, name: 'Headset Mic Two' }, { index: 1, name: 'Desk Mic One' }], kept: 1 }),
+    voices: () => ({ voices: [{ id: 'everly', name: 'Everly', lang: 'en' }, { id: 'maple', name: 'Maple', lang: 'en' }], kept: 'everly' }),
+    level: () => ({ digits: '0'.repeat(24) }),
+    play: () => ({ played: true }),
+    choose: () => ({ chosen: true }),
+    install: () => ({ started: true }),
+  };
+  return { acts, tool: inputs => (acts.push(inputs), { data: answers[inputs.act](inputs) }) };
+}
+
+test('0054 claims 20 to 22: Wisp settings shows the kept hearing, voice and mic, and each Change opens that step of the wizard, held while voice is on', async () => {
+  const setup = doneSetup();
+  const { page, app, press, seen } = await openInBrowser({ state: 'ready' });
+  app.tools.voice_setup = setup.tool;
+  app.tools.voice_settings = () => ({ data: { wisp: { installed: true, name: 'Wisp', preset: 'wisp', cues: [], customCues: [], nameGatedCues: true, proactiveGroup: false } } });
+  const pop = page.getElementById('wisp-settings');
+  const change = title => pop.all().find(el => el.getAttribute('aria-label') === `Change ${title}`);
+  const rules = text => assert.doesNotMatch(text, /\bfor now\b|\byet\b|coming soon|other (voice )?languages|https?:|huggingface|\bhf\.co\b/i);
+  const radios = name => page.getElementById('page').all().filter(el => el.getAttribute('name') === name);
+  const chose = () => setup.acts.filter(a => a.act === 'choose').at(-1);
+
+  // Claim 20: the rows say what the wizard's summary says.
+  await press('Wisp settings');
+  assert.match(pop.textContent, /Voice setup/);
+  assert.match(pop.textContent, /English, with Parakeet/);
+  assert.match(pop.textContent, /Everly/);
+  assert.match(pop.textContent, /Desk Mic One/);
+  rules(pop.textContent);
+
+  // Claim 21: Voice opens that step in place, downloads nothing, and Finish writes the voice picked with the kept mic and model.
+  change('Voice').onclick({ detail: 1 });
+  await settle();
+  assert.ok(!pop.matches(':popover-open'), 'the popover closes');
+  assert.match(seen(), /Choose Wisp’s voice/);
+  radios('voice')[1].onchange();
+  await settle();
+  await press('Finish');
+  assert.deepEqual(chose(), { act: 'choose', mic: '1', stamp: '0123456789abcdef', voice: 'maple', hearing: 'parakeet' });
+  assert.match(seen(), /Voice is ready/);
+
+  // Mic: the mic picked, with the kept voice and model.
+  await press('Wisp settings');
+  change('Mic').onclick({ detail: 1 });
+  await settle();
+  assert.match(seen(), /Which mic should Wisp use\?/);
+  radios('mic')[0].onchange();
+  await settle();
+  await press('Continue');
+  await press('Finish');
+  assert.deepEqual(chose(), { act: 'choose', mic: '0', stamp: '0123456789abcdef', voice: 'everly', hearing: 'parakeet' });
+
+  // Back goes to the summary, and drops a model picked and backed out of.
+  await press('Wisp settings');
+  change('Mic').onclick({ detail: 1 });
+  await settle();
+  await press('Back');
+  assert.match(seen(), /Voice setup/);
+  await press('Wisp settings');
+  change('Hears').onclick({ detail: 1 });
+  await settle();
+  radios('hearing')[0].onchange();
+  await settle();
+  await press('Back');
+  assert.match(seen(), /Voice setup/);
+  page.getElementById('page').all().filter(el => el.textContent === 'Change')[1].onclick({ detail: 1 });
+  await settle();
+  await press('Finish');
+  assert.equal(chose().hearing, 'parakeet', 'the kept model, not the one backed out of');
+
+  // Hearing goes on through Download, where the new model is its own part with its own Install.
+  await press('Wisp settings');
+  change('Hears').onclick({ detail: 1 });
+  await settle();
+  assert.match(seen(), /How should Wisp hear you\?/);
+  radios('hearing')[0].onchange();
+  await settle();
+  await press('Continue');
+  assert.match(seen(), /One part\./);
+  assert.equal(setup.acts.filter(a => a.act === 'install').length, 0, 'nothing downloads before Install');
+  await press('Install');
+  assert.deepEqual(setup.acts.filter(a => a.act === 'install'), [{ act: 'install', hearing: 'cohere' }]);
+  rules(seen());
+
+  // Claim 22: while voice is on, each Change is held and says why.
+  const held = doneSetup();
+  const on = await openInBrowser(listening());
+  on.app.tools.voice_setup = held.tool;
+  await on.press('Wisp settings');
+  const heldPop = on.page.getElementById('wisp-settings');
+  assert.match(heldPop.textContent, /Stop voice to change these/);
+  const heldChange = heldPop.all().find(el => el.getAttribute('aria-label') === 'Change Mic');
+  assert.equal(heldChange.getAttribute('aria-disabled'), 'true');
+  heldChange.onclick({ detail: 1 });
+  await settle();
+  assert.ok(heldPop.matches(':popover-open'));
+  assert.deepEqual(held.acts.map(a => a.act).filter(act => act !== 'state'), [], 'no step opened');
+});
 
 test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
   const pc = await openInBrowser(listening());

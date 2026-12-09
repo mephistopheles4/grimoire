@@ -83,6 +83,19 @@ function createSetupWizard(given) {
     if (isLater) await Promise.all([loadPlan(), loadMics()]);
   }
 
+  /** One step of a later visit, from Wisp settings (S13): its Back goes to the summary. */
+  async function openAt(to) {
+    await openSummary();
+    if (isLater) go(to);
+  }
+
+  /** What the summary says is kept, one row each, with the step that changes it. */
+  const summary = () => [
+    { title: 'Hears', value: st?.hearing === 'parakeet' ? 'English, with Parakeet' : `Every language of ${modelName('cohere')}`, to: 'hearing' },
+    { title: 'Voice', value: (voices?.voices ?? []).find(v => v.id === st?.voice)?.name ?? (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), to: 'voice' },
+    { title: 'Mic', value: st?.mic ?? 'Not found now', to: 'mic' },
+  ];
+
   function go(to) {
     step = to;
     note = undefined;
@@ -198,6 +211,14 @@ function createSetupWizard(given) {
     h('button', { key, type: 'button', class: look, ...props, 'aria-disabled': off ? 'true' : undefined, onclick: ({ detail }) => { if (!off && !(detail > 1)) act(); } }, label);
   const next = (label, act, off = false) => button(label, act, { look: 'button main', off, key: `next ${label}` });
   const back = to => button('Back', () => go(to), { look: 'text-button', key: 'back' });
+  /** Back to a later visit's summary: a step left there changes nothing, so the kept model and its plan come back. */
+  function toSummary() {
+    const isOther = Boolean(st?.hearing) && hearing !== st.hearing;
+    if (isOther) hearing = st.hearing;
+    if (isOther || !plan) void loadPlan();
+    go('done');
+  }
+  const backToSummary = () => button('Back', toSummary, { look: 'text-button', key: 'back' });
   const SIGNS = {
     check: 'M3.5 8.5l3 3 6-7',
     bad: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4',
@@ -241,7 +262,7 @@ function createSetupWizard(given) {
       h('label', { class: `choice${hearing === m.id ? ' on' : ''}` },
         h('input', { class: 'radio', type: 'radio', name: 'hearing', checked: hearing === m.id, onchange: () => { hearing = m.id; plan = undefined; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, m.name), h('span', { class: 'facts' }, m.facts.map(f => h('span', { key: f }, f))), h('p', {}, m.text)))))),
-  ], foot: [h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
+  ], foot: [isLater && backToSummary(), h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
 
   function partRow(p) {
     const state = prog?.done?.[p.part];
@@ -311,7 +332,7 @@ function createSetupWizard(given) {
           h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; digits = '0'.repeat(24); startLevel(); render(); } }),
           h('span', { class: 'what' }, h('span', { class: 'strong any' }, m.name), m.index === mics.kept && h('span', { class: 'facts' }, h('span', {}, 'the one you used last')), mic === m.index && levelBar()))))),
       tryBox,
-    ], foot: [back(isLater ? 'done' : 'download'), next('Continue', () => go('voice'), !chosen)] });
+    ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });
   }
 
   function VOICE() {
@@ -330,7 +351,7 @@ function createSetupWizard(given) {
       noteAt('voices'), note?.place?.startsWith('play ') && noteAt(note.place),
       h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices', style: 'margin-top:14px' }, list),
       noteAt('finish'),
-    ], foot: [back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), next('Finish', finish, !ready || mic === undefined || !mics || busy.has('finish'))] });
+    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), next('Finish', finish, !ready || mic === undefined || !mics || busy.has('finish'))] });
   }
 
   function DONE() {
@@ -339,10 +360,7 @@ function createSetupWizard(given) {
     return frame({ at: 'Done', top: !later, body: [
       h('h2', { tabindex: '-1' }, later ? 'Voice setup' : 'Voice is ready'),
       h('p', {}, later ? 'Change one thing. What is on this computer already stays, and only what is new downloads, after its own Install.' : 'Press Start listening and say hello. Wisp greets you first.'),
-      h('dl', { class: 'summary' },
-        row('Hears', st?.hearing === 'parakeet' ? 'English, with Parakeet' : `Every language of ${modelName('cohere')}`, 'hearing'),
-        row('Voice', (voices?.voices ?? []).find(v => v.id === st?.voice)?.name ?? (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), 'voice'),
-        row('Mic', st?.mic ?? 'Not found now', 'mic')),
+      h('dl', { class: 'summary' }, summary().map(r => row(r.title, r.value, r.to))),
       h('p', { class: 'small soft', style: 'margin-top:12px' }, 'Closing this page does not stop the mic.'),
     ], foot: [later && button('Done', close, { look: 'text-button', key: 'close' }), h('span', { key: 'start', style: 'margin-left:auto' }, startButton())] });
   }
@@ -355,6 +373,9 @@ function createSetupWizard(given) {
   return {
     check,
     openSummary,
+    openAt,
+    /** The summary's rows as the last `state` said them, or none before one came (Wisp settings, S13). */
+    summary: () => (st?.set ? summary() : []),
     isShown,
     close,
     /** Whether setup is not done, as the last `state` said: Codex's small form says so (S12). */

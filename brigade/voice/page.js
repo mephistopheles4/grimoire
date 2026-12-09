@@ -29,7 +29,7 @@
   // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (docs/spec/0050, S5.5).
   let multi;
   const wisp = host.canShare !== false && typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, isVoiceOn: () => isActive() })
     : undefined;
   // Multiplayer voice: on every PC page whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1). In an app's
   // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/0053, S6.2).
