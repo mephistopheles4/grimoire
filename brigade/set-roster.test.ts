@@ -26,7 +26,7 @@ import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
-import { folderRefusal, NO_SERVICE, originRefusal } from './start-run.ts'
+import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
@@ -11459,6 +11459,15 @@ test("0055 claim 11: with no lead id from the service, the start is refused befo
   expect([runs(), w.asked, w.leadAsks]).toEqual([[], [], 1])
 })
 
+test("0055 claim 11: the lead id is taken only from a good answer of the service's status", () => {
+  const said = (text: unknown, isError = false) => leadIdAnswer({ isError, content: [{ type: 'text', text }] })
+  expect(said(JSON.stringify({ leadId: LEAD_ID }))).toBe(LEAD_ID)
+  // An error, an older service's members list, a member's empty answer, and an id in another shape give none.
+  for (const [text, isError] of [[JSON.stringify({ leadId: LEAD_ID }), true], ['worker: idle', false], ['{}', false], [JSON.stringify({ leadId: LEAD_ID.toUpperCase() }), false], [JSON.stringify({ leadId: `${LEAD_ID}0` }), false], [undefined, false]] as [unknown, boolean][]) {
+    expect(said(text, isError)).toBe(undefined)
+  }
+})
+
 const QUEUED: [string, (w: World) => void, string][] = [
   ['a deny rule', w => void (w.verdict = { decision: 'deny', reason: 'SECRET rule' }), "the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool"],
 ]
@@ -13576,13 +13585,13 @@ const Q_ID = '22222222-3333-4444-5555-666666666666'
 // A Desktop member, as the engine's session file and its wrapper name one
 // (spec 0006 S3.2, observed on Claude Code 2.1.332).
 const Q_HOST = 'local_0a1b2c3d-4e5f-6789-abcd-ef0123456789'
-async function quietWorld(on: On, $: any, answer?: (e: any) => unknown) {
+async function quietWorld(on: On, $: any, answer?: (e: any) => unknown, over: Record<string, unknown> = {}) {
   const w = sendingWorld(on)
   const seen = submits(on, answer)
   on('session.receive', (_: any, e: any) => e)
   await start($)
   await brigade($)
-  await call($, roster(card('build-q', { desktopId: Q_HOST })))
+  await call($, roster(card('build-q', { desktopId: Q_HOST, ...over })))
   liveRows(w, [{ name: 'build-q', status: 'busy', sessionId: Q_ID, hostSessionId: Q_HOST }])
   await w.clock.advance(10000)
   return { w, seen }
@@ -13619,6 +13628,20 @@ test("spec 0006 C8: a peer's report after the lead's message stops the note, and
   expect(quietNotes(seen)).toEqual([])
   // The lead's own next send opens a new window.
   await sendTo($, { to: 'build-q', message: 'one more' })
+  await w.clock.advance(300000)
+  expect(quietNotes(seen).length).toBe(1)
+})
+
+test("0055 S8.5: a delivered message by the service's send opens a new quiet window, as the lead's own send does", async ($, on) => {
+  const id = '0123456789abcdef'.repeat(2)
+  on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => ({ result: 'delivered' }) as any)
+  const { w, seen } = await quietWorld(on, $, undefined, { bgId: id })
+  await sendTo($, { to: 'build-q', message: 'go on' })
+  await $.session.receive({ origin: { kind: 'peer' }, text: reportFrom(Q_HOST, 'someone') })
+  goIdle(w)
+  await w.clock.advance(300000)
+  expect(quietNotes(seen)).toEqual([])
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'one more' })
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)
 })

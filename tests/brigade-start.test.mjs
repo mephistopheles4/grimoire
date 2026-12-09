@@ -396,7 +396,8 @@ test('0046 S2.4: with every field at its maximum, the lead\'s name included, the
   const repository = `h.io/${Array(10).fill('r'.repeat(18)).join('/')}`.slice(0, 200).replace(/\/$/, 'r');
   const longest = ok(check({ ...GOOD, repository, issue, note }, { id: LEAD_ID, name: 'n'.repeat(64) }));
   const prompt = S.startPrompt(longest);
-  assert.ok(prompt.length > 640 && prompt.length <= 1400, String(prompt.length));
+  // The longest prompt is about 1,000 characters: past the old 640 cap, inside the new one.
+  assert.ok(prompt.length > 1000 && prompt.length <= 1400, String(prompt.length));
 });
 
 test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set', () => {

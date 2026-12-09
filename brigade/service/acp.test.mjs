@@ -1561,8 +1561,12 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   assert.equal(JSON.parse(await lead.call('status', { engine: { lead: true } })).leadId, leadId);
   assert.match(await lead.call('join_as_lead', { name: 'head-chef' }), /named "head-chef"/);
   const engine = (given, more = {}) => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true, leadId, ...more });
-  // An engine with a session title in place of a lead id, as an older mod sends, or a lead id with no record, is refused.
-  for (const more of [{ leadId: undefined, leadName: 'Head chef' }, { leadId: 'f'.repeat(32) }, { leadId: leadId.toUpperCase() }]) {
+  // An engine with a session title in place of a lead id, as an older mod sends, a lead id with no record, or another lead's real id, is refused.
+  const another = await connect(at, { folder });
+  t.after(() => another.close());
+  const anotherId = await leadIdOf(another);
+  assert.ok(anotherId && anotherId !== leadId, 'a second lead has its own id');
+  for (const more of [{ leadId: undefined, leadName: 'Head chef' }, { leadId: 'f'.repeat(32) }, { leadId: leadId.toUpperCase() }, { leadId: anotherId }]) {
     assert.match(await lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(config, more) }), /^\{"refused":"input: /, JSON.stringify(more));
   }
   const viaMod = given => lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(given) });
