@@ -13,9 +13,19 @@ import { onLines, parse } from '../service/wire.ts'
 /** A started listener: a child process, as far as this file uses one. */
 export type Program = EventEmitter & { stdin: Writable; stdout: Readable; kill(): unknown }
 
+/** The phone pipe of a listener this server holds, as its first line gives it (docs/spec/0053, S4.1). */
+export type PhoneAt = { pipe: string; token: string; pipe_version: number; page: number; room: number }
+
+/** One delivery: its text, and its speaker's tag, null for the PC's mic (docs/spec/0053, S4.1). */
+export type Delivery = { answer: string; tag: string | null }
+
 export type Listener = {
   /** One ask, and its answer. Undefined when none came in time, or the listener ended first. */
   ask(verb: string, more?: object, patienceMs?: number): Promise<string | undefined>
+  /** The next delivery, with its speaker's tag. Undefined when none came in time, or the listener ended first. */
+  wait(patienceMs?: number): Promise<Delivery | undefined>
+  /** The phone pipe's address and token, for this server alone; undefined when it has none. */
+  phone: Promise<PhoneAt | undefined>
   /** Why it ended, once it has. */
   ended: Promise<string>
   /** Closes its input, which ends it, and ends it by force when that does not. */
@@ -54,44 +64,62 @@ export function runGuard(home?: string): Promise<string> {
   })
 }
 
+const isPhoneAt = (at: unknown): at is PhoneAt => {
+  const given = at as { [key: string]: unknown } | null
+  return (
+    typeof given === 'object' && given !== null && typeof given.pipe === 'string' && typeof given.token === 'string' && /^[0-9a-f]{64}$/.test(given.token) &&
+    Number.isInteger(given.pipe_version) && Number.isInteger(given.page) && Number.isInteger(given.room)
+  )
+}
+
 export function openListener(program: Program): Listener {
-  const waiting = new Map<unknown, (answer?: string) => void>()
+  const waiting = new Map<unknown, (answer?: Delivery) => void>()
   let last = 0
   let isOver = false
   let finish: (reason: string) => void
   const ended = new Promise<string>(done => (finish = done))
+  let setPhone: (at: PhoneAt | undefined) => void
+  const phone = new Promise<PhoneAt | undefined>(done => (setPhone = done))
   const end = (reason: string) => {
     if (isOver) return
     isOver = true
+    setPhone(undefined)
     for (const settle of [...waiting.values()]) settle()
     finish(reason)
   }
   onLines(program.stdout, line => {
     const message = parse(line)
+    // Only the first line may be the pipe's: one after an answer is none (docs/spec/0053, S4.1).
+    if (message && Object.hasOwn(message, 'phone')) return setPhone(isPhoneAt(message.phone) ? { ...message.phone } : undefined)
+    setPhone(undefined)
     if (typeof message?.ended === 'string') end(message.ended)
-    else if (typeof message?.answer === 'string') waiting.get(message.id)?.(message.answer)
+    else if (typeof message?.answer === 'string') waiting.get(message.id)?.({ answer: message.answer, tag: typeof message.tag === 'string' ? message.tag : null })
   })
   for (const part of [program.stdin, program.stdout]) part.on('error', () => {})
   program.on('error', () => end('gone'))
   // This comes after its output, so a last line is read first.
   program.on('close', () => end('gone'))
 
+  const send = (verb: string, more: object, patienceMs: number): Promise<Delivery | undefined> => {
+    if (isOver) return Promise.resolve(undefined)
+    return new Promise(done => {
+      const id = ++last
+      const settle = (answer?: Delivery) => {
+        clearTimeout(patience)
+        waiting.delete(id)
+        done(answer)
+      }
+      const patience = Number.isFinite(patienceMs) ? setTimeout(settle, patienceMs) : undefined
+      waiting.set(id, settle)
+      program.stdin.write(`${JSON.stringify({ id, do: verb, ...more })}\n`)
+    })
+  }
+
   return {
     ended,
-    ask(verb, more = {}, patienceMs = PATIENCE_MS) {
-      if (isOver) return Promise.resolve(undefined)
-      return new Promise(done => {
-        const id = ++last
-        const settle = (answer?: string) => {
-          clearTimeout(patience)
-          waiting.delete(id)
-          done(answer)
-        }
-        const patience = Number.isFinite(patienceMs) ? setTimeout(settle, patienceMs) : undefined
-        waiting.set(id, settle)
-        program.stdin.write(`${JSON.stringify({ id, do: verb, ...more })}\n`)
-      })
-    },
+    phone,
+    ask: async (verb, more = {}, patienceMs = PATIENCE_MS) => (await send(verb, more, patienceMs))?.answer,
+    wait: (patienceMs = Infinity) => send('wait', {}, patienceMs),
     close() {
       program.stdin.end()
       const force = setTimeout(() => program.kill(), KILL_MS)

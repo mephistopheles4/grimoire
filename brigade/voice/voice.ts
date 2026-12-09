@@ -68,8 +68,37 @@ export const randomMark = (length: number) => Array.from({ length }, () => LETTE
 type Line = { n: number; id: string; hasWords: boolean; isLost: boolean; isTold: boolean }
 /** The line the page is sending. `dropped` is how many lost ones it tells of, and `asked` the say-back that it may answer. */
 type Current = { line: Line; text: string; heard: string[]; dropped: number; asked: number | undefined; isGiven: boolean; tries: number; timer?: NodeJS.Timeout }
-/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. */
-type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean }
+/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/0053, S4.1). */
+export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; tag: string | null }
+
+/** Who a delivery's tag names (docs/spec/0053, S5.2): this computer's mic, the phone the owner marked as theirs, or a guest. */
+export type Speaker = { kind: 'pc' } | { kind: 'owner-phone'; phone: string } | { kind: 'guest'; person: string; phone: string }
+
+const NAME = '[\\p{L}\\p{N} -]{1,32}'
+const OWNER_TAG = new RegExp(`^\\[voice from the owner on "(${NAME})"\\]$`, 'u')
+const GUEST_TAG = new RegExp(`^\\[voice from (${NAME}) on "(${NAME})"\\]$`, 'u')
+
+/** A tag is the owner's only in the owner's own form; any other, one that can't be read included, is a guest's. */
+export function speakerOf(tag: string | null): Speaker {
+  if (tag === null) return { kind: 'pc' }
+  const mine = OWNER_TAG.exec(tag)
+  if (mine) return { kind: 'owner-phone', phone: mine[1] as string }
+  const guest = GUEST_TAG.exec(tag)
+  return guest ? { kind: 'guest', person: guest[1] as string, phone: guest[2] as string } : { kind: 'guest', person: 'someone', phone: 'a phone' }
+}
+
+const isOwners = (tag: string | null) => speakerOf(tag).kind !== 'guest'
+
+/** The beginning of a line (S5.2): `label` for the PC's mic, it and the phone for the owner's phone, and `[guest` for a guest, so a guest's never begins as the owner's. */
+function labelOf(label: string, tag: string | null): string {
+  const speaker = speakerOf(tag)
+  if (speaker.kind === 'pc') return label
+  if (speaker.kind === 'owner-phone') return `${label} on "${speaker.phone}"`
+  return `${label.replace(/^\[voice/, '[guest').slice(0, -1)} from ${speaker.person} on "${speaker.phone}"]`
+}
+
+/** The listener's line that names a phone's speaker: the tag beside the delivery says it, so it goes no further. */
+const FROM = /^from \[voice from /
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
@@ -165,14 +194,15 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   async function hear(): Promise<void> {
     for (;;) {
-      const out = await listener.ask('wait', {}, Infinity)
+      const delivery = await listener.wait()
+      const out = delivery?.answer
       // What was on its way before a closing mic was muted still counts.
       if (out === undefined || (!isOn() && last !== 'waits') || /^(stopped|listener error .*)$/m.test(out)) return
-      take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:')))
+      take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:') && !FROM.test(line)), delivery?.tag ?? null)
     }
   }
 
-  function take(given: string[]): void {
+  function take(given: string[], tag: string | null): void {
     const words = given.flatMap(line => HEARD.exec(line)?.[1] ?? []).map(text => text.replace(/\\(["\\])/g, '$1'))
     notices.push(...given.filter(line => line !== 'progress-due').map(line => line.replace(/^plays (\d+)$/, (_, plays) => `plays ${Math.max(0, Number(plays) - takenOut)}`)))
     const spokenText = words.join(' ')
@@ -180,8 +210,10 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       turns++
       own = takenOut = 0
       isWorking = false
-      heard = spokenText
-      transcript = [...transcript, { from: 'mic' as const, who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
+      if (tag === null) {
+        heard = spokenText
+        transcript = [...transcript, { from: 'mic' as const, who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }].slice(-MAX_LINES)
+      }
     }
     const isReady = given.some(line => line.startsWith('ready '))
     if (isReady && phase === 'starting') phase = 'on'
@@ -190,12 +222,13 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     if (given.includes('say-failed')) unplayed = 'say-failed'
     fallback = given.flatMap(line => /^mic-fallback "(.*)"$/.exec(line)?.[1] ?? [])[0] ?? fallback
     if (words.length > 0 || isReady || isLostTurn) {
-      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn })
+      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn, tag })
       notices = []
     } else {
       notices = [...new Set(notices)]
     }
-    if (words.some(isClosing)) return close(ENDS.phrase)
+    // A closing phrase ends voice only from the owner's mic or phone; a guest's is an ordinary line (S5.4).
+    if (isOwners(tag) && words.some(isClosing)) return close(ENDS.phrase)
     offer()
     if (given.includes('progress-due')) void sayProgress()
   }
@@ -218,10 +251,23 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     open({ state: phase, line: { id: given.line.id, text: given.text } })
   }
 
+  /** How many waiting deliveries go into one line: those of one speaker, and the notices with no speaker among them (S5.1). */
+  function oneSpeaker(): number {
+    let speaker: string | null | undefined
+    const other = pending.findIndex(({ hasWords, tag }) => {
+      if (!hasWords) return false
+      if (speaker === undefined) speaker = tag
+      return tag !== speaker
+    })
+    return other < 0 ? pending.length : other
+  }
+
   function make(isLast: boolean): Current {
-    const batch = pending.splice(0)
+    const batch = pending.splice(0, oneSpeaker())
+    const tag = batch.find(({ hasWords }) => hasWords)?.tag ?? null
     const before = asked
-    if (asked !== undefined && batch.some(({ turn }) => turn > (asked as number))) asked = undefined
+    // Only the owner's turn answers a say-back (S5.4): a guest's leaves `asked` until the model's next plain `say`.
+    if (asked !== undefined && batch.some(({ turn, tag }) => turn > (asked as number) && isOwners(tag))) asked = undefined
     const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), isLost: false, isTold: false }
     lines.push(line)
     const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
@@ -237,7 +283,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       pendingRename = undefined
     }
     const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...namePart, ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
-    const made = { line, text: `${label} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
+    const made = { line, text: `${labelOf(label, tag)} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
     dropped = 0
     if (isLast) last = 'made'
     return made
