@@ -187,7 +187,7 @@ jobs:
       # The gate is a Node script. The runner ships a Node, and pinning the
       # version here means the gate runs on the same one check.yml uses rather
       # than on whatever the image happens to carry.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
 
