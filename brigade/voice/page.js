@@ -36,6 +36,11 @@
   multi = host.canShare !== false && typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, ...(!isBrowser && { popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
+  // The setup wizard (docs/spec/0054, S12): on every PC page whose script has it, never on a phone's.
+  const setup = host.canShare !== false && typeof createSetupWizard === 'function'
+    ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => startButton() })
+    : undefined;
+  let isSetupAsked = false; // the wizard has asked once whether setup is done
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (docs/spec/0044-incantation-hears-through-the-page.md, S4).
   const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
 
@@ -677,6 +682,8 @@
 
   /** Inside the chat, in Codex: the state, and nothing to press (I19). */
   function small() {
+    if (!isActive() && setup?.needsSetup()) return h('div', { key: 'small', class: 'small-form' }, icon('mic'),
+      h('div', {}, h('p', { class: 'strong' }, 'Voice is not set up'), h('p', { class: 'soft' }, 'Press Expand to set it up.')));
     const word = isActive() ? wordNow() : undefined;
     const says = word === undefined ? 'Voice is off'
       : { starting: 'Voice is starting', stopping: 'Voice is stopping', 'no answer': 'The voice server does not answer', muted: 'Voice is on. The mic is muted', on: 'Voice is on' }[word] ?? `Voice is on. ${capital(word)}`;
@@ -691,8 +698,17 @@
       if (misses > 0) return whole(`The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));
     }
+    if (setup && !isSetupAsked && !isActive()) {
+      isSetupAsked = true;
+      void setup.check();
+    }
     if (!host.isDocked()) return small();
-    return isActive() ? whileOn() : PARTS[view.state]?.();
+    if (isActive()) {
+      if (setup?.isShown()) setup.close();
+      return whileOn();
+    }
+    if (setup?.isShown() && view.state !== 'elsewhere') return setup.draw();
+    return PARTS[view.state]?.();
   }
 
   // --- what starts it all ---

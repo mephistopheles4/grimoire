@@ -20,8 +20,8 @@ const script = () => read('creature.js') + read('page.js')
  */
 export const voicePage = (hasRoom = VOICE_ROOM) =>
   assemblePage(
-    sharedStyle() + read('page.css') + read('wisp-settings.css') + (hasRoom ? read('multiplayer.css') : ''),
-    sharedScript() + (hasRoom ? read('qr.js') + read('multiplayer.js') : '') + read('wisp-settings.js') + script(),
+    sharedStyle() + read('page.css') + read('wisp-settings.css') + read('wizard.css') + (hasRoom ? read('multiplayer.css') : ''),
+    sharedScript() + (hasRoom ? read('qr.js') + read('multiplayer.js') : '') + read('wisp-settings.js') + read('wizard.js') + script(),
     read('page.html'),
   )
 
@@ -31,8 +31,8 @@ export const voicePage = (hasRoom = VOICE_ROOM) =>
  */
 export const browserVoicePage = () => ({
   ...assembleBrowserPage(
-    sharedStyle() + read('page.css') + read('wisp-settings.css') + read('multiplayer.css'),
-    browserScript() + read('qr.js') + read('multiplayer.js') + read('wisp-settings.js') + read('mic-sound.js') + read('page-mic.js') + script(),
+    sharedStyle() + read('page.css') + read('wisp-settings.css') + read('wizard.css') + read('multiplayer.css'),
+    browserScript() + read('qr.js') + read('multiplayer.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + script(),
     read('browser.html'),
   ),
   worklet: read('worklet.js'),

@@ -560,6 +560,8 @@ async function openInBrowser(view, options = {}) {
   const server = { view, status: 200, waiting: [], hear: isOn => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
   const answers = {
     voice_view: () => ({ data: server.view }),
+    // Setup is done, unless a test says otherwise (docs/spec/0054, S12).
+    voice_setup: () => ({ data: { set: true, runtime: true } }),
     voice_next: () => new Promise(done => server.waiting.push(done)),
     voice_mute: () => ({ data: {} }),
     voice_stop: () => ({ data: {} }),
@@ -801,7 +803,7 @@ async function beTheApp(html, steps) {
   let give;
   let show;
   const say = message => frame.contentWindow.postMessage(message, '*');
-  const tools = new Map([['voice_view', () => view], ['voice_start', () => ({ state: 'starting' })], ['voice_next', () => new Promise(done => (give = done))]]);
+  const tools = new Map([['voice_view', () => view], ['voice_setup', () => ({ set: true, runtime: true })], ['voice_start', () => ({ state: 'starting' })], ['voice_next', () => new Promise(done => (give = done))]]);
   addEventListener('message', async ({ data }) => {
     if (data.shown) return show(data.shown);
     const { id, method, params } = data;
@@ -812,7 +814,7 @@ async function beTheApp(html, steps) {
       answer({});
     }
     if (method !== 'tools/call') return;
-    if (params.name !== 'voice_view') seen.calls.push(params.name);
+    if (params.name !== 'voice_view' && params.name !== 'voice_setup') seen.calls.push(params.name);
     const tool = tools.get(params.name);
     answer({ content: [], structuredContent: typeof tool === 'function' ? await tool() : {} });
   });
