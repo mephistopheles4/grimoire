@@ -1327,3 +1327,17 @@ test('0053 claim 4: "What was said" names the mic, the owner\'s phone, a guest\'
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('0053 claim 6: the server\'s end closes the room: it frees the lock and keeps no phone', async () => {
+  mock.timers.reset();
+  const { folder, room } = await roomOptions();
+  try {
+    const { app, page } = await voiceOn({ hasRoom: true, room });
+    assert.equal((await page.multiplayer({ isOn: true })).isOn, true);
+    assert.ok(existsSync(join(folder, 'phone-host.lock')));
+    await app.server.close();
+    assert.equal(existsSync(join(folder, 'phone-host.lock')), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

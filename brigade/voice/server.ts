@@ -49,8 +49,8 @@ export type ServerOptions = {
 export type Server = {
   /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
   answer(message: Message | undefined): Promise<Message | undefined>
-  /** Ends the listener. */
-  close(): void
+  /** Ends the listener, and closes the phone room: its port, its phones and its lock (docs/spec/0053, S4.2). */
+  close(): Promise<void>
 }
 
 const MIME = 'text/html;profile=mcp-app'
@@ -130,11 +130,11 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   let phoneAt: PipeAt | undefined
 
   /** Closes the room: voice stopping, the listener ending, or this server ending (S4.2). */
-  function closeRoom(): void {
+  function closeRoom(): Promise<void> {
     const was = room
     room = undefined
     phoneAt = undefined
-    void was?.close()
+    return was?.close() ?? Promise.resolve()
   }
 
   function makeRoom(): Room {
@@ -224,7 +224,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     const { chat } = from
     const key = args.key as string
     const isStarter = voice?.key === key && voice.chat === chat
-    if (room && !voice?.isOn()) closeRoom()
+    if (room && !voice?.isOn()) void closeRoom()
     if (name === 'voice_start') return start(chat, key)
     if (name === 'voice_multiplayer') return isStarter ? multiplayer(args) : refused(REFUSED.starter)
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
@@ -282,7 +282,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     setup = await guard(home)
     if (setup !== 'ok') return refused(setup)
     if (voice?.isActive()) return elsewhere
-    closeRoom()
+    void closeRoom()
     const listener = openListener(listen(home))
     voice = startVoice({ chat, key, label, listener, readMic, home })
     const own = voice
@@ -291,7 +291,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       if (voice === own) phoneAt = pipeFromHolder(given, home)
     })
     void listener.ended.then(() => {
-      if (voice === own) closeRoom()
+      if (voice === own) void closeRoom()
     })
     return done({ state: 'starting' })
   }
@@ -369,8 +369,9 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       return error(-32601, 'The voice server does not know this method.')
     },
     close: () => {
-      closeRoom()
+      const closed = closeRoom()
       voice?.drop()
+      return closed
     },
   }
 }

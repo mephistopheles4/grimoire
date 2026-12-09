@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
@@ -215,13 +215,15 @@ const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(
 export const HOST_LOCK = 'phone-host.lock'
 /** How long a taker waits after taking over a stale lock before it reads it back: two at once leave the last one's. */
 const SETTLE_MS = 100
+/** A lock its holder has not refreshed for this long is stale: three of its 30-second checks. */
+const STALE_MS = 90 * 1000
 
 export type HostLock = {
   /** Takes the lock, or keeps it. False while another live process holds it, or when this one lost it. */
   take(): Promise<boolean>
   /** Lets it go, when this process holds it. */
   release(): void
-  /** Whether this process holds it now, as the file says. */
+  /** Whether this lock holds it now, as the file says. */
   holds(): boolean
   /** Whether another live process holds it now. */
   elsewhere(): boolean
@@ -232,6 +234,8 @@ export type HostLockOptions = {
   pid?: number
   isAlive?(pid: number): boolean
   settleMs?: number
+  staleMs?: number
+  now?(): number
 }
 
 /** Whether a process of that id runs: one this account may not signal runs too. */
@@ -245,27 +249,33 @@ export function isAlive(pid: number): boolean {
 }
 
 /**
- * The lock file holds the holder's process id alone. It is made only if absent, by a hard link from a file already written,
+ * The lock file holds the holder's process id and a random mark of that lock, and its holder refreshes its time at each
+ * check. It is made only if absent, by a hard link from a file already written,
  * so nobody reads it half made. A lock whose process is gone is taken over by an atomic rename of a new lock onto it; the
- * taker then reads it back and goes on only if it holds its own process id.
+ * taker then reads it back and goes on only if it holds its own mark. A lock is gone when its process is, when its holder
+ * has not refreshed it for 90 seconds (a reused process id refreshes nothing), or when it does not read.
  */
-export function openHostLock(folder: string, { pid = process.pid, isAlive: alive = isAlive, settleMs = SETTLE_MS }: HostLockOptions = {}): HostLock {
+export function openHostLock(folder: string, { pid = process.pid, isAlive: alive = isAlive, settleMs = SETTLE_MS, staleMs = STALE_MS, now = Date.now }: HostLockOptions = {}): HostLock {
   const file = join(folder, HOST_LOCK)
+  /** This lock's own mark: a second lock of the same process, or a process that reuses a dead holder's id, is not this one. */
+  const mark = `${pid} ${randomBytes(12).toString('hex')}`
   let isHeld = false
 
-  function holder(): number | undefined {
+  /** What the file says: its holder's id and mark, `unread` for a file that does not read, or undefined for none. */
+  function holder(): { pid: number; mark: string; at: number } | 'unread' | undefined {
     try {
       const text = readFileSync(file, 'utf8').trim()
-      return /^[1-9]\d{0,9}$/.test(text) ? Number(text) : 0
+      const at = statSync(file).mtimeMs
+      return /^[1-9]\d{0,9} [0-9a-f]{24}$/.test(text) ? { pid: Number(text.split(' ')[0]), mark: text, at } : 'unread'
     } catch {
-      return undefined
+      return existsSync(file) ? 'unread' : undefined
     }
   }
 
   function written(): string {
     mkdirSync(folder, { recursive: true })
     const temp = `${file}.${pid}.${randomBytes(6).toString('hex')}.tmp`
-    writeFileSync(temp, String(pid))
+    writeFileSync(temp, mark)
     return temp
   }
 
@@ -281,16 +291,26 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
     }
   }
 
-  const holds = () => holder() === pid
+  /** Another holder that lives: its process runs and it has kept the lock fresh. A reused id keeps no lock fresh. */
+  const isLive = (other: ReturnType<typeof holder>) =>
+    typeof other === 'object' && other.mark !== mark && now() - other.at < staleMs && alive(other.pid)
+  const holds = () => {
+    const other = holder()
+    return typeof other === 'object' && other.mark === mark
+  }
   return {
     async take() {
-      if (isHeld && holds()) return true
+      if (isHeld && holds()) {
+        // The holder keeps it fresh at each check, so a lock nobody keeps goes stale whatever its id now names.
+        try {
+          utimesSync(file, new Date(now()), new Date(now()))
+        } catch {}
+        return true
+      }
       isHeld = false
       if (make()) return (isHeld = true)
       const other = holder()
-      if (other === pid) return (isHeld = true)
-      // A lock with a live process is that process's; one with none, or that does not read, is stale.
-      if (other === undefined || (other !== 0 && alive(other))) return false
+      if (other === undefined || isLive(other)) return false
       const temp = written()
       try {
         renameSync(temp, file)
@@ -306,10 +326,7 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
       isHeld = false
     },
     holds,
-    elsewhere() {
-      const other = holder()
-      return other !== undefined && other !== 0 && other !== pid && alive(other)
-    },
+    elsewhere: () => isLive(holder()),
   }
 }
 
@@ -435,6 +452,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
     if (!wasHolder) {
       store.reload()
+      // The voice server's room is new at each press: a guest of a room that ended unclosed, as when the app was
+      // killed, joins again with this room's code. The owner's own phone keeps its mark (0053, S5.3).
+      if (!keepsSwitch) store.clearGuests()
       wasHolder = true
     }
     const network = await networkNow()

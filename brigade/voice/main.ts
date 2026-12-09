@@ -15,7 +15,15 @@ process.on('uncaughtException', () => {
 })
 
 const server = openServer({ isCodex: process.argv.includes('--host=codex'), isMember: process.env[MEMBER_VARIABLE] !== undefined })
-const leave = () => process.exit(0)
+/** How long the end waits for the phone room to close: its port, its phones and its lock (docs/spec/0053, S4.2). */
+const CLOSE_MS = 2000
+let isLeaving = false
+const leave = () => {
+  if (isLeaving) return
+  isLeaving = true
+  const late = new Promise(done => setTimeout(done, CLOSE_MS).unref())
+  void Promise.race([server.close().catch(() => {}), late]).finally(() => process.exit(0))
+}
 process.stdout.on('error', leave)
 process.stdin.on('error', leave)
 process.stdin.on('end', leave)

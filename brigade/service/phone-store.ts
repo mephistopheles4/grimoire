@@ -113,6 +113,8 @@ export type PhoneStore = {
   disconnect(id: string): boolean
   /** Forgets every phone, and keeps the file. */
   clear(): void
+  /** Forgets every phone but the one marked **This is me**: a new room of the voice server's lets in no key of an earlier one (docs/spec/0053, S4.2). */
+  clearGuests(): void
   /** Reads both files afresh, as a new holder of the host lock does (docs/spec/0053, S4.2). */
   reload(): void
   /** Deletes `phones.json`, any `phones.json.bad` and `phone-owner.json` (S6.5). */
@@ -218,6 +220,11 @@ export function openPhoneStore(folder: string): PhoneStore {
       if (phones.length === before) return false
       write()
       return true
+    },
+    clearGuests() {
+      if (phones.every(phone => phone.mine)) return
+      phones = phones.filter(phone => phone.mine)
+      write()
     },
     reload() {
       phones = read()

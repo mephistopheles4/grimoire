@@ -6,7 +6,7 @@ import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -2011,7 +2011,7 @@ test('0053 claim 5: one process holds phone-host.lock; another is refused while 
   const one = openHostLock(folder, { pid: 101, isAlive: alive, settleMs: 5 });
   const two = openHostLock(folder, { pid: 202, isAlive: alive, settleMs: 5 });
   assert.equal(await one.take(), true);
-  assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), '101');
+  assert.match(readFileSync(join(folder, HOST_LOCK), 'utf8'), /^101 [0-9a-f]{24}$/);
   assert.equal(await two.take(), false);
   assert.equal(two.elsewhere(), true);
   assert.equal(one.elsewhere(), false);
@@ -2024,20 +2024,20 @@ test('0053 claim 5: one process holds phone-host.lock; another is refused while 
 });
 
 test('0053 claim 5: a lock whose process is gone, or that does not read, is taken over at the next attempt', async () => {
-  for (const stale of [String(DEAD), 'not a pid']) {
+  for (const stale of [`${DEAD} ${'b'.repeat(24)}`, 'not a pid']) {
     const folder = folderNow();
     writeFileSync(join(folder, HOST_LOCK), stale);
     const lock = openHostLock(folder, { pid: 303, isAlive: aliveBut([DEAD]), settleMs: 5 });
     assert.equal(lock.elsewhere(), false);
     assert.equal(await lock.take(), true, stale);
-    assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), '303');
+    assert.match(readFileSync(join(folder, HOST_LOCK), 'utf8'), /^303 /);
   }
 });
 
 test('0053 claim 5: two takeovers of a stale lock at once leave one holder', async () => {
   for (let round = 0; round < 5; round++) {
     const folder = folderNow();
-    writeFileSync(join(folder, HOST_LOCK), String(DEAD));
+    writeFileSync(join(folder, HOST_LOCK), `${DEAD} ${'b'.repeat(24)}`);
     const alive = aliveBut([DEAD]);
     const locks = [404, 505, 606].map(pid => openHostLock(folder, { pid, isAlive: alive, settleMs: 20 }));
     const took = await Promise.all(locks.map(lock => lock.take()));
@@ -2088,7 +2088,7 @@ test('0053 claim 5: while the voice server holds the lock, the service opens no 
 test('0053 claim 5: a host that took the lock over reads phones.json and the owner\'s name afresh', async () => {
   const folder = folderNow();
   const port = await freePort();
-  const access = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 333, isAlive: aliveBut([]) }) });
+  const access = accessWith(folder, port, { lock: openHostLock(folder, { pid: 333, isAlive: aliveBut([]) }) });
   const store = openPhoneStore(folder);
   store.setOwner('Sam');
   store.join('Maya', 'Pixel', ADDRESS, Date.now());
@@ -2146,7 +2146,7 @@ test('0053 claim 5: in the service, each phone command is refused with its NEXT 
   const folder = join(work, `service-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   // A live process that is not this one: the test's parent.
-  writeFileSync(join(folder, HOST_LOCK), String(process.ppid));
+  writeFileSync(join(folder, HOST_LOCK), `${process.ppid} ${'a'.repeat(24)}`);
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
   const port = await freePort();
   const config = process.env.CLAUDE_CONFIG_DIR;
@@ -2168,11 +2168,41 @@ test('0053 claim 5: in the service, each phone command is refused with its NEXT 
     }
     assert.ok(await isRefused(ask(port, '/')));
     for (const file of ['phone.on', 'phones.json', 'phone-owner.json']) assert.ok(!existsSync(join(folder, file)), file);
-    assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), String(process.ppid), 'the other host keeps its lock');
+    assert.equal(readFileSync(join(folder, HOST_LOCK), 'utf8'), `${process.ppid} ${'a'.repeat(24)}`, 'the other host keeps its lock');
   } finally {
     who.close?.();
     await service.close();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;
   }
+});
+
+test('0053 S4.2: a new room of the voice server lets in no guest of a room that ended unclosed; the owner\'s own phone keeps its mark', async () => {
+  const folder = folderNow();
+  const port = await freePort();
+  const store = openPhoneStore(folder);
+  const guest = store.join('Maya', 'Pixel', ADDRESS, Date.now());
+  const mine = store.join('Sam', 'Phone', ADDRESS, Date.now());
+  store.mark(mine.phone.id, true);
+  const voice = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 888, isAlive: aliveBut([]) }) });
+  await voice.on();
+  assert.deepEqual(voice.status().phones.map(p => [p.person, p.mine]), [['Sam', true]]);
+  assert.equal((await ask(port, '/call', { key: guest.key.header, cookie: guest.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'the old guest\'s key is refused');
+});
+
+test('0053 claim 5: a lock whose id a live process reuses, but that nobody kept fresh, is stale; a second lock of one process is not the first', async () => {
+  const folder = folderNow();
+  writeFileSync(join(folder, HOST_LOCK), `${process.ppid} ${'c'.repeat(24)}`);
+  const old = new Date(Date.now() - 5 * 60 * 1000);
+  utimesSync(join(folder, HOST_LOCK), old, old);
+  const lock = openHostLock(folder, { settleMs: 5 });
+  assert.equal(lock.elsewhere(), false);
+  assert.equal(await lock.take(), true);
+  const twin = openHostLock(folder, { settleMs: 5 });
+  assert.equal(twin.holds(), false, 'same process id, another lock');
+  assert.equal(twin.elsewhere(), true);
+  assert.equal(await twin.take(), false);
+  twin.release();
+  assert.ok(lock.holds(), 'a twin releases nothing of the holder\'s');
+  lock.release();
 });
