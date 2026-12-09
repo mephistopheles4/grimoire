@@ -23,7 +23,7 @@ import { copyPrint, isNewer } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run } from './processes.ts';
-import { logEnds, startService } from './service.ts';
+import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions } from './shim.ts';
 import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
@@ -818,4 +818,13 @@ test('0048 claims 1 and 3, a real shim and service: the mod renews its key throu
   for (const line of lead.out) for (const value of [renewSecretOf(keyOf(key)), secret]) assert.equal(line.includes(value), false);
   await lead.close();
   await service.close();
+});
+
+test('0055 S5.4: an answer counts as written only when its write succeeds; none to write and a failed write do not', () => {
+  const said = [];
+  const socket = problem => ({ write: (_text, done) => (done(problem), true) });
+  writeAnswer(socket(undefined), { id: 1 }, isWritten => said.push(isWritten));
+  writeAnswer(socket(new Error('EPIPE')), { id: 2 }, isWritten => said.push(isWritten));
+  writeAnswer(socket(undefined), undefined, isWritten => said.push(isWritten));
+  assert.deepEqual(said, [true, false, false]);
 });

@@ -102,7 +102,7 @@ describe('lead relay', () => {
     await tick()
     expect(w.submits).toEqual([{ text: `${ENTRY(1, 'Done: PR 12.')}\n\n${ENTRY(2, 'One more.')}`, asUser: undefined }])
     expect(tooks(w)).toEqual([1, 2])
-    // The same entry offered again while it is held is not sent twice.
+    // An entry the engine refused goes again after its rest, once, even though the service offers it again meanwhile.
     offer(w, { n: 3, text: ENTRY(3, 'Third.') })
     w.refuse = 1
     await tick()
@@ -158,6 +158,9 @@ describe('lead relay', () => {
     leadPost($, 'Brigade (plugin note): another.', ok => landed.push(ok))
     await tick()
     expect(landed).toEqual([false, true])
+    // Each went into the chat once: a dropped note is let go at once, for the mod's own watch to send again.
+    const said = (part: string) => w.submits.filter(s => s.text.includes(part)).length
+    expect([said('a fixed note.'), said('another.')]).toEqual([1, 1])
     await finish($, w)
   })
 

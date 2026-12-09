@@ -620,6 +620,8 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.deepEqual((await liveWaitPoll).structuredContent, {});
 
   // Stop & flush both members so live members = 0 for isolated restart test; verify a flood of leads with no page does NOT evict A!
+  // This flood used Codex chats while Codex had no page. A Codex chat now keeps wake state of its own (spec 0055, S5.2),
+  // so a flood of them is a flood of real leads; what still holds is that callers with no page leave A's state alone.
   await lead.call('stop', { member: 'worker' }, ofModel(A));
   await lead.call('stop', { member: 'peer' }, ofModel(A));
   for (let i = 0; i < 102; i++) {

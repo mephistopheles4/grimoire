@@ -719,13 +719,20 @@ test('0055 S5.4: an entry handed out by pull leaves only once the answer that ca
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
+  const answer = () => new AbortController().signal;
   await members.call('send', other, { member: id, message: 'Kept.' });
-  assert.equal(members.inbox(lead, undefined).length, 1);
-  assert.deepEqual(members.inbox(lead, undefined), [], 'not twice while its answer is on its way');
-  members.written(lead, false);
-  assert.equal(members.inbox(lead, undefined).length, 1, 'a failed write loses none');
-  members.written(lead, true);
-  assert.deepEqual(members.inbox(lead, undefined), []);
+  const [first, beside, second, third] = [answer(), answer(), answer(), answer()];
+  assert.equal(members.inbox(lead, undefined, first).length, 1);
+  assert.deepEqual(members.inbox(lead, undefined, beside), [], 'not twice while its answer is on its way');
+  // Another answer on the same connection settles none of it, written or not.
+  members.written(beside, true);
+  members.written(beside, false);
+  assert.deepEqual(members.inbox(lead, undefined, answer()), [], 'still on its way');
+  members.written(first, false);
+  assert.equal(members.inbox(lead, undefined, second).length, 1, 'a failed write loses none');
+  members.written(second, true);
+  members.written(second, false);
+  assert.deepEqual(members.inbox(lead, undefined, third), [], 'a written answer took it out for good');
 });
 
 test("0055 S4.4: a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 20000 }, async t => {
@@ -737,8 +744,9 @@ test("0055 S4.4: a lead that waits on its inbox is woken when a member's message
   await members.call('start', sender, request({ folder, name: 'worker' }));
   const member = members.caller({ folder, member: harness.members.get('worker').id });
   await members.call('send', member, { member: id, message: 'm1' });
-  members.inbox(lead, undefined);
-  members.written(lead, true);
+  const carried = new AbortController().signal;
+  members.inbox(lead, undefined, carried);
+  members.written(carried, true);
   assert.equal((await members.call('send', member, { member: id, message: 'm2' })).text, INBOX_SAYS.leadCapped(id));
   t.mock.timers.tick(HOUR - 10_000);
   const waited = members.call('wait', lead, {});

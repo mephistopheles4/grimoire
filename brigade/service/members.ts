@@ -272,7 +272,7 @@ type LeadInbox = { held: LeadHeld[]; next: number; handed: number[]; waits: Set<
  * the tries that failed, whether it went to the pull after its third, and the connection whose answer carries it
  * by pull until that answer is written.
  */
-type LeadHeld = Held & { n: number; tries: number; out?: { connection: string; timer: NodeJS.Timeout }; toPull?: boolean; pulledBy?: string }
+type LeadHeld = Held & { n: number; tries: number; out?: { connection: string; timer: NodeJS.Timeout }; toPull?: boolean; pulledBy?: AbortSignal }
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (0055, S5.2). */
 type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void }
@@ -340,7 +340,7 @@ export type Members = {
   /** The fixed lines for a lead's answer: one for each member it steers that a session asks to rejoin as, once in 10 minutes (0038, S4.2). */
   rejoinNotes(caller: Caller, lead: string | undefined): string[]
   /** The messages in a lead's inbox that the cap lets go, each marked as data, taken out of it to go beside its answer (0055, S5.4). */
-  inbox(caller: Caller, lead: string | undefined): string[]
+  inbox(caller: Caller, lead: string | undefined, answer: AbortSignal): string[]
   /**
    * A deliverer's call for its lead's queue (0055, S5.2 and S5.3): the entries it may take out to the chat now, at most
    * `max`, each held out until its outcome or 30 seconds. None while another chat's deliverer holds the lead's newest key.
@@ -348,8 +348,8 @@ export type Members = {
   deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[]
   /** Calls `then` once when a message comes to that lead's inbox, or an entry is free to go again. Answers the way to stop it. */
   onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void
-  /** The answer to that connection was written, or could not be: the inbox entries it carried by pull leave, or stay (S5.4). */
-  written(caller: Caller, isWritten: boolean): void
+  /** That answer, named by its call's signal, was written, or could not be: the inbox entries it carried by pull leave, or stay (S5.4). */
+  written(answer: AbortSignal, isWritten: boolean): void
   /** A deliverer's outcome for one entry it took out. Answers false for an entry it does not hold. */
   delivered(caller: Caller, lead: string | undefined, n: number, how: DeliveryOutcome): boolean
   /**
@@ -1377,7 +1377,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   /** Takes what may go out of a lead's inbox by pull, as the texts to go beside its answer (S5.4). */
-  function inbox(caller: Caller, lead: string | undefined): string[] {
+  function inbox(caller: Caller, lead: string | undefined, answer: AbortSignal): string[] {
     // An answer to a connection that has ended reaches nobody, so the messages stay; and its lead has gone.
     if (!caller.isOpen) return []
     // A code tool's call is a lead's first call too (S3.1).
@@ -1385,14 +1385,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const box = inboxOf(who.leadId as string)
     const going = pullable(box)
     if (going.length === 0) return []
-    // They leave once the answer that carries them is written (`written`), so a write that fails loses none.
-    for (const held of going) held.pulledBy = caller.connection
+    // They leave once the answer that carries them is written (`written`), so a write that fails loses none. The answer,
+    // not the connection, holds them: another answer on the same connection settles none of them.
+    for (const held of going) held.pulledBy = answer
     return going.map(held => INBOX_SAYS.entry(held.n, held.firstLine, held.text))
   }
 
-  function written(caller: Caller, isWritten: boolean): void {
+  function written(answer: AbortSignal, isWritten: boolean): void {
     for (const box of inboxes.values()) {
-      const carried = box.held.filter(held => held.pulledBy === caller.connection)
+      const carried = box.held.filter(held => held.pulledBy === answer)
       if (carried.length === 0) continue
       if (isWritten) takeOut(box, carried)
       else {

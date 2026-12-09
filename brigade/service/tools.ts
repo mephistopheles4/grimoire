@@ -282,7 +282,7 @@ export async function answer(
       // A lead's inbox goes beside its next answer of any tool, the code tools' too. A call that carries engine is the
       // mod's or a page's, whose answer reaches code and no model, so it takes none (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.4).
       if (!args.engine && !who.member && !who.isStranger && !('refused' in from)) {
-        for (const text of service.members.inbox(who, from.lead)) given.content.push({ type: 'text', text })
+        for (const text of service.members.inbox(who, from.lead, signal)) given.content.push({ type: 'text', text })
       }
       return result(given)
       } finally {
