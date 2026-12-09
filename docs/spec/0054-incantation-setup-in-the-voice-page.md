@@ -20,6 +20,7 @@ Tier: Thorough, cut into four tickets, each its own session. It matches no label
 - [S10. Not in this version](#s10-not-in-this-version)
 - [S11. Open](#s11-open)
 - [S12. T2: the wizard as built](#s12-t2-the-wizard-as-built)
+- [S13. T3: Wisp settings as built](#s13-t3-wisp-settings-as-built)
 
 <!-- /toc -->
 
@@ -203,3 +204,19 @@ Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, n
 17. `choose` writes the mic, the voice and the model through `setup.mjs choose`, and the summary then shows them.
 18. The page walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen, the parts, total and minutes beside Install, and no host on any screen; a later visit opens on the summary.
 19. No text the wizard draws holds a host, `for now`, `yet` or `coming soon`, or any word about other voice languages.
+
+## S13. T3: Wisp settings as built
+
+**Voice setup in Wisp settings.** Wisp settings opens with a **Voice setup** section once setup is done: the summary's own rows, `Hears`, `Voice` and `Mic`, in the summary's words, each with **Change**. The rows come from the wizard (`summary()`), and each **Change** closes the popover and opens that step of the wizard on the page (`openAt`), so each step has one copy (S6).
+
+- **Mic** and **Voice** open their step with what is on disk and the mics already known: **Play**, **Say a line** and **Finish** work at once, **Finish** keeps the other two settings as they are, and nothing downloads. **Back** goes to the summary.
+- **Hears** opens Hearing and goes on through Download, where a new model is its own part with its own **Install** (S3).
+- **While voice is on**, the three **Change** buttons are held, and the section says `Stop voice to change these: it holds the mic and the speaker.` The wizard is not drawn while voice is on, and its sound acts are refused then (S12).
+
+The pre-install line of Wisp settings drops its `yet`: `Incantation is not set up. Run /incantation install before saving changes.`
+
+**T3's claims.** Each has a test that can fail.
+
+20. Wisp settings shows the kept hearing model, voice and mic in the summary's words, with no host, `for now`, `yet` or `coming soon`.
+21. **Change** opens that step of the wizard: Mic and Voice download nothing and **Finish** writes the kept settings with the one changed; **Back** from Mic goes to the summary; Hearing goes on through Download, where the new model is one part and nothing downloads before its **Install**.
+22. While voice is on, each **Change** is held and the section says why; a press opens no step.

@@ -10,7 +10,7 @@ function popRight(viewWidth, buttonRight, popWidth) {
 }
 function createWispSettings(given) {
   'use strict';
-  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation' } = given;
+  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isVoiceOn = () => false } = given;
 
   const WISP_CUES = [
     'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
@@ -83,6 +83,34 @@ function createWispSettings(given) {
   async function refresh() {
     const res = await call('voice_settings', {}, true);
     if (take(res?.data?.wisp)) redraw();
+    // The voice setup's rows read the wizard's own summary (docs/spec/0054, S13).
+    if (setup()) {
+      await setup().check();
+      if (isOpen()) redraw();
+    }
+  }
+
+  /** The hearing model, the voice and the mic, each with a Change that opens that step of the wizard. */
+  function setupSection() {
+    const rows = setup()?.summary() ?? [];
+    if (!rows.length) return false;
+    const held = isVoiceOn();
+    return h('section', { key: 'setup', class: 'wisp-section' },
+      h('h3', { id: 'wisp-setup-title' }, 'Voice setup'),
+      h('dl', { class: 'summary', 'aria-labelledby': 'wisp-setup-title' }, rows.map(r => [
+        h('dt', { key: `t ${r.title}` }, r.title),
+        h('dd', { key: `d ${r.title}`, class: 'any' }, r.value),
+        h('button', {
+          key: `c ${r.title}`, type: 'button', class: 'text-button', 'aria-label': `Change ${r.title}`,
+          'aria-disabled': held ? 'true' : undefined,
+          onclick: () => {
+            if (held) return;
+            pop.hidePopover();
+            setup().openAt(r.to);
+          },
+        }, 'Change'),
+      ])),
+      held && h('p', { key: 'held', class: 'small soft' }, 'Stop voice to change these: it holds the mic and the speaker.'));
   }
 
   async function save(patch, okNote = 'Saved.') {
@@ -165,7 +193,8 @@ function createWispSettings(given) {
       h('div', { class: 'pop-head' },
         h('h2', { id: 'wisp-settings-title' }, 'Wisp settings')),
       h('div', { class: 'pop-body' },
-        !state.installed && h('p', { key: 'pre', class: 'caution' }, `Incantation is not set up yet. Run ${typed} install before saving changes.`),
+        !state.installed && h('p', { key: 'pre', class: 'caution' }, `Incantation is not set up. Run ${typed} install before saving changes.`),
+        setupSection(),
         h('section', { key: 'name', class: 'wisp-section' },
           h('label', { for: 'wisp-name' }, 'Familiar name'),
           h('div', { class: 'wisp-row' },

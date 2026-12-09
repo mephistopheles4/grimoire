@@ -83,6 +83,19 @@ function createSetupWizard(given) {
     if (isLater) await Promise.all([loadPlan(), loadMics()]);
   }
 
+  /** One step of a later visit, from Wisp settings (S13): its Back goes to the summary. */
+  async function openAt(to) {
+    await openSummary();
+    if (isLater) go(to);
+  }
+
+  /** What the summary says is kept, one row each, with the step that changes it. */
+  const summary = () => [
+    { title: 'Hears', value: st?.hearing === 'parakeet' ? 'English, with Parakeet' : `Every language of ${modelName('cohere')}`, to: 'hearing' },
+    { title: 'Voice', value: (voices?.voices ?? []).find(v => v.id === st?.voice)?.name ?? (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), to: 'voice' },
+    { title: 'Mic', value: st?.mic ?? 'Not found now', to: 'mic' },
+  ];
+
   function go(to) {
     step = to;
     note = undefined;
@@ -241,7 +254,7 @@ function createSetupWizard(given) {
       h('label', { class: `choice${hearing === m.id ? ' on' : ''}` },
         h('input', { class: 'radio', type: 'radio', name: 'hearing', checked: hearing === m.id, onchange: () => { hearing = m.id; plan = undefined; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, m.name), h('span', { class: 'facts' }, m.facts.map(f => h('span', { key: f }, f))), h('p', {}, m.text)))))),
-  ], foot: [h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
+  ], foot: [isLater && back('done'), h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
 
   function partRow(p) {
     const state = prog?.done?.[p.part];
@@ -339,10 +352,7 @@ function createSetupWizard(given) {
     return frame({ at: 'Done', top: !later, body: [
       h('h2', { tabindex: '-1' }, later ? 'Voice setup' : 'Voice is ready'),
       h('p', {}, later ? 'Change one thing. What is on this computer already stays, and only what is new downloads, after its own Install.' : 'Press Start listening and say hello. Wisp greets you first.'),
-      h('dl', { class: 'summary' },
-        row('Hears', st?.hearing === 'parakeet' ? 'English, with Parakeet' : `Every language of ${modelName('cohere')}`, 'hearing'),
-        row('Voice', (voices?.voices ?? []).find(v => v.id === st?.voice)?.name ?? (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), 'voice'),
-        row('Mic', st?.mic ?? 'Not found now', 'mic')),
+      h('dl', { class: 'summary' }, summary().map(r => row(r.title, r.value, r.to))),
       h('p', { class: 'small soft', style: 'margin-top:12px' }, 'Closing this page does not stop the mic.'),
     ], foot: [later && button('Done', close, { look: 'text-button', key: 'close' }), h('span', { key: 'start', style: 'margin-left:auto' }, startButton())] });
   }
@@ -355,6 +365,9 @@ function createSetupWizard(given) {
   return {
     check,
     openSummary,
+    openAt,
+    /** The summary's rows as the last `state` said them, or none before one came (Wisp settings, S13). */
+    summary: () => (st?.set ? summary() : []),
     isShown,
     close,
     /** Whether setup is not done, as the last `state` said: Codex's small form says so (S12). */
