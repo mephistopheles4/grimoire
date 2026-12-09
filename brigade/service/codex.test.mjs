@@ -117,7 +117,7 @@ test('claim 1: what Codex sends with a call means nothing on a connection of ano
   const other = await connect(at, { folder });
   for (const params of [undefined, { capabilities: {}, clientInfo: { name: 'claude-code' } }]) {
     if (params) await other.ask('initialize', params);
-    for (const meta of [ofChat(A), ofHelper(A, B), { _meta: { thread_id: A, threadId: A } }, {}]) assert.match(await other.call('status', {}, meta), /^You are Brigade lead [0-9a-f]{32}\..* No members\.$/);
+    for (const meta of [ofChat(A), ofHelper(A, B), { _meta: { thread_id: A, threadId: A } }, {}]) assert.match(await other.call('status', {}, meta), /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
   }
   // The code tools ask nothing of whose call it is, and an Antigravity helper's goes as far as any.
   const helper = { _meta: { 'antigravity.google/conversation_id': B, 'antigravity.google/root_conversation_id': A } };
@@ -462,7 +462,7 @@ test("claim 4: the shim's --host=codex makes a client of any name Codex's, also 
   const lead = shim(['--host=codex']);
   const isCodex = async () => {
     assert.deepEqual((await lead.ask('tools/list')).result.tools.map(tool => tool.name), TODAY);
-    assert.match(await lead.call('status', {}, ofChat(A)), /^You are Brigade lead [0-9a-f]{32}\..* No members\.$/);
+    assert.match(await lead.call('status', {}, ofChat(A)), /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
     assert.equal(await lead.call('status', {}, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
     assert.equal(await lead.call('status'), `Refused: ${REFUSALS.codexForm}.`);
   };

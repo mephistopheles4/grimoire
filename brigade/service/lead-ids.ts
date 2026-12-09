@@ -93,7 +93,8 @@ export function openLeadIds(folder: string, { now = Date.now, error = (_: unknow
   }
 
   const byId = (id: string) => records.find(r => r.id === id)
-  const byKey = (key: string) => records.find(r => r.keys.at(-1) === key) ?? records.find(r => r.keys.includes(key))
+  // Only a record's last key is a live caller; its earlier keys only say whose members to bring back (S3.5).
+  const byKey = (key: string) => records.find(r => r.keys.at(-1) === key)
 
   function hold(record: LeadIdRecord, key: string): boolean {
     for (const other of records) if (other !== record && other.keys.includes(key)) other.keys = other.keys.filter(k => k !== key)
@@ -115,6 +116,8 @@ export function openLeadIds(folder: string, { now = Date.now, error = (_: unknow
       // A conversation names its lead across connections; a key names it within one.
       const found = (conversation !== undefined ? records.find(r => r.conversation === conversation) : undefined) ?? byKey(key)
       if (found) return seen(found, hold(found, key))
+      // A caller whose lead was taken by a newer connection is a new lead (S3.4); its key leaves the old record.
+      for (const other of records) if (other.keys.includes(key)) other.keys = other.keys.filter(k => k !== key)
       const at = now()
       const record: LeadIdRecord = { id: randomBytes(16).toString('hex'), position: 'lead', ...(conversation !== undefined ? { conversation } : {}), keys: [key], createdAt: at, seenAt: at }
       records.push(record)
