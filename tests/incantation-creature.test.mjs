@@ -13,7 +13,8 @@ const STATES = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'mute
 /** The softest text and the ground, as the page itself has them by day. */
 const LIGHT = [[57, 69, 65], [251, 252, 251]];
 const SILENCE = '0'.repeat(24);
-const on = (word, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word, digits, voice: 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
+/** A view where the creature shows `word`. Its sleeping picture, `muted`, comes with the voice muted, since a mic muted alone keeps it awake (GRIM-342). */
+const on = (word, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word: word === 'muted' ? 'listening' : word, digits, voice: word === 'muted' ? 'muted' : 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
 
 /** The page with its picture. \`pictures\` holds what each one was drawn from: where the parts lie and how big they are, the colours and the rings. */
 async function openPage(view, { isCalm = false, colours = LIGHT, card = 'ANGLE (a graphics card)' } = {}) {
@@ -134,7 +135,7 @@ test('claim 5: where the processor would draw it there is no picture and no empt
   assert.deepEqual([pictures.length, page.getElementById('creature').hidden, page.getElementById('page').querySelector('.home')], [0, true, null]);
 });
 
-test('claim 6: a hidden page draws nothing, a muted one draws less, and with voice off it falls asleep', async () => {
+test('claim 6: a hidden page draws nothing, one with its voice muted draws less, and with voice off it falls asleep', async () => {
   const { server, during, turnTo } = await openPage(on('listening'));
   const usual = await during(2000);
   assert.ok(usual > 100, `${usual} pictures in two seconds`);
