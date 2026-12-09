@@ -1782,6 +1782,10 @@ test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
 
   // Name Save updates familiar name.
   const nameInput = page.getElementById('wisp-name');
+  // GRIM-342: a field's key handler cancels no key; `false` from an on-property would drop each letter and Backspace.
+  for (const id of ['wisp-name', 'wisp-custom-cue']) {
+    for (const key of ['a', 'Backspace']) assert.notEqual(page.getElementById(id).onkeydown({ key, preventDefault() {} }), false, `${id}: ${key}`);
+  }
   nameInput.value = 'Nova';
   nameInput.oninput({ target: nameInput });
   await pressIn(pop, 'Save');

@@ -11,7 +11,9 @@ function drawing() {
     for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
       const value = now[name];
       if (name === 'key') continue;
-      if (name.startsWith('on')) node[name] = value ?? null;
+      // What a handler returns is dropped: `false` from an on-property cancels the event, so
+      // `event => event.key === 'Enter' && save()` would swallow every other key (GRIM-342).
+      if (name.startsWith('on')) node[name] = value ? event => void value(event) : null;
       else if (name === 'value' || name === 'checked') {
         if (node[name] !== value) node[name] = value;
       } else if (value === was[name]) continue;
