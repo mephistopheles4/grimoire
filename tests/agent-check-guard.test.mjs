@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, REFUSAL } from '../scripts/agent-check-guard.mjs';
+import { decide, MERGE_REFUSAL, REFUSAL } from '../scripts/agent-check-guard.mjs';
 
 const present = async () => true;
 const missing = async () => false;
@@ -369,4 +369,44 @@ test('the script holds no explicit decision other than the refusal', () => {
   for (const word of ['allow', 'ask', 'updatedInput', 'additionalContext']) {
     assert.doesNotMatch(source, new RegExp(`['"\`]${word}['"\`]`), word);
   }
+});
+
+// GRIM-353: a plain merge is refused, with the stack and async merges as its
+// step; the rule reads words only, whether athanor is there or not.
+const MERGES = [
+  'gh pr merge 71 --squash',
+  'gh pr merge 71 --squash --match-head-commit 3f9c1a7d52e84b60a91c0d7e5b2f48a6c13d9e70',
+  'gh -R acme/app pr merge 71',
+  'cd repo && gh pr merge',
+  '"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 71',
+  '/usr/bin/gh pr merge 71 --auto',
+  'node "$HOME/.pact/tools/gh-app.mjs" gh --provider claude -R acme/app -- pr merge 71 --squash',
+];
+test('a plain gh pr merge is refused, in each form, with athanor or without (GRIM-353)', async () => {
+  for (const command of MERGES) {
+    for (const athanorPresent of [present, missing]) {
+      assert.deepEqual(await ask(command, { athanorPresent }), { reason: MERGE_REFUSAL }, command);
+      assert.deepEqual(await ask(command, { tool: 'PowerShell', athanorPresent }), { reason: MERGE_REFUSAL }, command);
+    }
+  }
+});
+
+test('the stack merge, the async merge and words about a merge pass (GRIM-353)', async () => {
+  for (const command of [
+    'gh stack merge 959 --yes --squash',
+    'gh api -X PUT repos/acme/app/pulls/71/merge-async -f merge_method=squash -f sha=3f9c1a7',
+    'gh pr view 71 --json state',
+    'gh pr list --search "pr merge"',
+    'git commit -m "never gh pr merge"',
+    'git merge origin/main',
+    'echo pr merge',
+    "cat <<'X'\ngh pr merge 71\nX",
+  ]) assert.equal(await ask(command), null, command);
+});
+
+test('the merge refusal says what failed, then a NEXT: step naming both merges (GRIM-353)', () => {
+  const [refused, next] = MERGE_REFUSAL.split(' NEXT: ');
+  assert.match(refused, /^Refused: `gh pr merge`/);
+  assert.ok(next.includes('gh stack merge <top-pr> --yes --squash'));
+  assert.ok(next.includes('/merge-async -f merge_method=squash -f sha=<full sha>'));
 });

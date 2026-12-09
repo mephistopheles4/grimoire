@@ -10,9 +10,15 @@
 // tests, bare or behind `mise x --` or `npx`, is the same run in pieces and
 // gets the same refusal (GRIM-48).
 //
-// It does two things and no more. It reads the command as data, never runs it,
-// and never changes it. It runs one program, `athanor --version`, and only
-// when the command is a host run. It writes nothing and sends nothing.
+// It also refuses `gh pr merge` (GRIM-353): pull requests here merge as
+// GitHub's stacked pull requests, a stack with `gh stack merge` and a single
+// pull request with the asynchronous merge, as docs/agents/issue-tracker.md
+// says. That rule reads the command's words only; it asks nothing of GitHub and
+// reads no REST path, so a merge some other way passes.
+//
+// It does no more. It reads the command as data, never runs it, and never
+// changes it. It runs one program, `athanor --version`, and only when the
+// command is a host run. It writes nothing and sends nothing.
 //
 // Everything that is not a refusal is silence: exit 0, nothing on standard
 // output, nothing on standard error. That is deliberate. A hook that answers
@@ -38,6 +44,12 @@ export const REFUSAL = [
   'The host check, `node scripts/check.mjs`, is the fallback only when athanor is missing or its run produces no result (exit 124, 125 or 137).',
   'If that is why you are here, rerun the same command with `--host-fallback=<reason>`, name the reason and the exit code in it in your own words (no path, token or pasted error text), and say in your report that you used the fallback.',
   'athanor sends the tracked files, with uncommitted edits, to the Docker engine it is set to use, so run it only against a local engine, as CONTRIBUTING.md ("Run the check in a container") explains.',
+].join(' ');
+
+// The merge refusal (GRIM-353), in the same shape: what failed, then the step.
+export const MERGE_REFUSAL = [
+  'Refused: `gh pr merge` does not merge here; GitHub refuses it on a stacked pull request.',
+  'NEXT: merge a stack with `gh stack merge <top-pr> --yes --squash`, and a single pull request with the asynchronous merge, `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash -f sha=<full sha>`, as docs/agents/issue-tracker.md ("Merge it") says.',
 ].join(' ');
 
 const FLAG = '--host-fallback=';
@@ -192,6 +204,18 @@ function classify(tokens) {
   return rest.some(t => t.startsWith(FLAG) && t.slice(FLAG.length).trim() !== '') ? 'named' : 'check';
 }
 
+// True when the segment runs `gh pr merge`: a `gh` program, by any path, or a
+// `gh-app.mjs` helper that runs gh, with `pr` then `merge` after it.
+function isPrMerge(tokens) {
+  const at = tokens.findIndex(t => {
+    const name = t.replace(/\\/g, '/').split('/').pop().toLowerCase();
+    return name === 'gh' || name === 'gh.exe' || name === 'gh-app.mjs';
+  });
+  if (at === -1) return false;
+  for (let i = at + 1; i < tokens.length - 1; i++) if (tokens[i] === 'pr' && tokens[i + 1] === 'merge') return true;
+  return false;
+}
+
 // True when `--test` is one of node's own options: before the first word that
 // does not start with a dash, which is the script or the first test file. A
 // `--test` after the script's name belongs to the script.
@@ -212,7 +236,9 @@ export async function decide(input, { athanorPresent }) {
     if (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return null;
     const command = input.tool_input?.command;
     if (typeof command !== 'string') return null;
-    if (!segmentsOf(command, input.tool_name === 'Bash').some(s => classify(s) === 'check')) return null;
+    const segments = segmentsOf(command, input.tool_name === 'Bash');
+    if (segments.some(isPrMerge)) return { reason: MERGE_REFUSAL };
+    if (!segments.some(s => classify(s) === 'check')) return null;
     return (await athanorPresent()) ? { reason: REFUSAL } : null;
   } catch {
     return null;
