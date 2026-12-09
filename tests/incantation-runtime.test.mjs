@@ -619,3 +619,17 @@ test('0054 claim 3: with Cohere named, the hearing part is Cohere\'s files alone
     f.remove();
   }
 });
+
+test('0054 claim 12: the install fetches the voice before the hearing model, and the plan keeps its order', async () => {
+  const f = fixture();
+  try {
+    const { lines, code } = await install(f);
+    assert.equal(code, 0);
+    const done = lines.filter(l => / ok$/.test(l)).map(l => l.split(' ')[0]);
+    assert.deepEqual(done, ['addon', 'detector', 'python', 'phonon', 'turn', 'hearing']);
+    const planned = planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS }).lines.filter(l => / present /.test(l)).map(l => l.split(' ')[0]);
+    assert.deepEqual(planned, ['addon', 'hearing', 'detector', 'python', 'turn', 'phonon']);
+  } finally {
+    f.remove();
+  }
+});

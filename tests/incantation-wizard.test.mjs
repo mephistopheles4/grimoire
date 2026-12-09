@@ -1,0 +1,151 @@
+// Tests of `setup.mjs wizard` (docs/spec/0054, S12, claims 11, 15 and 16): what the voice page's
+// setup wizard asks of this computer, with a made-up listing, a fake mic, a fake engine and player.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { PassThrough } from 'node:stream';
+import { tmpdir } from 'node:os';
+import { join, posix, win32 } from 'node:path';
+import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
+import { PARTS } from '../skills/incantation/scripts/runtime/install.mjs';
+import { HOSTS } from '../skills/incantation/scripts/runtime/pins.mjs';
+import { runSetup } from '../skills/incantation/scripts/setup.mjs';
+import { WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
+
+const win = process.platform === 'win32';
+const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
+const RECORDER = win ? win32.join(BIN, 'ffmpeg.exe') : posix.join(BIN, 'ffmpeg');
+const UV = win ? win32.join(BIN, 'uv.exe') : posix.join(BIN, 'uv');
+const fs = { isFile: p => p === RECORDER || p === UV, realpath: p => p };
+const LISTING = {
+  win32: '[in#0 @ 0] "Desk Mic One" (audio)\n[in#0 @ 0] "Headset Mic Two" (audio)\n',
+  darwin: '[AVFoundation indev @ 0x1] AVFoundation audio devices:\n[AVFoundation indev @ 0x1] [0] Desk Mic One\n[AVFoundation indev @ 0x1] [1] Headset Mic Two\n',
+}[process.platform] ?? '* made_up.one [Desk Mic One]\n  made_up.two [Headset Mic Two]\n';
+const DEVICES = {
+  win32: [{ name: 'Desk Mic One', id: 'Desk Mic One' }, { name: 'Headset Mic Two', id: 'Headset Mic Two' }],
+  darwin: [{ name: 'Desk Mic One', id: ':0' }, { name: 'Headset Mic Two', id: ':1' }],
+}[process.platform] ?? [{ name: 'Desk Mic One', id: 'made_up.one' }, { name: 'Headset Mic Two', id: 'made_up.two' }];
+const STAMP = stampOf(DEVICES);
+const engine = { profiles: async () => [{ id: 'everly', name: 'Everly', engine: 'phonon' }] };
+
+// A mic that gives `frames` 30 ms frames at `amp`, then ends unless `ends` is false; it says whether it was stopped.
+function fakeMic(frames, amp = 8000, ends = true) {
+  const mic = { stopped: false, device: undefined };
+  mic.capture = device => {
+    mic.device = device;
+    const stdout = new PassThrough();
+    const frame = Buffer.alloc(960);
+    for (let i = 0; i < 480; i++) frame.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+    setImmediate(() => {
+      for (let i = 0; i < frames; i++) stdout.write(frame);
+      if (ends) stdout.end();
+    });
+    return { stdout, stop: () => (mic.stopped = true) };
+  };
+  return mic;
+}
+
+async function wizard(args, over = {}) {
+  const home = over.home ?? mkdtempSync(join(tmpdir(), 'incantation-wizard-'));
+  const emitted = [];
+  const r = await runSetup(['wizard', ...args], { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine, emit: v => emitted.push(v), ...over });
+  return { ...r, home, emitted, json: r.code === 0 && r.lines.length ? JSON.parse(r.lines.at(-1)) : undefined, remove: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+test('0054 claim 11: wizard plan answers each part, its state and size, the total and the minutes, and no host', async t => {
+  const r = await wizard(['plan', 'cohere']);
+  t.after(r.remove);
+  assert.equal(r.code, 0);
+  assert.equal(r.json.ok, true);
+  assert.deepEqual(r.json.parts.map(p => [p.part, p.state]), PARTS.map(p => [p, 'missing']));
+  assert.equal(r.json.parts.find(p => p.part === 'hearing').mb, 546, "Cohere's hearing part");
+  assert.equal(r.json.mb, r.json.parts.reduce((n, p) => n + p.mb, 0));
+  assert.ok(r.json.minutes >= 1);
+  for (const host of HOSTS) assert.ok(!r.lines.join('\n').includes(host), host);
+  const parakeet = await wizard(['plan', 'parakeet'], { home: r.home });
+  assert.equal(parakeet.json.parts.find(p => p.part === 'hearing').mb, 662, "Parakeet's");
+});
+
+test('0054 claim 11: with no uv the plan is not ok and says why with the plan\'s own line', async t => {
+  const r = await wizard(['plan', 'cohere'], { fs: { isFile: p => p === RECORDER, realpath: p => p } });
+  t.after(r.remove);
+  assert.equal(r.json.ok, false);
+  assert.equal(r.json.why, 'uv is required to install and run incantation');
+  assert.deepEqual(r.json.parts.filter(p => p.state === 'skipped').map(p => p.part), ['python', 'turn', 'phonon']);
+  const bad = await wizard(['plan', 'whisper'], { home: r.home });
+  assert.equal(bad.code, 2);
+  assert.deepEqual(bad.lines, [WIZARD_LINES.usage]);
+});
+
+test('0054 claim 15: devices lists the mics by name with the stamp, and marks the kept one once chosen', async t => {
+  const r = await wizard(['devices']);
+  t.after(r.remove);
+  assert.deepEqual(r.json, { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }, { index: 1, name: 'Headset Mic Two' }], kept: null });
+  assert.ok(!r.lines.join('').includes(BIN), 'no path');
+  const chosen = await runSetup(['choose', '1', STAMP, 'everly', 'cohere'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  assert.equal(chosen.code, 0);
+  assert.equal((await wizard(['devices'], { home: r.home })).json.kept, 1);
+  const state = await wizard(['state'], { home: r.home, runtimeOk: model => model === 'cohere' });
+  assert.deepEqual(state.json, { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two' });
+});
+
+test('0054 claim 15: level answers digits alone while the page asks, and ends its capture when it stops asking', async t => {
+  const mic = fakeMic(40, 8000, false);
+  const asked = new Promise(done => setTimeout(done, 100));
+  const began = Date.now();
+  const r = await wizard(['level', '1', STAMP], { capture: mic.capture, stdinEnded: () => asked, levelMs: 20_000, clock: (() => { let t = 0; return () => (t += 30); })() });
+  t.after(r.remove);
+  assert.ok(Date.now() - began < 5_000, 'it ended when the page stopped asking, not at its most');
+  assert.equal(r.code, 0);
+  assert.equal(mic.device.name, 'Headset Mic Two');
+  assert.ok(mic.stopped, 'the capture ended');
+  assert.ok(r.emitted.length > 0);
+  for (const v of r.emitted) {
+    assert.deepEqual(Object.keys(v), ['digits']);
+    assert.match(v.digits, /^[0-8]{24}$/);
+  }
+  assert.ok(r.emitted.at(-1).digits.endsWith('8'), 'a loud mic reads high');
+  const stale = await wizard(['level', '1', '0123456789abcdef'], { home: r.home, capture: fakeMic(1).capture });
+  assert.deepEqual([stale.code, stale.lines], [1, [WIZARD_LINES.stale]]);
+  const silent = await wizard(['level', '0', STAMP], { home: r.home, capture: fakeMic(0).capture, levelMs: 50 });
+  assert.deepEqual([silent.code, silent.lines], [1, [WIZARD_LINES.capture]]);
+});
+
+test('0054 claim 15: hear records one line into the named mic and answers its words and language', async t => {
+  const mic = fakeMic(200);
+  let heard;
+  let loaded;
+  const loadEngine = async (name, settings) => {
+    loaded = settings;
+    return { transcribe: async pcm => ((heard = pcm), { text: 'bonjour', lang: 'fr' }), close() {} };
+  };
+  const r = await wizard(['hear', '0', STAMP, 'cohere'], { capture: mic.capture, loadEngine, runtimeOk: () => true, hearMs: 1_000 });
+  t.after(r.remove);
+  assert.deepEqual(r.json, { text: 'bonjour', lang: 'fr' });
+  assert.equal(loaded.hearing, 'cohere');
+  assert.equal(heard.length, 32_000, 'one second at 16 kHz, no more');
+  assert.ok(mic.stopped);
+  const missing = await wizard(['hear', '0', STAMP, 'cohere'], { home: r.home, capture: fakeMic(1).capture, loadEngine, runtimeOk: () => false });
+  assert.deepEqual([missing.code, missing.lines], [1, [WIZARD_LINES.hearing]]);
+});
+
+test('0054 claim 16: play speaks the named voice\'s own line, and refuses a voice that is not offered', async t => {
+  const said = [];
+  const loadEngine = async (name, settings) => ({ synthesize: async text => (said.push([settings.profile, settings.ttsOnly, text]), Buffer.from('RIFF')), close() {} });
+  const player = { play: () => ({ done: Promise.resolve(true), stop() {} }) };
+  const r = await wizard(['play', 'everly'], { loadEngine, player });
+  t.after(r.remove);
+  assert.deepEqual(r.json, { played: true });
+  assert.deepEqual(said, [['everly', true, playLine('everly')]]);
+  assert.equal(playLine('everly'), "Hi, I'm Everly. This is how I sound.");
+  const other = await wizard(['play', 'nobody'], { home: r.home, loadEngine, player });
+  assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
+});
+
+test('0054 S12: voices lists each voice offered with its language, and every wizard refusal names its next step', async t => {
+  const r = await wizard(['voices']);
+  t.after(r.remove);
+  assert.deepEqual(r.json, { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: null });
+  for (const [name, line] of Object.entries(WIZARD_LINES)) assert.match(line, /^[^\n]+\nNEXT: [A-Z][^\n]*\.$/, name);
+});

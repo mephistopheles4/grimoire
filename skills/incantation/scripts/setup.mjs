@@ -10,6 +10,7 @@
 //   node setup.mjs runtime plan | install | verify [parakeet | cohere]
 //                                                       the speech runtime (docs/spec/0001, S5.9), with the
 //                                                       hearing model named, else the settings' (docs/spec/0054)
+//   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (docs/spec/0054, S12; wizard.mjs)
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (docs/spec/0037)
 
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
@@ -22,11 +23,12 @@ import { HEARING, findUv, installRuntime, planRuntime, verifyRuntime } from './r
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { makePlayer } from './player.mjs';
+import { runWizard } from './wizard.mjs';
 import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText, cleanText, isName, observeDir, patchSettings, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | name [<8 hex>] | settings --stdin | preview --stdin\nNEXT: Run it again as the usage line above shows.',
+  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act>\nNEXT: Run it again as the usage line above shows.',
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
@@ -284,11 +286,23 @@ function notifyReload(home) {
 export async function runSetup(argv, o) {
   const platform = o.platform ?? process.platform;
   const [command, ...args] = argv;
-  if (!['devices', 'profiles', 'choose', 'runtime', 'name', 'settings', 'preview'].includes(command)) return { lines: [LINES.usage], code: 2 };
+  if (!['devices', 'profiles', 'choose', 'runtime', 'name', 'settings', 'preview', 'wizard'].includes(command)) return { lines: [LINES.usage], code: 2 };
   // Start runs `name` on every start, and `settings`/`preview` must refuse pre-install with zero mkdir.
   if (command === 'name') return nameCommand(args, o.home);
   if (command === 'settings') return settingsCommand(args, o);
   if (command === 'preview') return previewCommand(args, o, platform);
+  // The wizard's plan, state and voices make no folder; what lists or opens the mic needs the run folder.
+  if (command === 'wizard') {
+    if (!['state', 'plan', 'voices'].includes(args[0])) {
+      try {
+        ensureState(o.home);
+      } catch {
+        return { lines: [LINES.state], code: 1 };
+      }
+    }
+    const done = await runWizard(args, { ...o, emit: o.emit ?? (value => o.log?.(JSON.stringify(value))) }, platform);
+    return done.refused ? { lines: [done.refused], code: done.code } : { lines: done.out.map(value => JSON.stringify(value)), code: 0 };
+  }
   try {
     ensureState(o.home);
   } catch {
@@ -332,7 +346,7 @@ export async function runSetup(argv, o) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let result;
   try {
-    result = await runSetup(process.argv.slice(2), { home: homedir(), pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), env: process.env, log: l => process.stdout.write(`${l}\n`) });
+    result = await runSetup(process.argv.slice(2), { home: homedir(), pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), env: process.env, log: l => process.stdout.write(`${l}\n`), stdinEnded: () => new Promise(done => process.stdin.on('end', done).on('close', done).resume()) });
   } catch (e) {
     result = { lines: [e?.message === 'state' ? LINES.state : LINES.failed], code: 1 };
   }
