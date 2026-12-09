@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.49.0
+Version: 2.50.0
 Kind: skill
 Level: Thorough
 
@@ -120,7 +120,7 @@ need, without overwhelming me or showing me too much.
 **The permission warning.** Before its first launch in each lead it shows the warning, until the owner ticks "Don't show again", and again when its wording changes. When the warning's tool is missing or refuses, it says the warning once in chat.
 *Proposed*: restates 1.36.1 "It shows the permission warning", Decided; "When the warning's tool is missing", Confirmed.
 
-**The pane's record.** While the pane is open it writes the roster and the to-dos in the same step as each act it takes, never later.
+**The pane's record.** While the pane, or the Brigade panel in a browser, is open it writes the roster and the to-dos in the same step as each act it takes, never later.
 *Proposed*: restates 1.36.1 "Write the roster", Decided; "the roster on every change", Confirmed; pending at 1.36.1.
 
 **Working with the owner.** Where the Code tab offers its next-step box, it ends each turn that leaves the owner a decision with a recap, the one most blocking question and plain buttons whose label is the text the owner would type; an "all" button never covers cleanup's yes. The owner may type to a member directly, and those words are the owner's to that member. The lead delegates by default: anything a member session could do goes to a member, and the lead keeps routing, briefing, relaying, deciding at its level, merging, cleanup and talking to the owner, except one blocked act, on the owner's words approving it after it was shown. It gives an owner-run step as an exact command and checks the result, and proposes one install from main after the last merge.
@@ -224,7 +224,7 @@ need, without overwhelming me or showing me too much.
 **Leading from the Antigravity or the Codex app.** There its roster, log and level are the Brigade service's own tools, kept for the conversation that calls them, and in Claude Code they are the mod's. It opens the Brigade panel when the skill loads, in Antigravity also when it starts a brigade, and names its main checkout with each roster. In Antigravity, while the panel is open, it receives automatic `[brigade]` wake notes for members (and their helpers) that went idle, finished or failed without reporting, and for pull requests on its roster (`PR <n>`), each ending with `· note <n>-<mark>`, which it verifies once via `status` with `note` before checking or acting; `waitsOnLead` cards stay manual, paused wake notes fall back to the closed-pane path until reopened, interrupted non-Brigade steps are verified before continuing, and Codex receives no notes. The owner's press on the panel's slider, with the goal the owner writes there, counts as the pane's slider and the `/brigade` commands do. A quick action's fixed line that the owner confirmed with a second press in the panel counts as the owner's words, and so does a line that the owner pasted into a Codex chat and sent. A message that Codex shows as coming from an MCP app or from another chat is never the owner's. A refusal that says Codex's form of a call is unknown goes to the owner in plain words. It starts and stops members there with the service's own start and stop, the harness coming from the owner's words or process as the model and effort do, and reads members' reports through the service. With no warning tool, no context or usage tool and no Desktop route there, it says the warning in chat once, says once that the figures can't be read, archives nothing, and offers the Desktop route nowhere.
 *Proposed*: new (GRIM-116), from spec 0020's S8; the owner confirmed there that such a line counts as their words. The Codex note rule is GRIM-119's and GRIM-134's; the Antigravity wake-note rule is GRIM-320's. The sentences on starting, stopping, the name and what such a lead lacks are *Proposed*, new (GRIM-286).
 
-**Its record.** It records the sessions it started, each one's issue and state, and the to-dos, in the pane's roster while the pane is open, and its decisions in its decision log. Nothing else is recorded.
+**Its record.** It records the sessions it started, each one's issue and state, and the to-dos, in the pane's roster while the pane or the Brigade panel in a browser is open, and its decisions in its decision log. Nothing else is recorded.
 *Proposed*: restates 1.36.1 "Its record", Decided and Confirmed.
 
 ## rules
@@ -426,7 +426,7 @@ have started, a member may exist: look for the name the answer gives in the
 Brigade service's `status`, tell the owner in one line, write no card, and
 retry nothing and offer no other route until the owner has checked.
 A refusal that ends "Nothing was started." means nothing was started. Without the tool
-(no mod, the tool not offered, the pane closed), say so in one line and offer
+(no mod, the tool not offered, the pane and the browser panel closed), say so in one line and offer
 `/brigade` or the Desktop route: never type a start command. When Desktop's start
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
@@ -1099,7 +1099,8 @@ request's head, never a fork's. Never pop or drop a stash.
 Home: `SKILL.md`, the section "The Brigade pane". Carries out: "The pane's record", "Its record".
 *Proposed*: pending at 1.36.1 in "A to-do it writes"; "The eased control"; "The roster on every change", where the to-do forms and the status rule were Proposed. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on a card's issue, as its tracker names it, are *Proposed*, new (GRIM-280, spec 0046).
 
-Your record is the Brigade pane's roster, while the pane is open: the
+Your record is the Brigade pane's roster, while the pane or the Brigade
+panel in a browser is open (`/brigade browser` opens it alone): the
 sessions you started, each one's issue and state, and the to-dos.
 Your decisions go in your decision log. Record
 nothing beyond the roster and your decision log. Call

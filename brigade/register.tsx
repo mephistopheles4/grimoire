@@ -353,7 +353,8 @@ import {
 // file; ADR 0008 records why the mod is no longer idle by default. The pane
 // opens only on /brigade or when the plugin's own or the owner's own
 // head-chef skill loads with the pane closed, and closing it stops every
-// timer. A message from another session never opens it directly.
+// timer unless the browser panel holds them: /brigade browser starts the same
+// reads with no pane (GRIM-346). A message from another session never opens it directly.
 
 const PANE = 'brigade'
 const TITLE = 'Brigade'
@@ -1671,7 +1672,10 @@ async function rosterTick($: EngineInterface, live: () => boolean) {
     const listed = panes.some(p => p.id === PANE)
     // A close or a fresh arm while the answer was on its way: act on nothing.
     if (!live()) return
-    if (!listed) {
+    if (!listed && seatHolds()) {
+      // The pane is gone, and the browser panel still reads (GRIM-346): the footer goes with the pane.
+      if (await read($, armed)) await update($, armed, () => false)
+    } else if (!listed) {
       disarm()
       leaveBrowser($)
       await update($, armed, () => false)
@@ -2047,6 +2051,13 @@ async function paneOpen($: EngineInterface): Promise<boolean> {
   return (await paneListed($)) !== undefined
 }
 
+// Where the lead's tools work: the pane is listed, or the owner opened the
+// browser panel (GRIM-346, spec 0021 K5). A seat comes only from the owner's own
+// /brigade browser or press on Open in browser.
+async function leadOpen($: EngineInterface): Promise<boolean> {
+  return browserSeat !== undefined || (await paneOpen($))
+}
+
 async function paneListed($: EngineInterface) {
   const panes = await $.ui.panes()
   return panes.find(p => p.id === PANE)
@@ -2157,13 +2168,15 @@ const WAKE_GAP_MS = 60_000
 // The engine refuses a submit from inside the command's own hook, which holds
 // the turn the submit would wait on, so a short timer sends it after the reply.
 const WAKE_DELAY_MS = 500
+// The same turn for the browser panel opened alone, which offers the tools (GRIM-346), under the same gap.
+const BROWSER_WAKE = 'The owner opened the Brigade panel with /brigade browser. Call set_roster now with the full roster of the sessions you lead.'
 let lastWake: number | undefined
-async function wakeLead($: EngineInterface) {
+async function wakeLead($: EngineInterface, text: typeof WAKE | typeof BROWSER_WAKE = WAKE) {
   try {
     const now = await $.clock.now()
     if (lastWake !== undefined && now - lastWake < WAKE_GAP_MS) return
     lastWake = now
-    $.clock.after(WAKE_DELAY_MS, () => void $.prompt.submit({ text: WAKE }).catch(() => undefined))
+    $.clock.after(WAKE_DELAY_MS, () => void $.prompt.submit({ text }).catch(() => undefined))
   } catch {
     // No turn this time: the reply stands as it is.
   }
@@ -2207,6 +2220,7 @@ async function lateTurn($: EngineInterface) {
   }
   if (!pane.isPlaced) return
   if (timers.length === 0) arm($).catch(() => undefined)
+  else await update($, armed, () => true)
   // The flag clears only once the tool is offered: a failed offer is tried
   // again at the next turn.
   if (lateOffer === 'offer') await offerTool($)
@@ -2229,6 +2243,7 @@ async function headChefLoad($: EngineInterface): Promise<string | undefined> {
       // Found open: the reads start only if they are not running, and the
       // tool is offered again, which replaces it.
       if (timers.length === 0) arm($).catch(() => undefined)
+      else await update($, armed, () => true)
       try {
         await offerTool($)
       } catch {
@@ -2328,7 +2343,7 @@ type Progress = { written: boolean }
 
 async function setRoster($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: Progress) {
   if (e.agentId !== undefined) return refuse("subagent: only the lead session's own turns keep the roster", SUBAGENT_NEXT)
-  if (!(await paneOpen($))) return refuse('pane closed; roster not kept', PANE_NEXT)
+  if (!(await leadOpen($))) return refuse('pane closed; roster not kept', PANE_NEXT)
 
   // Own entries copied into a fresh object, so no key reaches a prototype.
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.includes(k)))
@@ -2351,7 +2366,7 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
 
   return oneAtATime(async () => {
     if (signal.aborted) return refuse('abandoned: the call ran out of time or was interrupted before its turn', 'Call again.')
-    if (!(await paneOpen($))) return refuse('pane closed; roster not kept', PANE_NEXT)
+    if (!(await leadOpen($))) return refuse('pane closed; roster not kept', PANE_NEXT)
     const placed = await placeRoster(at.config, at.plugin, at.id, (path: string) => statPath($, path))
     if ('refused' in placed) return refuse(placed.refused, OWNER_NEXT)
     // A file already there is overwritten only if it is a roster, both lists
@@ -2457,7 +2472,7 @@ const OFFER_NEXT = 'Ask the owner to type /brigade, which offers it, then call a
 const RULES_NEXT = 'Ask the owner, whose rules cover this tool, and do not call it again unasked.'
 const SUBAGENT_NEXT = 'Leave this call to the lead session, and say in your report what you needed.'
 const PANE_CLOSED = 'pane closed'
-const PANE_NEXT = 'Ask the owner to open the pane with /brigade, then call again.'
+const PANE_NEXT = 'Ask the owner to open the pane with /brigade, or the panel with /brigade browser, then call again.'
 const AGAIN_NEXT = 'Call again, and tell the owner when it fails again.'
 const NO_INPUT_NEXT = 'Call it with no input.'
 const OWNER_NEXT = 'Tell the owner.'
@@ -3242,7 +3257,7 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.includes(k)))
   if (!rulesAllowTool(await $.tool.check({ tool: CONTEXT_NAME, input }))) return refuseContext(RULES_RULE, RULES_NEXT)
   if (!(await offered($))) return refuseContext(OFFER_RULE, OFFER_NEXT)
-  if (!(await paneOpen($))) return refuseContext(PANE_CLOSED, PANE_NEXT)
+  if (!(await leadOpen($))) return refuseContext(PANE_CLOSED, PANE_NEXT)
   if (Object.keys(input).length > 0) return refuseContext('shape: the tool takes no input', NO_INPUT_NEXT)
   return { result: contextLines(loadedCards, polledMeters, await $.clock.now()).join('\n') }
 }
@@ -3542,7 +3557,12 @@ function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askPage>>): answer
   return false
 }
 
-/** Gives the seat up, when the pane has closed. */
+/** Opens of the browser panel under way: each holds the reads, as a seat does. */
+let browserOpening = 0
+/** Whether the browser panel holds the reads without a pane: a seat, or an open on its way. */
+const seatHolds = () => browserSeat !== undefined || browserOpening > 0
+
+/** Gives the seat up, when the reads stop. */
 function leaveBrowser($: EngineInterface) {
   const seat = browserSeat
   browserSeat = undefined
@@ -3690,15 +3710,28 @@ const isBrowserProof = (proof: unknown): proof is BrowserProof =>
  *  placed check for the press. Any other value opens nothing and gives none. */
 async function openInBrowser($: EngineInterface, proof: unknown): Promise<string | undefined> {
   if (!isBrowserProof(proof)) return undefined
-  // A pane that is shown stays as it is, its search and its tab included. A
-  // press comes from a placed pane, but one whose reads have not started yet
-  // (a late offer) is opened here as the command opens it, or the seat would
-  // be given up at once below.
-  if (timers.length === 0 || (await paneListed($))?.isPlaced !== true) {
-    lateOffer = false
-    const { opened, offer } = await openPane($, true)
-    if (offer === 'offered') await wakeLead($)
-    if (!opened.isPlaced) return BROWSER_SAYS.notPlaced(opened.reason)
+  browserOpening++
+  try {
+    return await openBrowserPanel($)
+  } finally {
+    browserOpening--
+  }
+}
+
+/** The open itself, with the reads held for it. The browser panel opens alone, with no pane beside
+ *  the chat (GRIM-346, on the owner's "sounds good"): the reads start, and the lead's tools are
+ *  offered, when nothing runs them yet. A pane that is open stays as it is. */
+async function openBrowserPanel($: EngineInterface): Promise<string> {
+  if (timers.length === 0) {
+    const isListed = await paneOpen($)
+    await arm($)
+    if (!isListed) await update($, armed, () => false)
+    try {
+      await offerTool($)
+      if (!isListed) await wakeLead($, BROWSER_WAKE)
+    } catch {
+      // No tool this time: the next /brigade browser or /brigade offers it again.
+    }
   }
   const at = await where($)
   if ('error' in at) return BROWSER_SAYS.noFolder
@@ -3721,8 +3754,6 @@ async function openInBrowser($: EngineInterface, proof: unknown): Promise<string
     browserSeat = seat
     $.clock.after(0, () => void listenToBrowser($, seat, []))
   }
-  // The pane can have closed meanwhile, and its close gave up no seat then.
-  if (timers.length === 0) leaveBrowser($)
   await tellBrowser($)
   return answer.said
 }
@@ -3765,7 +3796,7 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !STOP_ENVELOPE.includes(k)))
   if (!rulesAllowTool(await $.tool.check({ tool: STOP_NAME, input }))) return refuseStop(RULES_RULE, RULES_NEXT)
   if (!(await offered($))) return refuseStop(OFFER_RULE, OFFER_NEXT)
-  if (!(await paneOpen($))) return refuseStop(PANE_CLOSED, PANE_NEXT)
+  if (!(await leadOpen($))) return refuseStop(PANE_CLOSED, PANE_NEXT)
   const { title } = input
   if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop('shape: send `title`, one card title', 'Call again with `title` alone.')
   const card = (await read($, roster)).cards.find(c => c.title === oneLine(title, 80))
@@ -3848,7 +3879,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     if (signal.aborted) return refuseStart('abandoned: the call ran out of time or was interrupted before its turn', 'Call again.')
     if (!rulesAllowTool(await $.tool.check({ tool: START_NAME, input }))) return refuseStart(RULES_RULE, RULES_NEXT)
     if (!(await offered($))) return refuseStart(OFFER_RULE, OFFER_NEXT)
-    if (!(await paneOpen($))) return refuseStart(PANE_CLOSED, PANE_NEXT)
+    if (!(await leadOpen($))) return refuseStart(PANE_CLOSED, PANE_NEXT)
     // The caller's own name is the session file's for this session id, whole: it names the member's lead (spec 0046, S2.1).
     const at = await where($)
     const sessions = 'error' in at ? undefined : await readSessions(at.config, sessionIo($))
@@ -4051,10 +4082,11 @@ const footerPick = (data: unknown): Level | undefined => {
 // or nothing where neither draws.
 async function footerState($: EngineInterface): Promise<{ sid: string; level: Level; open: boolean } | undefined> {
   // Read so that an open or closed pane, a press and a level change redraw.
-  await read($, armed)
+  const isArmed = await read($, armed)
   await read($, decisionsSeen)
   await read($, autonomy)
-  if (timers.length === 0) return undefined
+  // The browser panel alone runs the reads with no pane, and so with no footer (GRIM-346).
+  if (timers.length === 0 || !isArmed) return undefined
   const sid = await levelSid($)
   if (sid === undefined) return undefined
   return { sid, level: await levelTurn(() => levelNow($, sid)), open: footerOpen === sid }
@@ -4260,7 +4292,7 @@ export const register: Register = on => {
       await update($, started, () => ({ sessionId: e.session_id, transcript: e.transcript_path }))
     }
     try {
-      if (await paneOpen($)) await offerTool($)
+      if (await leadOpen($)) await offerTool($)
     } catch {
       // No tool this time: the next /brigade offers it again.
     }
@@ -4549,10 +4581,14 @@ export const register: Register = on => {
     return r
   })
 
+  // The browser panel stays open after the pane closes, with its reads (GRIM-346).
   on('ui.close', { id: PANE }, async ($, e, next) => {
     lateOffer = false
-    disarm()
-    leaveBrowser($)
+    if (seatHolds()) shutFooter()
+    else {
+      disarm()
+      leaveBrowser($)
+    }
     await update($, armed, () => false)
     return next(e)
   })

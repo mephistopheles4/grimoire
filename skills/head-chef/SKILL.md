@@ -100,7 +100,7 @@ have started, a member may exist: look for the name the answer gives in the
 Brigade service's `status`, tell the owner in one line, write no card, and
 retry nothing and offer no other route until the owner has checked.
 A refusal that ends "Nothing was started." means nothing was started. Without the tool
-(no mod, the tool not offered, the pane closed), say so in one line and offer
+(no mod, the tool not offered, the pane and the browser panel closed), say so in one line and offer
 `/brigade` or the Desktop route: never type a start command. When Desktop's start
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
@@ -728,7 +728,8 @@ request's head, never a fork's. Never pop or drop a stash.
 
 ## The Brigade pane
 
-Your record is the Brigade pane's roster, while the pane is open: the
+Your record is the Brigade pane's roster, while the pane or the Brigade
+panel in a browser is open (`/brigade browser` opens it alone): the
 sessions you started, each one's issue and state, and the to-dos.
 Your decisions go in your decision log. Record
 nothing beyond the roster and your decision log. Call

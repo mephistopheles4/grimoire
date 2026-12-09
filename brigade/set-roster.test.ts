@@ -11503,7 +11503,7 @@ async function browserPress(w: World, s: ReturnType<typeof browserService>, ...p
   return s.results.map(r => r.result)
 }
 
-test('0021 claim 12: /brigade browser opens the pane and a browser for the owner at the prompt, and nothing for anyone else', async ($, on) => {
+test('0021 claim 12: /brigade browser opens a browser alone for the owner at the prompt, with no pane, and nothing for anyone else', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
@@ -11511,7 +11511,8 @@ test('0021 claim 12: /brigade browser opens the pane and a browser for the owner
   expect(w.open).toBe(false)
   expect(s.calls).toBe(0)
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
-  expect(w.open).toBe(true)
+  // GRIM-346: no pane opens beside the chat.
+  expect(w.open).toBe(false)
   expect(s.opens).toEqual([{ open: { session: SID } }])
   // A second one sends the key, and gets a new page on the same seat.
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
@@ -11561,15 +11562,11 @@ test('0021 S3.6: in Claude Desktop the panel opens in the Browser pane, and in t
   expect([s.opens.length, called]).toEqual([1, []])
 })
 
-test('0021 claim 12: with the pane not placed it says so and opens no browser, and it says what the service says when it opens none', async ($, on) => {
+test('0021 claim 12: it says what the service says when it opens none', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
   await brigade($)
-  w.unplaced = true
-  expect((await typedBrowser($)).text).toBe('Brigade pane is open but not shown: the pane is too narrow. No browser was opened.')
-  expect(s.calls).toBe(0)
-  w.unplaced = false
   s.opened = {}
   expect((await typedBrowser($)).text).toBe('The Brigade service is being updated. Try again when no member is running.')
   s.opened = { said: 'The browser could not be opened on this machine.' }
@@ -11799,7 +11796,7 @@ test('0021 claim 16: an act that the mod does not know is refused', async ($, on
   expect((await readLevel($)).text).toBe(LEVEL_1)
 })
 
-test('0021 claim 17: the mod calls nothing for the seat before the command, nor after the page has ended, a call has failed or the pane has closed', async ($, on) => {
+test("0021 claim 17: the mod calls nothing for the seat before the command, nor after the page has ended or a call has failed, and the pane's close leaves the seat", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
@@ -11839,12 +11836,51 @@ test('0021 claim 17: the mod calls nothing for the seat before the command, nor 
     w.service = answers
     await seated()
   }
-  // The kit can't raise the owner's own close: tests/brigade-view.test.mjs reads that hook.
+  // The kit can't raise the owner's own close: tests/brigade-view.test.mjs reads that hook. A pane
+  // that is gone leaves the browser panel open, with its reads (GRIM-346), until the page ends.
   w.open = false
   await w.clock.advance(10000)
   await w.clock.settle()
-  expect(s.leaves).toBe(1)
+  expect(s.leaves).toBe(0)
+  const listened = s.listens
+  await second()
+  expect(s.listens).toBeGreaterThan(listened)
+  s.isOver = true
+  await second()
   await quiet()
+})
+
+const BROWSER_WAKE = 'The owner opened the Brigade panel with /brigade browser. Call set_roster now with the full roster of the sessions you lead.'
+
+test('GRIM-346: the browser panel opened alone runs the reads and the lead tools while its seat holds, wakes the lead once, and stops both when the page ends', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  await start($)
+  // With nothing open, the lead's tools refuse.
+  expect((await call($, GOOD)).text).toContain('pane closed; roster not kept')
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect(w.open).toBe(false)
+  await sent(w)
+  expect(seen.map(e => e.text)).toEqual([BROWSER_WAKE])
+  // The roster kept with no pane reaches the page.
+  expect((await call($, { cards: [card('beta')], todos: [] })).ok).toBe(true)
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(s.states.at(-1).roster.cards.map((c: any) => c.title)).toEqual(['beta'])
+  // A second open on the same seat wakes nobody again.
+  await typedBrowser($)
+  await sent(w)
+  expect(seen).toHaveLength(1)
+  // The page ends: the reads stop at the next tick, and the tools refuse again.
+  s.isOver = true
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  const { calls } = s
+  await w.clock.advance(30000)
+  await w.clock.settle()
+  expect(s.calls).toBe(calls)
+  expect((await call($, GOOD)).text).toContain('pane closed; roster not kept')
 })
 
 test('0021 claim 17: after a clear the seat moves to the new session id with the same key', async ($, on) => {
