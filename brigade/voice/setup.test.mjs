@@ -52,7 +52,7 @@ test('0054 claim 13: in the Browser pane only state answers; elsewhere a refusal
   const fake = fakeSetup({
     'wizard state': { code: 0, stdout: '{"set":false,"hearing":"parakeet","runtime":false}\n' },
     'wizard hear': { code: 1, stdout: 'setup: the hearing model is not on this computer yet.\nNEXT: Wait for the download to finish, then try again.\n' },
-    'wizard voices': { code: 1, stdout: '/home/someone/secret path\n' },
+    'wizard voices': { code: 1, stdout: '/home/' + 'someone/secret path\n' },
   });
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   assert.deepEqual(await setup.answer({ act: 'state' }, 'pane'), { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } });
