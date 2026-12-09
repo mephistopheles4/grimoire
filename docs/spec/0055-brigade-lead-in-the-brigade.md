@@ -1,8 +1,8 @@
 # Spec: the lead is in the brigade, version 1
 
-Status: Draft, revision 3. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. The security pair did not run: the one high finding of the final round is the owner's accepted trade-off (S1). Revision 3 also adds S3.7, the role in place of the pane (the lead's decision 122), with ticket T6.
+Status: Draft, revision 3. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. The security pair did not run: the one high finding of the final round is the owner's accepted trade-off (S1).
 Request: GRIM-351. It reopens [spec 0042](0042-brigade-inbox-for-every-member.md), S10's "a lasting name for a lead" and S11.5. It changes [spec 0046](0046-start-for-any-lead-and-tracker.md), S2.1 and S2.4, [spec 0049](0049-brigade-panel-wake-notes.md)'s Antigravity-only wake, and [spec 0022](0022-brigade-panel-codex.md)'s rule that the Codex page sends nothing into the chat (M7 and S4). Anything this spec does not name stays as those specs say.
-Tier: Thorough, the lead's pick (decisions 116 and 117). It is cut into six tickets (S9).
+Tier: Thorough, the lead's pick (decisions 116 and 117). It is cut into five tickets (S9).
 
 <!-- toc -->
 
@@ -30,7 +30,6 @@ Tier: Thorough, the lead's pick (decisions 116 and 117). It is cut into six tick
 - "When you send your initial message to members, shouldn't you be sending your ID instead of your name?"
 - "The lead should be in the brigade as position lead. ... stop telling me that agents are evil and throw away that bias out the window. I also even asked before if it's possible to have multiple leads leading the brigade in different efforts. I think that could be a good experiment."
 - "I don't want anything specific to Claude Code here. ... 0 Claude Code stuff. Everything we're doing supports every OS and every harness that's in our list. Enough of Windows only and Claude only shenanigans, please."
-- "maybe we should finish that change first, and then we could use that role. To guide the sessions that GitHub polling is only for the lead."
 - "right now in incantation, whenever I speak, we are sending messages directly in anti-gravity and codecs. It works everywhere. It works in Claude Code too. I want that same mechanism to be used in the Brigade MCP, and we stop doing something specific to Claude or specific to Mr. Somebody."
 
 Spec 0017's driver holds too: there is one user, so the design with the least upkeep wins.
@@ -74,12 +73,7 @@ The research for this spec, on `main` at the commit this spec branches from:
    - The answer says the id, the name, and how many messages wait in its inbox.
 5. **A member's lead.** A member started by a lead keeps the lead's id in its record's existing `lead` field, as `id:<32 hex>`. No new field is added. `steers`, `leads` and `ownerLeadKey` match it against the caller's lead id. A record whose `lead` is today's connection key keeps today's matching, `leftBy` and `untold` included. A member whose lead id is held by a live connection is not `leadGone`. A service start still marks every member `leadGone`, and a member whose lead id comes back loses the mark at that lead's first call. So a lead that returns after a reconnect or a restart has its members again with no `take_over`.
 6. **`status`** answers the caller's own lead id and name first. It lists every live lead by id, name and member count beside the members, with `position: "lead"`.
-7. **The role, not the pane.** A session that holds a lead id (S3.1) is a lead, and that role alone turns on what only a lead does. No pane and no panel is needed.
-   - **The lead's tools.** The mod offers its lead tools (`set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context`) once the session holds a lead id, which it learns from its own first `status` answer (S5.2). Each tool's "pane closed" refusal goes.
-   - **The lead's reads.** The roster's reads, the GitHub polling for pull-request notes and the waits on members run in a session that holds a lead id, and in no other session: never in a member's, and never in a session that has not called the service as a lead. That is how the owner's words, "GitHub polling is only for the lead", hold.
-   - **The pane and the browser panel are views.** Opening or closing one shows or hides the lead's state. It starts, stops, offers and refuses nothing.
-   - **The seat.** Spec 0021's seat (S5.3) stays only as the route of a press on the page to its own mod, with its key. A Claude Code lead is live in the panel's list while its lead id is held by a live connection (S3.5), as every other lead is, and no longer while it has a seat.
-   - This replaces the pane-or-seat guard that pull request 961 keeps (spec 0021, K5 and its seat rules). It is the same on every app: a Codex or Antigravity lead's tools never needed a pane, and now a Claude Code lead's do not either.
+7. **The role is for addressing and messaging.** A lead id names a lead to `send`, to the start prompt and to `status`. It turns no tool on or off. Pull request 961 removes the pane guard from the mod's lead tools (the lead's decision 123): they work in any session, and the mod's reads start at their first use. Spec 0021's K5 and its seat rules are replaced there, not here.
 
 ## S4. A message to a lead
 
@@ -142,8 +136,7 @@ The research for this spec, on `main` at the commit this spec branches from:
 | `brigade/service/tools.ts` 73 | `read` as the only way back from a member | T3 |
 | `brigade/service/wakes.ts` 614-618 | Wake notes skip Codex leads | T5 |
 | `brigade/register.tsx` 1441, 2166 | The mod posts the pull-request and wake notes itself | T5 |
-| `brigade/register.tsx` `paneOpen` and its callers (2046, 2331, 2354, 3245, 3768, 3851, 4232, 4263) | The lead's tools and reads need the pane open | T6 |
-| Spec 0021, K5 ("the pane must be open"), S5.3 and S5.4 item 2 (a Claude Code lead is live while it has a seat), and pull request 961's pane-or-seat guard | The pane or the seat makes a Claude Code lead | T6 |
+| Spec 0021, K5 ("the pane must be open") and its seat rules | The mod's lead tools need the pane | Pull request 961, not this spec (the lead's decision 123) |
 | Spec 0022, M7 and S4's "the Codex page sends nothing into the chat" | No Codex page message | T5 |
 | Spec 0049 | Wake notes for Antigravity alone | T5 |
 | Spec 0017 49, 119, 146, 207 (claim 9), 218, 256 | Only the starter reaches a member; a member's words come back by `read` alone | T3 |
@@ -167,7 +160,6 @@ Each ticket is one session and one pull request, in this order. Each one is file
 | T3 | `send` to a lead, the inbox, the cap, the pull fallback, `wait` on the inbox | S4, S5.4, S7.2 |
 | T4 | The start prompt on both routes, the mod's `leadId`, head-chef, the docs and the stale text that S8.5 gives T4 | S6, S8 |
 | T5 | The deliverers: the Brigade page's sends in Codex and Antigravity with the Codex sentence, the mod's in Claude Code, the wake notes moved to the lead's queue, the acknowledgment | S5.1 to S5.3, S5.5 |
-| T6 | The role, not the pane: the mod's lead tools and reads turn on the lead id, the pane and panel become views, and the seat only routes presses. After T2 | S3.7 |
 
 ## S10. Claims
 
@@ -187,8 +179,6 @@ Each ticket is one session and one pull request, in this order. Each one is file
 | 12 | Head-chef's schedules and `SKILL.md` hold the prompt word for word | `head-chef-evals.test.mjs`, `contract-schedules.test.mjs` |
 | 13 | Seen live: a Claude Code, a Codex and an Antigravity member each `send` to their lead, on a Claude Code, a Codex and an Antigravity lead. The message comes into each idle lead's chat and starts its turn. With the page closed, or open in Codex before the sentence, it comes at the lead's next call, and `wait` with no member returns it. At least one run each on Windows and on macOS or Linux | By hand, recorded in T5's pull request. The owner sends the Codex sentence during that run, before the pull request is marked ready |
 
-| 14 | With the pane closed, a session that holds a lead id is offered the mod's lead tools, and they work. Its roster, GitHub polling and waits run. A session with no lead id gets none of them, and a member never polls GitHub | `set-roster.test.ts` |
-| 15 | Opening or closing the pane or the browser panel starts, stops, offers or refuses nothing. A Claude Code lead with no seat is live in the panel's list while its lead id is held | `set-roster.test.ts`, `panel.test.mjs` |
 
 Commands: `athanor run check`, and `athanor run scan` for the head-chef change.
 
@@ -207,6 +197,5 @@ Commands: `athanor run check`, and `athanor run scan` for the head-chef change.
 4. **The Codex page sends after the owner's sentence,** as Incantation's page does (S5.2).
 5. **Several leads are an experiment** in version 1 (S7.5).
 6. **Member text as a message in the lead's chat** (S5, S8.3): accepted by the owner as a trade-off (S1), with no security pair.
-7. **The role, not the pane** (S3.7): the lead id turns on the lead's tools and reads, and the pane and panel are views.
 
 Signed: lead-id
