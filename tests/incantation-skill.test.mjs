@@ -1,7 +1,7 @@
 // Tests of the incantation skill's text (docs/spec/incantation/03-modules.md,
 // docs/adr/0025-incantation-uses-one-local-speech-runtime.md
 // the amendments from the prototype's trial). This file holds the lines that
-// must be there, and the ones that must not. The two "0001" tests are the
+// must be there, and the ones that must not. The two core contract tests are the
 // first two claims of the change that brought the prototype in.
 
 import { test } from 'node:test';
@@ -100,8 +100,8 @@ test('claim 15: the check fails on each thing it forbids', () => {
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs choose "Desk Mic" my-voice`').length, 1, 'a name in place of the typed index');
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs reset`').length, 1);
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name`').length, 0);
-  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name <8 hex>`').length, 0, '0037: the new name is in a file the session wrote');
-  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name Ember`').length, 1, '0037: never a heard name in the command');
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name <8 hex>`').length, 0, 'incantation C40: the new name is in a file the session wrote');
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name Ember`').length, 1, 'incantation C40: never a heard name in the command');
   assert.equal(claim15('x', '`node <skill base>/scripts/observe.mjs add "the build is green"`').length, 1);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs say hello`').length, 1);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs say <8 hex>`').length, 0, 'T18: the line is in a file the session wrote, never in the command');

@@ -1682,7 +1682,7 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     else process.env.CLAUDE_CONFIG_DIR = config;
   }
 });
-test('0034 rev 15, incantation C28: on the one shared pipe the page and a phone are heard at once, each under its own number; neither takes, feeds or lets go of the other', async () => {
+test('on the one shared pipe the page and a phone are heard at once, each under its own number; neither takes, feeds or lets go of the other', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1728,7 +1728,7 @@ test('0034 rev 15, incantation C28: on the one shared pipe the page and a phone 
   }
 });
 
-test('0044 contract amendments 1 and 2, on pipe version 2: a g counts only once the listener answers a; a refused g is no take; an m is about the page alone', async () => {
+test('on pipe version 2: a g counts only once the listener answers a; a refused g is no take; an m is about the page alone', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1764,7 +1764,7 @@ test('0044 contract amendments 1 and 2, on pipe version 2: a g counts only once 
   }
 });
 
-test('0044 contract amendment 2, on pipe version 2: the page\'s frames before the answer go up on a and never on r; a phone\'s o waits for no g; a d names its source by number', async () => {
+test('on pipe version 2: the page\'s frames before the answer go up on a and never on r; a phone\'s o waits for no g; a d names its source by number', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];

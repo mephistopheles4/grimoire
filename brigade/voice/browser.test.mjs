@@ -318,7 +318,7 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
   await waits;
 });
 
-// --- incantation C48: the heard lines of the chat that holds voice (S3). Its claims are 0035's S7. ---
+// --- incantation C48: the heard lines of the chat that holds voice. ---
 
 const SPOKEN = lines => JSON.stringify({ from: 0, lines });
 const chatLine = text => ({ from: 'chat', who: 'Wisp', text });

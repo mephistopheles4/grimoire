@@ -272,7 +272,7 @@ test('claim 5: mute and unmute words from the page do what they do from ffmpeg',
   await until(async () => (await r.status()) === 'listening\n', 'the page\'s unmute word unmutes: they are the owner\'s words', 2000);
 });
 
-test('0034 revision 15, claim 4: a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and the phone leaving mutes nothing', async t => {
+test('a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and the phone leaving mutes nothing', async t => {
   const { r, s } = await pageRig(t, { engineOptions: { text: texts('From the page.', 'From Ana.') } });
   await takes(r, s);
   s.send('o', Buffer.concat([numberOf(1), Buffer.from(TAG)]));

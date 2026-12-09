@@ -52,7 +52,7 @@ The wizard is the design in [`setup-design.md`](../../brigade/voice/setup-design
 4. A later visit opens on the summary, titled `Voice setup`. A change that needs a new part shows that part alone on the Download step, with its own **Install**.
 5. In Codex and Antigravity the page is the MCP app, so the same wizard runs there. Codex's small form says `Voice is not set up` and `Press Expand to set it up.`
 
-The page talks to the voice server through new page tools for the plan, an install with progress per part, the mic list and its level, a test line, and the voice list with a preview. T2 names and specifies those tools against the page's present API (`voice_view`, `voice_settings` and the rest), keeping 0053's rules for what a page tool may answer.
+The page talks to the voice server through new page tools for the plan, an install with progress per part, the mic list and its level, a test line, and the voice list with a preview. T2 names and specifies those tools against the page's present API (`voice_view`, `voice_settings` and the rest), keeping Incantation's rules ([Incantation modules](incantation/03-modules.md)) for what a page tool may answer.
 
 ## S3. Install is the yes
 
@@ -154,7 +154,7 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 - Voices in other languages than English. Phonon's other models are gated, and the owner keeps English alone until they are not.
 - A choice of hearing language. Cohere finds it by itself; the worker's fixed-language argument exists for tests only.
 - Wisp's preset cues.
-- Cohere on a GPU. The provider is `cpu` everywhere (0003, O6).
+- Cohere on a GPU. The provider is `cpu` everywhere (incantation C44, [ADR 0025](../adr/0025-incantation-uses-one-local-speech-runtime.md)).
 
 ## S11. Open
 

@@ -152,8 +152,8 @@ export function heardLine(text: string): Line {
 }
 
 /**
- * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (0034,
- * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
+ * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (incantation C36,
+ * docs/spec/incantation/03-modules.md). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
  * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
  * The chat's lines go under the familiar's name. Both hosts of a phone room name lines by this (docs/spec/incantation/03-modules.md).
  */

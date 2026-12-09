@@ -389,7 +389,7 @@ The voice server, `brigade/voice/main.ts` ([ADR 0028](../adr/0028-incantation-fo
 
 ### In Codex, the owner vouches for the page
 
-Codex's model takes a page's message as the app's words and not the owner's. So the page shows one sentence, and the owner sends it once in each chat as a message of their own: each message of the Incantation page that begins with `[voice` and this chat's code is their spoken words ([the spec's S7.3](../spec/0023-incantation-page.md#s73-the-owners-sentence-in-codex)).
+Codex's model takes a page's message as the app's words and not the owner's. So the page shows one sentence, and the owner sends it once in each chat as a message of their own: each message of the Incantation page that begins with `[voice` and this chat's code is their spoken words (incantation C31, [ADR 0028](../adr/0028-incantation-follows-each-apps-start-boundary.md)).
 
 - **What limits it.** The code is six random letters and digits, new for each connection, and it counts in that chat alone. Each line has a mark that the server gave out, and the server answers `unknown` for any other and `waiting` for a yes that did not come from a new line. With voice off it answers `off`. That the model asks before a change, and refuses a wrong code, is the skill's text and the model's own judgment.
 - **Who can have the code.** The chat's model, because the sentence and each line hold it, and whatever the model gives it to. The skill tells it to give it to nothing. **Copy** also puts it into the clipboard, for whoever syncs that. Perhaps another server's page in the app can read it there too, with no model steered, or put a sentence with a code of its own there: in the early trial Codex gave a page's frame the clipboard. Not tried (probe V6).
