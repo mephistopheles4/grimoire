@@ -2,12 +2,12 @@
 # alone. It installs nothing from npm: the one npm fetch below downloads Claude
 # Code's binary and unpacks it, and runs no install.
 #
-# node:24-trixie-slim, pinned by digest so a moved tag cannot change what runs
-# the checks without a reviewed change. Node 24 is the repository's floor,
+# node:26-trixie-slim, pinned by digest so a moved tag cannot change what runs
+# the checks without a reviewed change. CI runs Node 26; Node 24 stays the floor (the `node24` job),
 # and trixie has Python 3.13 where SkillSpector needs 3.12 or later. The
 # digest is the multi-platform index; to move it, pull the tag, read its new
 # digest from `docker buildx imagetools inspect`, and review the diff here.
-FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 # git, because athanor's boot script commits the snapshot only when the image has
 # it, and the tests and rule 2b of scripts/check.mjs need a repository.
