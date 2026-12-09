@@ -398,7 +398,8 @@ test('C5, C6 & C7: status({ note }) guards across hosts/siblings/non-strings, va
   // Calling open_brigade as Antigravity model arms openedViaTool even if panel never opens.
   await lead.call('open_brigade', {}, ofModel(A));
   const pausedBeforeAttach = await lead.call('status', {}, ofModel(A));
-  assert.equal(pausedBeforeAttach, 'No members. Automatic wake notes are paused while the Brigade panel is closed.');
+  // A lead's status opens with its Brigade id (spec 0055, T2's change).
+  assert.match(pausedBeforeAttach, /^You are Brigade lead [0-9a-f]{32}\. No members\. Automatic wake notes are paused while the Brigade panel is closed\.$/);
 
   // Start worker & add a real waiting permission request while paused -> status({ request: reqId }) must NOT include pause line!
   await run(lead, 'worker');
@@ -442,11 +443,11 @@ test('C5, C6 & C7: status({ note }) guards across hosts/siblings/non-strings, va
   assert.match(siblingCheck.split('\n')[0], /^Wake note check: unverified/);
 
   const codex = await connect(at, { folder });
-  await codex.ask('initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': {} } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } });
+  await codex.ask('initialize', CODEX);
   // A Codex chat has wake notes of its own now (spec 0055, S5.2), and still cannot check another conversation's.
   const codexCheck = await codex.call('status', { note: wakeId }, ofChat(B));
   assert.match(codexCheck.split('\n')[0], /^Wake note check: unverified/);
-  assert.deepEqual((await codex.ask('tools/call', { name: 'panel_wake_sent', arguments: { id: wakeId, how: 'taken' }, _meta: ofChat(B)._meta })).structuredContent, {});
+  assert.deepEqual((await codex.ask('tools/call', { name: 'panel_wake_sent', arguments: { id: wakeId, how: 'taken' }, _meta: { thread_id: B, threadId: B } })).structuredContent, {});
   await codex.close();
 
   const unmarked = await lead.tool('status', { note: wakeId }, {});
