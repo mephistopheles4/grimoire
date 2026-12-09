@@ -14,7 +14,7 @@ import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
+import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -563,8 +563,14 @@ test("0055 claim 6: another lead's send names it as a lead that does not lead yo
   const [lead, other] = [await asLead(), await asLead()];
   const id = idOf(await lead.call('status'));
   assert.match(await other.call('send', { member: id, message: 'From the next kitchen.' }), /^held/);
-  assert.deepEqual(entries(await texts(lead, 'status')), [[1, FIRST_LINES.otherLead, 'From the next kitchen.']]);
-  assert.equal(await lead.call('send', { member: id, message: 'me' }), `Refused: ${REFUSALS.self}.`);
+  // A refusal is an answer too, and the inbox goes beside it.
+  const refused = await texts(lead, 'send', { member: id, message: 'me' });
+  assert.deepEqual([whyOf(refused[0]), entries(refused)], [`Refused: ${REFUSALS.self}.`, [[1, FIRST_LINES.otherLead, 'From the next kitchen.']]]);
+  // A lead's name that only an ended member also has reaches the lead.
+  await run(other, 'gone');
+  await other.call('stop', { member: 'gone' });
+  await lead.call('join_as_lead', { name: 'gone' });
+  assert.match(await other.call('send', { member: 'gone', message: 'To the lead.' }), /^held: in the inbox/);
   assert.equal(await other.call('send', { member: id, message: ' ' }), `Refused: ${REFUSALS.message}.`);
   assert.equal(await other.call('send', { member: id, message: 'x'.repeat(20001) }), `Refused: ${REFUSALS.long}.`);
   assert.equal(await other.call('send', { member: 'f'.repeat(32), message: 'Nobody.' }), `Refused: ${REFUSALS.member}.`);
@@ -588,6 +594,8 @@ test("0055 claim 7: the 21st message is refused, the members' messages past the 
   assert.deepEqual(entries(await texts(lead, 'status')).map(([, , text]) => text), ['l21'], 'm3 waits, and the lead goes past it');
   t.mock.timers.tick(HOUR + 10);
   assert.deepEqual(entries(await texts(lead, 'status')).map(([, , text]) => text), ['m3']);
+  // COLD WAKE does not apply to a lead: one idle for over an hour takes a plain message.
+  assert.match(await member.call('send', { member: id, message: 'Still there?' }), /^held: in the inbox/);
 });
 
 test('0055 claim 8: wait with no member answers a message that comes, and wait on a member returns early for one and says so', { timeout: 20000 }, async () => {
@@ -610,6 +618,11 @@ test('0055 claim 8: wait with no member answers a message that comes, and wait o
   assert.match(early[0], new RegExp(`^No change\\. ${INBOX_SAYS.came}\\n`));
   assert.deepEqual(entries(early), [[2, FIRST_LINES.otherLead, 'Again.']]);
 
+  // A message that waits already is answered at once.
+  await other.call('send', { member: id, message: 'Already here.' });
+  const at_once = await texts(lead, 'wait');
+  assert.deepEqual([at_once[0], entries(at_once)], [INBOX_SAYS.came, [[3, FIRST_LINES.otherLead, 'Already here.']]]);
+
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   assert.equal(await member.call('wait'), `Refused: ${REFUSALS.member}.`, 'a member has no inbox to wait on');
 });
@@ -619,8 +632,12 @@ test('0055 claim 8: wait with no member and nothing in the inbox answers within 
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const waited = members.call('wait', lead, {});
-  t.mock.timers.tick(50000);
+  let answered;
+  const waited = members.call('wait', lead, {}).then(given => (answered = given));
+  t.mock.timers.tick(49999);
+  await new Promise(done => setImmediate(done));
+  assert.equal(answered, undefined, 'it still waits just before 50 seconds');
+  t.mock.timers.tick(1);
   assert.equal((await waited).text, INBOX_SAYS.none);
 });
 

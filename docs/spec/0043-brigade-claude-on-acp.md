@@ -281,7 +281,7 @@ hooks (P6), and anything on macOS or Linux.
 
 1. **`send`** is a `session/prompt`, with spec 0017, S4.6's first line, and
    wakes an idle member. Once GRIM-105's inbox is on main, a Claude Code
-   member takes it as any ACP member does.
+   member takes it as any ACP member does. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md), S4, adds a member's `send` to its lead, on every harness and every OS.
 2. **`read`** gives the member's message text, as for any ACP member. That
    is new for a Claude Code member, whose text the lead could not read before:
    it includes its replies to what the owner types on a Remote Control device

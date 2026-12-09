@@ -36,7 +36,7 @@ Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces this spec's Claude Cod
 | --- | --- | --- |
 | Interaction capability against control: any session sends to any member, or only within a brigade | Any session to any live member | The owner's decision of 2026-12-03, "any session to any other", and their ruling that this computer is trusted |
 | Reliability against upkeep: a file for the inbox, or memory | Memory, as held messages are today | A message waits minutes, not days. A restart already warns of what it ends (spec 0017, S3.14), and the inbox is counted there |
-| Waking an idle Claude Code member against what is measured | Not woken in version 1 | No route from the service into an idle Claude Code session was measured. The sender is told, and its lead can wake the member with its own app's message | Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) and spec 0043 replace this: the service wakes every member, and a member reaches its lead with `send` (S4). |
+| Waking an idle Claude Code member against what is measured | Not woken in version 1 | No route from the service into an idle Claude Code session was measured. The sender is told, and its lead can wake the member with its own app's message. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) and spec 0043 replace this: the service wakes every member, and a member reaches its lead with `send` (S4). |
 
 **Rollback.** A revert restores spec 0017's `send`. Nothing is migrated: the inbox lives in memory, and a record's `inbox` mark is ignored by an older service.
 
@@ -109,6 +109,8 @@ In fixed words, one line:
 | It waits for an idle Claude Code member | `held: <name> is idle, and the Brigade service cannot wake a Claude Code member. It gets the message when it next works.` |
 | Past the cap (S7), to a Claude Code member | `held: <name> has had as many wakes from other members this hour as the cap allows. It gets the message when the hour allows, or beside its next tool call.` |
 | Past the cap (S7), to any other member | `held: <name> has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.` |
+
+Note: spec 0043 replaces the Claude Code rows of this table, and [spec 0055](0055-brigade-lead-in-the-brigade.md), S4, adds the answers of a send to a lead.
 
 Refusals, also fixed: an empty message, one over 20,000 characters, a full inbox, a member that has ended or that this run cannot reach, a Claude Code member started before members had an inbox, one idle over an hour without the `COLD WAKE` line, and a send to oneself.
 

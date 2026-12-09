@@ -1786,7 +1786,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
     const member = find(args.member)
     // A send reaches a lead by its id or its name too, a live member's name first (0055, S4.1).
-    const lead = member || tool !== 'send' ? undefined : findLead(args.member)
+    const lead = tool !== 'send' || (member && isLive(member.record)) ? undefined : findLead(args.member)
     if (lead) return sendToLead(who, lead, args.message)
     if (!member) return { refused: REFUSALS.member }
     if (tool === 'take_over') return takeOver(who, member)
