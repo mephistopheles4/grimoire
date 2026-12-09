@@ -146,6 +146,38 @@ export function heardLine(text: string): Line {
   return { from: 'mic', who: 'You', text }
 }
 
+/**
+ * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (0034,
+ * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
+ * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
+ * The chat's lines go under the familiar's name. Both hosts of a phone room name lines by this (0053, S4.5).
+ */
+export function namedLines(kept: readonly Line[], owner: string | undefined, chatName: string, isPhone = false): Line[] {
+  const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
+  return kept.map(line => {
+    if (line.from === 'chat') return { ...line, who: chatName }
+    if (owner && isOwners(line)) return { ...line, who: `${owner} (host)` }
+    // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 18).
+    if (isPhone && isOwners(line)) return { ...line, who: '(host)' }
+    return line
+  })
+}
+
+/**
+ * Who is heard now, in the listener's order (docs/spec/0051, S3.3), from its tags ('' the PC's mic). The owner's mic and
+ * phone are the host, under the display name when one is set; any other phone is its person's name. `me` marks the
+ * calling phone's own.
+ */
+export function speakersOf(tags: readonly string[], owner: string | undefined, me: string | undefined): Speaker[] {
+  return tags.map(tag => {
+    const line = tag === '' ? { from: 'mic' as const, who: 'You' } : heardLine(`${tag} `)
+    const from = line.from === 'phone' ? 'phone' : 'mic'
+    const isHost = line.who === 'You'
+    const who = isHost ? owner : line.who
+    return { from, ...(who ? { who } : {}), ...(isHost && { host: true as const }), ...(tag !== '' && tag === me && { me: true as const }) }
+  })
+}
+
 export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
@@ -237,38 +269,8 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     })
   }
 
-  /**
-   * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (0034,
-   * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
-   * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
-   */
-  function named(kept: Line[], isPhone = false): Line[] {
-    const name = ownerName()
-    const chatName = readWispSettings(home ?? homedir()).name
-    const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
-    return kept.map(line => {
-      if (line.from === 'chat') return { ...line, who: chatName }
-      if (name && isOwners(line)) return { ...line, who: `${name} (host)` }
-      // On a phone `You` is not the reader, so with no display name the owner's lines are the host's (revision 18).
-      if (isPhone && isOwners(line)) return { ...line, who: '(host)' }
-      return line
-    })
-  }
-
-  /**
-   * Who is heard now, in the listener's order (docs/spec/0051, S3.3). The owner's mic and phone are the host, under the display
-   * name when one is set; any other phone is its person's name. `me` marks the calling phone's own.
-   */
-  function speakersNow(me: string | undefined): Speaker[] {
-    const name = ownerName()
-    return readSpeakers(home).map(tag => {
-      const line = tag === '' ? { from: 'mic' as const, who: 'You' } : heardLine(`${tag} `)
-      const from = line.from === 'phone' ? 'phone' : 'mic'
-      const isHost = line.who === 'You'
-      const who = isHost ? name : line.who
-      return { from, ...(who ? { who } : {}), ...(isHost && { host: true as const }), ...(tag !== '' && tag === me && { me: true as const }) }
-    })
-  }
+  const named = (kept: Line[], isPhone = false): Line[] => namedLines(kept, ownerName(), readWispSettings(home ?? homedir()).name, isPhone)
+  const speakersNow = (me: string | undefined): Speaker[] => speakersOf(readSpeakers(home), ownerName(), me)
 
   function view(isPhone: boolean, me?: string): PageAnswer {
     const mic = readMic(home)

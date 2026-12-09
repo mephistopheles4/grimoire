@@ -19,6 +19,9 @@ const ID = /^[0-9a-f-]{36}$/
 
 export function openPhoneCalls(access: PhoneAccess, failed: (what: string, problem: unknown) => void): PhoneCalls {
   async function answer(asked: PhoneInput): Promise<PhoneStatus | { refused: string }> {
+    // Another process hosts the phone room: each command is refused, with its next step (docs/spec/0053, S4.2).
+    const elsewhere = access.elsewhere()
+    if (elsewhere) return { refused: elsewhere }
     if (asked.on) return access.on()
     if (asked.off) return access.off()
     if (asked.renew) return access.renew()
