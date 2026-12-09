@@ -52,8 +52,8 @@ const envWithHome = (home?: string) => (home ? { ...process.env, HOME: home, USE
 export const LISTEN_ARGS = ['start', 'pipe', 'phone']
 
 /** Opens the mic. */
-export const runListener = (home?: string): Program =>
-  spawn(process.execPath, [script('listen.mjs'), ...LISTEN_ARGS], { cwd: workingFolder(home), env: envWithHome(home), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+export const runListener = (home?: string, run: typeof spawn = spawn): Program =>
+  run(process.execPath, [script('listen.mjs'), ...LISTEN_ARGS], { cwd: workingFolder(home), env: envWithHome(home), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
 
 /** The setup check: `ok`, or the one line that says what is missing. */
 export function runGuard(home?: string): Promise<string> {

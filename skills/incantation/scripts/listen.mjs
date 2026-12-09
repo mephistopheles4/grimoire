@@ -1797,15 +1797,22 @@ export async function startListener(options = {}) {
   }
 }
 
+/** What the command line's `start` asks for: held over standard input and output, and with the phone pipe (docs/spec/0053, S4.1). */
+export const startOf = argv => {
+  const isHeld = argv[3] === 'pipe';
+  return { isHeld, phone: isHeld && argv[4] === 'phone' };
+};
+
 async function main(argv, home = homedir()) {
   const say = text => process.stdout.write(`${text}\n`);
   const command = argv[2];
   if (command === 'start') {
     // With `pipe`, standard output holds the holder's lines and nothing else.
-    const pipe = argv[3] === 'pipe' ? { input: process.stdin, output: process.stdout } : null;
+    const asked = startOf(argv);
+    const pipe = asked.isHeld ? { input: process.stdin, output: process.stdout } : null;
     let listener;
     try {
-      listener = await startListener({ home, pipe, phone: pipe !== null && argv[4] === 'phone' });
+      listener = await startListener({ home, pipe, phone: asked.phone });
     } catch (e) {
       if (pipe) return e?.reason === 'stopped' ? 0 : 1;
       return say(`listener error ${REASONS.includes(e?.reason) ? e.reason : 'settings'}`), 1;

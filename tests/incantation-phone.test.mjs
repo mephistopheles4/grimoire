@@ -8,12 +8,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { connect } from 'node:net';
 import { once } from 'node:events';
-import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { ask, readChannel, say, startOf, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { heldRig, rig, shortTmp, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
 import { ensureState, speakersPath } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
+import { LISTEN_ARGS } from '../brigade/voice/listener.ts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 const OMAR = '[voice from Omar on "Galaxy"]';
@@ -620,4 +621,10 @@ test('0051 claim 2: run/speakers names who is heard, in the order they started, 
   assert.deepEqual(speakers().tags, [TAG], 'gone by three, and Ana is still heard');
   await l.stop();
   assert.equal(existsSync(speakersPath(r.home)), false, 'the file goes with the listener');
+});
+
+test('0053 S4.1: the voice server\'s start arguments open the pipe, and a shell\'s start pipe does not', () => {
+  assert.deepEqual(startOf(['node', 'listen.mjs', ...LISTEN_ARGS]), { isHeld: true, phone: true });
+  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'pipe']), { isHeld: true, phone: false }, 'a shell\'s start pipe gets no pipe');
+  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'phone']), { isHeld: false, phone: false }, 'with no holder there is no token to give');
 });

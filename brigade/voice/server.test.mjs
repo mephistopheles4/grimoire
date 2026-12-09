@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
-import { LISTEN_ARGS, openListener } from './listener.ts';
+import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mjs';
 
@@ -1297,8 +1297,11 @@ test('0053 claim 2: a notice heard before a guest\'s turn goes in a line of its 
   assert.match(texts[1], /^\[guest from Ana on "Kitchen"\] Heard: "yes" · plays 0 · line /);
 });
 
+// tests/incantation-phone.test.mjs reads LISTEN_ARGS through listen.mjs's own command line.
 test('0053 S4.1: the server starts the listener with the phone pipe by name', () => {
-  assert.deepEqual(LISTEN_ARGS, ['start', 'pipe', 'phone']);
+  let given;
+  runListener(undefined, (_file, args) => ((given = args), new EventEmitter()));
+  assert.deepEqual(given.slice(1), LISTEN_ARGS);
 });
 
 test('0053 claim 4: "What was said" names the mic, the owner\'s phone, a guest\'s phone and the chat as the Claude Code page does, and the owner\'s display name stands for You once the room is there', async () => {
