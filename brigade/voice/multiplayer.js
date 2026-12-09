@@ -1,12 +1,18 @@
 // Multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6): the
 // QR button beside Stop voice, and its popup with the switch, the warning, the QR code of the join
-// address and who has joined, each with Remove. Only the page that a Claude Code chat opened on 127.0.0.1 has it: the
-// app's page and a phone's page are assembled without this file, and the phone listener refuses
-// `voice_multiplayer`. The popup draws with the page's own `h` and `fill`, as text alone, and the QR
-// code is a path from qr.js. Names are what each person typed.
+// address and who has joined, each with Remove. The PC's page in a browser has it, and the app's page of Codex or
+// Antigravity while the voice server hosts the room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.4). A phone's
+// page is assembled without this file, and the phone listener refuses `voice_multiplayer`. In an app's frame, given
+// `popOut`, it shows the join address alone to select by hand: no QR code, no join code and no Copy, as the frame's
+// clipboard is refused and its answers may be kept (S3, S6.2). The popup draws with the page's own `h` and `fill`, as
+// text alone, and the QR code is a path from qr.js. Names are what each person typed.
 function createMultiplayer(given) {
   'use strict';
-  const { h, fill, call, render, onOpen, wisp, onWisp } = given;
+  const { h, fill, call, render, onOpen, wisp, onWisp, popOut, isLive } = given;
+  // In a frame each call goes through the app, so the popup looks only while it is open, and the button is lit from the
+  // page's own view (`isLive`) the rest of the time (docs/spec/0053, S4.6).
+  const inFrame = typeof popOut === 'function';
+  const isLit = () => (inFrame && !isOpen() ? isLive?.() === true : state.isOn);
 
   const LOOK_MS = 5000;
   // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the band and the replies use; here they say "in the chat".
@@ -136,7 +142,16 @@ function createMultiplayer(given) {
     }
   }
 
+  /** In an app's frame (S6.2): the address to select, and the page in the browser for the QR code and the join code. */
+  function frameCode(link) {
+    return h('div', { key: 'code', class: 'code' },
+      h('div', { class: 'address' }, h('span', { class: 'line' }, link)),
+      h('p', { class: 'small soft' }, 'Open the address on the phone and type the join code. The QR code and the join code are on this page in your browser.'),
+      h('button', { key: 'popout', type: 'button', class: 'text-button', onclick: () => popOut() }, 'Open in your browser'));
+  }
+
   function code(link) {
+    if (inFrame) return frameCode(link);
     const full = joinLink();
     if (full !== qrFor) {
       qrFor = full;
@@ -293,8 +308,8 @@ function createMultiplayer(given) {
     }
   });
   addEventListener('resize', () => isOpen() && place());
-  setInterval(() => document.hidden || look(), LOOK_MS);
-  look();
+  setInterval(() => document.hidden || (inFrame && !isOpen()) || look(), LOOK_MS);
+  if (!inFrame) look();
 
   return {
     close() {
@@ -303,7 +318,7 @@ function createMultiplayer(given) {
     /** The QR button, beside Stop voice: it shows when multiplayer is on. */
     button: () =>
       h('button', {
-        key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${state.isOn ? ' live' : ''}`,
+        key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${isLit() ? ' live' : ''}`,
         'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),

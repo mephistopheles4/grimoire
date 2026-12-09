@@ -11,7 +11,7 @@ import { shownPhones } from '../service/phone-calls.ts'
 import { openPhoneCertificate } from '../service/phone-certificate.ts'
 import { interfacesNow, readNetwork } from '../service/phone-network.ts'
 import { openSharedSound } from '../service/phone-sound.ts'
-import type { PipeAt } from '../service/phone-sound.ts'
+import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
 import { PHONE_HOST_SAYS } from '../service/words.ts'
 import { namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
 import type { Line, Multiplayer } from './browser.ts'
@@ -43,13 +43,18 @@ export type RoomOptions = {
   changed(isOn: boolean): void
   /** Writes one fixed line to stderr. */
   failed(what: string): void
+  /** The voice's one connection to the listener's pipe, which the pop-out page's mic shares (S4.4). Its caller closes it. With none, the room opens its own. */
+  sound?: SharedSound
   /** Here for the tests. */
   phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'lock' | 'limits' | 'recheckMs'>>
 }
 
 export type Room = {
-  /** The page's `voice_multiplayer`: the switch, the owner's display name, or one Remove. No join code: S6.2's safe form. */
-  multiplayer(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
+  /**
+   * The page's `voice_multiplayer`: the switch, the owner's display name, or one Remove. No join code, S6.2's safe form,
+   * unless `withCode`: the pop-out page in the browser alone asks for it (S4.4).
+   */
+  multiplayer(change: { isOn?: boolean; owner?: string; remove?: string }, withCode?: boolean): Promise<Multiplayer | { refused: string }>
   isOn(): boolean
   ownerName(): string | undefined
   /** How many phones are joined: `speakers` go to the pages only while one is (0051, S2.1). */
@@ -61,14 +66,14 @@ export type Room = {
   close(): Promise<void>
 }
 
-export function openRoom({ home, folder, port, at, voice, chatName, changed, failed, phone: given = {} }: RoomOptions): Room {
+export function openRoom({ home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
   /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (0034, S4.6). */
   const refs = new Map<string, string>()
   const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
   let wasOn = false
   let isClosed = false
 
-  const sound = openSharedSound({ home, at })
+  const sound = shared ?? openSharedSound({ home, at })
   const access = openPhoneAccess({
     folder,
     port,
@@ -142,7 +147,7 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
   }
 
   return {
-    async multiplayer({ isOn, owner, remove }) {
+    async multiplayer({ isOn, owner, remove }, withCode = false) {
       if (isClosed) return { refused: PHONE_HOST_SAYS.service }
       const elsewhere = access.elsewhere()
       if (elsewhere) return { refused: elsewhere }
@@ -157,8 +162,10 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
       const wantsOn = isOn === true && voice()?.isOn() === true
       const status = isOn === undefined ? access.status() : wantsOn ? await access.on() : await access.off()
       const name = ownerName()
+      const code = withCode ? access.joinCode() : undefined
       return {
         isOn: status.isOn,
+        ...(code ? { code } : {}),
         ...(status.link ? { link: status.link } : {}),
         ...(status.why ? { why: status.why } : {}),
         ...(name ? { owner: name } : {}),
@@ -179,7 +186,7 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
         failed('phone room: it did not close cleanly')
       }
       access.close()
-      sound.close()
+      if (!shared) sound.close()
     },
   }
 }

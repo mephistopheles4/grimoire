@@ -120,14 +120,14 @@ export const metaOf = {
 };
 
 /** A connection of an app to a voice server, with the listeners that it started. */
-export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed } = {}) {
+export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed, opener } = {}) {
   const listeners = [];
   const state = { guard };
   const start = () => {
     listeners.push(standInListener());
     return listeners.at(-1).program;
   };
-  const server = openServer({ isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}) });
+  const server = openServer({ isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}) });
   let last = 0;
   const ask = async (method, params = {}) => {
     const { result, error } = await server.answer({ jsonrpc: '2.0', id: ++last, method, params });
@@ -171,6 +171,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
         mute: act => tool('voice_mute', { act }),
         stop: () => tool('voice_stop'),
         multiplayer: (args = {}) => tool('voice_multiplayer', args),
+        popout: () => tool('voice_popout'),
       };
     },
     close: () => server.close(),

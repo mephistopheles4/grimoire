@@ -102,6 +102,7 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_view', 'What the page shows.'),
   appOnly('voice_mute', 'Switches the mic or the voice.', { act: { type: 'string', enum: ['mute', 'unmute', 'mute-voice', 'unmute-voice'] } }),
   appOnly('voice_stop', 'Closes the mic.'),
+  appOnly('voice_popout', 'Opens this page in the browser, served by the voice server, after the owner pressed for it.'),
   appOnly('voice_settings', 'Reads, updates, resets, or previews Wisp voice settings.', {}, {
     name: { type: 'string', maxLength: 24 },
     preset: { type: 'string', enum: ['wisp', 'crisp', 'playful', 'quiet'] },
@@ -124,10 +125,10 @@ export const PAGE_TOOLS: Tool[] = [
 ]
 
 /**
- * The phone room in Codex and Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S7): `false` until
- * claims 1, 5, 6 and 8 pass, so no client is told of `voice_multiplayer` and the server refuses it.
+ * The phone room in Codex and Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S7): on once claims 1, 5, 6
+ * and 8 pass. Off, no client is told of `voice_multiplayer`, the server refuses it, and the page has no QR button.
  */
-export const VOICE_ROOM = false
+export const VOICE_ROOM = true
 
 /** The page's multiplayer popup (S4.3): the switch, the owner's display name, or one Remove, one at a time. */
 const MULTIPLAYER = appOnly('voice_multiplayer', 'Multiplayer: turns the phone room on or off, saves the owner\'s display name, or removes one joined phone.', {}, {
@@ -170,4 +171,21 @@ export const REFUSED = {
   previewClosing: 'Refused: voice is stopping right now.\nNEXT: Wait until voice is off, then press Preview cue again.',
   previewOlder: 'Refused: Restart voice to preview cues.\nNEXT: Stop and start voice again, then press Preview cue.',
   previewFailed: 'Refused: could not preview that cue.\nNEXT: Check that the voice runtime is installed and try again.',
+  popoutOff: 'Refused: the page opens in the browser only while voice is on in this chat.\nNEXT: Press Start listening first, then open it in your browser.',
+  popoutOver: 'Refused: voice is not on in the chat that opened this page.\nNEXT: Open it again from the Incantation page in the app while voice is on.',
+  popoutFailed: 'Refused: the browser could not be opened on this computer.\nNEXT: Go on with this page: the PC\'s mic is still heard.',
+  popoutStart: 'Refused: voice starts on the Incantation page in the app.\nNEXT: Press Start listening there.',
+  popoutTool: 'Refused: this page in the browser has no such tool.\nNEXT: Use the Incantation page in the app.',
+}
+
+/** What the app's page says once the browser has been asked to open it (S4.4): the link itself is the opener's alone. */
+export const POPPED_OUT = 'Opening this page in your browser.'
+
+/** Why the pop-out page does not hold the mic, each with its next step (0044, S5.4, as the voice server has it). */
+export const POPOUT_SOUND = {
+  voiceOff: 'Refused: voice is off in the chat that opened this page.\nNEXT: Start voice on the Incantation page in the app.',
+  predates: "Refused: the voice running now predates the page's mic.\nNEXT: Stop voice and start it again.",
+  off: "Refused: the page's mic is off on this computer.\nNEXT: Type /incantation page-mic on in a Claude Code chat, then start voice again.",
+  engine: "Refused: the page's mic is not on by default in this browser on this computer.\nNEXT: Type /incantation page-mic on in a Claude Code chat, then start voice again.",
+  notPc: "Refused: the PC's mic is not the one heard now.\nNEXT: Unmute the PC's mic, and the page takes it from there.",
 }
