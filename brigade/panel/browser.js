@@ -117,6 +117,7 @@ function connectHost() {
       return answer;
     },
     canSend: () => false,
+    canDeliver: () => false,
     isLink,
     opened,
     leave,
