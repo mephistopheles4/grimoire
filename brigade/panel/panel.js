@@ -1228,26 +1228,39 @@
   ];
   const OLD = 15 * MINUTE;
 
-  /** Where the limit's time is now, as a mark across its ring. */
-  function paceMark({ r, lasts, resetsAt }) {
-    const turned = 2 * Math.PI * Math.min(1, Math.max(0, 1 - (resetsAt - now) / lasts));
-    const at = far => `${18 + far * Math.sin(turned)} ${18 - far * Math.cos(turned)}`;
-    const d = `M${at(r - 2.7)}L${at(r + 2.7)}`;
-    return [h('path', { class: 'mark-edge', d }), h('path', { class: 'mark', d })];
+  const PACE_FROM = 0.1; // Before a tenth of the window has passed, the pace says too little.
+
+  /** Where the limit lands at its reset if it goes on as it has since its window began (U4):
+   *  `percent` and, past 100%, `earlyMs`, how long before the reset it runs out. Undefined
+   *  before a tenth of the window, for a limit that has run out or used nothing, and with no reset. */
+  function paceOf({ exact, lasts, resetsAt }) {
+    if (resetsAt === undefined || Math.round(exact) >= 100 || !(exact > 0)) return undefined;
+    const passed = lasts - (resetsAt - now);
+    if (!(passed >= PACE_FROM * lasts) || resetsAt <= now) return undefined;
+    const percent = exact * lasts / passed;
+    return percent <= 100 ? { percent } : { percent, earlyMs: resetsAt - now - (100 - exact) * passed / exact };
   }
+
+  /** A span as the pace's words read it, rounded: minutes under an hour, hours under a day, then days. */
+  const roughly = ms => {
+    const minutes = Math.max(1, Math.round(ms / MINUTE));
+    return minutes >= 1440 ? `${Math.round(minutes / 1440)}d` : minutes >= 60 ? `${Math.round(minutes / 60)}h` : `${minutes}m`;
+  };
 
   const rings = (limits, isLarge) => h('svg', { class: isLarge ? 'rings large' : 'rings', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
     LIMITS.map(({ r }) => h('path', { class: 'track', d: round(r) })),
-    limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)),
-    isLarge && limits.filter(limit => limit.resetsAt !== undefined).map(paceMark));
+    isLarge && limits.filter(({ pace }) => pace).map(({ r, pace, isLow }) => arc(r, pace.percent, isLow ? 'ahead low' : 'ahead')),
+    limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)));
 
   function planUsage() {
     const plans = snap.usage.map(plan => ({
       ...plan,
       key: plan.key ?? plan.harness,
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
-        const percent = Math.round(plan[limit.id].percent);
-        return { ...limit, ...plan[limit.id], percent, isLow: percent >= NEARLY };
+        const exact = plan[limit.id].percent;
+        const percent = Math.round(exact);
+        const one = { ...limit, ...plan[limit.id], exact, percent, isLow: percent >= NEARLY };
+        return { ...one, pace: paceOf(one) };
       }),
     }));
     const turnOver = ({ key, isOpen }) => () => {
@@ -1256,8 +1269,12 @@
         if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
       });
     };
-    const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
-      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true })));
+    const row = ({ id, name, percent, isLow, resetsAt, pace }) => [
+      h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
+        icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true }))),
+      pace && h('p', { key: `${id}-pace`, class: pace.earlyMs === undefined ? 'pace small soft' : 'pace small warn' },
+        pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`),
+    ];
     const opened = plan => h('div', { key: plan.key, id: `plan-${plan.key}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
