@@ -1295,7 +1295,7 @@ test('0021 S3.6: in the Browser pane the mod gets the link, the page shows its p
   assert.equal(pane.lead, ONE);
   assert.equal((await pane.snapshot()).inPane, true);
   assert.equal((await pane.snapshot({ lead: ONE })).inPane, true);
-  // Everything else is as in the default browser: the page has the same tools, and allows nothing.
+  // Everything else is as in the default browser: the page has the same tools, and an unknown request is refused.
   assert.deepEqual(await pane.call('panel_answer_request', { lead: ONE, request: 'r', decision: 'allow' }), { refused: `Refused: ${REFUSALS.request}.` });
   assert.deepEqual(await pane.call('panel_popout', { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
 
@@ -1409,8 +1409,7 @@ test('0021 claim 15: from the page a member\'s request is answered, and one take
   const given = ask('worker');
   const { requests } = await page.snapshot({ lead: ONE });
   assert.deepEqual(requests.map(({ name }) => name), ['worker']);
-  // A page in a browser denies, and never allows (docs/spec/0033-brigade-permission-policy.md, S5.2).
-  assert.deepEqual(await page.call('panel_answer_request', { lead: ONE, request: requests[0].id, decision: 'allow' }), { refused: `Refused: ${PANEL_REFUSALS.browserAllow}.` });
+  // A page in a browser denies, and allows as the pane does (GRIM-369; docs/spec/0033-brigade-permission-policy.md, S5.2).
   assert.match((await page.call('panel_answer_request', { lead: ONE, request: requests[0].id, decision: 'deny' })).data.said, /^Denied request/);
   assert.deepEqual([given, recordOf('worker').answered[0].who], [[false], 'owner']);
 

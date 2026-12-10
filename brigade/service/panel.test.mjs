@@ -899,7 +899,6 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   assert.equal((await page.call('panel_member_messages', { lead: A, member: recordOf('ofa').id })).data.messages[0].text, 'Done.');
   says(await page.call('panel_member_messages', { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
   for (const tool of ['panel_stop_member', 'panel_take_over']) says(await page.call(tool, { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
-  says(await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'allow' }), PANEL_REFUSALS.browserAllow);
   await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'deny' });
   assert.deepEqual([ofA.given, ofB.given, recordOf('ofa').answered[0].who], [[false], [], 'owner']);
 
@@ -1058,7 +1057,7 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   await until(() => held()[0] === 1);
 });
 
-test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4: a page in a browser allows nothing, a request or a list entry, loaded or not', async t => {
+test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-369 changed it: a page in a browser allows a request or a list entry once it has loaded the whole input, and one page\'s loading is not another\'s', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
@@ -1066,19 +1065,19 @@ test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4: a page 
   const allow = page => page.call('panel_answer_request', { lead: A, request: id, decision: 'allow' });
   const first = await inBrowser(web, lead);
   assert.equal((await first.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
-  assert.equal((await first.snapshot({ lead: A })).requests[0].detailLoaded, true);
-  assert.equal((await first.snapshot({ lead: A })).requests[0].canAllow, false, 'a page in a browser draws no Allow (spec 0033, S5.2)');
-  says(await allow(first), PANEL_REFUSALS.browserAllow);
+  assert.deepEqual([(await first.snapshot({ lead: A })).requests[0].detailLoaded, (await first.snapshot({ lead: A })).requests[0].canAllow], [true, true]);
   const second = await inBrowser(web, lead);
   assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false, "what one page loaded is not another's");
-  says(await allow(second), PANEL_REFUSALS.browserAllow);
+  says(await allow(second), PANEL_REFUSALS.unread);
   assert.deepEqual(given, []);
+  assert.equal((await second.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
+  assert.match((await allow(second)).data.said, /^Allowed request/);
+  assert.deepEqual([given, recordOf('worker').answered[0].who], [[true], 'owner']);
 
-  // A request passed to the owner is on the list, which the page shows with no Allow, and may leave.
-  await lead.call('answer', { request: id, decision: 'owner', note: 'Needs the network.' }, ofModel(A));
+  // A request passed to the owner is on the list, which the page shows with Allow, and may allow.
+  const passed = waitsOn('worker', JSON.stringify({ rawInput: { command: 'npm publish' } }));
+  await lead.call('answer', { request: passed.request, decision: 'owner', note: 'Needs the network.' }, ofModel(A));
   const [entry] = (await second.snapshot({ lead: A })).ownerList;
-  assert.deepEqual([entry.id, entry.note, entry.why, entry.canAllow], [id, 'Needs the network.', 'passed', false]);
-  says(await second.call('panel_answer_entry', { lead: A, entry: id, decision: 'allow' }), PANEL_REFUSALS.browserAllow);
-  assert.deepEqual((await second.call('panel_answer_entry', { lead: A, entry: id, decision: 'leave' })).data.said, 'Left the entry of worker.');
-  assert.deepEqual((await second.snapshot({ lead: A })).ownerList, []);
+  assert.deepEqual([entry.id, entry.note, entry.why, entry.canAllow], [passed.request, 'Needs the network.', 'passed', true]);
+  assert.doesNotMatch(JSON.stringify(await second.call('panel_answer_entry', { lead: A, entry: passed.request, decision: 'allow' })), /Refused/);
 });

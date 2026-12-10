@@ -1248,14 +1248,14 @@ test('GRIM-224: an entry reads as passed or timed out, and one whose title was n
   assert.ok(timedOut.find('Leave'));
 });
 
-test('0033 claim 15: in a browser a held request and an entry show with Deny and Leave and no Allow', async () => {
-  const opened = await openInBrowser({ requests: [request('npm test', { canAllow: false })], ownerList: [entry('npm publish', { canAllow: false })] });
+test('0033 claim 15, as GRIM-369 changed it: in a browser a held request and an entry show with Allow, Deny and Leave, as in the pane', async () => {
+  const opened = await openInBrowser({ requests: [request('npm test')], ownerList: [entry('npm publish')] });
   await opened.passed(HALF + 20);
-  assert.equal(opened.find('Allow once'), undefined);
-  assert.equal(opened.find('Allow with a one-time pass'), undefined);
+  assert.ok(opened.find('Allow once'));
+  assert.ok(opened.find('Allow with a one-time pass'));
   assert.ok(opened.find('Deny'));
   assert.ok(opened.find('Leave'));
-  assert.match(opened.seen(), /A page in a browser cannot allow: allow it in the Brigade pane or in the app\./);
+  assert.doesNotMatch(opened.seen(), /cannot allow/);
 });
 
 // --- spec 0055: the lead's queue comes into its chat through the page (S5.2, claim 9) ---
