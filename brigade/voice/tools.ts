@@ -20,7 +20,7 @@ export type Tool = { name: string; title?: string; description: string; inputSch
 export const PAGE_URI = 'ui://incantation/page.html'
 
 /** The wizard's acts, as setup.ts answers them. */
-export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'choose'] as const
+export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'stop', 'choose'] as const
 
 /** The longest line that the listener speaks. */
 export const MAX_LINE = 800

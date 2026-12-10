@@ -208,6 +208,20 @@ test('0054 claims 16, 29 and 31: play says Wisp\'s hello in the named voice and 
     const draws = [0, i / PLAY_ASKS.length];
     assert.equal(playLine('Wisp', () => draws.shift()), `Hello there, I'm Wisp. ${ask}`);
   }
+  // GRIM-388: `held`, the voice server's run, stops at the end of its stdin: mid-line, the player is stopped at once.
+  let stopNow;
+  let stoppedPlayer = false;
+  const longPlayer = { play: () => ({ done: new Promise(() => {}), stop() { stoppedPlayer = true; } }) };
+  const midLine = wizard(['play', 'everly', 'held'], { home: r.home, loadEngine, player: longPlayer, fetchOptional, stdinEnded: () => new Promise(done => (stopNow = done)) });
+  await new Promise(done => setTimeout(done, 20));
+  stopNow();
+  const stoppedRun = await midLine;
+  assert.deepEqual([stoppedRun.json, stoppedPlayer], [{ stopped: true }, true]);
+  // Stopped while it loads, nothing plays.
+  const spoken = said.length;
+  const early = await wizard(['play', 'everly', 'held'], { home: r.home, loadEngine, player: longPlayer, fetchOptional, stdinEnded: () => Promise.resolve() });
+  assert.deepEqual([early.json, said.length], [{ stopped: true }, spoken]);
+  assert.equal((await wizard(['play', 'everly', 'loud'], { home: r.home, loadEngine, player })).code, 2, 'held is the one word after the voice');
   const other = await wizard(['play', 'nobody'], { home: r.home, loadEngine, player });
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
 });

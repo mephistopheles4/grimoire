@@ -378,10 +378,52 @@ test('0054 claim 31: Play shows a spinner, labelled Loading, from the press unti
   assert.equal(w.calls.filter(c => c.act === 'play').length, 1);
   sound({ data: { sounding: true, ms: 2400 } });
   await settle();
-  assert.ok(button('Playing Everly'), 'it plays once the sound starts');
-  assert.ok(!nodes(button('Playing Everly')).some(n => n.props?.class === 'spinner'));
+  assert.ok(button('Stop Everly'), 'it plays, as Stop, once the sound starts');
+  assert.ok(!nodes(button('Stop Everly')).some(n => n.props?.class === 'spinner'));
   await w.tick();
   assert.deepEqual(w.delays.at(-1), 2400, 'for the line\'s length');
   assert.ok(button('Play Everly') && button('Play Everly').props['aria-disabled'] === undefined, 'then Play again');
   assert.equal(button('Play Voice 1').props['aria-disabled'], undefined);
+});
+
+test('0054 claim 32: Stop, pressed while a line plays or loads, stops it at once and brings Play back; the other Plays are held, dimmed', async () => {
+  const sounds = [];
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    voices: { data: { voices: VOICES_37.map(v => ({ ...v, here: true })), kept: 'everly' } },
+    play: () => new Promise(done => sounds.push(done)),
+    stop: () => (sounds.shift()?.({ data: { stopped: true } }), { data: { stopped: true } }),
+  });
+  await w.it.openAt('voice');
+  await settle();
+  const button = label => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
+  button('Play Everly').props.onclick();
+  await settle();
+  // The line sounds: its button is Stop, pressable, and the others are held and dimmed.
+  const sounding = sounds.shift();
+  sounds.unshift(() => {});
+  sounding({ data: { sounding: true, ms: 9000 } });
+  await settle();
+  const stop = button('Stop Everly');
+  assert.ok(stop, 'Stop in place of Play');
+  assert.equal(stop.props['aria-disabled'], undefined, 'and it can be pressed');
+  assert.match(stop.props.class, /\bplaying\b/);
+  const other = button('Play Voice 1');
+  assert.equal(other.props['aria-disabled'], 'true');
+  assert.match(other.props.class, /\bheld\b/, 'held, which the page dims');
+  stop.props.onclick();
+  await settle();
+  assert.deepEqual(w.calls.filter(c => c.act === 'stop'), [{ act: 'stop' }]);
+  assert.ok(button('Play Everly') && button('Play Everly').props['aria-disabled'] === undefined, 'Play is back at once');
+  assert.equal(button('Play Voice 1').props['aria-disabled'], undefined);
+  // Stop while it loads: the line never plays.
+  button('Play Voice 1').props.onclick();
+  await settle();
+  button('Loading Voice 1').props.onclick();
+  await settle();
+  assert.equal(w.calls.filter(c => c.act === 'stop').length, 2);
+  assert.ok(button('Play Voice 1') && !button('Stop Voice 1'), 'no line plays after a Stop');
 });

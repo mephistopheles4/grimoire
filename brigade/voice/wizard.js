@@ -47,6 +47,7 @@ function createSetupWizard(given) {
   let playing;
   let loading; // the voice whose Play was pressed, until its sound starts (GRIM-388)
   let playTimer;
+  let stopping = false; // Stop was pressed: a Play that answers after it plays nothing here
   const busy = new Set();
   let note; // a refusal, where it happened: { place, text, next }
   let progTimer;
@@ -240,12 +241,13 @@ function createSetupWizard(given) {
   async function play(id) {
     if (loading || playing) return;
     loading = id;
+    stopping = false;
     render();
     const got = await ask(`play ${id}`, { act: 'play', voice: id });
     loading = undefined;
     const v = voices?.voices?.find(x => x.id === id);
     if ((got?.sounding || got?.played) && v) v.here = true;
-    if (got?.sounding) {
+    if (got?.sounding && !stopping) {
       playing = id;
       clearTimeout(playTimer);
       playTimer = setTimeout(() => { playing = undefined; render(); }, Math.max(0, Number(got.ms) || 0));
@@ -428,15 +430,25 @@ function createSetupWizard(given) {
     ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });
   }
 
-  /** A voice's Play: a spinner while it loads, the playing look while it sounds, dashed while another plays or
-   *  before Phonon is here. Its label says which, for a screen reader. */
+  /** Stop, pressed on the voice that loads or plays: the line ends at once, or never starts, and Play comes back. */
+  async function stopPlay() {
+    stopping = true;
+    clearTimeout(playTimer);
+    playing = undefined;
+    render();
+    await call('voice_setup', { act: 'stop' });
+  }
+
+  /** A voice's Play: a spinner while it loads and Stop while it sounds, either pressed to stop it; held, dimmed,
+   *  while another plays; dashed before Phonon is here. Its label says which, for a screen reader. */
   function playButton(v, here) {
     const isLoading = loading === v.id;
     const isPlaying = playing === v.id;
-    const off = !here || Boolean(loading || playing);
-    return h('button', { type: 'button', class: `play${isLoading ? ' loading' : ''}${isPlaying ? ' playing' : ''}`,
-      'aria-label': `${isLoading ? 'Loading' : isPlaying ? 'Playing' : 'Play'} ${v.name}`, 'aria-busy': isLoading ? 'true' : undefined,
-      'aria-disabled': off ? 'true' : undefined, onclick: () => !off && play(v.id) },
+    const held = !isLoading && !isPlaying && Boolean(loading || playing);
+    const off = !here || held;
+    return h('button', { type: 'button', class: `play${isLoading ? ' loading' : ''}${isPlaying ? ' playing' : ''}${held && here ? ' held' : ''}`,
+      'aria-label': `${isLoading ? 'Loading' : isPlaying ? 'Stop' : 'Play'} ${v.name}`, 'aria-busy': isLoading ? 'true' : undefined,
+      'aria-disabled': off ? 'true' : undefined, onclick: () => (isLoading || isPlaying ? stopPlay() : !off && play(v.id)) },
     isLoading ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : sign(isPlaying ? 'stop' : 'play'));
   }
 

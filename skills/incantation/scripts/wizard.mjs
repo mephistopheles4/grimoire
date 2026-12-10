@@ -287,8 +287,14 @@ function voices(o, platform, arch) {
   return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id), here: here.has(voiceFile(id)) })), kept: kept ?? null });
 }
 
+// `play <voice> held`, as the voice server runs it: the end of stdin is the page's Stop, which ends the line at once,
+// or the load before it (GRIM-388). Run without `held`, from a terminal, stdin is not read.
 async function play(args, o, platform, arch) {
-  if (args.length !== 1) return usage();
+  if (args.length === 2 && args[1] !== 'held') return usage();
+  if (args.length !== 1 && args.length !== 2) return usage();
+  let stopped = false;
+  let stopNow = () => {};
+  if (args[1] === 'held') void o.stdinEnded?.().then(() => ((stopped = true), stopNow()));
   if (!Object.hasOwn(VOICES, args[0])) return refusal(WIZARD_LINES.voice);
   const recorder = recorderOf(o, platform);
   if (!recorder) return refusal(WIZARD_LINES.recorder);
@@ -301,14 +307,19 @@ async function play(args, o, platform, arch) {
       const got = await (o.fetchOptional ?? fetchOptional)({ home: o.home, platform, arch, part: 'phonon', file: voiceFile(args[0]), ...(o.pins ? { pins: o.pins } : {}), ...(o.transport ? { transport: o.transport } : {}) });
       if (!got) return refusal(WIZARD_LINES.play);
     }
+    if (stopped) return answer({ stopped: true });
     engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch, env: o.env ?? process.env, profile: args[0], ttsOnly: true });
     const wav = await engine.synthesize(playLine(readWispSettings(o.home).name, o.random));
     if (!wav) return refusal(WIZARD_LINES.play);
+    if (stopped) return answer({ stopped: true });
     const player = o.player ?? makePlayer({ platform, recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
     handle = player.play(wav);
     // The page's Play turns from loading to playing on this line, for as long as the line plays.
     o.emit?.({ sounding: true, ms: wavMs(wav) });
-    return (await handle.done) ? answer({ played: true }) : refusal(WIZARD_LINES.play);
+    const ended = new Promise(done => (stopNow = done));
+    const done = await Promise.race([handle.done, ended.then(() => 'stopped')]);
+    if (done === 'stopped') return answer({ stopped: true });
+    return done ? answer({ played: true }) : refusal(WIZARD_LINES.play);
   } catch {
     return refusal(WIZARD_LINES.play);
   } finally {

@@ -218,7 +218,7 @@ test('0054 claim 31: play answers when the sound starts, with how long it plays,
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   const first = setup.answer({ act: 'play', voice: 'everly' });
-  assert.deepEqual(fake.starts.map(s => s.args), [['wizard', 'play', 'everly']]);
+  assert.deepEqual(fake.starts.map(s => s.args), [['wizard', 'play', 'everly', 'held']]);
   assert.deepEqual(await setup.answer({ act: 'play', voice: 'zoey' }), { refused: REFUSED.setupPlaying }, 'one Play at a time');
   let answered = false;
   void first.then(() => (answered = true));
@@ -239,4 +239,25 @@ test('0054 claim 31: play answers when the sound starts, with how long it plays,
   assert.deepEqual(await third, { data: { sounding: true, ms: 0 } }, 'a length that is not a whole number of ms reads as none');
   setup.close();
   assert.equal(fake.starts[2].stopped, true, 'closing ends a Play under way');
+});
+
+test('0054 claim 32: stop ends the Play under way through its stdin, and stops the run if it has not ended a second later', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fake = fakeSetup();
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
+  assert.deepEqual(await setup.answer({ act: 'stop' }), { data: { stopped: false } }, 'nothing to stop');
+  const first = setup.answer({ act: 'play', voice: 'everly' });
+  fake.starts[0].line('{"sounding":true,"ms":9000}');
+  await first;
+  assert.deepEqual(await setup.answer({ act: 'stop' }), { data: { stopped: true } });
+  assert.equal(fake.starts[0].stdinEnded, true, 'the run hears the Stop');
+  assert.equal(fake.starts[0].stopped, false);
+  t.mock.timers.tick(1_000);
+  assert.equal(fake.starts[0].stopped, true, 'a run that did not end is stopped');
+  fake.starts[0].ended(0);
+  const next = setup.answer({ act: 'play', voice: 'zoey' });
+  assert.equal(fake.starts.length, 2, 'a new Play may start once it ended');
+  fake.starts[1].ended(1);
+  await next;
+  setup.close();
 });

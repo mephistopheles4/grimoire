@@ -21,7 +21,7 @@ const SOUND: readonly Act[] = ['level', 'hear', 'play']
 /** What each act needs, beyond `act`. */
 const NEEDS: Record<Act, readonly string[]> = {
   state: [], plan: ['hearing'], install: ['hearing'], progress: [], verify: ['hearing'], devices: [],
-  level: ['mic', 'stamp'], hear: ['mic', 'stamp', 'hearing'], voices: [], play: ['voice'], choose: ['mic', 'stamp', 'voice', 'hearing'],
+  level: ['mic', 'stamp'], hear: ['mic', 'stamp', 'hearing'], voices: [], play: ['voice'], stop: [], choose: ['mic', 'stamp', 'voice', 'hearing'],
 }
 /** What an act may also take. `level`'s `after` is the last count of digits the page has: the answer waits for a newer one. */
 const MAY: Partial<Record<Act, readonly string[]>> = { level: ['after'] }
@@ -212,7 +212,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
         told = true
         resolve(said)
       }
-      const run = start(['wizard', 'play', voice], text => {
+      const run = start(['wizard', 'play', voice, 'held'], text => {
         lines.push(text)
         try {
           const value = JSON.parse(text)
@@ -227,6 +227,17 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
       const timer = setTimeout(() => run.stop(), LIMIT_MS.play!)
       timer.unref?.()
     })
+  }
+
+  /** The page's Stop: the play run's stdin ends, so it stops its line, or its load, at once and ends; a run that
+   *  has not ended a second later is stopped. Answers whether a Play was under way. */
+  function stopPlay(): SetupAnswer {
+    const run = playing
+    if (!run) return { data: { stopped: false } }
+    run.stdin?.end()
+    const late = setTimeout(() => run.stop(), 1_000)
+    late.unref?.()
+    return { data: { stopped: true } }
   }
 
   function progress(): object {
@@ -284,6 +295,8 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
         return answerOf(await run(['wizard', 'voices'], LIMIT_MS.voices!))
       case 'play':
         return playOf(voice!)
+      case 'stop':
+        return stopPlay()
       case 'choose': {
         const done = await run(['choose', mic!, stamp!, voice!, hearing!], LIMIT_MS.choose!)
         return done.code === 0 ? { data: { chosen: true } } : answerOf(done)

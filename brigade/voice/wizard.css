@@ -102,12 +102,14 @@
 .play[aria-disabled] { border-style: dashed; color: var(--soft); cursor: default; }
 .play[aria-disabled]:hover { background: var(--ground); }
 .next { margin-top: 4px; color: var(--text); }
-.play.playing { border-color: var(--text); background: var(--solid); color: var(--on-solid); }
+/* Playing (GRIM-388): the button is Stop, with the stop sign, a firm edge and the same hover as any Play. */
+.play.playing { border-color: var(--text); }
 .play .icon { width: 14px; height: 14px; }
 .play .icon.fill { fill: currentColor; stroke: none; }
 /* Loading (GRIM-388): from the press of Play until its sound starts. A ring with one side lit turns; with reduced motion it stays still. */
 .play.loading { border-style: solid; color: var(--text); cursor: progress; }
-.play.playing[aria-disabled] { border-style: solid; color: var(--on-solid); }
+/* Held while another voice plays: dimmed, its edge solid, and no hover change. */
+.play.held { border-style: solid; opacity: 0.45; }
 .play .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: play-spin 0.8s linear infinite; }
 @keyframes play-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .play .spinner { animation: none; border-color: currentColor; border-right-color: var(--line); } }
