@@ -854,33 +854,38 @@
         : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? 'sign soft' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
 
-  /** The last 30 minutes, the newest at the right. `top` is the highest minute of all cards, so that they share one scale. */
-  const bars = ({ burn }, top) => h('svg', { class: 'bars', viewBox: '0 0 120 14', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, burn.map((tokens, index) => {
-    const height = tokens > 0 ? Math.max(2, (14 * tokens) / top) : 1;
-    return h('rect', { class: tokens > 0 ? 'burnt' : 'calm', x: index * 4 + 0.5, y: 14 - height, width: 3, height });
-  }));
+  /** GRIM-417: an opened card's burn of the last 30 minutes, a bar a minute on the session's own scale, so it reads as a trend. */
+  const trend = ({ burn }, app) => {
+    const top = Math.max(...burn);
+    return h('div', { key: 'trend', class: `trend-box ${app}`, 'aria-hidden': 'true' },
+      h('svg', { class: 'trend', viewBox: '0 0 120 28', preserveAspectRatio: 'none' }, burn.map((tokens, index) => {
+        const height = tokens > 0 ? Math.max(3, (28 * tokens) / top) : 1;
+        return h('rect', { class: tokens > 0 ? 'burnt' : 'calm', x: index * 4 + 0.5, y: 28 - height, width: 3, height });
+      })),
+      h('div', { class: 'trend-axis small soft' }, h('span', {}, '30 min ago'), h('span', {}, 'now')));
+  };
 
   function figures(one) {
     const { graph, look } = one;
     if (!graph) return undefined;
     const left = warmFor(one);
     const cache = look.word === 'working' ? ['renewed at each step', 'warm'] : left > 0 ? ['a reply now is cheap', `${left}m left`] : ['the next reply reads it all again', 'cold'];
-    return h('dl', { key: 'figures', class: 'figures small' }, [
+    const rows = h('dl', { key: 'figures', class: 'figures small' }, [
       ['context', 'Context', `${sizeOf(graph.used)} of ${sizeOf(graph.full)}`, `${percentOf(graph)}%`],
       graph.warmUntil !== undefined && ['cache', 'Cache', ...cache],
       graph.burn && ['burn', 'Burn', graph.burnByTurn ? 'a minute over 30 minutes, counted at turn end' : 'a minute, over 30 minutes', rateOf(graph)],
     ].filter(Boolean).map(([sign, name, says, figure]) => h('div', { class: 'figure' }, h('dt', {}, icon(sign, 'soft'), name), h('dd', { class: 'soft grow' }, says), h('dd', { class: 'strong' }, figure))));
+    return [rows, graph.burn?.some(tokens => tokens > 0) && trend(graph, appOf(one))];
   }
 
   /** What a closed card says of its figures, each only when it matters. */
-  function usageFacts(one, top) {
-    const { graph, look, member } = one;
+  function usageFacts(one) {
+    const { graph, look } = one;
     if (!graph) return [];
     const left = warmFor(one);
     return [
       percentOf(graph) >= NEARLY && h('span', { class: 'fact warn' }, icon('warning'), `${percentOf(graph)}% full`),
       look.word === 'idle' && graph.warmUntil !== undefined && h('span', { class: 'fact' }, icon('cache'), left > 0 ? `warm for ${left}m` : 'cold'),
-      member.isLive && graph.burn && rateOf(graph) !== '0' && h('span', { key: 'burning', class: `burning ${appOf(one)}` }, bars(graph, top), `${rateOf(graph)}/min`),
     ];
   }
 
@@ -904,8 +909,8 @@
   function pullChip(pulls, isOpen, open, title, id) {
     const counts = REVIEWS.map(review => [review, pulls.filter(pull => pull.review === review).length]).filter(([, n]) => n > 0);
     const said = [`${pulls.length} pull requests`, ...counts.map(([review, n]) => `${n} ${REVIEW_WORDS[review]}`)].join(', ');
-    return h('button', { key: 'chip', type: 'button', id, class: 'pull-chip', 'aria-expanded': String(isOpen), 'aria-label': `${said}: ${isOpen ? 'hide' : 'show'} them for ${title}`, onclick: open },
-      icon('open', 'pr-open'), `${pulls.length} pull requests`,
+    return h('button', { key: 'chip', type: 'button', id, class: 'pull-chip side', 'aria-expanded': String(isOpen), 'aria-label': `${said}: ${isOpen ? 'hide' : 'show'} them for ${title}`, onclick: open },
+      icon('open', 'pr-open'), `${pulls.length} PRs`,
       counts.map(([review, n]) => h('span', { key: review, class: `verdict r-${review}` }, icon(review), String(n))),
       icon(isOpen ? 'down' : 'right', 'turn'));
   }
@@ -935,7 +940,7 @@
   const undoLine = group => ui.undo?.group === group && isAhead(ui.undo.until) && h('p', { key: 'undo', class: 'undo small soft' },
     h('span', { class: 'any' }, ui.undo.said), button('Undo', undoDismiss, { id: 'undo', look: 'text-button inline' }));
 
-  function card(one, index, top, boxFor) {
+  function card(one, index, boxFor) {
     const { uid, title, work, settings, since, look, member, quickAction: quick, pr } = one;
     // GRIM-415: every pull request on the card; an older snapshot names the one in `pr` alone.
     const pulls = one.pulls ?? (pr ? [{ number: pr }] : []);
@@ -973,14 +978,17 @@
         h('div', { class: 'row top' },
           h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
           since !== undefined && h('span', { class: 'small soft' }, ageText(since, now) ?? '')),
-        h('p', { class: isOpen ? 'any' : 'any clip' }, work),
+        // GRIM-417: the title across the card; under it the work and the facts, with the pill or the chip at
+        // their right, which drops under the facts on a narrow card (panel.css, .sub).
+        h('div', { class: 'sub' }, h('div', { class: 'lines' },
+        work && h('p', { class: isOpen ? 'any' : 'any clip' }, work),
         facts(
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
           member?.harness,
-          pulls.length === 1 && h('span', { class: 'pill' }, link(place, pulls[0].url ?? row?.url, 'pull', pullIcon(pulls[0].state ?? row?.state ?? one.prState ?? 'open'), `#${pulls[0].number}`), reviewMark(pulls[0].review ?? row?.review)),
-          pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`),
-          ...usageFacts(one, top)),
+          ...usageFacts(one))),
+          pulls.length === 1 && h('span', { class: 'pill side' }, link(place, pulls[0].url ?? row?.url, 'pull', pullIcon(pulls[0].state ?? row?.state ?? one.prState ?? 'open'), `#${pulls[0].number}`), reviewMark(pulls[0].review ?? row?.review)),
+          pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`)),
         isOpen && h('div', { key: 'open' },
           pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },
             pullIcon(pull.state ?? 'open'),
@@ -1095,7 +1103,6 @@
     });
     const [, working, finished] = view.groups.map(({ rows }) => rows.map(({ item }) => item));
     const hintOf = key => view.groups.find(one => one.key === key).hint;
-    const top = Math.max(1, ...cards.flatMap(({ graph }) => graph?.burn ?? []));
     const uidsOf = list => list.map(({ uid }) => uid);
     const choosing = chooser('finished', uidsOf(finished), 'Dismiss', (chosen, close) => {
       dismiss(chosen, 'finished');
@@ -1121,9 +1128,9 @@
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
       group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside },
         pickingWorking.bar, undoLine('working'),
-        listed('working', working.map((one, index) => card(one, index, top, pickingWorking.box)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
+        listed('working', working.map((one, index) => card(one, index, pickingWorking.box)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
-        choosing.bar, listed('finished', finished.map((one, index) => card(one, index, top, choosing.box)), uidsOf(finished))),
+        choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
       undoLine('finished'),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
