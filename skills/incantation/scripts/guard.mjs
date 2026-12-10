@@ -62,7 +62,7 @@ async function check(o) {
   const runtime = (o.checkRuntime ?? checkRuntime)(o.home, platformKey(platform, o.arch ?? process.arch), undefined, hearingOf(settings));
   if (runtime.damaged.length) fail('runtime');
   if (!(await engine.health())) fail('runtime');
-  const recorder = resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  const recorder = resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   if (!recorder || recorder !== settings.recorder) fail('recorder');
   return 'ok';
 }

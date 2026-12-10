@@ -98,6 +98,22 @@ test('posix: a relative, empty or current-folder entry, or one inside the start 
   assert.equal(resolveRecorder({ platform: 'darwin', pathValue: '/proj/bin', startDir: '/proj', fs }), null);
 });
 
+test('a start folder that is the home folder or holds it skips no user PATH entry; a project folder under home still does', () => {
+  const win = fsOf({ 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links\\uv.exe': 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links\\uv.exe', 'C:\\Users\\me\\proj\\bin\\uv.exe': 'C:\\Users\\me\\proj\\bin\\uv.exe' });
+  const winget = 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links';
+  for (const startDir of ['C:\\Users\\me', 'c:\\users\\ME\\', 'C:\\Users', 'C:\\']) assert.equal(resolveRecorder({ platform: 'win32', pathValue: winget, startDir, home: 'C:\\Users\\me', fs: win, name: 'uv.exe' }), `${winget}\\uv.exe`, startDir);
+  assert.equal(resolveRecorder({ platform: 'win32', pathValue: 'C:\\Users\\me\\proj\\bin', startDir: 'C:\\Users\\me\\proj', home: 'C:\\Users\\me', fs: win, name: 'uv.exe' }), null, 'a project under home keeps the guard');
+  // Linux under /home and macOS under /Users: uv in ~/.local/bin, or in Homebrew's folder, from a start in home.
+  for (const [platform, home, brew] of [['linux', '/home/me', '/home/linuxbrew/.linuxbrew/bin'], ['darwin', '/Users/me', '/opt/homebrew/bin']]) {
+    const local = `${home}/.local/bin`;
+    const posix = fsOf({ [`${local}/uv`]: `${local}/uv`, [`${brew}/uv`]: `${brew}/uv`, [`${home}/proj/bin/uv`]: `${home}/proj/bin/uv` });
+    for (const startDir of [home, `${home}/`, '/']) assert.equal(resolveRecorder({ platform, pathValue: `${local}:${brew}`, startDir, home, fs: posix, name: 'uv' }), `${local}/uv`, `${platform} ${startDir}`);
+    assert.equal(resolveRecorder({ platform, pathValue: brew, startDir: home, home, fs: posix, name: 'uv' }), `${brew}/uv`, `${platform} Homebrew`);
+    assert.equal(resolveRecorder({ platform, pathValue: `${home}/proj/bin`, startDir: `${home}/proj`, home, fs: posix, name: 'uv' }), null, `${platform}: a project under home keeps the guard`);
+    assert.equal(resolveRecorder({ platform, pathValue: `${home}/proj/bin:${brew}`, startDir: `${home}/proj`, home, fs: posix, name: 'uv' }), `${brew}/uv`, `${platform}: and goes on to the next entry`);
+  }
+});
+
 test('posix: a recorder is taken from an absolute entry whoever owns it and whatever its mode', () => {
   // An owner and a mode the old rule refused: nothing asks for either now.
   const fs = { ...fsOf({ '/opt/x/bin/ffmpeg': '/opt/x/bin/ffmpeg' }), lstat: () => ({ uid: 501, mode: 0o40777 }), uid: () => 1000 };

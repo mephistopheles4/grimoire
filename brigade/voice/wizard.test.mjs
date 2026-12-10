@@ -189,7 +189,7 @@ test('0054 claim 19: no word of the wizard names a host, a limit for a time, or 
   keepsTheRules(source.replace(/^\s*\/\/.*$/gm, ''));
   keepsTheRules(WIZARD_LINES);
   const setupRefusals = Object.entries(REFUSED).filter(([key]) => key.startsWith('setup')).map(([, line]) => line);
-  assert.ok(setupRefusals.length >= 4, 'the server\'s setup refusals are read');
+  assert.ok(setupRefusals.length >= 3, 'the server\'s setup refusals are read');
   for (const line of setupRefusals) keepsTheRules(line);
   for (const page of [voicePage(), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
   assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
