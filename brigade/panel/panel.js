@@ -982,11 +982,11 @@
           ...usageFacts(one, top)),
         isOpen && h('div', { key: 'open' },
           pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },
-            // Each is a pill, as a card's one pull request is, then its title and its mark in words.
-            h('span', { class: 'pill' }, link(`${place} ${pull.number}`, pull.url, 'pull', pullIcon(pull.state ?? 'open'), `#${pull.number}`), reviewMark(pull.review)),
+            pullIcon(pull.state ?? 'open'),
+            // As a Pull requests row: the title on its own line, then its mark and number under it.
             h('div', { class: 'grow' },
-              h('span', { class: 'any' }, pull.title ?? ''),
-              h('div', { class: 'small' }, pull.review && REVIEW_WORDS[pull.review] ? h('span', { class: `r-${pull.review}`, 'aria-hidden': 'true' }, REVIEW_WORDS[pull.review]) : h('span', { class: 'soft' }, 'no review')),
+              link(`${place} ${pull.number}`, pull.url, 'any', pull.title ?? `#${pull.number}`),
+              h('div', { class: 'small pull-facts' }, reviewMark(pull.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${pull.number}`)),
               noteAt(`${place} ${pull.number}`))))),
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),

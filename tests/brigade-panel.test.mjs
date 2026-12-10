@@ -821,9 +821,8 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   assert.match(root.querySelector('.pill').textContent, /#7.*commented/);
   await press(chip.getAttribute('id'));
   const rows = root.querySelectorAll('.card-pull').map(({ textContent }) => textContent);
-  assert.deepEqual(rows.map(text => text.replace(/\s+/g, ' ').trim()), ['open pull request #994 approved by youPull 994approved by you', 'open pull request #999 changes askedPull 999changes asked', 'draft pull request #1000Pull 1000no review']);
+  assert.deepEqual(rows.map(text => text.replace(/\s+/g, ' ').trim()), ['open pull request Pull 994approved by you#994', 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
   assert.equal(root.querySelector('.pull-chip').getAttribute('aria-expanded'), 'true');
-  assert.equal(root.querySelectorAll('.pill').length, 4, 'each listed pull request is a pill');
   assert.deepEqual(root.querySelectorAll('.card-pull').map(row => row.querySelector('a')?.getAttribute('href')), ['994', '999', '1000'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   await press('tab-pulls');
   const marks = root.querySelectorAll('.verdict').map(({ textContent }) => textContent);
