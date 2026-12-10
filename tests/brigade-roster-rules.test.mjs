@@ -740,7 +740,34 @@ test('issue 545: an open pull request that gh calls a draft parses as draft; onl
   assert.equal(parse([pr({ isDraft: 'true' })]).value.get(341).state, 'open');
   assert.equal(parse([pr({ state: 'MERGED', isDraft: true })]).value.get(341).state, 'merged');
   assert.equal(parse([pr({ state: 'CLOSED', isDraft: true })]).value.get(341).state, 'closed');
-  assert.ok(roster.GH_ARGV.at(-1).split(',').includes('isDraft'));
+  assert.ok(roster.GH_ARGV[roster.GH_ARGV.indexOf('--json') + 1].split(',').includes('isDraft'));
+});
+
+test('GRIM-415 C6: each pull request takes one review mark from the latest reviews: changes asked, then approved by the owner, then approved, then commented', () => {
+  const mark = reviews => parse([pr({ reviews })]).value.get(341).review;
+  const r = (s, as = 'MEMBER') => ({ s, as });
+  assert.equal(mark([r('COMMENTED'), r('APPROVED', 'OWNER'), r('CHANGES_REQUESTED')]), 'changes');
+  assert.equal(mark([r('COMMENTED'), r('APPROVED'), r('APPROVED', 'OWNER')]), 'owner');
+  assert.equal(mark([r('COMMENTED'), r('APPROVED', 'COLLABORATOR')]), 'other');
+  assert.equal(mark([r('COMMENTED')]), 'commented');
+  // Dismissed and pending reviews, and entries of another shape, are no mark.
+  assert.equal(mark([r('DISMISSED'), r('PENDING'), { s: 1 }, null]), undefined);
+  assert.equal(mark([]), undefined);
+  assert.equal(parse([pr()]).value.get(341).review, undefined);
+  assert.equal(mark('APPROVED'), undefined);
+  // Only the first 20 are read.
+  assert.equal(mark([...Array(20).fill(r('COMMENTED')), r('CHANGES_REQUESTED')]), 'commented');
+});
+
+test('GRIM-415 C9: the run asks for the latest reviews and branches and projects them in jq, keeping no review body, author login or branch name', () => {
+  const at = roster.GH_ARGV.indexOf('--json');
+  assert.deepEqual(roster.GH_ARGV[at + 1].split(','), ['number', 'title', 'state', 'isDraft', 'additions', 'deletions', 'updatedAt', 'url', 'isCrossRepository', 'author', 'latestReviews', 'baseRefName', 'headRefName']);
+  const jq = roster.GH_ARGV[roster.GH_ARGV.indexOf('--jq') + 1];
+  assert.match(jq, /select\(\.author\.login != \$p\.author\.login\)/, "the author's own review is dropped in jq");
+  assert.match(jq, /\{s: ?\.state, ?as: ?\.authorAssociation\}/);
+  assert.doesNotMatch(jq, /body|login\s*[,}]/);
+  const got = parse([pr({ reviews: [{ s: 'APPROVED', as: 'OWNER' }], base: 'main', head: 'grim-415' })]).value.get(341);
+  assert.deepEqual(Object.keys(got).sort(), ['additions', 'deletions', 'number', 'repo', 'review', 'state', 'title', 'updatedAt']);
 });
 
 test('issue 545: a card may carry prState draft, and the lead\'s tool takes it', () => {

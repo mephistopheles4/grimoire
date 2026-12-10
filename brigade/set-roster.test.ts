@@ -3968,7 +3968,10 @@ test('with classic.SessionStart skipped, a rejected session id read is ignored a
 // and the look on each surface. The `gh` call is answered by the fake in
 // `world`, so no test reaches the network.
 
-const GH_ARGV = ['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository']
+const GH_ARGV = [
+  'gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,author,latestReviews,baseRefName,headRefName',
+  '--jq', '[.[]|. as $p|{number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,base:.baseRefName,head:.headRefName,reviews:[.latestReviews[]?|select(.author.login != $p.author.login)|{s:.state,as:.authorAssociation}]}]',
+]
 const ghPr = (n: number, over: Record<string, unknown> = {}) => ({
   number: n,
   title: `Title ${n}`,
@@ -13489,6 +13492,67 @@ test('GRIM-415 C54: on the Pull requests tab a pill press opens the pull request
   expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-0-alpha-1'])
   await m.press({ key: 'pill-0-alpha-1' })
   expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/342']])
+})
+
+// GRIM-415 (design B): the chip, its list and the review marks.
+const REVIEWED = (w: World) => {
+  w.ghOut = JSON.stringify([
+    ghPr(341, { reviews: [{ s: 'APPROVED', as: 'OWNER' }] }),
+    ghPr(342, { reviews: [{ s: 'CHANGES_REQUESTED', as: 'NONE' }] }),
+    ghPr(343),
+  ])
+}
+const svgAlts = (all: Drawn[]) => all.filter(n => n.type === 'Svg').map(n => String(n.props.alt))
+
+test('GRIM-415 C56: on Desktop a card with several pull requests draws one chip, and its press lists each with its mark', async ($, on) => {
+  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], REVIEWED)
+  const m = await mountOn($, 'desktop')
+  let all = await nodes(m)
+  expect(svgAlts(all)).toContain('3 pull requests, 1 approved by you, 1 changes asked')
+  expect(pillKeys(all)).toEqual([])
+  await m.press({ key: 'prs-0-alpha' })
+  all = await nodes(m)
+  expect(pillKeys(all)).toEqual(['pill-0-alpha-0', 'pill-0-alpha-1', 'pill-0-alpha-2'])
+  expect(svgAlts(all)).toEqual(expect.arrayContaining(['#341, open, approved by you', '#342, open, changes asked', '#343, open']))
+  expect(texts(all, 'approved by you · Title 341').length).toBe(1)
+  expect(texts(all, 'no review · Title 343').length).toBe(1)
+  await m.press({ key: 'pill-0-alpha-2' })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/343']])
+  expect(pillKeys(await nodes(m))).toEqual([])
+  await m.press({ key: 'prs-0-alpha' })
+  await m.press({ key: 'prs-0-alpha' })
+  expect(pillKeys(await nodes(m))).toEqual([])
+})
+
+test('GRIM-415 C56: in the terminal a card with several pull requests says them in words, each mark counted', async ($, on) => {
+  await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], w => {
+    w.ghOut = JSON.stringify([
+      ghPr(341, { reviews: [{ s: 'APPROVED', as: 'MEMBER' }] }),
+      ghPr(342, { reviews: [{ s: 'COMMENTED', as: 'NONE' }] }),
+      ghPr(343, { reviews: [{ s: 'APPROVED', as: 'OWNER' }] }),
+    ])
+  })
+  expect(await textOf(await mountOn($, 'terminal'))).toContain('3 PRs · 1 approved by you · 1 approved · 1 commented')
+})
+
+test('GRIM-415 C57: a card with one pull request keeps its pill, with the review mark beside the number', async ($, on) => {
+  await namedPane(on, $, [card('alpha', { status: 'working', pr: '341' })], REVIEWED)
+  const m = await mountOn($, 'desktop')
+  expect(svgAlts(await nodes(m))).toContain('#341, open, approved by you')
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
+  expect(await textOf(await mountOn($, 'terminal'))).toContain('#341 ✔')
+})
+
+test('GRIM-415 C58: the Pull requests tab marks each row with its review', async ($, on) => {
+  await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], REVIEWED)
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(svgAlts(await nodes(m))).toEqual(expect.arrayContaining(['#341, open, approved by you', '#342, open, changes asked', '#343, open']))
+  const t = await mountOn($, 'terminal')
+  await t.press({ key: 'view-prs' })
+  const text = await textOf(t)
+  expect(text).toContain('#341 ✔')
+  expect(text).toContain('#342 ±')
 })
 
 test('spec 0019 C4: the second run does not go when no shown pull request is open', async ($, on) => {

@@ -83,8 +83,9 @@ type Shown = Pick<LeadState, 'name' | 'pulls' | 'moves'> & {
 const object = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as Args
 /** The items of a list that the panel can draw. */
 const only = <T>(v: unknown, fits: (one: Args) => boolean) => (Array.isArray(v) ? v.filter(one => fits(object(one))) : []) as T[]
-const isRow = ({ number, title, state, additions, deletions, updatedAt, repo }: Args) =>
-  [number, additions, deletions, updatedAt].every(count) && typeof title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(state as string) && typeof repo === 'string' && REPO.test(repo)
+const isRow = ({ number, title, state, additions, deletions, updatedAt, repo, review }: Args) =>
+  [number, additions, deletions, updatedAt].every(count) && typeof title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(state as string) && typeof repo === 'string' && REPO.test(repo) &&
+  (review === undefined || ['changes', 'owner', 'other', 'commented'].includes(review as string))
 const isMove = ({ name, value }: Args) => typeof name === 'string' && (value === 'waiting' || value === 'idle')
 const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
 

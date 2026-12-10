@@ -105,7 +105,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import type { Inputs as StartInputs } from './start.ts'
-import type { GhPr, HostOs, LinkParts, Placed, SessionRow, StatAnswer } from './roster.ts'
+import type { GhPr, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
 import {
   FULL,
   LEVEL_NAMES,
@@ -236,6 +236,9 @@ import {
   pickedFrom,
   pillColor,
   pillSvg,
+  prChipSvg,
+  prChipWords,
+  REVIEW_LOOKS,
   pillState,
   prAnswer,
   linkDigest,
@@ -408,7 +411,7 @@ const folded = atom({ plugin: 'grimoire', key: 'folded' } as const, [])
 // The group its card was in when it opened is kept in this module, so a card
 // that changed group closes it. The lead cannot read either.
 const popover = atom({ plugin: 'grimoire', key: 'popover' } as const, '')
-const POPOVER = /^(menu|set)-([0-9]{1,3})$/
+const POPOVER = /^(menu|set|prs)-([0-9]{1,3})$/
 let popoverGroup: string | undefined
 // The title of the card the popover opened on, kept with its group, so a card
 // that goes and another that takes its place closes it.
@@ -446,9 +449,9 @@ async function prunePutAway($: EngineInterface, cards: readonly Card[]) {
   const polled = liveFrom(await read($, live))
   if (stillAway(stored, rows, members, now, polled).length < stored.length) await update($, putAway, list => stillAway(list, rows, members, now, polled))
 }
-const popoverOf = (v: unknown): { kind: 'menu' | 'set'; place: number } | undefined => {
+const popoverOf = (v: unknown): { kind: 'menu' | 'set' | 'prs'; place: number } | undefined => {
   const m = typeof v === 'string' ? POPOVER.exec(v) : null
-  return m === null ? undefined : { kind: m[1] === 'set' ? 'set' : 'menu', place: Number(m[2]) }
+  return m === null ? undefined : { kind: m[1] === 'set' ? 'set' : m[1] === 'prs' ? 'prs' : 'menu', place: Number(m[2]) }
 }
 // The approved #513 prototype's menu look: a clear ink for the press layers, one soft hover for
 // a menu item, and the menu's faint round border on the user-message background.
@@ -4682,7 +4685,7 @@ export const register: Register = on => {
   on('ui.press', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
     // A press on any control but a popover's opener or its outside layer
     // closes the popover and then acts (issue 513, S6).
-    if (!/^(menu|set|outside)-/.test(e.element) && (await read($, popover)) !== '') await closePopover($)
+    if (!/^(menu|set|prs|outside)-/.test(e.element) && (await read($, popover)) !== '') await closePopover($)
     // The switch, a group's fold and the selection bar: fixed words, read
     // through fixed sets.
     if (e.element === 'view-sessions' || e.element === 'view-prs' || e.element === 'view-decisions') {
@@ -4843,7 +4846,7 @@ export const register: Register = on => {
     // press closes it; so does a press on any other control, which also acts
     // (issue 513, S5 and S6).
     const opened = popoverOf(await read($, popover))
-    if ((verb === 'menu' || verb === 'set') && word === undefined) {
+    if ((verb === 'menu' || verb === 'set' || verb === 'prs') && word === undefined) {
       const c = current.cards[i]
       if (c === undefined || slug(c.title) !== slugged) return { element: e.element }
       const value = `${verb}-${i}`
@@ -5133,28 +5136,31 @@ export const register: Register = on => {
     // height fixed, which a Box with a border cannot be. The terminal draws
     // the number in the state's colour. A state the Maps do not hold draws
     // the number uncoloured, with no tint and no mark.
-    const pill = (n: string, state: string) => {
+    // GRIM-415: a review mark follows the number, as a glyph in the image and in the terminal.
+    const pill = (n: string, state: string, review?: ReviewMark) => {
       const color = pillColor(state)
-      const image = Image === undefined ? undefined : pillSvg(n, state)
+      const image = Image === undefined ? undefined : pillSvg(n, state, review)
       if (Image !== undefined && image !== undefined) return <Image source={image.source} alt={image.alt} width={image.width} height={image.height} />
-      return color === undefined ? <Text>{`#${n}`}</Text> : <Text color={color}>{`#${n}`}</Text>
+      const mark = review === undefined ? '' : ` ${REVIEW_LOOKS.get(review)?.glyph ?? ''}`
+      return color === undefined ? <Text>{`#${n}${mark}`}</Text> : <Text color={color}>{`#${n}${mark}`}</Text>
     }
     // The PR's page, for a number with a link (`prUrl`). Where
     // images draw a Link holds no image, so an arrow beside the pill, with no
     // tooltip (Desktop shows none); the terminal's link is the number, in the
     // state's colour.
-    const linkedNumber = (n: string, state: string, href: string) => (
+    const linkedNumber = (n: string, state: string, href: string, review?: ReviewMark) => (
       <Text color={pillColor(state)}>
         <Link href={href}>{`#${n}`}</Link>
+        {review === undefined ? '' : ` ${REVIEW_LOOKS.get(review)?.glyph ?? ''}`}
       </Text>
     )
     // Desktop's pill press (issue 513, S1; the approved prototype): an absolute press layer past
     // the pill's right edge inside a clipping Box, a plain Button of 600 clear spaces. Drawn only
     // for a pill with a link; the key carries the card's place and title.
-    const pillLayer = (key: string, n: string, state: string) => (
+    const pillLayer = (key: string, n: string, state: string, review?: ReviewMark) => (
       <Box position="relative">
         <Box overflow="hidden">
-          {pill(n, state)}
+          {pill(n, state, review)}
           <Box position="absolute" top={0} left={0} right={-100} bottom={0} flexDirection="column" overflow="hidden">
             <Button key={key} plain onPress={noop}>
               <Text color={CLEAR_INK}>{' '.repeat(PRESS_CELLS)}</Text>
@@ -5483,9 +5489,13 @@ export const register: Register = on => {
       const harness = harnessName(memberOf(c, members, now)?.harness)
       const age = ageText(c.since, now)
       // The card's first pull request draws its pill (GRIM-415: the rest show in Pull requests).
-      const first = cardPrs(c)[0]
+      const cardPulls = cardPrs(c)
+      const first = cardPulls[0]
       const number = first?.pr
       const answer = first === undefined ? undefined : prAnswer(first, ghAnswers, named)
+      // GRIM-415 (design B): two or more draw one chip, which opens a list of them.
+      const pullAnswers = cardPulls.map(p => prAnswer(p, ghAnswers, named))
+      const reviews = pullAnswers.map(a => a?.review)
       // Desktop only: the other surfaces draw no quick button (issue 223).
       const quick = quickSurface(surface) ? quickAction(c, { base: ghAnswers, named, pinned: ghRepo }, moves) : undefined
       const repo = first === undefined ? undefined : prRepo(first, answer, ghRepo)
@@ -5542,6 +5552,29 @@ export const register: Register = on => {
         </Box>
       )
       const menuOpen = popLive && popped?.kind === 'menu' && popped.place === i
+      const prsOpen = popLive && popped?.kind === 'prs' && popped.place === i
+      // The chip's list: each pull request's pill with its mark, its press opening that one, and
+      // its title. Drawn only while the chip's popover is open.
+      const prsPop = () => (
+        <Box position="absolute" {...pop} right={0} width={36} flexDirection="column" {...MENU_LOOK} paddingX="sm" paddingY="xs">
+          {cardPulls.map((p, k) => {
+            const a = pullAnswers[k]
+            const state = pillState(a?.state, p.prState)
+            const where = prRepo(p, a, ghRepo)
+            return (
+              <Box key={`prs-row-${k}`} flexDirection="row" columnGap={1} alignItems="center">
+                <Box flexShrink={0}>{where === undefined ? pill(p.pr, state, a?.review) : pillLayer(`${keyFor('pill', i, c.title)}-${k}`, p.pr, state, a?.review)}</Box>
+                <Box flexGrow={1} flexShrink={1} minWidth={0}>
+                  <Text size="footnote" wrap="truncate-end">
+                    {[a?.review === undefined ? 'no review' : REVIEW_LOOKS.get(a.review)?.words, a?.title].filter(x => x !== undefined).join(' · ')}
+                  </Text>
+                </Box>
+              </Box>
+            )
+          })}
+        </Box>
+      )
+      const chip = cardPulls.length > 1 && Image !== undefined ? prChipSvg(reviews) : undefined
       const setOpen = popLive && popped?.kind === 'set' && popped.place === i
       // A finished row whose menu would be empty has none: its Dismiss is on the row.
       const menuButton = quick === undefined && items.length === 0 ? null : (
@@ -5555,17 +5588,38 @@ export const register: Register = on => {
       // While a popover is open the pill drops its press layer: a positioned element later in the
       // tree paints over the popover, and a plain image does not (issue 598). It keeps its size.
       const pillBlock =
-        number === undefined ? null : (
+        number === undefined ? null : chip !== undefined && pointer && Image !== undefined ? (
+          // The chip, with a press layer that toggles its list. As the pill's, it has none while another
+          // popover is open; its own list is drawn after it, so it paints over the layer.
+          <Box position="relative" flexShrink={0}>
+            <Box overflow="hidden">
+              <Image source={chip.source} alt={chip.alt} width={chip.width} height={chip.height} />
+              {(!popLive || prsOpen) && (
+                <Box position="absolute" top={0} left={0} right={-100} bottom={0} flexDirection="column" overflow="hidden">
+                  <Button key={keyFor('prs', i, c.title)} plain onPress={noop}>
+                    <Text color={CLEAR_INK}>{' '.repeat(PRESS_CELLS)}</Text>
+                  </Button>
+                </Box>
+              )}
+            </Box>
+            {prsOpen && prsPop()}
+          </Box>
+        ) : cardPulls.length > 1 ? (
+          // The terminal, and any surface that draws no images: the chip in words.
+          <Box flexShrink={0}>
+            <Text dimColor>{prChipWords(reviews)}</Text>
+          </Box>
+        ) : (
           <Box flexShrink={0}>
             {href !== undefined && pointer && popLive ? (
               // The same wrapper as pillLayer's, with no positioned box and no press layer, so the card keeps its height.
-              <Box overflow="hidden">{pill(number, pillState(answer?.state, first?.prState))}</Box>
+              <Box overflow="hidden">{pill(number, pillState(answer?.state, first?.prState), answer?.review)}</Box>
             ) : href !== undefined && pointer ? (
-              pillLayer(keyFor('pill', i, c.title), number, pillState(answer?.state, first?.prState))
+              pillLayer(keyFor('pill', i, c.title), number, pillState(answer?.state, first?.prState), answer?.review)
             ) : href !== undefined && Image === undefined ? (
-              linkedNumber(number, pillState(answer?.state, first?.prState), href)
+              linkedNumber(number, pillState(answer?.state, first?.prState), href, answer?.review)
             ) : (
-              pill(number, pillState(answer?.state, first?.prState))
+              pill(number, pillState(answer?.state, first?.prState), answer?.review)
             )}
           </Box>
         )
@@ -5995,7 +6049,7 @@ export const register: Register = on => {
             {r.title}
           </Text>
           <Box flexDirection="row" columnGap={1} alignItems="center">
-            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(`${keyFor('pill', r.i, String(r.c.title))}-${r.k}`, r.number, r.state) : pill(r.number, r.state)}</Box>
+            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(`${keyFor('pill', r.i, String(r.c.title))}-${r.k}`, r.number, r.state, r.review) : pill(r.number, r.state, r.review)}</Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Text dimColor size="footnote" wrap="truncate-end">
                 {[r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')}
@@ -6016,7 +6070,7 @@ export const register: Register = on => {
       ) : (
         <Box flexDirection="column" paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'} marginBottom={stepped ? 'xs' : 0} {...hoverFill(`pr-${r.i}-${slug(r.number)}`)}>
           <Box flexDirection="row" columnGap={1} alignItems="center">
-            <Box flexShrink={0}>{rowHref(r) !== undefined && Image === undefined ? linkedNumber(r.number, r.state, rowHref(r) ?? '') : pill(r.number, r.state)}</Box>
+            <Box flexShrink={0}>{rowHref(r) !== undefined && Image === undefined ? linkedNumber(r.number, r.state, rowHref(r) ?? '', r.review) : pill(r.number, r.state, r.review)}</Box>
             {rowHref(r) !== undefined && Image !== undefined && linkArrow(rowHref(r) ?? '')}
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Text weight="semibold" wrap="truncate-end">

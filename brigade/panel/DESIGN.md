@@ -103,7 +103,7 @@ When a session asks for permission, the panel draws what it asks for, and **Allo
 
 K1. **Blue means "waits for you", and nothing else.** It is on permission requests, the boxes of to-dos, the counts beside `Waiting on you` and `To review`, and the numbers on tabs. A count of 0 is `soft`. The focus ring is the one other thing that uses `you-line`.
 
-K2. **Amber** is Turbo, a flag from the lead, a warning, and a context or a limit that is at least 90% used. **Red** is a failed or silent session, a stop, a damaged file, a hidden character, and a closed pull request. **Green** is done and an open pull request. Colour never carries a meaning alone: an icon or a word always says the same.
+K2. **Amber** is Turbo, a flag from the lead, a warning, and a context or a limit that is at least 90% used. **Red** is a failed or silent session, a stop, a damaged file, a hidden character, and a closed pull request. **Green** is done, an open pull request and an approval. A review that asks for changes is **amber** (GRIM-415). Colour never carries a meaning alone: an icon or a word always says the same.
 
 K3. **The main button is solid and neutral**, never blue. Each decision has at most one solid button.
 
@@ -357,7 +357,7 @@ D11. Empty: `You have read them all.` when there is history, and `No decisions y
 
 G1. Four groups: **Open**, **Draft**, **Merged**, **Closed**. Empty groups are left out. Merged and Closed are folded at first.
 
-G2. A row has a state icon in the colour of K10, the title, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
+G2. A row has a state icon in the colour of K10, the title, its review mark in words (approved by you, approved, changes asked, commented) when it has one, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
 
 G3. With `unavailable`, the top of the view reads `PR details unavailable` and `GitHub did not answer for every repository. A row without details shows what the lead last said.`
 
@@ -467,9 +467,9 @@ N3. **A session on Desktop** is two blocks. The first line has the state's dot, 
 
 N4. **A session in the terminal** has a checkbox, the state's glyph, the title, **Open** and **Dismiss**, the PR pill, its repository when it is not the lead's own, the state word and the age on one line, and `harness · id` under it.
 
-N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A card may carry up to three pull requests (GRIM-415); its pill is the first one's, and each of them has its row in Pull requests.
+N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A review mark follows the number, in the mark's colour: `✔` approved by you, `✓` approved, `±` changes asked, `❞` commented (GRIM-415). A card may carry up to three pull requests (GRIM-415). With one, the card keeps its pill, and the browser panel draws it as a pill in the chip's shape. With two or more, the card draws one chip instead: `⇄`, `N PRs` and a count of each mark. Its press opens a list with one row for each pull request: its pill with its mark, the mark in words or `no review`, and its title. The terminal says the chip in words, `3 PRs · 1 approved by you · 1 changes asked`. Each pull request also has its row in Pull requests.
 
-N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line.
+N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill with its review mark, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line.
 
 N7. **The views** are a row of three buttons: icons with tooltips on Desktop (`◫` Sessions, `⎇` Pull requests, `⚖` Decisions), words in the terminal. A group's heading on Desktop is a round bar with `▸` or `▾` and its count; in the terminal it is bold text. The level lives in the footer chip, `Brigade: <level>`, and its popover.
 

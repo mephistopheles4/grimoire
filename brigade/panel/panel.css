@@ -127,6 +127,20 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .pull, .fact { display: inline-flex; align-items: center; gap: 4px; }
 .pull .icon { width: 14px; height: 14px; } .fact .icon { width: 13px; height: 13px; }
 .pr-open { color: var(--pr-open); } .pr-merged { color: var(--pr-merged); } .pr-closed { color: var(--bad); } .pr-draft { color: var(--soft); }
+/* GRIM-415: review marks, a card's chip and its opened list of pull requests. */
+.verdict { display: inline-flex; align-items: center; gap: 3px; } .verdict .icon { width: 14px; height: 14px; }
+.icon .solid { fill: currentColor; stroke: none; } .icon .cut { stroke: var(--ground); stroke-width: 1.75; }
+.r-owner, .r-other { color: var(--good); } .r-changes { color: var(--warn); } .r-commented { color: var(--soft); }
+/* GRIM-415: one pull request is a pill in the chip's shape: its state, number and mark. */
+.pill { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 7px 0 5px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+.pill:hover { background: var(--raised); } .pill a { text-decoration: none; color: inherit; } .pill a:focus-visible { outline-offset: 2px; }
+.pull-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 7px 0 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font-size: 12px; }
+.pull-chip:hover { background: var(--raised); } .pull-chip .icon { width: 14px; height: 14px; }
+.card-pulls { margin: 8px 0 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.card-pull { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; font-size: 12px; } .card-pull .icon { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.card-pull .grow { min-width: 0; overflow-wrap: anywhere; } .card-pull .grow > a { line-height: 17px; }
+.card-pull .pull-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 2px; }
+.pull-chip .turn { width: 12px; height: 12px; margin-left: -2px; color: var(--soft); }
 .details { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 10px; }
 .note { margin-top: 6px; }
 .details + p { margin-bottom: 10px; }

@@ -82,8 +82,8 @@ function attributes(source) {
 // the threat model's R6 says. The class `proj` is admitted for the usage
 // image's projection (#275). The `tint-` and `ink-` classes are admitted for
 // the PR pill (#339). The class `idle` is admitted for the status strip's idle
-// count (#561).
-const CLASSES = new Set(['muted', 'track', 'ok', 'warn', 'hot', 'free', 'buffer', 'c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'done', 'stopped', 'idle', 'proj', 'rule', 'tint-open', 'tint-draft', 'tint-merged', 'tint-closed', 'ink-open', 'ink-draft', 'ink-merged', 'ink-closed']);
+// count (#561). The `rv-` classes are admitted for the review marks (GRIM-415).
+const CLASSES = new Set(['muted', 'track', 'ok', 'warn', 'hot', 'free', 'buffer', 'c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'done', 'stopped', 'idle', 'proj', 'rule', 'tint-open', 'tint-draft', 'tint-merged', 'tint-closed', 'ink-open', 'ink-draft', 'ink-merged', 'ink-closed', 'rv-owner', 'rv-other', 'rv-changes', 'rv-commented']);
 const LENGTHS = new Set(['width', 'height', 'x', 'y', 'rx', 'cx', 'cy', 'r']);
 const NUMBER = /^\d+(?:\.\d+)?$/;
 const PERCENT = /^(\d+(?:\.\d+)?)%$/;
@@ -4554,6 +4554,22 @@ test('GRIM-415: the PR rows hold one row for each pull request a card carries, e
   assert.deepEqual(rows.draft.map(r => [r.i, r.k, r.number]), [[0, 1, '999']]);
   assert.deepEqual(rows.merged.map(r => [r.i, r.k, r.number, r.title]), [[0, 2, '993', 'PR 993']]);
   assert.equal(rows.open[0].detail.cardTitle, 'relaunch');
+});
+
+test('GRIM-415 C4/C6: the chip counts a card\'s pull requests and each review mark, the pill carries one mark, and both hold to the allowlist', () => {
+  const chip = view.prChipSvg(['owner', 'changes', undefined]);
+  assertAllowlisted(chip.source);
+  assert.equal(chip.alt, '3 pull requests, 1 approved by you, 1 changes asked');
+  assert.match(chip.source, />3 PRs</);
+  assert.match(chip.source, /class="rv-owner"[^>]*>✔1</);
+  assert.match(chip.source, /class="rv-changes"[^>]*>±1</);
+  assert.doesNotMatch(chip.source.split('</style>')[1], /rv-other|rv-commented/);
+  assert.equal(view.prChipSvg(['owner']), undefined, 'one pull request keeps its pill');
+  const pill = view.pillSvg('999', 'open', 'changes');
+  assertAllowlisted(pill.source);
+  assert.equal(pill.alt, '#999, open, changes asked');
+  assert.ok(pill.width > view.pillSvg('999', 'open').width);
+  assert.equal(view.pillSvg('999', 'open', 'nonsense').alt, '#999, open');
 });
 
 test('the hairline and PR pill images: their classes, a light and a dark rule each in the style block, and the allowlist holds', () => {
