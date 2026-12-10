@@ -90,6 +90,9 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     ResizeObserver: class { observe() {} }, innerHeight: 500, innerWidth: 800, TextEncoder, URL, getComputedStyle: () => ({ lineHeight: '19px' }),
     setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
     clearTimeout: id => clock.timers.delete(id),
+    // A frame is a timer 16 ms on, on the same clock: the setup wizard's mic meter draws on frames (GRIM-386).
+    requestAnimationFrame: act => window.setTimeout(() => act(clock.now), 16),
+    cancelAnimationFrame: id => clock.timers.delete(id),
     // No page here repeats on its own but multiplayer.js's look, which a test does by opening the popup.
     setInterval: () => 0,
     Date: class extends Date {

@@ -25,8 +25,9 @@ export const playLine = id => `Hi, I'm ${VOICES[id]}. This is how I sound.`;
 
 // How long `level` runs at most, and how long `hear` records.
 export const LEVEL_MS = 60_000;
-// The setup page's meter closes a bucket every 100 ms, so its level moves about 10 times a second; the band's stays at 250.
-export const LEVEL_METER = Object.freeze({ ...METER, bucketMs: 100 });
+// The setup page's meter closes a bucket with every 30 ms frame the mic is read in, the finest it can, and the
+// voice server hands each digit to the page as it comes; the band's meter stays at 250 ms.
+export const LEVEL_METER = Object.freeze({ ...METER, bucketMs: METER.frameMs });
 export const HEAR_MS = 5_000;
 const RATE = 16_000;
 

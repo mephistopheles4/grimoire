@@ -86,6 +86,9 @@
 .level-steps i.lit { background: var(--good); }
 .level-steps i.loud { background: var(--warn-line); }
 .level .small { min-width: 9ch; text-align: right; }
+/* While the mic opens, a quiet spinner and its words stand where the steps will be, at their height. */
+.level.opening { min-height: 14px; }
+.level.opening .small { min-width: 0; text-align: left; }
 .try { margin-top: 14px; padding: 10px; border-radius: var(--r); background: var(--raised); }
 .try .heard-line { margin-top: 8px; padding: 8px 10px; border-radius: 4px; background: var(--ground); }
 .try .heard-line .who { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 12px; }

@@ -5,10 +5,14 @@
 function createSetupWizard(given) {
   'use strict';
   const { h, call, render, typed = '/incantation', startButton } = given;
+  // The meter draws on the browser's frames. In an app, whose host carries each ask, asks are at least `gap` ms apart.
+  const { nextFrame = cb => requestAnimationFrame(cb), dropFrame = id => cancelAnimationFrame(id), gap = 0 } = given;
 
   const SECOND = 1000;
-  // The level is asked for about 10 times a second: each ask reads the capture that is open already.
-  const LEVEL_MS = 100;
+  // The meter: each ask is answered as soon as the capture measures a newer digit (one per 30 ms frame). The steps
+  // rise at once and fall this many digits a second, and the word holds the loudest of the last half second.
+  const FALL_PER_S = 14;
+  const HELD_DIGITS = 17;
   const MODELS = [
     { id: 'cohere', name: 'Cohere Transcribe 2.0 nano', facts: ['14 languages', '546 MB', 'Apache-2.0'], text: 'Hears every language it knows, with no choice from you, and tells which one you spoke each turn. Its English is as good as Parakeet’s.' },
     { id: 'parakeet', name: 'Parakeet', facts: ['English only', '662 MB'], text: 'Choose it if you only ever speak English to Wisp.' },
@@ -27,6 +31,13 @@ function createSetupWizard(given) {
   let mics; // the mic list
   let mic; // the chosen mic's index
   let digits = '0'.repeat(24);
+  let seq = 0; // how many digits the capture had measured at the last answer
+  let isLive = false; // the capture has measured a digit: the mic is open
+  let shown = 0; // the level drawn, 0 to 8, which falls slowly
+  let drawn; // what the meter last drew, so a frame redraws only on a change
+  let levelRun; // the asks under way, or undefined
+  let framed; // the meter's animation frame
+  let lastAt;
   let heard; // the line said in the mic test: kept on this page alone, until the next one
   let voices;
   let voice = 'everly';
@@ -34,7 +45,6 @@ function createSetupWizard(given) {
   const busy = new Set();
   let note; // a refusal, where it happened: { place, text, next }
   let progTimer;
-  let levelTimer;
 
   const minutes = n => (n <= 1 ? 'about 1 minute' : `about ${n} minutes`);
   const mb = n => `${Number(n).toLocaleString('en')} MB`;
@@ -140,23 +150,65 @@ function createSetupWizard(given) {
     startLevel();
   }
 
+  /** Follows the chosen mic's level: one ask after another, each answered when a newer digit is measured. */
   function startLevel() {
-    clearTimeout(levelTimer);
-    if (step !== 'mic' || !mics || mic === undefined || document.hidden) return;
-    levelTimer = setTimeout(async () => {
-      const got = await call('voice_setup', { act: 'level', mic: String(mic), stamp: mics.stamp });
-      if (got?.data?.digits) digits = got.data.digits;
-      if (got?.refused === undefined) startLevel();
-      else {
-        const [text, next] = String(got.refused).split('\nNEXT: ');
-        note = { place: 'level', text: text.replace(/^Refused: /, ''), next };
+    if (levelRun || step !== 'mic' || !mics || mic === undefined || document.hidden) return;
+    const run = (levelRun = { mic, stamp: mics.stamp });
+    void (async () => {
+      while (levelRun === run) {
+        const got = await call('voice_setup', { act: 'level', mic: String(run.mic), stamp: run.stamp, after: String(seq) });
+        if (levelRun !== run) return;
+        if (got?.refused !== undefined) {
+          const [text, next] = String(got.refused).split('\nNEXT: ');
+          note = { place: 'level', text: text.replace(/^Refused: /, ''), next };
+          levelRun = undefined;
+          render();
+          return;
+        }
+        const data = got?.data;
+        if (data?.digits) {
+          digits = data.digits;
+          seq = Number(data.seq) || 0;
+          if (data.live && !isLive) {
+            isLive = true;
+            render();
+          }
+          if (framed === undefined) framed = nextFrame(meter);
+        }
+        // Never a tight loop: an answer with no count is a service that does not wait for the next digit, and no answer
+        // is a service that is not there, so both wait before the next ask.
+        const pause = !got ? SECOND : data?.seq === undefined ? 100 : gap;
+        await new Promise(done => setTimeout(done, pause));
       }
-      render();
-    }, LEVEL_MS);
+    })();
   }
+  /** One animation frame of the meter: the steps rise at once and fall slowly, and the page redraws only on a change. */
+  function meter(at) {
+    framed = undefined;
+    if (!levelRun) return;
+    const dt = lastAt === undefined ? 0 : Math.min(at - lastAt, 100) / 1000;
+    lastAt = at;
+    const target = isLive ? Number(digits.at(-1)) || 0 : 0;
+    shown = target >= shown ? target : Math.max(target, shown - FALL_PER_S * dt);
+    const now = `${lit()} ${held()}`;
+    if (now !== drawn) {
+      drawn = now;
+      render();
+    }
+    framed = nextFrame(meter);
+  }
+  const lit = () => Math.round((shown / 8) * 24);
+  const held = () => Math.max(...digits.slice(-HELD_DIGITS).split('').map(Number));
   function stopLevel() {
-    clearTimeout(levelTimer);
+    levelRun = undefined;
+    if (framed !== undefined) dropFrame(framed);
+    framed = undefined;
+    lastAt = undefined;
     digits = '0'.repeat(24);
+    seq = 0;
+    isLive = false;
+    shown = 0;
+    drawn = undefined;
   }
 
   async function sayLine() {
@@ -311,14 +363,15 @@ function createSetupWizard(given) {
   }
 
   function levelBar() {
-    // The steps follow the newest 100 ms; the word holds the loudest of the last half second, so it does not flicker between words.
-    const d = Number(digits.at(-1));
-    const held = Math.max(...digits.slice(-5).split('').map(Number));
-    const lit = Math.round((d / 8) * 24);
-    const word = held >= 7 ? 'Too loud' : held <= 1 ? 'Silent' : 'Good';
+    // The steps are the level drawn frame by frame; the word holds the loudest of the last half second, so it does not flicker.
+    // Until the capture measures its first digit, the mic is still opening: a few seconds on some systems.
+    if (!isLive) return h('span', { class: 'level opening', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), h('span', { class: 'small soft' }, 'Opening the mic'));
+    const loud = held();
+    const steps = lit();
+    const word = loud >= 7 ? 'Too loud' : loud <= 1 ? 'Silent' : 'Good';
     return h('span', { class: 'level', 'aria-hidden': 'true' },
-      h('span', { class: 'level-steps' }, Array.from({ length: 24 }, (_, i) => h('i', { class: i < lit ? (i > 19 ? 'loud' : 'lit') : undefined }))),
-      h('span', { class: `small ${held >= 7 ? 'warn' : held <= 1 ? 'soft' : 'good'}` }, word));
+      h('span', { class: 'level-steps' }, Array.from({ length: 24 }, (_, i) => h('i', { class: i < steps ? (i > 19 ? 'loud' : 'lit') : undefined }))),
+      h('span', { class: `small ${loud >= 7 ? 'warn' : loud <= 1 ? 'soft' : 'good'}` }, word));
   }
 
   function MIC() {
@@ -339,7 +392,7 @@ function createSetupWizard(given) {
       noteAt('mics'), noteAt('level'),
       mics && h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Microphone' }, mics.mics.map(m => h('li', { key: String(m.index) },
         h('label', { class: `choice${mic === m.index ? ' on' : ''}` },
-          h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; digits = '0'.repeat(24); startLevel(); render(); } }),
+          h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; stopLevel(); startLevel(); render(); } }),
           h('span', { class: 'what' }, h('span', { class: 'strong any' }, m.name), m.index === mics.kept && h('span', { class: 'facts' }, h('span', {}, 'the one you used last')), mic === m.index && levelBar()))))),
       tryBox,
     ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });

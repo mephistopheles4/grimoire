@@ -38,12 +38,17 @@ function wizard(answers) {
   const create = make(document, (fn, ms) => (timers.push(fn), delays.push(ms), timers.length), () => {});
   // What the page last drew: a step that waits on an answer shows it only once it redraws.
   let shown;
-  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening') });
+  const frames = [];
+  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening'), nextFrame: fn => frames.push(fn), dropFrame: () => frames.splice(0) });
   const tick = async () => {
     for (const fn of timers.splice(0)) await fn();
     await settle();
   };
-  return { it, calls, delays, tick, shown: () => textOf(shown) };
+  const frame = async at => {
+    for (const fn of frames.splice(0)) fn(at);
+    await settle();
+  };
+  return { it, calls, delays, tick, frame, shown: () => textOf(shown) };
 }
 const settle = () => new Promise(done => setTimeout(done, 5));
 
@@ -205,31 +210,37 @@ test('0054 claim 19: no word of the wizard names a host, a limit for a time, or 
   assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
 });
 
-test('GRIM-386: the mic level is asked for every 100 ms, its steps follow the newest digit, and its word holds the loudest of the last half second', async () => {
-  let digits = '000000000000000000000000';
+test('GRIM-386: the mic says it is opening until the capture is live, then its steps rise at once and fall slowly, frame by frame, and its word holds', async () => {
+  let level = { digits: '0'.repeat(24), seq: 0, live: false };
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
     plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
     progress: { data: { running: false } },
     devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
-    level: () => ({ data: { digits } }),
+    level: () => ({ data: level }),
   });
   await w.it.openAt('mic');
   await settle();
   const lit = () => nodes(w.it.draw()).filter(n => n.tag === 'i' && n.props.class).length;
   const word = () => textOf(nodes(w.it.draw()).find(n => n.tag === 'span' && /^small /.test(n.props.class ?? '')));
-  assert.equal(w.delays.at(-1), 100, 'the next ask is 100 ms away');
-  digits = '000000000000000000000006';
+  assert.match(textOf(w.it.draw()), /Opening the mic/, 'not live yet');
+  assert.deepEqual(w.calls.filter(c => c.act === 'level').at(-1), { act: 'level', mic: '0', stamp: STAMP, after: '0' });
+  level = { digits: '000000000000000000000006', seq: 1, live: true };
   await w.tick();
-  assert.deepEqual([lit(), word()], [18, 'Good']);
-  digits = '000000000000000000000060';
+  assert.doesNotMatch(textOf(w.it.draw()), /Opening the mic/);
+  await w.frame(0);
+  assert.deepEqual([lit(), word()], [18, 'Good'], 'the steps rise at once');
+  level = { digits: '000000000000000000000060', seq: 2, live: true };
   await w.tick();
-  assert.deepEqual([lit(), word()], [0, 'Good'], 'the steps fall at once, and the word holds');
-  digits = '000000000000000000600000';
+  assert.equal(w.calls.filter(c => c.act === 'level').at(-1).after, '1', 'each ask waits for a digit after the last it got');
+  await w.frame(100);
+  assert.deepEqual([lit(), word()], [14, 'Good'], 'a tenth of a second later the steps have fallen 1.4 digits, and the word holds');
+  for (const at of [200, 300, 400, 500, 600]) await w.frame(at);
+  assert.equal(lit(), 0, 'half a second later they are down');
+  level = { digits: '000000600000000000000000', seq: 3, live: true };
   await w.tick();
-  assert.deepEqual([lit(), word()], [0, 'Silent'], 'half a second of quiet is Silent');
-  assert.equal(w.delays.at(-1), 100);
-  assert.equal(w.calls.filter(c => c.act === 'level').length, 3, 'one ask per tick');
+  await w.frame(700);
+  assert.equal(word(), 'Silent', 'half a second of quiet is Silent');
 });
 
 test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a second press keeps one choice', async () => {

@@ -116,9 +116,9 @@ test('0054 claim 15: level answers digits alone while the page asks, and ends it
     assert.match(v.digits, /^[0-8]{24}$/);
   }
   assert.ok(r.emitted.at(-1).digits.endsWith('8'), 'a loud mic reads high');
-  // GRIM-386: a digit every 100 ms, so the page's meter moves about 10 times a second: 40 frames of 30 ms make 11.
-  assert.equal(LEVEL_METER.bucketMs, 100);
-  assert.equal(r.emitted.length, 11);
+  // GRIM-386: a digit with every 30 ms frame, for the page's meter to follow the mic: 40 frames make 39 closed buckets.
+  assert.equal(LEVEL_METER.bucketMs, 30);
+  assert.equal(r.emitted.length, 39);
   const stale = await wizard(['level', '1', '0123456789abcdef'], { home: r.home, capture: fakeMic(1).capture });
   assert.deepEqual([stale.code, stale.lines], [1, [WIZARD_LINES.stale]]);
   const silent = await wizard(['level', '0', STAMP], { home: r.home, capture: fakeMic(0).capture, levelMs: 50 });

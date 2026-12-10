@@ -176,7 +176,7 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 | `progress` | — | each part's state as the install's own lines say it, and whether it ended |
 | `verify` | `hearing` | each part's state after a re-hash |
 | `devices` | — | the mics by name and index, the list's stamp, and the kept mic |
-| `level` | `mic`, `stamp` | the newest digits of that mic's level, 0 to 8, as the meter makes them |
+| `level` | `mic`, `stamp`, and `after` if the page likes | the newest digits of that mic's level, 0 to 8, one per 30 ms frame; how many have come (`seq`); and whether the mic is live yet (`live`). With `after`, the answer waits until `seq` passes it, at most 1 second, so the page's meter moves as the mic is measured (GRIM-386) |
 | `hear` | `mic`, `stamp`, `hearing` | the words and language of one line said into that mic |
 | `voices` | — | the voices offered, with their language |
 | `play` | `voice` | plays that voice saying its own short line |
@@ -186,7 +186,7 @@ Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, n
 
 **What stays with the page.** A mic's name and a heard line go to the page's data alone, never to an answer's text, a log or a file, as heard lines are kept today (incantation C39, C48). A phone's page gets none of it. The page in Claude Desktop's Browser pane runs every act, as a page in any browser does (the owner, 2026-12-09).
 
-**The mic while voice is on.** `level`, `hear` and `play` are refused while voice is on in any chat, with a next step: stop voice first. `level` keeps its capture open while the page asks at least every 2 seconds, each capture for at most 60 seconds; `hear` records at most 6 seconds.
+**The mic while voice is on.** `level`, `hear` and `play` are refused while voice is on in any chat, with a next step: stop voice first. `level` keeps one capture open while the page asks at least every 2 seconds, and every ask reads that capture, each capture for at most 60 seconds; `hear` records at most 6 seconds.
 
 **The install.** The page's press of Install calls `install` (S3). It runs `setup.mjs runtime install <model>` as a child of the server, which goes on when the page closes; a second `install` while one runs is refused. The installer now fetches the voice before the hearing model (`addon`, `detector`, `python`, `phonon`, `turn`, `hearing`), so Play works early; the plan's lines keep their order. A failed part shows its own state, and **Try again** runs the install again, which fetches only the parts that are not ok.
 
