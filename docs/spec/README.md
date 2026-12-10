@@ -19,7 +19,7 @@ and the [contribution rules](../../CONTRIBUTING.md#specs).
   [patterns](brigade-panel/02-design-patterns.md), [modules](brigade-panel/03-modules.md)
   and [claims](brigade-panel/04-claims.md).
 - `head-chef/` — not yet written.
-- `groundtrack/` — not yet written.
+- [groundtrack](groundtrack/01-philosophy.md) — a call graph for a plan or change. See the [patterns](groundtrack/02-design-patterns.md), [modules](groundtrack/03-modules.md) and [claims](groundtrack/04-claims.md).
 - `eagle-eye/` — not yet written.
 - [contract](contract/01-philosophy.md) — agree the terms for a reusable skill, agent or CLAUDE.md, then build from them. See the [patterns](contract/02-design-patterns.md), [modules](contract/03-modules.md) and [claims](contract/04-claims.md).
 - `page-link/` — not yet written.
@@ -96,4 +96,3 @@ None yet.
 - [0006-brigade-quiet-members](0006-brigade-quiet-members.md) — a draft: the Brigade mod notes a member that goes idle or stops with no report, so the lead subscribes to no idle notice
 - [0005-eagle-eye-clef-audit](0005-eagle-eye-clef-audit.md) — a draft: the eagle-eye audit gains an opt-in local Clef route, at no charge and with nothing sent off the machine
 - [0004-tests-faster](0004-tests-faster.md) — a draft: the test suite starts fewer processes, copies less and waits on states instead of fixed sleeps, with no shipped file changed
-- [groundtrack](groundtrack.md) — the skill that draws a plan or a piece of work as a call graph with traces
