@@ -880,9 +880,15 @@
     return [
       percentOf(graph) >= NEARLY && h('span', { class: 'fact warn' }, icon('warning'), `${percentOf(graph)}% full`),
       look.word === 'idle' && graph.warmUntil !== undefined && h('span', { class: 'fact' }, icon('cache'), left > 0 ? `warm for ${left}m` : 'cold'),
-      member.isLive && graph.burn && rateOf(graph) !== '0' && h('span', { key: 'burning', class: `burning ${appOf(one)}` }, bars(graph, top), `${rateOf(graph)}/min`),
     ];
   }
+  /** The burn rate, beside the work and the facts and as high as both, so it never wraps to a line of its own. */
+  const burning = (one, top) => {
+    const { graph, member } = one;
+    return graph && member.isLive && graph.burn && rateOf(graph) !== '0'
+      ? h('span', { key: 'burning', class: `burning small soft ${appOf(one)}` }, bars(graph, top), `${rateOf(graph)}/min`)
+      : undefined;
+  };
 
   function stateWords({ look, member, waitsOnLead }) {
     const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
@@ -973,14 +979,17 @@
         h('div', { class: 'row top' },
           h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
           since !== undefined && h('span', { class: 'small soft' }, ageText(since, now) ?? '')),
-        h('p', { class: isOpen ? 'any' : 'any clip' }, work),
+        // The work under the title, the state and the harness under it, and the burn rate at the right of both.
+        h('div', { class: 'sub' }, h('div', { class: 'lines' },
+        work && h('p', { class: isOpen ? 'any' : 'any clip' }, work),
         facts(
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
           member?.harness,
           pulls.length === 1 && h('span', { class: 'pill' }, link(place, pulls[0].url ?? row?.url, 'pull', pullIcon(pulls[0].state ?? row?.state ?? one.prState ?? 'open'), `#${pulls[0].number}`), reviewMark(pulls[0].review ?? row?.review)),
           pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`),
-          ...usageFacts(one, top)),
+          ...usageFacts(one, top))),
+        burning(one, top)),
         isOpen && h('div', { key: 'open' },
           pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },
             pullIcon(pull.state ?? 'open'),

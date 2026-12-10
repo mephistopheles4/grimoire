@@ -182,7 +182,10 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
   .trace { display: inline; stroke-dasharray: 26 200; stroke-dashoffset: 26; animation: trace 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 }
 @keyframes trace { 0% { stroke-dashoffset: 26; } 60%, 100% { stroke-dashoffset: -100; } }
-.burning { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+/* A card's work and facts at the left, the burn rate at the right of both lines, so a narrow card never wraps it below them. */
+.sub { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; column-gap: 10px; align-items: center; }
+.sub > .burning { grid-column: 2; grid-row: 1; }
+.burning { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .bars { width: 45px; height: 14px; }
 .burnt { fill: var(--app); } .calm { fill: var(--line); }
 .figures { margin: 10px 0 4px; }
