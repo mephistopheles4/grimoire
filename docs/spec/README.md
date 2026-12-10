@@ -19,7 +19,7 @@ and the [contribution rules](../../CONTRIBUTING.md#specs).
   [patterns](brigade-panel/02-design-patterns.md), [modules](brigade-panel/03-modules.md)
   and [claims](brigade-panel/04-claims.md).
 - `head-chef/` — not yet written.
-- `groundtrack/` — not yet written.
+- [groundtrack](groundtrack/01-philosophy.md) — a call graph for a plan or change. See the [patterns](groundtrack/02-design-patterns.md), [modules](groundtrack/03-modules.md) and [claims](groundtrack/04-claims.md).
 - [Eagle-eye](eagle-eye/01-philosophy.md) — coupled decisions in a morphological box. See the [patterns](eagle-eye/02-design-patterns.md), [modules](eagle-eye/03-modules.md) and [claims](eagle-eye/04-claims.md).
 - [contract](contract/01-philosophy.md) — agree the terms for a reusable skill, agent or CLAUDE.md, then build from them. See the [patterns](contract/02-design-patterns.md), [modules](contract/03-modules.md) and [claims](contract/04-claims.md).
 - `page-link/` — not yet written.
@@ -95,4 +95,3 @@ None yet.
 - [0007-head-chef-no-cold-wake](0007-head-chef-no-cold-wake.md) — a draft: the lead messages a member idle over an hour only to wake it on purpose; the Brigade send hook refuses any other send, and the lead starts a fresh session from the record
 - [0006-brigade-quiet-members](0006-brigade-quiet-members.md) — a draft: the Brigade mod notes a member that goes idle or stops with no report, so the lead subscribes to no idle notice
 - [0004-tests-faster](0004-tests-faster.md) — a draft: the test suite starts fewer processes, copies less and waits on states instead of fixed sleeps, with no shipped file changed
-- [groundtrack](groundtrack.md) — the skill that draws a plan or a piece of work as a call graph with traces
