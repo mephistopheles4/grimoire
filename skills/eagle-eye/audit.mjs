@@ -82,7 +82,7 @@
 // OpenRouter's answer also carries `usage.cost`. It is read nowhere: its unit
 // is not documented for this endpoint, and only one route returns it.
 //
-// **A third route, on this machine** (spec 0005). Clef is a local decision
+// **A third route, on this machine.** Clef is a local decision
 // model that the pact's clef tool runs, with the same question types. The
 // person opts in with EAGLE_EYE_AUDIT_PROVIDER=clef, and nothing else picks
 // it: a running Clef is never detected and used unasked, so the model that

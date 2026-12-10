@@ -100,9 +100,9 @@ audit a box whose text you would not send.
 ## The local route
 
 `EAGLE_EYE_AUDIT_PROVIDER=clef` sends the audit to Clef, a local decision
-model that the pact's clef tool runs ([spec
-0005](../spec/0005-eagle-eye-clef-audit.md)). Nothing picks this route
-unasked: a running Clef is never detected and used. When the variable is
+model that the pact's clef tool runs. See [eagle-eye C12, eagle-eye C13 and
+eagle-eye C14](../spec/eagle-eye/04-claims.md#the-audit). Nothing picks this
+route unasked: a running Clef is never detected and used. When the variable is
 set, no key is read, and a run never falls back to a paid route. Any other
 value is no route: the probe says `no`, and a run exits `3`.
 
