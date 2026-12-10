@@ -55,7 +55,8 @@ a:hover { text-decoration-color: currentColor; }
 .text-button[aria-disabled] { color: var(--soft); cursor: default; text-decoration: none; }
 .icon-button { display: grid; place-items: center; flex: none; width: var(--tall); height: var(--tall); padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--soft); }
 .icon-button:hover { color: var(--text); }
-.box { appearance: none; display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--edge); border-radius: 4px; cursor: pointer; }
+/* GRIM-417: one selection style. Every box is the round box a card's is: a ring that fills with ink and a tick; only its size follows the row. */
+.box { appearance: none; display: grid; place-items: center; flex: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--edge); border-radius: 50%; cursor: pointer; }
 .box.yours { border-color: var(--you-line); }
 .box:checked { border-color: var(--text); background: var(--text); }
 .box:checked::after { content: ''; width: 9px; height: 5px; border: solid var(--ground); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
@@ -113,7 +114,8 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .rows > li { border-top: 1px solid var(--line); padding: 9px 0; }
 .rows > li:first-child { border-top: 0; padding-top: 4px; }
 .card, .todo, .pull-row, .entry { display: flex; align-items: flex-start; gap: 9px; }
-.pull-row > .icon, .entry > .icon, .entry > .box { margin-top: 1px; }
+.pull-row > .icon, .entry > .icon { margin-top: 1px; }
+.entry > .box, .todo > .box { margin-top: -1px; }
 /* A box takes the dial's place: a round box of the ring's size, in its 36 px column and on its centre, so no title moves when choosing starts or ends. */
 .card > .box, .touch .card > .box { width: 32px; height: 32px; margin: 4px 2px 0; border-width: 2px; border-radius: 50%; }
 .card > .box:checked::after { width: 13px; height: 7px; border-width: 0 0 2.5px 2.5px; }

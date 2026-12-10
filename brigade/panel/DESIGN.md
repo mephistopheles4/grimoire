@@ -193,6 +193,8 @@ Flat. There are no shadows, no blur and no gradients. `raised` marks a short que
 
 Controls and cards have corners of 6 px, or the app's `--border-radius-md` when it sent one. A box inside a card has 2 px less. A badge is round. Icons are 16 px line drawings with a 1.5 px line, built as SVG elements in the script, because the page's rules allow no images and no icon font.
 
+Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a 1.5 px ring that fills with ink and shows a tick in the ground's colour once chosen. A to-do's ring is the owner's blue, and an off one is dashed. Only the size follows the place: 20 px in a row, 24 px on touch, and the ring's 32 px where it takes a card's dial (C11). The pane draws the same idea as text, `○` that turns into `✓` in ink, on a to-do and a Flagged row alike; a card's mark keeps its state's colour, since it is the state's dot.
+
 ## Components
 
 ### Sessions
@@ -201,7 +203,7 @@ C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopp
 
 C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. Empty: `Nothing. Permissions and to-dos show here.`
 
-C3. A **to-do** is a box, the text, the session's name and the link's label. It is a link only when the data has a `url`.
+C3. A **to-do** is a round box, the text, the session's name and the link's label. It is a link only when the data has a `url`.
 
 C4. A ticked to-do stays for 30 seconds with its text struck through and `Goes in 18 seconds. Clear the box to keep it.` The panel counts from `tickedAt`. After that the to-do leaves, and it cannot come back from the panel. A to-do with `isDone` is not drawn.
 

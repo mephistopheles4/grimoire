@@ -6276,7 +6276,8 @@ export const register: Register = on => {
         <Box flexDirection="column" paddingX={terminal ? 0 : 'sm'} {...hoverFill(`dfrow-${i}`)}>
           <Box flexDirection="row" columnGap={1} alignItems="flex-start">
             {/* On the terminal a framed button, as a card's checkbox is
-                there; elsewhere a plain ○ that turns into ✓. */}
+                there; elsewhere a plain ○ that turns into ✓, in ink as a
+                to-do's tick is (GRIM-417: one selection style). */}
             <Box flexShrink={0} {...(terminal ? {} : { width: CHECK_CELLS_DESKTOP })}>
               {terminal ? (
                 isPicked ? (
@@ -6290,7 +6291,7 @@ export const register: Register = on => {
                 )
               ) : isPicked ? (
                 <Button key={`dfpick-${key}`} plain onPress={noop}>
-                  <Text color="success">✓</Text>
+                  ✓
                 </Button>
               ) : (
                 <Button key={`dfpick-${key}`} plain dimColor onPress={noop}>
