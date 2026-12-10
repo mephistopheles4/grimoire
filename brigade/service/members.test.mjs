@@ -735,6 +735,120 @@ test('0055 S5.4: an entry handed out by pull leaves only once the answer that ca
   assert.deepEqual(members.inbox(lead, undefined, third), [], 'a written answer took it out for good');
 });
 
+// --- GRIM-403: routine traffic waits for a turn of the lead's, and everything else wakes it ---
+
+/** A lead and one member of it, on the service's own interface, for the timer tests. */
+async function leadAndWorker() {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  const lead = members.caller({ folder });
+  const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
+  await members.call('start', lead, request({ folder, name: 'worker' }));
+  const worker = members.caller({ folder, member: harness.members.get('worker').id });
+  const say = message => members.call('send', worker, { member: id, message });
+  const going = () => members.deliverable(lead, undefined, 20).map(({ text }) => text.split('\n\n').at(-1));
+  return { members, lead, id, worker, say, going };
+}
+
+for (const [kind, message] of [['moving', 'Moving.'], ['progress', 'PROGRESS: 3 of 5 tests pass.\nStill on it.']]) {
+  test(`GRIM-403: a member's ${kind} message ends no wait of the mod's, and rides the lead's next turn`, { timeout: 20000 }, async () => {
+    await serve();
+    const lead = await asLead();
+    await run(lead, 'worker');
+    const id = idOf(await lead.call('status'));
+    const member = await connect(at, { folder, member: harness.members.get('worker').id });
+    const held = queueOf(lead, { wait: true });
+    await lead.call('status');
+    await member.call('send', { member: id, message });
+    assert.deepEqual((await held).entries, [], 'no wake');
+    assert.deepEqual(await queueOf(lead, { ride: true }), { ride: true });
+    const { entries: got } = await queueOf(lead, { wait: true });
+    assert.equal(got.length, 1, 'it arrives while the lead works');
+    assert.ok(got[0].text.endsWith(message));
+  });
+}
+
+test("GRIM-403: a member's message of another kind, or another lead's, wakes the lead, and the routine ones waiting go with it", { timeout: 20000 }, async () => {
+  await serve();
+  const [lead, other] = [await asLead(), await asLead()];
+  await run(lead, 'worker');
+  const id = idOf(await lead.call('status'));
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  await member.call('send', { member: id, message: 'moving' });
+  // A lead's text that looks routine, a member's that only mentions moving or progress, and a lower-case one all wake.
+  const cases = [[member, 'Blocked: the check fails.'], [other, 'PROGRESS: from a lead'], [member, 'Moving on to tests.'], [member, 'My progress: stuck.'], [member, 'progress: lower case']];
+  for (const [i, [who, message]] of cases.entries()) {
+    const held = queueOf(lead, { wait: true });
+    await lead.call('status');
+    await who.call('send', { member: id, message });
+    const { entries: got } = await held;
+    assert.ok(got[0].text.endsWith(message), `${message}: the waking one goes first`);
+    assert.equal(got[0].routine, undefined);
+    if (i === 0) assert.deepEqual(got.slice(1).map(e => [e.text.split('\n\n').at(-1), e.routine]), [['moving', true]], 'the routine one goes with it');
+    for (const { n } of got) await queueOf(lead, { took: n });
+  }
+});
+
+test("GRIM-403: a member's message the same as one it sent this lead in the last hour waits; one past the hour wakes", { timeout: 20000 }, async t => {
+  const { members, lead, id, say, going } = await leadAndWorker();
+  await say('Done: PR 12.');
+  const [first] = members.deliverable(lead, undefined, 20);
+  assert.ok(first, 'the first one wakes');
+  members.delivered(lead, undefined, first.n, 'taken');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  await say('Done: PR 12.');
+  assert.deepEqual(going(), [], 'a repeat waits');
+  await say('Done: PR 13.');
+  assert.deepEqual(going(), ['Done: PR 13.', 'Done: PR 12.'], 'a new one wakes, and the repeat goes with it');
+  for (const n of [2, 3]) members.delivered(lead, undefined, n, 'taken');
+  t.mock.timers.tick(HOUR + 1000);
+  await say('Done: PR 13.');
+  assert.deepEqual(going(), ['Done: PR 13.'], 'past the hour it is news again');
+  members.delivered(lead, undefined, 4, 'taken');
+  // A copy sent before the first went out is no repeat, and another member's same words are its own.
+  await say('Once more.');
+  await say('Once more.');
+  assert.deepEqual(going(), ['Once more.', 'Once more.']);
+  await members.call('start', lead, request({ folder, name: 'peer' }));
+  const peer = members.caller({ folder, member: harness.members.get('peer').id });
+  await members.call('send', peer, { member: id, message: 'Done: PR 13.' });
+  assert.deepEqual(going(), ['Done: PR 13.'], "another member's");
+});
+
+test('GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then', async t => {
+  const { members, lead, say, going } = await leadAndWorker();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  await say('moving');
+  let heard = 0;
+  members.onQueue(lead, undefined, () => heard++);
+  t.mock.timers.tick(15 * 60 * 1000 - 1000);
+  assert.deepEqual(going(), [], 'not before');
+  assert.equal(heard, 0);
+  t.mock.timers.tick(2000);
+  assert.equal(heard, 1, 'the wait is told');
+  assert.deepEqual(going(), ['moving']);
+});
+
+test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone", { timeout: 20000 }, async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const id = idOf(await lead.call('status'));
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  await queueOf(lead, { ride: true });
+  assert.deepEqual(await queueOf(lead, { ride: false }), { ride: false });
+  const held = queueOf(lead, { wait: true });
+  await lead.call('status');
+  await member.call('send', { member: id, message: 'moving' });
+  assert.deepEqual((await held).entries, [], 'no ride once the turn ended');
+  // One the mod got as the turn ended goes back with no try spent, and is offered again at the next turn.
+  await queueOf(lead, { ride: true });
+  const [first] = (await queueOf(lead, { wait: true, ride: true })).entries;
+  assert.equal(first.routine, true);
+  assert.deepEqual(await queueOf(lead, { back: first.n }), { back: true });
+  assert.deepEqual((await queueOf(lead, { wait: true, ride: true })).entries.map(({ n }) => n), [first.n]);
+  for (const ride of [{ ride: 'yes' }, { ride: true, took: 1 }, { wait: true, ride: 1 }, { back: 0 }, { back: 1, wait: true }]) assert.equal(await queueOf(lead, ride), `Refused: ${REFUSALS.input}.`, JSON.stringify(ride));
+});
+
 test("0055 S4.4: a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 20000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, changed: () => {} });
   const lead = members.caller({ folder });

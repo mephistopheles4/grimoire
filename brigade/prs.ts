@@ -204,6 +204,14 @@ export type PrNote = {
   down: readonly { repo: string; titles: readonly string[] }[]
 }
 
+/**
+ * Whether a note is routine (GRIM-403): it names only target-branch moves, none of them in conflict. It then waits for the
+ * lead's next turn, or 15 minutes; any other note wakes the lead.
+ */
+export function isRoutineNote(note: PrNote): boolean {
+  return note.down.length === 0 && note.prs.length > 0 && note.prs.every(p => p.move !== undefined && !p.events.includes(CONFLICT))
+}
+
 /** One read of a repository ended, well or not. */
 export function readDone(w: PrWatch, repo: string, ok: boolean): void {
   if (!ok) {

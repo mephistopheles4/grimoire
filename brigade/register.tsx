@@ -295,7 +295,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
-  newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun,
+  isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -328,7 +328,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  leadPost, leadRelayStart,
+  leadPost, leadRelayStart, WAKE_HEAD,
 // @ts-ignore TS5097: Node needs the extension.
 } from './lead-relay.ts'
 import {
@@ -1443,9 +1443,14 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
   // Through the lead relay, as every Brigade line (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1).
-  leadPost($, note.text, isLanded => {
-    if (!isLanded) prReleased(prWatch, note)
-  })
+  leadPost(
+    $,
+    note.text,
+    isLanded => {
+      if (!isLanded) prReleased(prWatch, note)
+    },
+    isRoutineNote(note),
+  )
 }
 
 // `tick` is the timer's own call, which always runs; the call at arm waits out
@@ -4127,6 +4132,24 @@ async function pickFooter($: EngineInterface, l: Level) {
   }
 }
 
+/** What a Brigade wake's row in the transcript draws in place of the owner's message (GRIM-403). */
+const WAKE_ROW = 'Brigade woke the lead'
+
+// A wake of the lead relay's (lead-relay.ts) is the plugin's own prompt: its row draws as one dim line, not as the
+// owner's message. The full text shows where the view draws rows in full (ctrl+o, an export); the model reads it whole.
+function registerWakeRow(on: Parameters<Register>[0]) {
+  on('ui.render', { component: 'UserMessage', props: { origin: { kind: 'plugin' } } }, async ($, e, next) => {
+    const origin = e.props.origin as { kind: string; name?: string }
+    if (origin.name !== $.plugin.name || e.props.isExpanded || !e.props.text.startsWith(WAKE_HEAD)) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box>
+        <Text dimColor>{WAKE_ROW}</Text>
+      </Box>
+    )
+  }).catch(($, e, next) => next(e))
+}
+
 function registerFooter(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     const beneath = await next(e)
@@ -4212,6 +4235,7 @@ export const register: Register = on => {
   registerBand(on)
   // The footer's level chip and its popover, on Desktop.
   registerFooter(on)
+  registerWakeRow(on)
   // The head chef's permission warning, above the prompt in a lead session.
   registerWarning(on)
   // The Incantation mic band, beneath the warning and nearest the prompt.
@@ -4507,7 +4531,7 @@ export const register: Register = on => {
   // turn, it asks the engine nothing. The level-3 note follows it (below).
   on('turn.start', async ($, e, next) => {
     // The Incantation relay's flag for a lead turn that runs (voice-relay.ts); it cannot throw.
-    relayTurnStart(e)
+    relayTurnStart($, e)
     if (e.agentId === undefined) {
       leadTurns.started++
       leadTurns.running = true

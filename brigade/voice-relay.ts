@@ -475,9 +475,9 @@ export async function relayStart($: EngineInterface): Promise<void> {
 }
 
 /** The lead's turn start (register.tsx's own hook calls it): what is heard from here rides a tool result. */
-export function relayTurnStart(e: { agentId?: string }): void {
+export function relayTurnStart($: EngineInterface, e: { agentId?: string }): void {
   // The Brigade lead relay rides the same turn (lead-relay.ts).
-  leadTurnStart(e)
+  leadTurnStart($, e)
   if (e.agentId !== undefined) return
   busy = true
   step = undefined
