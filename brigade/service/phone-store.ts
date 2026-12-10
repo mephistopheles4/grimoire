@@ -1,4 +1,4 @@
-// The phones that joined, as the PC keeps them (docs/spec/0034-incantation-from-a-phone.md, S6.3 and
+// The phones that joined, as the PC keeps them (docs/spec/incantation/03-modules.md and
 // S6.4), and the tag that names who spoke (S9.1). `phones.json` holds names, addresses, times and the
 // SHA-256 of each key, never a key. A file that does not read is set aside as `phones.json.bad`.
 
@@ -113,9 +113,9 @@ export type PhoneStore = {
   disconnect(id: string): boolean
   /** Forgets every phone, and keeps the file. */
   clear(): void
-  /** Forgets every phone but the one marked **This is me**: a new room of the voice server's lets in no key of an earlier one (docs/spec/0053, S4.2). */
+  /** Forgets every phone but the one marked **This is me**: a new room of the voice server's lets in no key of an earlier one (docs/spec/incantation/03-modules.md). */
   clearGuests(): void
-  /** Reads both files afresh, as a new holder of the host lock does (docs/spec/0053, S4.2). */
+  /** Reads both files afresh, as a new holder of the host lock does (docs/spec/incantation/03-modules.md). */
   reload(): void
   /** Deletes `phones.json`, any `phones.json.bad` and `phone-owner.json` (S6.5). */
   erase(): void

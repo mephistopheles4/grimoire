@@ -1,4 +1,4 @@
-// The phone listener (docs/spec/0034-incantation-from-a-phone.md), over real TLS connections on
+// The phone listener (docs/spec/incantation/03-modules.md), over real TLS connections on
 // 127.0.0.1, which stands in for the one private interface. The interface reader, the interface list,
 // the certificate and the clock are injected. The claim numbers are the spec's S13.
 
@@ -80,7 +80,7 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
     recheckMs: 100,
     newCode: () => CODE,
     lookMs: 50,
-    // phone-voice-host.test.mjs runs the room's rules again as the voice server of Codex or Antigravity holds them (0053, claim 7).
+    // phone-voice-host.test.mjs runs the room's rules again as the voice server of Codex or Antigravity holds them (docs/spec/incantation/03-modules.md).
     ...(process.env.GRIMOIRE_PHONE_HOST === 'voice' ? { keepsSwitch: false, hostSays: PHONE_HOST_SAYS.service } : {}),
     ...rest,
   });
@@ -1682,7 +1682,7 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     else process.env.CLAUDE_CONFIG_DIR = config;
   }
 });
-test('0034 rev 15, 0044 S4.4: on the one shared pipe the page and a phone are heard at once, each under its own number; neither takes, feeds or lets go of the other', async () => {
+test('on the one shared pipe the page and a phone are heard at once, each under its own number; neither takes, feeds or lets go of the other', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1728,7 +1728,7 @@ test('0034 rev 15, 0044 S4.4: on the one shared pipe the page and a phone are he
   }
 });
 
-test('0044 contract amendments 1 and 2, on pipe version 2: a g counts only once the listener answers a; a refused g is no take; an m is about the page alone', async () => {
+test('on pipe version 2: a g counts only once the listener answers a; a refused g is no take; an m is about the page alone', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1764,7 +1764,7 @@ test('0044 contract amendments 1 and 2, on pipe version 2: a g counts only once 
   }
 });
 
-test('0044 contract amendment 2, on pipe version 2: the page\'s frames before the answer go up on a and never on r; a phone\'s o waits for no g; a d names its source by number', async () => {
+test('on pipe version 2: the page\'s frames before the answer go up on a and never on r; a phone\'s o waits for no g; a d names its source by number', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1810,7 +1810,7 @@ test('0044 contract amendment 2, on pipe version 2: the page\'s frames before th
   }
 });
 
-test('0034 S8.2, ticket A: the service keeps the pipe open after a y, and never answers a w with f, with or without a phone', async () => {
+test('docs/spec/incantation/03-modules.md, ticket A: the service keeps the pipe open after a y, and never answers a w with f, with or without a phone', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const lines = [];
@@ -1840,7 +1840,7 @@ test('0034 S8.2, ticket A: the service keeps the pipe open after a y, and never 
   }
 });
 
-test('0034 S8.2, claim 19: a listener of another pipe version is not joined, and the service says the versions differ', async () => {
+test('a listener of another pipe version is not joined, and the service says the versions differ', async () => {
   for (const version of [null, 1, 3]) {
     const home = mkdtempSync(join(work, 'gps-'));
     const { pipe, heard } = await fakeListener(home, { version });
@@ -1865,11 +1865,11 @@ test('0034 S8.2, claim 19: a listener of another pipe version is not joined, and
   rmSync(home, { recursive: true, force: true });
 });
 
-test('0044 S6.6, claim 12: the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {
+test('the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {
   assert.match(acceptOf('dGhlIHNhbXBsZSBub25jZQ==', 'chat'), /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
 });
 
-test('0050 claim C10: phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
+test('phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
   const pushed = [];
   const fakeSound = {
     join: () => ({
@@ -1920,7 +1920,7 @@ test('0050 claim C10: phone access pushes non-mine peer count on join, mark (min
   assert.equal(pushed.at(-1), 0);
 });
 
-test('0051 claims 1, 3, 4 and 6: while it hears with a phone joined, every page gets who is heard, by name, with no tag, phone name or word; a phone is told which is its own', async () => {
+test('while it hears with a phone joined, every page gets who is heard, by name, with no tag, phone name or word; a phone is told which is its own', async () => {
   const folder = join(work, `speakers-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
@@ -1994,7 +1994,7 @@ test('0051 claims 1, 3, 4 and 6: while it hears with a phone joined, every page 
   }
 });
 
-// --- one host on a computer (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2; its claims 5 and 6) ---
+// --- one host on a computer (docs/spec/incantation/03-modules.md; its claims 5 and 6) ---
 
 /** A fresh state folder. */
 function folderNow() {
@@ -2005,7 +2005,7 @@ function folderNow() {
 const DEAD = 999_999;
 const aliveBut = dead => pid => !dead.includes(pid);
 
-test('0053 claim 5: one process holds phone-host.lock; another is refused while it lives, and sees it is elsewhere', async () => {
+test('one process holds phone-host.lock; another is refused while it lives, and sees it is elsewhere', async () => {
   const folder = folderNow();
   const alive = aliveBut([]);
   const one = openHostLock(folder, { pid: 101, isAlive: alive, settleMs: 5 });
@@ -2023,7 +2023,7 @@ test('0053 claim 5: one process holds phone-host.lock; another is refused while 
   assert.equal(await two.take(), true);
 });
 
-test('0053 claim 5: a lock whose process is gone, or that does not read, is taken over at the next attempt', async () => {
+test('a lock whose process is gone, or that does not read, is taken over at the next attempt', async () => {
   for (const stale of [`${DEAD} ${'b'.repeat(24)}`, 'not a pid']) {
     const folder = folderNow();
     writeFileSync(join(folder, HOST_LOCK), stale);
@@ -2034,7 +2034,7 @@ test('0053 claim 5: a lock whose process is gone, or that does not read, is take
   }
 });
 
-test('0053 claim 5: two takeovers of a stale lock at once leave one holder', async () => {
+test('two takeovers of a stale lock at once leave one holder', async () => {
   for (let round = 0; round < 5; round++) {
     const folder = folderNow();
     writeFileSync(join(folder, HOST_LOCK), `${DEAD} ${'b'.repeat(24)}`);
@@ -2063,7 +2063,7 @@ const accessWith = (folder, port, more = {}) => {
   return access;
 };
 
-test('0053 claim 5: while the voice server holds the lock, the service opens no room, writes no phone file, and refuses each phone command with its NEXT line', async () => {
+test('while the voice server holds the lock, the service opens no room, writes no phone file, and refuses each phone command with its NEXT line', async () => {
   const folder = folderNow();
   const port = await freePort();
   const alive = aliveBut([]);
@@ -2085,7 +2085,7 @@ test('0053 claim 5: while the voice server holds the lock, the service opens no 
   assert.ok(service.listening());
 });
 
-test('0053 claim 5: a host that took the lock over reads phones.json and the owner\'s name afresh', async () => {
+test('a host that took the lock over reads phones.json and the owner\'s name afresh', async () => {
   const folder = folderNow();
   const port = await freePort();
   const access = accessWith(folder, port, { lock: openHostLock(folder, { pid: 333, isAlive: aliveBut([]) }) });
@@ -2098,7 +2098,7 @@ test('0053 claim 5: a host that took the lock over reads phones.json and the own
   assert.deepEqual(access.status().phones.map(p => p.person), ['Maya']);
 });
 
-test('0053 claim 6: the voice server\'s switch is in memory alone: it starts off, never writes or deletes phone.on, and leaves none when killed on', async () => {
+test('the voice server\'s switch is in memory alone: it starts off, never writes or deletes phone.on, and leaves none when killed on', async () => {
   const folder = folderNow();
   const port = await freePort();
   writeFileSync(join(folder, 'phone.on'), '');
@@ -2121,7 +2121,7 @@ test('0053 claim 6: the voice server\'s switch is in memory alone: it starts off
   assert.equal(service.listening(), undefined);
 });
 
-test('0053 claim 6: off and close free the port and let the lock go', async () => {
+test('off and close free the port and let the lock go', async () => {
   const folder = folderNow();
   const port = await freePort();
   const access = accessWith(folder, port, { keepsSwitch: false, lock: openHostLock(folder, { pid: 666, isAlive: aliveBut([]) }) });
@@ -2134,7 +2134,7 @@ test('0053 claim 6: off and close free the port and let the lock go', async () =
   probe.close();
 });
 
-test('0053 claim 5: a started service joins no held listener\'s pipe: its run/phone has no token', () => {
+test('a started service joins no held listener\'s pipe: its run/phone has no token', () => {
   const home = folderNow();
   mkdirSync(join(home, '.grimoire', 'incantation', 'run'), { recursive: true });
   writeFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), JSON.stringify({ pipe: `\\\\.\\pipe\\grimoire-phone-${'a'.repeat(32)}`, pipe_version: 2, page: 1, room: 1, held: 1 }));
@@ -2142,7 +2142,7 @@ test('0053 claim 5: a started service joins no held listener\'s pipe: its run/ph
   assert.equal(versionsDiffer(home), false);
 });
 
-test('0053 claim 5: in the service, each phone command is refused with its NEXT line while another live process holds the lock', async () => {
+test('in the service, each phone command is refused with its NEXT line while another live process holds the lock', async () => {
   const folder = join(work, `service-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   // A live process that is not this one: the test's parent.
@@ -2177,7 +2177,7 @@ test('0053 claim 5: in the service, each phone command is refused with its NEXT 
   }
 });
 
-test('0053 S4.2: a new room of the voice server lets in no guest of a room that ended unclosed; the owner\'s own phone keeps its mark', async () => {
+test('a new room of the voice server lets in no guest of a room that ended unclosed; the owner\'s own phone keeps its mark', async () => {
   const folder = folderNow();
   const port = await freePort();
   const store = openPhoneStore(folder);
@@ -2190,7 +2190,7 @@ test('0053 S4.2: a new room of the voice server lets in no guest of a room that 
   assert.equal((await ask(port, '/call', { key: guest.key.header, cookie: guest.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'the old guest\'s key is refused');
 });
 
-test('0053 claim 5: a lock whose id a live process reuses, but that nobody kept fresh, is stale; a second lock of one process is not the first', async () => {
+test('a lock whose id a live process reuses, but that nobody kept fresh, is stale; a second lock of one process is not the first', async () => {
   const folder = folderNow();
   writeFileSync(join(folder, HOST_LOCK), `${process.ppid} ${'c'.repeat(24)}`);
   const old = new Date(Date.now() - 5 * 60 * 1000);
@@ -2207,7 +2207,7 @@ test('0053 claim 5: a lock whose id a live process reuses, but that nobody kept 
   lock.release();
 });
 
-test('0053 S4.2: a service that takes a stale lock over lets in no guest of the room that ended unclosed', async () => {
+test('a service that takes a stale lock over lets in no guest of the room that ended unclosed', async () => {
   const folder = folderNow();
   const port = await freePort();
   const store = openPhoneStore(folder);

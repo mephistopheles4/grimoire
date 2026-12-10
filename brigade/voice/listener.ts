@@ -1,5 +1,5 @@
 // The line to Incantation's listener, which this server runs and alone holds
-// (docs/spec/0023-incantation-page.md, S4.2). Heard words and lines to be spoken cross it and
+// (docs/spec/incantation/03-modules.md). Heard words and lines to be spoken cross it and
 // nothing else: no file, no command line and no log.
 
 import { spawn } from 'node:child_process'
@@ -13,10 +13,10 @@ import { onLines, parse } from '../service/wire.ts'
 /** A started listener: a child process, as far as this file uses one. */
 export type Program = EventEmitter & { stdin: Writable; stdout: Readable; kill(): unknown }
 
-/** The phone pipe of a listener this server holds, as its first line gives it (docs/spec/0053, S4.1). */
+/** The phone pipe of a listener this server holds, as its first line gives it (docs/spec/incantation/03-modules.md). */
 export type PhoneAt = { pipe: string; token: string; pipe_version: number; page: number; room: number }
 
-/** One delivery: its text, and its speaker's tag, null for the PC's mic (docs/spec/0053, S4.1). */
+/** One delivery: its text, and its speaker's tag, null for the PC's mic (docs/spec/incantation/03-modules.md). */
 export type Delivery = { answer: string; tag: string | null }
 
 export type Listener = {
@@ -48,7 +48,7 @@ const KILL_MS = 3000
 
 const envWithHome = (home?: string) => (home ? { ...process.env, HOME: home, USERPROFILE: home } : process.env)
 
-/** The listener's arguments: held by this server, with the phone pipe, whose token only this server gets (docs/spec/0053, S4.1). */
+/** The listener's arguments: held by this server, with the phone pipe, whose token only this server gets (docs/spec/incantation/03-modules.md). */
 export const LISTEN_ARGS = ['start', 'pipe', 'phone']
 
 /** Opens the mic. */
@@ -92,7 +92,7 @@ export function openListener(program: Program): Listener {
   }
   onLines(program.stdout, line => {
     const message = parse(line)
-    // Only the first line may be the pipe's: one after an answer is none (docs/spec/0053, S4.1).
+    // Only the first line may be the pipe's: one after an answer is none (docs/spec/incantation/03-modules.md).
     if (message && Object.hasOwn(message, 'phone')) return setPhone(isPhoneAt(message.phone) ? { ...message.phone } : undefined)
     setPhone(undefined)
     if (typeof message?.ended === 'string') end(message.ended)

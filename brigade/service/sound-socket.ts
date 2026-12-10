@@ -1,5 +1,5 @@
 // The WebSocket frame code that the phone listener (./phone.ts) and the PC's Incantation page
-// (../voice/browser.ts) share (docs/spec/0044-incantation-hears-through-the-page.md, S6.4 and S6.6).
+// (../voice/browser.ts) share (incantation C28).
 // It reads frames from a browser and writes the server's own. It keeps nothing it reads.
 
 import { createHash } from 'node:crypto'
@@ -28,7 +28,7 @@ export function frameOf(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([head, payload])
 }
 
-/** The kinds of a binary message down (docs/spec/0034-incantation-from-a-phone.md, S8.7.3): its first byte. */
+/** The kinds of a binary message down (docs/spec/incantation/03-modules.md): its first byte. */
 export const KIND_LINE = 1
 export const KIND_VOICE = 2
 

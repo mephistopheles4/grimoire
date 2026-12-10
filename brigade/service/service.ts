@@ -157,7 +157,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let voice: VoiceBrowser
   let phone: PhoneAccess
   let phoneCalls: PhoneCalls
-  // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (0034, S4.6).
+  // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (docs/spec/incantation/03-modules.md).
   const phoneRefs = new Map<string, string>()
   const refOf = (id: string): string => phoneRefs.get(id) ?? (phoneRefs.set(id, randomBytes(8).toString('hex')), phoneRefs.get(id) as string)
   let sound: SharedSound
@@ -305,16 +305,16 @@ export async function startService({ place, version, settings, harnesses = new M
       return true
     },
   })
-  // The one pipe to the listener: a phone and the PC's page take the mic on it in turn (docs/spec/0044-incantation-hears-through-the-page.md, S3).
+  // The one pipe to the listener: a phone and the PC's page take the mic on it in turn (incantation C28).
   sound = openSharedSound({ home: home ?? homedir() })
   voice = openVoiceBrowser({
     opener, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
-    // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (0044, S6.5).
+    // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (incantation C28).
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
-    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names and a handle alone go to the page,
+    // The popup's switch (docs/spec/incantation/03-modules.md): names and a handle alone go to the page,
     // and the join code, which this page alone gets (S6.1).
     multiplayer: async ({ isOn, owner, remove }) => {
-      // Another process hosts the phone room (docs/spec/0053, S4.2).
+      // Another process hosts the phone room (docs/spec/incantation/03-modules.md).
       const elsewhere = phone.elsewhere()
       if (elsewhere) return { refused: elsewhere }
       // The owner's display name, from this page alone (S6.8.1).
@@ -337,7 +337,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ownerName: () => phone.ownerName(),
     joined: () => phone.status().phones.length,
   })
-  // Phone access (docs/spec/0034-incantation-from-a-phone.md): off until the owner's switch is on, and then on one Private network only.
+  // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one Private network only.
   phone = openPhoneAccess({
     folder: place.folder,
     port: settings.phonePort,

@@ -10,7 +10,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
-// Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): while the
+// Phone access in every chat's band (docs/spec/incantation/03-modules.md): while the
 // switch is on, a line above the prompt says `Multiplayer is on` with the address and who has joined,
 // or why nothing listens. It reads run/network, which the Brigade service writes, every 2 seconds, and
 // draws whether or not voice is on. With no file the switch is off, and the band draws no line. The names are
@@ -39,7 +39,7 @@ export function markTypedOn(now: number): void {
 }
 
 /** The conversation's note when multiplayer turns on (S4.6). */
-// The join code is never in it: the note goes to the model's provider (docs/spec/0034-incantation-from-a-phone.md, S6.1).
+// The join code is never in it: the note goes to the model's provider (docs/spec/incantation/03-modules.md).
 export const onNote = (link: string): string =>
   `Multiplayer is on. People on this Wi-Fi who have the code can join this session at ${link} and talk to it; the QR code and the code are on this computer's Incantation page. Type /incantation phone off to stop it.`
 let beat = -Infinity

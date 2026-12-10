@@ -1,15 +1,15 @@
-// The always-on listener (docs/spec/0001, S6, and its amendments). Node built-ins only.
+// The always-on listener (docs/spec/incantation/03-modules.md, and its amendments). Node built-ins only.
 //
 //   node listen.mjs start   holds the mic open until its session ends or it is stopped
 //   node listen.mjs start pipe   the same, held by the program that ran it: that program alone hears and speaks, over the listener's own input and output (holder.mjs)
-//   node listen.mjs start pipe phone   the same, and the phone pipe opens, its token given to the holder alone (docs/spec/0053, S4.1)
+//   node listen.mjs start pipe phone   the same, and the phone pipe opens, its token given to the holder alone (docs/spec/incantation/03-modules.md)
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
 //   node listen.mjs stop    stops the running listener, through its own channel
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
 //   node listen.mjs working the session is acting now: the status word shows working until the next line is spoken or turn heard
 //   node listen.mjs mute-voice | unmute-voice   incantation's own voice, apart from the mic: while muted a say counts as played and makes no audio
 //   node listen.mjs dip-off | dip-on    does other sound go down while a line plays? Kept in the settings; needs no running listener
-//   node listen.mjs page-mic-off | page-mic-on    may the PC's Incantation page hold the mic (docs/spec/0044)? Kept in the settings; read at the next start
+//   node listen.mjs page-mic-off | page-mic-on    may the PC's Incantation page hold the mic (incantation C28)? Kept in the settings; read at the next start
 //   node listen.mjs idle    returns once no reply is playing and no turn is being heard (T12)
 //   node listen.mjs status  prints listening, hearing, thinking, working, speaking or muted
 //   node listen.mjs say <8 hex>  speaks the text in observe/say-<8 hex>.txt, in the person's voice (T18)
@@ -143,7 +143,7 @@ export const waitLines = out =>
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
 export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
-// The instant acknowledgement (W3, W6, S5.2; docs/spec/0050, S5.2): Wisp-native cues.
+// The instant acknowledgement (W3, W6, S5.2; incantation C56): Wisp-native cues.
 export const SPINNERS = [...WISP_CUES, ...RETIRED_CUES];
 const cueKey = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
@@ -223,8 +223,8 @@ export async function stopRecorder(child, exited, { platform = process.platform,
   await within(1000);
 }
 
-// The pipe a phone or the PC's page is heard through, on every OS (docs/spec/0044, S8.1). A listener
-// another app holds (Codex, Antigravity) opens it too (docs/spec/0053, S4.1): its token goes to the holder
+// The pipe a phone or the PC's page is heard through, on every OS (incantation C28). A listener
+// another app holds (Codex, Antigravity) opens it too (docs/spec/incantation/03-modules.md): its token goes to the holder
 // alone, and each delivery to the holder carries its speaker's tag, so a guest's words never come under
 // the owner's label. A holder asks for it by name (`start pipe phone`, as the voice server runs it), so a
 // model that runs `start pipe` from a shell gets no token in its output. A test gives its own.
@@ -234,7 +234,7 @@ export const pickSource = ({ holder, phone = false, given }) => (given !== undef
 // engine, the recorder (its listing and its spawn), the parent, a clock and
 // the knobs. The command line passes only `home`, and `pipe` (its input and
 // output) when a holder started it. `source` opens the phone pipe (phone.mjs,
-// docs/spec/0034, S8.2 and S8.3), which also carries the PC's page (0044): by default on every OS (pickSource),
+// docs/spec/incantation/03-modules.md), which also carries the PC's page (incantation C28): by default on every OS (pickSource),
 // and none when it is null. Resolves { done, stop } once
 // it is listening; rejects with { reason } when it cannot start. `done`
 // resolves with the reason it ended.
@@ -245,7 +245,7 @@ export async function startListener(options = {}) {
   const clock = options.clock ?? (() => performance.now());
   let finished = false;
   let finish = async () => {};
-  // The program that holds this listener, if one does (docs/spec/0023, S4). When it
+  // The program that holds this listener, if one does (docs/spec/incantation/03-modules.md). When it
   // goes while the listener is still starting, the start ends there, with no mic opened.
   const holder = options.pipe ? openHolder({ ...options.pipe, error: new Stop('stopped') }) : null;
   const whileHeld = promise => (holder ? Promise.race([promise, holder.gone]) : promise);
@@ -299,7 +299,7 @@ export async function startListener(options = {}) {
     const tailMs = Math.min(Math.max(engine.tailMs ?? knobs.tailMs, 0), 1500);
     const gateKnobs = { ...knobs, tailMs };
 
-    // The PC's own mic's gate. Each phone that opens its mic gets its own beside it (docs/spec/0034, S8.3).
+    // The PC's own mic's gate. Each phone that opens its mic gets its own beside it (docs/spec/incantation/03-modules.md).
     const gate = new Gate({ silenceMs: settings.endOfSpeechMs, knobs: gateKnobs, t: clock() });
     const gates = () => [gate, ...[...phones.values()].map(phone => phone.gate)];
     // A line playing, a sound of ours and a delivery are every gate's to know: voice on any device cuts a line (S8.3).
@@ -390,7 +390,7 @@ export async function startListener(options = {}) {
     const refFeed = new RefFeed();
     const aec = options.aec ?? (own ? { ...off, process: async frame => frame } : makeAec({ home, platform }));
     // One ffplay for as long as the output stays the same, so the speaker delay stays
-    // put and the canceller converges once (docs/spec/0012). On Windows what the speaker
+    // put and the canceller converges once (incantation C23). On Windows what the speaker
     // really plays, notification sounds included, is the better reference; while it
     // runs, the player's own samples are not added again.
     const ffplay = own ? null : findPlayer({ platform, recorder: settings.recorder });
@@ -406,12 +406,12 @@ export async function startListener(options = {}) {
       while (spoken.length > 3) spoken.shift();
     };
     const recentSpoken = () => spoken.filter(s => Date.now() - s.at < 30_000).map(s => s.text);
-    // The PC's own mic (docs/spec/0034, S8.3): `pc`, the recorder, or `page`, the PC's own Incantation page
-    // (docs/spec/0044, S4), whose lines play there. Both are the owner's words, with no tag. Every phone's mic
+    // The PC's own mic (docs/spec/incantation/03-modules.md): `pc`, the recorder, or `page`, the PC's own Incantation page
+    // (incantation C28), whose lines play there. Both are the owner's words, with no tag. Every phone's mic
     // is heard beside it, each under its own tag, in `phones` by its number on the pipe (S8.2).
     let micFrom = 'pc';
     let phonePipe = null;
-    let roomPeers = 0; // non-mine joined phones reported by the service ('u' frame, docs/spec/0050 S6.1)
+    let roomPeers = 0; // non-mine joined phones reported by the service ('u' frame, incantation C56)
     const phones = new Map(); // n -> { n, tag, gate, speech, carry, quiet }
     const isOwnerTag = tag => typeof tag === 'string' && tag.startsWith('[voice from the owner on "');
     const isGroupRoom = () => roomPeers > 0 || [...phones.values()].some(phone => !isOwnerTag(phone.tag));
@@ -420,7 +420,7 @@ export async function startListener(options = {}) {
     const anyHearing = () => gate.hearing || phonesHearing();
     let phoneUnheard = 0; // phone turns whose text is not settled yet
     const voiceWords = new Set(); // what run/voices says (S8.7.2)
-    // Each mute is one device's (docs/spec/0034, S8.3): `userMuted` is this computer's, its mic or its page's,
+    // Each mute is one device's (docs/spec/incantation/03-modules.md): `userMuted` is this computer's, its mic or its page's,
     // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
     const silenced = () => userMuted;
     // The PC's own player, or its steady output.
@@ -444,7 +444,7 @@ export async function startListener(options = {}) {
       // Every line plays on the PC's output and goes down to the phones as it starts (S8.7.1); its handle ends on the PC.
       play(wav, heard = wav) {
         // The PC's page, while it is the PC's mic, is the PC's output too: its played or failed ends the line, and that
-        // browser takes it out of what it hears (0044, S5.2). The service passes the same `w` on to the phones.
+        // browser takes it out of what it hears (incantation C28). The service passes the same `w` on to the phones.
         if (micFrom === 'page' && phonePipe?.isJoined()) return phonePipe.play(heard);
         const down = phonePipe?.send(heard) ?? null;
         const here = playHere(wav, heard);
@@ -462,7 +462,7 @@ export async function startListener(options = {}) {
         };
       },
     };
-    // Other sound goes down while a line plays (docs/spec/0018). The setting is read
+    // Other sound goes down while a line plays (incantation C24). The setting is read
     // before each line, so a change holds from the next one.
     const dip = options.dip ?? (own ? null : makeDip({ home, platform, dB: knobs.dipDb }));
     let toldNoDip = false;
@@ -502,12 +502,12 @@ export async function startListener(options = {}) {
         // The status line is a convenience: a file that will not write never stops the listener.
       }
     };
-    // The loudness for the band and the page (T16, and docs/spec/0029, S3): the stamp, the word and 24 digits, written when
+    // The loudness for the band and the page (T16, and brigade/voice/DESIGN.md): the stamp, the word and 24 digits, written when
     // the digits or the word change, and on the heartbeat so a reader can tell a gone listener.
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
     let lastLevels = '';
     let wroteLevels = false;
-    // Who is heard now, for the chips beside the creature (docs/spec/0051, S3.1): this computer's mic as `''` and each phone by its tag.
+    // Who is heard now, for the chips beside the creature (incantation C55): this computer's mic as `''` and each phone by its tag.
     const speakers = new Speakers();
     let lastSpeakers = null;
     let wroteSpeakers = false;
@@ -687,7 +687,7 @@ export async function startListener(options = {}) {
       let tag = null;
       if (queue.ready(now)) {
         const taken = queue.take(now);
-        // One speaker a delivery (docs/spec/0034, S9.1): a phone's turns come under its tag, and the
+        // One speaker a delivery (docs/spec/incantation/03-modules.md): a phone's turns come under its tag, and the
         // turns of another speaker wait for the next delivery.
         const speaker = taken.turns[0]?.tag ?? null;
         const other = taken.turns.findIndex(t => (t.tag ?? null) !== speaker);
@@ -720,7 +720,7 @@ export async function startListener(options = {}) {
       notices.clear();
       const w = waiter;
       waiter = null;
-      // A holder's wait carries its speaker's tag beside the text (docs/spec/0053, S4.1).
+      // A holder's wait carries its speaker's tag beside the text (docs/spec/incantation/03-modules.md).
       if (holder) w.tag = tag;
       clearTimeout(rateTimer);
       armNoWaiter();
@@ -735,7 +735,7 @@ export async function startListener(options = {}) {
     // The person's mute, and nobody else's (T11). The mic stays open either way:
     // while muted a turn is still transcribed here, on this machine, only to
     // catch "unmute", and nothing else reaches the session.
-    // No phone mutes or unmutes it (docs/spec/0034, S8.3 and claim 7).
+    // No phone mutes or unmutes it (docs/spec/incantation/03-modules.md and claim 7).
     const setMuted = (muted, by = 'person') => {
       if (muted === userMuted) return;
       userMuted = muted;
@@ -746,7 +746,7 @@ export async function startListener(options = {}) {
         queue.items = queue.items.filter(item => item.tag);
         if (!joiner.hold?.tag) joiner.take();
       }
-      // The PC's page that holds the mic is told whether anyone hears it (docs/spec/0044); a phone is heard either way.
+      // The PC's page that holds the mic is told whether anyone hears it (incantation C28); a phone is heard either way.
       if (micFrom === 'page') phonePipe?.muted(muted);
       armIdle();
       writeStatus();
@@ -809,7 +809,7 @@ export async function startListener(options = {}) {
     // Is a turn being heard now: one open in the gate, one waiting for its text, or a held part waiting for its rest?
     // Never with the mic muted: nothing said then reaches the session, so it holds no line,
     // no idle wait and no progress beat. The mic mute is not the voice mute (S5.1).
-    // A phone's turn is heard through this computer's mute (docs/spec/0034, S8.3).
+    // A phone's turn is heard through this computer's mute (docs/spec/incantation/03-modules.md).
     const hearingTurn = () => phonesHearing() || phoneUnheard > 0 || !!joiner.hold?.tag || (!silenced() && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding));
 
     // Does the listener have words that it has not delivered, in any stage from the mic to the queue?
@@ -870,7 +870,7 @@ export async function startListener(options = {}) {
 
     // The cut chains whose last cut part was lost or was only noise: nothing to cue.
     const lostChains = new Set();
-    // The cut chains whose earlier chunk(s) directly addressed the familiar name (docs/spec/0050, S6.3).
+    // The cut chains whose earlier chunk(s) directly addressed the familiar name (incantation C56).
     const chainNamed = new Set();
 
     // The cue plays at the gate's end of speech, before the turn is transcribed, so the
@@ -887,7 +887,7 @@ export async function startListener(options = {}) {
       playSpinner(true);
     };
 
-    // The recognizer starts on a turn at once, on the first free worker (docs/spec/0034, S8.3); the texts
+    // The recognizer starts on a turn at once, on the first free worker (docs/spec/incantation/03-modules.md); the texts
     // settle in the order the turns' ends were found, so each device's turn reaches the chat in that order.
     const heard = turn => {
       unheard++;
@@ -907,7 +907,7 @@ export async function startListener(options = {}) {
         });
     };
 
-    // A turn heard twice (docs/spec/0034, S8.3): a person in the PC's room who talks into their phone is heard by
+    // A turn heard twice (docs/spec/incantation/03-modules.md): a person in the PC's room who talks into their phone is heard by
     // both mics. When two devices' turns overlap in time by more than half of the shorter and their words match by
     // `isEcho`'s share, one is delivered: the phone's over the PC's, and between two phones the one settled first,
     // whose end was found first. The turns kept lately, with their clock times; text in memory only.
@@ -962,14 +962,14 @@ export async function startListener(options = {}) {
         return serve();
       }
       sttFails = 0;
-      // This computer's mute holds over its own words alone: a phone's are heard through it (docs/spec/0034, S8.3).
+      // This computer's mute holds over its own words alone: a phone's are heard through it (docs/spec/incantation/03-modules.md).
       if (userMuted && !turn.tag) {
         // A holder speaks for a model that may not undo the mute. So near one of its lines the
         // word is not taken, whatever the line said: it can be that line, heard back.
         if (isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
         return;
       }
-      // A phone's words never mute or unmute this computer; its own mute is on its page (docs/spec/0034, S7.6 and claim 7).
+      // A phone's words never mute or unmute this computer; its own mute is on its page (docs/spec/incantation/03-modules.md and claim 7).
       if (!turn.tag && isMuteWord(text)) {
         spinner?.stop();
         return setMuted(true);
@@ -979,7 +979,7 @@ export async function startListener(options = {}) {
       const passes = isStopWord(text) || (holder !== null && isClosing(text));
       // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
       // Recent cue echo (4 s on clock()) runs independently of turn.overlap so custom cues and previews
-      // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (docs/spec/0050, S6.3).
+      // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (incantation C56).
       if (isFragment(text) || (!passes && isRecentCueEcho(text, turn.from ?? clock())) || (turn.overlap && !passes && (isCueEcho(text) || isEcho(text, recentSpoken())))) {
         spinner?.stop();
         if (turn.cut) lostChains.add(turn.chain);
@@ -1052,7 +1052,7 @@ export async function startListener(options = {}) {
     // A person who talks over a reply cuts it off (T8). The mic was never shut,
     // so the turn goes on as any other; the session is told its reply was cut.
     // The player is killed, and a reply that was waiting behind it never plays (T18).
-    // Voice on any device cuts the line on every device (docs/spec/0034, S8.3); this computer's mute holds over its own mic alone.
+    // Voice on any device cuts the line on every device (docs/spec/incantation/03-modules.md); this computer's mute holds over its own mic alone.
     const bargeIn = (isPhone = false) => {
       if (!isPhone && silenced()) return;
       const cut = current;
@@ -1119,7 +1119,7 @@ export async function startListener(options = {}) {
     // begins, and the function it returns is called with how the line went.
     const playLine = async (text, wav, lift, reply, started, dipped = false) => {
       // The browser that plays the line while the page holds the mic is one of the programs the dip
-      // lowers, so the line is lifted by the dip's dB, as on macOS (docs/spec/0044, S5.6). Read at the
+      // lowers, so the line is lifted by the dip's dB, as on macOS (incantation C28). Read at the
       // moment the line goes out, with the holder it goes to.
       const up = dipped && micFrom === 'page' && !dip?.missing ? Math.max(lift, knobs.dipDb) : lift;
       const handle = player.play(wav, liftWav(wav, up));
@@ -1259,7 +1259,7 @@ export async function startListener(options = {}) {
       serve();
     };
 
-    // One ask of the holder (docs/spec/0023, S4.2).
+    // One ask of the holder (docs/spec/incantation/03-modules.md).
     const takeAsk = asked => {
       if (asked.verb === 'stop') {
         asked.last = 'stopped\n'; // answered as the listener ends
@@ -1429,7 +1429,7 @@ export async function startListener(options = {}) {
         const heardWav = leadSilence(wav);
         let handle = null;
         try {
-          // PC-only playback: never broadcast to LAN guest phones (docs/spec/0050, S5.3).
+          // PC-only playback: never broadcast to LAN guest phones (incantation C56).
           handle = micFrom === 'page' && phonePipe?.isJoined() ? phonePipe.playPcOnly(heardWav) : playHere(wav, heardWav);
         } catch {
           handle = null;
@@ -1465,8 +1465,8 @@ export async function startListener(options = {}) {
     let carry = Buffer.alloc(0);
     // Frames reach the gate in order, through the echo canceller while it runs
     // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
-    // pass no canceller: its browser has its own (docs/spec/0034, S8.4). Nor do the
-    // PC's page's: the browser that plays the lines cancels them (docs/spec/0044, S5.5).
+    // pass no canceller: its browser has its own (docs/spec/incantation/03-modules.md). Nor do the
+    // PC's page's: the browser that plays the lines cancels them (incantation C28).
     let aecChain = Promise.resolve();
     let aecPending = 0;
     // A frame with no mic in it (the phone's own mute sends silence, and no mic at all while the
@@ -1485,7 +1485,7 @@ export async function startListener(options = {}) {
       if (finished) return;
       const isSpeech = speech ? speech(clean) : true;
       const events = gate.frame(clean, clock(), cancelled ? raw : null, isSpeech);
-      // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/0034, S8.7.2).
+      // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/incantation/03-modules.md).
       // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
       if (tag === null && sendsVoice0() && (micFrom === 'page' || cancelled)) voiceOut(pcVoice, 0, clean, speech ? isSpeech : gate.hearing);
       else if (tag === null) pcVoice.voiceHang = 0;
@@ -1506,7 +1506,7 @@ export async function startListener(options = {}) {
       }
       turnHold.tick(clock(), anyHearing());
       checkProgress();
-      // While a line plays the digits are the line's own loudness (docs/spec/0029, S3). The mic's
+      // While a line plays the digits are the line's own loudness (brigade/voice/DESIGN.md). The mic's
       // frames count it off. The digits run a little ahead of the speaker, and readers see the file
       // about as much later, so nothing corrects for either.
       const lineLevel = lineLevels.shift() ?? -Infinity;
@@ -1559,7 +1559,7 @@ export async function startListener(options = {}) {
         if (child === made && micFrom === 'pc') feed(d, null);
       });
     };
-    // Closed while a phone holds the mic, so the PC's mic is not open (docs/spec/0034, S8.3).
+    // Closed while a phone holds the mic, so the PC's mic is not open (docs/spec/incantation/03-modules.md).
     const closeRecorder = () => {
       const [was, exited] = [child, childExited];
       child = null;
@@ -1575,7 +1575,7 @@ export async function startListener(options = {}) {
         // A convenience for the band, like the status word.
       }
     };
-    // The band's words about the voices (docs/spec/0034, S8.7.2), one a line. `mismatch` stays once said; the
+    // The band's words about the voices (docs/spec/incantation/03-modules.md), one a line. `mismatch` stays once said; the
     // others say how things stand while a service is joined: `heard` while voice 0 goes down, `no-echo` when it
     // cannot (the recorder with no canceller running), `unmixed` when the PC has nowhere to play the phones' voices.
     const sendsVoice0 = () => !silenced() && (micFrom === 'page' || aec.active);
@@ -1621,7 +1621,7 @@ export async function startListener(options = {}) {
     const pcVoice = { voiceHang: 0 };
     // A turn open when the PC's mic changes from the recorder to the page, or back, ends with the mic it began on.
     // With `keepFloor`, the room's level the gate keeps is put back once the silence has ended the turn: else the
-    // next mic's ordinary room sound reads as speech that never ends (docs/spec/0044, S4.3 and S4.5).
+    // next mic's ordinary room sound reads as speech that never ends (incantation C28).
     const endTurn = ({ keepFloor = false } = {}) => {
       const floor = gate.floor;
       for (let i = 0; gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) takeFrame(zero, null);
@@ -1634,7 +1634,7 @@ export async function startListener(options = {}) {
       phoneQuiet = setTimeout(() => pageGone('quiet'), knobs.phoneQuietMs);
     };
 
-    // --- every phone's mic, beside the PC's (docs/spec/0034, S8.3) ---
+    // --- every phone's mic, beside the PC's (docs/spec/incantation/03-modules.md) ---
     // Each phone's speech detector is its own, as its gate is: a detector keeps state from frame to frame.
     const phoneSpeech = options.phoneSpeech ?? (() => (options.speech !== undefined ? options.speech : own ? null : makeSpeech({ home })));
     // One frame of a phone's: its own gate, no canceller (its browser has its own, S8.4), and it paces nothing.
@@ -1718,8 +1718,8 @@ export async function startListener(options = {}) {
       armIdle();
       writeStatus(true);
     };
-    // The PC's page takes the PC's mic (docs/spec/0044, S4.2 and S4.3), only from the recorder, and only while
-    // the person allows it. A phone's open mic never stops it (docs/spec/0034, S8.3).
+    // The PC's page takes the PC's mic (incantation C28), only from the recorder, and only while
+    // the person allows it. A phone's open mic never stops it (docs/spec/incantation/03-modules.md).
     // Its frames are the owner's own words, as the recorder's are; a mute the person set holds.
     const pageTakes = () => {
       if (finished || settings.pageMic === false || micFrom !== 'pc') return false;
@@ -1773,7 +1773,7 @@ export async function startListener(options = {}) {
       }
       if (finished) phonePipe?.close();
     }
-    // The pipe's token reaches the holder alone, in its first line (docs/spec/0053, S4.1).
+    // The pipe's token reaches the holder alone, in its first line (docs/spec/incantation/03-modules.md).
     if (holder && !finished) holder.phone(phonePipe?.at?.() ?? null);
 
     parentTimer = setInterval(() => {
@@ -1804,7 +1804,7 @@ export async function startListener(options = {}) {
   }
 }
 
-/** What the command line's `start` asks for: held over standard input and output, and with the phone pipe (docs/spec/0053, S4.1). */
+/** What the command line's `start` asks for: held over standard input and output, and with the phone pipe (docs/spec/incantation/03-modules.md). */
 export const startOf = argv => {
   const isHeld = argv[3] === 'pipe';
   return { isHeld, phone: isHeld && argv[4] === 'phone' };
@@ -1896,7 +1896,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  // The page's mic is a setting too: the listener reads it at its next start (docs/spec/0044, S11).
+  // The page's mic is a setting too: the listener reads it at its next start (incantation C28).
   if (command === 'page-mic-off' || command === 'page-mic-on') {
     try {
       writePageMic(home, command === 'page-mic-on');

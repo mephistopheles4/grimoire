@@ -1,5 +1,5 @@
 // One voice session: from the owner's press to the last line that the chat gets
-// (docs/spec/0023-incantation-page.md, S5.5 to S5.7 and S8). It holds the listener, hands what
+// (docs/spec/incantation/03-modules.md to S5.7 and S8). It holds the listener, hands what
 // was heard to the page one line at a time, and lets the model speak or act only when it has
 // read every line. After its end it goes on answering for the lines that it gave out.
 
@@ -68,10 +68,10 @@ export const randomMark = (length: number) => Array.from({ length }, () => LETTE
 type Line = { n: number; id: string; hasWords: boolean; isLost: boolean; isTold: boolean }
 /** The line the page is sending. `dropped` is how many lost ones it tells of, and `asked` the say-back that it may answer. */
 type Current = { line: Line; text: string; heard: string[]; dropped: number; asked: number | undefined; isGiven: boolean; tries: number; timer?: NodeJS.Timeout }
-/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/0053, S4.1). */
+/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/incantation/03-modules.md). */
 export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; tag: string | null }
 
-/** Who a delivery's tag names (docs/spec/0053, S5.2): this computer's mic, the phone the owner marked as theirs, or a guest. */
+/** Who a delivery's tag names (docs/spec/incantation/03-modules.md): this computer's mic, the phone the owner marked as theirs, or a guest. */
 export type Speaker = { kind: 'pc' } | { kind: 'owner-phone'; phone: string } | { kind: 'guest'; person: string; phone: string }
 
 const NAME = '[\\p{L}\\p{N} -]{1,32}'
@@ -102,7 +102,7 @@ const FROM = /^from \[voice from /
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
-/** One line of "What was said": the owner's mic, a phone's (with its person and phone, docs/spec/0053, S4.5), or the chat's. */
+/** One line of "What was said": the owner's mic, a phone's (with its person and phone, docs/spec/incantation/03-modules.md), or the chat's. */
 export type TranscriptLine = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
 
 /** What the page draws: the state, and while voice is on, the mic and the words. */
@@ -138,7 +138,7 @@ export type Voice = {
   close(end: End): void
   /** Ends the listener with nothing said and nobody told. */
   drop(): void
-  /** A notice that goes with the next line to the chat, such as `multiplayer on` (docs/spec/0053, S4.6). It holds no code or name. */
+  /** A notice that goes with the next line to the chat, such as `multiplayer on` (docs/spec/incantation/03-modules.md). It holds no code or name. */
   note(what: 'multiplayer on' | 'multiplayer off'): void
 }
 
@@ -219,8 +219,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       own = takenOut = 0
       isWorking = false
       if (tag === null) heard = spokenText
-      // "What was said" names each line's speaker as the Claude Code page does (docs/spec/0053, S4.5): the owner's phone
-      // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (0034, S6.1).
+      // "What was said" names each line's speaker as the Claude Code page does (docs/spec/incantation/03-modules.md): the owner's phone
+      // is the owner's, as `You`, and a guest's line goes under the guest's own name, which can never be `You` (docs/spec/incantation/03-modules.md).
       const speaker = speakerOf(tag)
       const line: TranscriptLine = speaker.kind === 'pc'
         ? { from: 'mic', who: 'You', text: spokenText.slice(0, MAX_LINE_CHARS) }

@@ -1,5 +1,5 @@
 // The Incantation page of a Claude Code chat as the Brigade service answers it
-// (docs/spec/0028-voice-page-in-a-browser.md), on a service of its own and over real connections.
+// (incantation C27), on a service of its own and over real connections.
 // The listener is the files that it would write. The claim numbers are the spec's S9. What the page
 // draws of these answers is in tests/incantation-page.test.mjs.
 
@@ -97,7 +97,7 @@ test('claim 1: the page gets what the listener\'s files say, and nothing with no
   assert.equal(ready2.data.wisp.name, 'Wisp');
 });
 
-test('0034 claim 19: voice_view says versions while the listener\'s pipe version is not the service\'s, and not otherwise', async () => {
+test('voice_view says versions while the listener\'s pipe version is not the service\'s, and not otherwise', async () => {
   const { mod, signIn, run, on } = await serve();
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
@@ -202,7 +202,7 @@ function noted() {
 /** A session's settings that would choose the program for the link, were the service's environment passed on. */
 const STEERED = { BROWSER: '/tmp/steered', BASH_ENV: '/tmp/steered.sh', PATH: '/tmp/steered:/usr/bin', HOME: '/tmp/false-home', XDG_CONFIG_HOME: '/tmp/steered', XDG_CONFIG_DIRS: '/tmp/steered', XDG_DATA_DIRS: '/tmp/steered', DISPLAY: ':7', WAYLAND_DISPLAY: 'wayland-7', XDG_CURRENT_DESKTOP: 'GNOME' };
 
-test('0044 claim 10: on macOS and Linux the page opens through its opener by full path, with a fixed environment and none of the session\'s', async () => {
+test('on macOS and Linux the page opens through its opener by full path, with a fixed environment and none of the session\'s', async () => {
   const account = userInfo();
   for (const [platform, program] of [['darwin', '/usr/bin/open'], ['linux', '/usr/bin/xdg-open']]) {
     const { started, start } = noted();
@@ -227,7 +227,7 @@ test('0044 claim 10: on macOS and Linux the page opens through its opener by ful
   }
 });
 
-test('0044 S8.2: a display that is not this computer\'s is not passed to the opener, so no new window opens elsewhere', () => {
+test('a display that is not this computer\'s is not passed to the opener, so no new window opens elsewhere', () => {
   const env = unixEnv({ DISPLAY: 'far.example:0', WAYLAND_DISPLAY: '/tmp/far/wayland-0', XDG_CURRENT_DESKTOP: 'GNOME;rm' });
   for (const name of ['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_CURRENT_DESKTOP']) assert.equal(env[name], undefined, name);
   assert.deepEqual([unixEnv({ DISPLAY: ':0.1' }).DISPLAY, unixEnv({ WAYLAND_DISPLAY: 'wayland-1' }).WAYLAND_DISPLAY], [':0.1', 'wayland-1']);
@@ -246,7 +246,7 @@ test('0021 S3.5: the Brigade panel opens on macOS and Linux through the same ope
   assert.deepEqual(started, []);
 });
 
-test('0044 claim 10: on Windows a false SystemRoot does not change which explorer.exe runs, nor what it is given', { skip: process.platform !== 'win32' && 'Windows names its own folder only on Windows' }, async () => {
+test('on Windows a false SystemRoot does not change which explorer.exe runs, nor what it is given', { skip: process.platform !== 'win32' && 'Windows names its own folder only on Windows' }, async () => {
   const kept = { SystemRoot: process.env.SystemRoot, windir: process.env.windir };
   const { started, start } = noted();
   const real = systemFolder();
@@ -318,7 +318,7 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
   await waits;
 });
 
-// --- Spec 0035: the heard lines of the chat that holds voice (S3). Its claims are 0035's S7. ---
+// --- incantation C48: the heard lines of the chat that holds voice. ---
 
 const SPOKEN = lines => JSON.stringify({ from: 0, lines });
 const chatLine = text => ({ from: 'chat', who: 'Wisp', text });
@@ -344,7 +344,7 @@ async function holding() {
   return { ...served, page, spoken, heard, lines, stranger };
 }
 
-test('0035 claim 1: heard and spoken lines are in the order they were said, the newest last', async () => {
+test('heard and spoken lines are in the order they were said, the newest last', async () => {
   const { spoken, heard, lines } = await holding();
   spoken(['Hi. I am listening.']);
   assert.deepEqual(await heard('[voice] Look at the tide table.'), {});
@@ -354,7 +354,7 @@ test('0035 claim 1: heard and spoken lines are in the order they were said, the 
   assert.deepEqual(await lines(), [chatLine('Hi. I am listening.'), micLine('Look at the tide table.'), chatLine('It is off by an hour.'), micLine('Fix it where the page reads it.'), chatLine('Fixed.')]);
 });
 
-test('0035 claim 1: a full list of spoken lines that drops its first one adds only the new one', async () => {
+test('a full list of spoken lines that drops its first one adds only the new one', async () => {
   const { spoken, heard, lines } = await holding();
   const twenty = Array.from({ length: 20 }, (_, n) => `Line ${n}.`);
   spoken(twenty);
@@ -365,7 +365,7 @@ test('0035 claim 1: a full list of spoken lines that drops its first one adds on
   assert.deepEqual(got.slice(-2), [micLine('next'), chatLine('Line 20.')]);
 });
 
-test('0035 claim 1: what was said before this voice started is not in the list', async () => {
+test('what was said before this voice started is not in the list', async () => {
   const { spoken, run, mod, lines } = await holding();
   spoken(['From an earlier voice.']);
   await mod({ started: { session: CHAT } });
@@ -373,7 +373,7 @@ test('0035 claim 1: what was said before this voice started is not in the list',
   assert.deepEqual(await lines(), [chatLine('Hello again.')]);
 });
 
-test('0035 claim 2: the tag says who said a line and where, and a broken tag is a mic line with its whole text', async () => {
+test('the tag says who said a line and where, and a broken tag is a mic line with its whole text', async () => {
   const { heard, lines } = await holding();
   await heard('[voice] from the room');
   await heard('[voice from the owner on "Pixel 8"] from my phone');
@@ -389,7 +389,7 @@ test('0035 claim 2: the tag says who said a line and where, and a broken tag is 
   ]);
 });
 
-test('0034 claim 14: with the owner\'s display name set, the owner\'s lines show it marked (host) in place of You, and no one else\'s change', async () => {
+test('with the owner\'s display name set, the owner\'s lines show it marked (host) in place of You, and no one else\'s change', async () => {
   const { heard, lines, page } = await holding();
   await heard('[voice] from the room');
   await heard('[voice from the owner on "Pixel 8"] from my phone');
@@ -406,7 +406,7 @@ test('0034 claim 14: with the owner\'s display name set, the owner\'s lines show
   assert.deepEqual((await lines()).map(line => line.who), ['You', 'You', 'Sam', 'You'], 'with none set, as before');
 });
 
-test('0035 S3.4: the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {
+test('the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {
   const { heard, lines } = await holding();
   for (let n = 0; n < 45; n++) await heard(`[voice] ${n}`);
   await heard(`[voice] ${'x'.repeat(5000)}`);
@@ -416,7 +416,7 @@ test('0035 S3.4: the list keeps the newest 40 lines, each cut at 4,000 character
   assert.equal(got.at(-1).text.length, 4000);
 });
 
-test('0035 claim 5: a heard call from another connection that names the holder\'s chat is refused, and its words reach no list', async () => {
+test('a heard call from another connection that names the holder\'s chat is refused, and its words reach no list', async () => {
   const { heard, lines, service, stranger } = await holding();
   await heard('[voice] mine');
   const other = await stranger();
@@ -428,7 +428,7 @@ test('0035 claim 5: a heard call from another connection that names the holder\'
   assert.equal(service.voice.heardCount(), 1);
 });
 
-test('0035 S3.9, claim 11: with no holder a heard line gets no holder, the holder\'s started takes it, and each refusal logs one line with no word or chat', async () => {
+test('with no holder a heard line gets no holder, the holder\'s started takes it, and each refusal logs one line with no word or chat', async () => {
   const served = await serve();
   const { mod, signIn, on, place } = served;
   on();
@@ -450,7 +450,7 @@ test('0035 S3.9, claim 11: with no holder a heard line gets no holder, the holde
   for (const kept of ['SAID-', CHAT, OTHER]) assert.ok(!log.includes(kept), kept);
 });
 
-test('0035 S6, the restart check: a real service restarts on its address, the relay takes voice back, and a page opened again shows the next line', async () => {
+test('incantation C48, the restart check: a real service restarts on its address, the relay takes voice back, and a page opened again shows the next line', async () => {
   const served = await serve();
   const { place, signIn, on, web } = served;
   on();
@@ -493,7 +493,7 @@ test('0035 S6, the restart check: a real service restarts on its address, the re
   for (const kept of ['before the restart', 'after the restart', 'and the next', CHAT]) assert.ok(!log.includes(kept), kept);
 });
 
-test('0035 claim 5: a page opened by the holder gets no lines once another chat has started voice', async () => {
+test('a page opened by the holder gets no lines once another chat has started voice', async () => {
   const { heard, lines, page, stranger, service } = await holding();
   await heard('[voice] before');
   assert.equal((await lines()).length, 1);
@@ -504,7 +504,7 @@ test('0035 claim 5: a page opened by the holder gets no lines once another chat 
   assert.equal(service.voice.heardCount(), 0, 'a new holder empties the list');
 });
 
-test('0035 claim 5: a page that another chat opened gets no lines, and one the holder opens again does', async () => {
+test('a page that another chat opened gets no lines, and one the holder opens again does', async () => {
   const { heard, signIn, mod, stranger } = await holding();
   await heard('[voice] words');
   const other = await stranger();
@@ -519,7 +519,7 @@ test('0035 claim 5: a page that another chat opened gets no lines, and one the h
   assert.deepEqual((await mine.call('voice_view')).data.lines, [micLine('words')]);
 });
 
-test('0035 claim 6: the list is empty after ended, after a new start in the same chat, and when no listener is found', async () => {
+test('the list is empty after ended, after a new start in the same chat, and when no listener is found', async () => {
   const { heard, mod, on, off, page, service } = await holding();
   await heard('[voice] one');
   assert.equal(service.voice.heardCount(), 1);
@@ -543,7 +543,7 @@ test('0035 claim 6: the list is empty after ended, after a new start in the same
   assert.equal(service.voice.heardCount(), 0, 'a heard call with no listener keeps nothing');
 });
 
-test('0035 S3.4: no engine.voice answer holds a heard word', async () => {
+test('no engine.voice answer holds a heard word', async () => {
   const { heard, mod, service } = await holding();
   // Each call is made while the list holds the word, `started` (which empties it) last.
   for (const voice of [{ isThere: { session: CHAT } }, { open: { session: CHAT, isInPane: true } }, { heard: { session: CHAT, text: 7 } }, { heard: { session: CHAT } }, { heard: { session: CHAT, text: '[voice] again' } }, { started: { session: CHAT } }]) {
@@ -553,7 +553,7 @@ test('0035 S3.4: no engine.voice answer holds a heard word', async () => {
   }
 });
 
-test('0035 claim 4: an error inside the heard path leaves no heard word in any file the service writes', async t => {
+test('an error inside the heard path leaves no heard word in any file the service writes', async t => {
   const { heard, place } = await holding();
   const marker = 'MARKER-ON-A-HEARD-LINE';
   const slice = String.prototype.slice;
@@ -582,7 +582,7 @@ test('0035 claim 4: an error inside the heard path leaves no heard word in any f
   assert.deepEqual(found, []);
 });
 
-test('0035 S3.5: the service\'s copy of addedTo counts as the page does', () => {
+test('the service\'s copy of addedTo counts as the page does', () => {
   const full = Array.from({ length: 20 }, (_, n) => String(n));
   const cases = [
     [[], [], 0],
@@ -598,10 +598,10 @@ test('0035 S3.5: the service\'s copy of addedTo counts as the page does', () => 
   for (const [before, after, added] of cases) assert.equal(addedTo(before, after), added, `${before} -> ${after}`);
 });
 
-// --- the page as a holder of the mic (docs/spec/0044-incantation-hears-through-the-page.md); the claim numbers are its S12 ---
+// --- the page as a holder of the mic (incantation C28); the claim numbers are its S12 ---
 
 /**
- * A listener's end of the pipe, version 2 (docs/spec/0034, S8.2): `run/phone` with `"page": 1` (unless `page` is false)
+ * A listener's end of the pipe, version 2 (docs/spec/incantation/03-modules.md): `run/phone` with `"page": 1` (unless `page` is false)
  * and `"pipe_version": 2`, the token first and `v` 2 second, then `g` (the page's take), `s` (with the page's number, 0),
  * `l`, `p` and `f` up; `w`, `a`, `r` and `d` down. What it heard is kept.
  */
@@ -822,7 +822,7 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   assert.deepEqual(pipe.heard.samples[0], samples);
   pipe.line(4, Buffer.from('RIFF a line'));
   await until(() => socket.frames.some(f => f.opcode === 0x2), 'the line');
-  // Its first byte is its kind, 1 a line, as on a phone's socket (0034 S8.7.3).
+  // Its first byte is its kind, 1 a line, as on a phone's socket (docs/spec/incantation/03-modules.md).
   const sent = socket.frames.find(f => f.opcode === 0x2).payload;
   assert.equal(sent[0], 1);
   const line = sent.subarray(1);
@@ -839,7 +839,7 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   assert.equal((await page.call('voice_view')).data.micFrom, 'pc', 'the listener writes page into run/mic, not the service');
 });
 
-test('0034 claim 17, the page\'s half: the PC\'s page, while it is the PC\'s mic and output, gets every phone\'s voice as kind 2, and never the PC mic\'s own', async () => {
+test('docs/spec/incantation/03-modules.md, the page\'s half: the PC\'s page, while it is the PC\'s mic and output, gets every phone\'s voice as kind 2, and never the PC mic\'s own', async () => {
   const { pipe, ticket, links } = await servePageMic();
   const socket = await upgrade(links.at(-1).origin, { ticket: await ticket() });
   assert.equal(socket.status, 101);
@@ -1100,7 +1100,7 @@ test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a
   taken.socket.destroy();
 });
 
-// --- the page's take and let-go in a real Chrome, with a made-up mic (0044, S11 ticket 2): on CI, where Chrome is installed, this fails rather than skips when it finds none ---
+// --- the page's take and let-go in a real Chrome, with a made-up mic (incantation C28 ticket 2): on CI, where Chrome is installed, this fails rather than skips when it finds none ---
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
@@ -1298,7 +1298,7 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   mic.voiceIs(false);
 });
 
-test('0034 claim 17, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line', async () => {
+test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line', async () => {
   const kinds = [];
   const { mic, seen } = pageMicAlone({
     answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
@@ -1319,7 +1319,7 @@ test('0034 claim 17, S8.7.3, the page\'s client: the PC\'s page hands each binar
   mic.voiceIs(false);
 });
 
-test('0050 claim C6 & C8: browser voice_settings blocks writes/previews in Browser pane, allows default browser writes/relabeling, and refuses phones even while on', async () => {
+test('browser voice_settings blocks writes/previews in Browser pane, allows default browser writes/relabeling, and refuses phones even while on', async () => {
   const { mod, signIn, service, on, run } = await serve();
   const settingsFile = join(run, '..', 'settings.json');
   writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', name: 'Pip' }));
@@ -1348,7 +1348,7 @@ test('0050 claim C6 & C8: browser voice_settings blocks writes/previews in Brows
   assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.wisp, undefined);
 });
 
-test('0044 S7.1, GRIM-326: the page in the Browser pane shows the pop-out button, and its press opens the default browser and ends the pane\'s copy', async () => {
+test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out button, and its press opens the default browser and ends the pane\'s copy', async () => {
   const { mod, links } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);

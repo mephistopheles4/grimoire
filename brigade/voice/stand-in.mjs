@@ -1,5 +1,5 @@
 // What the voice server's tests put in place of the mic and the app: a listener that speaks the
-// lines of docs/spec/0023-incantation-page.md, S4.2, and a page that relays as S5.5 says. Every
+// lines of docs/spec/incantation/03-modules.md, and a page that relays as S5.5 says. Every
 // heard line is made up. Time is the test's: it runs on mocked timers.
 
 import { EventEmitter } from 'node:events';
@@ -53,7 +53,7 @@ export function standInListener() {
     deliver(...lines) {
       return it.deliverFrom(null, ...lines);
     },
-    /** One delivery of a phone's, under its tag as the listener gives it (docs/spec/0053, S4.1). */
+    /** One delivery of a phone's, under its tag as the listener gives it (docs/spec/incantation/03-modules.md). */
     deliverFrom(tag, ...lines) {
       queue.push({ text: `${[...(tag ? [`from ${tag}`] : []), ...lines].join('\n')}\n`, tag });
       serve();

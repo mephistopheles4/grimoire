@@ -1,4 +1,4 @@
-// Tests of setup.mjs (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md),
+// Tests of setup.mjs (docs/adr/0025-incantation-uses-one-local-speech-runtime.md),
 // with a fake engine, a made-up listing and a fake recorder file system.
 
 import { test } from 'node:test';
@@ -71,7 +71,7 @@ test('a second choose keeps the key, so the digests stay comparable', async t =>
   assert.deepEqual(readKey(r.home), first);
 });
 
-test('0018 claim 9: a second choose keeps the dip turned off', async t => {
+test('a second choose keeps the dip turned off', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
   const read = () => parseSettings(readFileSync(settingsPath(r.home), 'utf8')).dip;
@@ -96,7 +96,7 @@ function nameFile(home, text) {
   return hex;
 }
 
-test('0037 claim 1: settings keep a valid name and refuse any other', () => {
+test('settings keep a valid name and refuse any other', () => {
   const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER, device: { index: 0, stamp: STAMP } };
   const named = name => JSON.stringify({ ...base, name });
   for (const good of ['Wisp', 'Ember', 'Little Ember', "O'Neil", 'Jean-Luc', 'Zoë', `Zoe${String.fromCharCode(0x308)}`, 'ミコ', 'a'.repeat(24)]) assert.equal(parseSettings(named(good)).name, good, good);
@@ -104,7 +104,7 @@ test('0037 claim 1: settings keep a valid name and refuse any other', () => {
   for (const bad of ['', 'R2D2', 'Ember!', ' Ember', 'Ember ', 'Little  Ember', 'Ember-', "'Ember", 'a'.repeat(25), 'Em\u200dber', 'Em\nber', 'Em\u0000ber', 5, null]) assert.throws(() => parseSettings(named(bad)), { message: 'settings' }, JSON.stringify(bad));
 });
 
-test('0037 claims 2 and 3: name sets the name, keeps the other keys, and with no name prints the current one', async t => {
+test('name sets the name, keeps the other keys, and with no name prints the current one', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
   const run = argv => runSetup(argv, { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
@@ -129,7 +129,7 @@ test('0037 claims 2 and 3: name sets the name, keeps the other keys, and with no
   assert.deepEqual(readFileSync(settingsPath(r.home)), bytes);
 });
 
-test('0037: a second choose keeps the name, and name before install refuses without writing', async t => {
+test('a second choose keeps the name, and name before install refuses without writing', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
   const run = (argv, home = r.home) => runSetup(argv, { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine });
@@ -277,7 +277,7 @@ test('profiles with the sherpa engine lists everly when all six runtime parts ar
   assert.deepEqual([r.lines, r.code], [['everly everly (phonon)'], 0]);
 });
 
-test('0050 claim C4: setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
+test('setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
   // Pre-install: refuses without creating ~/.grimoire/incantation.
   const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-setup-pre-'));
   t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
@@ -349,7 +349,7 @@ test('0050 claim C4: setup settings --stdin enforces 6-key allowlist, omits defa
   }
 });
 
-test('0050 claim C6: setup preview --stdin refuses pre-install without mkdir and synthesizes+plays off-voice via ttsOnly closing engine', async t => {
+test('setup preview --stdin refuses pre-install without mkdir and synthesizes+plays off-voice via ttsOnly closing engine', async t => {
   const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-preview-pre-'));
   t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
   const pre = await runSetup(['preview', '--stdin'], { home: emptyHome, stdinText: JSON.stringify({ text: 'One sec.' }) });

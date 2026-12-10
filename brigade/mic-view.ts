@@ -94,8 +94,8 @@ export const commandFile = (home: string): string => runFile(home, 'command')
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 
 /**
- * `phone` while a phone holds the mic, `left` once it left; no file is the PC's own mic (docs/spec/0034-incantation-from-a-phone.md, S8.3).
- * `page` while the PC's Incantation page holds it, and `page-left` once the page let go and the PC's own mic holds it again (docs/spec/0044, S4.5).
+ * `phone` while a phone holds the mic, `left` once it left; no file is the PC's own mic (docs/spec/incantation/03-modules.md).
+ * `page` while the PC's Incantation page holds it, and `page-left` once the page let go and the PC's own mic holds it again (incantation C28).
  */
 export const micFile = (home: string): string => runFile(home, 'mic')
 export const PHONE_LEFT = "The phone left. Unmute here to use this PC's mic."
@@ -106,7 +106,7 @@ export const micNote = (text: unknown): string | null => {
   return word === 'left' ? PHONE_LEFT : word === 'page-left' ? PAGE_LEFT : null
 }
 
-/** One word a line, written by the listener while it runs (docs/spec/0034-incantation-from-a-phone.md, S8.7.2): what the band says about the voices. */
+/** One word a line, written by the listener while it runs (docs/spec/incantation/03-modules.md): what the band says about the voices. */
 export const voicesFile = (home: string): string => runFile(home, 'voices')
 /** S8.2's line: the listener and the Brigade service speak different pipe versions. */
 export const VERSIONS_LINE = 'Voice and the Brigade service are from different versions. Stop voice and start it again.'
@@ -127,11 +127,11 @@ export const voicesNote = (text: unknown): string | null => {
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 
-/** Who the listener hears now, or heard within the last second (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1). */
+/** Who the listener hears now, or heard within the last second (incantation C55). */
 export const speakersFile = (home: string): string => runFile(home, 'speakers')
-/** A name of spec 0034, S6.1, as it stands in a phone's tag: letters, digits, spaces and hyphens. */
+/** A name of docs/spec/incantation/03-modules.md, as it stands in a phone's tag: letters, digits, spaces and hyphens. */
 export const TAG_NAME = String.raw`[\p{L}\p{N}][\p{L}\p{N} -]{0,39}`
-/** The most sources heard at once: this computer's mic and six phones (0034, S8.3). */
+/** The most sources heard at once: this computer's mic and six phones (docs/spec/incantation/03-modules.md). */
 export const MAX_SPEAKERS = 7
 const SPEAKER_TAG = new RegExp(`^\\[voice from (?:the owner|${TAG_NAME}) on "${TAG_NAME}"\\]$`, 'u')
 
@@ -281,7 +281,7 @@ export function advanceLine(line: Line, stamp: number, digits: string, ms: numbe
   return { t, stamp, digits }
 }
 
-// Phone access (docs/spec/0034-incantation-from-a-phone.md, S4.6): while its switch is on, the
+// Phone access (docs/spec/incantation/03-modules.md): while its switch is on, the
 // Brigade service writes run/network, and every chat's band draws one line of it. No file is a switch
 // that is off.
 

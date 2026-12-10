@@ -1,4 +1,4 @@
-// The phone room of voice in Codex or Antigravity (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2, S4.3,
+// The phone room of voice in Codex or Antigravity (docs/spec/incantation/03-modules.md,
 // S6.2 and S6.3), over a real TLS listener on 127.0.0.1, which stands in for the one private interface. The claim
 // numbers are that spec's S8. The rules it shares with the service's room run again in phone-voice-host.test.mjs.
 
@@ -67,7 +67,7 @@ async function room({ voice = voiceOf(), load, pid = 777, alive = () => true, re
   return { room: made, folder, home, port, told, voiceOff: () => (isVoiceOn = false) };
 }
 
-test('0053 S4.2: the room is off at its start, opens on the owner\'s press while voice is on, and tells the chat each change', async () => {
+test('the room is off at its start, opens on the owner\'s press while voice is on, and tells the chat each change', async () => {
   const { room: made, told, folder } = await room();
   assert.equal(made.isOn(), false);
   const on = await made.multiplayer({ isOn: true });
@@ -81,21 +81,21 @@ test('0053 S4.2: the room is off at its start, opens on the owner\'s press while
   assert.equal(existsSync(join(folder, HOST_LOCK)), false);
 });
 
-test('0053 S9: with voice off the room does not open', async () => {
+test('with voice off the room does not open', async () => {
   const { room: made, voiceOff } = await room();
   voiceOff();
   assert.equal((await made.multiplayer({ isOn: true })).isOn, false);
   assert.equal(made.access().listening(), undefined);
 });
 
-test('0053 claim 10: the join code is in no page answer while the safe form of S6.2 stands', async () => {
+test('the join code is in no page answer while the safe form of S6.2 stands', async () => {
   const { room: made } = await room();
   const answers = [await made.multiplayer({ isOn: true }), await made.multiplayer({}), await made.multiplayer({ owner: 'Sam' })];
   for (const answer of answers) assert.ok(!JSON.stringify(answer).includes(CODE), JSON.stringify(answer));
   assert.equal(answers[2].owner, 'Sam');
 });
 
-test('0053 claim 5: while another live process holds the lock the room opens nothing, and its switch is refused with its NEXT line', async () => {
+test('while another live process holds the lock the room opens nothing, and its switch is refused with its NEXT line', async () => {
   const { room: first, folder } = await room({ pid: 801 });
   await first.multiplayer({ isOn: true });
   const second = openRoom({
@@ -110,7 +110,7 @@ test('0053 claim 5: while another live process holds the lock the room opens not
   assert.match(PHONE_HOST_SAYS.service, /\nNEXT: /);
 });
 
-test('0053 claim 6: closing the room frees its port, lets the lock go and tells the chat, and the next room starts off', async () => {
+test('closing the room frees its port, lets the lock go and tells the chat, and the next room starts off', async () => {
   const { room: made, folder, told } = await room();
   await made.multiplayer({ isOn: true });
   const { port } = made.access().listening();
@@ -124,7 +124,7 @@ test('0053 claim 6: closing the room frees its port, lets the lock go and tells 
   assert.equal(next.isOn(), false);
 });
 
-test('0053 claim 8: a phone\'s view holds the lines, the speakers\' names and the host, and never the sentence, a label, missed, notices, wisp or micFrom', async () => {
+test('a phone\'s view holds the lines, the speakers\' names and the host, and never the sentence, a label, missed, notices, wisp or micFrom', async () => {
   const { room: made } = await room();
   await made.access().setOwnerName('Sam');
   const { data } = await made.phonePage({ tool: 'voice_view', inputs: {} });
@@ -137,7 +137,7 @@ test('0053 claim 8: a phone\'s view holds the lines, the speakers\' names and th
   assert.doesNotMatch(JSON.stringify(data), /lost words|stt-dropped|Voice is on|\[voice/);
 });
 
-test('0053 claim 8: a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {
+test('a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {
   const { room: made } = await room();
   assert.deepEqual(await made.phonePage({ tool: 'voice_next', inputs: { isOn: false } }), { data: { isOn: true } });
   for (const tool of ['voice_multiplayer', 'voice_sent', 'voice_start', 'voice_stop', 'voice_settings', 'phone_take']) {
@@ -145,7 +145,7 @@ test('0053 claim 8: a phone\'s wait answers whether voice is on and nothing else
   }
 });
 
-test('0053 claim 10: the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async () => {
+test('the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async () => {
   const secret = `D:/work/${CODE} 192.168.1.7:47613 ticket-abc`;
   const { room: made, told } = await room({ load: async () => { throw new Error(secret); }, recheckMs: 20 });
   // The owner's press fails; each recheck after it fails too, and goes to stderr in fixed words.

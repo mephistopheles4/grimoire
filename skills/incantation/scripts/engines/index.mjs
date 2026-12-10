@@ -1,4 +1,4 @@
-// The engine table (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md):
+// The engine table (docs/adr/0025-incantation-uses-one-local-speech-runtime.md):
 // a name to a shipped module, fixed in code. Settings name an engine by its
 // key here; any other name is refused before anything is imported. A second
 // engine is one more row and one more file.

@@ -1,4 +1,4 @@
-// Which network the phone listener may listen on (docs/spec/0034-incantation-from-a-phone.md, S4.2):
+// Which network the phone listener may listen on (docs/spec/incantation/03-modules.md):
 // the interface of the default route with the lowest metric, when it is one Ethernet or Wi-Fi
 // adapter that is not virtual, and Windows marks its network Private. One PowerShell call reads it
 // all; it takes no secret and no argument from the network.

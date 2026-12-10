@@ -5,7 +5,7 @@ import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.t
 import { PHONE_WHY_SAYS } from './mic-view.ts'
 import { onNote } from './phone-band.tsx'
 
-// Phone access as the owner switches it at the PC (docs/spec/0034-incantation-from-a-phone.md, S4.1):
+// Phone access as the owner switches it at the PC (docs/spec/incantation/03-modules.md):
 // a command is typed, the mod answers it without a model turn, and the service is a script of answers.
 // Runs under `claude plugin test .`. Claim 2 stays open until P6 has run; these cases hold the gate
 // as S4.1 writes it.

@@ -1,8 +1,8 @@
 # Multiplayer voice: everyone who joins steers the session, every mic is open, and every device plays everything
 
 Accepted when the owner merges it, from GRIM-213 and GRIM-302 and
-[spec 0034](../spec/0034-incantation-from-a-phone.md), revision 15. It changes
-[spec 0044](../spec/0044-incantation-hears-through-the-page.md), S4.4: a phone
+[spec 0034](https://github.com/mephistopheles4/grimoire/blob/90aed2d0/docs/spec/0034-incantation-from-a-phone.md), revision 15. It changes
+[spec 0044](https://github.com/mephistopheles4/grimoire/blob/90aed2d0/docs/spec/0044-incantation-hears-through-the-page.md), S4.4: a phone
 no longer takes the mic from the PC's page.
 
 **The driver.** The owner: multiplayer is for everyone in the room to give

@@ -1,4 +1,4 @@
-// Tests of listen.mjs (docs/spec/0001, S6; S6's claims 4, 6, 8, 10,
+// Tests of listen.mjs (docs/spec/incantation/03-modules.md; S6's claims 4, 6, 8, 10,
 // 11 and 12) against the shared rig's fakes. The same tests run on every
 // platform. incantation-listen-live.test.mjs holds the rest, so the two run
 // side by side. A new test goes in whichever file keeps their run times close.
@@ -536,7 +536,7 @@ function wavOf(...parts) {
   return b;
 }
 
-test('0029 claim 1: while Claude speaks the digits are the line\'s own loudness, and the mic\'s again when the person talks over it', async t => {
+test('while Claude speaks the digits are the line\'s own loudness, and the mic\'s again when the person talks over it', async t => {
   const r = rig({ engineOptions: { synth: () => wavOf([8000, 1.5], [0, 1.5], [8000, 3]) } });
   t.after(r.cleanup);
   const l = await r.start();
@@ -773,7 +773,7 @@ test('T18: no file under the fixture home holds the reply text or its audio afte
   }
 });
 
-// The listener held by a pipe (docs/spec/0023, S4, claims 1 and 2 of its S13).
+// The listener held by a pipe (docs/spec/incantation/03-modules.md).
 
 const held = async (t, options) => {
   const r = heldRig(options);
@@ -792,7 +792,7 @@ const held = async (t, options) => {
   return r;
 };
 
-test('0023 claim 1: the holder gets each delivery and gives each line and word over the pipe; a line that is none of these is dropped', async t => {
+test('the holder gets each delivery and gives each line and word over the pipe; a line that is none of these is dropped', async t => {
   const r = await held(t);
   const first = r.ask('wait');
   assert.equal(await r.ask('wait'), 'listener error waiting\n');
@@ -830,7 +830,7 @@ test('0023 claim 1: the holder gets each delivery and gives each line and word o
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
-test('0023 claim 1: say with end answers once the line is over, with how it went, and as any say when it never started', async t => {
+test('say with end answers once the line is over, with how it went, and as any say when it never started', async t => {
   const r = await held(t);
   const say = text => r.ask('say', { text, end: true });
   const playing = n => until(() => r.player.plays.length === n, `line ${n} plays`, 3000);
@@ -863,7 +863,7 @@ test('0023 claim 1: say with end answers once the line is over, with how it went
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' }, 'nothing comes after the last line');
 });
 
-test('0023 claim 1: working answers held, and leaves the state, while words are heard, written out, joined or kept back by the limit', async t => {
+test('working answers held, and leaves the state, while words are heard, written out, joined or kept back by the limit', async t => {
   let write;
   const spokenTexts = [() => new Promise(resolve => (write = resolve)), () => 'and then', () => 'the rest.'];
   const r = await held(t, { engineOptions: { text: () => (spokenTexts.shift() ?? (() => 'One more.'))() }, knobs: { joinMs: 60_000 } });
@@ -899,7 +899,7 @@ test('0023 claim 1: working answers held, and leaves the state, while words are 
   await isHeld('the fifth turn within a minute');
 });
 
-test('0023 claim 1: on the channel of a held listener nobody hears or speaks, and ping, status, the mute words and stop work', async t => {
+test('on the channel of a held listener nobody hears or speaks, and ping, status, the mute words and stop work', async t => {
   const r = await held(t);
   const delivery = r.ask('wait');
   assert.equal(await wait(r.home), 'listener error waiting\n');
@@ -923,7 +923,7 @@ test('0023 claim 1: on the channel of a held listener nobody hears or speaks, an
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
-test('0023 claim 7: with a holder, an "unmute" heard near a line does not open the muted mic, and one after it does', async t => {
+test('with a holder, an "unmute" heard near a line does not open the muted mic, and one after it does', async t => {
   const r = await held(t, { engineOptions: { text: () => 'Unmute.' } });
   await r.ask('mute');
   const heard = async n => {
@@ -956,7 +956,7 @@ test('0023 claim 7: with a holder, an "unmute" heard near a line does not open t
   assert.notEqual(await heard(4), 'muted');
 });
 
-test('0023 claim 3: without a holder, an "unmute" said over a line opens the mic as before', async t => {
+test('without a holder, an "unmute" said over a line opens the mic as before', async t => {
   const r = rig({ engineOptions: { text: () => 'Unmute.' } });
   t.after(r.cleanup);
   const l = await r.start();
@@ -969,7 +969,7 @@ test('0023 claim 3: without a holder, an "unmute" said over a line opens the mic
   await until(() => statusOf(r.home) !== 'muted', 'the mic opens', 3000);
 });
 
-test('0023 S4.5: with a holder the four closing phrases pass the limit of deliveries, the wait for a second half and the echo check; without one goodbye waits as before', async t => {
+test('with a holder the four closing phrases pass the limit of deliveries, the wait for a second half and the echo check; without one goodbye waits as before', async t => {
   for (const phrase of ['Stop', "That's all", 'Goodbye', "we're done"]) {
     const r = await held(t, { engineOptions: { text: texts('One.', 'Two.', 'Three.', 'Four.', phrase, phrase) }, knobs: { joinMs: 60_000 } });
     for (let n = 1; n <= 5; n++) {
@@ -991,7 +991,7 @@ test('0023 S4.5: with a holder the four closing phrases pass the limit of delive
   assert.equal(await within(wait(r.home), 300, 'still waiting'), 'still waiting');
 });
 
-test('0023 claim 2: it ends within a second of its input closing, its recorder with it, and no file holds a line or a heard word', async t => {
+test('it ends within a second of its input closing, its recorder with it, and no file holds a line or a heard word', async t => {
   const home = makeHome();
   const shown = join(runDir(home), 'spoken');
   writeFileSync(shown, '{"from":0,"lines":["left by a killed listener"]}');
@@ -1028,7 +1028,7 @@ test('0023 claim 2: it ends within a second of its input closing, its recorder w
   assert.equal(printed, '', 'and nothing is written to the error output');
 });
 
-test('0023 claim 2: a holder that goes or says stop while the listener is still starting ends the start, and no mic is opened', async t => {
+test('a holder that goes or says stop while the listener is still starting ends the start, and no mic is opened', async t => {
   const never = () => new Promise(() => {});
   const go = r => void r.pipe.input.end();
   const sayStop = r => void r.ask('stop');
@@ -1048,7 +1048,7 @@ test('0023 claim 2: a holder that goes or says stop while the listener is still 
   }
 });
 
-test('0023 claims 1 and 2: the command line start pipe writes nothing but the holder\'s lines, when the start fails and when its input closes', async t => {
+test('the command line start pipe writes nothing but the holder\'s lines, when the start fails and when its input closes', async t => {
   const run = async (home, act, env = {}) => {
     const child = spawn(process.execPath, [LISTEN, 'start', 'pipe'], { env: { ...process.env, HOME: home, USERPROFILE: home, ...env }, windowsHide: true });
     let out = '';

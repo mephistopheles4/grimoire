@@ -1,4 +1,4 @@
-// The voice server's tests lie beside its code (docs/spec/0023-incantation-page.md, S13). The
+// The voice server's tests lie beside its code (docs/spec/incantation/03-modules.md). The
 // check runs the files in tests/, so this one brings them in. They are not among the service's,
 // because they stop the clock of the whole process. The test below needs a file of this folder,
 // which nothing in brigade/ may import.
@@ -55,7 +55,7 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
   }
 });
 
-test('0023 S8: the Brigade panel mutes and stops the skill\'s own listener, the voice page shows it, and the chat gets its last line, with nothing said aloud', async () => {
+test('the Brigade panel mutes and stops the skill\'s own listener, the voice page shows it, and the chat gets its last line, with nothing said aloud', async () => {
   mock.timers.reset();
   const rig = heldRig();
   const program = Object.assign(new EventEmitter(), { stdin: rig.pipe.input, stdout: rig.pipe.output, kill() {} });

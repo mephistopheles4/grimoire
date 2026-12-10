@@ -1,4 +1,4 @@
-// The Brigade mod's calls for phone access (docs/spec/0034-incantation-from-a-phone.md, S4.1): the
+// The Brigade mod's calls for phone access (docs/spec/incantation/03-modules.md): the
 // switch, the list of joined phones, Disconnect and **This is me**. Only a Claude Code session's own
 // mod may make them; the mod lets them through only when the owner typed them at this computer.
 
@@ -19,7 +19,7 @@ const ID = /^[0-9a-f-]{36}$/
 
 export function openPhoneCalls(access: PhoneAccess, failed: (what: string, problem: unknown) => void): PhoneCalls {
   async function answer(asked: PhoneInput): Promise<PhoneStatus | { refused: string }> {
-    // Another process hosts the phone room: each command is refused, with its next step (docs/spec/0053, S4.2).
+    // Another process hosts the phone room: each command is refused, with its next step (docs/spec/incantation/03-modules.md).
     const elsewhere = access.elsewhere()
     if (elsewhere) return { refused: elsewhere }
     if (asked.on) return access.on()

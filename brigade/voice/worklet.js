@@ -1,6 +1,6 @@
-// A browser's mic as the listener hears a mic (docs/spec/0034-incantation-from-a-phone.md, S8.1): 16 kHz
+// A browser's mic as the listener hears a mic (docs/spec/incantation/03-modules.md): 16 kHz
 // mono 16-bit samples, as ffmpeg gives them on the PC, posted to the page in frames of 100 ms on a phone,
-// or of the length the page asks for (the PC's page asks for 20 ms, docs/spec/0044-incantation-hears-through-the-page.md, S5.1).
+// or of the length the page asks for (the PC's page asks for 20 ms, incantation C28).
 // Served at the one fixed path /worklet.js. The sound is averaged over each output sample's span, which keeps
 // most of what would fold back from above 8 kHz, and the first channel alone is read.
 class GrimoireMic extends AudioWorkletProcessor {

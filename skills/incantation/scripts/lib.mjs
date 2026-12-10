@@ -6,7 +6,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
 
-// The state folder and the two inside it (docs/spec/0001, S5.5, and its
+// The state folder and the two inside it (docs/spec/incantation/03-modules.md, and its
 // amendments). It sits beside eagle-eye's, in the grimoire folder.
 export const grimoireDir = home => join(home, '.grimoire');
 export const stateDir = home => join(grimoireDir(home), 'incantation');
@@ -17,7 +17,7 @@ export const statusPath = home => join(runDir(home), 'status');
 export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`, while a listener runs (S5.6)
 export const keyPath = home => join(stateDir(home), 'key'); // the key the mic digests are made with (S13.5)
 export const levelsPath = home => join(runDir(home), 'levels');
-// Who is heard now, or within the last second, as JSON tags, `''` for this computer's mic (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1).
+// Who is heard now, or within the last second, as JSON tags, `''` for this computer's mic (incantation C55).
 export const speakersPath = home => join(runDir(home), 'speakers');
 export const commandPath = home => join(runDir(home), 'command');
 export const spokenPath = home => join(runDir(home), 'spoken'); // the newest lines said and where the current group begins, as JSON, for the band
@@ -125,7 +125,7 @@ export function spokenLine(langs, profile) {
   return codes.every(l => l === answer) ? null : `spoken ${codes.join(' ')} answer ${answer}`;
 }
 
-// Wisp-native starter cues and presets (docs/spec/0050-wisp-settings-and-group-voice.md, S5.2).
+// Wisp-native starter cues and presets (incantation C56).
 export const WISP_CUES = Object.freeze([
   'Listening.',
   'One sec.',
@@ -172,7 +172,7 @@ export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customC
 const CUE_STRIP = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/gu;
 export const cleanCueText = raw => String(raw).replace(CUE_STRIP, '').replace(/[ \t]+/g, ' ').trim();
 const REGEX_META = /[.*+?^${}()|[\]\\]/g;
-/** Returns true when `text` directly addresses `familiarName` on Unicode word boundaries (docs/spec/0050, S6.3). */
+/** Returns true when `text` directly addresses `familiarName` on Unicode word boundaries (incantation C56). */
 export function isNameAddressed(text, familiarName = DEFAULT_NAME) {
   if (typeof text !== 'string' || typeof familiarName !== 'string') return false;
   const hay = text.normalize('NFC').replaceAll('\u2019', "'").replace(/\s+/g, ' ').trim();
@@ -227,14 +227,14 @@ export const SETTINGS_KEYS = {
   recorder: v => typeof v === 'string' && v.length <= 1024 && isAbsolute(v) && !v.includes('\0'),
   endOfSpeechMs: v => Number.isInteger(v) && v >= 300 && v <= 3000,
   // Does other sound go down while a line plays? Written only when it is false
-  // (docs/spec/0018, S7), so an older grimoire still reads everyone else's settings.
+  // (incantation C24), so an older grimoire still reads everyone else's settings.
   dip: v => typeof v === 'boolean',
-  // The voice's own name, given in the greeting (docs/spec/0037). Absent until the person renames it.
+  // The voice's own name, given in the greeting (incantation C45). Absent until the person renames it.
   name: v => isName(v),
-  // May the PC's Incantation page hold the mic (docs/spec/0044, S8.4 and S11)? Absent is the default the
+  // May the PC's Incantation page hold the mic (incantation C28)? Absent is the default the
   // Brigade service applies by OS and browser; the listener refuses the page's take only when it is false.
   pageMic: v => typeof v === 'boolean',
-  // Wisp settings & group multiplayer toggles (docs/spec/0050, S5.1). Omitted when equal to defaults.
+  // Wisp settings & group multiplayer toggles (incantation C56). Omitted when equal to defaults.
   preset: isPreset,
   cues: isCuesList,
   customCues: isCustomCues,
@@ -250,7 +250,7 @@ export const hearingOf = settings => (settings?.hearing === 'cohere' ? 'cohere' 
 
 // The name the greeting gives when the settings hold none.
 export const DEFAULT_NAME = 'Wisp';
-// 1 to 24 characters: words of letters, joined by one space, hyphen or apostrophe (0037, S3.2).
+// 1 to 24 characters: words of letters, joined by one space, hyphen or apostrophe (incantation C45).
 export const isName = v => typeof v === 'string' && v.length <= 24 && /^\p{L}[\p{L}\p{M}]*(?:[ '-]\p{L}[\p{L}\p{M}]*)*$/u.test(v);
 export const SETTINGS_DEFAULTS = { endOfSpeechMs: 1500 };
 
@@ -306,7 +306,7 @@ export function writeDip(home, on) {
   writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
 }
 
-// Turns the page's mic on or off in the settings (docs/spec/0044, S11), and
+// Turns the page's mic on or off in the settings (incantation C28), and
 // leaves every other key as it stands. Errors as writeDip gives them.
 export function writePageMic(home, on) {
   readSettings(home);
@@ -316,7 +316,7 @@ export function writePageMic(home, on) {
 }
 
 // Sets the voice's name in the settings, and leaves every other key as it
-// stands (0037, S4.2). The caller checks the name with isName first.
+// stands (incantation C45). The caller checks the name with isName first.
 export function writeName(home, name) {
   readSettings(home);
   const settings = JSON.parse(readText(settingsPath(home)));
@@ -326,7 +326,7 @@ export function writeName(home, name) {
 
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-/** Default Wisp settings shape (docs/spec/0050, S5.1). */
+/** Default Wisp settings shape (incantation C56). */
 export const defaultWispSettings = () => ({
   name: DEFAULT_NAME,
   preset: 'wisp',
@@ -336,7 +336,7 @@ export const defaultWispSettings = () => ({
   proactiveGroup: false,
 });
 
-/** Reads Wisp settings without throwing on ENOENT or corrupt JSON (docs/spec/0050, S5.1). */
+/** Reads Wisp settings without throwing on ENOENT or corrupt JSON (incantation C56). */
 export function readWispSettings(home) {
   const path = settingsPath(home);
   let st;
@@ -369,7 +369,7 @@ export function readWispSettings(home) {
 
 /**
  * Patches only the 6 Wisp keys (or `{ reset: true }` alone) in settings.json,
- * omitting keys equal to defaults so older listeners stay compatible (docs/spec/0050, S5.1).
+ * omitting keys equal to defaults so older listeners stay compatible (incantation C56).
  */
 export function patchSettings(home, patch) {
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('patch');

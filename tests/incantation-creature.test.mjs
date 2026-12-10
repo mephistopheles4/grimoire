@@ -1,4 +1,4 @@
-// The creature under the voice page (docs/spec/0029-incantation-creature.md), as the page's own script
+// The creature under the voice page (brigade/voice/DESIGN.md), as the page's own script
 // runs it: on the stand-in document of page-stand-in.mjs, with a graphics card that only notes what it is
 // given. The claim numbers are that spec's S9. incantation-page.test.mjs has the page without a
 // picture, and the real Chrome.

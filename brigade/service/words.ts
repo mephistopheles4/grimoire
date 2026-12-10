@@ -216,7 +216,7 @@ export const WEB_SAYS = {
   popOut: 'Opening this page in your browser.',
 } as const
 
-/** What the owner is told of the Incantation page in a browser, and on it (docs/spec/0028-voice-page-in-a-browser.md). */
+/** What the owner is told of the Incantation page in a browser, and on it (incantation C27). */
 export const VOICE_PAGE_SAYS = {
   opened: 'Opened the Incantation page in your browser.',
   failed: 'The browser could not be opened on this machine.',
@@ -227,10 +227,10 @@ export const VOICE_PAGE_SAYS = {
   tool: 'The Incantation page has no such tool here.',
 } as const
 
-/** What a phone is told (docs/spec/0034-incantation-from-a-phone.md, S7.8): fixed lines only. */
+/** What a phone is told (docs/spec/incantation/03-modules.md): fixed lines only. */
 export const PHONE_SAYS = {
   name: 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters, and may not be "owner", "the owner" or "you", nor look like them.',
-  /** A name that is the owner's display name (docs/spec/0034-incantation-from-a-phone.md, S6.8.4). */
+  /** A name that is the owner's display name (docs/spec/incantation/03-modules.md). */
   ownerName: 'That is the name of the person at the computer. Pick another one. If this is your own phone, join with another name or none, and mark it as yours at the computer.',
   full: 'As many phones have joined as this computer takes. Ask the owner to disconnect one.',
   code: 'That is not the code. Scan the QR code on the computer again, or type the code it shows.',
@@ -245,7 +245,7 @@ export const PHONE_SAYS = {
   failed: 'The computer did not answer. Try again.',
 } as const
 
-/** Why a phone command is refused while another process hosts the phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2). */
+/** Why a phone command is refused while another process hosts the phone room (docs/spec/incantation/03-modules.md). */
 export const PHONE_HOST_SAYS = {
   /** The service's, while the voice server of Codex or Antigravity hosts it. */
   voice: 'Phones are hosted by voice in another app now.\nNEXT: Stop voice there, or turn multiplayer off on its page.',
@@ -253,7 +253,7 @@ export const PHONE_HOST_SAYS = {
   service: 'Phones are hosted elsewhere on this computer now: by a Claude Code chat, or by voice in another app.\nNEXT: Turn multiplayer off there, or stop voice there.',
 } as const
 
-/** What the popup says of a display name it did not save (docs/spec/0034-incantation-from-a-phone.md, S6.8). */
+/** What the popup says of a display name it did not save (docs/spec/incantation/03-modules.md). */
 export const OWNER_NAME_SAYS = {
   name: PHONE_SAYS.name,
   guest: 'That is how guests with no name are shown. Pick another one.',
@@ -266,9 +266,9 @@ export const SEAT_REFUSALS = {
   session: 'session: not an id that a Claude Code session can have in the panel',
   seat: 'seat: this connection has none with that key',
   state: 'input: not what the Brigade mod sends',
-  /** A heard line from any mod but the one whose chat holds voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.3). */
+  /** A heard line from any mod but the one whose chat holds voice (incantation C48). */
   holder: 'heard: this connection and chat do not hold voice',
-  /** A heard line while no chat holds voice, as after the service starts again: the mod of the chat that started voice answers with `started` (0035, S3.9). */
+  /** A heard line while no chat holds voice, as after the service starts again: the mod of the chat that started voice answers with `started` (incantation C48). */
   noHolder: 'heard: no chat holds voice',
   refused: "the lead's session does not take that press",
   level: "the lead's level or goal is not what you set",
@@ -712,7 +712,7 @@ export const DECISION_REFUSAL_NEXTS = {
   notLogged: 'Set it again, and tell the owner when it fails again.',
 } as const satisfies Nexts<typeof DECISION_REFUSALS>
 
-/** What the PC's Incantation page is told when it may not hold the mic, and what a refused `/sound` upgrade answers (docs/spec/0044-incantation-hears-through-the-page.md, S5.4, S6 and S8.4). */
+/** What the PC's Incantation page is told when it may not hold the mic, and what a refused `/sound` upgrade answers (incantation C28). */
 export const SOUND_REFUSALS = {
   predates: "The voice running now predates the page's mic.",
   off: "The page's mic is off on this computer.",

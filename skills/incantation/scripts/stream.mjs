@@ -1,7 +1,7 @@
-// The steady output and the speech detector (docs/spec/0001, S5.8).
+// The steady output and the speech detector (docs/spec/incantation/03-modules.md).
 //
 //   makeStreamPlayer  one ffplay for as long as the output stays the same, fed
-//                     silence between lines (docs/spec/0012). A new ffplay per
+//                     silence between lines (incantation C23). A new ffplay per
 //                     line landed the speaker delay somewhere new each time (391
 //                     to 466 ms), and the echo canceller leaked the first second
 //                     of every line while it found it again. Every sample written
@@ -78,15 +78,15 @@ const WAIT_MS = 3000;
 // ffplay for good, and every later line would sound that much after the levels drawn for it.
 // A mic clock that runs fast against the wall clock trims a little silence the same way.
 const SLACK_MS = 150;
-// A phone's voice frame that would start later than this behind its speaker's earlier ones is dropped (docs/spec/0034, S8.7.2).
+// A phone's voice frame that would start later than this behind its speaker's earlier ones is dropped (docs/spec/incantation/03-modules.md).
 const VOICE_LATE_MS = 200;
 
 /** The session's player. `play(wav, heard)` queues a line and returns { done, stop }
  *  like the old player. `heard` is what sounds and `wav`, of the same length, is
- *  what `onWrite` gets: they differ when the line is lifted (docs/spec/0018, S5). `done` resolves 'ended' once the line has been written,
+ *  what `onWrite` gets: they differ when the line is lifted (incantation C24). `done` resolves 'ended' once the line has been written,
  *  `latencyMs` more have passed and the output has taken its audio; 'killed' on
  *  stop; or 'failed' if its output was lost, never opened or stopped taking
- *  audio, or its ffplay exited (docs/spec/0012, S3).
+ *  audio, or its ffplay exited (incantation C23).
  *  The next line, or `changed()`, then starts a new ffplay. Time comes from
  *  `now`, and `tick` is driven by the caller's timer (or a test). */
 export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = existsSync, now = () => Date.now(), onWrite = () => {}, latencyMs = 400, leadMs = 100, tickMs = 20, timers = true } = {}) {
@@ -112,7 +112,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   let released = 0; // of those, handed to onWrite as due to play
   const pending = [];
   const finishing = new Set();
-  // The phones' voices (docs/spec/0034, S8.7.2), by speaker: what waits to sound, at OUT_RATE. A voice is live,
+  // The phones' voices (docs/spec/incantation/03-modules.md), by speaker: what waits to sound, at OUT_RATE. A voice is live,
   // so it never waits for the output as a line does: what is due and cannot sound is dropped.
   const voices = new Map(); // n -> { chunks: Int16Array[], length }
   const dropVoices = count => {
@@ -353,7 +353,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
         },
       };
     },
-    /** One frame of phone `n`'s voice, 16 kHz mono 16-bit, to sound as soon as it is due (docs/spec/0034, S8.7.2).
+    /** One frame of phone `n`'s voice, 16 kHz mono 16-bit, to sound as soon as it is due (docs/spec/incantation/03-modules.md).
      *  A frame that would start more than 200 ms behind its speaker's earlier ones is dropped. */
     voice(n, frame) {
       if (dead || !Buffer.isBuffer(frame) || frame.length < 2) return;
@@ -416,7 +416,7 @@ export function makeOutputWatch({ changed, lost, home = homedir(), platform = pr
 }
 
 /** The steady player, what watches the output for it, and which samples are the
- *  canceller's reference (docs/spec/0012, S4): on Windows what the speaker
+ *  canceller's reference (incantation C23): on Windows what the speaker
  *  plays, but the player's own while that capture is off, and while a line still
  *  sounds on the output before. `stream` is null with no ffplay. */
 export function makeOutput({ refFeed, ffplay, cwd, ...rest }) {

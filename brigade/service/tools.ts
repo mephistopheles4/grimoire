@@ -256,7 +256,7 @@ export async function answer(
       if (name === 'status' && engine?.pane !== undefined) return result(toResult(await service.paneKeys.call(who, engine, signal, params._meta)))
       // And for the Incantation page in a browser.
       if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
-      // And for phone access (docs/spec/0034-incantation-from-a-phone.md, S4.1).
+      // And for phone access (docs/spec/incantation/03-modules.md).
       if (name === 'status' && engine?.phone !== undefined) return result(toResult(await service.phone.call(who, engine, params._meta)))
       // And for its Claude Code lead's queue, which it takes into the chat (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
       if (name === 'status' && engine?.queue !== undefined) return result(toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)))

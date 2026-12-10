@@ -139,8 +139,8 @@ export function rig(options = {}) {
       phoneSpeech: options.phoneSpeech,
       pipe: options.pipe,
       phone: options.phone,
-      // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike;
-      // `defaultSource` leaves the listener its own choice (docs/spec/0044, S8.1).
+      // No phone pipe unless a test opens one (docs/spec/incantation/03-modules.md), on every platform alike;
+      // `defaultSource` leaves the listener its own choice (incantation C28).
       source: options.defaultSource ? undefined : (options.source ?? null),
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
@@ -163,7 +163,7 @@ export function rig(options = {}) {
   return r;
 }
 
-// A listener held by a pipe (docs/spec/0023, S4), with the test as its holder. `ask`
+// A listener held by a pipe (docs/spec/incantation/03-modules.md), with the test as its holder. `ask`
 // sends one line and resolves its answer; `lines` is all the listener wrote, parsed.
 export function heldRig(options = {}) {
   const pipe = { input: new PassThrough(), output: new PassThrough() };

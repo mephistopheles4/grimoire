@@ -1,5 +1,5 @@
 // Tests of the recognizer's workers (skills/incantation/scripts/engines/parakeet.mjs;
-// docs/spec/0034-incantation-from-a-phone.md, S8.3 and P8), with fake workers and a fake addon. No model.
+// docs/spec/incantation/03-modules.md and P8), with fake workers and a fake addon. No model.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

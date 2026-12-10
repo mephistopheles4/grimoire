@@ -1,4 +1,4 @@
-// The phone listener's certificate (docs/spec/0034-incantation-from-a-phone.md, S5.1): self-signed,
+// The phone listener's certificate (docs/spec/incantation/03-modules.md): self-signed,
 // ECDSA P-256, for this computer's `.local` name and its address, for 397 days. Windows makes it, and
 // it never stays in a store. The PFX and its passphrase are kept each wrapped with DPAPI for this
 // user, and unwrapped into memory at each start of the listener. No secret is ever on a command

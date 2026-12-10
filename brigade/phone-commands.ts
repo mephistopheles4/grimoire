@@ -25,7 +25,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
 
-// Phone access, as the owner switches it at this computer (docs/spec/0034-incantation-from-a-phone.md,
+// Phone access, as the owner switches it at this computer (docs/spec/incantation/03-modules.md,
 // S4.1): `/incantation phone on`, `off`, `renew` and `erase`, `/incantation phones`, and Disconnect and
 // This is me by the number that list gives. The mod answers each itself, and the model gets no turn.
 // Each counts only as the owner typed it here: `mayCommand` is the one gate (S4.1).

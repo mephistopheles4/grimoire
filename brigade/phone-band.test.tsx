@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { PHONE_WHY_SAYS, parsePhoneBand, phoneBandLines, phoneFile } from './mic-view.ts'
 import { PHONE_BAND_MS, onNote } from './phone-band.tsx'
 
-// Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): run/network
+// Phone access in every chat's band (docs/spec/incantation/03-modules.md): run/network
 // appears, changes and goes, as the Brigade service writes it, and the band follows within one read.
 // Runs under `claude plugin test .`, with the files in memory and the test's clock.
 
@@ -77,7 +77,7 @@ describe('phone access in the band', () => {
     expect(phoneBandLines({ why: 'port', joined: [] }, now)).toEqual([`Multiplayer is on. ${PHONE_WHY_SAYS.port}`])
   })
 
-  test('0034 claim 14: the owner\'s display name, and the owner\'s phone marked (host), which no name can copy', () => {
+  test('the owner\'s display name, and the owner\'s phone marked (host), which no name can copy', () => {
     const now = Date.UTC(2026, 11, 6)
     const named = { link: LINK, owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', host: true as const }, { person: 'AIi', phone: 'Tab' }] }
     expect(parsePhoneBand(JSON.stringify(named))).toEqual(named)

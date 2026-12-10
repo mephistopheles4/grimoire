@@ -1,6 +1,6 @@
 // The mic's state for the Brigade panel an Antigravity lead opens (GRIM-111, S5, and
-// docs/spec/0023-incantation-page.md, S8), for the voice server in ../voice and for the
-// Incantation page of a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md), not for the
+// docs/spec/incantation/03-modules.md), for the voice server in ../voice and for the
+// Incantation page of a Claude Code chat (incantation C27), not for the
 // mod's own band in ../mic-band.tsx. Incantation's listener writes its loudness, its voice
 // switch and the newest lines it said to files in the person's own folder, reads one word back
 // from a file there, and takes `stop` on its own channel. No audio and no heard word is in any of them.
@@ -44,7 +44,7 @@ export function readMic(home = homedir(), now = Date.now()): Mic | null {
   }
 }
 
-/** Whose mic the listener hears, from the word it keeps in `run/mic` (docs/spec/0044-incantation-hears-through-the-page.md, S4.2; the pipe contract on GRIM-267): `pc` (ffmpeg, also after the page let go), `page`, `phone`, or `none` (a phone left, and the PC's mic stays closed). */
+/** Whose mic the listener hears, from the word it keeps in `run/mic` (incantation C28; the pipe contract on GRIM-267): `pc` (ffmpeg, also after the page let go), `page`, `phone`, or `none` (a phone left, and the PC's mic stays closed). */
 export type MicFrom = 'pc' | 'page' | 'phone' | 'none'
 export function readMicFrom(home = homedir()): MicFrom {
   try {
@@ -55,7 +55,7 @@ export function readMicFrom(home = homedir()): MicFrom {
   }
 }
 
-/** `pageMic` in Incantation's settings: true, false, or undefined when it is not there or not a boolean, for its default (0044, S8.4). */
+/** `pageMic` in Incantation's settings: true, false, or undefined when it is not there or not a boolean, for its default (incantation C28). */
 export function readPageMic(home = homedir()): boolean | undefined {
   try {
     const { pageMic } = JSON.parse(readSmall(join(home, '.grimoire', 'incantation', 'settings.json'), MAX_SETTINGS_BYTES) ?? '{}') as { pageMic?: unknown }
@@ -65,7 +65,7 @@ export function readPageMic(home = homedir()): boolean | undefined {
   }
 }
 
-/** Who the listener hears now, as tags, `''` for this computer's mic; none when no fresh file is in its one shape (docs/spec/0051, S3.2). */
+/** Who the listener hears now, as tags, `''` for this computer's mic; none when no fresh file is in its one shape (incantation C55). */
 export function readSpeakers(home = homedir(), now = Date.now()): string[] {
   try {
     return parseSpeakers(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)
@@ -159,7 +159,7 @@ function askChannel(channel: { port: number; token: string }, line: string, pati
   })
 }
 
-/** Best-effort live settings reload on a running listener (docs/spec/0050, S5.3). */
+/** Best-effort live settings reload on a running listener (incantation C56). */
 export async function reloadMic(home = homedir()): Promise<boolean> {
   const channel = readChannel(home)
   if (!channel) return false
@@ -168,7 +168,7 @@ export async function reloadMic(home = homedir()): Promise<boolean> {
 
 export type PreviewResult = { ok: true } | { status: 'no-listener' | 'older-listener' | 'voice-muted' | 'busy' | 'failed' }
 
-/** Previews one cue phrase through a running listener (PC-only), detecting older listeners via ping (docs/spec/0050, S5.3). */
+/** Previews one cue phrase through a running listener (PC-only), detecting older listeners via ping (incantation C56). */
 export async function previewMic(text: string, home = homedir(), patienceMs = 15_000): Promise<PreviewResult> {
   const channel = readChannel(home)
   if (!channel) return { status: 'no-listener' }

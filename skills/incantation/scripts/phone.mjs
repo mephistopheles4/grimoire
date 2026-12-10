@@ -1,12 +1,12 @@
-// The listener's end of the phone pipe, version 2 (docs/spec/0034-incantation-from-a-phone.md, S8.2 and
-// S8.3, revision 15), which also carries the PC's own Incantation page (docs/spec/0044-incantation-hears-through-the-page.md,
+// The listener's end of the phone pipe, version 2 (docs/spec/incantation/03-modules.md and
+// S8.3, revision 15), which also carries the PC's own Incantation page (incantation C28,
 // S5.3). Node built-ins only.
 //
 // The Brigade service brings each phone's sound here and takes this listener's lines to the phones. The
 // listener makes the pipe at its start, with a name and a 256-bit token that are new each time, and
 // writes both to `run/phone`, with `"page": 1` and `"pipe_version": 2`, and deletes the file when it ends. The
 // service reads that file, joins the pipe and sends the token first, then `v` with its pipe version.
-// A listener another app holds (docs/spec/0053, S4.1) writes `run/phone` with `"held": 1` and no token,
+// A listener another app holds (docs/spec/incantation/03-modules.md) writes `run/phone` with `"held": 1` and no token,
 // and gives the token to its holder alone, so no service joins its pipe.
 // Nothing is written to a client before its token and version match, and one that sends anything else
 // first, or nothing in time, is dropped.
@@ -86,7 +86,7 @@ export function readMessages(socket, take, { max = MAX_UP, refused = () => socke
   });
 }
 
-/** The pipe's address: a named pipe on Windows, a socket in the run folder elsewhere (docs/spec/0044, S8.1). */
+/** The pipe's address: a named pipe on Windows, a socket in the run folder elsewhere (incantation C28). */
 const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${hex}` : join(runDir(home), `phone-${hex.slice(0, 8)}.sock`));
 
 /**
@@ -94,7 +94,7 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
  *   open(n, tag), retag(n, tag), samples(n, frame) (n 0: the PC's page), close(n), pageTake() (true when taken,
  *   and the client is sent `a`; on false `r`), pageLeave(), lost() when it closes, and mismatch() when a client
  *   gave the token but not this pipe's version.
- * With `held`, `run/phone` holds no token (docs/spec/0053, S4.1): `at` gives it, for the holder alone.
+ * With `held`, `run/phone` holds no token (docs/spec/incantation/03-modules.md): `at` gives it, for the holder alone.
  * Resolves { at, play, send, failAll, muted, dropped, close, isJoined }.
  */
 export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, held = false, on }) {
@@ -169,7 +169,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         if (body.length !== 4 || n < 1) return void socket.destroy();
         return void on.close(n);
       }
-      // The PC's page (docs/spec/0044, S5.3): no body, so nothing in it can name a speaker. Every `g` is answered.
+      // The PC's page (incantation C28): no body, so nothing in it can name a speaker. Every `g` is answered.
       if (type === 'g') {
         if (body.length !== 0) return void socket.destroy();
         isToldMuted = false;
@@ -185,7 +185,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         lines.delete(n);
         return;
       }
-      // Room non-mine peer count (docs/spec/0050, S6.1): 4-byte uint32BE.
+      // Room non-mine peer count (incantation C56): 4-byte uint32BE.
       if (type === 'u') {
         if (body.length !== 4) return void socket.destroy();
         return void on.room?.(n);
@@ -231,7 +231,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         },
       };
     },
-    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never LAN guest phones (docs/spec/0050, S5.3). */
+    /** PC-only preview line (`z` down-frame): routed strictly to the PC page hearer, never LAN guest phones (incantation C56). */
     playPcOnly(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
       const id = nextId++;
@@ -274,7 +274,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       if (!client || !Buffer.isBuffer(frame)) return;
       write(messageOf('y', Buffer.concat([numberOf(n), frame])));
     },
-    /** Every line still playing on the page is stopped there and fails: the page let go (docs/spec/0044, S4.5). */
+    /** Every line still playing on the page is stopped there and fails: the page let go (incantation C28). */
     failAll() {
       for (const [id, settle] of [...lines]) {
         write(messageOf('x', numberOf(id)));

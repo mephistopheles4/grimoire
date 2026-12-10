@@ -1,4 +1,4 @@
-// Tests of the listener's phone source (docs/spec/0034-incantation-from-a-phone.md, S8.2, S8.3 and S8.7.1;
+// Tests of the listener's phone source (docs/spec/incantation/03-modules.md;
 // claims 7, 15, 18 and 19, the listener's half) against the shared rig's fakes, with the test as the Brigade
 // service on the pipe, speaking pipe version 2. Tones and silence only.
 
@@ -329,7 +329,7 @@ test('S8.2: a run/phone a killed listener left is removed when the next one star
   assert.equal(existsSync(phonePath(r.home)), false);
 });
 
-// A listener another app holds (docs/spec/0053, S4.1 and claim 2): the pipe opens, its token goes to the holder alone.
+// A listener another app holds (docs/spec/incantation/03-modules.md and claim 2): the pipe opens, its token goes to the holder alone.
 async function heldPhoneRig(t) {
   const r = heldRig({ source: openPhonePipe, settings: { nameGatedCues: false } });
   t.after(r.cleanup);
@@ -342,7 +342,7 @@ async function heldPhoneRig(t) {
   return r;
 }
 
-test('0053 S4.1: a held listener opens the pipe, gives its address and token to the holder alone in its first line, and run/phone holds no token', async t => {
+test('a held listener opens the pipe, gives its address and token to the holder alone in its first line, and run/phone holds no token', async t => {
   const r = await heldPhoneRig(t);
   const [first] = r.lines;
   assert.deepEqual(Object.keys(first), ['phone'], 'the first line is the pipe, before any answer');
@@ -358,7 +358,7 @@ test('0053 S4.1: a held listener opens the pipe, gives its address and token to 
   assert.equal(r.lines.filter(line => 'phone' in line).length, 1, 'and only once');
 });
 
-test('0053 S4.1: a service that reads run/phone cannot join a held listener\'s pipe; the holder\'s token can', async t => {
+test('a service that reads run/phone cannot join a held listener\'s pipe; the holder\'s token can', async t => {
   const r = await heldPhoneRig(t);
   const { pipe, token } = r.lines[0].phone;
   const stranger = connect(pipe);
@@ -373,7 +373,7 @@ test('0053 S4.1: a service that reads run/phone cannot join a held listener\'s p
   assert.equal(s.closed, false, 'the holder\'s token joins');
 });
 
-test('0053 S4.1: each delivery to the holder carries its turn\'s tag, null for the PC\'s mic, and one speaker each', async t => {
+test('each delivery to the holder carries its turn\'s tag, null for the PC\'s mic, and one speaker each', async t => {
   const r = await heldPhoneRig(t);
   const { pipe, token } = r.lines[0].phone;
   const s = await service(r.home, { pipe, token });
@@ -402,7 +402,7 @@ test('0053 S4.1: each delivery to the holder carries its turn\'s tag, null for t
   assert.equal(r.lines.filter(line => 'answer' in line && 'tag' in line && !/Heard|ready/.test(line.answer)).length, 0, 'only a wait\'s answer has a tag');
 });
 
-test('0053 S4.1: a holder that does not ask for the pipe by name, such as a model\'s shell, gets no pipe and no token', async t => {
+test('a holder that does not ask for the pipe by name, such as a model\'s shell, gets no pipe and no token', async t => {
   for (const phone of [false, true]) {
     const r = heldRig({ defaultSource: true, phone });
     t.after(r.cleanup);
@@ -416,7 +416,7 @@ test('0053 S4.1: a holder that does not ask for the pipe by name, such as a mode
   }
 });
 
-test('0053 S4.1: a held listener whose pipe does not open says so in its first line, and works as before', async t => {
+test('a held listener whose pipe does not open says so in its first line, and works as before', async t => {
   const r = heldRig({ source: null });
   t.after(r.cleanup);
   const l = await r.start();
@@ -577,8 +577,8 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   assert.deepEqual(ends, ['maya'], 'the listener ending tells the phone');
 });
 
-// docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1 and claim 2: who is heard now, tags only, in the order they started.
-test('0051 claim 2: run/speakers names who is heard, in the order they started, keeps each about a second after it stops, and goes when the listener ends', async t => {
+// incantation C55 and claim 2: who is heard now, tags only, in the order they started.
+test('run/speakers names who is heard, in the order they started, keeps each about a second after it stops, and goes when the listener ends', async t => {
   const { r, l } = await phoneRig(t);
   await r.opens(1, TAG);
   await r.opens(2, OMAR);
@@ -623,7 +623,7 @@ test('0051 claim 2: run/speakers names who is heard, in the order they started, 
   assert.equal(existsSync(speakersPath(r.home)), false, 'the file goes with the listener');
 });
 
-test('0053 S4.1: the voice server\'s start arguments open the pipe, and a shell\'s start pipe does not', () => {
+test('the voice server\'s start arguments open the pipe, and a shell\'s start pipe does not', () => {
   assert.deepEqual(startOf(['node', 'listen.mjs', ...LISTEN_ARGS]), { isHeld: true, phone: true });
   assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'pipe']), { isHeld: true, phone: false }, 'a shell\'s start pipe gets no pipe');
   assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'phone']), { isHeld: false, phone: false }, 'with no holder there is no token to give');

@@ -79,7 +79,7 @@ export type Settings = {
   answerMs: number
   /** How long the owner's one-time pass lasts (docs/spec/0033-brigade-permission-policy.md, S5.3). The settings file does not change it. */
   passMs: number
-  /** The fixed port that phones open while phone access is on (docs/spec/0034-incantation-from-a-phone.md, S4.5). */
+  /** The fixed port that phones open while phone access is on (docs/spec/incantation/03-modules.md). */
   phonePort: number
 }
 

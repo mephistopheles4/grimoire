@@ -1,9 +1,9 @@
-// The sherpa-onnx engine (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md).
+// The sherpa-onnx engine (docs/adr/0025-incantation-uses-one-local-speech-runtime.md).
 // Parakeet TDT 0.6b v2 hears, Phonon speaks. The addon and the models come from
 // the runtime folder (runtime/install.mjs fetches and checks them); nothing here
 // downloads, opens a port or changes PATH. The provider is `cpu` everywhere (O6).
 // Parakeet runs in 2 worker threads, never on the listener's own (parakeet.mjs;
-// docs/spec/0034, S8.3); Phonon runs in its own worker, from the runtime's own interpreter.
+// docs/spec/incantation/03-modules.md); Phonon runs in its own worker, from the runtime's own interpreter.
 
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
@@ -204,7 +204,7 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
   };
 
   // pcm: 16-bit mono 16 kHz, as the listener captures it.
-  // Each turn goes to the first free worker (docs/spec/0034, S8.3). Parakeet
+  // Each turn goes to the first free worker (docs/spec/incantation/03-modules.md). Parakeet
   // resolves to the text, Cohere to { text, lang } (docs/spec/0054, S5).
   const transcribe = async pcm => {
     try {

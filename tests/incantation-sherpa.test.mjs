@@ -1,5 +1,5 @@
 // Tests of engines/sherpa.mjs and the engine table
-// (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md), with a fake addon
+// (docs/adr/0025-incantation-uses-one-local-speech-runtime.md), with a fake addon
 // and a fake worker. No model, no Python, no real runtime.
 
 import { test } from 'node:test';
@@ -93,7 +93,7 @@ test('claim 16: warm loads Parakeet and the Phonon worker once; transcribe and s
     const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn(calls) });
     const ms = await engine.warm();
     assert.ok(Number.isInteger(ms));
-    // One recognizer in each of the two workers, each warmed once (docs/spec/0034, S8.3).
+    // One recognizer in each of the two workers, each warmed once (docs/spec/incantation/03-modules.md).
     assert.equal(log.filter(l => l[0] === 'asr').length, 2);
     assert.equal(log.filter(l => l[0] === 'decode').length, 2);
     assert.equal(calls.length, 1);
@@ -257,12 +257,12 @@ const SPEECH_CASES = [
   [' – ', ''],
 ];
 
-test('0050 claim C1: normalizeSpeech replaces em dashes, horizontal bars, and spaced en dashes while keeping compounds and newlines', () => {
+test('normalizeSpeech replaces em dashes, horizontal bars, and spaced en dashes while keeping compounds and newlines', () => {
   for (const [input, expected] of SPEECH_CASES) assert.equal(normalizeSpeech(input), expected, input);
   assert.equal(normalizeSpeech(123), '');
 });
 
-test('0050 claim C1: synthesize normalizes speech before Phonon, returns silent WAV for dash-only input, and keeps retired profiles null', async () => {
+test('synthesize normalizes speech before Phonon, returns silent WAV for dash-only input, and keeps retired profiles null', async () => {
   const f = fixture();
   try {
     const calls = [];
@@ -286,7 +286,7 @@ test('0050 claim C1: synthesize normalizes speech before Phonon, returns silent 
   }
 });
 
-test('0050 claim C1: phonon-worker.py runtime loop normalizes spoken text and short-circuits empty/non-string input without calling tts.synth', t => {
+test('phonon-worker.py runtime loop normalizes spoken text and short-circuits empty/non-string input without calling tts.synth', t => {
   const here = dirname(fileURLToPath(import.meta.url));
   const workerPath = join(here, '..', 'skills', 'incantation', 'scripts', 'engines', 'phonon-worker.py');
   const py = ['python3', 'python'].find(cmd => {
@@ -352,7 +352,7 @@ test('0050 claim C1: phonon-worker.py runtime loop normalizes spoken text and sh
   assert.equal(out.trim(), 'ok');
 });
 
-test('0050 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
+test('makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
   const f = fixture();
   try {
     let addonLoaded = false;

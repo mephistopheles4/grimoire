@@ -20,7 +20,7 @@ import {
 } from './voice-relay.ts'
 
 // The Incantation page in a browser, as the mod opens it and answers it
-// (docs/spec/0028-voice-page-in-a-browser.md, S4 and S5). The Brigade service answers the page. It
+// (incantation C27). The Brigade service answers the page. It
 // opens by itself when this chat has started voice, from the mic band's button, and when the owner
 // types /incantation browser. The mod gives the page's one-time link to the app's own tool for the
 // Browser pane, and keeps it nowhere.
@@ -48,7 +48,7 @@ const IN_DEFAULT = 'voicePageInDefault'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 
-/** What the mod answers `/incantation page-mic on` and `off` (docs/spec/0044-incantation-hears-through-the-page.md, S11, Rollback). */
+/** What the mod answers `/incantation page-mic on` and `off` (incantation C28). */
 export const PAGE_MIC_SAYS = {
   on: "The page's mic is on. From the next voice start, the Incantation page in a browser hears you while it is open.",
   off: "The page's mic is off. From the next voice start, the PC's mic alone hears you. To forget it, remove this site's mic permission in the browser.",
@@ -56,7 +56,7 @@ export const PAGE_MIC_SAYS = {
   failed: 'That could not be kept, so it is as it was. Try again.',
 } as const
 
-/** `/incantation page-mic on` or `off`: whether the page may hold the mic (0044, S11). Any other text is not this. */
+/** `/incantation page-mic on` or `off`: whether the page may hold the mic (incantation C28). Any other text is not this. */
 export function pageMicCommand(args: unknown): 'on' | 'off' | undefined {
   const asked = typeof args === 'string' ? /^\s*page-mic\s+(on|off)\s*$/i.exec(args) : null
   return asked ? (asked[1]!.toLowerCase() as 'on' | 'off') : undefined

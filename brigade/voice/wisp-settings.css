@@ -1,4 +1,4 @@
-/* Wisp settings popover on PC pages (docs/spec/0050-wisp-settings-and-group-voice.md, S5.5). */
+/* Wisp settings popover on PC pages (incantation C56). */
 .wisp-btn .tip { left: auto; right: -1px; }
 .start-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .start-actions .button { margin-top: 0; }

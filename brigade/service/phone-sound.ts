@@ -1,4 +1,4 @@
-// The service's end of the phone pipe, version 2 (docs/spec/0034-incantation-from-a-phone.md, S8.2 and S8.3,
+// The service's end of the phone pipe, version 2 (docs/spec/incantation/03-modules.md,
 // revision 15): each phone's samples up to the listener, under the number this end gives it, and the
 // listener's lines down to them. The listener makes the pipe and writes its name, token and pipe version to
 // `run/phone` in its run folder; this joins it when a phone or the PC's page needs it, and sends the token
@@ -6,7 +6,7 @@
 //
 // Every joined phone that presses for its mic opens it here as `o`, beside the others, up to 6 (S8.3), and
 // takes nothing from any device; the PC's page is the PC's own mic, with `g`/`l` and samples under number 0
-// (0044, S4.4 as revision 15 changed it). Every line, stop and voice the listener sends goes to every phone
+// (incantation C28 as revision 15 changed it). Every line, stop and voice the listener sends goes to every phone
 // with an open socket, `/socket` or `/listen`, a voice never to the phone it came from (S8.7).
 //
 // Each message is a type byte, a 4-byte length (big-endian) and its bytes, as skills/incantation/scripts/phone.mjs reads them.
@@ -25,7 +25,7 @@ export type Take = 'open' | 'off' | 'full'
 export type PhoneSound = {
   /** The phone `id` opens its mic beside the others, its lines named by `tag`, and takes nothing from any device (S6.7). */
   take(id: string, tag: string): Promise<Take>
-  /** The PC's Incantation page is the PC's mic now, under no tag (docs/spec/0044-incantation-hears-through-the-page.md, S5.3): `g`. False when voice is off at the PC. The listener may still answer `r`. */
+  /** The PC's Incantation page is the PC's mic now, under no tag (incantation C28): `g`. False when voice is off at the PC. The listener may still answer `r`. */
   takePage(id: string): Promise<boolean>
   /** That phone has a new tag, after its mark changed. Never a take. */
   retag(id: string, tag: string): void
@@ -43,9 +43,9 @@ export type PhoneSound = {
   hear(id: string, isHearing: boolean): void
   /** Whether the person's mute at the PC holds over the page as the PC's mic, as the listener said. Never about a phone. */
   isMutedAtPc(): boolean
-  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, docs/spec/0050 S6.1). */
+  /** Pushes the count of non-mine joined phones to the listener (`'u'` frame, incantation C56). */
   room(peers: number): void
-  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (docs/spec/0050 S6.1). */
+  /** Re-syncs the latest non-mine peer count to a running listener pipe if present (incantation C56). */
   syncRoom(): void
   close(): void
 }
@@ -77,7 +77,7 @@ const numberOf = (n: number) => {
   return b
 }
 
-/** The listener's `run/phone`, or undefined while no listener runs. `page` is whether it knows `g` (0044, S5.4); `version` its pipe version, 1 when it names none. */
+/** The listener's `run/phone`, or undefined while no listener runs. `page` is whether it knows `g` (incantation C28); `version` its pipe version, 1 when it names none. */
 function runPhoneOf(home: string): { pipe: string; token: Buffer; page: boolean; room: boolean; version: number } | undefined {
   try {
     const given = JSON.parse(readFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), 'utf8')) as { pipe?: unknown; token?: unknown; page?: unknown; room?: unknown; pipe_version?: unknown }
@@ -99,7 +99,7 @@ function pipeOf(home: string): PipeAt | undefined {
 }
 
 /**
- * The pipe a held listener gave its holder in its first line (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.1),
+ * The pipe a held listener gave its holder in its first line (docs/spec/incantation/03-modules.md),
  * read as `run/phone` is: its token never goes to a file, so the holder passes it here. Undefined for anything else.
  */
 export function pipeFromHolder(given: unknown, home: string): PipeAt | undefined {
@@ -110,7 +110,7 @@ export function pipeFromHolder(given: unknown, home: string): PipeAt | undefined
   return { pipe: at.pipe, token: Buffer.from(at.token, 'hex'), page: at.page === 1, room: at.room === 1 }
 }
 
-/** Whether the listener running now takes the page as the PC's mic: its `run/phone` has `"page": 1` (0044, S5.4) and this pipe version. */
+/** Whether the listener running now takes the page as the PC's mic: its `run/phone` has `"page": 1` (incantation C28) and this pipe version. */
 export const knowsPage = (home: string): boolean => pipeOf(home)?.page === true
 /** Whether a listener runs whose pipe version is not this end's: the pages say so (S8.2, claim 19). */
 export const versionsDiffer = (home: string): boolean => {
@@ -126,15 +126,15 @@ export type SoundRoute = {
   ended(id: string): void
   /** The person's mute at the PC holds over `id`, the page as the PC's mic, or no longer does. */
   muted?(id: string, isMuted: boolean): void
-  /** The listener let `id` go after the quiet time (S8.3; 0044, S4.5). */
+  /** The listener let `id` go after the quiet time (S8.3; incantation C28). */
   dropped?(id: string): void
-  /** The listener refused the page's take `g` (`r`, 0044 S5.3): ffmpeg keeps the PC's mic. */
+  /** The listener refused the page's take `g` (`r`, incantation C28): ffmpeg keeps the PC's mic. */
   refused?(id: string): void
 }
 
 export function openPhoneSound({ home, at: given, down, ended, muted = () => {}, dropped = () => {}, refused = () => {}, connectMs = 2000 }: SoundRoute & {
   home: string
-  /** The pipe from its caller, a listener's holder, in place of `run/phone` (docs/spec/0053, S4.1). */
+  /** The pipe from its caller, a listener's holder, in place of `run/phone` (docs/spec/incantation/03-modules.md). */
   at?: () => PipeAt | undefined
   connectMs?: number
 }): PhoneSound {
@@ -167,7 +167,7 @@ export function openPhoneSound({ home, at: given, down, ended, muted = () => {},
   const phoneOf = (n: number) => [...phones].find(([, number]) => number === n)?.[0]
   /**
    * Joins the pipe when someone needs it and a listener of this version runs: a phone that hears (S8.7.1), or the room's
-   * count for a listener that takes it (spec 0050, S6.1); with a pipe joined, tells it the count. One trigger for both.
+   * count for a listener that takes it (incantation C56); with a pipe joined, tells it the count. One trigger for both.
    */
   function sync(): void {
     if (isClosed) return
@@ -248,7 +248,7 @@ export function openPhoneSound({ home, at: given, down, ended, muted = () => {},
         const body = held.subarray(5, 5 + length)
         held = held.subarray(5 + length)
         if (type === 'a' || type === 'r') {
-          // The listener's answer to the page's `g` (0044, S5.3; contract amendment 2).
+          // The listener's answer to the page's `g` (incantation C28; contract amendment 2).
           if (body.length !== 0) return void socket.destroy()
           answer(type === 'a')
           continue
@@ -292,7 +292,7 @@ export function openPhoneSound({ home, at: given, down, ended, muted = () => {},
             down(id, { voice: Buffer.from(frame), speaker: n })
           }
         } else if (type === 'z') {
-          // PC-only preview WAV (docs/spec/0050, S5.3): strictly to the PC page hearer, never LAN phones.
+          // PC-only preview WAV (incantation C56): strictly to the PC page hearer, never LAN phones.
           if (page !== undefined) down(page, { wav: Buffer.from(body.subarray(4)), line: n })
         } else return void socket.destroy()
       }
@@ -394,7 +394,7 @@ export const PAGE_HOLDER = 'page'
 export type SharedSound = {
   /** A view of the pipe for those holders `isMine` names: what it sends about others is dropped, and it sees only its own holder. */
   join(route: SoundRoute, isMine: (id: string) => boolean): PhoneSound
-  /** Re-syncs the latest non-mine peer count to a running listener pipe (docs/spec/0050, S6.1). */
+  /** Re-syncs the latest non-mine peer count to a running listener pipe (incantation C56). */
   syncRoom(): void
   close(): void
 }

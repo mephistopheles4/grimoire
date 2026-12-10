@@ -1,4 +1,4 @@
-// End of turn (docs/spec/0001, S5.8). The gate ends a turn after a
+// End of turn (docs/spec/incantation/03-modules.md). The gate ends a turn after a
 // stretch of silence; a pause mid-thought did that too, and the session answered
 // half a sentence. Here Pipecat's Smart Turn (engines/turn-worker.py) hears from
 // the voice whether the person sounds finished. A turn that sounds unfinished is

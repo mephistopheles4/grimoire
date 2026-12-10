@@ -1,4 +1,4 @@
-// The port kept for the PC's Incantation page (docs/spec/0044-incantation-hears-through-the-page.md,
+// The port kept for the PC's Incantation page (incantation C28,
 // S7.2). A browser keeps its mic grant per origin, and the origin has the port, so the page listens on
 // the same one at each link. It is picked once per install from 20000 to 29999, below every system's
 // ephemeral range, and kept in `page-port.json` in the service's state folder, where the owner can change it.

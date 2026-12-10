@@ -1,5 +1,5 @@
 // The mic's loudness, or Claude's while a line plays, as a short row of digits,
-// for a band and a page that draw it (#208, T16; docs/spec/0029, S3). Numbers only: no audio, no text, and nothing from which words
+// for a band and a page that draw it (#208, T16; brigade/voice/DESIGN.md). Numbers only: no audio, no text, and nothing from which words
 // could be rebuilt. One digit, 0 to 8, is the loudest frame of a 250 ms bucket
 // on a scale from -60 to -15 dBFS; the row holds the last 24 buckets, 6 s.
 
@@ -49,7 +49,7 @@ export class Meter {
   }
 }
 
-// Who is heard now, for the chips beside the creature (docs/spec/0051-voice-page-shows-who-is-speaking.md, S3.1): each source
+// Who is heard now, for the chips beside the creature (incantation C55): each source
 // by its tag, `''` for this computer's mic, in the order each started, kept `lingerMs` after it was last heard, at most `max`.
 // Tags only: never a heard word.
 export class Speakers {

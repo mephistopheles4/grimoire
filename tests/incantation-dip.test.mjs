@@ -1,4 +1,4 @@
-// Other sound goes down while a line plays (docs/spec/0018). Claims 1 to 5 run the
+// Other sound goes down while a line plays (incantation C24). Claims 1 to 5 run the
 // real worker's passes through tests/incantation-dip-worker.py; claims 6 to 9 are
 // the Node side, with a fake worker, and the listener with a fake dip.
 
@@ -19,7 +19,7 @@ import { cli, rig, spoken, texts, tick, until, wait } from './incantation-listen
 const LIMIT = 5000;
 
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0);
-test('0018 claims 1 to 5: the worker lowers once, keeps what the person moved, repairs after a kill, and follows the rules for what is lowered', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
+test('the worker lowers once, keeps what the person moved, repairs after a kill, and follows the rules for what is lowered', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
   const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-dip-worker.py', import.meta.url)), DIP_WORKER], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);
   assert.ok(Number(/^Ran (\d+) tests/m.exec(r.stderr)?.[1]) >= 25, r.stderr);
@@ -42,7 +42,7 @@ function fakeWorker(options = {}) {
   return { dip, child, sent, calls, say: line => child.stdout.write(`${line}\n`) };
 }
 
-test('0018 claim 6: the worker starts as the others do, and on Linux also with what finds the sound server', () => {
+test('the worker starts as the others do, and on Linux also with what finds the sound server', () => {
   for (const platform of ['linux', 'darwin', 'win32']) {
     const { calls: [{ file, args, opts }] } = fakeWorker({ platform });
     assert.equal(file, 'PY');
@@ -54,7 +54,7 @@ test('0018 claim 6: the worker starts as the others do, and on Linux also with w
   }
 });
 
-test('0018 claim 6: a late answer lifts nothing and is not taken for the next one', async t => {
+test('a late answer lifts nothing and is not taken for the next one', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { dip, sent, say } = fakeWorker();
   const first = dip.down();
@@ -72,7 +72,7 @@ test('0018 claim 6: a late answer lifts nothing and is not taken for the next on
   assert.equal(dip.missing, false);
 });
 
-test('0018 claim 6: lines said back to back keep one dip, which ends 600 ms after the last', async t => {
+test('lines said back to back keep one dip, which ends 600 ms after the last', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { dip, sent, say } = fakeWorker();
   for (const n of [1, 2]) {
@@ -89,7 +89,7 @@ test('0018 claim 6: lines said back to back keep one dip, which ends 600 ms afte
   assert.deepEqual(sent, ['down 1', 'down 2', 'up']);
 });
 
-test('0018 claim 6: close ends stdin at once, and kills only after a second', async t => {
+test('close ends stdin at once, and kills only after a second', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const good = fakeWorker();
   const closed = good.dip.close();
@@ -108,7 +108,7 @@ test('0018 claim 6: close ends stdin at once, and kills only after a second', as
   assert.deepEqual(stuck.child.kills, ['SIGKILL']);
 });
 
-test('0018 claim 6: a worker that says none, exits or cannot start is missing, and holds up no line', async () => {
+test('a worker that says none, exits or cannot start is missing, and holds up no line', async () => {
   const no = fakeWorker();
   const down = no.dip.down();
   no.say('none 1');
@@ -143,7 +143,7 @@ const wav = samples => {
   return b;
 };
 
-test('0018 claim 8: the lift is exact below the knee and never reaches past full scale', () => {
+test('the lift is exact below the knee and never reaches past full scale', () => {
   const plain = [0, 1000, -1000, 13000, -13000, 16000, 24000, -24000, 32767, -32768];
   const got = [...wavSamples(liftWav(wav(plain), 6)).samples];
   const gain = 10 ** (6 / 20);
@@ -156,7 +156,7 @@ test('0018 claim 8: the lift is exact below the knee and never reaches past full
   assert.equal(liftWav(odd, 6), odd, 'what is no plain WAV plays as it is');
 });
 
-test('0018 claim 8: the steady player plays the lifted line, and the canceller gets the plain one', () => {
+test('the steady player plays the lifted line, and the canceller gets the plain one', () => {
   const written = [];
   const reference = [];
   const child = new EventEmitter();
@@ -204,7 +204,7 @@ const started = async (t, options) => {
   return { r, listener };
 };
 
-test('0018 claim 7: the sound is down before a line starts, and comes up when it ends or fails', async t => {
+test('the sound is down before a line starts, and comes up when it ends or fails', async t => {
   let playing = 0;
   const dip = fakeDip({ hold: () => (playing = r.player.plays.length) });
   const { r } = await started(t, { dip });
@@ -218,7 +218,7 @@ test('0018 claim 7: the sound is down before a line starts, and comes up when it
   assert.deepEqual(dip.log, ['down', 'up', 'down', 'up']);
 });
 
-test('0018 claim 7: the sound comes up after a barge-in and after a line a kept turn cut', async t => {
+test('the sound comes up after a barge-in and after a line a kept turn cut', async t => {
   const barged = fakeDip();
   const { r } = await started(t, { dip: barged });
   r.push(1000, 34);
@@ -240,7 +240,7 @@ test('0018 claim 7: the sound comes up after a barge-in and after a line a kept 
   assert.deepEqual(kept.log, ['down', 'up']);
 });
 
-test('0018 claim 7: a stop closes the dip after the player', async t => {
+test('a stop closes the dip after the player', async t => {
   const dip = fakeDip();
   const { r, listener } = await started(t, { dip });
   await spoken(r, 'A line.');
@@ -254,7 +254,7 @@ test('0018 claim 7: a stop closes the dip after the player', async t => {
   assert.ok(dip.log.includes('close'));
 });
 
-test('0018 claim 7: a person who starts to speak while the sound goes down is not spoken over', async t => {
+test('a person who starts to speak while the sound goes down is not spoken over', async t => {
   let release;
   const held = new Promise(r => (release = r));
   const dip = fakeDip({ hold: n => (n === 1 ? held : undefined) });
@@ -272,7 +272,7 @@ test('0018 claim 7: a person who starts to speak while the sound goes down is no
   assert.deepEqual(dip.log, ['down', 'up', 'down']);
 });
 
-test('0018 claim 7: a spinner word and a muted voice make no dip', async t => {
+test('a spinner word and a muted voice make no dip', async t => {
   const dip = fakeDip();
   const { r } = await started(t, { dip });
   await until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the spinner words are made', LIMIT);
@@ -284,7 +284,7 @@ test('0018 claim 7: a spinner word and a muted voice make no dip', async t => {
   assert.deepEqual(dip.log, []);
 });
 
-test('0018 claim 8: without the steady player the fallback gets the lifted line, and the canceller the plain one', async t => {
+test('without the steady player the fallback gets the lifted line, and the canceller the plain one', async t => {
   const plain = wav(new Array(24_000).fill(1000));
   let top = 0;
   const aec = { active: true, close() {}, process: async (mic, ref) => ((top = Math.max(top, ref.readInt16LE(0))), mic) };
@@ -308,7 +308,7 @@ const said = async (home, command) => {
   return out.join('');
 };
 
-test('0018 claim 9: dip-off and dip-on hold from the next line, and leave no key in the file when on', async t => {
+test('dip-off and dip-on hold from the next line, and leave no key in the file when on', async t => {
   const dip = fakeDip();
   const { r } = await started(t, { dip });
   const line = async () => {
@@ -327,7 +327,7 @@ test('0018 claim 9: dip-off and dip-on hold from the next line, and leave no key
   assert.deepEqual(dip.log, ['down', 'up']);
 });
 
-test('0018 claim 9: with no settings the commands say so and write nothing', async t => {
+test('with no settings the commands say so and write nothing', async t => {
   const r = rig();
   t.after(r.cleanup);
   writeFileSync(settingsPath(r.home), '{"dip":"no"}');
@@ -335,7 +335,7 @@ test('0018 claim 9: with no settings the commands say so and write nothing', asy
   assert.equal(readFileSync(settingsPath(r.home), 'utf8'), '{"dip":"no"}');
 });
 
-test('0018 claim 9: dip-none comes once, with another delivery, and never with the dip off', async t => {
+test('dip-none comes once, with another delivery, and never with the dip off', async t => {
   assert.equal(waitLines('dip-none\n'), 'dip-none\n');
   const hear = async r => {
     r.turn();

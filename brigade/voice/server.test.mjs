@@ -1,4 +1,4 @@
-// The voice server (docs/spec/0023-incantation-page.md, S5 and S8), as an app and its page call
+// The voice server (docs/spec/incantation/03-modules.md), as an app and its page call
 // it. The claim numbers are that spec's S13. The listener is the stand-in beside this file;
 // tests/brigade-voice.test.mjs has one test with the skill's own. No test opens a microphone.
 
@@ -888,7 +888,7 @@ test('a listener that can\'t be started, or goes without a word, has ended', asy
   }
 });
 
-test('0050 claim C2: voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
+test('voice.ts returns chronological lines while on (capped at 40 and 4,000 chars), ignores refused replies, and clears on finish', async () => {
   const { model, page, listener, last } = await voiceOn();
   assert.deepEqual((await page.view()).lines, []);
 
@@ -923,14 +923,14 @@ test('0050 claim C2: voice.ts returns chronological lines while on (capped at 40
   assert.equal(capped.length, 40);
   assert.equal(capped.at(-1).text, 'turn 39');
 
-  // Stopping clears server-retained lines (`over` returns zero words per 0023 S5.2).
+  // Stopping clears server-retained lines (`over` returns zero words per docs/spec/incantation/03-modules.md).
   await page.stop();
   await pass(1000);
   const ov = await page.view();
   assert.deepEqual({ state: ov.state, why: ov.why, lines: ov.lines, heard: ov.heard, said: ov.said }, { state: 'over', why: 'button', lines: undefined, heard: undefined, said: undefined });
 });
 
-test('0050 claim C2: batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
+test('batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
   const { page, listener } = await voiceOn({
     take: async (_, n) => (n === 2 ? new Promise(done => setTimeout(() => done('taken'), 200)) : undefined),
   });
@@ -947,7 +947,7 @@ test('0050 claim C2: batched and multi-line lost deliveries keep missed entries 
   assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
 });
 
-test('0050 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
+test('voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
   const home = mkdtempSync(join(tmpdir(), 'gbv-wisp-'));
   mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
   const settingsFile = join(home, '.grimoire', 'incantation', 'settings.json');
@@ -1054,12 +1054,12 @@ test('0050 claims C6 & C8: voice_settings enforces app-only, fits() validation, 
   }
 });
 
-// --- guests, in a Codex or Antigravity chat (docs/spec/0053, S4.1 and S5) ---
+// --- guests, in a Codex or Antigravity chat (docs/spec/incantation/03-modules.md) ---
 
 const GUEST = '[voice from Ana on "Kitchen"]';
 const MINE = '[voice from the owner on "Pixel"]';
 
-test('0053 claim 2: a guest\'s line begins [guest, the owner\'s phone keeps the owner\'s label, and the PC\'s mic is [voice]', async () => {
+test('a guest\'s line begins [guest, the owner\'s phone keeps the owner\'s label, and the PC\'s mic is [voice]', async () => {
   const away = await voiceOn();
   await away.listener.hears('hello from the kitchen', { from: GUEST });
   assert.match(away.last().text, /^\[guest from Ana on "Kitchen"\] Heard: "hello from the kitchen" · plays 0 · line \d+-[a-z0-9]{4}$/);
@@ -1082,7 +1082,7 @@ test('0053 claim 2: a guest\'s line begins [guest, the owner\'s phone keeps the 
   assert.ok(codex.last().text.startsWith(`[voice ${code}] on "Pixel" Heard: "hello"`));
 });
 
-test('0053 claim 2: no line holds turns of two speakers', async () => {
+test('no line holds turns of two speakers', async () => {
   let release;
   const held = new Promise(done => (release = done));
   const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
@@ -1103,7 +1103,7 @@ test('0053 claim 2: no line holds turns of two speakers', async () => {
   for (const text of texts) assert.equal((text.match(/\[(?:voice|guest)/g) ?? []).length, 1, text);
 });
 
-test('0053 claim 3: after a say-back a guest\'s turn leaves it waiting until the next plain say; the owner\'s phone and mic still answer it', async () => {
+test('after a say-back a guest\'s turn leaves it waiting until the next plain say; the owner\'s phone and mic still answer it', async () => {
   for (const owner of [null, MINE]) {
     const { model, listener, last } = await voiceOn();
     await listener.hears('delete the branch');
@@ -1123,7 +1123,7 @@ test('0053 claim 3: after a say-back a guest\'s turn leaves it waiting until the
   assert.equal(await model.working(last().id), 'working', 'the hold lasts until the model\'s next plain say');
 });
 
-test('0053 claim 3: a guest\'s closing phrase is an ordinary line; the owner\'s phone\'s ends voice', async () => {
+test('a guest\'s closing phrase is an ordinary line; the owner\'s phone\'s ends voice', async () => {
   const { listener, relayed } = await voiceOn();
   await listener.hears('stop', { from: GUEST });
   await listener.hears('goodbye', { from: GUEST });
@@ -1134,7 +1134,7 @@ test('0053 claim 3: a guest\'s closing phrase is an ordinary line; the owner\'s 
   assert.equal(listener.isOver, true);
 });
 
-test('0053 S4.1: the listener\'s first line gives the phone pipe, and each wait its tag', async () => {
+test('the listener\'s first line gives the phone pipe, and each wait its tag', async () => {
   const program = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill() {} });
   const listener = openListener(program);
   const at = { pipe: 'made-up', token: 'a'.repeat(64), pipe_version: 2, page: 1, room: 1 };
@@ -1163,14 +1163,14 @@ test('0053 S4.1: the listener\'s first line gives the phone pipe, and each wait 
   }
 });
 
-test('0053 S5.2: a tag is the owner\'s only in the owner\'s form; anything else is a guest', () => {
+test('a tag is the owner\'s only in the owner\'s form; anything else is a guest', () => {
   assert.deepEqual(speakerOf(null), { kind: 'pc' });
   assert.deepEqual(speakerOf(MINE), { kind: 'owner-phone', phone: 'Pixel' });
   assert.deepEqual(speakerOf(GUEST), { kind: 'guest', person: 'Ana', phone: 'Kitchen' });
   for (const odd of ['[voice] made up', '[voice from the owner on "a"] and more', '', '[voice from the owner on "x"y"]']) assert.equal(speakerOf(odd).kind, 'guest', odd);
 });
 
-test('0053 claim 3: the tool descriptions name [guest as never the owner\'s, and no longer name the [voice from …] forms', async () => {
+test('the tool descriptions name [guest as never the owner\'s, and no longer name the [voice from …] forms', async () => {
   const { modelTools } = await import('./tools.ts');
   for (const app of APPS) {
     for (const { name, description } of modelTools(app)) {
@@ -1184,7 +1184,7 @@ test('0053 claim 3: the tool descriptions name [guest as never the owner\'s, and
   }
 });
 
-// --- the phone room (docs/spec/0053-voice-page-the-same-in-every-app.md, S4.2 and S4.3; its claims 6 and 9) ---
+// --- the phone room (docs/spec/incantation/03-modules.md; its claims 6 and 9) ---
 
 /** A room over a real TLS listener on 127.0.0.1, with a lock of its own. */
 async function roomOptions() {
@@ -1212,7 +1212,7 @@ async function roomOptions() {
   };
 }
 
-test('0053 S7: with VOICE_ROOM off no client is told of voice_multiplayer, and a call of it is no tool', async () => {
+test('with VOICE_ROOM off no client is told of voice_multiplayer, and a call of it is no tool', async () => {
   const app = await connection({ hasRoom: false });
   const { tools } = await app.ask('tools/list');
   assert.equal(tools.some(tool => tool.name === 'voice_multiplayer'), false);
@@ -1221,7 +1221,7 @@ test('0053 S7: with VOICE_ROOM off no client is told of voice_multiplayer, and a
 });
 
 for (const name of APPS) {
-  test(`0053 claim 9: in ${name} voice_multiplayer is the page's alone: refused to the model, a helper, another page and a page without the starter's key`, async () => {
+  test(`in ${name} voice_multiplayer is the page's alone: refused to the model, a helper, another page and a page without the starter's key`, async () => {
     const { folder, room } = await roomOptions();
     try {
       const { app, page } = await voiceOn({ app: name, hasRoom: true, room });
@@ -1240,7 +1240,7 @@ for (const name of APPS) {
   });
 }
 
-test('0053 claims 6 and 10: the room opens on the starter page\'s press, gives no join code, tells the chat, and closes when voice stops', async () => {
+test('the room opens on the starter page\'s press, gives no join code, tells the chat, and closes when voice stops', async () => {
   mock.timers.reset();
   const { folder, room } = await roomOptions();
   try {
@@ -1264,7 +1264,7 @@ test('0053 claims 6 and 10: the room opens on the starter page\'s press, gives n
   }
 });
 
-test('0053 claim 2: when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told under the owner\'s label', async () => {
+test('when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told under the owner\'s label', async () => {
   for (const [order, ends] of [
     [['one', 'guest talk', "don't do that", 'stop'], /^\[voice\] Heard: "don't do that" · plays 0 \| then: Heard: "stop" · plays 0 · voice ended: the owner said so · line /],
     // The listener ends with a guest's line the last one waiting: the end gets a line of its own.
@@ -1284,7 +1284,7 @@ test('0053 claim 2: when voice closes with a guest\'s line queued, every speaker
   }
 });
 
-test('0053 claim 2: a notice heard before a guest\'s turn goes in a line of its own, not under the guest\'s label', async () => {
+test('a notice heard before a guest\'s turn goes in a line of its own, not under the guest\'s label', async () => {
   let release;
   const held = new Promise(done => (release = done));
   const { listener, relayed } = await voiceOn({ take: async (_, n) => (n === 2 ? (await held, 'taken') : 'taken') });
@@ -1299,13 +1299,13 @@ test('0053 claim 2: a notice heard before a guest\'s turn goes in a line of its 
 });
 
 // tests/incantation-phone.test.mjs reads LISTEN_ARGS through listen.mjs's own command line.
-test('0053 S4.1: the server starts the listener with the phone pipe by name', () => {
+test('the server starts the listener with the phone pipe by name', () => {
   let given;
   runListener(undefined, (_file, args) => ((given = args), new EventEmitter()));
   assert.deepEqual(given.slice(1), LISTEN_ARGS);
 });
 
-test('0053 claim 4: "What was said" names the mic, the owner\'s phone, a guest\'s phone and the chat as the Claude Code page does, and the owner\'s display name stands for You once the room is there', async () => {
+test('"What was said" names the mic, the owner\'s phone, a guest\'s phone and the chat as the Claude Code page does, and the owner\'s display name stands for You once the room is there', async () => {
   mock.timers.reset();
   const { folder, room } = await roomOptions();
   try {
@@ -1333,7 +1333,7 @@ test('0053 claim 4: "What was said" names the mic, the owner\'s phone, a guest\'
   }
 });
 
-test('0053 claim 6: the server\'s end closes the room: it frees the lock and keeps no phone', async () => {
+test('the server\'s end closes the room: it frees the lock and keeps no phone', async () => {
   mock.timers.reset();
   const { folder, room } = await roomOptions();
   try {
@@ -1347,7 +1347,7 @@ test('0053 claim 6: the server\'s end closes the room: it frees the lock and kee
   }
 });
 
-// --- the pop-out: the page in the browser, which the voice server serves itself (docs/spec/0053, S4.4; its claims 8, 9, 10 and 12) ---
+// --- the pop-out: the page in the browser, which the voice server serves itself (docs/spec/incantation/03-modules.md; its claims 8, 9, 10 and 12) ---
 
 /** An opener that keeps each link it is given, as the system's opener would get it, or fails as one can. */
 function keptOpener({ fails = false } = {}) {
@@ -1376,7 +1376,7 @@ async function signIn(link) {
 }
 
 for (const name of APPS) {
-  test(`0053 claims 9 and 12: in ${name} voice_popout is the starter page's alone, while voice is on, and its link goes to the opener and nowhere else`, async () => {
+  test(`in ${name} voice_popout is the starter page's alone, while voice is on, and its link goes to the opener and nowhere else`, async () => {
     mock.timers.reset();
     const opener = keptOpener();
     const app = await connection({ app: name, opener });
@@ -1410,7 +1410,7 @@ for (const name of APPS) {
   });
 }
 
-test('0053 claim 8: the pop-out page gets the PC\'s view and switches, and none of the chat\'s tools: no sentence, lost line, queue or start', async () => {
+test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s tools: no sentence, lost line, queue or start', async () => {
   mock.timers.reset();
   const opener = keptOpener();
   const { app, page: frame, listener } = await voiceOn({ app: 'codex', opener });
@@ -1440,7 +1440,7 @@ test('0053 claim 8: the pop-out page gets the PC\'s view and switches, and none 
   }
 });
 
-test('0053 S4.4: the pop-out page holds the mic only under the page\'s gates, and each refusal names its next step', async () => {
+test('the pop-out page holds the mic only under the page\'s gates, and each refusal names its next step', async () => {
   mock.timers.reset();
   const opener = keptOpener();
   const { app, page: frame } = await voiceOn({ opener });
@@ -1448,7 +1448,7 @@ test('0053 S4.4: the pop-out page holds the mic only under the page\'s gates, an
     await frame.popout();
     const page = await signIn(opener.links[0]);
     const answer = await page.call('voice_sound', { engine: 'chrome' });
-    assert.equal(answer.data, undefined, 'no ticket by default: the page\'s mic is on nowhere by default (0044, S8.4)');
+    assert.equal(answer.data, undefined, 'no ticket by default: the page\'s mic is on nowhere by default (incantation C28)');
     assert.equal(typeof answer.refused, 'string');
     assert.equal(typeof answer.next, 'string');
     assert.doesNotMatch(`${answer.refused} ${answer.next}`, /NEXT:/, 'the reason and its next step apart, as page-mic.js reads them');
@@ -1457,7 +1457,7 @@ test('0053 S4.4: the pop-out page holds the mic only under the page\'s gates, an
   }
 });
 
-test('0053 S6.2: the join code goes to the pop-out page in the browser, and never in an answer through the app', async () => {
+test('the join code goes to the pop-out page in the browser, and never in an answer through the app', async () => {
   mock.timers.reset();
   const { folder, room } = await roomOptions();
   const opener = keptOpener();
@@ -1483,7 +1483,7 @@ test('0053 S6.2: the join code goes to the pop-out page in the browser, and neve
   }
 });
 
-test('0053 claim 10: an opener that fails is told in fixed words: no link, port or code', async () => {
+test('an opener that fails is told in fixed words: no link, port or code', async () => {
   mock.timers.reset();
   const lines = [];
   const { app, page } = await voiceOn({ opener: keptOpener({ fails: true }), failed: line => lines.push(line) });

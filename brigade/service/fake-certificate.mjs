@@ -1,5 +1,5 @@
 // A self-signed ECDSA P-256 certificate made with Node alone, for the tests of the phone listener
-// (phone.test.mjs). Windows makes the real one (docs/spec/0034-incantation-from-a-phone.md, S5.1);
+// (phone.test.mjs). Windows makes the real one (docs/spec/incantation/03-modules.md);
 // this one lets the tests serve TLS on any system, the Linux container included.
 
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';

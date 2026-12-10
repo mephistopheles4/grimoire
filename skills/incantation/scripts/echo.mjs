@@ -1,4 +1,4 @@
-// The echo guard (docs/spec/0001, S5.8). On a laptop speaker the mic hears the
+// The echo guard (docs/spec/incantation/03-modules.md). On a laptop speaker the mic hears the
 // listener's own voice. The layers here:
 //
 //   isEcho(text, spoken)  a heard turn that only repeats a line just spoken
@@ -221,7 +221,7 @@ export function onWords(stream, handlers) {
 /** The speaker's own output, through engines/loopback.ps1, as 16 kHz samples
  *  handed to `onSamples`. Windows only; `active` while the capture runs, so the
  *  caller can fall back to the player's samples. The script follows the default
- *  output, and `changed` and `lost` are called as it moves (docs/spec/0012, S4). */
+ *  output, and `changed` and `lost` are called as it moves (incantation C23). */
 export function makeLoopback({ onSamples, changed = () => {}, lost = () => {}, home = homedir(), platform = process.platform, env = process.env, script = LOOPBACK_SCRIPT, spawn = nodeSpawn, exists = existsSync } = {}) {
   const off = { active: false, close() {} };
   if (platform !== 'win32' || !exists(script)) return off;

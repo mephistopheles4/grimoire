@@ -1,4 +1,4 @@
-// Setup (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md). The person runs it in their own
+// Setup (docs/adr/0025-incantation-uses-one-local-speech-runtime.md). The person runs it in their own
 // terminal, never a session: device and profile names go to that terminal
 // only. It writes ~/.grimoire/incantation/settings.json, where listen.mjs's dip-off
 // and dip-on change one key.
@@ -8,10 +8,10 @@
 //   node setup.mjs choose <index> <stamp> <profile id> [parakeet | cohere]
 //                                                       checks all three, pins ffmpeg, writes the settings
 //   node setup.mjs runtime plan | install | verify [parakeet | cohere]
-//                                                       the speech runtime (docs/spec/0001, S5.9), with the
+//                                                       the speech runtime (docs/spec/incantation/03-modules.md), with the
 //                                                       hearing model named, else the settings' (docs/spec/0054)
 //   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (docs/spec/0054, S12; wizard.mjs)
-//   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (docs/spec/0037)
+//   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (incantation C45)
 
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -221,7 +221,7 @@ async function previewCommand(args, o, platform) {
   }
 }
 
-// `setup.mjs name [<8 hex>]` (0037, S4): with nothing more, the current name;
+// `setup.mjs name [<8 hex>]` (incantation C45): with nothing more, the current name;
 // with 8 hex digits, the new name from observe/name-<8 hex>.txt, a file the
 // session wrote with its file tool, so the person's words never reach a shell.
 // The file is read once and deleted whatever the result; the name is checked,

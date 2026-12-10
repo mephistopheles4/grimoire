@@ -1,7 +1,7 @@
 // The voice page: it shows whether the mic is open, what was heard and what the chat said, and it
-// brings each heard line into the chat (docs/spec/0023-incantation-page.md, S6). In a browser it
+// brings each heard line into the chat (docs/spec/incantation/03-modules.md). In a browser it
 // belongs to a Claude Code chat, whose mod brings the lines, and it only shows and switches what is
-// there (docs/spec/0028-voice-page-in-a-browser.md, S3). DESIGN.md beside
+// there (incantation C27). DESIGN.md beside
 // this file says how it looks, and a letter and number in a comment here name its rule, or with
 // another letter than I one of ../panel/DESIGN.md. How the page reaches its server and the chat
 // is in ../panel/bridge.js, what it draws with in ../panel/draw.js, and the picture under it in creature.js.
@@ -26,13 +26,13 @@
   const creature = createCreature(canvas);
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
   const isBrowser = host.app === undefined;
-  // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (docs/spec/0050, S5.5).
+  // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (incantation C56).
   let multi;
   const wisp = host.canShare !== false && typeof createWispSettings === 'function'
     ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, isVoiceOn: () => isActive() })
     : undefined;
-  // Multiplayer voice: on every PC page whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1). In an app's
-  // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/0053, S6.2).
+  // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md). In an app's
+  // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/incantation/03-modules.md).
   multi = host.canShare !== false && typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, ...(!isBrowser && { popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
@@ -41,7 +41,7 @@
     ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => startButton() })
     : undefined;
   let isSetupAsked = false; // the wizard has asked once whether setup is done
-  // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (docs/spec/0044-incantation-hears-through-the-page.md, S4).
+  // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (incantation C28).
   const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
 
   // --- what the page knows ---
@@ -111,7 +111,7 @@
     tell(await host.send(text, tell));
   }
 
-  // --- in a browser: one call is always open, also from a hidden page. So the service knows that a page is there, and the page hears at once that voice has started (0028, S3) ---
+  // --- in a browser: one call is always open, also from a hidden page. So the service knows that a page is there, and the page hears at once that voice has started (incantation C27) ---
 
   async function watch() {
     let isOn;
@@ -121,7 +121,7 @@
       if (hasEnded) end();
       else if (data && data.isOn !== isOn) {
         isOn = data.isOn;
-        // Heard also while the page is hidden, so the mic goes within 2 seconds of voice ending (0044, S4.6).
+        // Heard also while the page is hidden, so the mic goes within 2 seconds of voice ending (incantation C28).
         pageMic?.voiceIs(isOn === true);
         poll();
       } else if (Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
@@ -170,7 +170,7 @@
   }
   function pollLater() {
     clearTimeout(pollTimer);
-    // A moving creature is worth each digit of the loudness as it comes (0029, S6.5).
+    // A moving creature is worth each digit of the loudness as it comes (brigade/voice/DESIGN.md).
     if (isActive() && !document.hidden && !isEnded) pollTimer = setTimeout(poll, creature.isMoving() && misses === 0 ? QUARTER_SECOND : HALF_SECOND);
   }
 
@@ -353,7 +353,7 @@
     fill(root, [!hasBand() && view?.inPane === true && h('p', { key: 'popout-line', class: 'popout-line small soft' }, popOut()), page()].flat(9).filter(Boolean));
   }
 
-  /** The PC's page: asleep while its voice is muted, awake with its mic muted alone (0034, S8.7.5, GRIM-342). */
+  /** The PC's page: asleep while its voice is muted, awake with its mic muted alone (docs/spec/incantation/03-modules.md, GRIM-342). */
   const pcLook = word => (mic?.voice === 'muted' && view.state === 'on' && !isSilent() ? 'muted' : word === 'muted' ? 'listening' : word);
 
   function render() {
@@ -407,7 +407,7 @@
     mic: [h('rect', { x: 8.75, y: 2.75, width: 6.5, height: 11.5, rx: 3.25 }), h('path', { d: 'M5.25 11a6.75 6.75 0 0 0 13.5 0M12 17.75v3.5M8.75 21.25h6.5' })],
     voice: h('path', { d: 'M3.25 9.25v5.5H7l5.25 4.5V4.75L7 9.25zM15.75 9.25a4 4 0 0 1 0 5.5M18.25 6.5a7.75 7.75 0 0 1 0 11' }),
     stop: h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2.25 }),
-    // A phone's Stop leaves the room (0034, revision 16): a door, for no label is drawn.
+    // A phone's Stop leaves the room (incantation C37): a door, for no label is drawn.
     door: h('path', { d: 'M3.75 20.75h16.5M6.25 20.75V4.75a1.5 1.5 0 0 1 1.5-1.5h8.5a1.5 1.5 0 0 1 1.5 1.5v16M14 12v.5' }),
   };
   let areTipsAway = false; // Escape was pressed, until the pointer or the focus goes on
@@ -427,15 +427,15 @@
   const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
 
-  // --- who is speaking (I41; docs/spec/0051-voice-page-shows-who-is-speaking.md, S2) ---
+  // --- who is speaking (I41; incantation C55) ---
 
-  /** A box with an arrow out of it, the size of the band's text, beside the mic's state: the page in the Browser pane opens in the default browser (0044, S7.1, GRIM-326). */
+  /** A box with an arrow out of it, the size of the band's text, beside the mic's state: the page in the Browser pane opens in the default browser (incantation C28, GRIM-326). */
   const POP_OUT_SIGN = 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5';
   const popOut = () => view?.inPane === true && h('button', {
     key: 'popout', type: 'button', class: 'popout', 'aria-label': 'Open in your browser', title: 'Open in your browser',
     'aria-disabled': busy.has('popout') ? 'true' : undefined, onclick: () => !busy.has('popout') && press('popout', 'voice_popout', {}, { taken: ({ said }) => said }),
   }, h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: POP_OUT_SIGN })));
-  // --- the page in an app's frame holds no mic (docs/spec/0053-voice-page-the-same-in-every-app.md, S3 and S4.4) ---
+  // --- the page in an app's frame holds no mic (docs/spec/incantation/03-modules.md) ---
 
   /** The voice server serves this page in the browser itself, and hands its link to the system's opener alone. */
   const popOutOfFrame = () => !busy.has('popout') && press('popout', 'voice_popout', {}, { taken: ({ said }) => said });
@@ -508,9 +508,9 @@
           framePopOut()],
         multi?.button(),
         wisp?.button(),
-        // A phone's popover of its own mic and sharing, where the PC's page has its QR button (0034, revision 16).
+        // A phone's popover of its own mic and sharing, where the PC's page has its QR button (incantation C37).
         host.button?.(h, () => render()),
-        // On a phone, Stop leaves the room, and voice goes on for everyone else (0034, revision 16).
+        // On a phone, Stop leaves the room, and voice goes on for everyone else (incantation C37).
         host.door ? signButton('door', 'Leave the room', stop, { off: host.door().off }) : signButton('stop', 'Stop voice', stop, {})),
       versionsLine(),
       pageMicLine(),
@@ -520,12 +520,12 @@
 
   // A copy of VERSIONS_LINE in brigade/mic-view.ts: keep them the same.
   const VERSIONS = 'Voice and the Brigade service are from different versions. Stop voice and start it again.';
-  /** The listener and the service speak different pipe versions (docs/spec/0034, S8.2, claim 19): on the PC's page and every phone's. */
+  /** The listener and the service speak different pipe versions (docs/spec/incantation/03-modules.md): on the PC's page and every phone's. */
   function versionsLine() {
     return view.versions === true && h('p', { key: 'versions', class: 'small bad', role: 'status' }, VERSIONS);
   }
 
-  /** Whether this page holds the mic, or why not, and what to do (0044, S4.2 and S7.2). */
+  /** Whether this page holds the mic, or why not, and what to do (incantation C28). */
   function pageMicLine() {
     const said = pageMic?.line();
     return said && h('p', { key: 'page-mic', class: 'small soft page-mic', role: 'status' }, said.text, said.next ? ` ${said.next}` : '');

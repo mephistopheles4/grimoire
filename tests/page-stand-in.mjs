@@ -99,7 +99,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   };
   page.window = window;
   page.createElement = tag => {
-    // The phone's page is no app's frame, and its Join is a form (docs/spec/0034-incantation-from-a-phone.md, S6.1).
+    // The phone's page is no app's frame, and its Join is a form (docs/spec/incantation/03-modules.md).
     if (!hasForms) assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
     return new Element(tag, page);
   };

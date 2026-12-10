@@ -1,4 +1,4 @@
-// A QR code of one short text, for the address that a phone opens (docs/spec/0034-incantation-from-a-phone.md).
+// A QR code of one short text, for the address that a phone opens (docs/spec/incantation/03-modules.md).
 // Byte mode, error correction level M, versions 1 to 10: up to 213 bytes, which an address never nears.
 // It follows ISO/IEC 18004 and needs no package. The page draws what `qrModules` answers.
 
