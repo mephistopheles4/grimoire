@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 | If you sound unfinished | `+2.5 s` per hold (`3x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
 | Once turn settles | Once per turn (`+2.0 s` joiner if no `. ? !`) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
 | Thinking & acting | `90 s` progress beat, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
-| Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `104 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
+| Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
 | If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Stops playback at once, drops queued replies, opens your new turn |
 | Long silence | `30 min` quiet | Idle auto-stop | Local CPU | Closes the mic automatically (paused while the mic is muted) |
 
@@ -355,7 +355,7 @@ nowhere else.
 | The speech detector: Silero VAD | 0.6 MB | MIT |
 | The Python layer, one venv from `uv` (CPython 3.12): `livekit`, `onnxruntime`, `numpy`, `ptts` and their dependencies | 190 MB | Apache-2.0, MIT, BSD |
 | End of turn: Smart Turn v3.2 (CPU) | 9 MB | BSD-2-Clause |
-| The Phonon voice, Everly, loaded by `ptts` | 104 MB | Apache-2.0 |
+| Phonon's English model, `phonon-31m-en`, loaded by `ptts`, with its 37 English voices: Everly, the default, and 36 more, 256 KB each, which an install or a voice's own Play fetches | 113 MB | Apache-2.0 |
 
 **Attribution.** The hearing model is NVIDIA's Parakeet TDT 0.6b v2, licensed
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX

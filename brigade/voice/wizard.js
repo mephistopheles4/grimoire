@@ -21,6 +21,8 @@ function createSetupWizard(given) {
   const PART_NAMES = { addon: 'Mic and speaker addon', detector: 'Speech detector', python: 'Python for the voice', turn: 'Turn detector', phonon: 'Voice: Phonon English' };
   const partName = (part, hearing) => (part === 'hearing' ? `Hearing: ${modelName(hearing)}` : PART_NAMES[part] ?? part);
   const STEPS = ['Hearing', 'Download', 'Mic', 'Voice'];
+  // The voices the Voice step shows before Show all, as the design draws it. Infinity shows every voice at once.
+  const FIRST_VOICES = 6;
 
   let st; // the newest `state`
   let step; // where the wizard is, or undefined when it is not shown
@@ -40,8 +42,12 @@ function createSetupWizard(given) {
   let lastAt;
   let heard; // the line said in the mic test: kept on this page alone, until the next one
   let voices;
+  let allVoices = false; // Show all opens the voices past the first few (setup-design.md, step 5)
   let voice = 'everly';
   let playing;
+  let loading; // the voice whose Play was pressed, until its sound starts (GRIM-388)
+  let playTimer;
+  let stopping = false; // Stop was pressed: a Play that answers after it plays nothing here
   const busy = new Set();
   let note; // a refusal, where it happened: { place, text, next }
   let progTimer;
@@ -139,7 +145,11 @@ function createSetupWizard(given) {
       const got = await call('voice_setup', { act: 'progress' });
       if (got?.data) prog = got.data;
       if (prog?.running) followInstall();
-      else if (prog?.ended && prog.ok) st = { ...st, runtime: true };
+      else if (prog?.ended && prog.ok) {
+        st = { ...st, runtime: true };
+        // The install brought every voice: the list learns which are here, and the choice stays.
+        if (voices) voices = { ...voices, voices: (await call('voice_setup', { act: 'voices' }))?.data?.voices ?? voices.voices };
+      }
       render();
     }, SECOND);
   }
@@ -225,10 +235,23 @@ function createSetupWizard(given) {
     render();
   }
 
+  // One Play at a time (GRIM-388). Its button loads from the press until the sound starts, which covers a voice's
+  // one file, the model's warm-up and the line's synthesis, then plays for as long as the line lasts. Play on a
+  // voice not on this computer brings its file first, so it is here once it sounded.
   async function play(id) {
-    playing = id;
-    await ask(`play ${id}`, { act: 'play', voice: id });
-    playing = undefined;
+    if (loading || playing) return;
+    loading = id;
+    stopping = false;
+    render();
+    const got = await ask(`play ${id}`, { act: 'play', voice: id });
+    loading = undefined;
+    const v = voices?.voices?.find(x => x.id === id);
+    if ((got?.sounding || got?.played) && v) v.here = true;
+    if (got?.sounding && !stopping) {
+      playing = id;
+      clearTimeout(playTimer);
+      playTimer = setTimeout(() => { playing = undefined; render(); }, Math.max(0, Number(got.ms) || 0));
+    }
     render();
   }
 
@@ -262,6 +285,15 @@ function createSetupWizard(given) {
   const hasFailed = () => prog?.ended === true && !prog.ok;
   const isDownloaded = () => plan?.ok === true && missing().every(p => isHere(p.part));
   const doneMb = () => missing().reduce((n, p) => n + (isHere(p.part) ? p.mb : 0), 0);
+  /** How far the download has to go before Play works: the parts up to Phonon, in the order they download. */
+  function untilVoice() {
+    const all = missing();
+    const upTo = all.slice(0, all.findIndex(p => p.part === 'phonon') + 1);
+    const line = 'The voices play once Phonon is on this computer';
+    if (!isInstalling() || !upTo.length) return `${line}.`;
+    const done = upTo.reduce((n, p) => n + (isHere(p.part) ? p.mb : 0), 0);
+    return `${line}: ${done} of ${mb(upTo.reduce((n, p) => n + p.mb, 0))}.`;
+  }
 
   // --- drawing ---
 
@@ -398,23 +430,53 @@ function createSetupWizard(given) {
     ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });
   }
 
+  /** Stop, pressed on the voice that loads or plays: the line ends at once, or never starts, and Play comes back. */
+  async function stopPlay() {
+    stopping = true;
+    clearTimeout(playTimer);
+    playing = undefined;
+    render();
+    await call('voice_setup', { act: 'stop' });
+  }
+
+  /** A voice's Play: a spinner while it loads and Stop while it sounds, either pressed to stop it; held, dimmed,
+   *  while another plays; dashed before Phonon is here. Its label says which, for a screen reader. */
+  function playButton(v, here) {
+    const isLoading = loading === v.id;
+    const isPlaying = playing === v.id;
+    const held = !isLoading && !isPlaying && Boolean(loading || playing);
+    const off = !here || held;
+    return h('button', { type: 'button', class: `play${isLoading ? ' loading' : ''}${isPlaying ? ' playing' : ''}${held && here ? ' held' : ''}`,
+      'aria-label': `${isLoading ? 'Loading' : isPlaying ? 'Stop' : 'Play'} ${v.name}`, 'aria-busy': isLoading ? 'true' : undefined,
+      'aria-disabled': off ? 'true' : undefined, onclick: () => (isLoading || isPlaying ? stopPlay() : !off && play(v.id)) },
+    isLoading ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : sign(isPlaying ? 'stop' : 'play'));
+  }
+
   function VOICE() {
     const here = isHere('phonon');
-    const list = (voices?.voices ?? []).map(v => h('li', { key: v.id },
+    const offered = voices?.voices ?? [];
+    // The first few, Everly first, and the kept voice wherever it sits; Show all opens the rest.
+    const chosenAt = offered.findIndex(v => v.id === voice);
+    const open = allVoices || chosenAt >= FIRST_VOICES || offered.length <= FIRST_VOICES + 1;
+    const shown = open ? offered : offered.slice(0, FIRST_VOICES);
+    const list = shown.map(v => h('li', { key: v.id },
       h('label', { class: `choice${voice === v.id ? ' on' : ''}` },
         h('input', { class: 'radio', type: 'radio', name: 'voice', checked: voice === v.id, onchange: () => { voice = v.id; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.id === 'everly' && h('span', { class: 'facts' }, h('span', {}, 'the default voice'))),
-        h('span', { class: 'end' }, h('button', { type: 'button', class: `play${playing === v.id ? ' playing' : ''}`, 'aria-label': `Play ${v.name}`, 'aria-disabled': here && !playing ? undefined : 'true', onclick: () => here && !playing && play(v.id) }, sign(playing === v.id ? 'stop' : 'play'))))));
+        h('span', { class: 'end' }, playButton(v, here)))));
     const ready = isDownloaded() || (plan?.ok && !missing().length);
+    // A voice comes with Install or with its own Play; Finish keeps only one on this computer.
+    const voiceHere = offered.find(v => v.id === voice)?.here !== false;
     return frame({ at: 'Voice', body: [
       strip(),
       h('h2', { tabindex: '-1' }, 'Choose Wisp’s voice'),
       h('p', {}, 'Press play to hear it say a line. Wisp answers in English with the voice you keep, whatever language you speak to it.'),
-      !here && h('p', { class: 'small soft' }, 'The voices play once Phonon is on this computer.'),
+      !here && h('p', { key: 'until', class: 'small soft' }, untilVoice()),
       noteAt('voices'), note?.place?.startsWith('play ') && noteAt(note.place),
-      h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list),
+      h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list,
+        !open && h('li', { key: 'all', class: 'more' }, button(`Show all ${offered.length}`, () => { allVoices = true; render(); }, { look: 'text-button', key: 'all' }))),
       noteAt('finish'),
-    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });
+    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), ready && !voiceHere && h('span', { key: 'why', class: 'why' }, 'Press Play to bring this voice here.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || !voiceHere || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });
   }
 
   function DONE() {

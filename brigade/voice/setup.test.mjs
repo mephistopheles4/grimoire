@@ -43,6 +43,7 @@ test('0054 claim 13: voice_setup is the page\'s alone, and no answer\'s text hol
     assert.equal(await page.setup({ act: 'devices', mic: '0' }), REFUSED.input, 'an input the act does not take');
     assert.equal(await page.setup({ act: 'level', mic: 'x', stamp: STAMP }), REFUSED.input);
     assert.equal(await page.setup({ act: 'plan', hearing: 'whisper' }), REFUSED.input);
+    for (const voice of ['-everly', 'the--thing', 'Everly', 'a'.repeat(33)]) assert.equal(await page.setup({ act: 'play', voice }), REFUSED.input, voice);
     await it.close();
   }
   assert.ok(fake.runs.every(args => args.every(a => !a.includes('Desk'))), 'no name on a command line');
@@ -136,6 +137,9 @@ test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and th
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'cohere' }), { data: { chosen: true } });
   assert.deepEqual(fake.runs, [['choose', '1', STAMP, 'everly', 'cohere']]);
+  // GRIM-388: a voice id is its name in lower case, its words joined by hyphens.
+  assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'the-thing-under-the-stairs', hearing: 'cohere' }), { data: { chosen: true } });
+  assert.deepEqual(fake.runs.at(-1), ['choose', '1', STAMP, 'the-thing-under-the-stairs', 'cohere']);
   setup.close();
 });
 
@@ -207,5 +211,53 @@ test('GRIM-386: the mic list devices made goes to the next level capture on its 
   clock += LISTED_MS;
   await setup.answer({ act: 'level', mic: '0', stamp: STAMP });
   assert.deepEqual([fake.starts[2].args, fake.starts[2].written], [['wizard', 'level', '0', STAMP], '']);
+  setup.close();
+});
+
+test('0054 claim 31: play answers when the sound starts, with how long it plays, one Play at a time; a run that ends first gives its refusal', async () => {
+  const fake = fakeSetup();
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
+  const first = setup.answer({ act: 'play', voice: 'everly' });
+  assert.deepEqual(fake.starts.map(s => s.args), [['wizard', 'play', 'everly', 'held']]);
+  assert.deepEqual(await setup.answer({ act: 'play', voice: 'zoey' }), { refused: REFUSED.setupPlaying }, 'one Play at a time');
+  let answered = false;
+  void first.then(() => (answered = true));
+  await new Promise(setImmediate);
+  assert.equal(answered, false, 'no answer while the voice loads');
+  fake.starts[0].line('{"sounding":true,"ms":2400}');
+  assert.deepEqual(await first, { data: { sounding: true, ms: 2400 } });
+  assert.deepEqual(await setup.answer({ act: 'play', voice: 'zoey' }), { refused: REFUSED.setupPlaying }, 'still one while the line plays');
+  fake.starts[0].line('{"played":true}');
+  fake.starts[0].ended(0);
+  const failed = setup.answer({ act: 'play', voice: 'zoey' });
+  fake.starts[1].line('setup: that voice could not play.');
+  fake.starts[1].line('NEXT: Wait for the download to finish, then press Play again.');
+  fake.starts[1].ended(1);
+  assert.deepEqual(await failed, { refused: 'setup: that voice could not play.\nNEXT: Wait for the download to finish, then press Play again.' });
+  const third = setup.answer({ act: 'play', voice: 'zoey' });
+  fake.starts[2].line('{"sounding":true,"ms":"long"}');
+  assert.deepEqual(await third, { data: { sounding: true, ms: 0 } }, 'a length that is not a whole number of ms reads as none');
+  setup.close();
+  assert.equal(fake.starts[2].stopped, true, 'closing ends a Play under way');
+});
+
+test('0054 claim 32: stop ends the Play under way through its stdin, and stops the run if it has not ended a second later', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fake = fakeSetup();
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
+  assert.deepEqual(await setup.answer({ act: 'stop' }), { data: { stopped: false } }, 'nothing to stop');
+  const first = setup.answer({ act: 'play', voice: 'everly' });
+  fake.starts[0].line('{"sounding":true,"ms":9000}');
+  await first;
+  assert.deepEqual(await setup.answer({ act: 'stop' }), { data: { stopped: true } });
+  assert.equal(fake.starts[0].stdinEnded, true, 'the run hears the Stop');
+  assert.equal(fake.starts[0].stopped, false);
+  t.mock.timers.tick(1_000);
+  assert.equal(fake.starts[0].stopped, true, 'a run that did not end is stopped');
+  fake.starts[0].ended(0);
+  const next = setup.answer({ act: 'play', voice: 'zoey' });
+  assert.equal(fake.starts.length, 2, 'a new Play may start once it ended');
+  fake.starts[1].ended(1);
+  await next;
   setup.close();
 });

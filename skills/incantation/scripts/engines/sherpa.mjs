@@ -13,8 +13,8 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { VOICES, hearingOf, isProfile, stateDir } from '../lib.mjs';
-import { checkRuntime, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
+import { VOICES, hearingOf, isProfile, phononVoiceId, stateDir, voiceFile } from '../lib.mjs';
+import { checkRuntime, filesHere, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
 import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
 export { VOICES, isProfile };
@@ -179,7 +179,8 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
   const root = runtimeDir(home);
   // The hearing model (docs/spec/0054, S4): Cohere when the settings name it, else Parakeet.
   const model = hearingOf({ hearing });
-  const phononVoice = isProfile(profile) ? VOICES[profile] : undefined;
+  // The worker names its voice by the catalog's voice_id (lib.mjs).
+  const phononVoice = phononVoiceId(profile);
   let phonon = null;
 
   const addonPath = join(root, 'node_modules', 'sherpa-onnx-node');
@@ -223,14 +224,18 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
     // Cheap: all six runtime parts and the worker interpreter are present.
     async health() {
       if (!checkRuntime(home, key, pins, model).ok) return false;
+      // The kept voice's own file: Phonon's voices but Everly are optional (GRIM-388).
+      if (phononVoice && !filesHere(home, 'phonon', key, pins).has(voiceFile(profile))) return false;
       return exists(pythonExe(home, platform));
     },
     transcribe,
     // A voice is offered only when the full runtime and its worker interpreter
-    // are present: a voice the guard would refuse is not one to pick.
+    // are present, and its own file is on disk: a voice the guard would refuse is not one to pick.
     async profiles() {
       const rt = checkRuntime(home, key, pins, model);
-      return rt.ok && exists(pythonExe(home, platform)) ? Object.keys(VOICES).map(id => ({ id, name: id, engine: 'phonon' })) : [];
+      if (!rt.ok || !exists(pythonExe(home, platform))) return [];
+      const here = filesHere(home, 'phonon', key, pins);
+      return Object.entries(VOICES).filter(([id]) => here.has(voiceFile(id))).map(([id, name]) => ({ id, name, engine: 'phonon' }));
     },
     // Loads the hearing model (Parakeet in every worker, or the Cohere worker) and the Phonon worker, and runs each once, so the first real turns and line are warm.
     async warm() {

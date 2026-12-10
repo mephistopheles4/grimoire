@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   DEFAULT_NAME,
   FAMILIAR_PRESETS,
+  VOICES,
   WISP_CUES,
   WISP_PATCH_KEYS,
   cleanCueText,
@@ -20,6 +21,7 @@ import { SPINNERS } from '../skills/incantation/scripts/listen.mjs';
 import {
   DEFAULT_NAME as B_DEFAULT_NAME,
   FAMILIAR_PRESETS as B_FAMILIAR_PRESETS,
+  VOICE_IDS as B_VOICE_IDS,
   WISP_CUES as B_WISP_CUES,
   WISP_PATCH_KEYS as B_WISP_PATCH_KEYS,
   cleanCueText as bCleanCueText,
@@ -32,6 +34,7 @@ test('brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCue
   assert.deepEqual(B_WISP_CUES, WISP_CUES);
   assert.deepEqual(B_FAMILIAR_PRESETS, FAMILIAR_PRESETS);
   assert.deepEqual(B_WISP_PATCH_KEYS, WISP_PATCH_KEYS);
+  assert.deepEqual(B_VOICE_IDS, Object.keys(VOICES));
   assert.equal(WISP_CUES.length, 11);
   // GRIM-326: a hum is no longer offered, and the listener still knows it as its own echo.
   assert.ok(!WISP_CUES.includes('Mm-hmm.'));

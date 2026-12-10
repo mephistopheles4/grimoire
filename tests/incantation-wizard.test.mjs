@@ -3,15 +3,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
-import { PARTS } from '../skills/incantation/scripts/runtime/install.mjs';
+import { PARTS, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { HOSTS } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { runSetup } from '../skills/incantation/scripts/setup.mjs';
-import { LEVEL_METER, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
+import { LEVEL_METER, PLAY_ASKS, PLAY_GREETINGS, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
 
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
@@ -165,22 +165,74 @@ test('0054 claim 15: hear records one line into the named mic and answers its wo
   assert.deepEqual([missing.code, missing.lines], [1, [WIZARD_LINES.hearing]]);
 });
 
-test('0054 claim 16: play speaks the named voice\'s own line, and refuses a voice that is not offered', async t => {
+test('0054 claims 16, 29 and 31: play says Wisp\'s hello in the named voice and tells when it sounds, fetches a voice not on disk first, and refuses a voice that is not offered', async t => {
   const said = [];
-  const loadEngine = async (name, settings) => ({ synthesize: async text => (said.push([settings.profile, settings.ttsOnly, text]), Buffer.from('RIFF')), close() {} });
+  // A WAV of one second at 24 kHz: the 44-byte header, its rate at byte 24, and 48,000 bytes of samples.
+  const wav = Buffer.alloc(44 + 48_000);
+  wav.write('RIFF', 0, 'latin1');
+  wav.writeUInt32LE(24_000, 24);
+  const loadEngine = async (name, settings) => ({ synthesize: async text => (said.push([settings.profile, settings.ttsOnly, text]), wav), close() {} });
   const player = { play: () => ({ done: Promise.resolve(true), stop() {} }) };
-  const r = await wizard(['play', 'everly'], { loadEngine, player });
+  // GRIM-388: a voice not on this computer is fetched first, alone, and a fetch that fails plays nothing.
+  const fetched = [];
+  const fetchOptional = async a => (fetched.push(a.file), true);
+  const r = await wizard(['play', 'everly'], { loadEngine, player, fetchOptional, random: () => 0 });
   t.after(r.remove);
   assert.deepEqual(r.json, { played: true });
-  assert.deepEqual(said, [['everly', true, playLine('everly')]]);
-  assert.equal(playLine('everly'), "Hi, I'm Everly. This is how I sound.");
+  // GRIM-388: Wisp says hello in the voice, by its default name with no settings, and the page hears when it sounds.
+  assert.deepEqual(said, [['everly', true, "Hello there, I'm Wisp. Do you want to pair up?"]]);
+  assert.deepEqual(r.emitted, [{ sounding: true, ms: 1000 }]);
+  assert.deepEqual(fetched, ['voices/vjFyp2BcCyTlUmYb.safetensors']);
+  const failed = await wizard(['play', 'zoey'], { home: r.home, loadEngine, player, fetchOptional: async () => false });
+  assert.deepEqual([failed.code, failed.lines], [1, [WIZARD_LINES.play]]);
+  assert.equal(said.length, 1, 'nothing is said when the voice did not come');
+  const dest = join(runtimeDir(r.home), 'hf', 'hub', 'models--gradium--phonon-voices', 'snapshots', 'da6c9ec0d47be8df5c87c730a3aa97187f3229c3', 'voices');
+  mkdirSync(dest, { recursive: true });
+  writeFileSync(join(dest, 'NbpkqMVS3CJeq2j8.safetensors'), Buffer.alloc(256136));
+  fetched.length = 0;
+  await runSetup(['choose', '0', STAMP, 'everly', 'cohere'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  // The name the person gave Wisp, as Wisp settings keep it beside the setup.
+  const kept = join(r.home, '.grimoire', 'incantation', 'settings.json');
+  writeFileSync(kept, JSON.stringify({ ...JSON.parse(readFileSync(kept, 'utf8')), name: 'Juno' }));
+  const onDisk = await wizard(['play', 'zoey'], { home: r.home, loadEngine, player, fetchOptional, random: () => 0.99 });
+  assert.deepEqual([onDisk.json, fetched], [{ played: true }, []], 'a voice on disk plays with no fetch');
+  assert.equal(said.at(-1)[2], `${PLAY_GREETINGS.at(-1)}, I'm Juno. ${PLAY_ASKS.at(-1)}`, 'the name the person gave Wisp, and the greeting and ask picked');
+  assert.ok(PLAY_ASKS.length >= 3 && PLAY_ASKS.every(a => a.length <= 40 && /[.?!]$/.test(a)));
+  assert.ok(PLAY_GREETINGS.length >= 3 && PLAY_GREETINGS.every(g => g.length <= 12 && /^[A-Z][a-z ]+$/.test(g)));
+  // The greeting and the ask are drawn one after the other: each of either can come.
+  for (const [i, greeting] of PLAY_GREETINGS.entries()) {
+    const draws = [i / PLAY_GREETINGS.length, 0];
+    assert.equal(playLine('Wisp', () => draws.shift()), `${greeting}, I'm Wisp. ${PLAY_ASKS[0]}`);
+  }
+  for (const [i, ask] of PLAY_ASKS.entries()) {
+    const draws = [0, i / PLAY_ASKS.length];
+    assert.equal(playLine('Wisp', () => draws.shift()), `Hello there, I'm Wisp. ${ask}`);
+  }
+  // GRIM-388: `held`, the voice server's run, stops at the end of its stdin: mid-line, the player is stopped at once.
+  let stopNow;
+  let stoppedPlayer = false;
+  const longPlayer = { play: () => ({ done: new Promise(() => {}), stop() { stoppedPlayer = true; } }) };
+  const midLine = wizard(['play', 'everly', 'held'], { home: r.home, loadEngine, player: longPlayer, fetchOptional, stdinEnded: () => new Promise(done => (stopNow = done)) });
+  await new Promise(done => setTimeout(done, 20));
+  stopNow();
+  const stoppedRun = await midLine;
+  assert.deepEqual([stoppedRun.json, stoppedPlayer], [{ stopped: true }, true]);
+  // Stopped while it loads, nothing plays.
+  const spoken = said.length;
+  const early = await wizard(['play', 'everly', 'held'], { home: r.home, loadEngine, player: longPlayer, fetchOptional, stdinEnded: () => Promise.resolve() });
+  assert.deepEqual([early.json, said.length], [{ stopped: true }, spoken]);
+  assert.equal((await wizard(['play', 'everly', 'loud'], { home: r.home, loadEngine, player })).code, 2, 'held is the one word after the voice');
   const other = await wizard(['play', 'nobody'], { home: r.home, loadEngine, player });
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
 });
 
-test('0054 S12: voices lists each voice offered with its language, and every wizard refusal names its next step', async t => {
+test('0054 claim 29: voices lists all 37 of Phonon\'s English voices, Everly first, each with its language, and every wizard refusal names its next step', async t => {
   const r = await wizard(['voices']);
   t.after(r.remove);
-  assert.deepEqual(r.json, { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: null });
+  assert.equal(r.json.kept, null);
+  assert.equal(r.json.voices.length, 37);
+  assert.deepEqual(r.json.voices[0], { id: 'everly', name: 'Everly', lang: 'en', here: false });
+  assert.ok(r.json.voices.every(v => v.lang === 'en'));
+  assert.deepEqual(r.json.voices.find(v => v.id === 'the-thing-under-the-stairs'), { id: 'the-thing-under-the-stairs', name: 'The Thing Under the Stairs', lang: 'en', here: false });
   for (const [name, line] of Object.entries(WIZARD_LINES)) assert.match(line, /^[^\n]+\nNEXT: [A-Z][^\n]*\.$/, name);
 });

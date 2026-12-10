@@ -11,7 +11,7 @@
 // a test runs it against a fake server.
 
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
 import { request as httpsRequest, Agent } from 'node:https';
 import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -96,7 +96,8 @@ export function specOf(part, key, pins = PINS, hearing = HEARING[0]) {
   const units = groups.map(g => ({
     dest: g.dest.replace(/\/$/, ''),
     group: g,
-    files: g.files.map(([f, size, sha256]) => ({ rel: `${g.dest}${f}`, file: f, size, sha256 })),
+    // A fourth element, true, makes a file optional: the guard and a part's state read only the required ones.
+    files: g.files.map(([f, size, sha256, optional]) => ({ rel: `${g.dest}${f}`, file: f, size, sha256, optional: optional === true })),
   }));
   return { supported: true, units, bytes: units.reduce((n, u) => n + u.files.reduce((m, f) => m + f.size, 0), 0) };
 }
@@ -120,6 +121,15 @@ export function pythonGap(key, release, pins = PINS) {
 }
 
 const mb = bytes => Math.max(1, Math.ceil(bytes / 1_000_000));
+
+/** The bytes a missing part still fetches: a pinned file already on disk at its pinned size is kept, not
+ *  fetched again (the install re-hashes it), so a part that gained files, such as Phonon's English voices,
+ *  fetches only those. An archive and the Python layer are fetched whole. */
+function fetchBytes(home, part, spec) {
+  if (part === 'addon' || part === 'python') return spec.bytes;
+  const root = runtimeDir(home);
+  return spec.units.reduce((n, u) => n + u.files.reduce((m, f) => m + (sizeOf(join(root, ...f.rel.split('/'))) === f.size ? 0 : f.size), 0), 0);
+}
 
 // ---- state of a part on disk --------------------------------------------
 
@@ -157,12 +167,19 @@ export function partState(home, part, key, pins = PINS, hearing = HEARING[0]) {
   let bad = false;
   for (const u of units) {
     for (const f of u.files) {
+      if (f.optional) continue;
       const got = sizeOf(join(root, ...f.rel.split('/')));
       if (got !== -1) any = true;
       if (got !== f.size) bad = true;
     }
   }
   return !any ? 'absent' : bad ? 'damaged' : 'ok';
+}
+
+/** The files of a part on disk at their pinned size, by their name in the table (`voices/<id>.safetensors`). */
+export function filesHere(home, part, key, pins = PINS, hearing = HEARING[0]) {
+  const root = runtimeDir(home);
+  return new Set(specOf(part, key, pins, hearing).units.flatMap(u => u.files).filter(f => sizeOf(join(root, ...f.rel.split('/'))) === f.size).map(f => f.file));
 }
 
 /** The guard's check: each part that is installed but short or changed in
@@ -220,10 +237,20 @@ export function planRuntime({ home, platform, arch, uv, release = osRelease(), p
     }
     if (state === 'ok') {
       lines.push(`${part} present ${mb(spec.bytes)} MB`);
+      // Optional files not on disk (Phonon's other voices): an install fetches them, and nothing needs them.
+      const root = runtimeDir(home);
+      const more = spec.units.flatMap(u => u.files).filter(f => f.optional && sizeOf(join(root, ...f.rel.split('/'))) !== f.size).reduce((n, f) => n + f.size, 0);
+      if (more) {
+        lines.push(`${part} optional missing ${mb(more)} MB`);
+        download += more;
+      }
       continue;
     }
-    lines.push(`${part} missing ${mb(spec.bytes)} MB`);
-    download += spec.bytes;
+    const fetch = fetchBytes(home, part, spec);
+    lines.push(`${part} missing ${mb(fetch)} MB`);
+    download += fetch;
+    // A kept file is copied into the part's staging folder before the part moves into place.
+    if (part !== 'addon' && part !== 'python') unpacked += spec.bytes - fetch;
     if (part === 'python') unpacked += PYTHON_BYTES;
     if (part === 'addon') unpacked += spec.units.reduce((n, u) => n + u.files.reduce((m, f) => m + f.size, 0), 0);
   }
@@ -459,6 +486,20 @@ export async function installRuntime(o) {
   }
   let failed = false;
 
+  /** Keeps a pinned file already on disk: copies it into the stage and hashes the copy, which must match its
+   *  pin as a download must. Anything else, and it is fetched. */
+  const keep = (f, out) => {
+    const was = join(root, ...f.rel.split('/'));
+    if (sizeOf(was) !== f.size) return false;
+    try {
+      mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
+      copyFileSync(was, out, fsConstants.COPYFILE_EXCL);
+      if (sizeOf(out) === f.size && hashFile(out) === f.sha256) return true;
+    } catch {}
+    rmSync(out, { force: true });
+    return false;
+  };
+
   const installPart = async part => {
     const spec = specOf(part, key, pins, hearing);
     const stage = join(partial, part);
@@ -497,7 +538,9 @@ export async function installRuntime(o) {
       } else {
         for (const f of u.files) {
           if (!safeRel(f.file)) return `failed ${f.file}`;
-          const r = await download({ src: u.group.src, urlPath: `${u.group.base}${encodePath(f.file)}`, size: f.size, sha256: f.sha256, out: join(stage, ...u.dest.split('/'), ...f.file.split('/')), transport, origins: o.origins });
+          const out = join(stage, ...u.dest.split('/'), ...f.file.split('/'));
+          if (keep(f, out)) continue;
+          const r = await download({ src: u.group.src, urlPath: `${u.group.base}${encodePath(f.file)}`, size: f.size, sha256: f.sha256, out, transport, origins: o.origins });
           if (!r.ok) return `failed ${f.file}`;
           o.log?.(`fetched ${part} ${f.file}`);
         }
@@ -524,7 +567,8 @@ export async function installRuntime(o) {
   };
   const partCurrent = part => {
     if (part === 'python') return readManifest(home)?.stamp === stampOf();
-    return specOf(part, key, pins, hearing).units.flatMap(u => u.files).every(f => hashFile(join(root, ...f.rel.split('/'))) === f.sha256);
+    // Optional files too: an install fetches those not on disk, keeping the rest.
+    return specOf(part, key, pins, hearing).units.flatMap(u => u.files).every(f => sizeOf(join(root, ...f.rel.split('/'))) === f.size && hashFile(join(root, ...f.rel.split('/'))) === f.sha256);
   };
 
   const installPython = async () => {
@@ -584,6 +628,32 @@ export async function installRuntime(o) {
   return { lines, code: failed ? 1 : 0 };
 }
 
+// ---- one optional file ---------------------------------------------------
+
+/** Fetches one optional file of a part whose required files are on disk, such as a Phonon voice that Play asks
+ *  for (GRIM-388): from its pinned source, checked against its size and sha256 as any download, written beside
+ *  its folder under a name of its own and renamed into place. Resolves true when the file is there. */
+export async function fetchOptional({ home, platform, arch, part, file, pins = PINS, transport = makeTransport(), origins = SOURCES }) {
+  const key = platformKey(platform, arch);
+  if (partState(home, part, key, pins) !== 'ok') return false;
+  const unit = specOf(part, key, pins).units.find(u => u.files.some(f => f.file === file && f.optional));
+  const f = unit?.files.find(g => g.file === file);
+  if (!f || !safeRel(f.file)) return false;
+  const to = join(runtimeDir(home), ...f.rel.split('/'));
+  if (sizeOf(to) === f.size && hashFile(to) === f.sha256) return true;
+  const out = `${to}.${process.pid}.${Date.now()}.partial`;
+  try {
+    const r = await download({ src: unit.group.src, urlPath: `${unit.group.base}${encodePath(f.file)}`, size: f.size, sha256: f.sha256, out, transport, origins });
+    if (!r.ok) return false;
+    renameWithRetry(out, to);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(out, { force: true });
+  }
+}
+
 // ---- verify --------------------------------------------------------------
 
 /** Re-hashes everything installed. One line per part: ok, failed <file>, or
@@ -610,7 +680,8 @@ export function verifyRuntime({ home, platform, arch, pins = PINS, hearing = HEA
         lines.push(`${part} skipped not installed`);
         continue;
       }
-      const bad = spec.units.flatMap(u => u.files).find(f => sizeOf(join(root, ...f.rel.split('/'))) !== f.size || hashFile(join(root, ...f.rel.split('/'))) !== f.sha256);
+      // An optional file not on disk is not a fault; one that is there is checked as any other.
+      const bad = spec.units.flatMap(u => u.files).filter(f => !f.optional || sizeOf(join(root, ...f.rel.split('/'))) !== -1).find(f => sizeOf(join(root, ...f.rel.split('/'))) !== f.size || hashFile(join(root, ...f.rel.split('/'))) !== f.sha256);
       if (bad) result = `failed ${bad.file}`;
     }
     if (result !== 'ok') code = 1;
