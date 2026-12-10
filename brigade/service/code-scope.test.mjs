@@ -157,6 +157,11 @@ test('claim 32: a chat whose client names its folders gets a short path from the
   assert.equal(await lead.call('code_diagnostics', { file: join('out', 'a.ts') }), `Refused: ${CODE_REFUSALS.outsideRoots}.`);
   assert.equal(await lead.call('code_diagnostics', { file: join('..', basename(repo), 'a.ts') }), `Refused: ${CODE_REFUSALS.outsideRoots}.`);
   assert.equal(await lead.call('code_diagnostics', { file: 'none.ts' }), `Refused: ${CODE_REFUSALS.notInRoots}.`);
+  // A caller that the service refuses is refused as before, and its client is not asked first.
+  const stranger = await connect(at, { folder: work, member: 'not-a-member' }, { roots: [pathToFileURL(repo).href] });
+  await stranger.ask('initialize', ROOTS);
+  assert.equal(await stranger.call('code_diagnostics', { file: join('..', 'a.ts') }), `Refused: ${REFUSALS.stranger}.`);
+  assert.ok(!stranger.lines.some(line => line.method === 'roots/list'));
   // A client that says it can name its folders and then does not gets the refusal of today.
   const silent = await connect(at, { folder: work });
   await silent.ask('initialize', ROOTS);

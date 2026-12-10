@@ -505,9 +505,10 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     async call(tool, who, args) {
       try {
         if (tool === INSTALL) return await install(who, args)
+        // A caller that check refuses anyway asks its client nothing first.
         const reach = reachOf(who)
-        const own = 'refused' in reach ? undefined : reach.own
-        const asked = check(tool, who, await fromRoots(who, args, own))
+        const isRefused = 'refused' in reach || !settings.languageServers
+        const asked = check(tool, who, isRefused ? args : await fromRoots(who, args, reach.own))
         const given = await servers.use(asked, asked.file, server => TOOLS[tool](asked, server))
         if ('not' in given) return { refused: notRun(given.not, asked.language) }
         return { text: asked.isOwn ? given.value : `Paths are from the top of the worktree ${asked.worktree}.\n${given.value}` }
