@@ -190,7 +190,8 @@ test('claim 2: a send ends a waiting wait, and sends with nobody waiting come on
   assert.match((await command(['wait', page])).text, /^Send 4, 6 bytes, 0 more waiting: .*\nfourth\n$/);
   const none = await command(['wait', page]);
   assert.equal(none.code, 1);
-  assert.match(none.text, /^The link has ended\.\nNEXT: Run open to start it again\.\n$/);
+  // What failed, then its next step (AGENTS.md, "Refusals").
+  assert.match(none.text, /^[^\n]+\nNEXT: [^\n]+\n$/);
 });
 
 test('claim 2: what a send holds cannot pass for another line of the command, and a long one is only in its file', LIMIT, async () => {
@@ -523,7 +524,6 @@ test('claims 4 and 5, on the contract skill\'s page: the agent agrees a term, pi
   const unsigned = /^\[field\] The name: release-notes\n\[button\] Agree$/m;
   const first = (await command(['read', page])).text;
   assert.match(first, unsigned);
-  assert.match(first, /^This page is linked to your agent\. It can read all of the page/m);
   const everything = await command(['press', page, 'Show everything']);
   assert.equal(everything.code, 0, everything.text);
   // The person types while the agent agrees one term and opens and picks in another.

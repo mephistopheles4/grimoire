@@ -1,0 +1,40 @@
+# contract design patterns
+
+## Generate from terms and keep the reason beside them
+
+The [template](../../../skills/contract/references/template.md) defines
+the parts, levels and marks. Proposed, Confirmed and Decided tell a reader
+whether a term was drafted, accepted as drafted, or supplied or rewritten
+by the person. That origin is separate from whether a harness enforces
+the term. The [amend route](../../../skills/contract/references/amend.md)
+changes the source, records why, gets the person's go and regenerates
+only the affected sections in an ordinary amendment. See [ADR
+0070](../../adr/0070-contract-terms-are-the-source.md).
+
+## Hold agreed wording where exact text matters
+
+For a skill, optional schedules keep agreed text verbatim and name the
+clauses it carries out and where it goes. A schedule can go in a section
+of the skill or its references. Heading or file homes let a small
+amendment change only its own text. See [ADR
+0071](../../adr/0071-contract-schedules-keep-agreed-text.md).
+
+## Keep harness formats in bindings
+
+The build reads the binding for the target agent or main file. It records
+extra settings as decided terms, uses the harness's validator where the
+binding supports it and discloses any unvalidated output or capability
+the file cannot enforce. See [ADR
+0072](../../adr/0072-contract-keeps-harness-formats-in-bindings.md).
+
+## Use one block for the page hand-back
+
+The interview script builds a self-contained page. Pasting from the file
+and sending through the linked page hand back the same answer-block
+format, covered by the [send and paste browser test](../../../tests/page-link.test.mjs#L580).
+The script checks the block against the draft and clause kinds,
+then lists the changes and what goes back to the person in chat. Hashes
+catch a mismatch with the draft or clause kinds. The person's authority
+comes from the conversation. See [ADR
+0009](../../adr/0009-the-hiring-page-is-a-local-file.md) and [ADR
+0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md).

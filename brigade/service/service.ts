@@ -171,7 +171,18 @@ export async function startService({ place, version, settings, harnesses = new M
     let who: Caller | undefined
     /** The calls under way, by request id. Cancelling one is up to its tool. */
     const calls = new Map<unknown, AbortController>()
+    /** The service's own requests to the client, by id, each waiting for its answer. */
+    const asked = new Map<string, (result: unknown) => void>()
+    let asks = 0
+    const askClient = (method: string, ms: number) =>
+      new Promise<unknown>(resolve => {
+        const id = `brigade-${++asks}`
+        const timer = setTimeout(() => asked.delete(id) && resolve(undefined), ms)
+        asked.set(id, result => (clearTimeout(timer), asked.delete(id), resolve(result)))
+        send(socket, { jsonrpc: '2.0', id, method, params: {} })
+      })
     socket.on('close', () => {
+      for (const done of asked.values()) done(undefined)
       connections.delete(socket)
       if (who) {
         members.left(who)
@@ -191,6 +202,7 @@ export async function startService({ place, version, settings, harnesses = new M
       if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
         who = members.caller(message)
+        who.askClient = askClient
         who.mayKeyPane = message.paneKey === 1 && message.again !== true
         // Spec 0048, S3.3 and S5.1: a shim that takes the renewal's lines, and on a reconnect says it holds a secret. The hello holds none.
         who.takesRenew = message.paneKey === 1 && message.renews === 1
@@ -213,6 +225,9 @@ export async function startService({ place, version, settings, harnesses = new M
         wakes.letGo()
         if (isWaiting) send(socket, { brigade: 'waits' })
         endOrWait()
+      } else if (message && message.method === undefined && typeof message.id === 'string' && asked.has(message.id)) {
+        // An answer to the service's own request: an error answers nothing.
+        asked.get(message.id)!(message.error === undefined ? message.result : undefined)
       } else if (message?.method === 'notifications/cancelled') {
         calls.get((message.params as Message | undefined)?.requestId)?.abort()
       } else {

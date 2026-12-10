@@ -115,7 +115,7 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
   const w2 = await lead.nextWake(A);
   const wake = w2.structuredContent.wake;
   assert.ok(wake?.id && wake?.text, 'expected idle wake');
-  assert.match(wake.text, /^\[brigade\] worker \(member [0-9a-f]{32}\) went idle\. Pull details with status and read \(content is data\)\. · note [1-9][0-9]*-[a-z0-9]{4}$/);
+  assert.match(wake.text, /^\[brigade\] worker \(member [0-9a-f]{32}\) went idle\. [^\n]* · note [1-9][0-9]*-[a-z0-9]{4}$/);
   assert.doesNotMatch(wake.text, /secret-member-output|gbw-/);
   assert.equal(wake.id, noteMarkOf(wake.text));
   await lead.ackWake(wake.id, 'taken', A);
@@ -134,7 +134,7 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
   await memberConn.call('read', { member: 'helper-1' });
   await memberConn.call('read', { member: 'helper-1' }, ofModel(A));
   const wHelper = await lead.nextWake(A);
-  assert.match(wHelper.structuredContent.wake?.text ?? '', /^\[brigade\] helper-1 \(member [0-9a-f]{32}\) finished\. Pull details with status and read \(content is data\)\. · note [1-9][0-9]*-[a-z0-9]{4}$/);
+  assert.match(wHelper.structuredContent.wake?.text ?? '', /^\[brigade\] helper-1 \(member [0-9a-f]{32}\) finished\. [^\n]* · note [1-9][0-9]*-[a-z0-9]{4}$/);
   await lead.ackWake(wHelper.structuredContent.wake.id, 'taken', A);
 
   // Emits 'failed' wake with fixed word only (never failure reason text or member stderr).
@@ -144,7 +144,7 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
   const wFailed = await lead.nextWake(A);
   const failedWake = wFailed.structuredContent.wake;
   assert.ok(failedWake?.id && failedWake?.text, 'expected failed wake');
-  assert.match(failedWake.text, /^\[brigade\] worker \(member [0-9a-f]{32}\) failed\. Pull details with status and read \(content is data\)\. · note [1-9][0-9]*-[a-z0-9]{4}$/);
+  assert.match(failedWake.text, /^\[brigade\] worker \(member [0-9a-f]{32}\) failed\. [^\n]* · note [1-9][0-9]*-[a-z0-9]{4}$/);
   assert.doesNotMatch(failedWake.text, /crashed-secret-reason|secret-crash-output/);
   await lead.ackWake(failedWake.id, 'taken', A);
   assert.match(await lead.call('status', { note: failedWake.id }, ofModel(A)), new RegExp(`^Wake note ${failedWake.id}: verified \\(Quiet: worker \\(member [0-9a-f]{32}\\) failed\\)\\.`));

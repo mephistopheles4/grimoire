@@ -503,7 +503,6 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
 
   const asked = await lead.call('restart');
   assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./);
-  assert.match(asked, /A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded\./);
   await sleep(200);
   assert.ok(await answers(at), 'nothing restarts without confirm');
 

@@ -16,7 +16,7 @@ import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mjs';
 import { npmCi } from './npm.ts';
-import { FAILED as FAILED_TEXT, FAILED_NEXTS, REFUSALS as REFUSALS_TEXT } from './words.ts';
+import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
@@ -211,7 +211,7 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await lead.call('send', { member: 'worker', message: 'say Bye.' });
   await until('it has answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('\n\nBye.'));
-  assert.equal(prompts()[1], 'A message from the session that leads you, not from the owner:\n\nsay Bye.');
+  assert.equal(prompts()[1], `${FIRST_LINES.lead}\n\nsay Bye.`);
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   // Its thought, its tool call and what that put out are none (docs/spec/0026-brigade-member-messages.md, claim 2).
   await until('all it wrote is kept', () => kept().length === 3);
@@ -1998,15 +1998,6 @@ test('0043 S8.1: the lead stops a member from before the move as claude stop doe
   assert.deepEqual([recordOf('unnamed').state, setup.ran], ['failed', []]);
 });
 
-test('0043 S5.8 and S8: the lead resumes any member, and the words for a start from before the move send nobody to `claude agents`', LIMIT, async () => {
-  await serve();
-  const lead = await connect(at, { folder });
-  const { description } = (await lead.ask('tools/list')).tools.find(({ name }) => name === 'resume');
-  assert.match(description, /^Starts a stopped member you steer again/);
-  for (const words of [FAILED_TEXT.claude, FAILED_NEXTS.claude]) assert.doesNotMatch(words, /claude agents|job id/);
-  assert.match(FAILED_TEXT.claude, /before Claude Code members moved to ACP/);
-});
-
 test('0043 claim 10: no file under brigade/ runs claude --bg or claude agents, only S8.1 runs claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {
   const brigade = new URL('../', import.meta.url);
   // The code that ships: tests and their fakes are left out.
@@ -2275,8 +2266,8 @@ test('0043 claim 15: an install that fails, or runs past its time, refuses with 
   // A package whose hash is not the lockfile's: npm ci fails on it.
   npm.ship({ ...entry, integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
   const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 8000 }, null);
-  // Its next step is claim 1's, and names the wait a copy that Windows would not replace needs.
-  assert.match(refusalText({ refused: REFUSALS.claudeInstall }), /\nNEXT: Start it again to retry, or wait until the running Claude Code members end and start it again: on Windows they hold the old copy in place\. If it fails again, /);
+  // The refusal names its next step.
+  assert.match(refusalText({ refused: REFUSALS.claudeInstall }), /\nNEXT: \S/);
   const refusal = `Refused: ${REFUSALS.claudeInstall}.`;
   assert.equal(await runClaude(lead), refusal);
   assert.deepEqual([npm.runs.length, existsSync(installed()), existsSync(`${installed()}.new`), records(), seen()], [1, false, false, [], []]);

@@ -89,6 +89,12 @@ export function hostOf(params: unknown, before?: Host): Host | undefined {
   return capability(params, UI) ? 'antigravity' : undefined
 }
 
+/** Whether a client can name the folders it works in, as MCP's `roots` says. */
+export const offersRoots = (params: unknown): boolean => {
+  const roots = (((params as Message | undefined)?.capabilities ?? {}) as Message).roots
+  return typeof roots === 'object' && roots !== null && !Array.isArray(roots)
+}
+
 /** Whether a Codex client can show pages: the app can, the command line can't. */
 export function showsPages(params: unknown): boolean {
   const types = (capability(params, PAGES) as Message | undefined)?.mimeTypes
