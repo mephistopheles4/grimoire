@@ -45,10 +45,17 @@ export const sharedScript = () => read('bridge.js') + read('draw.js')
  * they are for the people who read the files, and the page has a size target (spec 0020, S7.1). A
  * block comment goes only when nothing but space follows its end on that line, so no code goes with it.
  */
-export const slim = (text: string, kind: 'script' | 'style') =>
-  kind === 'style'
-    ? text.replace(/\/\*(?:(?!\*\/)[\s\S])*\*\//g, '').replace(/^[ \t]*\n/gm, '')
-    : text.replace(/^[ \t]*\/\*(?:(?!\*\/)[\s\S])*\*\/[ \t]*\n/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '')
+export function slim(text: string, kind: 'script' | 'style'): string {
+  if (kind === 'style') {
+    // A comment's mark inside a quoted value would be cut as a comment.
+    if (/(['"])[^'"\n]*\/\*/.test(text)) throw new Error('A quoted value in the style holds /*, so its comments are not cut.')
+    return text.replace(/\/\*(?:(?!\*\/)[\s\S])*\*\//g, '').replace(/^[ \t]*\n/gm, '')
+  }
+  const cut = text.replace(/^[ \t]*\/\*(?:(?!\*\/)[\s\S])*\*\/[ \t]*\n/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '')
+  // Strings and regexes end on their line, so only a template can hold a line that looks like a comment.
+  if (cut.split('\n').some(line => (line.replace(/\\./g, '').match(/`/g) ?? []).length % 2 === 1)) throw new Error('A template runs over lines, so a line in it could be cut as a comment.')
+  return cut
+}
 
 const panelStyle = () => slim(sharedStyle(), 'style')
 const panelScript = (way: string) => slim(way + viewModelScript() + read('panel.js'), 'script')

@@ -147,6 +147,8 @@ test('GRIM-390: the page leaves out the comments of its files, and no code goes 
   const code = 'a();\n  // a note\n/** a block\n * of two lines */\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n';
   assert.equal(slim(code, 'script'), 'a();\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n');
   assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
+  assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
+  assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
   for (const page of [assemblePage(), assembleBrowserPage().html]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)[1]);
     assert.doesNotMatch(style, /\/\*/);
