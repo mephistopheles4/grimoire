@@ -127,7 +127,7 @@ K7. In the panel's own colours, text has a contrast of at least 4.5 to 1, and th
 
 K8. Selected text, the typing caret, the scroll bar and the focus ring take panel colours too.
 
-K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and their burn bars, and on no word, button or ground. The disc, the 5 hours' ring and its sign mix it with `ground`. Amber takes its place from 90%.
+K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and an opened session's burn bars, and on no word, button or ground. The disc, the 5 hours' ring and its sign mix it with `ground`. Amber takes its place from 90%.
 
 K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
 
@@ -167,7 +167,7 @@ F5. Spacing is in steps of 4 px. The sides are 12 px. Groups are 18 px apart. A 
 
 F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
 
-F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the burn bars are left out, and the rings are smaller.
+F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the rings are smaller.
 
 F8. When something opens inside a row (a question, details, a confirmation), the panel scrolls just enough that its buttons stand above the foot.
 
@@ -193,7 +193,7 @@ Flat. There are no shadows, no blur and no gradients. `raised` marks a short que
 
 Controls and cards have corners of 6 px, or the app's `--border-radius-md` when it sent one. A box inside a card has 2 px less. A badge is round. Icons are 16 px line drawings with a 1.5 px line, built as SVG elements in the script, because the page's rules allow no images and no icon font.
 
-A session card in the browser panel is the title, the work under it across the card, and under that the state, the harness and the PR pill, with the burn rate at their right at one size on every card (GRIM-417). A narrow card wraps its facts, never the burn rate, and the burn rate never narrows the title or the work. A card with no pull request leaves the pill's place empty, and one with no burn rate, such as an idle session, leaves its place empty.
+A session card in the browser panel is the title across the card, with its age; under it the work and the state and harness at the left, and the PR pill, or the chip of several, at their right, centred on them (GRIM-417). When the card's text column is under 280 px, the pill drops under the state and harness, at the left, so it never narrows the text. A card with no pull request leaves the right empty. Every mark on a card is one of the panel's SVG icons, never a text glyph.
 
 Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a 1.5 px ring that fills with ink and shows a tick in the ground's colour once chosen. A to-do's ring is the owner's blue, and an off one is dashed. Only the size follows the place: 20 px in a row, 24 px on touch, and the ring's 32 px where it takes a card's dial (C11). The pane draws the same idea as text, `○` that turns into `✓` in ink, on a to-do and a Flagged row alike; a card's mark keeps its state's colour, since it is the state's dot.
 
@@ -268,9 +268,9 @@ C13. **The dial** is 36 px, on every row. A session with no `graph` has its ring
 
 C14. **Nothing is only in the dial.** A screen reader does not see it, and all of it is in words in C15 and C16.
 
-C15. **A closed row says only what matters now**: `93% full` with the warning sign, from 90%; `warm for 38m` or `cold`, when the session is idle; and bars of the last 30 minutes with `20k/min`, when a live session used any tokens in them. The bars of all rows have one scale, so a tall bar is a busy session. No row shows how the context grew.
+C15. **A closed row says only what matters now**: `93% full` with the warning sign, from 90%; `warm for 38m` or `cold`, when the session is idle; and no burn rate, which only an opened row shows (GRIM-417). No row shows how the context grew.
 
-C16. **An opened row has the exact figures**, one to a line, each with its sign: `Context`, `372k of 400k`, `93%`; `Cache`, `a reply now is cheap`, `38m left`, or `the next reply reads it all again`, `cold`, or `renewed at each step`, `warm`; `Burn`, `a minute, over 30 minutes`, `8.0k`.
+C16. **An opened row has the exact figures**, one to a line, each with its sign: `Context`, `372k of 400k`, `93%`; `Cache`, `a reply now is cheap`, `38m left`, or `the next reply reads it all again`, `cold`, or `renewed at each step`, `warm`; `Burn`, `a minute, over 30 minutes`, `8.0k`. Under them, when the session used any tokens, its burn of the last 30 minutes: a bar a minute, 28 px high across the row, on the session's own scale so it reads as a trend, in its app's colour, from `30 min ago` to `now` (GRIM-417).
 
 ### A permission request
 

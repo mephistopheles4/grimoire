@@ -640,7 +640,7 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
 
 const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
 
-test('C13 to C16: a closed card says when a context is nearly full, the cache of an idle session and the burn of a live one', async () => {
+test('C13 to C16: a closed card says when a context is nearly full and the cache of an idle session, and an opened one draws its burn (GRIM-417)', async () => {
   const gone = { member: member('gone', { state: 'failed', isLive: false }) };
   const { seen, root, press } = await openPage({ cards: [
     card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() }), card('rests', { graph: graph({ burn: Array(30).fill(0), used: 359000 }) }),
@@ -648,22 +648,29 @@ test('C13 to C16: a closed card says when a context is nearly full, the cache of
   ] });
   assert.equal(root.querySelectorAll('.dial').length, 6, 'GRIM-390: every row has a dial');
   assert.equal(root.querySelectorAll('.arc').length, 5, 'and an arc only where it has a graph');
-  assert.equal(root.querySelectorAll('.of-codex').length, 8, 'in the colour of the session\'s own app');
-  assert.match(seen(), /busy does its workworkingCodex22k\/min/);
+  assert.equal(root.querySelectorAll('.of-codex').length, 5, 'in the colour of the session\'s own app, on its dial alone while closed (GRIM-417)');
+  assert.match(seen(), /busy does its workworkingCodex(?!\d)/);
   assert.match(seen(), /rests does its workidleCodex90% fullwarm for 42m/);
-  assert.match(seen(), /cold does its workidleCodex90% fullcold22k\/min/);
-  assert.match(seen(), /uncached does its workidleCodex5\.5k\/min/);
+  assert.match(seen(), /cold does its workidleCodex90% fullcold(?!\d)/);
+  assert.match(seen(), /uncached does its workidleCodex(?!\d)/);
+  assert.doesNotMatch(seen(), /\/min/, 'GRIM-417: a closed card draws no burn rate');
+  assert.equal(root.querySelectorAll('.trend').length, 0, 'and no burn bars');
   assert.match(seen(), /gone does its workfailedCodex(?!\d)/);
   assert.equal(root.querySelectorAll('.arc').filter(arc => arc.is('.low')).length, 2);
   assert.deepEqual(root.querySelectorAll('.arc').slice(0, 2).map(arc => arc.getAttribute('stroke-dasharray')), ['71 200', '90 200']);
   assert.deepEqual(root.querySelectorAll('.warm').map(disc => disc.getAttribute('stroke-dasharray')), ['100 200', '70 200', '0 200', '70 200'], 'a disc for each session with a cache');
-  assert.deepEqual(root.querySelectorAll('.burnt').map(bar => bar.getAttribute('height')), ['14', '14', '14', '14', '7'], 'one scale for all sessions');
   await press('rests');
   assert.match(seen(), /Context359k of 400k90%Cachea reply now is cheap42m leftBurna minute, over 30 minutes0/);
+  assert.equal(root.querySelectorAll('.trend').length, 0, 'a session that burned nothing has no trend');
   await press('cold');
   assert.match(seen(), /Cachethe next reply reads it all againcold/);
   await press('busy');
-  assert.match(seen(), /Context284k of 400k71%Cacherenewed at each stepwarmBurna minute, over 30 minutes22k/);
+  assert.match(seen(), /Context284k of 400k71%Cacherenewed at each stepwarmBurna minute, over 30 minutes22k30 min agonow/);
+  const bars = root.querySelectorAll('rect').filter(bar => bar.closest('.trend')).slice(0, 30); // busy's, the first card; cold is open too
+  assert.equal(bars.length, 30, 'GRIM-417: an opened card draws a bar for each of the last 30 minutes');
+  assert.equal(root.querySelectorAll('.trend').length, 2, 'cold and busy are open, and each burned');
+  assert.deepEqual(bars.slice(-3).map(bar => bar.getAttribute('height')), ['1', '28', '28'], 'on the session\'s own scale, so it reads as a trend');
+  assert.equal(root.querySelector('.trend-box').is('.of-codex'), true, 'in its app\'s colour');
 });
 
 test('GRIM-240: context can be shown before any turn has reported its token counts', async () => {
@@ -816,6 +823,7 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   const chip = root.querySelector('.pull-chip');
   assert.equal(chip.getAttribute('aria-expanded'), 'false');
   assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 1 approved by you, 1 changes asked: show them for relaunch');
+  assert.match(chip.textContent, /^3 PRs/, 'GRIM-417: the chip says its count short, its label in full');
   assert.equal(root.querySelectorAll('.card-pull').length, 0);
   assert.equal(root.querySelectorAll('.pill').length, 1, 'before the press, only the card with one pull request has a pill');
   assert.match(root.querySelector('.pill').textContent, /#7.*commented/);
@@ -829,6 +837,15 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
 });
 
+test('GRIM-417: a card keeps its title above, its work and facts at the left, and its pill or chip beside them', async () => {
+  const pull = number => ({ number, state: 'open', title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}` });
+  const { root } = await openPage({ cards: [card('relaunch', { pr: '1', pulls: [pull('1'), pull('2')] }), card('tide', { pr: '7', pulls: [pull('7')] }), card('calm')] });
+  const subs = root.querySelectorAll('.sub');
+  assert.equal(subs.length, 3, 'every card has the block under its title');
+  assert.deepEqual(subs.map(sub => sub.kids.map(kid => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
+  assert.equal(root.querySelectorAll('.top').some(row => row.kids.some(kid => /pill|pull-chip/.test(kid.getAttribute?.('class') ?? ''))), false, 'never in the title\'s row');
+});
+
 test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
   const layer = (number, review) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
   const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
@@ -840,6 +857,15 @@ test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the t
   assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
   assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
   assert.match(root.textContent, /Open4/);
+});
+
+test('GRIM-417: a card keeps its title above, its work and facts at the left, and its pill or chip beside them', async () => {
+  const pull = number => ({ number, state: 'open', title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}` });
+  const { root } = await openPage({ cards: [card('relaunch', { pr: '1', pulls: [pull('1'), pull('2')] }), card('tide', { pr: '7', pulls: [pull('7')] }), card('calm')] });
+  const subs = root.querySelectorAll('.sub');
+  assert.equal(subs.length, 3, 'every card has the block under its title');
+  assert.deepEqual(subs.map(sub => sub.kids.map(kid => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
+  assert.equal(root.querySelectorAll('.top').some(row => row.kids.some(kid => /pill|pull-chip/.test(kid.getAttribute?.('class') ?? ''))), false, 'never in the title\'s row');
 });
 
 test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
