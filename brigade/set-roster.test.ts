@@ -342,6 +342,8 @@ type World = ReturnType<typeof makeFs> & {
    *  as GH_REPO, by that value; a value it does not hold answers `ghOut`, as a
    *  host that ignored the environment would. */
   ghOutBy: Record<string, string>
+  /** What the fake `gh` answers a read of one pull request by its number (GRIM-419), by that number; none answers an empty list. */
+  ghOneBy: Record<string, string>
   /** Every `gh` start, its argv, and what it was started with. */
   ghCalls: string[][]
   /** The pull request watch's own run (spec 0019), kept apart from the
@@ -353,6 +355,8 @@ type World = ReturnType<typeof makeFs> & {
   holdWatch: boolean
   releaseWatch: () => void
   watchOut: Record<string, string>
+  /** The watch's read of one pull request by its number (GRIM-419), by that number; none answers an empty list. */
+  watchOneBy: Record<string, string>
   ghInits: unknown[]
   /** While true, a `gh` run waits for `releaseGh`. */
   holdGh: boolean
@@ -459,6 +463,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     ghCut: false,
     ghDeny: '',
     ghOutBy: {} as Record<string, string>,
+    ghOneBy: {} as Record<string, string>,
     ghCalls: [] as string[][],
     watchCalls: [] as { argv: string[]; init: any }[],
     watchExit: 0,
@@ -467,6 +472,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     holdWatch: false,
     releaseWatch: () => {},
     watchOut: {} as Record<string, string>,
+    watchOneBy: {} as Record<string, string>,
     ghInits: [] as unknown[],
     holdGh: false,
     releaseGh: () => {},
@@ -727,7 +733,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       const repo = e.init?.env?.GH_REPO === 'o/r' ? undefined : e.init?.env?.GH_REPO
       // Unless a test says otherwise, what the pane's own list gave, with nothing to note.
       const same = () => JSON.stringify(JSON.parse(repo === undefined ? w.ghOut : (w.ghOutBy[repo] ?? w.ghOut)).map((p: any) => watchedPr(p.number, 'o/r', { url: p.url, isDraft: p.isDraft === true, mergeStateStatus: 'BLOCKED' })))
-      const stdout = w.watchOut[repo ?? ''] ?? same()
+      const one = e.argv.find((a: string) => a.startsWith('pr='))
+      const stdout = one !== undefined ? (w.watchOneBy[one.slice(3)] ?? '[]') : (w.watchOut[repo ?? ''] ?? same())
       if (w.holdWatch) await new Promise<void>(res => { w.releaseWatch = res })
       return { value: { exitCode: w.watchExit, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
@@ -737,7 +744,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       if (w.holdGh) await new Promise<void>(res => { const before = w.releaseGh; w.releaseGh = () => { before(); res() } })
       if (w.ghDeny !== '') return { deny: w.ghDeny }
       const named = e.init?.env?.GH_REPO
-      const stdout = typeof named === 'string' && Object.hasOwn(w.ghOutBy, named) ? w.ghOutBy[named] : w.ghOut
+      const one = e.argv[2] === 'view' && e.argv[4] === '--json' ? (w.ghOneBy[e.argv[3]] ?? '[]') : undefined
+      const stdout = one ?? (typeof named === 'string' && Object.hasOwn(w.ghOutBy, named) ? w.ghOutBy[named] : w.ghOut)
       return { value: { exitCode: w.ghExit, stdout, stderr: w.ghErr, isStdoutTruncated: w.ghCut, isStderrTruncated: false } }
     }
     if (OPENERS.includes(e.argv[0])) {
@@ -3991,7 +3999,9 @@ const PRS = {
   ],
   todos: [],
 }
-const asked = (w: World) => w.ghCalls.length
+// The list runs; a read of one pull request by its number (GRIM-419) is counted apart.
+const asked = (w: World) => w.ghCalls.filter(a => a[2] === 'list').length
+const oneReads = (w: World) => w.ghCalls.filter(a => a[2] === 'view' && a[4] === '--json')
 
 test('set_roster takes pr and prState and writes them with the card and its age', async ($, on) => {
   const w = world(on)
@@ -4102,6 +4112,38 @@ test('with a card carrying a pr, the open pane runs the one fixed gh list at mos
   expect(asked(w)).toBe(2)
   await w.clock.advance(60000)
   expect(asked(w)).toBe(3)
+})
+
+test('GRIM-419: a card whose pull request is older than the 100 newest has it read by its number, and once merged, no more', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('old', { status: 'working', pr: '5' }), card('new', { status: 'working', pr: '342' })], todos: [] }) } })
+    w.ghOut = JSON.stringify([ghPr(342)])
+    w.ghOneBy['5'] = JSON.stringify([ghPr(5, { title: 'Old one' })])
+  })
+  on('session.receive', (_: any, e: any) => e)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const reads = oneReads(w)
+  expect(reads.map(a => a[3])).toEqual(['5'])
+  const last = reads.at(-1) ?? []
+  expect(last.slice(0, 5)).toEqual(['gh', 'pr', 'view', '5', '--json'])
+  expect(last[5]).toBe(GH_ARGV[8])
+  expect(last[7]).toBe(`[.${GH_ARGV[10].slice(4)}`)
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect((await textOf(m)).includes('Old one')).toBe(true)
+  // Open, it is read again the next minute; closed, it is kept, still drawn, and read no more.
+  w.ghOneBy['5'] = JSON.stringify([ghPr(5, { title: 'Old one', state: 'CLOSED' })])
+  await w.clock.advance(60000)
+  const after = oneReads(w).length
+  expect(after).toBe(2)
+  await w.clock.advance(180000)
+  expect(oneReads(w).length).toBe(after)
+  expect((await textOf(m)).includes('Old one')).toBe(true)
+  // The repository is never on a command line.
+  expect(w.ghCalls.every(a => !a.some(x => x.includes('o/r')))).toBe(true)
 })
 
 test('no gh call runs when no card carries a pr', async ($, on) => {
@@ -4743,7 +4785,7 @@ async function prPane(on: On, $: any, over: (w: World) => void = () => {}) {
   await w.clock.settle()
   return w
 }
-const viewRuns = (w: World) => w.ghCalls.filter(a => a[1] === 'pr' && a[2] === 'view')
+const viewRuns = (w: World) => w.ghCalls.filter(a => a[1] === 'pr' && a[2] === 'view' && a[4] === '--web')
 // GRIM-204: a pill press hands the page's address to the host's opener and runs no `gh`.
 const pageOpens = (w: World) => w.procs.filter(p => OPENERS.includes(p[0]!))
 
@@ -9881,15 +9923,17 @@ test('claim 17: a merged named #7 never stops the base run for an open base #7',
   expect(repoOf(w, 2)).toBe(undefined)
 })
 
+// The list runs' repositories, in order; a read of one pull request by its number (GRIM-419) left out.
+const listRepos = (w: World) => w.ghCalls.flatMap((a, i) => (a[2] === 'list' ? [repoOf(w, i)] : []))
 const SEVEN = [1, 2, 3, 4, 5, 6, 7].map(k => card(`c${k}`, { status: 'working', pr: String(k), repo: `r${k}/p` }))
 
 test('claim 17: named runs take turns, at most 5 a minute besides the base run, from where the last minute stopped, each with the 15 s limit', async ($, on) => {
   const w = await namedPane(on, $, [ALPHA, ...SEVEN])
-  expect(w.ghInits.map((_, i) => repoOf(w, i))).toEqual([undefined, 'r1/p', 'r2/p', 'r3/p', 'r4/p', 'r5/p'])
+  expect(listRepos(w)).toEqual([undefined, 'r1/p', 'r2/p', 'r3/p', 'r4/p', 'r5/p'])
   await w.clock.advance(60000)
-  expect(w.ghInits.slice(6).map((_, i) => repoOf(w, i + 6))).toEqual([undefined, 'r6/p', 'r7/p', 'r1/p', 'r2/p', 'r3/p'])
+  expect(listRepos(w).slice(6)).toEqual([undefined, 'r6/p', 'r7/p', 'r1/p', 'r2/p', 'r3/p'])
   expect(w.ghInits.every(i => (i as any).timeoutMs === 15000)).toBe(true)
-  for (const argv of w.ghCalls) expect(argv).toEqual(GH_ARGV)
+  for (const argv of w.ghCalls) if (argv[2] === 'list') expect(argv).toEqual(GH_ARGV)
 })
 
 test('claim 17: one run at a time, and a minute whose runs overrun waits for the next', async ($, on) => {
@@ -9902,9 +9946,9 @@ test('claim 17: one run at a time, and a minute whose runs overrun waits for the
   w.holdGh = false
   w.releaseGh()
   await w.clock.settle()
-  expect(w.ghInits.map((_, i) => repoOf(w, i))).toEqual(['r1/p', 'r2/p', 'r3/p', 'r4/p', 'r5/p'])
+  expect(listRepos(w)).toEqual(['r1/p', 'r2/p', 'r3/p', 'r4/p', 'r5/p'])
   await w.clock.advance(60000)
-  expect(w.ghInits.slice(5).map((_, i) => repoOf(w, i + 5))).toEqual(['r6/p', 'r7/p', 'r1/p', 'r2/p', 'r3/p'])
+  expect(listRepos(w).slice(5)).toEqual(['r6/p', 'r7/p', 'r1/p', 'r2/p', 'r3/p'])
 })
 
 test('claim 17: each named run passes the host check: a host the pane cannot tell mid-minute runs no more', async ($, on) => {
@@ -9926,7 +9970,7 @@ test('claim 17: each named run passes the host check: a host the pane cannot tel
   expect((await textOf(m)).includes('PR details unavailable for 2 repositories')).toBe(true)
   macos(w)
   await w.clock.advance(60000)
-  expect(w.ghInits.slice(1).map((_, i) => repoOf(w, i + 1))).toEqual(['r1/p', 'r2/p', 'r3/p'])
+  expect(listRepos(w).slice(1)).toEqual(['r1/p', 'r2/p', 'r3/p'])
 })
 
 test('claim 17: a failed host check before the base run counts the base and every named repository due', async ($, on) => {
@@ -13465,6 +13509,23 @@ test("spec 0019 C4: an open pull request on a card is read once a minute per rep
   await w.clock.advance(1000)
   expect(w.watchCalls.length).toBe(4)
   expect(prNotes(seen).length).toBe(1)
+})
+
+test('GRIM-419: a card\'s open pull request past the 100 newest open is read by its number for the watch, and gets its note', async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [card('alpha', { status: 'working', pr: '5' })], w => {
+    w.ghOut = JSON.stringify([ghPr(341)])
+    w.ghOneBy['5'] = JSON.stringify([ghPr(5)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341)])
+    w.watchOneBy['5'] = JSON.stringify([watchedPr(5, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
+  })
+  const one = w.watchCalls.filter(c => c.argv.includes('pr=5'))
+  expect(one.length).toBe(1)
+  expect(one[0]?.init).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'o/r', ...OWN_GH } })
+  expect(one[0]?.argv.slice(0, 9)).toEqual(['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', 'pr=5'])
+  // No title, body or review text is asked for.
+  expect(/\b(title|body\w*|comments)\b/.test(one[0]?.argv.join(' ') ?? '')).toBe(false)
+  expect(prNotes(seen).map(e => e.text).join('\n')).toContain('alpha PR 5 has a conflict')
 })
 
 test('GRIM-415 C54: a card with several pull requests gets a note for each of them, and is named once when they cannot be read', async ($, on) => {

@@ -167,7 +167,11 @@ the named repositories taking turns past five, with a
 follows for a repository where a shown card's pull request is open, since 0.231.0
 `gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
 merge state, target branch and reviews, without the reviews' text. Together that is at most 12 runs a
-minute. From it the pane hands the lead one note, in fixed words, when a
+minute. Since GRIM-419 a card's pull request that the list's 100 newest (or the query's 100
+newest open) lacks is read by its number, the one variable argument, checked as 1 to 7
+digits: `gh pr view <number>` with the list's fixed fields and filter, or the query for one
+pull request. At most five such reads follow a repository's run, and one found merged or
+closed is not read again. From it the pane hands the lead one note, in fixed words, when a
 member's pull request has failed checks, a conflict, an approval or a new review, is
 ready to merge, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of

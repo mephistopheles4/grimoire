@@ -86,7 +86,8 @@ function opened(t, github, of = () => []) {
   const runs = async (argv, options) => {
     const repo = options.env.GH_REPO.replace('github.com/', '');
     asked.push({ repo, at: Date.now(), argv, options });
-    const given = github[repo];
+    // A read of one pull request by its number (GRIM-419) prints what `github` has under `owner/name#number`.
+    const given = argv[2] === 'view' ? github[`${repo}#${argv[3]}`] : github[repo];
     if (given instanceof Error) throw given;
     return Array.isArray(given) ? printed(given) : given;
   };
@@ -181,6 +182,28 @@ test('claim 10: one that gh does not list has ended when its card says so, once 
   github['owner/repo'] = [];
   await pass(t, 300, () => pulls.look(APP, A));
   assert.deepEqual([asked.length, pulls.look(APP, A).isDown], [7, false]);
+});
+
+test('GRIM-419: a card\'s pull request older than the 100 newest is read by its number, and once it has ended, no more', async t => {
+  plant(A, [card('m1', { pr: '5', repo: 'owner/repo' }), card('m2', { pr: '200', repo: 'owner/repo' })]);
+  const github = { 'owner/repo': [pull('owner/repo', 200)], 'owner/repo#5': [pull('owner/repo', 5)] };
+  const { pulls, asked } = opened(t, github);
+  await pass(t, 2, () => pulls.look(APP, A));
+  const views = () => asked.filter(({ argv }) => argv[2] === 'view');
+  assert.deepEqual(views().map(({ argv, options }) => [argv[3], options.env.GH_REPO, options.timeoutMs]), [['5', 'github.com/owner/repo', 15000]]);
+  assert.deepEqual([...pulls.look(APP, A).answers.named.get('owner/repo').keys()].sort((a, b) => a - b), [5, 200]);
+  // Open, it is read again each minute; closed, it is kept and read no more.
+  github['owner/repo#5'] = [pull('owner/repo', 5, { state: 'CLOSED' })];
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(views().length, 2);
+  await pass(t, 180, () => pulls.look(APP, A));
+  assert.equal(views().length, 2);
+  assert.equal(pulls.look(APP, A).answers.named.get('owner/repo').get(5).state, 'closed');
+  // Another repository's answer to the read is no answer.
+  plant(A, [card('m3', { pr: '6', repo: 'owner/repo' }), card('m2', { pr: '200', repo: 'owner/repo' })]);
+  github['owner/repo#6'] = [pull('evil/repo', 6)];
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(pulls.look(APP, A).answers.named.get('owner/repo').has(6), false);
 });
 
 // --- what each lead is told ---

@@ -76,6 +76,17 @@ keeps each check's name, workflow, start time and result, and each review's id,
 author, state and author association. It drops a review its writer has not
 submitted yet: GitHub shows the owner their own, under the id it keeps.
 
+A card's open pull request that the newest 100 open lack (GRIM-419) is read by its
+number with the same fields, after the list's read and only when it succeeded, at most
+five a repository:
+
+```text
+gh api graphql -F owner={owner} -F name={repo} -F pr=<number> -f query=<a fixed query> --jq <a fixed filter>
+```
+
+The number has passed `PR_NUMBER` and goes as a typed `Int` variable; the query adds
+the pull request's `state`, and the filter keeps it only while it is open.
+
 It has today's bounds: the host check, the 15-second limit, the 1 MiB cap, 100
 entries, and an answer that counts only when every pull request names that
 repository. The runs go one at a time, at most 12 a minute in all, and a minute

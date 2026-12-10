@@ -4,7 +4,7 @@
 
 import { memberOf } from '../dispatch.ts'
 import type { QuickAnswers } from '../quick.ts'
-import { answerFor, GH_ARGV, parsePrList } from '../roster.ts'
+import { answerFor, GH_ARGV, ghOneArgv, missingPrs, parsePrList } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import type { Card } from '../types'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
@@ -215,9 +215,9 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
       // environment may name an agent identity's folder, which only that identity's shell shim can use, so
       // `gh` reads the owner's own folder, by the owner's accepted risk.
       const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
-      const askGh = async () => {
+      const askGh = async (argv: readonly string[] = GH_ARGV) => {
         const gh = programPath('gh', folder)
-        return 'value' in gh ? runs([gh.value, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
+        return 'value' in gh ? runs([gh.value, ...argv.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
       }
       // Some programs cannot even be started, and then it throws.
       let problem: unknown
@@ -229,7 +229,21 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
         // `gh` lists the newest 100, so one that has ended can leave the list while a card still has it.
         const isWanted = (number: number) => [...looks.values()].some(({ wanted }) => wanted.get(repo)?.has(number))
         const left = [...(now.rows ?? [])].filter(([number, row]) => hasEnded(row.state) && isWanted(number))
-        known.set(repo, { ...now, rows: new Map([...left, ...rows]), isDown: false })
+        const merged = new Map([...left, ...rows])
+        // GRIM-419: a card's pull request the list lacks is read by its number, unless it is known
+        // ended, by an earlier read or by every card that carries it. A failed read keeps what was known.
+        const said = [...looks.values()].flatMap(({ wanted }) => [...(wanted.get(repo) ?? [])])
+        const cardsEnded = (n: number) => said.every(([number, state]) => number !== n || hasEnded(state))
+        for (const n of missingPrs(said.map(([number]) => number), merged, n => cardsEnded(n))) {
+          const one = await askGh(ghOneArgv(String(n))).catch(() => undefined)
+          if (closing.signal.aborted) return
+          const read = one?.exitCode === 0 ? parsePrList(one.stdout) : undefined
+          const row = read && 'value' in read ? answerFor(repo, read.value)?.get(n) : undefined
+          const was = now.rows?.get(n)
+          if (row) merged.set(n, row)
+          else if (was) merged.set(n, was)
+        }
+        known.set(repo, { ...now, rows: merged, isDown: false })
       } else {
         known.set(repo, { ...now, isDown: true })
         if (!now.isDown) files.error('pull-requests', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
