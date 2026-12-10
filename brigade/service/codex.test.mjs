@@ -20,7 +20,7 @@ const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const C = '0a1b2c3d-0000-4000-8000-00000000000c';
 const D = '0a1b2c3d-0000-4000-8000-00000000000d';
 const SHIM = new URL('./shim.ts', import.meta.url).href;
-const STEERING = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume'];
+const STEERING = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume'];
 const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
@@ -117,7 +117,7 @@ test('claim 1: what Codex sends with a call means nothing on a connection of ano
   const other = await connect(at, { folder });
   for (const params of [undefined, { capabilities: {}, clientInfo: { name: 'claude-code' } }]) {
     if (params) await other.ask('initialize', params);
-    for (const meta of [ofChat(A), ofHelper(A, B), { _meta: { thread_id: A, threadId: A } }, {}]) assert.equal(await other.call('status', {}, meta), 'No members.');
+    for (const meta of [ofChat(A), ofHelper(A, B), { _meta: { thread_id: A, threadId: A } }, {}]) assert.match(await other.call('status', {}, meta), /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
   }
   // The code tools ask nothing of whose call it is, and an Antigravity helper's goes as far as any.
   const helper = { _meta: { 'antigravity.google/conversation_id': B, 'antigravity.google/root_conversation_id': A } };
@@ -264,7 +264,7 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
   for (const member of [harness.members.get('worker').id, 'nobody']) {
     const who = await connect(at, { folder, member });
     assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: { listChanged: true } });
-    assert.deepEqual(await who.tools(), TODAY.filter(name => !['answer', 'take_over', 'admit', 'restart'].includes(name)));
+    assert.deepEqual(await who.tools(), TODAY.filter(name => !['answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name)));
     assert.deepEqual(await hinted(who), LOOKS);
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
@@ -462,7 +462,7 @@ test("claim 4: the shim's --host=codex makes a client of any name Codex's, also 
   const lead = shim(['--host=codex']);
   const isCodex = async () => {
     assert.deepEqual((await lead.ask('tools/list')).result.tools.map(tool => tool.name), TODAY);
-    assert.equal(await lead.call('status', {}, ofChat(A)), 'No members.');
+    assert.match(await lead.call('status', {}, ofChat(A)), /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
     assert.equal(await lead.call('status', {}, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
     assert.equal(await lead.call('status'), `Refused: ${REFUSALS.codexForm}.`);
   };
@@ -481,7 +481,7 @@ test("claim 20: a shim with a member's id in its environment and --host=codex is
   const waiting = waitsOn('worker');
   const member = shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: harness.members.get('worker').id });
   await member.ask('initialize', GREETING);
-  assert.deepEqual((await member.ask('tools/list')).result.tools.map(tool => tool.name), TODAY.filter(name => !['answer', 'take_over', 'admit', 'restart'].includes(name)));
+  assert.deepEqual((await member.ask('tools/list')).result.tools.map(tool => tool.name), TODAY.filter(name => !['answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name)));
   assert.equal(await member.call('answer', { request: waiting, decision: 'allow' }, ofChat(A)), `Refused: ${REFUSALS.leadOnly}.`);
   assert.equal(await member.call('take_over', { member: 'worker' }, ofChat(A)), `Refused: ${REFUSALS.leadOnly}.`);
   assert.equal(recordOf('worker').state, 'waiting');

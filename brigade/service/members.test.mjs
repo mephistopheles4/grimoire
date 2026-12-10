@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { metaOf, metaOfChat } from './hosts.ts';
+import { openLeadIds } from './lead-ids.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
@@ -113,7 +114,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 23);
+  assert.equal((await lead.tools()).length, 24);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
     assert.equal(tools.length, 19);
@@ -136,7 +137,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   assert.equal((await inside.tools()).length, 19);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 23);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 24);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 19);
@@ -425,7 +426,102 @@ test('claim 48: a lead with no members is told nothing after its connection rest
   await serve();
   await (await asLead()).close();
   const { content } = await (await asLead()).ask('tools/call', { name: 'status', arguments: {} });
-  assert.deepEqual(content.map(item => item.text), ['No members.']);
+  assert.equal(content.length, 1);
+  assert.match(content[0].text, /^You are Brigade lead [0-9a-f]{32}\. No members\.$/);
+});
+
+// --- a lead's Brigade id (docs/spec/0055-brigade-lead-in-the-brigade.md, S3 and S10 claims 1 to 5) ---
+
+const LEAD_ID = /You are Brigade lead ([0-9a-f]{32})/;
+const idOf = text => LEAD_ID.exec(text)?.[1];
+
+test('0055 claims 1 and 3: a lead gets one id at its first call, status and join_as_lead answer it, and a known id, a name and a member are checked', async () => {
+  await serve();
+  const lead = await asLead();
+  await lead.call('read', { member: 'nobody' });
+  const [minted] = JSON.parse(readFileSync(join(at.folder, 'lead-ids.json'), 'utf8'));
+  const id = idOf(await lead.call('status'));
+  assert.equal(minted.id, id, 'a call of any tool mints it, and status names it');
+  assert.equal(idOf(await lead.call('status')), id, 'the same id at the next call');
+  await run(lead, 'worker');
+  assert.match(await lead.call('join_as_lead', { name: 'kitchen-1' }), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));
+  assert.match(await lead.call('status'), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));
+
+  const other = await asLead();
+  assert.notEqual(idOf(await other.call('status')), id, 'another lead gets its own');
+  assert.match(await other.call('status'), new RegExp(`Other live leads: Brigade lead ${id}, named "kitchen-1", 1 live members\\.`));
+  assert.equal(await other.call('join_as_lead', { id: 'f'.repeat(32) }), `Refused: ${REFUSALS.joinUnknown}.`);
+  assert.equal(await other.call('join_as_lead', { id: 5 }), `Refused: ${REFUSALS.joinUnknown}.`);
+  assert.equal(await other.call('join_as_lead', { name: 'kitchen-1' }), `Refused: ${REFUSALS.joinName}.`);
+  assert.equal(await other.call('join_as_lead', { name: 'worker' }), `Refused: ${REFUSALS.joinName}.`, "a live member's name");
+  assert.equal(await other.call('join_as_lead', { name: '../x' }), `Refused: ${REFUSALS.joinName}.`);
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  assert.equal(await member.call('join_as_lead', { id }), `Refused: ${REFUSALS.joinMember}.`);
+  assert.doesNotMatch(await member.call('status'), LEAD_ID, 'a member has no lead id');
+
+  const otherId = idOf(await other.call('status'));
+  assert.match(await other.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));
+  assert.equal(idOf(await other.call('status')), id, 'the newer connection is that lead');
+  assert.notEqual(idOf(await lead.call('status')), id, 'and the older one is not any more');
+  assert.notEqual(idOf(await lead.call('status')), otherId);
+});
+
+test('0055 claims 2 and 3: a lead with no conversation takes its id back with join_as_lead, and its members come back with no take_over', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const id = idOf(await lead.call('status'));
+  await lead.call('join_as_lead', { name: 'gone-1' });
+  await lead.close();
+  await until(() => recordOf('worker').leadGone);
+  assert.match(await (await asLead()).call('join_as_lead', { name: 'gone-1' }), /named "gone-1"/, "a lead that left holds no name");
+
+  const next = await asLead();
+  assert.notEqual(idOf(await next.call('status')), id, 'a new connection is a new lead until it joins');
+  assert.equal(await next.call('read', { member: 'worker' }), `Refused: ${REFUSALS.notYours}.`);
+  assert.match(await next.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}, named "gone-1"\\.`));
+  assert.equal(recordOf('worker').leadGone, false);
+  assert.doesNotMatch(await next.call('read', { member: 'worker' }), /^Refused/);
+  assert.equal(idOf(await next.call('status')), id);
+});
+
+test('0055 claim 2: a lead whose conversation comes back on a new connection or a restart keeps its id, and join_as_lead brings its members back', async () => {
+  const service = await serve();
+  const CHAT = { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000001') };
+  const chat = await asLead();
+  await chat.call('start', request({ folder, name: 'of-chat' }), CHAT);
+  const id = idOf(await chat.call('status', {}, CHAT));
+  await chat.close();
+  await until(() => recordOf('of-chat').leadGone);
+
+  const again = await asLead();
+  assert.equal(idOf(await again.call('status', {}, CHAT)), id);
+  assert.equal(recordOf('of-chat').leadGone, true, 'a call alone keeps the left-behind path of today');
+  await again.call('join_as_lead', { id }, CHAT);
+  assert.equal(recordOf('of-chat').leadGone, false);
+  assert.doesNotMatch(await again.call('read', { member: 'of-chat' }, CHAT), /^Refused/);
+
+  await again.close();
+  await service.close();
+  await serve();
+  assert.equal(idOf(await (await asLead()).call('status', {}, CHAT)), id, 'and across a service restart');
+});
+
+test('0055 claim 5: a lead-id file that cannot be read is set aside, and the service starts with no lead records', () => {
+  for (const broken of ['{"not": "a list"', '{"not": "a list"}', '[{"id": "x"}]']) {
+    const place = mkdtempSync(join(work, 'ids-'));
+    writeFileSync(join(place, 'lead-ids.json'), broken);
+    const errors = [];
+    const ids = openLeadIds(place, { now: () => 5, error: problem => errors.push(problem) });
+    assert.deepEqual(ids.all(), [], broken);
+    assert.ok(readdirSync(place).includes('lead-ids.json.5.bad'), broken);
+    assert.equal(errors.length, 1, broken);
+  }
+  const place = mkdtempSync(join(work, 'ids-'));
+  const ids = openLeadIds(place, { now: () => 5, error: () => {} });
+  const minted = ids.forCall('c-1');
+  assert.match(minted.id, /^[0-9a-f]{32}$/);
+  assert.equal(openLeadIds(place).byId(minted.id)?.keys.at(-1), 'c-1', 'the next start reads it back');
 });
 
 test('claim 11: status shows a lead its own members in full, others barely, and a member itself and its helpers', async () => {

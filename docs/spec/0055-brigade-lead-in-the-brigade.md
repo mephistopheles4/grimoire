@@ -1,6 +1,6 @@
 # Spec: the lead is in the brigade, version 1
 
-Status: Draft, revision 3. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. The security pair did not run: the one high finding of the final round is the owner's accepted trade-off (S1).
+Status: Draft, revision 4. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. Revision 4 (T2) writes S3.5 and S3.6 as built. The security pair did not run: the one high finding of the final round is the owner's accepted trade-off (S1).
 Request: GRIM-351. It reopens [spec 0042](0042-brigade-inbox-for-every-member.md), S10's "a lasting name for a lead" and S11.5. It changes [spec 0046](0046-start-for-any-lead-and-tracker.md), S2.1 and S2.4, [spec 0049](0049-brigade-panel-wake-notes.md)'s Antigravity-only wake, and [spec 0022](0022-brigade-panel-codex.md)'s rule that the Codex page sends nothing into the chat (M7 and S4). Anything this spec does not name stays as those specs say.
 Tier: Thorough, the lead's pick (decisions 116 and 117). It is cut into five tickets (S9).
 
@@ -45,7 +45,7 @@ Spec 0017's driver holds too: there is one user, so the design with the least up
 
 **The idle-lead limit, for the owner to see.** While the lead's chat has a deliverer (S5.2), a message reaches an idle lead as a new message in its chat and starts its turn, as a heard line does. With no deliverer (the Brigade page closed in Codex or Antigravity, or the Brigade mod not loaded in Claude Code), an idle lead sees a member's message only at its next Brigade call (S5.4).
 
-**Rollback.** A revert drops the lead ids, the lead inbox, the deliverers' Brigade lines and the new start prompt. The lead-id file (S3.2) is left behind unread. A member record keeps its lead id in today's `lead` field (S3.5), which older code reads as a key no live lead holds, so those members show `leadGone` and can be taken over, as after a restart today. Nothing is migrated.
+**Rollback.** A revert drops the lead ids, the lead inbox, the deliverers' Brigade lines and the new start prompt. The lead-id file (S3.2) is left behind unread. A member record keeps today's lead key (S3.5), so older code reads it as before. Nothing is migrated.
 
 ## S2. What holds today
 
@@ -59,11 +59,11 @@ The research for this spec, on `main` at the commit this spec branches from:
 
 ## S3. The lead's Brigade id
 
-1. **The id.** A caller that is neither a member nor a stranger is a lead, as today. The service mints its id at its first call of any service tool, `status` included. The id is 32 lower-case hex digits from the service's random source, the shape a member's id has, so `send` takes either. The answers of `start`, `status` and `join_as_lead` give the id.
-2. **The record.** Each lead id has a record: `id`, `position: "lead"`, an optional `name`, an optional `conversation`, `createdAt` and `seenAt`. The records are kept in one file, `lead-ids.json`, in the service's own folder, written as the member records are. A record is dropped when it has been unseen for 30 days and no live member names it as its lead. At most 500 records are kept. Past that, the record seen least recently with no live member goes. A file that cannot be read or fails its shape is renamed aside with the time in its name, and the service starts with no lead records. Leads then mint new ids or take their old ones back with `join_as_lead` (S3.4).
+1. **The id.** A caller that is neither a member nor a stranger is a lead, as today. The service mints its id at its first call of any service tool, `status` included. The id is 32 lower-case hex digits from the service's random source, the shape a member's id has, so `send` takes either. The answers of `status` and `join_as_lead` give the id.
+2. **The record.** Each lead id has a record: `id`, `position: "lead"`, an optional `name`, an optional `conversation`, `keys` (S3.5), `createdAt` and `seenAt`. The records are kept in one file, `lead-ids.json`, in the service's own folder, written as the member records are. A record is dropped when it has been unseen for 30 days and no live member names it as its lead. At most 500 records are kept. Past that, the record seen least recently with no live member goes. A file that cannot be read or fails its shape is renamed aside with the time in its name, and the service starts with no lead records. Leads then mint new ids or take their old ones back with `join_as_lead` (S3.4).
 3. **Finding it again.**
    - A lead whose harness gives a conversation id in `_meta` (Antigravity's conversation, Codex's thread) has that id stored as its `conversation`. A later call with the same conversation id is that lead, after a reconnect or a service restart too.
-   - A lead whose harness gives none is that lead for the rest of its connection. After a reconnect, its first call mints a new id, unless it calls `join_as_lead` with its old id first. The id is in the lead's own transcript, from the answers of S3.1.
+   - A lead whose harness gives none is that lead for the rest of its connection. After a reconnect, its first call mints a new id, unless it calls `join_as_lead` with its old id first. The id is in the lead's own transcript, from the answers of S3.1. A lead that wants its members back calls `join_as_lead` with its id (S3.5).
 4. **`join_as_lead`.** A new steering tool. It takes `id` and `name`, both optional.
    - With an `id` that has a record, the caller is that lead from then on, on any harness. Nothing asks whether the caller is the session that made the lead. When two live connections hold one lead id, the newer call wins, as the panel's last caller does today.
    - An `id` with no record is refused: `join_as_lead refused: id: no lead has this id.` with `NEXT: Call join_as_lead with no id to keep the id you have, or give the id from an earlier start or status answer.`
@@ -71,8 +71,8 @@ The research for this spec, on `main` at the commit this spec branches from:
    - With no `id`, it answers the caller's own id, and sets the name when one is given.
    - A `name` follows a member name's rule. A name that a live member or another live lead holds is refused, with `NEXT: Call again with another name.`
    - The answer says the id, the name, and how many messages wait in its inbox.
-5. **A member's lead.** A member started by a lead keeps the lead's id in its record's existing `lead` field, as `id:<32 hex>`. No new field is added. `steers`, `leads` and `ownerLeadKey` match it against the caller's lead id. A record whose `lead` is today's connection key keeps today's matching, `leftBy` and `untold` included. A member whose lead id is held by a live connection is not `leadGone`. A service start still marks every member `leadGone`, and a member whose lead id comes back loses the mark at that lead's first call. So a lead that returns after a reconnect or a restart has its members again with no `take_over`.
-6. **`status`** answers the caller's own lead id and name first. It lists every live lead by id, name and member count beside the members, with `position: "lead"`.
+5. **A member's lead.** A member record keeps its lead's key in its `lead` field, as today: no field is added. The lead record keeps the keys it has held (`keys`, the newest last, at most 20). At a lead's `join_as_lead`, the members whose `lead` is one of its earlier keys move to its current key, with their `starter` and `takenBy` where those name it, and lose `leadGone`. So a lead that returns after a reconnect or a restart has its members again with one `join_as_lead` and no `take_over`. Until it calls it, today's paths hold: `leftBy`, `untold` and `take_over`, so a lead's other calls change nothing that the panel and its tests rely on.
+6. **`status`**'s first line begins with the caller's own lead id and name, `You are Brigade lead <id>, named "<name>".`, then names every other live lead by id, name and count of live members. A lead is live while a connection that called under one of its keys is open. A member's `status` has no such line.
 7. **The role is for addressing and messaging.** A lead id names a lead to `send`, to the start prompt and to `status`. It turns no tool on or off. Pull request 961 removes the pane guard from the mod's lead tools (the lead's decision 123): they work in any session, and the mod's reads start at their first use. Spec 0021's K5 and its seat rules are replaced there, not here.
 
 ## S4. A message to a lead
@@ -165,8 +165,8 @@ Each ticket is one session and one pull request, in this order. Each one is file
 
 | # | Claim | How it is checked |
 | --- | --- | --- |
-| 1 | A lead's first call of any service tool mints one id of 32 hex digits, and `start`, `status` and `join_as_lead` answer it | `members.test.mjs` |
-| 2 | A lead with a conversation id keeps its id across a reconnect and a service restart. A lead with none takes it back with `join_as_lead`. In both cases its members lose `leadGone` at its first call | `members.test.mjs`, `service.test.mjs` |
+| 1 | A lead's first call of any service tool mints one id of 32 hex digits, and `status` and `join_as_lead` answer it | `members.test.mjs` |
+| 2 | A lead with a conversation id keeps its id across a reconnect and a service restart. A lead with none takes it back with `join_as_lead`. In both cases its members lose `leadGone` at its `join_as_lead` | `members.test.mjs`, `service.test.mjs` |
 | 3 | `join_as_lead` with a known id makes the caller that lead, and the newer of two connections gets the queue. An unknown id, a member and a taken name are refused, each with its `NEXT:` | `members.test.mjs`, `refusal-next.test.mjs` |
 | 4 | A member record from before this spec is matched, left behind and taken over as today | `members.test.mjs` |
 | 5 | A broken `lead-ids.json` is set aside, and the service starts with no lead records | `service.test.mjs` |
