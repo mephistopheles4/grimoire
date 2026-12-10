@@ -13,6 +13,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Cards and reads](#cards-and-reads)
 - [The shared view](#the-shared-view)
 - [The lead's queue](#the-leads-queue)
+- [Dismissing and movement](#dismissing-and-movement)
 
 <!-- /toc -->
 
@@ -72,7 +73,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C23.** The owner answers a request once, and may allow a long one before the page has loaded all of it; a connection that took a member over allows with no load. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L342), "the owner answers a request once, and allows a long one with no load first" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L405), "a connection that took a member over allows its request without loading it" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L310), "a long request can be allowed before this page drew all of it, and Show all…".
 
-**C24.** A page in a browser shows a held request and a list entry with Allow, Deny and Leave, as the pane does, and allows with no load first. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1081), "a page in a browser allows a request or a list entry, and allows a long input it…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1251), "in a browser a held request and an entry show with Allow, Deny and Leave, as in the pane".
+**C24.** A page in a browser shows a held request and a list entry with Allow, Deny and Leave, as the pane does, and allows with no load first. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1081), "a page in a browser allows a request or a list entry, and allows a long input it…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1252), "in a browser a held request and an entry show with Allow, Deny and Leave, as in the pane".
 
 **C25.** A new request's buttons take no press for half a second, buttons that moved take none, and a quick action goes out only on a second press, word for word. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L262), "a new request's buttons are off for half a second, and again when they move or…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L294), "buttons that moved since the last drawing take no press" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L367), "a quick action goes out on the second press, word for word".
 
@@ -80,7 +81,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## The page
 
-**C27.** The page is one document whose policy names its own script and style, and in Chrome it makes no markup from a string and runs no other script. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L123), "the page is one document whose policy names its own script and style" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1191), "in Chrome the page makes no markup from a string and runs no other script, and…".
+**C27.** The page is one document whose policy names its own script and style, and in Chrome it makes no markup from a string and runs no other script. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L123), "the page is one document whose policy names its own script and style" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1192), "in Chrome the page makes no markup from a string and runs no other script, and…".
 
 **C28.** The page takes no message but its app's, keeps hostile text as text, and draws each hidden character. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L70), "the page takes no message but the app's, and answers a ping" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L89), "hostile text stays text" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L341), "each hidden character is drawn, and plain text that looks the same is not".
 
@@ -116,9 +117,9 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## The lead's queue
 
-**C42.** In Antigravity the page sends each queue entry with `ui/message`; the entry leaves only on the page's taken, a refused or silent one goes again, and after three failed tries it goes to the pull. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1288), "in Antigravity an inbox entry goes in with ui/message, and a refusal is reported for the…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L855), "the Antigravity page takes each inbox entry out, it leaves only on the page's taken…".
+**C42.** In Antigravity the page sends each queue entry with `ui/message`; the entry leaves only on the page's taken, a refused or silent one goes again, and after three failed tries it goes to the pull. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1289), "in Antigravity an inbox entry goes in with ui/message, and a refusal is reported for the…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L855), "the Antigravity page takes each inbox entry out, it leaves only on the page's taken…".
 
-**C43.** In Codex the page shows the owner its sentence and delivers nothing until the owner says it was sent; each entry then carries the sentence's code, and a newer chat of the same lead takes the queue. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1263), "in Codex the page shows the sentence and delivers nothing until the owner says it was…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L919), "the Codex page delivers with the code its sentence names, and a newer chat of the same…".
+**C43.** In Codex the page shows the owner its sentence and delivers nothing until the owner says it was sent; each entry then carries the sentence's code, and a newer chat of the same lead takes the queue. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1264), "in Codex the page shows the sentence and delivers nothing until the owner says it was…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L919), "the Codex page delivers with the code its sentence names, and a newer chat of the same…".
 
 **C44.** With no page for over a minute the pull takes over, and wake notes come through the same queue, never refused and not counted toward the 20. Test: [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L891), "with no page for over a minute the pull takes over, and wake notes come through the same…".
 
@@ -127,3 +128,11 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C46.** The mod's own notes go through the same relay, and with voice on a heard line and a Brigade entry both reach the chat, one after the other. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L148), "the mod's own note goes the same way, and a dropped one is told so" · [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L167), "with voice on too, a heard line and a Brigade entry both reach the chat, one prompt…".
 
 **C47.** The start prompt names the lead by its Brigade id, with the record's name as a JSON string, and no session title; the mod asks the service for the id at each start, and with none the start is refused. Test: [`tests/brigade-start.test.mjs`](../../../tests/brigade-start.test.mjs#L81), "the prompt names the lead by its Brigade id, with the record's name as a JSON string…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L11442), "the mod asks the service for its lead's id at each start, sends it as leadId, and reads…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L11454), "with no lead id from the service, the start is refused before the service's start is…".
+
+## Dismissing and movement
+
+**C48.** A failed row's sign dismisses it on one press, in this panel alone and telling nobody, and **Undo** brings it back for 8 seconds. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1459), "a failed row's sign dismisses it on one press, in this panel alone, and Undo…".
+
+**C49.** In Working and idle, **Select** boxes the idle and failed rows alone, `Choose the failed` ticks every failed row, and **Dismiss N** hides those chosen. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1476), "in Working, Select boxes the idle and failed rows alone, picks the failed in one…".
+
+**C50.** A working sign's trace moves, and only where the system does not ask for less movement; no other sign moves. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1495), "a working sign has a trace that runs along it, an idle or failed one has none…".

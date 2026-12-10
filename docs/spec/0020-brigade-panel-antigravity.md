@@ -161,7 +161,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
    - **When `who.hasUi` is true (lead connection only; members/strangers never get UI tools or `resources`):**
      - `initialize` returns `capabilities: { tools: {}, resources: {} }` (and `server/discover` before `initialize` returns `-32601`).
      - `resources/list` returns `[{ uri: "ui://brigade/panel.html", name: "Brigade panel", mimeType: "text/html;profile=mcp-app", _meta: { ui: { prefersBorder: false } } }]`.
-     - `resources/read` for `ui://brigade/panel.html` serves the assembled HTML (under 10 MiB, target < 120 KiB). **No `BRIGADE_PANEL_HTML` environment variable is read.** The page had a random key until GRIM-166 took it out: the model can read the page (P1), so the key held nobody out.
+     - `resources/read` for `ui://brigade/panel.html` serves the assembled HTML (under 10 MiB, target < 120 KiB). To keep to the target, the build leaves out the panel files' CSS comments and their JS comment lines that stand alone, before it takes the policy's hashes; it refuses a file where such a line could sit inside a string or a template (GRIM-390). **No `BRIGADE_PANEL_HTML` environment variable is read.** The page had a random key until GRIM-166 took it out: the model can read the page (P1), so the key held nobody out.
 2. **Entrypoint tool (`open_brigade`).**
    - Offered only to UI-capable lead connections.
    - Input schema: `{}` (`additionalProperties: false` — **no `lead` argument**).

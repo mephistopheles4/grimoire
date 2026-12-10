@@ -8,6 +8,7 @@
   const HALF_SECOND = 500;
   const WAKE_FLOOR_MS = 1000;
   const SHOWN_FOR = 10_000; // how long a result stands beside its control
+  const UNDO_DISMISS = 8_000; // how long Undo stands where dismissed rows left
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; docs/spec/0032-brigade-shared-view.md, S3).
@@ -687,8 +688,11 @@
     return all.length > 0 && h('ul', { key: list, class: 'rows' }, all);
   }
 
-  /** **Select**, and the bar and the boxes that it brings (C11). `rows` are the ids that can be chosen. */
-  function chooser(id, rows, label, act) {
+  /**
+   * **Select**, and the bar and the boxes that it brings (C11). `rows` are the ids that can be chosen,
+   * and only they get a box. `some`, when given, is a quick pick: its words and the ids it chooses.
+   */
+  function chooser(id, rows, label, act, some) {
     const chosen = ui.chosen[id];
     const set = value => {
       ui.chosen[id] = value;
@@ -697,10 +701,12 @@
     const picked = chosen ? rows.filter(row => chosen.has(row)) : [];
     return {
       beside: !chosen && rows.length > 0 && button('Select', () => set(new Set()), { look: 'text-button' }),
-      bar: chosen && h('div', { key: 'bar', class: 'bar' }, h('span', { class: 'grow' }, `${picked.length} chosen`),
-        button(label, () => act(picked, () => set(undefined)), { off: picked.length === 0 || isBusy(id) || (id === 'flagged' && isStale()), look: 'button main' }),
+      bar: chosen && h('div', { key: 'bar', class: 'bar', role: 'group', 'aria-label': 'Chosen rows' },
+        h('span', { class: 'grow' }, `${picked.length} chosen`),
+        some && some.rows.length > 0 && some.rows.some(row => !chosen.has(row)) && button(some.label, () => set(new Set([...chosen, ...some.rows])), { key: 'some', look: 'text-button' }),
+        button(picked.length > 0 ? `${label} ${picked.length}` : label, () => act(picked, () => set(undefined)), { key: 'act', off: picked.length === 0 || isBusy(id) || (id === 'flagged' && isStale()), look: 'button main' }),
         button('Cancel', () => set(undefined))),
-      box: (row, name) => chosen && h('input', {
+      box: (row, name) => chosen && rows.includes(row) && h('input', {
         type: 'checkbox', class: 'box', checked: chosen.has(row), 'aria-label': `Choose ${name}`,
         onclick: () => {
           if (!chosen.delete(row)) chosen.add(row);
@@ -807,7 +813,6 @@
   }
 
   const isBad = word => word === 'failed' || word === 'not answering';
-  const cardIcon = word => (isBad(word) ? icon('lost', 'bad') : icon(word, { done: 'good', working: '' }[word] ?? 'soft'));
 
   // --- a session's dial and figures (C13 to C16) ---
 
@@ -824,15 +829,22 @@
   /** A part of a circle, from the top and clockwise. */
   const arc = (r, percent, look) => h('path', { class: look, d: round(r), pathLength: 100, 'stroke-dasharray': `${Math.min(100, percent)} 200` });
 
-  /** The outer ring is the context, the disc inside is the time that the cache stays warm. */
+  /** The outer ring is the context, the disc inside is the time that the cache stays warm. With no graph, the ring is empty (C13). */
+  /** A pulse line with a brighter part that runs along it, while the session works (X6). */
+  const beat = (look, transform) => [
+    h('path', { key: 'line', class: `${look} beat`, d: ICONS.working, transform }),
+    h('path', { key: 'trace', class: `${look} trace`, d: ICONS.working, transform, pathLength: 100 }),
+  ];
+
   function dial(one) {
     const { graph, look } = one;
-    if (!graph) return cardIcon(look.word);
-    const percent = percentOf(graph);
+    const percent = graph && percentOf(graph);
     return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
-      graph.warmUntil !== undefined && arc(5.75, warmFor(one) / 0.6, 'warm'),
-      h('path', { class: 'track', d: round(16) }), arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
-      h('path', { class: isBad(look.word) ? 'sign bad' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
+      graph?.warmUntil !== undefined && arc(5.75, warmFor(one) / 0.6, 'warm'),
+      h('path', { class: 'track', d: round(16) }), graph && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
+      look.word === 'working'
+        ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
+        : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? 'sign soft' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
 
   /** The last 30 minutes, the newest at the right. `top` is the highest minute of all cards, so that they share one scale. */
@@ -874,11 +886,30 @@
   const pullIcon = state => [icon(state, `pr-${state}`), said(state)];
   const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
 
-  function dismiss(chosen) {
-    for (const { uid, look, since } of snap.cards) if (chosen.includes(uid)) ui.dismissed.set(uid, { word: look.word, since });
-    speak(`${chosen.length} dismissed.`);
+  /** Hides cards in this panel alone (C10), and keeps **Undo** beside them for a while. */
+  function dismiss(chosen, group) {
+    const names = [];
+    for (const { uid, title, look, since } of snap.cards) {
+      if (!chosen.includes(uid)) continue;
+      ui.dismissed.set(uid, { word: look.word, since });
+      names.push(title);
+    }
+    const said = names.length === 1 ? `Dismissed ${names[0]}.` : `Dismissed ${names.length} sessions.`;
+    ui.undo = { uids: chosen, group, said, until: Date.now() + UNDO_DISMISS };
+    speak(`${said} Undo stays for ${UNDO_DISMISS / 1000} seconds.`);
+    show('undo');
     render();
   }
+  function undoDismiss() {
+    const { uids: back = [] } = ui.undo ?? {};
+    for (const uid of back) ui.dismissed.delete(uid);
+    ui.undo = undefined;
+    speak(back.length === 1 ? 'It is back.' : `${back.length} are back.`);
+    render();
+  }
+  /** What stands where dismissed rows left, with **Undo**, while it lasts. */
+  const undoLine = group => ui.undo?.group === group && isAhead(ui.undo.until) && h('p', { key: 'undo', class: 'undo small soft' },
+    h('span', { class: 'any' }, ui.undo.said), button('Undo', undoDismiss, { id: 'undo', look: 'text-button inline' }));
 
   function card(one, index, top, boxFor) {
     const { uid, title, work, settings, since, look, member, quickAction: quick, pr } = one;
@@ -903,8 +934,13 @@
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
     const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
+    const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
+    // A failed row's sign dismisses it on one press, and shows a cross under the pointer or the focus.
+    const quits = isBad(look.word) && canDismiss(look.word, 'panel');
     return h('li', { key: uid, class: 'card' },
-      box || h('span', { class: one.graph ? `dial-box ${appOf(one)}` : 'dial-box plain', onclick: open }, dial(one)),
+      box || (quits
+        ? h('button', { type: 'button', class: `${dialLook} quit`, 'aria-label': `Dismiss ${title}`, title: 'Dismiss', onclick: () => dismiss([uid], look.group) }, dial(one), icon('cross', 'cross'))
+        : h('span', { class: dialLook, onclick: open }, dial(one))),
       h('div', { class: 'grow' },
         h('div', { class: 'row top' },
           h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
@@ -929,7 +965,7 @@
             member?.isLive && (member.leadGone
               ? button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
-            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid])))),
+            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group)))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -1026,9 +1062,15 @@
     const top = Math.max(1, ...cards.flatMap(({ graph }) => graph?.burn ?? []));
     const uidsOf = list => list.map(({ uid }) => uid);
     const choosing = chooser('finished', uidsOf(finished), 'Dismiss', (chosen, close) => {
-      dismiss(chosen);
+      dismiss(chosen, 'finished');
       close();
     });
+    // In Working, the rows that can be dismissed: idle and failed ones (C11).
+    const failed = working.filter(({ look }) => isBad(look.word) && canDismiss(look.word, 'panel'));
+    const pickingWorking = chooser('working', uidsOf(working.filter(({ look }) => canDismiss(look.word, 'panel'))), 'Dismiss', (chosen, close) => {
+      dismiss(chosen, 'working');
+      close();
+    }, { label: `Choose the failed (${failed.length})`, rows: uidsOf(failed) });
     const asked = listed('requests', [...requests.map((one, index) => request(one, index)), ...entries().map((one, index) => request(one, requests.length + index, true))], [...requests, ...entries()].map(({ id }) => id));
     const gone = view.hidden;
     const showAll = () => {
@@ -1041,10 +1083,12 @@
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
-      group('working', view.groups[1].title, view.groups[1].count, {},
-        listed('working', working.map((one, index) => card(one, index, top)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
+      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside },
+        pickingWorking.bar, undoLine('working'),
+        listed('working', working.map((one, index) => card(one, index, top, pickingWorking.box)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, top, choosing.box)), uidsOf(finished))),
+      undoLine('finished'),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
       noteAt('browser'),
@@ -1383,7 +1427,7 @@
     const id = snap.activeLead;
     const { label, harness } = shownLead();
     return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
-      button('Change', change, { look: 'text-button' }), signOut(), popOut());
+      button('Change', change, { look: 'text-button change' }), signOut(), popOut());
   }
 
   /**
@@ -1495,6 +1539,10 @@
     if (asked && !event.target.closest('.goal-box')) {
       if (!asked.isSending && !isBusy(asked.kind === 'all' ? 'all' : `card ${asked.uid}`)) closeQuestion();
     } else if (ui.goal !== undefined && !isBusy('level')) closeGoal();
+    else if (Object.values(ui.chosen).some(Boolean)) {
+      ui.chosen = {}; // Escape ends choosing, as Cancel does (C11).
+      render();
+    }
   });
   window.addEventListener('resize', render);
   render();
