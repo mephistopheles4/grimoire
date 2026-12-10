@@ -254,7 +254,7 @@ test('claim 9: a pass covers only the input the owner saw; a cut input, one with
     await lead.call('answer', { request: id, decision: 'owner' });
     return { id, said: await lead.press('panel_answer_entry', { entry: id, decision: 'allow' }) };
   };
-  assert.equal(refusal((await pass({ input: 'x'.repeat(100001) })).said), `Refused: ${PANEL_REFUSALS.unread}.`);
+  assert.equal(refusal((await pass({ input: 'x'.repeat(100001) })).said), `Refused: ${REFUSALS.noPass}.`);
   const cut = (await seen(lead)).worker.ownerList.at(-1).id;
   await lead.press('panel_request_detail', { request: cut });
   assert.equal(refusal(await lead.press('panel_answer_entry', { entry: cut, decision: 'allow' })), `Refused: ${REFUSALS.noPass}.`);

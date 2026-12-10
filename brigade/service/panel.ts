@@ -1,8 +1,10 @@
 // The Brigade panel's side of the service (docs/spec/0020-brigade-panel-antigravity.md, S6,
 // and for Codex docs/spec/0022-brigade-panel-codex.md, S5 and S6):
 // its page, the lead's tools that go with it, and the tools that only the page may call.
-// The owner's own acts come through here, so none may come from the model. A page in a browser
-// has signed in (docs/spec/0021-brigade-panel-browser.md, S4).
+// The owner's presses come through here, and the chat's model may press as well, as the lead and
+// never as the owner: allowing a request, answering an entry on the owner's list and setting the
+// level stay the owner's (`isOwnersPress`). A page in a browser has signed in
+// (docs/spec/0021-brigade-panel-browser.md, S4).
 
 import { LEVEL_NAMES, markKey, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry } from '../decisions.ts'
@@ -28,7 +30,7 @@ import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, POLICY_SAYS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
 
@@ -67,6 +69,10 @@ const SEAT_NAME = 'Claude Code'
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
+/** The presses that stay the owner's: a model's call of one is refused. */
+const isOwnersPress = (tool: string, args: Args) =>
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || (tool === 'panel_answer_request' && args.decision === 'allow')
+
 /** How long the page's wait for its next line lasts when no wake engine runs, as the engine's own does. */
 const NEXT_MS = 20 * 1000
 /** The pages that deliver a lead's queue into its chat (spec 0055, S5.2). */
@@ -93,6 +99,8 @@ export type Asker = {
   sources: Sources
   /** Takes what is pressed, for a Claude Code lead, whose mod keeps its state. */
   press?: SeatLead['press']
+  /** The chat's model presses, as the lead: what it does is the lead's, not the owner's. */
+  isModel?: boolean
 }
 
 type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
@@ -186,7 +194,11 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   // --- the panel's tools (S6.3): who asks, for a page in the app ---
 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
-    if (isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
+    const isModel = isOfModel(meta)
+    if (isModel && isOwnersPress(tool, args)) return { refused: PANEL_REFUSALS.ownerOnly }
+    // A helper agent never passes for its chat, also in the tools below that act for no lead.
+    const ofModel = isModel ? members.leadOf(who, meta, tool) : {}
+    if ('refused' in ofModel) return ofModel
     if (tool === 'panel_mic_command') {
       const given = args.command === 'stop' ? await stopMic() : writeMicCommand(args.command)
       return 'refused' in given ? given : done(given)
@@ -205,7 +217,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const lead = from.lead ?? (args.lead as string | undefined)
     const asked = askedInApp.get(who) ?? new Map()
     askedInApp.set(who, asked)
-    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked, sources }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked, sources, isModel }
     if (tool === 'panel_next_wake' || tool === 'panel_wake_sent') {
       if (!isDeliveringHost(who)) return { refused: PANEL_REFUSALS.notInApp }
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
@@ -279,9 +291,9 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, asked, sources, press } = asker
+    const { lead, who, meta, sources, press, isModel } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
-      const answer = await members.call(act, who, given, signal, meta, 'owner')
+      const answer = await members.call(act, who, given, signal, meta, isModel ? undefined : 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
     const own = sources.members.of(who.connection, lead)
@@ -307,16 +319,13 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       case 'panel_answer_entry': {
         const entry = entriesOf(own).find(({ id }) => id === args.entry)
         if (!entry) return { refused: REFUSALS.entry }
-        const isLoaded = asked.get(lead)?.get(entry.id)?.isLoaded
-        if (args.decision === 'allow' && (entry.input ?? '').length > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
         return steer(OWNER_ENTRY, { entry: args.entry, decision: args.decision })
       }
       default: {
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }
-        const isLoaded = asked.get(lead)?.get(waits.id)?.isLoaded
-        if (args.decision === 'allow' && waits.inputLength > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
-        return steer('answer', { request: args.request, decision: args.decision })
+        // The lead's Deny needs a reason, and the panel's has none of its own.
+        return steer('answer', { request: args.request, decision: args.decision, ...(isModel && args.decision === 'deny' ? { reason: POLICY_SAYS.panelDenied } : {}) })
       }
     }
   }
@@ -352,7 +361,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   /** The entries on the owner's list of these members (spec 0033, S5.1). */
   const entriesOf = (own: readonly DispatchRecord[]) => members.ownerEntries().filter(entry => own.some(({ id }) => id === entry.member))
 
-  // Shown as a request is, with the same rule on loading a long input before an allow.
+  // Shown as a request is.
   function shownEntries({ who, lead, asked, sources }: Asker) {
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead)

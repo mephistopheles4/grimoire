@@ -295,17 +295,20 @@ test("claim 5: the roster, the log and the level take the chat's model alone", a
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
-test("claim 6: a page's tool takes no call with a mark of the model's, and any other that names its chat", async () => {
+test("claim 6: a page's tool takes the chat's model and the page, refuses the model an allow, an entry or the level, and refuses a call that names no chat", async () => {
   await serve();
   const lead = await app();
-  const marked = {
-    'a sessionId': ofPage(A, { sessionId: A }), 'a callId': ofPage(A, { callId: 'c' }), 'turn metadata': ofPage(A, { 'x-codex-turn-metadata': {} }),
-    "the model's form": ofChat(A), "the model's form with the page's mark": ofChat(A, {}, { thread_id: A }), "a helper's form": ofHelper(A, B),
-  };
+  const malformed = { 'a sessionId': ofPage(A, { sessionId: A }), 'a callId': ofPage(A, { callId: 'c' }), 'turn metadata': ofPage(A, { 'x-codex-turn-metadata': {} }) };
   const unnamed = { 'no _meta': {}, 'no threadId': ofPage(A, { threadId: undefined }), 'ids that are no UUID': ofPage('chat-1'), 'ids in a list': ofPage([A]), "Antigravity's form": { _meta: { 'antigravity.google/conversation_id': A } } };
+  const OWNERS = { panel_set_autonomy: { level: 3 }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' } };
   for (const tool of OF_PANEL) {
-    for (const [calls, why] of [[marked, PANEL_REFUSALS.ownerOnly], [unnamed, REFUSALS.codexForm]]) {
+    for (const [calls, why] of [[malformed, REFUSALS.codexForm], [unnamed, REFUSALS.codexForm], [{ "a helper's form": ofHelper(A, B) }, REFUSALS.subagent]]) {
       for (const [what, params] of Object.entries(calls)) assert.equal(whyOf((await lead.press(tool, {}, params)).content[0].text), `Refused: ${why}.`, `${tool} with ${what}`);
+    }
+    for (const params of [ofChat(A), ofChat(A, {}, { thread_id: A })]) {
+      const said = whyOf((await lead.press(tool, OWNERS[tool] ?? {}, params)).content[0].text);
+      if (OWNERS[tool]) assert.equal(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
+      else assert.notEqual(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
     }
   }
   for (const params of [ofPage(A), ofPage(A.toUpperCase()), ofPage(A, { thread_id: undefined }), ofPage(A, { 'openai/new': true })]) assert.equal((await lead.press('panel_snapshot', {}, params)).structuredContent.activeLead, A);
@@ -400,7 +403,7 @@ test('claims 12 and 14: open_brigade counts for a call that names its chat and g
   for (const params of [...Object.values(OF_HELPER), ofPage(A, { sessionId: A }), ofChat(A, { parent_thread_id: B })]) assert.equal(await lead.call('open_brigade', {}, params), unnamed);
 
   assert.deepEqual((await lead.press('panel_snapshot', { countsOnly: true })).structuredContent, { counts });
-  assert.equal(whyOf((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).content[0].text), `Refused: ${PANEL_REFUSALS.ownerOnly}.`);
+  assert.deepEqual((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).structuredContent, { counts });
 });
 
 // --- what the owner presses (S6) ---

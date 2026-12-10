@@ -276,7 +276,7 @@ import {
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, noViewSays, parseWaitKey, shownOf, signPress, signRenew, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, noViewSays, parseWaitKey, shownOf, signPress, signRenew, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -3533,15 +3533,12 @@ async function pressWait($: EngineInterface, act: 'show' | 'hide' | 'allow' | 'd
   }
   if (act === 'show') {
     await showWait($, id)
-    await redraw($)
-    // Allow comes on once the input has been drawn for SHOW_MS.
-    $.clock.after(SHOW_MS + 50, () => void redraw($))
-    return
+    return redraw($)
   }
   if (!(await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true))) return
   if ((act === 'deny' && item.is !== 'request') || (act === 'leave' && item.is !== 'entry')) return
   const shown = act === 'allow' ? shownInputs.get(id) : (shownInputs.get(id) ?? (await showWait($, id)))
-  if (act === 'allow' && !allowOf(item, shown, keyLack, await $.clock.now()).canAllow) return
+  if (act === 'allow' && !allowOf(item, shown, keyLack).canAllow) return
   if (paneKey === undefined || shown?.nonce === undefined) {
     waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
     return redraw($)
@@ -5825,10 +5822,10 @@ export const register: Register = on => {
         </Text>
       ))
     // A held request or a list entry under Waiting on you: who and what, the lead's note, the
-    // facts, then the input on Show input, and Allow only once that input has been shown whole.
+    // facts, then the input on Show input, and Allow once that input has been shown.
     const waitRow = (w: Waiting) => {
       const shown = shownInputs.get(w.id)
-      const allow = allowOf(w, shown, keyLack, now)
+      const allow = allowOf(w, shown, keyLack)
       const hidden = shown === undefined ? 0 : drawnInput(shown.input).hidden
       return (
         <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
