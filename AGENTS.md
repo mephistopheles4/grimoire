@@ -70,6 +70,25 @@ updates the head-chef contract and its `SKILL.md`, and its
 The Decisions tab draws only the current lead's own decision log. Drawing
 anything from another session's log needs the owner's own words.
 
+## Antigravity: only through agy
+
+grimoire reaches Antigravity only by running the unmodified `agy` program
+through its supported interfaces — headless CLI, ACP, MCP and hooks (`agy acp`
+in `brigade/service/acp.ts`, `agy usage --json` in `brigade/service/usage.ts`,
+and `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json`). It
+never reads, copies or sends Antigravity's tokens or credentials, never
+modifies or bypasses the runtime, never uses the harness as a raw model proxy,
+and never calls Google's Antigravity or model servers directly
+([Antigravity terms, Section 6](https://antigravity.google/terms)).
+
+The only references to `.gemini` in code are the owner's local trust lists in
+`brigade/service/trust.ts` (which hand back folder paths alone, never sign-in
+data), the install-folder check in `brigade/service/names.ts`, and the
+`.gemini-plugin` load-surface entry in `scripts/check.mjs`.
+
+`tests/antigravity-only-agy.test.mjs` enforces this rule across every non-test
+code file in the repository.
+
 ## Threat model
 
 This repository's threat model is [`docs/security/threat-model.md`](docs/security/threat-model.md); hand it to any security review.
