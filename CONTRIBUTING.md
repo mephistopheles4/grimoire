@@ -332,9 +332,9 @@ roster's shape rules, its byte cap, the path rule that decides whether the
 roster file may be read or written, the checks that say whether a
 head-chef load ran and which copy loaded, a card's repository check, the
 per-repository `gh` run and its answer check, the runs' rotation, and that
-the head-chef roster reference states the `repo` rule as the check holds it. Its permission warning's wording module,
+the head-chef roster reference's example call passes the check. Its permission warning's wording module,
 `brigade/warning-text.ts`, is the third: `tests/brigade-warning.test.mjs`
-imports it to pin the wording and check the "Don't show again" test. Its
+imports it to check that the skill's and the contract's copies match it, and the "Don't show again" test. Its
 decision log's rules module, `brigade/decisions.ts`, is the fourth:
 `tests/brigade-decisions.test.mjs` imports it to check a `log_decision`
 call's input, each file kind's strict check, the caps and drop rule, the
@@ -348,9 +348,9 @@ removal command or the other package's name. Its roster reminder's
 module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mjs`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
-shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's three strings and the waiting-member note's lines; it also reads `brigade/register.tsx`'s text for the note's wiring, and `SKILL.md`, the contract and the security page for what they say of it. The background start tool's rules
+shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's parts and the waiting-member note's lines; it also reads `brigade/register.tsx`'s text for the note's wiring, and `SKILL.md` for the section the notes point to. The background start tool's rules
 module, `brigade/start.ts`, is the seventh: `tests/brigade-start.test.mjs`
-imports it to check the start tool's input rules and fixed words. A card's
+imports it to check the start tool's input rules, and its fixed words against the module's own. A card's
 quick action module, `brigade/quick.ts`, is the eighth:
 `tests/brigade-quick.test.mjs` imports it to check which action a card gets and
 the line it fills, the title rule, the key's digest and what a press checks again,

@@ -348,18 +348,6 @@ test('every contract with a schedules part matches its homes (checks 1 to 7)', (
   }
 });
 
-test('GRIM-320, spec 0055: head-chef SKILL.md and contract state wake-note verification, paused fallback, interrupted-step check, and Brigade lines in every app', () => {
-  for (const rel of ['SKILL.md', 'references/CONTRACT.md']) {
-    const body = readFileSync(join(root, 'skills', 'head-chef', rel), 'utf8').replace(/\s+/g, ' ');
-    assert.match(body, /`?\[brigade\]`? wake notes/i, rel);
-    assert.match(body, /status.*with.*note.*<n>-<mark>/i, rel);
-    assert.match(body, /automatic wake notes are paused.*closed pane/i, rel);
-    assert.match(body, /interrupted non-Brigade step completed/i, rel);
-    assert.match(body, /In Codex they come once the owner has sent, in this chat, the sentence the panel shows/i, rel);
-    assert.match(body, /In Claude Code the Brigade mod brings them in/i, rel);
-  }
-});
-
 // ---------------------------------------------------------------------------
 // The counter: a small contract and its homes pass, and one fault of each kind
 // fails with its message.

@@ -124,8 +124,8 @@ export const ofChat = (id, turn = {}, beside = {}) => ({
 /** And of a helper agent of that chat, which has a thread of its own. */
 export const ofHelper = (id, own) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
 
-/** One connection, as a shim opens it: a hello, then JSON-RPC. */
-export async function connect({ address }, hello, { check } = {}) {
+/** One connection, as a shim opens it: a hello, then JSON-RPC. `roots` are the folders its client names when the service asks `roots/list`; with none it answers nothing. */
+export async function connect({ address }, hello, { check, roots } = {}) {
   const socket = net.connect(address);
   const waiting = new Map();
   const told = [];
@@ -148,6 +148,7 @@ export async function connect({ address }, hello, { check } = {}) {
         return done();
       }
       if (message.id === undefined && message.method) return void notified.push(message.method);
+      if (message.method === 'roots/list') return void (roots && socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { roots: roots.map(uri => ({ uri })) } })}\n`));
       waiting.get(message.id)(message.result ?? message);
     });
   });

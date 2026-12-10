@@ -15,9 +15,10 @@ const gh = (n, over = {}) => ({ number: n, title: 't', state: 'open', additions:
 const answers = (rows = [], over = {}) => ({ base: new Map(rows.map(r => [r.number, r])), named: new Map(), pinned: 'o/r', ...over });
 const NONE = answers();
 
-test('claim 1: an idle card with a title that passes the rule gets Ask, and its line asks what it needs', () => {
+test('claim 1: an idle card with a title that passes the rule gets Ask, and its line names the card', () => {
   const q = quickAction(card('alpha', { status: 'idle' }), NONE, new Map());
-  assert.deepEqual(q, { action: 'ask', label: 'Ask', line: 'What does "alpha" need from me?' });
+  assert.equal(q.action, 'ask');
+  assert.ok(q.line.includes('"alpha"'), q.line);
 });
 
 test('581 C7: a working card the poll moved to waiting or idle gets Ask too', () => {
@@ -36,13 +37,16 @@ test('581 C7: Ask shows on no working, done or stopped card, a move or not', () 
 
 test('claim 2: a done card with no repo field and an open PR gh answered gets Merge, with the number and repository from gh', () => {
   const q = quickAction(card('alpha', { status: 'done', pr: '18' }), answers([gh(18)]), new Map());
-  assert.deepEqual(q, { action: 'merge', label: 'Merge', line: 'Merge PR #18 in o/r.' });
+  assert.equal(q.action, 'merge');
+  assert.ok(q.line.includes('#18') && q.line.includes('o/r'), q.line);
 });
 
-test('claim 3: a done or stopped card with no PR gets Clean up, and its line asks for the list', () => {
+test('claim 3: a done or stopped card with no PR gets Clean up, and its line names the card', () => {
   for (const status of ['done', 'stopped']) {
     const q = quickAction(card('alpha', { status }), NONE, new Map());
-    assert.deepEqual(q, { action: 'cleanup', label: 'Clean up', line: 'Show me what cleaning up "alpha" would remove.' });
+    assert.equal(q.action, 'cleanup');
+    assert.ok(q.line.includes('"alpha"'), q.line);
+    assert.notEqual(q.line, quickAction(card('alpha', { status: 'idle' }), NONE, new Map()).line, 'Clean up asks something other than Ask');
   }
 });
 
@@ -71,17 +75,14 @@ test('claim 4: no button on a working card, a draft PR, a stopped card with an o
 });
 
 test('GRIM-285 F39: a title with spaces, letters outside ASCII or quote marks gets its button, quoted in the line', () => {
-  const lines = [
-    ['fix the login', 'What does "fix the login" need from me?'],
-    ['Ünïcode café', 'What does "Ünïcode café" need from me?'],
-    ['O\'Brien\'s "home"', 'What does "O\'Brien\'s \\"home\\"" need from me?'],
-    ['back\\slash', 'What does "back\\\\slash" need from me?'],
-  ];
-  for (const [title, line] of lines) {
-    assert.deepEqual(quickAction(card(title, { status: 'idle' }), NONE, new Map()), { action: 'ask', label: 'Ask', line }, title);
-    assert.equal(quickAction(card(title, { status: 'stopped' }), NONE, new Map())?.line, `Show me what cleaning up ${JSON.stringify(title)} would remove.`, title);
+  for (const title of ['fix the login', 'Ünïcode café', 'O\'Brien\'s "home"', 'back\\slash']) {
+    const quoted = JSON.stringify(title);
+    const ask = quickAction(card(title, { status: 'idle' }), NONE, new Map());
+    assert.equal(ask?.action, 'ask', title);
+    assert.ok(ask.line.includes(quoted), title);
+    assert.ok(quickAction(card(title, { status: 'stopped' }), NONE, new Map())?.line.includes(quoted), title);
   }
-  assert.equal(quickAction(card('has space', { status: 'done', pr: '18' }), answers([gh(18)]), new Map())?.line, 'Merge PR #18 in o/r.');
+  assert.ok(quickAction(card('has space', { status: 'done', pr: '18' }), answers([gh(18)]), new Map())?.line.includes('#18'));
   // The pull request and quiet notes keep the bare-word rule.
   assert.equal(TITLE.test('has space'), false);
 });

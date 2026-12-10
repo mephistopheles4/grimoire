@@ -4,8 +4,8 @@
 
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { samePath } from '../start.ts'
 import { holdingWorktree, isInside, ownFile, realPath } from './checkout.ts'
 import { editsOf, moveTo, newPlace, withWrites, writeAll } from './edits.ts'
@@ -15,7 +15,7 @@ import { fixesAt, fixesOfFile } from './fixes.ts'
 import type { Fix } from './fixes.ts'
 import { isCovered, isLanguage, languageOf, lineEndsOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
 import type { Language, NotRun, Ready } from './language-servers.ts'
-import { isLocal, localPath } from './local-files.ts'
+import { isLocal, isNetwork, localPath } from './local-files.ts'
 import { NoAnswer, pathOf } from './lsp.ts'
 import type { Location, Position, Range } from './lsp.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
@@ -29,8 +29,8 @@ import { mayRun, typescriptOf } from './typescript.ts'
 import type { Typescript } from './typescript.ts'
 import { CODE_REFUSALS, refuse, Refused, REFUSALS } from './words.ts'
 
-const PATH = 'a full path, or one from the top of your own worktree.'
-const FILE = { file: { type: 'string', description: `The file: ${PATH}` } }
+const PATH = 'a full path, or one from your own worktree or chat folder.'
+const FILE = { file: { type: 'string', description: `File: ${PATH}` } }
 const SYMBOL = {
   ...FILE,
   line: { type: 'integer', minimum: 1, description: 'The line the symbol is on, from 1.' },
@@ -172,6 +172,72 @@ function fileOf(given: string, own: string | undefined): { file: string; worktre
   if (!isLocal(file)) return refuse(CODE_REFUSALS.elsewhere)
   if (!statSync(file).isFile()) return refuse(CODE_REFUSALS.file)
   return { file, worktree: holdingWorktree(dirname(file)) ?? refuse(CODE_REFUSALS.noCheckout), isOwn: false }
+}
+
+/** How long a client may take to name its folders. One answers at once. */
+const ROOTS_MS = 2000
+
+/** The local folders that a client's answer to `roots/list` names. */
+function rootsOf(answer: unknown): string[] {
+  const roots = (answer as { roots?: unknown } | undefined)?.roots
+  if (!Array.isArray(roots)) return []
+  return roots.flatMap(root => {
+    const uri = (root as { uri?: unknown } | null)?.uri
+    if (typeof uri !== 'string' || !uri.startsWith('file:')) return []
+    try {
+      const path = fileURLToPath(uri)
+      return isLocal(path) && !isNetwork(path) ? [path] : []
+    } catch {
+      return []
+    }
+  })
+}
+
+/** A short path's way down from a folder, or a refusal when it starts by going up. */
+function wayDown(given: string, refusal: string): string {
+  const way = normalize(given)
+  return way === '..' || way.startsWith(`..${sep}`) ? refuse(refusal) : way
+}
+
+const isShort = (given: unknown): given is string => typeof given === 'string' && !isAbsolute(given) && !isNetwork(given)
+
+/**
+ * The short paths of a caller with no worktree of its own, as full paths, from the folders its client names (MCP roots).
+ * `file` is taken from the one folder that holds a file by it, and a move's `new_path` from that same folder. A path
+ * that leads out of its folder, by its spelling or by a link, is refused. Any other input stays as it is.
+ */
+async function fromRoots(who: Caller, args: Args, own: string | undefined): Promise<Args> {
+  if (own !== undefined || !who.offersRoots || !who.askClient || !(isShort(args.file) || isShort(args.new_path))) return args
+  const roots = rootsOf(await who.askClient('roots/list', ROOTS_MS))
+  if (roots.length === 0) return args
+  let root: string | undefined
+  let file = args.file
+  if (isShort(file)) {
+    const way = wayDown(file, CODE_REFUSALS.outsideRoots)
+    /** Each file found, by its real path, with its folder. */
+    const found: { real: string; root: string }[] = []
+    for (const one of roots) {
+      let real: string
+      try {
+        real = realPath(join(one, way))
+        if (!statSync(real).isFile()) continue
+      } catch {
+        continue
+      }
+      if (!isInside(real, realPath(one))) return refuse(CODE_REFUSALS.outsideRoots)
+      if (!found.some(was => samePath(was.real, real, PLATFORM))) found.push({ real, root: one })
+    }
+    if (found.length === 0) return refuse(CODE_REFUSALS.notInRoots)
+    if (found.length > 1) return refuse(CODE_REFUSALS.twoRoots)
+    root = found[0].root
+    file = join(root, way)
+  } else if (typeof file === 'string' && isLocal(file)) {
+    // The innermost folder that holds it, when one holds another.
+    root = roots.filter(one => isInside(file as string, one)).sort((a, b) => b.length - a.length)[0]
+  }
+  // A short new_path with no folder that holds the file stays short, and is refused as before.
+  const isMoved = isShort(args.new_path) && root !== undefined
+  return { ...args, file, ...(isMoved ? { new_path: join(root!, wayDown(args.new_path as string, CODE_REFUSALS.newPath)) } : {}) }
 }
 
 /** `home` is for a test: the folder that holds the apps' lists of trusted folders. */
@@ -439,7 +505,10 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     async call(tool, who, args) {
       try {
         if (tool === INSTALL) return await install(who, args)
-        const asked = check(tool, who, args)
+        // A caller that check refuses anyway asks its client nothing first.
+        const reach = reachOf(who)
+        const isRefused = 'refused' in reach || !settings.languageServers
+        const asked = check(tool, who, isRefused ? args : await fromRoots(who, args, reach.own))
         const given = await servers.use(asked, asked.file, server => TOOLS[tool](asked, server))
         if ('not' in given) return { refused: notRun(given.not, asked.language) }
         return { text: asked.isOwn ? given.value : `Paths are from the top of the worktree ${asked.worktree}.\n${given.value}` }

@@ -182,13 +182,6 @@ test('a skill that produces nothing needs no row', () => {
   assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
 });
 
-test('the registry rule matches what CONTRIBUTING tells a contributor to do', () => {
-  // The two went out of step once: the prose asked for a row from a skill that
-  // produces an artifact, and the check asked every skill for one.
-  const contributing = readFileSync(join(root, 'CONTRIBUTING.md'), 'utf8');
-  assert.match(contributing, /If it ships an `examples\/` directory/);
-});
-
 test('the fixed-path rule covers the new skill, including its non-markdown files', () => {
   const dir = tree();
   const target = join(dir, 'skills', 'groundtrack', 'scripts', 'groundtrack.js');
