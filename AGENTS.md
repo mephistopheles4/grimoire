@@ -8,12 +8,12 @@ first, for how to install athanor and when it is safe to run, then run the
 check with `athanor run check` by default.
 
 A hook in `.claude/settings.json` enforces that order: while `athanor` works, it
-refuses `node scripts/check.mjs` from you. When athanor is missing (a shim that
-dangles counts as missing), run the host check as it is. When an athanor run
-exits 124, 125 or 137, add `--host-fallback=<reason>` to the host check, in your
-own words with no path, token or pasted error text, and say in your report that
-you used the fallback. A hash mismatch in the image build, Claude Code's sha512 or
-pip's, also exits 125; it is not a Docker fault, so stop and tell the owner. Read
+refuses `node scripts/check.mjs` from you. Avoid the host fallback. When you
+cannot run the check in athanor (on Codex, ask to escalate the athanor call
+first), you may add `--host-fallback=<reason>` to the host check, with the reason
+in your own words and no path, token or pasted error text, and say so in your
+report. A hash mismatch in the image build, Claude Code's sha512 or pip's, is not
+a fallback case: stop and tell the owner. Read
 [The agent guard](CONTRIBUTING.md#the-agent-guard) for the rest.
 
 Before you push a change under `skills/`, or to a file with `skillspector` in its

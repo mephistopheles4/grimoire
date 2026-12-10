@@ -81,6 +81,13 @@ export function tree({ renderers = false } = {}) {
     mkdirSync(join(dir, '.claude'));
     cpSync(join(root, '.claude', 'settings.json'), join(dir, '.claude', 'settings.json'));
   }
+  // The hooks files that register the guard with Codex and Antigravity (GRIM-410).
+  for (const part of ['.codex', '.agents']) {
+    if (existsSync(join(root, part, 'hooks.json'))) {
+      mkdirSync(join(dir, part));
+      cpSync(join(root, part, 'hooks.json'), join(dir, part, 'hooks.json'));
+    }
+  }
   cpSync(join(root, '.gitignore'), join(dir, '.gitignore'));
   cpSync(join(root, baselineName), join(dir, baselineName));
   // The SkillSpector allowance, whose entries name files under skills/.

@@ -2,8 +2,8 @@
 // The hook behind .claude/settings.json (issue 377). Claude Code runs it before
 // every Bash and PowerShell call, with the call as JSON on standard input.
 // CONTRIBUTING.md makes `athanor run check` the default way to run the check
-// and `node scripts/check.mjs` on the host the fallback, for when athanor is
-// missing or a run ends with no result (exit 124, 125 or 137). An agent could
+// and `node scripts/check.mjs` on the host the fallback, for when an agent
+// cannot run the check in athanor, and should be avoided (GRIM-407). An agent could
 // still skip that order and nothing showed it, so this refuses the host check
 // while athanor is on the machine, and says how to name the fallback:
 // `--host-fallback=<reason>` on the same command. A direct `node --test` of the
@@ -41,8 +41,8 @@ export const REFUSAL = [
   'Refused: the host check does not run while athanor works.',
   'Run the check with `athanor run check` first.',
   'Brigade\'s tests run with `athanor run brigade`, and one test file with `athanor run \'--\' node --test <file>` (the quotes keep PowerShell from dropping the `--`; Bash reads it the same).',
-  'The host check, `node scripts/check.mjs`, is the fallback only when athanor is missing or its run produces no result (exit 124, 125 or 137).',
-  'If that is why you are here, rerun the same command with `--host-fallback=<reason>`, name the reason and the exit code in it in your own words (no path, token or pasted error text), and say in your report that you used the fallback.',
+  'Avoid the host fallback. When you cannot run the check in athanor (on Codex, ask to escalate the athanor call first), rerun the same command with `--host-fallback=<reason>`, the reason in your own words (no path, token or pasted error text), and say so in your report.',
+  'A hash mismatch in the image build is not a fallback case: stop and tell the owner.',
   'athanor sends the tracked files, with uncommitted edits, to the Docker engine it is set to use, so run it only against a local engine, as CONTRIBUTING.md ("Run the check in a container") explains.',
 ].join(' ');
 
@@ -227,18 +227,37 @@ function runsTests(args) {
   return false;
 }
 
+// The command a hook's input holds, and the shells to read it in (GRIM-410).
+// Claude Code names its shell. Codex calls every shell `Bash`, PowerShell on
+// Windows included, and Antigravity's run_command runs PowerShell on Windows,
+// so their commands are read both ways, and a match either way counts.
+function commandOf(input, harness) {
+  if (harness === 'antigravity') {
+    const call = input.toolCall;
+    if (!call || typeof call !== 'object' || !call.args || typeof call.args !== 'object') return null;
+    if (call.name === 'run_command' && typeof call.args.CommandLine === 'string') return [call.args.CommandLine, [true, false]];
+    if ((call.name === 'send_command_input' || call.name === 'manage_task') && typeof call.args.Input === 'string') return [call.args.Input, [true, false]];
+    return null;
+  }
+  if (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return null;
+  const command = input.tool_input?.command;
+  if (typeof command !== 'string') return null;
+  return [command, harness === 'codex' ? [true, false] : [input.tool_name === 'Bash']];
+}
+
 // The seam. Returns { reason } to refuse the call, and null for everything
 // else. `athanorPresent` is called, and awaited, only after a segment of the
-// command is a host run without a named fallback.
-export async function decide(input, { athanorPresent }) {
+// command is a host run without a named fallback. `harness` is `claude` (the
+// default), `codex` or `antigravity`.
+export async function decide(input, { athanorPresent, harness = 'claude' }) {
   try {
     if (!input || typeof input !== 'object') return null;
-    if (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return null;
-    const command = input.tool_input?.command;
-    if (typeof command !== 'string') return null;
-    const segments = segmentsOf(command, input.tool_name === 'Bash');
-    if (segments.some(isPrMerge)) return { reason: MERGE_REFUSAL };
-    if (!segments.some(s => classify(s) === 'check')) return null;
+    const found = commandOf(input, harness);
+    if (!found) return null;
+    const [command, shells] = found;
+    const readings = shells.map(bash => segmentsOf(command, bash));
+    if (readings.some(segments => segments.some(isPrMerge))) return { reason: MERGE_REFUSAL };
+    if (!readings.some(segments => segments.some(s => classify(s) === 'check'))) return null;
     return (await athanorPresent()) ? { reason: REFUSAL } : null;
   } catch {
     return null;
@@ -298,11 +317,19 @@ export function probeAthanor({ env = process.env, limitMs = LIMIT_MS } = {}) {
   });
 }
 
-async function main() {
+// Each harness reads a refusal on standard output, with exit 0 (GRIM-410).
+// Claude Code and Codex read the same `hookSpecificOutput`, and Codex only
+// these three fields (exit 2 is reported to fail open in Codex on Windows);
+// Antigravity reads `{ decision, reason }`.
+export async function main(argv = process.argv.slice(2)) {
+  const harness = argv.find(a => a.startsWith('--harness='))?.slice('--harness='.length) ?? 'claude';
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    const refusal = await decide(input, { athanorPresent: () => probeAthanor() });
-    if (refusal) {
+    const refusal = await decide(input, { athanorPresent: () => probeAthanor(), harness });
+    if (!refusal) return;
+    if (harness === 'antigravity') {
+      process.stdout.write(`${JSON.stringify({ decision: 'deny', reason: refusal.reason })}\n`);
+    } else {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refusal.reason },
       }));
