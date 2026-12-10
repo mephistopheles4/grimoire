@@ -335,7 +335,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       case 'voice_sound':
         return popSound(caller, inputs.engine)
       case 'voice_setup':
-        return wizard.answer(inputs, 'page')
+        return wizard.answer(inputs)
       default:
         return { refused: REFUSED.popoutTool }
     }
@@ -411,7 +411,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     if (name === 'voice_multiplayer') return isStarter ? multiplayer(args) : refused(REFUSED.starter)
     if (name === 'voice_popout') return isStarter ? popOut(chat) : refused(REFUSED.starter)
     // Setup reads and changes this computer, not a chat's voice: any page of this app may, and voice on holds the mic (S12).
-    if (name === 'voice_setup') return asGiven(await wizard.answer(args, 'page'))
+    if (name === 'voice_setup') return asGiven(await wizard.answer(args))
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
     if (name === 'voice_view') return done(view(app, chat))
     if (name === 'voice_settings') return handleSettings(args)

@@ -178,7 +178,6 @@ export const REFUSED = {
   roomOff: 'Refused: multiplayer works only while voice is on in this chat.\nNEXT: Press Start listening first, then turn multiplayer on.',
   failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',
   settingsUnset: 'Refused: Incantation is not set up yet.\nNEXT: Run /incantation install first.',
-  settingsPane: "Refused: Wisp settings can't be changed in the Browser pane.\nNEXT: Use the pop-out sign beside the mic's state to move this page to your browser.",
   previewBusy: 'Refused: voice is busy speaking or previewing right now.\nNEXT: Wait a moment and press Preview cue again.',
   previewMuted: 'Refused: the spoken voice is muted.\nNEXT: Unmute the voice, then press Preview cue again.',
   previewElsewhere: 'Refused: voice is on in another chat or app.\nNEXT: Stop voice there first, or preview cues from that chat.',
@@ -192,7 +191,6 @@ export const REFUSED = {
   popoutTool: 'Refused: this page in the browser has no such tool.\nNEXT: Use the Incantation page in the app.',
   setupFailed: 'Refused: setup did not answer.\nNEXT: Try again, and type /incantation install in a chat when it fails again.',
   setupInstalling: 'Refused: the download is already running.\nNEXT: Follow it on the Download step.',
-  setupPane: "Refused: voice can't be set up in the Browser pane.\nNEXT: Use the pop-out sign beside the mic's state to move this page to your browser.",
   setupVoiceOn: 'Refused: voice is on, and it holds the mic and the speaker.\nNEXT: Stop voice, then try again.',
 }
 

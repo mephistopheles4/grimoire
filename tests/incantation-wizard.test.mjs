@@ -68,6 +68,15 @@ test('0054 claim 11: wizard plan answers each part, its state and size, the tota
   assert.equal(parakeet.json.parts.find(p => p.part === 'hearing').mb, 662, "Parakeet's");
 });
 
+test('wizard plan run from the home folder finds a uv on a PATH entry inside home', async t => {
+  const r = await wizard(['plan', 'cohere']);
+  t.after(r.remove);
+  const local = join(r.home, '.local', 'bin');
+  const uv = join(local, win ? 'uv.exe' : 'uv');
+  const atHome = await wizard(['plan', 'cohere'], { home: r.home, startDir: r.home, pathValue: [local, BIN].join(win ? ';' : ':'), fs: { isFile: p => p === RECORDER || p === uv, realpath: p => p } });
+  assert.equal(atHome.json.ok, true, atHome.json.why);
+});
+
 test('0054 claim 11: with no uv the plan is not ok and says why with the plan\'s own line', async t => {
   const r = await wizard(['plan', 'cohere'], { fs: { isFile: p => p === RECORDER, realpath: p => p } });
   t.after(r.remove);

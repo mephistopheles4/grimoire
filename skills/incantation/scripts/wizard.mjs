@@ -45,7 +45,7 @@ const usage = () => ({ refused: WIZARD_LINES.usage, code: 2 });
 const answer = value => ({ out: [value], code: 0 });
 
 function recorderOf(o, platform) {
-  return resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  return resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
 }
 
 // As setup.mjs lists them: no shell, a time limit, both streams read.
@@ -128,7 +128,7 @@ export function planOf(lines, ok) {
 
 function plan(args, o, platform, arch) {
   if (args.length !== 1 || !HEARING.includes(args[0])) return usage();
-  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   const planned = planRuntime({ home: o.home, platform, arch, uv, release: o.release, pins: o.pins, hearing: args[0] });
   // With the order the install fetches them, so the page knows which part comes next.
   return answer({ ...planOf(planned.lines, planned.ok), order: [...INSTALL_ORDER] });

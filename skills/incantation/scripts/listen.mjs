@@ -268,7 +268,7 @@ export async function startListener(options = {}) {
 
     // The recorder: resolved again by the platform rule, and it must be the one setup pinned.
     const recorder = options.recorder ?? {
-      path: resolveRecorder({ platform, pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd() }),
+      path: resolveRecorder({ platform, pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), home }),
       list: runListing(run),
       spawn: (file, args) => spawn(file, args, { cwd: run, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }),
     };

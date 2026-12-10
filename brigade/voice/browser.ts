@@ -316,8 +316,6 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
    * chat's model can script, and ffmpeg holds the mic. The ticket is in this answer alone.
    */
   function soundTicket(caller: object, engine: unknown): PageAnswer {
-    // P1 has not run (GRIM-266): no tool list of the pane is recorded, so a page in it never holds the mic (S7.1).
-    if (isInPaneNow) return noSound('pane')
     if (!isOnNow()) return noSound('voiceOff')
     // A listener that Codex or Antigravity holds has no chat's `started` here, and opens no pipe.
     if (holder === undefined || isOver) return noSound('app')
@@ -369,16 +367,15 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         return { data: { said: POP_OUT_SAYS } }
       }
       case 'voice_setup':
-        // Never a phone's; in the Browser pane, whose page the chat's model can script, `state` alone (S12).
+        // Never a phone's (S12).
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
-        return wizard.answer((inputs ?? {}) as Args, isInPaneNow ? 'pane' : 'page')
+        return wizard.answer((inputs ?? {}) as Args)
       case 'voice_settings': {
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
         const action = validateWispAction((inputs ?? {}) as Args)
         if (!action) return { refused: REFUSED.input }
         const targetHome = home ?? homedir()
         if (action.kind === 'read') return { data: { wisp: readWispSettings(targetHome) } }
-        if (isInPaneNow) return { refused: REFUSED.settingsPane }
         if (action.kind === 'preview') {
           if (isPreviewing) return { refused: REFUSED.previewBusy }
           isPreviewing = true

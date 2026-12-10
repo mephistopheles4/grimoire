@@ -184,7 +184,7 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 
 Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, no shell, a fixed working folder, a time limit, and JSON on stdout from a new `setup.mjs wizard <act>` command, so the person's terminal commands keep their words. Nothing a person typed reaches a command line: a mic is its index and the list's stamp, a voice and a model are words from fixed tables.
 
-**What stays with the page.** A mic's name and a heard line go to the page's data alone, never to an answer's text, a log or a file, as heard lines are kept today (incantation C39, C48). A phone's page gets none of it. The Browser pane of Claude Desktop, whose page the chat's model can script, gets `state` alone, and any other act there is refused with the pop-out sign that Wisp settings already name.
+**What stays with the page.** A mic's name and a heard line go to the page's data alone, never to an answer's text, a log or a file, as heard lines are kept today (incantation C39, C48). A phone's page gets none of it. The page in Claude Desktop's Browser pane runs every act, as a page in any browser does (the owner, 2026-12-09).
 
 **The mic while voice is on.** `level`, `hear` and `play` are refused while voice is on in any chat, with a next step: stop voice first. `level` keeps its capture open while the page asks at least every 2 seconds, each capture for at most 60 seconds; `hear` records at most 6 seconds.
 
@@ -198,7 +198,7 @@ Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, n
 
 11. `setup.mjs wizard plan <model>` answers each part, its state and size, the total and the minutes as JSON, with no host, and the plan's failure line when the plan is not ok.
 12. The install fetches `phonon` before `hearing`; the plan's lines keep their order.
-13. `voice_setup` is a page tool on the voice server and on the Brigade page: refused from the model and from a phone's page, `state` alone in the Browser pane, and no answer's text holds a mic's name or a heard word.
+13. `voice_setup` is a page tool on the voice server and on the Brigade page: refused from the model and from a phone's page, every act answered in the Browser pane as in any browser, and no answer's text holds a mic's name or a heard word.
 14. `install` starts at most one install per server with the model named; `progress` gives each part's state from the installer's lines, and its end.
 15. `devices` lists the mics by name with the kept one marked; `level` answers digits alone and ends its capture when the page stops asking; `hear` answers one line's words and language; `level`, `hear` and `play` are refused while voice is on.
 16. `play` speaks the named voice's own line, and refuses a voice that is not offered.

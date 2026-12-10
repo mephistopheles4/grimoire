@@ -793,7 +793,7 @@ test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in 
   assert.deepEqual(await asked(), soundRefused('voiceOff'));
 });
 
-test('claim 2: a page opened in the Browser pane is refused voice_sound, as P1 has not cleared the pane (S7.1)', async () => {
+test('claim 2: a page opened in the Browser pane gets a voice_sound ticket as a page in any browser does', async () => {
   const { mod, on, place } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);
@@ -803,7 +803,7 @@ test('claim 2: a page opened in the Browser pane is refused voice_sound, as P1 h
   await mod({ started: { session: CHAT } });
   await pageListener(place.folder);
   writeFileSync(join(place.folder, '.grimoire', 'incantation', 'settings.json'), JSON.stringify({ pageMic: true }));
-  assert.deepEqual(await post('/call', { tool: 'voice_sound', inputs: { engine: 'chrome' } }, token), soundRefused('pane'));
+  assert.match((await post('/call', { tool: 'voice_sound', inputs: { engine: 'chrome' } }, token)).data.ticket, /^[A-Za-z0-9_-]{43}$/);
 });
 
 test('claim 1, the page\'s half: the socket takes the mic with g, its samples go up the pipe, the chat\'s lines come down to it, and how each ended goes back', async () => {
@@ -1269,7 +1269,7 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
 
 test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 20_000 }, async t => {
   t.mock.timers.enable({ apis: ['Date'] });
-  for (const why of ['off', 'pane', 'app', 'engine']) {
+  for (const why of ['off', 'app', 'engine']) {
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });
     mic.voiceIs(true);
     await until(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
@@ -1319,19 +1319,18 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
   mic.voiceIs(false);
 });
 
-test('browser voice_settings blocks writes/previews in Browser pane, allows default browser writes/relabeling, and refuses phones even while on', async () => {
+test('browser voice_settings writes in the Browser pane and the default browser, relabels chat lines, and refuses phones even while on', async () => {
   const { mod, signIn, service, on, run } = await serve();
   const settingsFile = join(run, '..', 'settings.json');
   writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', name: 'Pip' }));
-  // Browser pane open: read succeeds, write & preview refused.
+  // Browser pane open: read and write succeed.
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   assert.ok(link);
   const { origin, hash } = new URL(link);
   const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
   const { token } = await post('/sign-in', { code: hash.slice(1) });
   assert.equal((await post('/call', { tool: 'voice_settings', inputs: {} }, token)).data.wisp.name, 'Pip');
-  assert.match((await post('/call', { tool: 'voice_settings', inputs: { name: 'Nova' } }, token)).refused, /Browser pane/);
-  assert.match((await post('/call', { tool: 'voice_settings', inputs: { preview: 'One sec.' } }, token)).refused, /Browser pane/);
+  assert.equal((await post('/call', { tool: 'voice_settings', inputs: { name: 'Wren' } }, token)).data.wisp.name, 'Wren');
   // Default browser (isInPane: false): writes succeed and chat lines use the updated familiar name.
   await mod({ open: { session: CHAT, isInPane: false } });
   const { call } = await signIn();
@@ -1393,7 +1392,7 @@ test('0054 claim 24: a page the mod opens for /incantation install says so in it
   assert.equal((await second.call('voice_view')).data.setup, undefined);
 });
 
-test('0054 claim 13: the Brigade page answers voice_setup; in the Browser pane only state, and never to a phone', async () => {
+test('0054 claim 13: the Brigade page answers voice_setup, in the Browser pane too, and never to a phone', async () => {
   const { mod, service } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);
@@ -1403,8 +1402,9 @@ test('0054 claim 13: the Brigade page answers voice_setup; in the Browser pane o
   const state = await post('/call', { tool: 'voice_setup', inputs: { act: 'state' } }, token);
   assert.equal(state.data.set, false);
   assert.equal(state.data.installing, false);
-  assert.deepEqual(await post('/call', { tool: 'voice_setup', inputs: { act: 'plan', hearing: 'cohere' } }, token), { refused: REFUSED.setupPane });
-  assert.deepEqual(await post('/call', { tool: 'voice_setup', inputs: { act: 'devices' } }, token), { refused: REFUSED.setupPane });
+  // Every act answers in the pane as in any browser: the plan too, which the pane once refused.
+  const plan = await post('/call', { tool: 'voice_setup', inputs: { act: 'plan', hearing: 'cohere' } }, token);
+  assert.ok(Array.isArray(plan.data?.parts) && plan.data.parts.length, JSON.stringify(plan));
   assert.deepEqual(await service.voice.page({ tool: 'voice_setup', inputs: { act: 'state' } }), { refused: VOICE_PAGE_SAYS.tool });
   // Voice on, read from the run folder, holds the mic from the wizard.
   const own = await serve();

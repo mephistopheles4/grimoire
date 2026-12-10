@@ -77,7 +77,7 @@ async function runtimeCommand(args, o, platform) {
     const verified = verifyRuntime({ home: o.home, platform, arch, hearing });
     return { lines: verified.code ? [...verified.lines, RUNTIME_NEXT.verify] : verified.lines, code: verified.code };
   }
-  const find = () => findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  const find = () => findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   if (args[0] === 'plan') {
     const planned = planRuntime({ home: o.home, platform, arch, uv: find(), release: o.release, hearing });
     return { lines: planned.ok ? planned.lines : [...planned.lines, RUNTIME_NEXT.plan], code: planned.ok ? 0 : 1 };
@@ -312,7 +312,7 @@ export async function runSetup(argv, o) {
   // The engine of the hearing model being chosen: named, else kept (docs/spec/0054, S4).
   const hearing = command === 'choose' && HEARING.includes(args[3]) ? args[3] : keptHearing(o.home);
   const engine = o.engine ?? (await (o.loadEngine ?? loadEngine)(FRESH_ENGINE, { home: o.home, platform, arch: o.arch ?? process.arch, hearing }));
-  const recorderOf = () => resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  const recorderOf = () => resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   const listOf = async recorder => listDevices({ recorder, platform, run: o.list ?? runListing(runDir(o.home)) });
 
   if (command === 'profiles') {

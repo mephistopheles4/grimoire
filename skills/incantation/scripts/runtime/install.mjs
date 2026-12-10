@@ -176,9 +176,10 @@ export function checkRuntime(home, key, pins = PINS, hearing = HEARING[0]) {
 // ---- finding uv ----------------------------------------------------------
 
 /** The person's own `uv`, found as the recorder is: absolute PATH entries only,
- *  never the working folder nor the folder Claude Code started in. */
-export function findUv({ platform, pathValue, startDir, fs }) {
-  return resolveRecorder({ platform, pathValue, startDir, fs, name: platform === 'win32' ? 'uv.exe' : 'uv' });
+ *  never the working folder nor the folder Claude Code started in, unless
+ *  that folder is the home folder or holds it. */
+export function findUv({ platform, pathValue, startDir, home, fs }) {
+  return resolveRecorder({ platform, pathValue, startDir, home, fs, name: platform === 'win32' ? 'uv.exe' : 'uv' });
 }
 
 // ---- the plan ------------------------------------------------------------
@@ -433,7 +434,7 @@ export async function installRuntime(o) {
     say(`python failed ${noPython}`);
     return { lines, code: 1 };
   }
-  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   if (!uv) {
     say('python failed no uv');
     return { lines, code: 1 };
