@@ -1,5 +1,5 @@
 import {
-  folderSpelling, mainCheckout, NOT_MAIN, NOT_READ, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath,
+  folderSpelling, LEAD_ID, mainCheckout, NOT_MAIN, NOT_READ, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
 import type { InstallPorts, Known, Platform } from './start.ts'
@@ -20,19 +20,19 @@ export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' 
 
 export type { Known } from './start.ts'
 
-/** What only the mod's engine holds, sent with a start (S5.2): its own session id, the names in use, and the caller's own session name
- *  as its session file gives it, which names the member's lead (spec 0046, S2.1). */
-export type EngineFacts = Known & { session: string; leadName: string }
+/** What only the mod's engine holds, sent with a start (S5.2): its own session id, the names in use, and the lead id the
+ *  mod learned from the service, which names the member's lead (docs/spec/0055-brigade-lead-in-the-brigade.md, S6.2). */
+export type EngineFacts = Known & { session: string; leadId: string }
 
 /** What the mod's `engine` input holds for a start. `config` is its session's Claude Code config folder. */
 export type EngineInput = EngineFacts & { config: string }
 
 /** The facts in a start's `engine` input, or undefined when it holds anything else. */
 export function engineFacts(value: unknown): EngineFacts | undefined {
-  const { session, titles, sessionNames, tried, isComplete, leadName } = (value ?? {}) as { [key: string]: unknown }
+  const { session, titles, sessionNames, tried, isComplete, leadId } = (value ?? {}) as { [key: string]: unknown }
   const isList = (v: unknown) => Array.isArray(v) && v.every(one => typeof one === 'string')
-  const isWhole = typeof session === 'string' && SESSION_ID.test(session) && [titles, sessionNames, tried].every(isList) && typeof isComplete === 'boolean' && typeof leadName === 'string'
-  return isWhole ? ({ session, titles, sessionNames, tried, isComplete, leadName } as EngineFacts) : undefined
+  const isWhole = typeof session === 'string' && SESSION_ID.test(session) && [titles, sessionNames, tried].every(isList) && typeof isComplete === 'boolean' && typeof leadId === 'string' && LEAD_ID.test(leadId)
+  return isWhole ? ({ session, titles, sessionNames, tried, isComplete, leadId } as EngineFacts) : undefined
 }
 
 /** What the service answers the mod's start, as JSON. */
@@ -122,6 +122,20 @@ export function browserAnswer(answer: { isError?: boolean; content?: unknown }):
   } catch {
     // It answers with the members, as to any other `status`.
     return {}
+  }
+}
+
+/** The lead id in the service's answer to the mod's `status({engine: {lead: true}})`, or undefined when it holds none, as
+ *  an older service's or a failure's (docs/spec/0055-brigade-lead-in-the-brigade.md, S6.2). */
+export function leadIdAnswer(answer: { isError?: boolean; content?: unknown }): string | undefined {
+  const text = (answer.content as { text?: unknown }[] | undefined)?.[0]?.text
+  if (answer.isError || typeof text !== 'string') return undefined
+  try {
+    const { leadId } = JSON.parse(text)
+    return typeof leadId === 'string' && LEAD_ID.test(leadId) ? leadId : undefined
+  } catch {
+    // An older service answers with the members, as to any other `status`.
+    return undefined
   }
 }
 

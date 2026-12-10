@@ -51,6 +51,8 @@ send, rather than warn.
 - **Message send:** a call to the agent's message tool that carries a
   message. A call with `notify_when_idle` and no message is a subscription,
   not a message send: it wakes nothing.
+  Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces this: a lead sends with the Brigade
+  service's `send`, and the service holds the cold rule itself (S5, S8.5).
 
 ## S3. The clock
 
@@ -80,7 +82,8 @@ after the GRIM-41 name resolution and while the pane is open):
    GRIM-41 resolution, against the one session-file row with that name; a
    name sent with its ref is checked by the name. A
    subscription, a subagent's send, `main`, `*` and an address pass
-   unchecked.
+   unchecked. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces this: sends go
+   with the Brigade service's `send`, which holds `COLD WAKE:` itself (S8.5).
 2. When the row is cold (S3), the send is refused with fixed words and
    nothing is sent or subscribed:
 

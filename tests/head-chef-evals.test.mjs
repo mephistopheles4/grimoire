@@ -33,8 +33,8 @@ function contractTemplate() {
 // Issue 503, decision 546 (the owner's words, relayed): the start prompt is the
 // issue and the lead, nothing more. The harness labels cross-session messages
 // as data, and the member's own rules govern stages, approvals and posting.
-// Spec 0046: it names no tracker, and the lead's name is the calling session's own, quoted.
-const S4 = 'Your work is <issue> in <repository>; find its record as that repository\'s own instructions say. Your lead is the session named "<lead name>": send your questions and reports there.';
+// Spec 0046: it names no tracker. Spec 0055 claim 12: it names the lead by its Brigade id.
+const S4 = 'Your work is <issue> in <repository>; find its record as that repository\'s own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service\'s send tool.';
 
 test('the contract and SKILL.md carry the start prompt word for word, and nothing more', () => {
   assert.equal(contractTemplate(), S4);
@@ -50,9 +50,12 @@ test('the contract and SKILL.md carry the start prompt word for word, and nothin
 test('the start prompt template, filled in, is the line the start tool sends, with and without a note', async () => {
   const S = await import('../brigade/start.ts');
   const good = { name: 'build-543', repository: 'mephistopheles4/grimoire', issue: 'PROJ-543', model: 'sonnet', effort: 'high', folder: 'C:\\src\\grimoire' };
-  const lead = 'Head chef \u2014 SK-355';
-  const fill = t => t.replace('<issue>', good.issue).replace('<repository>', good.repository).replaceAll('<lead name>', lead);
+  const lead = { id: '0123456789abcdef0123456789abcdef' };
+  const fill = t => t.replace('<issue>', good.issue).replace('<repository>', good.repository).replaceAll('<lead id>', lead.id);
   assert.equal(fill(S4), S.startPrompt({ ...good, lead }));
+  // SKILL.md: a lead with a name has it follow the id, in double quotes.
+  assert.ok(read('skills/head-chef/SKILL.md').includes('it follows the id as `, named "<lead name>"`'));
+  assert.equal(fill(S4).replace(': send', ', named "head-chef": send'), S.startPrompt({ ...good, lead: { ...lead, name: 'head-chef' } }));
   const noted = read('skills/head-chef/SKILL.md').match(/\n```text\n(Your work is <issue>[^\n]*adds: <note>)\n```\n/);
   assert.ok(noted, 'SKILL.md fences the prompt with a note');
   const checked = S.checkInputs({ ...good, note: 'Build from the spec.' }, lead);

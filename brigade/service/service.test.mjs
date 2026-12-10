@@ -666,7 +666,7 @@ test('S3.7: a member whose program the service runs cannot pass for the mod', LI
   const folder = checkout(join(work, 'mod'));
   await lead.call('start', request({ harness: 'claude-code', folder, name: 'inner' }));
   const member = await connect(at, { member: harness.members.get('inner').id });
-  const engine = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: [], sessionNames: [], tried: [], isComplete: true, leadName: 'Head Chef' };
+  const engine = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: [], sessionNames: [], tried: [], isComplete: true, leadId: /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))[1] };
   assert.match(await member.call('start', request({ harness: 'claude-code', folder, name: 'outer', engine })), /^Refused: input: /);
   assert.equal(harness.members.size, 1);
   await service.close();
@@ -678,8 +678,10 @@ test("0017 S5.2, 0043 S3.7: a mod start is refused a name on a card, of a live s
   const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['claude-code', harness]]) });
   const lead = await connect(at, { folder: work });
   const folder = checkout(join(work, 'named'));
-  // What the mod knows: the roster's titles, the live sessions' names and the names it tried, as its own start sends them.
-  const facts = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: ['Carded'], sessionNames: ['Other-1'], tried: ['tried-1'], isComplete: true, leadName: 'Head Chef' };
+  // What the mod knows: the roster's titles, the live sessions' names, the names it tried and its lead's id, as its own start sends them.
+  const { leadId } = JSON.parse(await lead.call('status', { engine: { lead: true } }));
+  await lead.call('join_as_lead', { name: 'head-chef' });
+  const facts = { config: ownConfig(), session: '11111111-2222-3333-4444-555555555555', titles: ['Carded'], sessionNames: ['Other-1'], tried: ['tried-1'], isComplete: true, leadId };
   const modStart = async (fields, more = {}) => JSON.parse(await lead.call('start', request({ harness: 'claude-code', folder, ...fields, engine: { ...facts, ...more } })));
   const refusedAs = why => ({ refused: why, next: nextOf(why) });
   assert.deepEqual(await modStart({ name: 'carded' }), refusedAs(NAME_REASONS.card));

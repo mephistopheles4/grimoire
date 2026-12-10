@@ -3,7 +3,7 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { ISSUE_REASONS, LEAD_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
+import { ISSUE_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
 import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
@@ -110,6 +110,8 @@ export const FIRST_LINES = {
   service: "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:",
   member: (name: string, harness: string) => `A message from ${name}, a member on ${harness}, not from the owner:`,
   otherLead: 'A message from a lead session that does not lead you, not from the owner:',
+  /** To a lead from another lead, by the id the service knows, so the receiver can answer it with send (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.2 and S7.2). */
+  fromLead: (id: string) => `A message from Brigade lead ${id}, a lead session that does not lead you, not from the owner:`,
 } as const
 
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (spec 0042, S6). */
@@ -676,12 +678,7 @@ export const START_REFUSALS = {
   read: NOT_READ,
   issueEmpty: ISSUE_REASONS.empty,
   issueShape: ISSUE_REASONS.shape,
-  leadNone: LEAD_REASONS.none,
-  leadLength: LEAD_REASONS.length,
-  leadChars: LEAD_REASONS.chars,
 } as const
-
-const RENAME = 'Rename this session so its name keeps the rule, then start it again.'
 
 const ANOTHER_NAME = 'Start it under another name.'
 
@@ -697,9 +694,6 @@ export const START_REFUSAL_NEXTS = {
   read: 'Check that the folder is there and can be read, then start it again.',
   issueEmpty: 'Start it again with issue left out.',
   issueShape: 'Start it again with issue as a key, a number or a link, or left out.',
-  leadNone: 'Name this session, then start it again.',
-  leadLength: RENAME,
-  leadChars: RENAME,
 } as const satisfies Nexts<typeof START_REFUSALS>
 
 /** The decision log's own refusals that reach the service (../decisions.ts). */

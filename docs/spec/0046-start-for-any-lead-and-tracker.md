@@ -16,9 +16,9 @@ The head-chef skill, the tool descriptions and the docs say the same. The skill 
 
 **S2.1 The lead's name comes from the caller, never from the model.** The `lead` input goes, from both tools: the Brigade service's `start` and the mod's `start_background_session`. A call that still sends `lead` is refused by the key rule, which names the keys to send.
 
-- **The mod's start** (a Claude Code lead with the Brigade pane open) reads the caller's name from the engine's session file for its session id, as it does today, and sends it to the service in its `engine` facts as `leadName`. The name is the session file's text whole: no `oneLine` cut, so the member can find the lead by the exact name.
-- **The service's own start** (a lead in Antigravity, Codex or any other app) cannot learn a caller's session name. The prompt names no lead there, and says the member's lead is the session that started it (S2.4). That session reads and steers the member through the service, as it does today.
-- **A name the mod cannot use** is refused, before anything starts, with a `NEXT:` that says to rename the session: a session with no name in its file, a name of more than 200 characters, or a name that holds a control character, a hidden character (`HIDDEN` in `brigade/roster.ts`), a line break or a lone surrogate, which JSON would write as six characters. Every other character passes: an em dash, `+`, `.`, `"`, `:`, quotes and letters outside ASCII included.
+- **The mod's start** (a Claude Code lead with the Brigade pane open) reads the caller's name from the engine's session file for its session id, as it does today, and sends it to the service in its `engine` facts as `leadName`. The name is the session file's text whole: no `oneLine` cut, so the member can find the lead by the exact name. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces this: the mod sends the lead's Brigade id as `leadId`, never a session title (S6.2).
+- **The service's own start** (a lead in Antigravity, Codex or any other app) cannot learn a caller's session name. The prompt names no lead there, and says the member's lead is the session that started it (S2.4). That session reads and steers the member through the service, as it does today. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces this: the service's start names the lead by its Brigade id too (S6.1).
+- **A name the mod cannot use** is refused, before anything starts, with a `NEXT:` that says to rename the session: a session with no name in its file, a name of more than 200 characters, or a name that holds a control character, a hidden character (`HIDDEN` in `brigade/roster.ts`), a line break or a lone surrogate, which JSON would write as six characters. Every other character passes: an em dash, `+`, `.`, `"`, `:`, quotes and letters outside ASCII included. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) removes these refusals with the session title (S6.2).
 
 **S2.2 The name is quoted in the prompt.** The prompt writes the lead's name as a JSON string (`JSON.stringify`): in double quotes, with every `"` and `\` in it escaped. Nothing in the name can end the quote, so the name stays one value however it is spelled, and the member reads it back exactly.
 
@@ -37,7 +37,7 @@ Your work is <issue> in <repository>; find its record as that repository's own i
 ```
 
 - With no issue, the first sentence is `Your work is in <repository>, and your lead's first message says what it is.`
-- From the service's own start (no lead name), the second sentence is `Your lead is the session that started you, which reads what you write here.`
+- From the service's own start (no lead name), the second sentence is `Your lead is the session that started you, which reads what you write here.` Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces this and the prompt above: every route names `Brigade lead <id>`, to be reached with the service's `send` (S6).
 - A note follows as today, under a label the tool writes: `Your lead, not the owner, adds: <note>`. The label no longer repeats the name, so the name appears once.
 
 The prompt's cap rises from 640 to 1,400 characters, to hold a 300-character link, a 200-character name of quotes, each escaped to two characters, a repository and a 200-character note. A prompt past the cap or holding a line break still throws, as today.

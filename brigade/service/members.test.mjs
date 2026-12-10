@@ -458,6 +458,9 @@ test('0055 claims 1 and 3: a lead gets one id at its first call, status and join
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   assert.equal(await member.call('join_as_lead', { id }), `Refused: ${REFUSALS.joinMember}.`);
   assert.doesNotMatch(await member.call('status'), LEAD_ID, 'a member has no lead id');
+  // The mod's question for its lead's id (0055, S6.2): a lead's own, and none for a member.
+  assert.deepEqual(JSON.parse(await lead.call('status', { engine: { lead: true } })), { leadId: id });
+  assert.deepEqual(JSON.parse(await member.call('status', { engine: { lead: true } })), {});
 
   const otherId = idOf(await other.call('status'));
   assert.match(await other.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}, named "kitchen-1"\\.`));
@@ -558,14 +561,18 @@ test("0055 claim 6: a member's send to its lead's id or name lands in the lead's
   assert.deepEqual(entries(await texts(back, 'join_as_lead', { id })), [[4, line, 'While you were away.']]);
 });
 
-test("0055 claim 6: another lead's send names it as a lead that does not lead you, and a lead's send to itself, an empty and a long one are refused", async () => {
+test("0055 claim 6: another lead's send names it by its Brigade id as a lead that does not lead you, and a lead's send to itself, an empty and a long one are refused", async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   const id = idOf(await lead.call('status'));
+  const otherId = idOf(await other.call('status'));
   assert.match(await other.call('send', { member: id, message: 'From the next kitchen.' }), /^held/);
-  // A refusal is an answer too, and the inbox goes beside it.
+  // A refusal is an answer too, and the inbox goes beside it. Another lead's message names it by its Brigade id.
   const refused = await texts(lead, 'send', { member: id, message: 'me' });
-  assert.deepEqual([whyOf(refused[0]), entries(refused)], [`Refused: ${REFUSALS.self}.`, [[1, FIRST_LINES.otherLead, 'From the next kitchen.']]]);
+  assert.deepEqual([whyOf(refused[0]), entries(refused)], [`Refused: ${REFUSALS.self}.`, [[1, FIRST_LINES.fromLead(otherId), 'From the next kitchen.']]]);
+  // The receiver can answer it by that id (S7.2), as a lead answers a Desktop session (the lead's decision 132).
+  assert.match(await lead.call('send', { member: otherId, message: 'Back to you.' }), /^held/);
+  assert.deepEqual(entries(await texts(other, 'status')), [[1, FIRST_LINES.fromLead(id), 'Back to you.']]);
   // A lead's name that only an ended member also has reaches the lead.
   await run(other, 'gone');
   await other.call('stop', { member: 'gone' });
@@ -613,25 +620,26 @@ test('0055 claim 8: wait with no member answers a message that comes, and wait o
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
   const id = idOf(await lead.call('status'));
+  const otherId = idOf(await other.call('status'));
   const waited = texts(lead, 'wait');
   // A call on the same connection is answered after the wait has begun.
   await lead.call('status');
   assert.equal(await other.call('send', { member: id, message: 'Wake up.' }), 'delivered');
   const given = await waited;
   assert.equal(given[0], INBOX_SAYS.came);
-  assert.deepEqual(entries(given), [[1, FIRST_LINES.otherLead, 'Wake up.']]);
+  assert.deepEqual(entries(given), [[1, FIRST_LINES.fromLead(otherId), 'Wake up.']]);
 
   const onMember = texts(lead, 'wait', { member: 'worker' });
   await lead.call('status');
   await other.call('send', { member: id, message: 'Again.' });
   const early = await onMember;
   assert.match(early[0], new RegExp(`^No change\\. ${INBOX_SAYS.came}\\n`));
-  assert.deepEqual(entries(early), [[2, FIRST_LINES.otherLead, 'Again.']]);
+  assert.deepEqual(entries(early), [[2, FIRST_LINES.fromLead(otherId), 'Again.']]);
 
   // A message that waits already is answered at once.
   await other.call('send', { member: id, message: 'Already here.' });
   const at_once = await texts(lead, 'wait');
-  assert.deepEqual([at_once[0], entries(at_once)], [INBOX_SAYS.came, [[3, FIRST_LINES.otherLead, 'Already here.']]]);
+  assert.deepEqual([at_once[0], entries(at_once)], [INBOX_SAYS.came, [[3, FIRST_LINES.fromLead(otherId), 'Already here.']]]);
 
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   assert.equal(await member.call('wait'), `Refused: ${REFUSALS.member}.`, 'a member has no inbox to wait on');

@@ -116,6 +116,7 @@ const records = () =>
     }
   });
 const recordOf = (name = 'worker') => records().find(record => record.name === name);
+const leadIdOf = async lead => /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))?.[1];
 const isLocked = (name = 'worker') => new RegExp(`/${name}\\n(?:(?!\\n\\n)[^])*\\nlocked`).test(`${git(folder, 'worktree', 'list', '--porcelain')}`);
 const until = (what, holds) => wait(holds, what, 20000);
 const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
@@ -177,6 +178,7 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
   await serve();
   const lead = await connect(at, { folder });
+  const leadId = await leadIdOf(lead);
   const said = await run(lead, { note: 'Read the file first.' });
   const { id, worktree } = recordOf();
   assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. Base: [0-9a-f]{12}\. /);
@@ -200,8 +202,9 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   const [server] = session.params.mcpServers;
   assert.equal(session.params.cwd, worktree);
   assert.deepEqual(server, { name: 'brigade', command: process.execPath, args: [join(import.meta.dirname, 'main.ts'), `--member=${id}`], env: [] });
+  // 0055 claim 11: the service's own start names its lead by its Brigade id.
   assert.deepEqual(prompts(), [
-    "Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is the session that started you, which reads what you write here. Your lead, not the owner, adds: Read the file first.",
+    `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool. Your lead, not the owner, adds: Read the file first.`,
   ]);
   assert.ok(!JSON.stringify(seen().slice(1)).includes('opus'), 'no model is passed');
 
@@ -1532,6 +1535,7 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   });
   for (const name of planted) process.env[name] = SECRET;
   const { lead, setup } = await claudeReady(t);
+  const leadId = await leadIdOf(lead);
   assert.match(await runClaude(lead), /^Started worker/);
   await becomes('idle');
   const [first] = seen();
@@ -1553,22 +1557,34 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   writeFileSync(join(config, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'default' } }));
   claudeTrust([folder], config);
   process.env.CLAUDE_CONFIG_DIR = config;
-  const engine = given => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true, leadName: 'Head chef \u2014 SK-355' });
+  // The mod learns its lead's id from the service first, and sends it back (0055, S6.2).
+  assert.equal(JSON.parse(await lead.call('status', { engine: { lead: true } })).leadId, leadId);
+  assert.match(await lead.call('join_as_lead', { name: 'head-chef' }), /named "head-chef"/);
+  const engine = (given, more = {}) => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true, leadId, ...more });
+  // An engine with a session title in place of a lead id, as an older mod sends, a lead id with no record, or another lead's real id, is refused.
+  const another = await connect(at, { folder });
+  t.after(() => another.close());
+  const anotherId = await leadIdOf(another);
+  assert.ok(anotherId && anotherId !== leadId, 'a second lead has its own id');
+  for (const more of [{ leadId: undefined, leadName: 'Head chef' }, { leadId: 'f'.repeat(32) }, { leadId: leadId.toUpperCase() }, { leadId: anotherId }]) {
+    assert.match(await lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(config, more) }), /^\{"refused":"input: /, JSON.stringify(more));
+  }
   const viaMod = given => lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(given) });
   assert.match(await viaMod(join(work, 'another-config')), /^Refused: service: the Brigade service runs with another Claude Code config folder than this session's/);
   assert.equal(recordOf('viamod'), undefined);
   const answer = JSON.parse(await viaMod(config));
   assert.match(answer.result, /^Started viamod: member [0-9a-f]{32}\./);
   assert.equal(answer.member, undefined, 'the mod has no install to wait for');
-  // 0046 C1: the mod's start names its caller's session as the lead, title and all, quoted.
-  await until('the start prompt is sent', async () => prompts().some(p => p.includes('"Head chef — SK-355"')));
-  assert.ok(prompts().some(p => p.endsWith('Your lead is the session named "Head chef — SK-355": send your questions and reports there.')), JSON.stringify(prompts()));
+  // 0055 claim 11: the mod's start names the same lead the same way, by its id and its record's name, and no session title.
+  const viaModLine = `Your lead is Brigade lead ${leadId}, named "head-chef": send your questions and reports to it with the Brigade service's send tool.`;
+  await until('the start prompt is sent', async () => prompts().some(p => p.endsWith(viaModLine)));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
 });
 
 test('0043 claim 4: a start declares notices, sets the model and the effort, starts Remote Control before the start prompt, and keeps its answer out of every file', LIMIT, async t => {
   const notice = { sessionUpdate: 'notice', severity: 'info', title: `A hook said ${SECRET}`, description: SECRET };
   const { lead } = await claudeReady(t, { offers: { efforts: { opus: ['low', 'high'] } }, updates: [{ update: notice }] });
+  const leadId = await leadIdOf(lead);
   const said = await runClaude(lead);
   assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. /);
   assert.ok(said.endsWith(' Model opus and effort low are set. Claude Code 2.1.337 runs it, through adapter 0.115.0. Its mode is default. Remote Control started.'), said);
@@ -1578,7 +1594,7 @@ test('0043 claim 4: a start declares notices, sets the model and the effort, sta
   assert.equal(recordOf().session, 'session-1');
   assert.deepEqual(methods(), ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/prompt']);
   assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
-  assert.deepEqual(prompts(), ['/remote-control worker', "Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is the session that started you, which reads what you write here."]);
+  assert.deepEqual(prompts(), ['/remote-control worker', `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool.`]);
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);

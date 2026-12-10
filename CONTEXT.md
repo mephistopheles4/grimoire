@@ -14,10 +14,15 @@ The session that starts, briefs and relays between the other sessions of a
 brigade, under the head-chef skill.
 _Avoid_: head session, orchestrator
 
+**Brigade lead id**:
+A lead's lasting id in the Brigade service, 32 hex digits, minted at the
+lead's first call of a service tool. Members and other leads reach the lead
+by it with the service's `send`.
+_Avoid_: lead name, session title
+
 **Idle notice**:
-The one notice a session gets when another session on the same machine next
-goes idle or exits, after it asked for one with the message tool's
-`notify_when_idle`.
+The note the Brigade service or the Brigade pane gives a lead when a working
+member goes idle or stops with no report.
 _Avoid_: idle ping, heartbeat, poll
 
 **Quiet note**:

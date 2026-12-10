@@ -12,7 +12,7 @@ A start whose route the owner's words did not name is a background session with 
    tools, or it refuses, say the warning to the owner once in chat, as "The
    permission warning" in `SKILL.md` gives it, then go on.
 2. **Name the session yourself,** as "Names" below says. You send to it by
-   this name.
+   this name or by the member id its start answers.
 3. **Settle what the tool cannot know.** The tool checks the shapes, the
    owner's rules, the folder, the repository's origin and the name, and
    refuses in fixed words that name the rule. It cannot know the four
@@ -39,13 +39,13 @@ A start whose route the owner's words did not name is a background session with 
    such as `543` or `#543`, or a link; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
    Leave the note out unless the member needs one fact at the start. The tool
-   takes no `lead`: it names you as the member's lead by your own session
-   name, which it reads itself. The tool hands them to the Brigade service, which
+   takes no `lead`: it names you as the member's lead by your Brigade lead
+   id, which the Brigade service gives it. The tool hands them to the Brigade service, which
    checks the folder, makes the member's worktree and starts it with the start prompt in "The start prompt" in
    `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, or the tool is
    not offered), say so in one line and offer
-   `/brigade` or the Desktop start. Send later updates to the session as
-   messages, by its name.
+   `/brigade` or the Desktop start. Send later updates to the member with the
+   service's `send`, by its name or member id.
 5. **Keep its folder,** as the tool's answer gives it ("Started <name>: member <id>. Folder: <folder>.", then the
    fetch, base and install sentences, what it set, what it runs on, its mode, and whether Remote Control
    started), and its branch, `worktree-<name>`, in this chat only: its card and cleanup use them. The tool writes no card: write it

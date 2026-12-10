@@ -49,8 +49,8 @@ later, which the Brigade service runs through an ACP adapter it installs itself.
 
 In the Codex app or Antigravity, with grimoire installed there as a plugin, a
 chat leads with the Brigade service's own tools: it starts and stops members
-with the service's `start` and `stop`, and reads their reports with `wait` and
-`read`. It has no warning band, context figures, usage figures or Desktop
+with the service's `start` and `stop`, and its members' reports come into
+its chat, or beside its next Brigade answer, and `wait` waits for them. It has no warning band, context figures, usage figures or Desktop
 route there: it says the warning in chat once, and tells you once that it
 cannot read those figures.
 
@@ -66,8 +66,8 @@ or type `/brigade` to open it.
   fields, so there is no approval card to accept. The Brigade service runs it,
   as it runs a Codex or Antigravity member. The model and effort
   come from your words or your own process. Its start prompt is one sentence
-  pair: the issue, which holds the brief, and the lead to send questions and
-  reports to. It may add one short note from the head chef, labelled as the
+  pair: the issue, which holds the brief, and the lead's Brigade id, to send
+  questions and reports to with the Brigade service's `send`. It may add one short note from the head chef, labelled as the
   head chef's words and not yours. You open it from its card in the Brigade pane, or from the
   claude.ai session list on the phone.
 - **Starts a Desktop session only on your words.** Say "as a Desktop
@@ -188,16 +188,17 @@ confirmation.
 
 ## What the sessions trust
 
-A session knows its lead by name only (since 1.0.0; ADR 0013). Its start
-prompt names the issue and the lead's session, and it sends its questions
-and reports to that name. Since 1.10.0 the prompt carries no rule: how the
-session treats a message under that name, and what it reports, follow its
-own rules. A program of yours, or another session that holds the lead's
-name, can pass as the lead, or name a new lead and redirect the reports: the
-threat model lists that as an open issue. The head chef tells
-you at once when a session reports a decision it never sent.
+A session knows its lead by its Brigade id. Its start prompt names the issue
+and the lead's Brigade id, and it sends its questions and reports to that id
+with the Brigade service's `send`, which writes each message's first line
+itself. The prompt carries no rule: how the session treats a message from its
+lead, and what it reports, follow its own rules. A local session that names
+the lead's id with `join_as_lead` takes the lead's place, and a message from
+the lead can name a new lead and redirect the reports: the threat model lists
+both. The head chef tells you at once when a session reports a decision it
+never sent.
 
-Before the lead is renamed, the head chef tells each session and you the new name.
+A rename of the lead's session changes nothing its sessions use.
 
 A session also follows comments on its issue made as you, and every session
 you start posts as you, so a comment from one session can steer another.

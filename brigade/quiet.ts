@@ -108,13 +108,16 @@ const cardsWhere = (cards: readonly Card[], matched: ReadonlyMap<string, readonl
   })
 
 /** A lead's delivered message: the `to` as the lead wrote it, its listing ref
- *  cut, moves the window of each card whose one row has that name. An
- *  address, an id or an object moves none. */
+ *  cut, moves the window of each card whose one row has that name. A member id
+ *  the Brigade service's `send` took moves the card whose `bgId` holds it
+ *  (docs/spec/0055-brigade-lead-in-the-brigade.md, S8.5). An address or an
+ *  object moves none. */
 export function sentTo(w: Watch, cards: readonly Card[], matched: ReadonlyMap<string, readonly SessionRow[]>, to: unknown, now: number): void {
   if (typeof to !== 'string') return
   const name = to.trim().replace(/ \[[0-9a-f]+\]$/, '')
   if (name === '') return
-  for (const title of cardsWhere(cards, matched, r => r.name === name)) w.sent.set(title, now)
+  const byId = cards.filter(c => c.bgId === name).map(c => c.title)
+  for (const title of new Set([...cardsWhere(cards, matched, r => r.name === name), ...byId])) w.sent.set(title, now)
 }
 
 /** Whether the wrapper's opening tag holds a `from-session` attribute at all,
