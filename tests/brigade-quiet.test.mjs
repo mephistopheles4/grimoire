@@ -284,7 +284,8 @@ test('C4: a send to the listed name [ref] form moves the window', () => {
 
 // Spec 0006 S13 (GRIM-221): a member the Brigade service runs, seen through its dispatch record.
 const { recordRows } = await import('../brigade/quiet.ts');
-const member = (name, state, stateAt, harness = 'codex') => ({ id: `id-${name}`, name, harness, repository: 'o/r', issue: '1', state, stateAt, heartbeat: stateAt });
+// A service holds it and beats it, unless a test says when its heartbeat stopped.
+const member = (name, state, stateAt, harness = 'codex', heartbeat = Number.MAX_SAFE_INTEGER) => ({ id: `id-${name}`, name, harness, repository: 'o/r', issue: '1', state, stateAt, heartbeat });
 // One poll over the records, with these session rows: the cards and rows from them, then the check.
 const pollRecords = (w, cards, members, now, complete = true, matched = new Map()) => {
   const { cards: all, rows } = recordRows(w, cards, matched, members, complete, now);
@@ -303,6 +304,17 @@ test('C12, 0043 S7.5: a working card whose Codex, Antigravity or Claude Code mem
     assert.match(note, READ, state);
     assert.equal(pollRecords(w, cards, members, 1000 + 10 * GRACE_MS), undefined, `${state}: once`);
   }
+});
+
+test('GRIM-406: a live member whose heartbeat stopped, which no service reaches, is not noted; once it beats again or fails, it is', () => {
+  const cards = [card('build-1', { since: 0 })];
+  const now = 1000 + 10 * GRACE_MS;
+  for (const state of ['idle', 'working']) {
+    const w = newWatch();
+    assert.equal(pollRecords(w, cards, [member('build-1', state, 1000, 'codex', 1000)], now), undefined, `${state}, unreached`);
+    assert.match(pollRecords(w, cards, [member('build-1', 'idle', 1000, 'codex', now)], now + QUIET_GAP_MS) ?? '', /build-1 went idle or stopped/, `${state}, then held again`);
+  }
+  assert.match(pollRecords(newWatch(), cards, [member('build-1', 'failed', 1000, 'codex', 1000)], now) ?? '', /build-1 went idle or stopped/, 'failed');
 });
 
 test('GRIM-298: the note names a member seen through its record by its title and member id', () => {

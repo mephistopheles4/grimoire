@@ -28,7 +28,7 @@ import type { Settings } from './names.ts'
 import { ELSEWHERE, openOwnerList } from './owner-list.ts'
 import type { Entry } from './owner-list.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
-import { endRecorded } from './processes.ts'
+import { endRecorded, isEnded } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
 import { FAILED, FIRST_LINES, INBOX_SAYS, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed } from './words.ts'
@@ -687,6 +687,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (isLive(record)) fail(member, isGone ? 'crash' : 'stop', undefined)
       else if (isGone) move(member, 'stopped')
     })().catch(problem => files.error('recover', problem, record.id)))
+  }
+
+  /** A live member that no start or resume of this run holds: an earlier run started it, and this one cannot reach it (GRIM-406). */
+  const isUnreached = (member: Member) => isLive(member.record) && !member.starting && !member.running && !member.isStarting
+
+  // At this run's start, a member an earlier run left live whose recorded program has ended has crashed: it is failed
+  // then, without the wait for its heartbeat to go stale. One whose program still runs waits for that, or a resume.
+  async function failIfEnded(member: Member): Promise<void> {
+    const { child } = member.record
+    if (child && (await isEnded(child)) && isUnreached(member)) await recover(member)
   }
 
   // The worktree is <folder>/.claude/worktrees/<name>.
@@ -1884,6 +1894,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * resume (S6.2). On any failure but a stop under way, the record goes back to what it was (S5.5).
    */
   async function resume(member: Member, who?: Acting): Promise<Answer> {
+    // One this run cannot reach, whose session its harness can open again, is first ended as after a crash, its
+    // program too if that still runs, so the resume can take it (GRIM-406).
+    if (isUnreached(member) && canResume(member)) await recover(member)
     const refused = resumeRefusal(member)
     const { record } = member
     const log = (outcome: string) =>
@@ -2118,6 +2131,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       save(member)
     }
     if (isLive(record) && isBeforeAcp(record)) void endBeforeAcp(member)
+    else if (isLive(record)) void failIfEnded(member).catch(problem => files.error('recover', problem, record.id))
   }
   for (const member of members.values()) if (member.record.reason === 'stop' && !isBeforeAcp(member.record)) void recover(member)
   // Once the service around this has been made, which its `changed` reaches.

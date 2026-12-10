@@ -109,6 +109,12 @@ export function endGroup(pid: number): void {
 
 const KILL_MS = 5000
 
+/** Whether the recorded program is known not to run any more. It ends nothing. */
+export async function isEnded(recorded: Running): Promise<boolean> {
+  const now = await runningAs(recorded.pid)
+  return now === 'none' || (now !== 'unknown' && !isSame(now, recorded))
+}
+
 /**
  * Ends the recorded program, when it is what runs under its id. Any other program
  * is left alone. Answers whether the recorded one is known not to run any more.
