@@ -1045,6 +1045,17 @@ test('GRIM-406: after a relaunch a member whose program is gone fails at once, a
   assert.notEqual(recordOf().child.pid, runs.pid);
   assert.match(await third.call('send', { member: 'worker', message: 'say on again' }), /^(held|delivered)$/);
   await readUntil(third, 'on again');
+  await open.at(-1).close();
+
+  // A resume refused for another reason, here a worktree that has gone, ends neither the member nor its program.
+  const stays = await idle();
+  keep({ ...recordOf(), state: 'idle', reason: undefined, heartbeat: Date.now(), child: stays });
+  rmSync(recordOf().worktree, { recursive: true, force: true });
+  await serve();
+  const fourth = await connect(at, { folder });
+  assert.match(await fourth.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  assert.equal(await resumeOf(fourth), refusedAs(REFUSALS_TEXT.resumeWorktree));
+  assert.deepEqual([recordOf().state, isRunning(stays.pid)], ['idle', true]);
 });
 
 test('GRIM-241: leading blank lines and blank chunks at a message start are dropped, while line breaks inside a message stay', LIMIT, async () => {
@@ -1344,7 +1355,6 @@ test("GRIM-406: a Codex member's agent gets its worktree's own git folders to wr
   const writes = [gitDir, ...['objects', 'refs', 'logs'].map(name => join(common, name))];
   const given = method => got(method).at(-1).params.additionalDirectories?.map(path => resolve(path));
   assert.deepEqual(given('session/new'), writes);
-  assert.ok(!given('session/new').includes(common) && !given('session/new').some(path => path.startsWith(join(common, 'hooks'))), 'its hooks and config are not among them');
   await lead.call('read', { member: 'worker' });
   await lead.call('stop', { member: 'worker' });
   assert.match(await resumeOf(lead), RESUMED);

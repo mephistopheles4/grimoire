@@ -1873,17 +1873,17 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     !isBeforeAcp(member.record) && member.record.state !== 'done' && member.record.session !== undefined && harnesses.get(member.record.harness)?.resume !== undefined
 
   /** Why this member cannot be resumed now, in fixed words, or undefined when it can (S4.2). */
-  function resumeRefusal(member: Member): string | undefined {
+  function resumeRefusal(member: Member, isLiveAllowed = false): string | undefined {
     const { record } = member
     if (isBeforeAcp(record)) return REFUSALS.resumeHarness
-    if (isLive(record) || member.running || member.isStarting) return REFUSALS.resumeLive
+    if (!isLiveAllowed && (isLive(record) || member.running || member.isStarting)) return REFUSALS.resumeLive
     if (record.state === 'done') return REFUSALS.resumeDone
     if (member.tie || openRejoins(member).length > 0) return REFUSALS.resumeRejoin
     if (!harnesses.get(record.harness)?.resume) return REFUSALS.resumeNone
     if (record.session === undefined) return REFUSALS.resumeNoSession
     if (lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
     if (isClosing) return REFUSALS.closing
-    const names = [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
+    const names = [...members.values()].filter(m => m !== member && isLive(m.record)).map(m => m.record.name)
     if (names.length >= settings.maxMembers) return REFUSALS.full
     if (names.some(name => name.toLowerCase() === record.name.toLowerCase())) return REFUSALS.resumeName
     return undefined
@@ -1896,8 +1896,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   async function resume(member: Member, who?: Acting): Promise<Answer> {
     // One this run cannot reach, whose session its harness can open again, is first ended as after a crash, its
     // program too if that still runs, so the resume can take it (GRIM-406).
-    if (isUnreached(member) && canResume(member)) await recover(member)
-    const refused = resumeRefusal(member)
+    // A resume that would be refused for another reason ends nothing, and one whose program could not be ended opens
+    // no second agent on its session.
+    const isTaken = isUnreached(member) && canResume(member)
+    const other = isTaken ? resumeRefusal(member, true) : undefined
+    if (isTaken && !other) {
+      await recover(member)
+      if (member.record.reason === 'stop') return { refused: FAILED.stop }
+    }
+    const refused = other ?? resumeRefusal(member)
     const { record } = member
     const log = (outcome: string) =>
       files.started({ act: 'resume', harness: record.harness, repository: record.repository, folder: oneLine(basename(folderOf(record)), 80), connection: who?.connection ?? 'service', member: record.id, outcome })
