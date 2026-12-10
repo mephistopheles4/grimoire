@@ -265,7 +265,22 @@ type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boole
  * A lead's inbox, in memory alone (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.3 to S4.5): the messages in order,
  * the number the next one gets, when each member's message of the last hour was handed out, and the waits on it.
  */
-type LeadInbox = { held: (Held & { n: number })[]; next: number; handed: number[]; waits: Set<() => void> }
+type LeadInbox = { held: LeadHeld[]; next: number; handed: number[]; waits: Set<() => void>; deliverer?: Deliverer; hourTimer?: NodeJS.Timeout }
+
+/**
+ * A lead's message with its delivery (0055, S5.3): the connection that holds it out to a chat and until when,
+ * the tries that failed, whether it went to the pull after its third, and the connection whose answer carries it
+ * by pull until that answer is written.
+ */
+type LeadHeld = Held & { n: number; tries: number; out?: { connection: string; timer: NodeJS.Timeout }; toPull?: boolean; pulledBy?: AbortSignal }
+
+/** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (0055, S5.2). */
+type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void }
+
+/** One entry a deliverer takes out to its chat, by its number. */
+export type Delivery = { n: number; text: string }
+/** What a deliverer says of an entry: the chat took it, refused it, never answered, or it waited for the owner's own message. */
+export type DeliveryOutcome = 'taken' | 'refused' | 'silent' | 'deferred'
 
 /** What a caller may ask the code tools about (./code.ts). */
 export type Reach = {
@@ -325,7 +340,23 @@ export type Members = {
   /** The fixed lines for a lead's answer: one for each member it steers that a session asks to rejoin as, once in 10 minutes (0038, S4.2). */
   rejoinNotes(caller: Caller, lead: string | undefined): string[]
   /** The messages in a lead's inbox that the cap lets go, each marked as data, taken out of it to go beside its answer (0055, S5.4). */
-  inbox(caller: Caller, lead: string | undefined): string[]
+  inbox(caller: Caller, lead: string | undefined, answer: AbortSignal): string[]
+  /**
+   * A deliverer's call for its lead's queue (0055, S5.2 and S5.3): the entries it may take out to the chat now, at most
+   * `max`, each held out until its outcome or 30 seconds. None while another chat's deliverer holds the lead's newest key.
+   */
+  deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[]
+  /** Calls `then` once when a message comes to that lead's inbox, or an entry is free to go again. Answers the way to stop it. */
+  onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void
+  /** That answer, named by its call's signal, was written, or could not be: the inbox entries it carried by pull leave, or stay (S5.4). */
+  written(answer: AbortSignal, isWritten: boolean): void
+  /** A deliverer's outcome for one entry it took out. Answers false for an entry it does not hold. */
+  delivered(caller: Caller, lead: string | undefined, n: number, how: DeliveryOutcome): boolean
+  /**
+   * The Brigade mod's call for its Claude Code lead's queue (0055, S5.2): `status({ engine: { config, queue } })`, with
+   * `queue` `{ wait: true }`, which answers within 50 seconds the entries waiting, numbered, or none, or `{ took: <number> }`.
+   */
+  queue(caller: Caller, lead: string | undefined, engine: Args, signal: AbortSignal): Promise<Answer>
   /** Attaches the Antigravity wake tracker after service startup. */
   setWakes?(wakes: Wakes): void
 }
@@ -357,6 +388,12 @@ const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
 const WAIT_MS = 50000
+/** A deliverer is one from its call until this long after its last (0055, S5.2). */
+const DELIVERER_MS = 60 * 1000
+/** An entry out to a chat with no outcome in this long failed its try (S5.3). */
+const OUT_MS = 30 * 1000
+/** After this many failed tries an entry goes to the pull (S5.3). */
+const MAX_DELIVERY_TRIES = 3
 const MAX_ANSWERED = 1000
 const SHOWN_ANSWERED = 10
 
@@ -1093,13 +1130,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isWaiting = isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0
     // A member that has ended changes no more.
     const woke =
-      inbox && takable(inbox).length > 0
+      inbox && pullable(inbox).length > 0
         ? 'inbox'
         : isWaiting
           ? await new Promise<'member' | 'inbox' | undefined>(resolve => {
               const done = (why?: 'member' | 'inbox') => (clearTimeout(timer), member.watchers.delete(watcher), inbox?.waits.delete(onInbox), resolve(why))
               const watcher = () => done('member')
-              const onInbox = () => done('inbox')
+              // A message a deliverer takes into the chat does not end it (S5.4).
+              const onInbox = () => inbox !== undefined && pullable(inbox).length > 0 && done('inbox')
               const timer = setTimeout(done, WAIT_MS)
               member.watchers.add(watcher)
               inbox?.waits.add(onInbox)
@@ -1156,42 +1194,213 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not (S4.4).
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
-    const held = { text: message, firstLine, isPeer, n: inbox.next++ }
+    const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
     inbox.held.push(held)
-    if (!takable(inbox).includes(held)) return { text: INBOX_SAYS.leadCapped(lead.id) }
+    if (!takable(inbox).includes(held)) {
+      armHour(inbox)
+      return { text: INBOX_SAYS.leadCapped(lead.id) }
+    }
     const waits = [...inbox.waits]
     for (const wake of waits) wake()
-    return { text: waits.length > 0 ? 'delivered' : INBOX_SAYS.toLead(lead.id) }
+    return { text: waits.length > 0 || isDelivered(inbox) ? 'delivered' : INBOX_SAYS.toLead(lead.id) }
   }
 
-  /** A lead's wait on its own inbox: at once when a message may go, else up to WAIT_MS for one (S5.4). */
+  // --- the queue's delivery into the lead's chat (S5.2 and S5.3) ---
+
+  /** Whether a chat's deliverer waits on this queue now: from its call until a minute after its last, on an open connection. */
+  function isDelivered(inbox: LeadInbox): boolean {
+    const d = inbox.deliverer
+    if (!d) return false
+    const isOpen = [...keyCallers.values()].some(c => c.connection === d.connection && c.isOpen)
+    return isOpen && (d.waiting > 0 || Date.now() - d.at < DELIVERER_MS)
+  }
+
+  /** What the pull may hand out: everything that may go while no deliverer waits, else what failed three tries (S5.3 and S5.4). */
+  function pullable(inbox: LeadInbox): LeadHeld[] {
+    const going = takable(inbox).filter(held => held.pulledBy === undefined)
+    return isDelivered(inbox) ? going.filter(held => held.toPull) : going
+  }
+
+  /** Takes entries out of the inbox: each leaves it, and a member's counts toward the hour (S4.4). */
+  function takeOut(inbox: LeadInbox, going: readonly LeadHeld[]): void {
+    for (const held of going) clearTimeout(held.out?.timer)
+    inbox.held = inbox.held.filter(held => !going.includes(held))
+    for (const held of going) if (held.isPeer) inbox.handed.push(Date.now())
+    armHour(inbox)
+  }
+
+  /** A member's message the cap holds frees when the oldest of the hour leaves it: a lead that waits, or its deliverer, hears it then (S4.4). */
+  function armHour(inbox: LeadInbox): void {
+    clearTimeout(inbox.hourTimer)
+    inbox.hourTimer = undefined
+    const free = takable(inbox)
+    if (!inbox.held.some(held => held.isPeer && !free.includes(held)) || inbox.handed.length === 0) return
+    const at = Math.min(...inbox.handed) + HOUR_MS
+    inbox.hourTimer = setTimeout(() => {
+      inbox.hourTimer = undefined
+      for (const wake of [...inbox.waits]) wake()
+      armHour(inbox)
+    }, Math.max(0, at - Date.now()) + 10)
+    inbox.hourTimer.unref()
+  }
+
+  /** An entry whose try failed: it stays first, and after the third it goes to the pull, so the rest move on (S5.3). */
+  function failTry(inbox: LeadInbox, held: LeadHeld): void {
+    clearTimeout(held.out?.timer)
+    held.out = undefined
+    if (++held.tries >= MAX_DELIVERY_TRIES) held.toPull = true
+    for (const wake of [...inbox.waits]) wake()
+  }
+
+  /** The caller as the lead it is in a call with `lead`'s `_meta`, with its Brigade id (S3.1). */
+  function actingLead(caller: Caller, lead: string | undefined): Acting {
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}`, leadUuid: lead })
+    asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
+    return who
+  }
+
+  /**
+   * A deliverer's lead record and its key, found without making the key the lead's newest: a page's or the mod's call
+   * follows the chat, and does not move the lead to it (S3.4). A lead that has no record yet gets one, as at any first call.
+   */
+  function deliverersLead(caller: Caller, lead: string | undefined): { record: LeadIdRecord; key: string } | undefined {
+    const key = lead === undefined ? caller.connection : `${caller.connection}:${lead}`
+    const found = leadIds.all().find(r => r.keys.includes(key)) ?? (lead === undefined ? undefined : leadIds.all().find(r => r.conversation === lead))
+    const record = found ?? leadIds.byId(actingLead(caller, lead).leadId as string)
+    return record && { record, key }
+  }
+
+  /** The lead's queue for a deliverer, or none when it is a member's, a stranger's, or a chat that does not hold the lead's newest key (S5.5). */
+  function queueFor(caller: Caller, lead: string | undefined): LeadInbox | undefined {
+    if (caller.member || caller.isStranger || !caller.isOpen) return undefined
+    const { record, key } = deliverersLead(caller, lead) ?? {}
+    if (!record || record.keys.at(-1) !== key) return undefined
+    const inbox = inboxOf(record.id)
+    if (inbox.deliverer && inbox.deliverer.connection !== caller.connection) inbox.deliverer.leave?.()
+    if (inbox.deliverer?.connection !== caller.connection) inbox.deliverer = { connection: caller.connection, at: Date.now(), waiting: 0 }
+    inbox.deliverer.at = Date.now()
+    return inbox
+  }
+
+  function deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[] {
+    const inbox = queueFor(caller, lead)
+    if (!inbox) return []
+    const going = takable(inbox).filter(held => !held.toPull && !held.out && held.pulledBy === undefined).slice(0, Math.max(0, max))
+    for (const held of going) {
+      const timer = setTimeout(() => held.out?.timer === timer && failTry(inbox, held), OUT_MS)
+      timer.unref()
+      held.out = { connection: caller.connection, timer }
+    }
+    return going.map(held => ({ n: held.n, text: INBOX_SAYS.entry(held.n, held.firstLine, held.text) }))
+  }
+
+  function onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void {
+    const inbox = queueFor(caller, lead)
+    if (!inbox) return () => undefined
+    const d = inbox.deliverer as Deliverer
+    d.waiting++
+    let isDone = false
+    const stop = () => {
+      if (isDone) return
+      isDone = true
+      d.waiting--
+      d.at = Date.now()
+      inbox.waits.delete(fire)
+      if (d.leave === stop) d.leave = undefined
+    }
+    const fire = () => (stop(), then())
+    inbox.waits.add(fire)
+    // A newer chat's deliverer ends this one's wait (S5.5).
+    d.leave = fire
+    return stop
+  }
+
+  function delivered(caller: Caller, lead: string | undefined, n: number, how: DeliveryOutcome): boolean {
+    if (caller.member || caller.isStranger) return false
+    const inbox = inboxes.get(deliverersLead(caller, lead)?.record.id ?? '')
+    const held = inbox?.held.find(h => h.n === n && h.out?.connection === caller.connection)
+    if (!inbox || !held) return false
+    if (inbox.deliverer?.connection === caller.connection) inbox.deliverer.at = Date.now()
+    if (how === 'taken') takeOut(inbox, [held])
+    // The owner's own message went first: no try is spent (spec 0049's deferral).
+    else if (how === 'deferred') {
+      clearTimeout(held.out?.timer)
+      held.out = undefined
+      for (const wake of [...inbox.waits]) wake()
+    } else failTry(inbox, held)
+    return true
+  }
+
+  async function queue(caller: Caller, lead: string | undefined, engine: Args, signal: AbortSignal): Promise<Answer> {
+    if (caller.member || caller.isStranger) return { refused: REFUSALS.leadOnly }
+    // Claude Code would run under another account.
+    if (!isOwnConfig(engine.config)) return { refused: REFUSALS.config }
+    const asked = engine.queue as Args | null
+    const took = asked?.took
+    if (typeof took === 'number' && asked?.wait === undefined) {
+      if (!Number.isSafeInteger(took) || took < 1) return { refused: REFUSALS.input }
+      return { text: JSON.stringify({ took: delivered(caller, lead, took, 'taken') }) }
+    }
+    if (asked?.wait !== true || took !== undefined) return { refused: REFUSALS.input }
+    let going = deliverable(caller, lead, settings.maxHeld)
+    if (going.length === 0 && !signal.aborted) {
+      await new Promise<void>(resolve => {
+        const done = () => (clearTimeout(timer), stop(), signal.removeEventListener('abort', done), resolve())
+        const stop = onQueue(caller, lead, done)
+        const timer = setTimeout(done, WAIT_MS)
+        signal.addEventListener('abort', done, { once: true })
+      })
+      going = signal.aborted ? [] : deliverable(caller, lead, settings.maxHeld)
+    }
+    return { text: JSON.stringify({ entries: going.map(({ n, text }) => ({ n, text: `[brigade] ${text}` })) }) }
+  }
+
+  /** A lead's wait on its own inbox: at once when a message may go by pull, else up to WAIT_MS for one (S5.4). */
   async function waitInbox(who: Acting): Promise<Answer> {
     if (who.leadId === undefined) return { refused: REFUSALS.member }
     const inbox = inboxOf(who.leadId)
-    const came =
-      takable(inbox).length > 0 ||
-      (await new Promise<boolean>(resolve => {
+    const until = Date.now() + WAIT_MS
+    let came = pullable(inbox).length > 0
+    while (!came && Date.now() < until) {
+      const woke = await new Promise<boolean>(resolve => {
         const done = (why: boolean) => (clearTimeout(timer), inbox.waits.delete(onInbox), resolve(why))
         const onInbox = () => done(true)
-        const timer = setTimeout(() => done(false), WAIT_MS)
+        const timer = setTimeout(() => done(false), Math.max(0, until - Date.now()))
         inbox.waits.add(onInbox)
-      }))
+      })
+      // A message a deliverer takes into the chat is not this wait's.
+      came = woke && pullable(inbox).length > 0
+      if (!woke) break
+      if (!came) await new Promise(resolve => setTimeout(resolve, 0))
+    }
     return { text: came ? INBOX_SAYS.came : INBOX_SAYS.none }
   }
 
-  /** Takes what may go out of a lead's inbox, as the texts to go beside its answer (S5.4). */
-  function inbox(caller: Caller, lead: string | undefined): string[] {
+  /** Takes what may go out of a lead's inbox by pull, as the texts to go beside its answer (S5.4). */
+  function inbox(caller: Caller, lead: string | undefined, answer: AbortSignal): string[] {
     // An answer to a connection that has ended reaches nobody, so the messages stay; and its lead has gone.
     if (!caller.isOpen) return []
-    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}`, leadUuid: lead })
     // A code tool's call is a lead's first call too (S3.1).
-    asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
+    const who = actingLead(caller, lead)
     const box = inboxOf(who.leadId as string)
-    const going = takable(box)
+    const going = pullable(box)
     if (going.length === 0) return []
-    box.held = box.held.filter(held => !going.includes(held))
-    for (const held of going) if (held.isPeer) box.handed.push(Date.now())
+    // They leave once the answer that carries them is written (`written`), so a write that fails loses none. The answer,
+    // not the connection, holds them: another answer on the same connection settles none of them.
+    for (const held of going) held.pulledBy = answer
     return going.map(held => INBOX_SAYS.entry(held.n, held.firstLine, held.text))
+  }
+
+  function written(answer: AbortSignal, isWritten: boolean): void {
+    for (const box of inboxes.values()) {
+      const carried = box.held.filter(held => held.pulledBy === answer)
+      if (carried.length === 0) continue
+      if (isWritten) takeOut(box, carried)
+      else {
+        for (const held of carried) held.pulledBy = undefined
+        for (const wake of [...box.waits]) wake()
+      }
+    }
   }
 
   async function status(who: Acting, request: unknown, note?: unknown): Promise<Answer> {
@@ -1930,6 +2139,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     reset: who => reset(who),
     rejoinNotes,
     inbox,
+    deliverable,
+    onQueue,
+    delivered,
+    queue,
+    written,
     held: () => begun + holds().length,
     holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.running !== undefined && canResume(member) })),
     forRestart,

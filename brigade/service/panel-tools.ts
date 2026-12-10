@@ -124,10 +124,10 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),
   appOnly('panel_open_plan', 'Keeps whether one plan or quota group is open.', { harness: { type: 'string', enum: PLAN_KEYS }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
-  appOnly('panel_next_wake', 'Waits briefly for the next [brigade] wake note for this conversation.', {}, {}, false),
+  appOnly('panel_next_wake', "Waits briefly for the next line of this lead's queue: a message to it or a [brigade] wake note.", {}, {}, false),
   appOnly(
     'panel_wake_sent',
-    'Reports whether an Antigravity [brigade] wake note was delivered to chat.',
+    "Reports whether a line of the lead's queue was delivered to chat.",
     { id: text, how: { type: 'string', enum: ['taken', 'refused', 'silent', 'deferred'] } },
     {},
     false,
@@ -157,8 +157,9 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
 /** All the tools that go with the panel, as each app is told of them. */
 export const TOOLS_FOR: { [host in Host]: Tool[] } = {
   antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
-  // The way into a browser and Antigravity wake delivery are none of those that spec 0022 (S6.1) gives Codex.
+  // The way into a browser is none of those that spec 0022 (S6.1) gives Codex. Its page delivers the lead's queue as
+  // Antigravity's does (spec 0055, S5.2).
   codex: [...LEAD_TOOLS, ...APP_TOOLS]
-    .filter(({ name }) => name !== 'panel_open_browser' && name !== 'panel_next_wake' && name !== 'panel_wake_sent')
+    .filter(({ name }) => name !== 'panel_open_browser')
     .map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }

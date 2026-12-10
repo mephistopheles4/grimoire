@@ -60,7 +60,7 @@ The owner sees the steps in that order. In the code the tie comes first, because
 - M4. A helper agent's `threadId` differs from its `sessionId`, which is the main chat's. Its `thread_source` is `subagent`, and a chat's is `user`.
 - M5. The page's call carries `thread_id` and `threadId`, and no `x-codex-turn-metadata`.
 - M6. The model could not call a tool with `visibility: ["app"]`. It could read the page.
-- M7. A line the page sends with `ui/message` shows on screen as the owner's message, but the model takes it as one from the MCP app. It ran nothing for it, not even for a harmless question (GRIM-122, 2026-12-04). After the owner had typed in that chat that the page's lines with an exact prefix are their words, it carried them out. A line that comes while the model works waits until the turn ends.
+- M7. A line the page sends with `ui/message` shows on screen as the owner's message, but the model takes it as one from the MCP app. It ran nothing for it, not even for a harmless question (GRIM-122, 2026-12-04). After the owner had typed in that chat that the page's lines with an exact prefix are their words, it carried them out. A line that comes while the model works waits until the turn ends. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) builds on that vouching: the page delivers its lead's queue with `ui/message` once the owner has sent the page's sentence (S5.2).
 - M8. The app started one server process for each chat. The page has 5 seconds to send `ui/notifications/initialized`.
 
 **Read** on 2026-12-03 in OpenAI's public code, `openai/codex` at `8e5955eb`, and in the `openai/mcp-extensions` specification. The app's own build can differ, so each one that matters has a probe in S11.
@@ -130,7 +130,7 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 
 1. **What is added:** the eight `panel_*` tools of spec 0020 that act, with their rules from there, and **Ask**, **Merge** and **Clean up**, each with its line to copy.
    - **`panel_open_browser` is not among them.** It is spec 0021's. Codex is not offered it, and its page has no **Open in browser**.
-   - **The Codex page sends nothing into the chat.** It shows the line of **Ask**, **Merge**, **Clean up** or a lowered level with a copy button, as the page does today when an app can't send. The owner pastes it and sends it, so it is their own message, and nothing has to make the model believe a page (M7).
+   - **The Codex page sends nothing into the chat.** It shows the line of **Ask**, **Merge**, **Clean up** or a lowered level with a copy button, as the page does today when an app can't send. The owner pastes it and sends it, so it is their own message, and nothing has to make the model believe a page (M7). Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) replaces this for the lead's queue, which the page sends after the owner's sentence (S5.2); the lines of these buttons are still copied.
    - **No prefix that the owner vouches for.** That would make the words of whatever page knows the prefix the owner's, a false Brigade's included (S10.2).
    - **A lowered level holds without its line.** The service has it at once, and the lead reads its level before each decision. The line only tells the lead sooner.
 2. **What holds the model out:** the app, which does not let it call a tool that is for the page alone (M6), and the service, which refuses such a tool to a call that has any of the model's marks (S4.4). A page's call passes from the first moment, whatever the model did before it.

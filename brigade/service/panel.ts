@@ -28,8 +28,9 @@ import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
-import type { WakeOutcome, Wakes } from './wakes.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { randomMark } from './wakes.ts'
+import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
 
 /** `data` is for the panel's page, beside the text for the model. */
 export type PanelAnswer = Answer & { data?: object }
@@ -65,6 +66,11 @@ const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Co
 const SEAT_NAME = 'Claude Code'
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
+
+/** How long the page's wait for its next line lasts when no wake engine runs, as the engine's own does. */
+const NEXT_MS = 20 * 1000
+/** The pages that deliver a lead's queue into its chat (spec 0055, S5.2). */
+const isDeliveringHost = ({ host }: Caller) => host === 'antigravity' || host === 'codex'
 
 /** How long the pop-out's answer has to reach the page in the pane before the new page ends it (spec 0021, S3.6). */
 const POP_OUT_MS = 200
@@ -105,6 +111,41 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   function read(who: Caller, uri: unknown): object[] | undefined {
     if (uri !== PANEL_URI) return undefined
     return [{ uri: PANEL_URI, mimeType: MIME, text: page.replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
+  }
+
+  /** What a Codex chat is told to vouch for: the lines that begin with this service's tag and code (spec 0055, S5.2). */
+  const code = randomMark(6)
+  /** The tag each line the page takes into the chat begins with. In Codex it carries the code the owner's sentence names. */
+  const tagOf = (who: Caller) => (who.host === 'codex' ? `[brigade ${code}]` : '[brigade]')
+
+  /**
+   * The page's wait for the next line of its lead's queue (spec 0055, S5.1 and S5.2): an entry of the lead's inbox when
+   * one may go, else the next wake note, cut short when a message comes to the inbox.
+   */
+  async function nextForChat(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
+    const entry = (): { wake: Wake } | undefined => {
+      const [first] = members.deliverable(who, lead, 1)
+      return first && { wake: { id: `m${first.n}`, text: `${tagOf(who)} ${first.text}` } }
+    }
+    const now = entry()
+    if (now) return now
+    const cut = new AbortController()
+    const onAbort = () => cut.abort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    const stop = members.onQueue(who, lead, () => cut.abort())
+    try {
+      const got = wakes
+        ? await wakes.next(who.connection, lead, cut.signal)
+        : await new Promise<{ wake?: Wake }>(resolve => {
+            const timer = setTimeout(() => resolve({}), NEXT_MS)
+            cut.signal.addEventListener('abort', () => (clearTimeout(timer), resolve({})), { once: true })
+          })
+      if (got.wake) return { wake: { ...got.wake, text: got.wake.text.replace(/^\[brigade\] /, `${tagOf(who)} `) } }
+    } finally {
+      stop()
+      signal.removeEventListener('abort', onAbort)
+    }
+    return entry() ?? {}
   }
 
   // --- the lead's own tools (S3.4 and S6.2) ---
@@ -168,21 +209,23 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     askedInApp.set(who, asked)
     const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked, sources }
     if (tool === 'panel_next_wake' || tool === 'panel_wake_sent') {
-      if (who.host !== 'antigravity') return { refused: PANEL_REFUSALS.notInApp }
+      if (!isDeliveringHost(who)) return { refused: PANEL_REFUSALS.notInApp }
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
-      if (!wakes) return done({})
-      if (tool === 'panel_next_wake') return done(await wakes.next(who.connection, from.lead, signal))
+      if (tool === 'panel_next_wake') return done(await nextForChat(who, from.lead, signal))
       if (typeof args.id !== 'string' || args.id === '' || !['taken', 'refused', 'silent', 'deferred'].includes(args.how as string)) {
         return { refused: PANEL_REFUSALS.input }
       }
-      wakes.sent(who.connection, from.lead, args.id, args.how as WakeOutcome)
+      // An entry of the lead's inbox has its number after `m`; any other id is a wake note's (spec 0055, S5.3).
+      const entry = /^m([1-9][0-9]{0,8})$/.exec(args.id)
+      if (entry) members.delivered(who, from.lead, Number(entry[1]), args.how as WakeOutcome)
+      else wakes?.sent(who.connection, from.lead, args.id, args.how as WakeOutcome)
       return done({})
     }
     if (args.countsOnly === true && lead !== undefined) return done({ counts: countsOf(sources, who.connection, lead) })
     if (tool === 'panel_snapshot') {
       return done({
         fallbackMode,
-        ...(choice ? { leads: choice } : who.host === 'antigravity' ? { ...(wakes ? { canWake: true } : {}), ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : {}),
+        ...(choice ? { leads: choice } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: sentenceOf(code) }),
         ...(args.includeMic === true ? { mic: shownMic() } : {}),
         ...snapshot(asker, args),
       })
@@ -463,7 +506,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   return {
     read,
     call: (tool, who, args, signal, meta) => {
-      if (who.host !== 'antigravity' && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
+      if (!isDeliveringHost(who) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
       return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {
         if (!LEAD_TOOLS.some(({ name }) => name === tool)) return callOfPage(tool, who, args, signal, meta)
         const { data, ...said } = await callOfLead(tool, who, args, meta)

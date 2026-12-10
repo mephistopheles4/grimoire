@@ -1,4 +1,5 @@
-// Automatic idle and pull request wake notes for Antigravity leads (docs/spec/0049-brigade-panel-wake-notes.md).
+// Automatic idle and pull request wake notes for Antigravity and Codex leads (docs/spec/0049-brigade-panel-wake-notes.md;
+// docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1, opens them to Codex).
 // Holds per-lead activity, member transitions, PR watch state, and verification marks in memory alone.
 
 import { randomInt } from 'node:crypto'
@@ -117,6 +118,8 @@ type LeadWake = {
   current?: CurrentWake
 }
 
+/** The apps whose Brigade page takes wake notes into the chat (spec 0055, S5.2). */
+const isPageHost = (host: string | undefined): boolean => host === 'antigravity' || host === 'codex'
 const isTerminalWake = (state: State): state is EndedState => state === 'idle' || state === 'done' || state === 'failed'
 const isRunning = (state: State | undefined): boolean => state === 'starting' || state === 'working' || state === 'waiting'
 const isPrEnded = (state: Card['prState'] | string | undefined): boolean => state === 'merged' || state === 'closed'
@@ -126,7 +129,8 @@ const uuidOfKey = (key: string | undefined): string | undefined => {
   return idx === -1 ? undefined : key.slice(idx + 1).toLowerCase()
 }
 
-function randomMark(length: number): string {
+/** A short random mark of lower-case letters and digits. */
+export function randomMark(length: number): string {
   let out = ''
   for (let i = 0; i < length; i++) out += MARK_CHARS[randomInt(MARK_CHARS.length)]
   return out
@@ -153,7 +157,7 @@ function formatPr(note: PrNote): { wireLines: string[]; summary: string } {
   return { wireLines, summary: `PR: ${cleanSummary}` }
 }
 
-/** Creates the in-memory wake engine for Antigravity leads. */
+/** Creates the in-memory wake engine for the leads whose Brigade page delivers into their chat. */
 export function openWakes({
   folder,
   leads,
@@ -611,11 +615,10 @@ export function openWakes({
   }
 
   function onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string, leadHost?: string): void {
-    if (leadHost !== undefined && leadHost !== 'antigravity') return
+    if (leadHost !== undefined && !isPageHost(leadHost)) return
     const uuid = uuidOfKey(ownerLeadKey ?? record.lead)
     if (!uuid || record.leadGone) return
-    if (leads.meta(uuid)?.host === 'codex') return
-    if (leadHost !== 'antigravity' && !leadMap.has(uuid.toLowerCase())) return
+    if (!isPageHost(leadHost) && !leadMap.has(uuid.toLowerCase())) return
     const entry = ensureLead(uuid)
     if (isRunning(nextState)) {
       entry.armed.add(record.id)
@@ -638,7 +641,7 @@ export function openWakes({
   }
 
   function onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number, leadHost?: string): void {
-    const entry = leadMap.get(leadUuid.toLowerCase()) ?? (kind === 'send' && leadHost === 'antigravity' ? ensureLead(leadUuid) : undefined)
+    const entry = leadMap.get(leadUuid.toLowerCase()) ?? (kind === 'send' && isPageHost(leadHost) ? ensureLead(leadUuid) : undefined)
     if (!entry) return
     if (kind === 'send') {
       entry.armed.add(memberId)
@@ -765,7 +768,7 @@ export function openWakes({
   }
 
   function verifyNote(leadUuid: string | undefined, host: string | undefined, isStranger: boolean, note: string): string {
-    if (isStranger || host !== 'antigravity' || leadUuid === undefined || !NOTE_MARK.test(note)) return UNVERIFIED_LINE
+    if (isStranger || !isPageHost(host) || leadUuid === undefined || !NOTE_MARK.test(note)) return UNVERIFIED_LINE
     const entry = leadMap.get(leadUuid.toLowerCase())
     const issued = entry?.issued.get(note)
     if (!issued) return UNVERIFIED_LINE
@@ -777,7 +780,7 @@ export function openWakes({
   }
 
   function pauseLine(leadUuid: string | undefined, host: string | undefined, isStranger: boolean): string | undefined {
-    if (isStranger || host !== 'antigravity' || leadUuid === undefined) return undefined
+    if (isStranger || !isPageHost(host) || leadUuid === undefined) return undefined
     const entry = leadMap.get(leadUuid.toLowerCase())
     if (!entry) return undefined
     return (entry.wasAttached || entry.openedViaTool) && !entry.isAttached ? PAUSE_SENTENCE : undefined

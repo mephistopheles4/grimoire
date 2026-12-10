@@ -328,6 +328,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
+  leadPost, leadRelayStart,
+// @ts-ignore TS5097: Node needs the extension.
+} from './lead-relay.ts'
+import {
   DESCRIPTION as WARNING_DESCRIPTION, SCHEMA as WARNING_SCHEMA, STORE_KEY as WARNING_KEY, TOOL as WARNING_TOOL, ackFrom, registerWarning,
 // @ts-ignore TS5097: Node needs the extension.
 } from './warning.tsx'
@@ -705,12 +709,8 @@ async function pollLive($: EngineInterface, open: () => boolean) {
         const served = recordRows(watch, cards, matched, scoped, records.complete, now)
         const q = quietCheck(watch, served.cards, served.rows, now)
         if (q !== undefined) {
-          void Promise.resolve($.prompt.submit({ text: q.text }))
-            .then(r => {
-              if ((r as { drop?: unknown } | undefined)?.drop === undefined) quietLanded(watch, q)
-              else quietReleased(watch, q)
-            })
-            .catch(() => quietReleased(watch, q))
+          // Through the lead relay, the one path of every Brigade line into the chat (lead-relay.ts).
+          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)))
         }
       } catch {
         // No note this poll: the next one checks again.
@@ -1442,11 +1442,10 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
   }
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
-  void Promise.resolve($.prompt.submit({ text: note.text }))
-    .then(r => {
-      if ((r as { drop?: unknown } | undefined)?.drop !== undefined) prReleased(prWatch, note)
-    })
-    .catch(() => prReleased(prWatch, note))
+  // Through the lead relay, as every Brigade line (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1).
+  leadPost($, note.text, isLanded => {
+    if (!isLanded) prReleased(prWatch, note)
+  })
 }
 
 // `tick` is the timer's own call, which always runs; the call at arm waits out
@@ -2191,7 +2190,7 @@ async function wakeLead($: EngineInterface) {
     const now = await $.clock.now()
     if (lastWake !== undefined && now - lastWake < WAKE_GAP_MS) return
     lastWake = now
-    $.clock.after(WAKE_DELAY_MS, () => void $.prompt.submit({ text: WAKE }).catch(() => undefined))
+    $.clock.after(WAKE_DELAY_MS, () => leadPost($, WAKE))
   } catch {
     // No turn this time: the reply stands as it is.
   }
@@ -4236,6 +4235,8 @@ export const register: Register = on => {
     $.session.id().then(id => writerSession(id), () => undefined)
     // After a reload Incantation's relay goes on with the listener this session started.
     void relayStart($).catch(() => undefined)
+    // And the Brigade lead's queue comes into this chat (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
+    void leadRelayStart($).catch(() => undefined)
     // The pane's key, asked for first, so that no turn of a model runs before it (spec 0033,
     // S5.2). A service that does not answer within 10 s leaves the pane with no Allow.
     let keyTimer: Timer | undefined
@@ -4357,7 +4358,7 @@ export const register: Register = on => {
         const earlier = lastLevelWake
         lastLevelWake = now
         $.clock.after(WAKE_DELAY_MS, () => {
-          if (commandsVoided === voided) return void $.prompt.submit({ text: LEVEL_WAKE }).catch(() => undefined)
+          if (commandsVoided === voided) return void leadPost($, LEVEL_WAKE)
           // A void inside the delay sends nothing, so it also gives the gap back.
           if (lastLevelWake === now) lastLevelWake = earlier
         })

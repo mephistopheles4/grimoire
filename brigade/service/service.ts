@@ -221,7 +221,8 @@ export async function startService({ place, version, settings, harnesses = new M
         answering++
         try {
           const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - wakes.held()) + web.answering() + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes }, who, cancel.signal)
-          if (reply) send(socket, reply)
+          // The lead's inbox entries an answer carries leave only once it is written (spec 0055, S5.4).
+          writeAnswer(socket, reply, isWritten => members.written(cancel.signal, isWritten))
         } finally {
           answering--
           calls.delete(message?.id)
@@ -400,6 +401,12 @@ export async function startService({ place, version, settings, harnesses = new M
       return done
     },
   }
+}
+
+/** Writes an answer to its caller, and says whether it was written: none to write, or a write that failed, is not. */
+export function writeAnswer(socket: Pick<net.Socket, 'write'>, reply: unknown, done: (isWritten: boolean) => void): void {
+  if (reply) socket.write(`${JSON.stringify(reply)}\n`, problem => done(!problem))
+  else done(false)
 }
 
 const listen = (server: net.Server, address: string) =>

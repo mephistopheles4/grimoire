@@ -189,6 +189,7 @@
   }
 
   let moves = 0;
+  let vouched; // the code of the sentence the owner sent here
   /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
   function dock() {
     moves++;
@@ -361,7 +362,11 @@
   };
   // Before a lead's first answer nobody knows whether the app named a conversation.
   const canSend = () => snap?.fallbackMode === false && host.canSend();
-  const canWake = () => Boolean(isDocked && !hasEnded && snap?.activeLead && snap.canWake === true && canSend());
+  // The lead's queue comes in here; with a sentence, once the owner sent it.
+  const codeOf = sentence => /\[brigade ([a-z0-9]+)\]/.exec(sentence ?? '')?.[1];
+  const isVouched = () => vouched !== undefined && vouched === codeOf(snap?.sentence);
+  const canDeliver = () => snap?.fallbackMode === false && host.canDeliver(isVouched());
+  const canWake = () => Boolean(isDocked && !hasEnded && snap?.activeLead && snap.canWake === true && canDeliver());
 
   const sleepWake = (ms, mine) => new Promise(done => {
     clearTimeout(wakeTimer);
@@ -1431,6 +1436,22 @@
       noteAt('copy level')));
   }
 
+  /** The owner's sentence (spec 0055, S5.2). */
+  function vouch() {
+    const sent = () => {
+      vouched = codeOf(snap.sentence);
+      speak('Brigade messages now come in here');
+      render();
+      if (canWake() && !wakeLoopOn) void runWakes();
+    };
+    return h('section', { key: 'vouch', class: 'notice' }, h('div', { class: 'grow' },
+      h('p', {}, 'Send this here once, as your own message, to let the lead\'s Brigade messages in:'),
+      h('p', { id: 'line-sentence', class: 'line any' }, snap.sentence),
+      h('p', { class: 'soft' }, 'Until then the lead gets them at its next Brigade call.'),
+      h('div', { class: 'row' }, copyButton('sentence'), button('I sent it', sent)),
+      noteAt('copy sentence')));
+  }
+
   /** All that there is of the page in the chat (R1). */
   const inChat = () => h('main', { key: 'chat', class: 'in-chat' }, counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))), h('p', { class: 'soft' }, host.words.chat));
 
@@ -1448,6 +1469,7 @@
         noteAt('popout'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
+        snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),
         ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),
         !wide.matches && tabs()),
       h('main', { key: 'views', class: 'views' }, ORDER.map(id => {
