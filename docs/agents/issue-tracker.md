@@ -141,12 +141,11 @@ says, not from git habit. `gh stack <command> --help` is the last word.
   squash commit on `main`. It checks only that each is open and not a draft;
   GitHub then holds every layer to `main`'s ruleset, with no bypass
   ([reference](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests)).
-  It pins no head, so read each head (`gh stack view --json`) just before, and
-  merge only when each is the one reviewed.
+  It pins no head, so read each head (`gh stack view --json`) just before.
 - **A single pull request** is not a stack, and `gh stack merge` refuses it.
   Merge it with GitHub's
   [asynchronous merge](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously),
-  pinned to the reviewed head:
+  pinned to the head you read:
   `gh api -X PUT repos/mephistopheles4/grimoire/pulls/<n>/merge-async -f merge_method=squash -f sha=<full sha>`.
   It answers `202` and merges in the background; read the pull request after.
 - **Never `gh pr merge`.** GitHub refuses it on a stacked pull request, and the
@@ -164,7 +163,7 @@ check the ruleset requires. So, for a session that merges:
 - **Mark ready, then wait for `check`.** A pull request just marked ready has
   no `check` on its head until the full tier finishes, about 8 minutes;
   GitHub reports it as expected and the merge is refused until then. Merge
-  only on a green `check` for the head you reviewed, as before.
+  only on a green `check` for the head you merge, as before.
 - **Behind `main` still blocks.** The ruleset still wants a branch up to date
   with `main`; for a stack, `gh stack sync` takes it in. An update is a new
   head, which runs the full tier again.

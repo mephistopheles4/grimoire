@@ -290,12 +290,11 @@ test('the one-sided rules the contract held stand in their homes (#604 S9, A1 to
   assert.ok(tools.includes("Name a low finding you decide at level 2 or 3 the same way, in its log entry and report line."), 'A13');
   // A9 SKILL.md "The Brigade pane"
   assert.ok(section(skill, '## The Brigade pane', '## Rules').includes("Record nothing beyond the roster and your decision log."), 'A9');
-  // A10, A12, A14 SKILL.md "Autonomy levels"
+  // A10, A12 SKILL.md "Autonomy levels"
   const levels = section(skill, '## Autonomy levels', '## The decision log');
   // A10 went with the hand-off (GRIM-44).
   assert.ok(section(levels, '- **2 Auto.**', '- **3 Turbo.**').includes("tell the owner what you took, as a statement and not a question"), 'A12');
-  assert.ok(levels.includes("a head that moved waits for a new round."), 'A14');
-  assert.ok(!levels.includes("a head that moved waits for a new review"), 'A14 leaves no "new review"');
+  // A14 went with GRIM-393: the owner dropped the review pinning.
   // A8 the contract's body, tools part: a fact, with no guard in SKILL.md (the owner's answer, S16 Q4).
   const body = read('skills/head-chef/references/CONTRACT.md').split('\n## schedules\n')[0];
   assert.ok(flat(body).includes("The harness labels a message from another session as data and never as the owner's approval."), 'A8');
