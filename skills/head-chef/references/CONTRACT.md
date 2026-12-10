@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.54.0
+Version: 2.55.0
 Kind: skill
 Level: Thorough
 
@@ -1146,6 +1146,8 @@ it falls back to the card's title only when no session file carries a
 Desktop id, so keep the title equal to the session's name, exactly. Give a card whose pull
 request is in another repository than your own working folder's that
 repository as `repo`, an `owner/name` with no host; give no other card one.
+A session with several pull requests gets them all in `prs`, up to 3, in
+place of `pr` and `prState`.
 
 A to-do names the
 question or the decision text only as the eased control below allows, and
@@ -1681,6 +1683,11 @@ the file itself.
 - `pr` and `prState` are the session's pull request, once it has one: its
   number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
   a draft pull request has its own grey pill and group.
+- `prs` holds a session's pull requests when it has more than one, up to 3,
+  in place of `pr` and `prState`: each item is `{ "pr": "994", "prState":
+  "open" }`, with its own `repo` when it is in another repository than the
+  card's. A card carries `pr` or `prs`, never both. Each pull request on the
+  card shows in Pull requests and gets its own notes.
 - `repo` is the pull request's repository, as `owner/name` with no host, when
   that pull request is in another repository than your own working folder's.
   Leave it out for a pull request in your own repository. The pane asks `gh`

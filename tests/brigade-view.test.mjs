@@ -4534,6 +4534,28 @@ test('the PR rows list one row per card, skip dismissed cards but not idle ones,
   assert.deepEqual(prRows('cards', new Set(), new Map(), NOW), { open: [], draft: [], merged: [], closed: [] });
 });
 
+test('GRIM-415: a card\'s pull requests are its prs list, else its one pr, each with the card\'s repository when it names none, at most three', () => {
+  const { cardPrs } = view;
+  assert.deepEqual(cardPrs({ title: 'a', pr: '7', prState: 'open', repo: 'o/r' }), [{ pr: '7', prState: 'open', repo: 'o/r' }]);
+  assert.deepEqual(cardPrs({ title: 'a', pr: '7' }), [{ pr: '7' }]);
+  assert.deepEqual(cardPrs({ title: 'a', repo: 'o/r', prs: [{ pr: '1' }, { pr: '2', prState: 'merged', repo: 'x/y' }] }), [{ pr: '1', repo: 'o/r' }, { pr: '2', prState: 'merged', repo: 'x/y' }]);
+  assert.deepEqual(cardPrs({ title: 'a', prs: [{ pr: '1' }, { pr: '2' }, { pr: '3' }, { pr: '4' }] }).map(p => p.pr), ['1', '2', '3']);
+  // A bad item drops out alone; a card with neither form has none.
+  assert.deepEqual(cardPrs({ title: 'a', prs: [{ pr: 'abc' }, null, { pr: '5' }] }), [{ pr: '5' }]);
+  assert.deepEqual(cardPrs({ title: 'a' }), []);
+  assert.deepEqual(cardPrs(null), []);
+  assert.deepEqual(cardPrs({ title: 'a', prs: 'nope' }), []);
+});
+
+test('GRIM-415: the PR rows hold one row for each pull request a card carries, each in its own state\'s group, with its place on the card', () => {
+  const card = { ...cardOf('relaunch', 'working'), prs: [{ pr: '994' }, { pr: '999', prState: 'draft' }, { pr: '993' }] };
+  const rows = prRows([card], new Set(), new Map([[993, ghAnswer(993, { state: 'merged' })]]), NOW);
+  assert.deepEqual(rows.open.map(r => [r.i, r.k, r.number]), [[0, 0, '994']]);
+  assert.deepEqual(rows.draft.map(r => [r.i, r.k, r.number]), [[0, 1, '999']]);
+  assert.deepEqual(rows.merged.map(r => [r.i, r.k, r.number, r.title]), [[0, 2, '993', 'PR 993']]);
+  assert.equal(rows.open[0].detail.cardTitle, 'relaunch');
+});
+
 test('the hairline and PR pill images: their classes, a light and a dark rule each in the style block, and the allowlist holds', () => {
   // The pill: a rounded tint, the state's mark and the number, 18 high.
   for (const [state, mark] of [['open', '⇄'], ['draft', '◌'], ['merged', '⎇'], ['closed', '⊘']]) {

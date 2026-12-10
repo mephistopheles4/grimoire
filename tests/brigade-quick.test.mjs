@@ -74,6 +74,30 @@ test('claim 4: no button on a working card, a draft PR, a stopped card with an o
   none(card('alpha', { status: 'done', pr: '18' }), answers());
 });
 
+test('GRIM-415 C55: a done card with several pull requests gets Merge only when exactly one is not ended and every other is known merged or closed', () => {
+  const two = card('a', { status: 'done', prs: [{ pr: '1' }, { pr: '2' }] });
+  const merged1 = gh(1, { state: 'merged' });
+  assert.equal(quickAction(two, answers([merged1, gh(2)]))?.line, 'Merge PR #2 in o/r.');
+  // Two open: no Merge, and no Clean up either.
+  assert.equal(quickAction(two, answers([gh(1), gh(2)])), undefined);
+  // One the gh answer does not hold yet may be open, so no Merge.
+  assert.equal(quickAction(two, answers([gh(2)])), undefined);
+  // The open one names its own repository, and gh answered it open there: still no Merge.
+  const inXY = answers([merged1], { named: new Map([['x/y', new Map([[2, gh(2, { repo: 'x/y' })]])]]) });
+  assert.equal(quickAction(card('a', { status: 'done', prs: [{ pr: '1' }, { pr: '2', repo: 'x/y' }] }), inXY), undefined);
+  // A pull request the check refused may be open: no Merge for the other.
+  assert.equal(quickAction(card('a', { status: 'done', prs: [{ pr: 'abc' }, { pr: '2' }] }), answers([gh(2)])), undefined);
+});
+
+test('GRIM-415 C55: Clean up only when every pull request on the card is known merged or closed', () => {
+  const two = card('a', { status: 'stopped', prs: [{ pr: '1' }, { pr: '2' }] });
+  assert.equal(quickAction(two, answers([gh(1, { state: 'merged' }), gh(2, { state: 'closed' })]))?.action, 'cleanup');
+  assert.equal(quickAction(two, answers([gh(1, { state: 'merged' })])), undefined);
+  assert.equal(quickAction(two, answers([gh(1, { state: 'merged' }), gh(2)])), undefined);
+  // A pull request the check refused is not known to be finished.
+  assert.equal(quickAction(card('a', { status: 'stopped', prs: [{ pr: '1' }, { pr: 'abc' }] }), answers([gh(1, { state: 'merged' })])), undefined);
+});
+
 test('GRIM-285 F39: a title with spaces, letters outside ASCII or quote marks gets its button, quoted in the line', () => {
   for (const title of ['fix the login', 'Ünïcode café', 'O\'Brien\'s "home"', 'back\\slash']) {
     const quoted = JSON.stringify(title);

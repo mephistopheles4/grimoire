@@ -621,6 +621,35 @@ test('a card takes pr as 1 to 7 digits and prState as open, merged or closed, fr
   }
 });
 
+test('GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with its own prState and repo, from the file and from the tool', () => {
+  for (const check of [fileCheck, toolCheck]) {
+    const prs = [{ pr: '994' }, { pr: '999', prState: 'draft' }, { pr: '7', prState: 'open', repo: 'o/r' }];
+    assert.deepEqual(check({ prs }).value.cards[0], card('a', { prs }));
+    // A card-level repo stays: the items that name none take it.
+    assert.deepEqual(check({ repo: 'o/r', prs: [{ pr: '1' }] }).value.cards[0], card('a', { repo: 'o/r', prs: [{ pr: '1' }] }));
+    for (const [over, words] of [
+      [{ pr: '1', prs: [{ pr: '2' }] }, 'carries pr and prs: send one of them'],
+      [{ prState: 'open', prs: [{ pr: '2' }] }, 'carries pr and prs: send one of them'],
+      [{ prs: [{ pr: '1' }, { pr: '2' }, { pr: '3' }, { pr: '4' }] }, 'prs has more than 3 pull requests'],
+      [{ prs: [] }, 'prs is empty'],
+      [{ prs: 'x' }, 'prs is not a list'],
+      [{ prs: [{ pr: '1' }, { pr: '1' }] }, 'prs names pull request 1 twice'],
+      [{ prs: [{ pr: '1', repo: 'O/R' }, { pr: '1', repo: 'o/r' }] }, 'prs names pull request 1 twice'],
+      [{ repo: 'o/r', prs: [{ pr: '1' }, { pr: '1', repo: 'o/r' }] }, 'prs names pull request 1 twice'],
+      [{ prs: [{ pr: '01' }, { pr: '1' }] }, 'twice'],
+      [{ prs: [{ pr: 'abc' }] }, 'pull request 1 pr is not 1 to 7 digits'],
+      [{ prs: [{ pr: '1', prState: 'OPEN' }] }, 'pull request 1 prState is not one of'],
+      [{ prs: [{ pr: '1', repo: 'not a repo' }] }, 'pull request 1 repo is not a plain owner/name'],
+      [{ prs: [{ pr: '1', extra: 1 }] }, 'pull request 1 has a field the roster does not use'],
+      [{ prs: [null] }, 'pull request 1 is not an object'],
+    ]) {
+      const r = check(over);
+      assert.ok('error' in r, JSON.stringify(over));
+      assert.ok(r.error.startsWith('card 1 ') && r.error.includes(words), `${JSON.stringify(over)}: ${r.error}`);
+    }
+  }
+});
+
 test('since comes from the file as a whole number from 0 to 2^53 - 1, and never from the tool', () => {
   assert.equal(fileCheck({ since: 0 }).value.cards[0].since, 0);
   assert.equal(fileCheck({ since: MAX_SAFE }).value.cards[0].since, MAX_SAFE);

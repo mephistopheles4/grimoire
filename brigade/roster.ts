@@ -1,4 +1,4 @@
-import type { Card, Pair, PrState, Roster, Status, Todo } from './types'
+import type { Card, CardPr, Pair, PrState, Roster, Status, Todo } from './types'
 
 // What the Brigade pane reads from outside itself, checked before it is drawn
 // or used: the roster, the engine's session files, the transcript
@@ -259,7 +259,7 @@ function card(i: number, v: unknown, source: Source): Checked<Card> {
     const { phase: _dropped, ...rest } = v
     given = rest
   }
-  const f = fields(where, given, ['title', 'work', 'settings', 'status', 'desktopId', 'bgId', 'url', 'pr', 'prState', 'repo', 'waitsOnLead', 'since'])
+  const f = fields(where, given, ['title', 'work', 'settings', 'status', 'desktopId', 'bgId', 'url', 'pr', 'prState', 'repo', 'prs', 'waitsOnLead', 'since'])
   if ('error' in f) return f
   const o = f.value
   const title = text(`${where} title`, o.title, MAX_TITLE, true)
@@ -294,6 +294,25 @@ function card(i: number, v: unknown, source: Source): Checked<Card> {
     if (typeof o.repo !== 'string' || !REPO.test(o.repo)) return { error: `${where} repo is not a plain owner/name` }
     out.repo = o.repo
   }
+  // GRIM-415: several pull requests, in place of the one pr and prState.
+  if (o.prs !== undefined) {
+    if (o.pr !== undefined || o.prState !== undefined) return { error: `${where} carries pr and prs: send one of them` }
+    if (!Array.isArray(o.prs)) return { error: `${where} prs is not a list` }
+    if (o.prs.length === 0) return { error: `${where} prs is empty` }
+    if (o.prs.length > MAX_CARD_PRS) return { error: `${where} prs has more than ${MAX_CARD_PRS} pull requests` }
+    const prs: CardPr[] = []
+    for (const [k, item] of o.prs.entries()) {
+      const one = cardPr(`${where} pull request ${k + 1}`, item)
+      if ('error' in one) return one
+      // The same pull request, by its number and the repository it resolves to (its own, else the card's).
+      const at = (p: CardPr) => `${(p.repo ?? out.repo ?? '').toLowerCase()}#${Number(p.pr)}`
+      if (prs.some(p => at(p) === at(one.value))) {
+        return { error: `${where} prs names pull request ${one.value.pr} twice` }
+      }
+      prs.push(one.value)
+    }
+    out.prs = prs
+  }
   if (o.waitsOnLead !== undefined) {
     if (typeof o.waitsOnLead !== 'boolean') return { error: `${where} waitsOnLead is not true or false` }
     if (o.waitsOnLead && out.status !== 'idle') return { error: `${where} waitsOnLead goes only on an idle card` }
@@ -302,6 +321,47 @@ function card(i: number, v: unknown, source: Source): Checked<Card> {
   if (o.since !== undefined) {
     if (!isWhole(o.since)) return { error: `${where} since is not a whole number from 0 to ${Number.MAX_SAFE_INTEGER}` }
     out.since = o.since
+  }
+  return { value: out }
+}
+
+/** The most pull requests one card carries (GRIM-415). */
+export const MAX_CARD_PRS = 3
+
+/** The JSON schema of a card's `prs`, which both roster tools hand the model. */
+export const CARD_PRS_SCHEMA = {
+  type: 'array',
+  minItems: 1,
+  maxItems: MAX_CARD_PRS,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['pr'],
+    properties: {
+      pr: { type: 'string', pattern: PR_NUMBER.source },
+      prState: { type: 'string', enum: [...PR_STATES] },
+      repo: { type: 'string', pattern: REPO.source },
+    },
+  },
+} as const
+
+/** One item of a card's `prs`: its number, and its own state and repository when it has them. */
+function cardPr(where: string, v: unknown): Checked<CardPr> {
+  const f = fields(where, v, ['pr', 'prState', 'repo'])
+  if ('error' in f) return f
+  const o = f.value
+  if (typeof o.pr !== 'string' || !PR_NUMBER.test(o.pr)) return { error: `${where} pr is not 1 to 7 digits` }
+  const out: CardPr = { pr: o.pr }
+  if (o.prState !== undefined) {
+    if (typeof o.prState !== 'string' || !(PR_STATES as readonly string[]).includes(o.prState)) {
+      return { error: `${where} prState is not one of ${PR_STATES.join(', ')}` }
+    }
+    out.prState = o.prState as PrState
+  }
+  // Fixed words: the value is never echoed.
+  if (o.repo !== undefined) {
+    if (typeof o.repo !== 'string' || !REPO.test(o.repo)) return { error: `${where} repo is not a plain owner/name` }
+    out.repo = o.repo
   }
   return { value: out }
 }

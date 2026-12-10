@@ -9,7 +9,7 @@ import { chatLink, harnessName, memberCards, memberOf, memberWord } from '../dis
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
-import { burnEnd, movedLook, prRows, shiftBurn, statusOf, waitingCount } from '../view.ts'
+import { burnEnd, cardPrs, movedLook, prRows, shiftBurn, statusOf, waitingCount } from '../view.ts'
 import type { Moves, PrRow } from '../view.ts'
 import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
@@ -87,9 +87,13 @@ const movesOf = (cards: readonly Card[], own: readonly DispatchRecord[], now: nu
   )
 
 function shownCard(card: Card, moves: Moves) {
-  const { title, work, settings, status, since, pr, prState, repo, waitsOnLead } = card
+  const { title, work, settings, status, since, repo, waitsOnLead } = card
   const look = movedLook(card, moves) ?? statusOf(status)
-  return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), status, word: look?.word, group: look?.group, since, pr, prState, repo, waitsOnLead }
+  // GRIM-415: every pull request the card carries, and the first as `pr` and `prState`, as before.
+  const prs = cardPrs(card)
+  const pr = prs[0]?.pr
+  const prState = prs[0]?.prState
+  return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), status, word: look?.word, group: look?.group, since, pr, prState, repo, prs: prs.length > 0 ? prs : undefined, waitsOnLead }
 }
 
 function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean) {

@@ -67,6 +67,7 @@ import {
   windowsEnv,
   rowMove,
   isMemberId,
+  CARD_PRS_SCHEMA,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
@@ -245,6 +246,7 @@ import {
   prRepo,
   prUrl,
   prNumber,
+  cardPrs,
   prRows,
   cardRepo,
   unavailableLine,
@@ -1320,17 +1322,18 @@ const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: M
   // Each with its card's title, and the empty name for the base repository.
   const shown: ShownPr[] = []
   for (const { c } of [...g.working, ...g.finished]) {
-    const n = prNumber(c)
-    if (n === undefined) continue
-    if (c.repo === undefined) {
-      base.push(Number(n))
-      shown.push({ title: c.title, repo: '', n: Number(n) })
-      continue
+    for (const p of cardPrs(c)) {
+      const n = p.pr
+      if (p.repo === undefined) {
+        base.push(Number(n))
+        shown.push({ title: c.title, repo: '', n: Number(n) })
+        continue
+      }
+      const repo = cardRepo(p)
+      if (repo === undefined) continue
+      named.set(repo, [...(named.get(repo) ?? []), Number(n)])
+      shown.push({ title: c.title, repo, n: Number(n) })
     }
-    const repo = cardRepo(c)
-    if (repo === undefined) continue
-    named.set(repo, [...(named.get(repo) ?? []), Number(n)])
-    shown.push({ title: c.title, repo, n: Number(n) })
   }
   return { base, named, shown }
 }
@@ -1438,7 +1441,9 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
     const key = `${repo === '' ? (ghRepo ?? '').toLowerCase() : repo}#${n}`
     if (!members.has(key)) members.set(key, title)
     const merged = repo === '' ? ghMerged : ghNamed.get(repo)?.merged
-    if (merged?.has(n) !== true) cardsOf.set(repo, [...(cardsOf.get(repo) ?? []), title])
+    // A card with several pull requests is named once in its repository's list.
+    const titles = cardsOf.get(repo) ?? []
+    if (merged?.has(n) !== true && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
   }
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
@@ -1893,9 +1898,13 @@ async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
 // or no opener shows the one fixed toast; a finished run shows nothing, as
 // explorer.exe exits 1 even when it hands the page on.
 const PILL_FAILED = 'Could not open the pull request'
-async function openPill($: EngineInterface, c: Card) {
-  const number = prNumber(c)
-  const repo = prRepo(c, prAnswer(c, ghAnswers, namedAnswers()), ghRepo)
+// A card with several pull requests (GRIM-415) names which one by its place among
+// them, `k`; a place the card does not hold does nothing.
+async function openPill($: EngineInterface, c: Card, k = 0) {
+  const p = cardPrs(c)[k]
+  if (p === undefined) return
+  const number = prNumber(p)
+  const repo = prRepo(p, prAnswer(p, ghAnswers, namedAnswers()), ghRepo)
   const page = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
   if (page === undefined) return
   await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
@@ -1999,7 +2008,7 @@ async function pressQuick($: EngineInterface, surface: unknown, cards: readonly 
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 
 const DESCRIPTION =
-  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, its `owner/name` with no host. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; nothing else), or both. At level 3 a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
+  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, its `owner/name` with no host. Several pull requests go in `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; nothing else), or both. At level 3 a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
 
 const field = (max: number) => ({ type: 'string', maxLength: max })
 const SCHEMA = {
@@ -2025,6 +2034,7 @@ const SCHEMA = {
           pr: { type: 'string', pattern: PR_NUMBER.source },
           prState: { type: 'string', enum: [...PR_STATES] },
           repo: { type: 'string', pattern: REPO.source },
+          prs: CARD_PRS_SCHEMA,
           waitsOnLead: { type: 'boolean' },
         },
       },
@@ -4915,7 +4925,7 @@ export const register: Register = on => {
     }
     if ('member' in c) return { element: e.element }
     if (verb === 'pill') {
-      if (word === undefined) await openPill($, c)
+      if (word === undefined || /^[0-9]$/.test(word)) await openPill($, c, word === undefined ? 0 : Number(word))
       return { element: e.element }
     }
     if (verb === 'open') await openInApp($, c)
@@ -5472,17 +5482,19 @@ export const register: Register = on => {
       const settingsLine = short.text
       const harness = harnessName(memberOf(c, members, now)?.harness)
       const age = ageText(c.since, now)
-      const number = prNumber(c)
-      const answer = prAnswer(c, ghAnswers, named)
+      // The card's first pull request draws its pill (GRIM-415: the rest show in Pull requests).
+      const first = cardPrs(c)[0]
+      const number = first?.pr
+      const answer = first === undefined ? undefined : prAnswer(first, ghAnswers, named)
       // Desktop only: the other surfaces draw no quick button (issue 223).
       const quick = quickSurface(surface) ? quickAction(c, { base: ghAnswers, named, pinned: ghRepo }, moves) : undefined
-      const repo = prRepo(c, answer, ghRepo)
+      const repo = first === undefined ? undefined : prRepo(first, answer, ghRepo)
       const href = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
       // For a card that names a repository, that repository, drawn beside the
       // pill; on Desktop the second line is the settings label, the pill, then
       // the repository, left-aligned (#513 S7, PR 537's amendment). gh's spelling
       // once it answered, else the card's.
-      const namedRepo = cardRepo(c) === undefined ? undefined : repo
+      const namedRepo = cardRepo(first) === undefined ? undefined : repo
       // Desktop's `⋯` menu and its settings popover (issue 513, S5, S7, S8):
       // each opens downward from its opener, one at a time, on every card (issue 598).
       const pop = { top: 1 }
@@ -5547,13 +5559,13 @@ export const register: Register = on => {
           <Box flexShrink={0}>
             {href !== undefined && pointer && popLive ? (
               // The same wrapper as pillLayer's, with no positioned box and no press layer, so the card keeps its height.
-              <Box overflow="hidden">{pill(number, pillState(answer?.state, c.prState))}</Box>
+              <Box overflow="hidden">{pill(number, pillState(answer?.state, first?.prState))}</Box>
             ) : href !== undefined && pointer ? (
-              pillLayer(keyFor('pill', i, c.title), number, pillState(answer?.state, c.prState))
+              pillLayer(keyFor('pill', i, c.title), number, pillState(answer?.state, first?.prState))
             ) : href !== undefined && Image === undefined ? (
-              linkedNumber(number, pillState(answer?.state, c.prState), href)
+              linkedNumber(number, pillState(answer?.state, first?.prState), href)
             ) : (
-              pill(number, pillState(answer?.state, c.prState))
+              pill(number, pillState(answer?.state, first?.prState))
             )}
           </Box>
         )
@@ -5983,7 +5995,7 @@ export const register: Register = on => {
             {r.title}
           </Text>
           <Box flexDirection="row" columnGap={1} alignItems="center">
-            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(keyFor('pill', r.i, String(r.c.title)), r.number, r.state) : pill(r.number, r.state)}</Box>
+            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(`${keyFor('pill', r.i, String(r.c.title))}-${r.k}`, r.number, r.state) : pill(r.number, r.state)}</Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Text dimColor size="footnote" wrap="truncate-end">
                 {[r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')}

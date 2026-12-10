@@ -20,6 +20,9 @@ export type Card = {
   /** The PR's repository as owner/name, when it is not the lead's own
    *  working folder's; checked against `REPO` wherever it is read. */
   repo?: string
+  /** GRIM-415: the session's pull requests, at most three, in place of `pr` and
+   *  `prState`; an item with no `repo` takes the card's. Read through `cardPrs`. */
+  prs?: CardPr[]
   /** The lead's mark that this idle session's last report waits on the lead
    *  (GRIM-76). Only an idle card carries it, and it is never `false`. */
   waitsOnLead?: true
@@ -30,6 +33,9 @@ export type Card = {
 
 /** A PR's state, as the card keeps it and as `gh`'s answer is read. */
 export type PrState = 'open' | 'draft' | 'merged' | 'closed'
+
+/** One pull request on a card's `prs` (GRIM-415). */
+export type CardPr = { pr: string; prState?: PrState; repo?: string }
 
 /** Something waiting on the owner that no card already shows. */
 export type Todo = { id: string; text: string; session?: string; link?: string }

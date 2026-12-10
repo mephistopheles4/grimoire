@@ -1,5 +1,5 @@
 import {
-  AHEAD_MS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
+  AHEAD_MS, MAX_CARD_PRS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr, LinkParts, Move, SessionRow, StatAnswer } from './roster.ts'
@@ -994,6 +994,8 @@ export function visitPlain(todos: ReadonlyArray<{ id: string; link?: unknown }>,
 export type PrRow = {
   c: Record<string, unknown>
   i: number
+  /** Its place among the card's pull requests (`cardPrs`). */
+  k: number
   number: string
   state: string
   title: string
@@ -1005,6 +1007,30 @@ export type PrRow = {
 /** A stored card's PR number as text, or undefined: the card must be a record
  *  and `pr` text of 1 to 7 digits, by the roster module's own pattern. */
 export const prNumber = (c: unknown): string | undefined => (isRecord(c) && typeof c.pr === 'string' && PR_NUMBER.test(c.pr) ? c.pr : undefined)
+
+/** One pull request a card carries, shaped as a card's own fields, so
+ *  `prNumber`, `cardRepo`, `prAnswer` and `prRepo` read it as they read a card. */
+export type CardPr = { pr: string; prState?: string; repo?: string }
+
+/** A stored card's pull requests (GRIM-415): its `prs` list, else its one `pr`,
+ *  at most `MAX_CARD_PRS`. An item that names no repository takes the card's.
+ *  An item whose number fails the pattern drops out alone. */
+export function cardPrs(c: unknown): CardPr[] {
+  if (!isRecord(c)) return []
+  const items: unknown[] = Array.isArray(c.prs) ? c.prs : c.pr === undefined ? [] : [{ pr: c.pr, prState: c.prState }]
+  const out: CardPr[] = []
+  for (const item of items) {
+    if (out.length === MAX_CARD_PRS) break
+    const pr = prNumber(item)
+    if (pr === undefined || !isRecord(item)) continue
+    const one: CardPr = { pr }
+    if (typeof item.prState === 'string') one.prState = item.prState
+    const repo = item.repo ?? c.repo
+    if (typeof repo === 'string') one.repo = repo
+    out.push(one)
+  }
+  return out
+}
 
 /** A stored card's repository, in lower case, the key its answers are kept
  *  under; undefined for a card that names none or a value that fails `REPO`. */
@@ -1041,7 +1067,7 @@ export function unavailableLine(base: boolean, named: number): string | undefine
 }
 
 /** The pull requests the shown cards carry, grouped Open, Merged and Closed:
- *  one row per card, `gh`'s state when it answered for the number in the
+ *  one row per pull request a card carries (`cardPrs`), `gh`'s state when it answered for the number in the
  *  card's repository (`prAnswer`), else the card's, else open. With an answer
  *  a row has the PR's title, counts, repository and age; without one, the
  *  card's title and the repository `prRepo` gives, if any. A row with a
@@ -1050,27 +1076,29 @@ export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: Re
   const out = { open: [] as PrRow[], draft: [] as PrRow[], merged: [] as PrRow[], closed: [] as PrRow[] }
   if (!Array.isArray(cards)) return out
   cards.forEach((c, i) => {
-    const number = prNumber(c)
-    if (!isRecord(c) || number === undefined || shownLook(c, hidden, moves, waitHidden) === undefined) return
-    const answer = prAnswer(c, answers, named)
-    const own = typeof c.prState === 'string' && (PR_STATES as readonly string[]).includes(c.prState) ? c.prState : 'open'
-    const state = answer?.state ?? own
-    const cardTitle = drawnTitle(String(c.title))
-    const detail: PrRow['detail'] = { cardTitle }
-    const repo = prRepo(c, answer, pinned)
-    if (repo !== undefined) detail.repo = repo
-    if (answer !== undefined) {
-      detail.counts = `+${num(answer.additions)} −${num(answer.deletions)}`
-      const age = ageText(answer.updatedAt, now)
-      if (age !== undefined) detail.age = age
-    }
-    const row: PrRow = { c, i, number, state, title: answer?.title ?? cardTitle, detail }
-    const href = repo === undefined ? undefined : prUrl(repo, number)
-    if (href !== undefined) row.href = href
-    if (state === 'draft') out.draft.push(row)
-    else if (state === 'merged') out.merged.push(row)
-    else if (state === 'closed') out.closed.push(row)
-    else out.open.push(row)
+    if (!isRecord(c) || shownLook(c, hidden, moves, waitHidden) === undefined) return
+    cardPrs(c).forEach((p, k) => {
+      const number = p.pr
+      const answer = prAnswer(p, answers, named)
+      const own = typeof p.prState === 'string' && (PR_STATES as readonly string[]).includes(p.prState) ? p.prState : 'open'
+      const state = answer?.state ?? own
+      const cardTitle = drawnTitle(String(c.title))
+      const detail: PrRow['detail'] = { cardTitle }
+      const repo = prRepo(p, answer, pinned)
+      if (repo !== undefined) detail.repo = repo
+      if (answer !== undefined) {
+        detail.counts = `+${num(answer.additions)} −${num(answer.deletions)}`
+        const age = ageText(answer.updatedAt, now)
+        if (age !== undefined) detail.age = age
+      }
+      const row: PrRow = { c, i, k, number, state, title: answer?.title ?? cardTitle, detail }
+      const href = repo === undefined ? undefined : prUrl(repo, number)
+      if (href !== undefined) row.href = href
+      if (state === 'draft') out.draft.push(row)
+      else if (state === 'merged') out.merged.push(row)
+      else if (state === 'closed') out.closed.push(row)
+      else out.open.push(row)
+      })
   })
   return out
 }

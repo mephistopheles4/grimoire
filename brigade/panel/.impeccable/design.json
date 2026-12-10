@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T00:00:00Z",
+  "title": "Design of the Brigade panel",
+  "extensions": {
+    "colorMeta": {
+      "ground": { "role": "neutral", "displayName": "Ground", "canonical": "light-dark(#fbfcfb, #161a19)" },
+      "raised": { "role": "neutral", "displayName": "Raised (a short question)", "canonical": "light-dark(#f0f4f2, #212725)" },
+      "text": { "role": "neutral", "displayName": "Text", "canonical": "light-dark(#16201d, #e6ebe9)" },
+      "soft": { "role": "neutral", "displayName": "Soft text", "canonical": "light-dark(#53605c, #a5b1ad)" },
+      "you": { "role": "primary", "displayName": "Waits for you", "canonical": "light-dark(#0b57c2, #8ab8ff)" },
+      "warn": { "role": "secondary", "displayName": "Turbo, flag, warning", "canonical": "light-dark(#8a4b00, #f0b45a)" },
+      "bad": { "role": "secondary", "displayName": "Failed, stop, closed", "canonical": "light-dark(#b3261e, #ff9a90)" },
+      "pr-open": { "role": "tertiary", "displayName": "Open pull request", "canonical": "light-dark(#1a7f37, #57c46c)" },
+      "pr-merged": { "role": "tertiary", "displayName": "Merged pull request", "canonical": "light-dark(#8250df, #b88cff)" }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Body", "purpose": "All running text, 13 px." },
+      "small": { "displayName": "Small", "purpose": "Facts under a row: ages, counts, repository." },
+      "group": { "displayName": "Group heading", "purpose": "A group's title, such as Waiting on you." },
+      "input": { "displayName": "Mono", "purpose": "A request's input, fixed lines to the lead, a lead's short id." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "working-pulse", "value": "2.8s, CSS only", "purpose": "The one movement: a bright part runs along a working session's pulse line. Still where less motion is asked (X6)." }
+    ],
+    "breakpoints": [
+      { "name": "narrow", "value": "300px" },
+      { "name": "no-burn-bars", "value": "340px" },
+      { "name": "two-columns", "value": "900px" },
+      { "name": "three-columns", "value": "1300px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Every ordinary action: a thin edge, no fill, 28 px high.",
+      "html": "<button class=\"ds-button\">Dismiss</button>",
+      "css": ".ds-button { min-height: 28px; padding: 4px 11px; border: 1px solid light-dark(#77847f, #7b8985); border-radius: 6px; background: none; color: light-dark(#16201d, #e6ebe9); font: 500 13px/1.45 system-ui, sans-serif; } .ds-button:hover { background: light-dark(#f0f4f2, #212725); } .ds-button:focus-visible { outline: 2px solid light-dark(#3b78d8, #4f86d6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Main button",
+      "kind": "button",
+      "refersTo": "button-main",
+      "description": "At most one a decision: solid and neutral, never blue (K3).",
+      "html": "<button class=\"ds-button-main\">Allow once</button>",
+      "css": ".ds-button-main { min-height: 28px; padding: 4px 11px; border: 1px solid light-dark(#16201d, #e6ebe9); border-radius: 6px; background: light-dark(#16201d, #e6ebe9); color: light-dark(#fbfcfb, #161a19); font: 500 13px/1.45 system-ui, sans-serif; } .ds-button-main:hover { background: color-mix(in srgb, light-dark(#16201d, #e6ebe9) 85%, light-dark(#fbfcfb, #161a19)); } .ds-button-main:focus-visible { outline: 2px solid light-dark(#3b78d8, #4f86d6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Stop button",
+      "kind": "button",
+      "refersTo": "button-stop",
+      "description": "Stops a session: red edge and text, no fill.",
+      "html": "<button class=\"ds-button-stop\">Stop</button>",
+      "css": ".ds-button-stop { min-height: 28px; padding: 4px 11px; border: 1px solid light-dark(#d0453c, #c9564c); border-radius: 6px; background: none; color: light-dark(#b3261e, #ff9a90); font: 500 13px/1.45 system-ui, sans-serif; } .ds-button-stop:hover { background: light-dark(#fdecea, #3a1b19); } .ds-button-stop:focus-visible { outline: 2px solid light-dark(#3b78d8, #4f86d6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Permission request",
+      "kind": "card",
+      "refersTo": "request",
+      "description": "The only card: blue, because it waits for the owner (K1, P1).",
+      "html": "<div class=\"ds-request\"><p class=\"ds-request-head\">tide-tables asks for permission</p><pre class=\"ds-request-input\">git push origin tide-tables</pre></div>",
+      "css": ".ds-request { padding: 12px; border: 1px solid light-dark(#3b78d8, #4f86d6); border-radius: 6px; background: light-dark(#e9f1fe, #17263d); color: light-dark(#16201d, #e6ebe9); font: 13px/1.45 system-ui, sans-serif; } .ds-request-head { margin: 0 0 8px; font-weight: 600; } .ds-request-input { margin: 0; font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; }"
+    },
+    {
+      "name": "Count badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "The number of what waits for the owner, on a tab.",
+      "html": "<span class=\"ds-badge\">2</span>",
+      "css": ".ds-badge { display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: light-dark(#0b57c2, #8ab8ff); color: light-dark(#fbfcfb, #161a19); font: 600 11px/18px system-ui, sans-serif; text-align: center; }"
+    },
+    {
+      "name": "Pull request row",
+      "kind": "custom",
+      "description": "A row in Pull requests: the state's icon in its colour, the title as a link, small facts under it (G2, K10).",
+      "html": "<div class=\"ds-pull\"><svg class=\"ds-pull-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><circle cx=\"4\" cy=\"3.5\" r=\"1.75\"/><circle cx=\"4\" cy=\"12.5\" r=\"1.75\"/><circle cx=\"12\" cy=\"12.5\" r=\"1.75\"/><path d=\"M4 5.25v5.5M12 10.75V6a2 2 0 0 0-2-2H7\"/></svg><div><a class=\"ds-pull-title\" href=\"#\">Brigade pane: several pull requests on a card</a><p class=\"ds-pull-facts\">#1004 · mephistopheles4/grimoire · +120 −8 · 3h</p></div></div>",
+      "css": ".ds-pull { display: flex; gap: 9px; align-items: flex-start; font: 13px/1.45 system-ui, sans-serif; color: light-dark(#16201d, #e6ebe9); } .ds-pull-icon { flex: none; margin-top: 1px; color: light-dark(#1a7f37, #57c46c); } .ds-pull-title { color: inherit; text-decoration: underline; text-decoration-color: light-dark(#77847f, #7b8985); text-underline-offset: 3px; } .ds-pull-title:hover { text-decoration-color: currentColor; } .ds-pull-facts { margin: 0; font-size: 12px; color: light-dark(#53605c, #a5b1ad); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Does anything wait for me?",
+    "overview": "The owner keeps this panel open beside a chat, at about 360 pixels wide, and looks at it between other things. The look answers one question first: does anything wait for me? The answer is at the top of the first view and in the numbers on the tabs. Everything else is quieter. It should feel like a part of the app. It uses the app's own font and colours, flat surfaces, thin lines, and no decoration.",
+    "keyCharacteristics": [
+      "Blue means \"waits for you\", and nothing else (K1).",
+      "The main button is solid and neutral, never blue (K3).",
+      "Flat: no shadows, no blur, no gradients.",
+      "Rows have no box; only a permission request is a card (F5).",
+      "Colour never carries a meaning alone (K2)."
+    ],
+    "rules": [],
+    "dos": [],
+    "donts": []
+  }
+}
