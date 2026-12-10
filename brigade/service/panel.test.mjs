@@ -17,7 +17,7 @@ import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mjs';
-import { codexFigures, openUsage, readCodexUsage } from './usage.ts';
+import { codexFigures, openUsage, readAgyUsage, readCodexUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -716,6 +716,12 @@ test('GRIM-240: Antigravity quota reads are shared and both groups have independ
   assert.equal(gemini.hours, undefined);
   assert.equal(gemini.week.percent, 75, 'a failed refresh keeps an unexpired reading');
   assert.equal(thirdParty.hours.percent, 0);
+});
+
+test('GRIM-395: the quota read turns off the CLI\'s own update check, whose updater opens a console window on Windows', async () => {
+  const echo = 'process.stdout.write(JSON.stringify({ args: process.argv.slice(1), update: process.env.AGY_CLI_DISABLE_AUTO_UPDATE }))';
+  const raw = await readAgyUsage(work, [process.execPath, '-e', echo])();
+  assert.deepEqual(JSON.parse(raw), { args: ['usage', '--json'], update: 'true' });
 });
 
 // --- Codex's plan, from its app server (GRIM-250) ---
