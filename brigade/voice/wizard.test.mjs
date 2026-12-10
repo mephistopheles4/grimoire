@@ -27,6 +27,7 @@ const PLAN = {
 function wizard(answers) {
   const calls = [];
   const timers = [];
+  const delays = [];
   const call = async (name, inputs) => {
     calls.push(inputs);
     const got = answers[inputs.act];
@@ -34,15 +35,20 @@ function wizard(answers) {
   };
   const document = { hidden: false, addEventListener() {} };
   const make = new Function('document', 'setTimeout', 'clearTimeout', `${source}\nreturn createSetupWizard;`);
-  const create = make(document, fn => (timers.push(fn), timers.length), () => {});
+  const create = make(document, (fn, ms) => (timers.push(fn), delays.push(ms), timers.length), () => {});
   // What the page last drew: a step that waits on an answer shows it only once it redraws.
   let shown;
-  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening') });
+  const frames = [];
+  const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening'), nextFrame: fn => frames.push(fn), dropFrame: () => frames.splice(0) });
   const tick = async () => {
     for (const fn of timers.splice(0)) await fn();
     await settle();
   };
-  return { it, calls, tick, shown: () => textOf(shown) };
+  const frame = async at => {
+    for (const fn of frames.splice(0)) fn(at);
+    await settle();
+  };
+  return { it, calls, delays, tick, frame, shown: () => textOf(shown) };
 }
 const settle = () => new Promise(done => setTimeout(done, 5));
 
@@ -88,8 +94,11 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
     choose: () => ((state = { data: { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two (USB)', installing: false } }), { data: { chosen: true } }),
   });
   const seen = [];
+  const drawn = [];
   const look = () => {
-    const text = textOf(w.it.draw());
+    const tree = w.it.draw();
+    drawn.push(tree);
+    const text = textOf(tree);
     seen.push(text);
     return text;
   };
@@ -112,6 +121,9 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   progress = { data: { running: true, hearing: 'cohere', done: { addon: 'ok', detector: 'ok', python: 'ok', phonon: 'ok' } } };
   await w.tick();
   assert.match(look(), /Downloading/);
+  // GRIM-386: the bar is a native progress, its bytes in attributes: the page's policy blocks every inline style.
+  const bars = nodes(w.it.draw()).filter(n => n.tag === 'progress');
+  assert.deepEqual(bars.map(b => [b.props.value, b.props.max]), [['304', '1035']], 'the four parts that arrived, of the plan');
   await press(w, 'Set up the mic');
   await settle();
   await w.tick();
@@ -141,6 +153,9 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   assert.match(done, /Start listening/);
   assert.match(done, /Everly/);
   for (const text of seen) keepsTheRules(text);
+  // GRIM-386: no step draws a style attribute, which the page's policy (style-src with a hash alone) would block.
+  const styled = drawn.flatMap(tree => nodes(tree)).filter(n => n.props?.style !== undefined);
+  assert.deepEqual(styled.map(n => `${n.tag}: ${n.props.style}`), []);
 });
 
 test('0054 claim 18: a later visit opens on the summary, and a change of model downloads that part alone after its own Install', async () => {
@@ -193,4 +208,62 @@ test('0054 claim 19: no word of the wizard names a host, a limit for a time, or 
   for (const line of setupRefusals) keepsTheRules(line);
   for (const page of [voicePage(), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
   assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
+});
+
+test('GRIM-386: the mic says it is opening until the capture is live, then its steps rise at once and fall slowly, frame by frame, and its word holds', async () => {
+  let level = { digits: '0'.repeat(24), seq: 0, live: false };
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    level: () => ({ data: level }),
+  });
+  await w.it.openAt('mic');
+  await settle();
+  const lit = () => nodes(w.it.draw()).filter(n => n.tag === 'i' && n.props.class).length;
+  const word = () => textOf(nodes(w.it.draw()).find(n => n.tag === 'span' && /^small /.test(n.props.class ?? '')));
+  assert.match(textOf(w.it.draw()), /Opening the mic/, 'not live yet');
+  assert.deepEqual(w.calls.filter(c => c.act === 'level').at(-1), { act: 'level', mic: '0', stamp: STAMP, after: '0' });
+  level = { digits: '000000000000000000000006', seq: 1, live: true };
+  await w.tick();
+  assert.doesNotMatch(textOf(w.it.draw()), /Opening the mic/);
+  await w.frame(0);
+  assert.deepEqual([lit(), word()], [18, 'Good'], 'the steps rise at once');
+  level = { digits: '000000000000000000000060', seq: 2, live: true };
+  await w.tick();
+  assert.equal(w.calls.filter(c => c.act === 'level').at(-1).after, '1', 'each ask waits for a digit after the last it got');
+  await w.frame(100);
+  assert.deepEqual([lit(), word()], [14, 'Good'], 'a tenth of a second later the steps have fallen 1.4 digits, and the word holds');
+  for (const at of [200, 300, 400, 500, 600]) await w.frame(at);
+  assert.equal(lit(), 0, 'half a second later they are down');
+  level = { digits: '000000600000000000000000', seq: 3, live: true };
+  await w.tick();
+  await w.frame(700);
+  assert.equal(word(), 'Silent', 'half a second of quiet is Silent');
+});
+
+test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a second press keeps one choice', async () => {
+  let chosen;
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    voices: { data: { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: 'everly' } },
+    choose: () => new Promise(done => (chosen = done)),
+  });
+  await w.it.openAt('voice');
+  await settle();
+  await press(w, 'Finish');
+  const busy = buttonOf(w.it.draw(), 'Finishing');
+  assert.ok(busy, `Finishing in: ${textOf(w.it.draw())}`);
+  assert.deepEqual([busy.props['aria-disabled'], busy.props['aria-busy']], ['true', 'true']);
+  busy.props.onclick({ detail: 1 });
+  await settle();
+  assert.equal(w.calls.filter(c => c.act === 'choose').length, 1, 'the second press asks nothing');
+  chosen({ data: { chosen: true } });
+  await settle();
+  assert.match(textOf(w.it.draw()), /Voice is ready/);
+  assert.equal(buttonOf(w.it.draw(), 'Finishing'), undefined);
 });

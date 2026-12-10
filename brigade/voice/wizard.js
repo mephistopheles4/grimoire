@@ -5,9 +5,14 @@
 function createSetupWizard(given) {
   'use strict';
   const { h, call, render, typed = '/incantation', startButton } = given;
+  // The meter draws on the browser's frames. In an app, whose host carries each ask, asks are at least `gap` ms apart.
+  const { nextFrame = cb => requestAnimationFrame(cb), dropFrame = id => cancelAnimationFrame(id), gap = 0 } = given;
 
   const SECOND = 1000;
-  const LEVEL_MS = 300;
+  // The meter: each ask is answered as soon as the capture measures a newer digit (one per 30 ms frame). The steps
+  // rise at once and fall this many digits a second, and the word holds the loudest of the last half second.
+  const FALL_PER_S = 14;
+  const HELD_DIGITS = 17;
   const MODELS = [
     { id: 'cohere', name: 'Cohere Transcribe 2.0 nano', facts: ['14 languages', '546 MB', 'Apache-2.0'], text: 'Hears every language it knows, with no choice from you, and tells which one you spoke each turn. Its English is as good as Parakeet’s.' },
     { id: 'parakeet', name: 'Parakeet', facts: ['English only', '662 MB'], text: 'Choose it if you only ever speak English to Wisp.' },
@@ -26,6 +31,13 @@ function createSetupWizard(given) {
   let mics; // the mic list
   let mic; // the chosen mic's index
   let digits = '0'.repeat(24);
+  let seq = 0; // how many digits the capture had measured at the last answer
+  let isLive = false; // the capture has measured a digit: the mic is open
+  let shown = 0; // the level drawn, 0 to 8, which falls slowly
+  let drawn; // what the meter last drew, so a frame redraws only on a change
+  let levelRun; // the asks under way, or undefined
+  let framed; // the meter's animation frame
+  let lastAt;
   let heard; // the line said in the mic test: kept on this page alone, until the next one
   let voices;
   let voice = 'everly';
@@ -33,7 +45,6 @@ function createSetupWizard(given) {
   const busy = new Set();
   let note; // a refusal, where it happened: { place, text, next }
   let progTimer;
-  let levelTimer;
 
   const minutes = n => (n <= 1 ? 'about 1 minute' : `about ${n} minutes`);
   const mb = n => `${Number(n).toLocaleString('en')} MB`;
@@ -139,23 +150,65 @@ function createSetupWizard(given) {
     startLevel();
   }
 
+  /** Follows the chosen mic's level: one ask after another, each answered when a newer digit is measured. */
   function startLevel() {
-    clearTimeout(levelTimer);
-    if (step !== 'mic' || !mics || mic === undefined || document.hidden) return;
-    levelTimer = setTimeout(async () => {
-      const got = await call('voice_setup', { act: 'level', mic: String(mic), stamp: mics.stamp });
-      if (got?.data?.digits) digits = got.data.digits;
-      if (got?.refused === undefined) startLevel();
-      else {
-        const [text, next] = String(got.refused).split('\nNEXT: ');
-        note = { place: 'level', text: text.replace(/^Refused: /, ''), next };
+    if (levelRun || step !== 'mic' || !mics || mic === undefined || document.hidden) return;
+    const run = (levelRun = { mic, stamp: mics.stamp });
+    void (async () => {
+      while (levelRun === run) {
+        const got = await call('voice_setup', { act: 'level', mic: String(run.mic), stamp: run.stamp, after: String(seq) });
+        if (levelRun !== run) return;
+        if (got?.refused !== undefined) {
+          const [text, next] = String(got.refused).split('\nNEXT: ');
+          note = { place: 'level', text: text.replace(/^Refused: /, ''), next };
+          levelRun = undefined;
+          render();
+          return;
+        }
+        const data = got?.data;
+        if (data?.digits) {
+          digits = data.digits;
+          seq = Number(data.seq) || 0;
+          if (data.live && !isLive) {
+            isLive = true;
+            render();
+          }
+          if (framed === undefined) framed = nextFrame(meter);
+        }
+        // Never a tight loop: an answer with no count is a service that does not wait for the next digit, and no answer
+        // is a service that is not there, so both wait before the next ask.
+        const pause = !got ? SECOND : data?.seq === undefined ? 100 : gap;
+        await new Promise(done => setTimeout(done, pause));
       }
-      render();
-    }, LEVEL_MS);
+    })();
   }
+  /** One animation frame of the meter: the steps rise at once and fall slowly, and the page redraws only on a change. */
+  function meter(at) {
+    framed = undefined;
+    if (!levelRun) return;
+    const dt = lastAt === undefined ? 0 : Math.min(at - lastAt, 100) / 1000;
+    lastAt = at;
+    const target = isLive ? Number(digits.at(-1)) || 0 : 0;
+    shown = target >= shown ? target : Math.max(target, shown - FALL_PER_S * dt);
+    const now = `${lit()} ${held()}`;
+    if (now !== drawn) {
+      drawn = now;
+      render();
+    }
+    framed = nextFrame(meter);
+  }
+  const lit = () => Math.round((shown / 8) * 24);
+  const held = () => Math.max(...digits.slice(-HELD_DIGITS).split('').map(Number));
   function stopLevel() {
-    clearTimeout(levelTimer);
+    levelRun = undefined;
+    if (framed !== undefined) dropFrame(framed);
+    framed = undefined;
+    lastAt = undefined;
     digits = '0'.repeat(24);
+    seq = 0;
+    isLive = false;
+    shown = 0;
+    drawn = undefined;
   }
 
   async function sayLine() {
@@ -179,12 +232,17 @@ function createSetupWizard(given) {
     render();
   }
 
+  /** Keeps the choice. It takes a few seconds, so Finish reads Finishing and stays off until Done shows. */
   async function finish() {
+    if (busy.has('finish')) return;
     const data = await ask('finish', { act: 'choose', mic: String(mic), stamp: mics.stamp, voice, hearing });
     if (!data?.chosen) return;
-    isLater = false;
+    busy.add('finish');
+    render();
     const got = await call('voice_setup', { act: 'state' });
+    busy.delete('finish');
     if (got?.data) st = got.data;
+    isLater = false;
     go('done');
   }
 
@@ -236,13 +294,16 @@ function createSetupWizard(given) {
       h('p', { class: 'trail-short' }, 'Setup · ', h('b', {}, at), ` · ${Math.min(n + 1, STEPS.length)} of ${STEPS.length}`));
   }
   const frame = ({ at, body, foot, top = true }) => h('div', { key: `wiz ${step}`, class: 'wiz-shell' },
-    h('div', { class: 'wiz' }, top && trail(at), h('div', { class: 'wiz-body', ...(top ? {} : { style: 'padding-top:18px' }) }, body), foot && h('div', { class: 'wiz-foot' }, foot)));
+    h('div', { class: 'wiz' }, top && trail(at), h('div', { class: top ? 'wiz-body' : 'wiz-body bare' }, body), foot && h('div', { class: 'wiz-foot' }, foot)));
+
+  /** A bar of bytes on disk: a native progress, drawn by its attributes, so no inline style is needed (the page's CSP has none). */
+  const bar = (done, of) => h('progress', { key: 'bar', class: 'bytes-bar', value: String(done), max: String(Math.max(of, 1)), 'aria-label': 'Downloaded' });
 
   /** The strip that follows the steps while the download runs. */
   const strip = () => (isInstalling() || hasFailed()) && h('div', { key: 'strip', class: 'fetching', role: 'status' },
     h('span', {}, hasFailed() ? 'One part did not arrive' : `Downloading · ${doneMb()} of ${mb(plan?.mb ?? 0)}`),
     button('Details', () => go('download'), { look: 'text-button', key: 'details' }),
-    h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: `width:${plan?.mb ? Math.round((doneMb() / plan.mb) * 100) : 0}%` })));
+    bar(doneMb(), plan?.mb ?? 0));
 
   const WELCOME = () => frame({ top: false, body: [
     h('h2', { tabindex: '-1' }, 'Set up voice'),
@@ -252,7 +313,7 @@ function createSetupWizard(given) {
       h('li', {}, h('span', { class: 'strong' }, 'Download'), h('span', { class: 'soft' }, 'a few minutes. You press Install')),
       h('li', {}, h('span', { class: 'strong' }, 'Mic'), h('span', { class: 'soft' }, 'pick it by its level, and say a line')),
       h('li', {}, h('span', { class: 'strong' }, 'Voice'), h('span', { class: 'soft' }, 'hear it, and keep the one you like'))),
-    h('p', { class: 'soft small', style: 'margin-top:12px' }, 'Nothing downloads until you press Install. The mic and the voice are set up while it runs, and you can come back and change any of it.'),
+    h('p', { class: 'soft small aside' }, 'Nothing downloads until you press Install. The mic and the voice are set up while it runs, and you can come back and change any of it.'),
   ], foot: next('Begin', () => go('hearing')) });
 
   const HEARING = () => frame({ at: 'Hearing', body: [
@@ -288,27 +349,29 @@ function createSetupWizard(given) {
     if (!isInstalling() && !prog?.ended) return frame({ at: 'Download', body: [
       h('h2', { tabindex: '-1' }, 'Ready to download'),
       h('p', {}, `${parts.length === 1 ? 'One part' : `${parts.length} parts`}. Each file is checked before it is used, and no sound ever leaves this computer.`),
-      h('ul', { class: 'parts', style: 'margin-top:12px' }, parts.map(p => h('li', { key: p.part }, sign('disk', 'soft'), h('span', { class: 'name' }, partName(p.part, hearing)), h('span', { class: 'size' }, mb(p.mb))))),
+      h('ul', { class: 'parts' }, parts.map(p => h('li', { key: p.part }, sign('disk', 'soft'), h('span', { class: 'name' }, partName(p.part, hearing)), h('span', { class: 'size' }, mb(p.mb))))),
       noteAt('install'),
     ], foot: [back('hearing'), h('span', { key: 'why', class: 'why' }, h('b', { class: 'cost' }, `${mb(plan.mb)} · ${minutes(plan.minutes)}`), h('br'), 'Pressing Install is your yes. Nothing downloads before it.'), next('Install', install, busy.has('install'))] });
     const failed = hasFailed();
-    const pct = plan.mb ? Math.round((doneMb() / plan.mb) * 100) : 100;
     return frame({ at: 'Download', body: [
       h('h2', { tabindex: '-1' }, failed ? 'One part did not arrive' : isDownloaded() ? 'Downloaded' : 'Downloading'),
       h('p', {}, failed ? 'Try again: what arrived stays, and only what is missing downloads.' : isDownloaded() ? 'Every part is on this computer, and checked.' : `${doneMb()} of ${mb(plan.mb)}. Set up your mic and voice while it runs.`),
-      !failed && h('div', { class: 'bar-track', style: 'margin-top:10px', role: 'progressbar', 'aria-valuenow': String(doneMb()), 'aria-valuemax': String(plan.mb), 'aria-label': 'Downloaded' }, h('div', { class: 'bar-fill', style: `width:${pct}%` })),
-      h('ul', { class: 'parts', style: 'margin-top:12px' }, parts.map(partRow)),
+      !failed && bar(doneMb(), plan.mb),
+      h('ul', { class: 'parts' }, parts.map(partRow)),
       noteAt('install'),
     ], foot: [h('span', { key: 'why', class: 'why' }, 'Closing this page does not stop the download.'), failed && button('Try again', install, { key: 'again', off: busy.has('install') }), next(isDownloaded() ? 'Continue' : 'Set up the mic', () => go('mic'))] });
   }
 
   function levelBar() {
-    const d = Math.max(...digits.slice(-2).split('').map(Number));
-    const lit = Math.round((d / 8) * 24);
-    const word = d >= 7 ? 'Too loud' : d <= 1 ? 'Silent' : 'Good';
+    // The steps are the level drawn frame by frame; the word holds the loudest of the last half second, so it does not flicker.
+    // Until the capture measures its first digit, the mic is still opening: a few seconds on some systems.
+    if (!isLive) return h('span', { class: 'level opening', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), h('span', { class: 'small soft' }, 'Opening the mic'));
+    const loud = held();
+    const steps = lit();
+    const word = loud >= 7 ? 'Too loud' : loud <= 1 ? 'Silent' : 'Good';
     return h('span', { class: 'level', 'aria-hidden': 'true' },
-      h('span', { class: 'level-steps' }, Array.from({ length: 24 }, (_, i) => h('i', { class: i < lit ? (i > 19 ? 'loud' : 'lit') : undefined }))),
-      h('span', { class: `small ${d >= 7 ? 'warn' : d <= 1 ? 'soft' : 'good'}` }, word));
+      h('span', { class: 'level-steps' }, Array.from({ length: 24 }, (_, i) => h('i', { class: i < steps ? (i > 19 ? 'loud' : 'lit') : undefined }))),
+      h('span', { class: `small ${loud >= 7 ? 'warn' : loud <= 1 ? 'soft' : 'good'}` }, word));
   }
 
   function MIC() {
@@ -320,16 +383,16 @@ function createSetupWizard(given) {
           h('p', { class: 'small soft' }, hearingHere ? 'Press it, then say anything, in any language, for a few seconds. Wisp writes it out here.' : 'This works once the hearing model is on this computer.')),
         button(busy.has('hear') ? 'Listening' : 'Say a line', sayLine, { key: 'say', look: `button${hearingHere ? ' main' : ''}`, off: !hearingHere || !chosen || busy.has('hear') })),
       heard && chosen && h('div', { class: 'heard-line' }, h('p', { class: 'who' }, sign('mic'), `You · ${chosen.name.split(' (')[0]}`), h('p', { class: 'words', dir: 'auto' }, heard.text || '(nothing heard)')),
-      heard && h('p', { class: 'small soft', style: 'margin-top:6px' }, 'If a word is wrong here, it will be wrong in the chat too. Try the other mic, or come closer.'),
+      heard && h('p', { class: 'small soft heard-note' }, 'If a word is wrong here, it will be wrong in the chat too. Try the other mic, or come closer.'),
       noteAt('hear'));
     return frame({ at: 'Mic', body: [
       strip(),
-      h('h2', { tabindex: '-1', style: 'margin-top:14px' }, 'Which mic should Wisp use?'),
+      h('h2', { tabindex: '-1' }, 'Which mic should Wisp use?'),
       h('p', {}, 'Talk, and watch its level. A headset keeps Wisp from hearing itself.'),
       noteAt('mics'), noteAt('level'),
       mics && h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Microphone' }, mics.mics.map(m => h('li', { key: String(m.index) },
         h('label', { class: `choice${mic === m.index ? ' on' : ''}` },
-          h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; digits = '0'.repeat(24); startLevel(); render(); } }),
+          h('input', { class: 'radio', type: 'radio', name: 'mic', checked: mic === m.index, onchange: () => { mic = m.index; heard = undefined; stopLevel(); startLevel(); render(); } }),
           h('span', { class: 'what' }, h('span', { class: 'strong any' }, m.name), m.index === mics.kept && h('span', { class: 'facts' }, h('span', {}, 'the one you used last')), mic === m.index && levelBar()))))),
       tryBox,
     ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });
@@ -345,13 +408,13 @@ function createSetupWizard(given) {
     const ready = isDownloaded() || (plan?.ok && !missing().length);
     return frame({ at: 'Voice', body: [
       strip(),
-      h('h2', { tabindex: '-1', style: 'margin-top:14px' }, 'Choose Wisp’s voice'),
+      h('h2', { tabindex: '-1' }, 'Choose Wisp’s voice'),
       h('p', {}, 'Press play to hear it say a line. Wisp answers in English with the voice you keep, whatever language you speak to it.'),
       !here && h('p', { class: 'small soft' }, 'The voices play once Phonon is on this computer.'),
       noteAt('voices'), note?.place?.startsWith('play ') && noteAt(note.place),
-      h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices', style: 'margin-top:14px' }, list),
+      h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list),
       noteAt('finish'),
-    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), next('Finish', finish, !ready || mic === undefined || !mics || busy.has('finish'))] });
+    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });
   }
 
   function DONE() {
@@ -361,8 +424,8 @@ function createSetupWizard(given) {
       h('h2', { tabindex: '-1' }, later ? 'Voice setup' : 'Voice is ready'),
       h('p', {}, later ? 'Change one thing. What is on this computer already stays, and only what is new downloads, after its own Install.' : 'Press Start listening and say hello. Wisp greets you first.'),
       h('dl', { class: 'summary' }, summary().map(r => row(r.title, r.value, r.to))),
-      h('p', { class: 'small soft', style: 'margin-top:12px' }, 'Closing this page does not stop the mic.'),
-    ], foot: [later && button('Done', close, { look: 'text-button', key: 'close' }), h('span', { key: 'start', style: 'margin-left:auto' }, startButton())] });
+      h('p', { class: 'small soft aside' }, 'Closing this page does not stop the mic.'),
+    ], foot: [later && button('Done', close, { look: 'text-button', key: 'close' }), h('div', { key: 'start', class: 'foot-end' }, startButton())] });
   }
 
   const STEP = { welcome: WELCOME, hearing: HEARING, download: DOWNLOAD, mic: MIC, voice: VOICE, done: DONE };

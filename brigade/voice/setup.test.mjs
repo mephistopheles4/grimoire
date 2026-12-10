@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openSetup, LEVEL_IDLE_MS } from './setup.ts';
+import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS } from './setup.ts';
 import { OPENED, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mjs';
 
@@ -23,9 +23,9 @@ function fakeSetup(answers = {}) {
     return typeof got === 'function' ? got(args) : got;
   };
   const start = (args, line, ended) => {
-    const it = { args, line, ended, stdinEnded: false, stopped: false };
+    const it = { args, line, ended, written: '', stdinEnded: false, stopped: false };
     starts.push(it);
-    return { stdin: { end: () => (it.stdinEnded = true) }, stop: () => (it.stopped = true) };
+    return { stdin: { write: text => (it.written += text), end: () => (it.stdinEnded = true) }, stop: () => (it.stopped = true) };
   };
   return { runs, starts, run, start };
 }
@@ -89,10 +89,10 @@ test('0054 claim 15: level keeps one capture of the mic named while the page ask
   let clock = 0;
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start, now: () => clock });
   const ask = () => setup.answer({ act: 'level', mic: '1', stamp: STAMP });
-  assert.deepEqual(await ask(), { data: { digits: '0'.repeat(24) } });
+  assert.deepEqual(await ask(), { data: { digits: '0'.repeat(24), seq: 0, live: false } });
   fake.starts[0].line('{"digits":"000000000000000000000358"}');
   fake.starts[0].line('not a level');
-  assert.deepEqual(await ask(), { data: { digits: '000000000000000000000358' } });
+  assert.deepEqual(await ask(), { data: { digits: '000000000000000000000358', seq: 1, live: true } });
   assert.equal(fake.starts.length, 1, 'one capture while the page asks');
   assert.deepEqual(fake.starts[0].args, ['wizard', 'level', '1', STAMP]);
   clock += LEVEL_IDLE_MS + 1;
@@ -159,4 +159,53 @@ test('0054 claim 24: open_voice with setup opens the page on the setup, until an
     assert.equal(await open({ setup: true }), OPENED.setupHeld);
     await it.close();
   }
+});
+
+test('GRIM-386: level with after answers the moment the capture measures a newer digit, says when the mic is live, and waits no longer than its limit', async () => {
+  const fake = fakeSetup();
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
+  const ask = after => setup.answer({ act: 'level', mic: '1', stamp: STAMP, after });
+  // Before the first digit the mic is still opening: the ask waits, then says it is not live.
+  const began = Date.now();
+  assert.deepEqual(await ask('0'), { data: { digits: '0'.repeat(24), seq: 0, live: false } });
+  assert.ok(Date.now() - began >= LEVEL_WAIT_MS - 50, 'it waited for a digit');
+  // An ask waiting for the next digit is answered by it at once.
+  const waiting = ask('0');
+  let answered;
+  void waiting.then(got => (answered = got));
+  await sleep(20);
+  assert.equal(answered, undefined, 'no newer digit yet');
+  fake.starts[0].line('{"digits":"000000000000000000000004"}');
+  assert.deepEqual(await waiting, { data: { digits: '000000000000000000000004', seq: 1, live: true } });
+  // An ask behind the capture is answered without waiting.
+  fake.starts[0].line('{"digits":"000000000000000000000045"}');
+  assert.deepEqual(await ask('0'), { data: { digits: '000000000000000000000045', seq: 2, live: true } });
+  assert.equal(fake.starts.length, 1, 'one capture for every ask');
+  // The capture ending wakes the ask that waits.
+  const last = ask('2');
+  fake.starts[0].ended(0);
+  assert.equal((await last).data.seq, 2);
+  assert.deepEqual(await setup.answer({ act: 'level', mic: '1', stamp: STAMP, after: 'x' }), { refused: REFUSED.input });
+  assert.deepEqual(await setup.answer({ act: 'devices', after: '1' }), { refused: REFUSED.input }, 'after belongs to level alone');
+  setup.close();
+});
+
+test('GRIM-386: the mic list devices made goes to the next level capture on its stdin, never to the page, and only while it is fresh and its stamp matches', async () => {
+  const LISTING = { row: 0, devices: [{ name: 'Desk Mic One', id: 'desk-one' }, { name: 'Headset Mic Two', id: 'headset-two' }] };
+  const fake = fakeSetup({ 'wizard devices': { code: 0, stdout: `${JSON.stringify({ ...MICS, listing: LISTING })}\n` } });
+  let clock = 0;
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start, now: () => clock });
+  assert.deepEqual(await setup.answer({ act: 'devices' }), { data: MICS }, 'the page gets no ids');
+  await setup.answer({ act: 'level', mic: '1', stamp: STAMP });
+  assert.deepEqual(fake.starts[0].args, ['wizard', 'level', '1', STAMP, 'listed']);
+  assert.deepEqual(JSON.parse(fake.starts[0].written), LISTING, 'the list, on stdin');
+  assert.ok(fake.starts[0].written.endsWith('\n') && !fake.starts[0].args.some(a => a.includes('desk-one')), 'never on a command line');
+  // Another stamp lists the mics again.
+  await setup.answer({ act: 'level', mic: '1', stamp: 'fedcba9876543210' });
+  assert.deepEqual([fake.starts[1].args, fake.starts[1].written], [['wizard', 'level', '1', 'fedcba9876543210'], '']);
+  // So does a list past its time.
+  clock += LISTED_MS;
+  await setup.answer({ act: 'level', mic: '0', stamp: STAMP });
+  assert.deepEqual([fake.starts[2].args, fake.starts[2].written], [['wizard', 'level', '0', STAMP], '']);
+  setup.close();
 });

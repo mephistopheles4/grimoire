@@ -2125,6 +2125,20 @@ test('0054 claim 25: a page opened by /incantation install opens on the setup su
   assert.match(first.seen(), /Set up voice/);
 });
 
+test('GRIM-386: a page opened by /incantation install shows no Voice is ready while the setup summary is on its way', async () => {
+  const done = doneSetup();
+  let release;
+  const held = new Promise(go => (release = go));
+  const page = await openInBrowser({ state: 'ready', setup: true }, { tools: { voice_setup: async inputs => (inputs.act === 'state' && (await held), done.tool(inputs)) } });
+  await settle();
+  assert.doesNotMatch(page.seen(), /Voice is ready/, 'the ready page does not flash before the summary');
+  release();
+  await settle();
+  await settle();
+  assert.match(page.seen(), /Voice setup/);
+  assert.doesNotMatch(page.seen(), /Voice is ready/);
+});
+
 test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
   const pc = await openInBrowser(listening());
   for (const [label, id] of [['Multiplayer voice', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {

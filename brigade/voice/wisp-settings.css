@@ -1,7 +1,8 @@
 /* Wisp settings popover on PC pages (incantation C56). */
 .wisp-btn .tip { left: auto; right: -1px; }
 .start-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.start-actions .button { margin-top: 0; }
+/* Start listening stands as tall as the 40 px sign button beside it (I6), so the two line up. */
+.start-actions .button { min-height: 40px; margin-top: 0; }
 .wisp-section { padding-top: 10px; border-top: 1px solid var(--line); }
 .wisp-section:first-child { padding-top: 0; border-top: 0; }
 .wisp-section label, .wisp-section h3 { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
