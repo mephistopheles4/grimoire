@@ -53,7 +53,7 @@ components:
 
 # Design of the Brigade panel
 
-This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: R1 to R3. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
+This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: R1 to R3. [In Claude Code](#in-claude-code) records how the Brigade pane, which the Brigade mod draws in Claude Code, departs from this panel; those are facts of the code, not rules the owner approved here. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -80,6 +80,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [The lead picker](#the-lead-picker)
   - [In the chat](#in-the-chat)
   - [In a browser](#in-a-browser)
+  - [In Claude Code](#in-claude-code)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
   - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
   - [What it wrote](#what-it-wrote)
@@ -453,6 +454,26 @@ B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pa
 B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6.
 
 B7. **What is not there:** **Send it**, because there is no chat to send to, so each line is there to copy (Q3); and Incantation's line, because what the microphone hears can count as the owner's words.
+
+### In Claude Code
+
+In Claude Code the same product is the Brigade pane, which the Brigade mod draws in `brigade/register.tsx` with the engine's own parts: boxes, text, buttons, links, and images where the surface draws them. It reads the same groups, words and levels from `brigade/view-model.mjs` ([ADR 0048](../../docs/adr/0048-the-pane-and-the-panel-share-one-view.md)) and keeps its own drawing. These rules say where that drawing differs from this panel's. They record the code as it stands; change the code and this section together.
+
+N1. **Two surfaces.** On Desktop the pane draws images and takes the pointer. In the terminal it draws text alone: no images, no tooltips, and each control is a word. Every N rule below names the surface it holds for.
+
+N2. **Colours come from the host's theme keys**, not from the tokens at the top of this file: `success`, `error`, `warning`, `inactive`, `suggestion` and `text`, with `primary` on the chosen view. A session's state has one key each: working `suggestion`, idle `warning`, done `success`, stopped `inactive`. Images cannot read the theme, so they carry fixed colours of their own (`STYLE` in `brigade/view.ts`), light and dark, and follow the computer's setting. On Desktop the pane's fills are fixed dark values (`DARK_FILLS`), the owner's call at the rebuild's visual check, and so the pane reads poorly in a light theme.
+
+N3. **A session on Desktop** is two blocks. The first line has the state's dot, the title (semibold, bold when it waits on the owner), the state word, the age, then **Dismiss** on an ended card and `⋯`. Under it, the harness and the work line at the left, then the last report in footnote size, and at the right the settings label, with the PR pill under it. A card gets a round border and a fill under the pointer.
+
+N4. **A session in the terminal** has a checkbox, the state's glyph, the title, **Open** and **Dismiss**, the PR pill, its repository when it is not the lead's own, the state word and the age on one line, and `harness · id` under it.
+
+N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A card holds one pull request.
+
+N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line.
+
+N7. **The views** are a row of three buttons: icons with tooltips on Desktop (`◫` Sessions, `⎇` Pull requests, `⚖` Decisions), words in the terminal. A group's heading on Desktop is a round bar with `▸` or `▾` and its count; in the terminal it is bold text. The level lives in the footer chip, `Brigade: <level>`, and its popover.
+
+N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a card's own views `◆` cache, `↯` burn and `∿` trend, and `○ ✓ ⋯ ↗`. Images are kept for the pill, the card's bars and the usage.
 
 ### Errors, waiting and old data
 
