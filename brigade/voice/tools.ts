@@ -20,7 +20,7 @@ export type Tool = { name: string; title?: string; description: string; inputSch
 export const PAGE_URI = 'ui://incantation/page.html'
 
 /** The wizard's acts, as setup.ts answers them. */
-export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'choose'] as const
+export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'stop', 'choose'] as const
 
 /** The longest line that the listener speaks. */
 export const MAX_LINE = 800
@@ -191,6 +191,7 @@ export const REFUSED = {
   popoutTool: 'Refused: this page in the browser has no such tool.\nNEXT: Use the Incantation page in the app.',
   setupFailed: 'Refused: setup did not answer.\nNEXT: Try again, and type /incantation install in a chat when it fails again.',
   setupInstalling: 'Refused: the download is already running.\nNEXT: Follow it on the Download step.',
+  setupPlaying: 'Refused: a voice is playing.\nNEXT: Wait for it to end, then press Play again.',
   setupVoiceOn: 'Refused: voice is on, and it holds the mic and the speaker.\nNEXT: Stop voice, then try again.',
 }
 

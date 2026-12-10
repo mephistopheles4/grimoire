@@ -265,7 +265,7 @@ test('runtime verify reports every part as not installed on an empty home, and f
 });
 
 // profiles with the real sherpa engine, on the home it is handed.
-test('profiles with the sherpa engine lists everly when all six runtime parts are present, and says so when not', async t => {
+test('profiles with the sherpa engine lists every English voice, Everly first, when all six runtime parts are present, and says so when not', async t => {
   const none = await setup(['profiles'], { engine: undefined });
   none.remove();
   assert.deepEqual([none.lines, none.code], [[LINES.voices], 1]);
@@ -274,7 +274,10 @@ test('profiles with the sherpa engine lists everly when all six runtime parts ar
   ensureState(home);
   for (const part of PARTS) lay(home, part);
   const r = await runSetup(['profiles'], { home, pathValue: BIN, startDir: home, fs });
-  assert.deepEqual([r.lines, r.code], [['everly everly (phonon)'], 0]);
+  assert.equal(r.code, 0);
+  assert.equal(r.lines.length, 37);
+  assert.equal(r.lines[0], 'everly Everly (phonon)');
+  assert.ok(r.lines.includes('captain-silas-blackwater Captain Silas Blackwater (phonon)'));
 });
 
 test('setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {

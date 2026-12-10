@@ -63,6 +63,8 @@ const PINS = {
   FILES: ['hearing', 'detector', 'turn', 'phonon'].map(part => ({ part, src: 'hf', base: '/o/r/resolve/abc/', dest: `${part}/`, files: [['f.bin', 4, '0'.repeat(64)]] })),
   LOCKS: { [KEY]: 'lock-test.txt' },
 };
+// Phonon's voices as the real table holds them: Everly's file required, another voice's optional (GRIM-388).
+PINS.FILES.find(g => g.part === 'phonon').files.push(['voices/vjFyp2BcCyTlUmYb.safetensors', 4, '0'.repeat(64)], ['voices/GXaSqMEmOg12OIYb.safetensors', 4, '0'.repeat(64), true]);
 
 function installFake(home, parts, platform = process.platform) {
   const put = (rel, size) => {
@@ -77,6 +79,7 @@ function installFake(home, parts, platform = process.platform) {
     writeFileSync(join(runtimeDir(home), 'py.manifest.json'), JSON.stringify({ files: [[py, 0]] }));
   }
   for (const part of parts.filter(p => p !== 'addon' && p !== 'python')) put(`${part}/f.bin`, 4);
+  if (parts.includes('phonon')) put('phonon/voices/vjFyp2BcCyTlUmYb.safetensors', 4);
 }
 
 const fixture = () => {
@@ -136,7 +139,7 @@ test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the r
     const [{ file, args, opts }] = calls;
     assert.ok(file.startsWith(runtimeDir(f.home)) && /python/i.test(file));
     assert.equal(args[0], '-I');
-    assert.equal(args[2], 'Everly');
+    assert.equal(args[2], 'vjFyp2BcCyTlUmYb', 'the worker names Everly by its catalog voice_id');
     assert.equal(opts.shell, false);
     assert.deepEqual(opts.stdio, ['pipe', 'pipe', 'ignore']);
     assert.equal(opts.cwd, join(f.home, '.grimoire', 'incantation'));
@@ -148,7 +151,7 @@ test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the r
   }
 });
 
-test('claim 16: health and profiles require all six runtime parts and the runtime interpreter', async () => {
+test('claim 16 and 0054 claim 29: health and profiles require all six runtime parts, the runtime interpreter and the voice\'s own file', async () => {
   const f = fixture();
   try {
     const engine = (exists = () => true) => makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists });
@@ -160,7 +163,12 @@ test('claim 16: health and profiles require all six runtime parts and the runtim
     installFake(f.home, ['phonon']);
     assert.equal(await engine().health(), true);
     assert.equal(await engine(() => false).health(), false, 'requires the runtime interpreter');
-    assert.deepEqual(await engine().profiles(), [{ id: 'everly', name: 'everly', engine: 'phonon' }]);
+    assert.deepEqual(await engine().profiles(), [{ id: 'everly', name: 'Everly', engine: 'phonon' }], 'a voice whose optional file is not on disk is not offered');
+    writeFileSync(join(runtimeDir(f.home), 'phonon', 'voices', 'GXaSqMEmOg12OIYb.safetensors'), Buffer.alloc(4));
+    assert.deepEqual((await engine().profiles()).map(p => p.id), ['everly', 'the-thing-under-the-stairs'], 'it is once its file is');
+    rmSync(join(runtimeDir(f.home), 'phonon', 'voices', 'vjFyp2BcCyTlUmYb.safetensors'));
+    assert.equal(await engine().health(), false, 'the kept voice\'s own file is required');
+    installFake(f.home, ['phonon']);
     assert.deepEqual(await engine(() => false).profiles(), []);
     writeFileSync(join(runtimeDir(f.home), 'hearing', 'f.bin'), 'x');
     assert.equal(await engine().health(), false, 'a short file fails health');

@@ -32,6 +32,7 @@
 /* One bordered list of choices, as I36's Joined list: a row of at least 44 px each. */
 .choices { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--ground); }
 .choices > li + li { border-top: 1px solid var(--line); }
+.choices > li.more { padding: 6px 6px; }
 .choice { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; cursor: pointer; }
 .choice:hover { background: var(--raised); }
 .choice.on { background: color-mix(in srgb, var(--raised) 70%, var(--ground)); }
@@ -101,9 +102,17 @@
 .play[aria-disabled] { border-style: dashed; color: var(--soft); cursor: default; }
 .play[aria-disabled]:hover { background: var(--ground); }
 .next { margin-top: 4px; color: var(--text); }
-.play.playing { border-color: var(--text); background: var(--solid); color: var(--on-solid); }
+/* Playing (GRIM-388): the button is Stop, with the stop sign, a firm edge and the same hover as any Play. */
+.play.playing { border-color: var(--text); }
 .play .icon { width: 14px; height: 14px; }
 .play .icon.fill { fill: currentColor; stroke: none; }
+/* Loading (GRIM-388): from the press of Play until its sound starts. A ring with one side lit turns; with reduced motion it stays still. */
+.play.loading { border-style: solid; color: var(--text); cursor: progress; }
+/* Held while another voice plays: dimmed, its edge solid, and no hover change. */
+.play.held { border-style: solid; opacity: 0.45; }
+.play .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: play-spin 0.8s linear infinite; }
+@keyframes play-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .play .spinner { animation: none; border-color: currentColor; border-right-color: var(--line); } }
 
 
 .wiz .notice { margin: 12px 0 0; border: 0; border-radius: var(--r); }

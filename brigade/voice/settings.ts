@@ -66,7 +66,46 @@ export const FAMILIAR_PRESETS: Readonly<Record<PresetKey, { readonly label: stri
 export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup'] as const)
 
 const MAX_FILE = 1_000_000
-const VOICES: Record<string, string> = { everly: 'Everly' }
+// The profile ids of Phonon's English voices, as lib.mjs's VOICES holds them (tests/incantation-settings-parity.test.mjs).
+export const VOICE_IDS: readonly string[] = Object.freeze([
+  'everly',
+  'zoey',
+  'juniper',
+  'harper',
+  'hadley',
+  'delia',
+  'easton',
+  'micah',
+  'trevor',
+  'russell',
+  'preston',
+  'miles',
+  'maeve',
+  'freya',
+  'pippa',
+  'elodie-rose',
+  'imogen',
+  'lottie',
+  'alfie',
+  'hugh',
+  'edwin',
+  'spencer',
+  'toby',
+  'teddy',
+  'bryony',
+  'captain-silas-blackwater',
+  'morwenna-of-the-deep',
+  'old-mortlake',
+  'azgorath',
+  'fennick-the-young-elf',
+  'the-thing-under-the-stairs',
+  'vyrmathrax-the-ancient',
+  'grub-the-ogre',
+  'master-aldric',
+  'the-snow-queen',
+  'sir-bramwell',
+  'fairy-godmother',
+])
 const CUE_STRIP = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/gu
 
 export const isName = (v: unknown): v is string =>
@@ -104,7 +143,7 @@ export const isCustomCues = (v: unknown): v is CustomCue[] => {
 
 const KEYS: Record<string, (v: unknown) => boolean> = {
   engine: v => typeof v === 'string' && /^[a-z]{1,32}$/.test(v),
-  profile: v => typeof v === 'string' && Object.hasOwn(VOICES, v),
+  profile: v => typeof v === 'string' && VOICE_IDS.includes(v),
   device: v => {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return false
     const d = v as Record<string, unknown>
