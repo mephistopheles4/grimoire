@@ -281,7 +281,7 @@ hooks (P6), and anything on macOS or Linux.
 
 1. **`send`** is a `session/prompt`, with spec 0017, S4.6's first line, and
    wakes an idle member. Once GRIM-105's inbox is on main, a Claude Code
-   member takes it as any ACP member does.
+   member takes it as any ACP member does. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md), S4, adds a member's `send` to its lead, on every harness and every OS.
 2. **`read`** gives the member's message text, as for any ACP member. That
    is new for a Claude Code member, whose text the lead could not read before:
    it includes its replies to what the owner types on a Remote Control device
@@ -598,7 +598,7 @@ adapter, as one did for the first probe, it stops and asks the lead.
 ## S13. Readiness
 
 - **Where it runs:** the Brigade service on Windows, the only system
-  measured. macOS and Linux are deferred (S15).
+  measured. macOS and Linux are deferred (S15). Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) holds every OS for the lead's inbox, on the owner's rule that the Brigade runs on every OS and every harness in the list.
 - **Done means:** `athanor run check` passes on each pull request of the
   stack, and `athanor run scan` is clean for ticket 4. Tests use the fake agent
   (`fake-agent.mjs`) as Codex's do; claims 1 to 12 and 15 each have a test, claims 13

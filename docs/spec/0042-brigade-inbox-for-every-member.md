@@ -36,7 +36,7 @@ Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces this spec's Claude Cod
 | --- | --- | --- |
 | Interaction capability against control: any session sends to any member, or only within a brigade | Any session to any live member | The owner's decision of 2026-12-03, "any session to any other", and their ruling that this computer is trusted |
 | Reliability against upkeep: a file for the inbox, or memory | Memory, as held messages are today | A message waits minutes, not days. A restart already warns of what it ends (spec 0017, S3.14), and the inbox is counted there |
-| Waking an idle Claude Code member against what is measured | Not woken in version 1 | No route from the service into an idle Claude Code session was measured. The sender is told, and its lead can wake the member with its own app's message |
+| Waking an idle Claude Code member against what is measured | Not woken in version 1 | No route from the service into an idle Claude Code session was measured. The sender is told, and its lead can wake the member with its own app's message. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) and spec 0043 replace this: the service wakes every member, and a member reaches its lead with `send` (S4). |
 
 **Rollback.** A revert restores spec 0017's `send`. Nothing is migrated: the inbox lives in memory, and a record's `inbox` mark is ignored by an older service.
 
@@ -92,7 +92,7 @@ Not measured: a background session (`claude --bg`), a subagent's tool call, a me
    - `stop` answers `{"decision":"block","reason":"<the messages>"}`, so the member takes them in a new round instead of stopping (M1). That round counts as a wake (S7).
    - With no message, or from a call that names a subagent (a non-empty `agent`), or from any connection that is not a Claude Code member's, the answer has no content and changes nothing.
 3. **The duplicate call** (M3). A hand-off is kept for 2 seconds by member and event, and a call of the same member and event in that time gets the same text again. After that it is gone. Two tool calls in parallel within those 2 seconds can both carry the same messages; a message told twice is accepted, a message lost is not. The two calls of M3 came at once, and a stop that follows a round of work comes later than 2 seconds.
-4. **A Claude Code member that is idle** is not woken by the service. Its messages wait until it next works: at its next tool call or its next stop. Its lead wakes it with Claude Code's own message tool, as today.
+4. **A Claude Code member that is idle** is not woken by the service. Its messages wait until it next works: at its next tool call or its next stop. Its lead wakes it with Claude Code's own message tool, as today. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) and spec 0043 replace this: the service wakes it, on every harness.
 5. **A Claude Code member from an earlier run of the service** keeps its inbox mark in its record, and its hooks reach the new service on its own connection, which spec 0017, S3.5 maps to it by its worktree. **One started before this version** has no such hooks, and its record no mark, so a `send` to it is refused: nothing would hand it the message.
 6. **When the service is away** (M5), slow, or restarting, each hook changes nothing and the member goes on, at most 3 seconds later per call. With no message the `stop` call never blocks.
 7. **What the app shows.** Each `stop` hand-off shows Claude Code's "stop hook problem" notice in the member's session (M1). It is accepted: it shows only when a message came.
@@ -110,19 +110,21 @@ In fixed words, one line:
 | Past the cap (S7), to a Claude Code member | `held: <name> has had as many wakes from other members this hour as the cap allows. It gets the message when the hour allows, or beside its next tool call.` |
 | Past the cap (S7), to any other member | `held: <name> has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.` |
 
+Note: spec 0043 replaces the Claude Code rows of this table, and [spec 0055](0055-brigade-lead-in-the-brigade.md), S4, adds the answers of a send to a lead.
+
 Refusals, also fixed: an empty message, one over 20,000 characters, a full inbox, a member that has ended or that this run cannot reach, a Claude Code member started before members had an inbox, one idle over an hour without the `COLD WAKE` line, and a send to oneself.
 
 ## S7. The cap on wakes
 
 So that two members can't wake each other all night (the owner's decision of 2026-12-03):
 
-1. **A wake** is a message from another member that starts a new turn: one handed to an idle ACP member, or a `stop` hand-off to a Claude Code member that holds such a message. A message from a lead or from the service is never counted and never held back by the cap.
+1. **A wake** is a message from another member that starts a new turn: one handed to an idle ACP member, or a `stop` hand-off to a Claude Code member that holds such a message. A message from a lead or from the service is never counted and never held back by the cap. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) counts a member's messages to a lead the same way, 30 an hour (S4.4).
 2. **At most 30 wakes an hour for each member,** a setting, `maxWakesPerHour`, counted over the last 60 minutes. The count reads `Date.now()`, and the retry is a timer, so a test moves both with Node's mock timers.
 3. **Past the cap** a message from a member still lands in the inbox, and the sender is told so (S6). An ACP member gets it once a wake leaves the hour; a Claude Code member gets it beside its next tool call, which wakes nothing, or at a stop once the hour allows. Messages from a lead behind it are not held back: the next message handed is the oldest one the cap allows.
 
 ## S8. Docs and head-chef
 
-- **Head-chef.** Its contract and `SKILL.md`: `send` reaches any live member on any harness, Claude Code included, and a member may message another member directly. A lead may still use its app's own message tool to wake an idle Claude Code member. A member learns the others' names from `status`.
+- **Head-chef.** Its contract and `SKILL.md`: `send` reaches any live member on any harness, Claude Code included, and a member may message another member directly. A lead may still use its app's own message tool to wake an idle Claude Code member. A member learns the others' names from `status`. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) adds that a member reaches its lead with `send`, by its Brigade lead id (S4, S6).
 - **`docs/security/brigade.md`:** a message's text is in the service's memory until it is handed, and goes into the receiving member's transcript and so to its model's provider. Any session reaches any live member. The lead sees counts only.
 - **The threat model:** the trust boundary between sessions on this computer is the owner's ruling of 2026-12-07: they are trusted. A message is from whoever the service maps the caller to.
 - **Spec 0017:** S3.6's `send` and `status` lines, S3.7's first point, S5.5 and S11's line on a message to a Claude Code member point here.

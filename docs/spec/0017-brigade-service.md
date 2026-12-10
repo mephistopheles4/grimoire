@@ -116,7 +116,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
    * In `auto`, Antigravity's own checker approves most edits and commands, and the lead sees only the requests it still sends (S4.5).
    * **Measured** on 2026-12-03 (`agy` 1.5.23, Windows): `session/new` offers `default`, `accept-edits`, `auto` and `plan`, with `default` as the current one. In `default`, `git log -1 --stat` sent a request. In `auto`, that command, a one-line edit and `git ls-remote` on a public repository sent none. What `auto` still asks about, and whether it runs commands in a sandbox, were not measured.
 5. **A permission request** sets the record to `waiting` and stores its id, kind, title as one cleaned line, option labels, and its whole input up to 100,000 characters, marked as the member's text. `status` and `wait` show the first 2,000 characters; a longer input is marked as cut, with its full length. The lead reads it and answers at its autonomy level. Allow maps only to an allow-once option; with none, `answer` refuses and the request stays held. Deny maps to a reject-once option. The record keeps each answer. A denial can end the member's turn with no report, and nobody has told it why. So the answer to a denial says: if the member goes idle, send it a message that says what was denied and what to do instead. For a helper that another member steers, it says to message that member, because only that one may `send` to the helper. The service sends nothing by itself.
-6. **Send, read, stop** map to `session/prompt` with a fixed first line that names the text as a session's message, the collected agent message chunks, and `session/cancel` followed by the end of the child. A member's reply to its lead is its message text; the lead gets it with `read`.
+6. **Send, read, stop** map to `session/prompt` with a fixed first line that names the text as a session's message, the collected agent message chunks, and `session/cancel` followed by the end of the child. A member's reply to its lead is its message text; the lead gets it with `read`. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) adds a member's `send` to its lead's inbox (S4).
 7. **Probe first:** whether `agy acp` loads config files from the worktree. If it does, the ticket brings a check rule for those files to the owner.
 8. **The model and the effort.** After `session/new` and before the mode, the service sets the model and then the effort with `session/set_config_option`, for every ACP harness, one call at a time. It sends each call even when the value is the current one.
    * **What is offered** comes from the agent's `configOptions`: the first option of type `select` whose `category`, or with none its `id`, is `model`, and the same for `thought_level`. Grouped values count as one list. Only values `start` can take count: a model that fits the rule for its `model` field, and the efforts `low`, `medium`, `high`, `xhigh` and `max`. A setting with no such value counts as not offered. The efforts are those in the answer to the model's call, because they depend on the model.
@@ -143,7 +143,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 2. **The start core moves** into the service with no change in behaviour: the same fields, checks, fetch, `claude --bg -w`, refusals and answer text. The wrapper passes in the facts only the engine holds: the caller's name, roster titles, live session names and names tried since the pane loaded. A start from another harness checks the name against dispatch records instead.
 3. **The mod is a wrapper.** `start_background_session` and `stop_background_session` keep their names and inputs and call the service.
 4. **State.** The adapter polls `claude agents --json` every 15 seconds for the members it started and maps its states onto the record's. *Probe first:* that command's state words. `read` for a Claude Code member answers that this harness cannot do it.
-5. **Sends:** the mod's `SendMessage` route stays, and the service's `send` to a Claude Code member goes to its inbox ([spec 0042](0042-brigade-inbox-for-every-member.md), S5).
+5. **Sends:** the mod's `SendMessage` route stays, and the service's `send` to a Claude Code member goes to its inbox ([spec 0042](0042-brigade-inbox-for-every-member.md), S5). Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) adds `send` to a lead (S4).
 6. **Permission prompts** of a background Claude Code member are Claude Code's own and are not relayed.
 7. **The pane** draws members of every harness from dispatch records, each card naming its harness, and still draws a member that has only a roster card. Roster cards stay as they are.
 8. **Probe first:** a background member's shim reports that member's worktree as its launch folder, so S3.5's second rule holds for it.
@@ -204,7 +204,7 @@ The repository's root is a plugin for Antigravity as it is for Claude Code: a ma
 6. A permission request sets the record to `waiting`; `answer` deny ends the tool call; allow never picks an always option; an `answer` naming another request is refused; the record keeps the answer.
 7. An input longer than 2,000 characters is shown marked as cut with its full length, and `status` with the request's id answers it whole.
 8. A connection with no id from inside a live member's worktree is that member: `answer` and `take_over` from it are refused, and a start from it lands one deeper than that member.
-9. `answer` from a lead that neither started the member nor took it over is refused. `send`, `read` or `stop` from a connection that did not start the member is refused.
+9. `answer` from a lead that neither started the member nor took it over is refused. `send`, `read` or `stop` from a connection that did not start the member is refused. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) lets any session `send` to any live member or lead (S4).
 10. `take_over` is refused while the member's lead is connected. After that connection ends, `status` marks the member, `take_over` writes a start-log line, and the new lead then steers and answers.
 11. `status` to a lead that did not start a member carries no request title or input for it. `status` to a member carries only itself and the members it started.
 12. `send` to a working member answers `held` and arrives in order once it is idle; the 21st is refused; a send to a member idle over an hour is refused without the `COLD WAKE:` line.
@@ -215,7 +215,7 @@ The repository's root is a plugin for Antigravity as it is for Claude Code: a ma
 17. The mod's start and stop tests pass as S8 places them, with inputs, answer text and expected programs unchanged.
 18. A Claude Code start in an untrusted folder returns the harness's refusal to the lead.
 19. A Claude Code member's record moves from `working` to `done` from the polled listing. The pane shows it, an ACP member and a member that has only a roster card, each with its harness.
-20. `read` for a Claude Code member, and `send` to one from another harness, answer that this harness cannot do it.
+20. `read` for a Claude Code member, and `send` to one from another harness, answer that this harness cannot do it. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) and spec 0043 replace this: every harness takes `send` and `read`.
 21. `code_rename` changes every reference inside the project, and nothing when it cannot reach the symbol itself. It changes nothing when one edit's real path is outside the worktree or is a link. A code tool refuses a file in no checkout, and a member a rename outside its own worktree.
 22. With no marker file, or with the module's setting off, the code tools answer that the module is off.
 23. With no server installed, a code tool names the missing language and starts no download; a diagnostics call on a JavaScript project starts no npm process.
@@ -253,7 +253,7 @@ The repository's root is a plugin for Antigravity as it is for Claude Code: a ma
 * A repository, or the owner's own Codex settings, that names an MCP server `brigade`. By the adapter's code it takes the place of the service's, so the member has none of the service's tools and what it sends to them goes to that server. The lead sees nothing unusual.
 * Session resume after the service restarts.
 * The pane as an MCP App inside Antigravity.
-* A message to a Claude Code member from a lead on another harness. [Spec 0042](0042-brigade-inbox-for-every-member.md) brings it in.
+* A message to a Claude Code member from a lead on another harness. [Spec 0042](0042-brigade-inbox-for-every-member.md) brings it in. Note: [spec 0055](0055-brigade-lead-in-the-brigade.md) brings in the member's message to its lead.
 * A hook that hands a Claude Code member's own permission prompt to the lead.
 * Authenticating callers of the service.
 * Mutation testing.
