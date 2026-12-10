@@ -1,0 +1,20 @@
+# A start fetches origin and installs from the lockfile
+
+Recorded in GRIM-374 from specs 0008 and 0010, still in force.
+
+**The need.** A member that starts from a stale local branch or with drifted
+packages does work that fails review or the check for reasons of its own.
+
+**Decision.** A start fetches origin first and makes the member's worktree from
+the fetched default branch. A fetch that fails or runs out of time does not stop
+the start; the answer says the member may start behind origin. Once the
+worktree is made, the start installs the repository's packages from its
+lockfile, in locked mode, before the agent opens. An install that fails does
+not stop the start either: the answer says why in fixed words, and the member
+starts without its packages. A worktree that cannot be made, or an agent that
+does not open, ends the start in fixed words and leaves no lock.
+
+**What it costs.** A start can take minutes and needs the network.
+
+**Alternatives.** A worktree from the local branch skips the fetch but starts
+behind. `npm install` could change the lockfile in the member's first diff.

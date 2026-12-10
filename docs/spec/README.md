@@ -10,8 +10,14 @@ and the [contribution rules](../../CONTRIBUTING.md#specs).
   multiplayer for Claude Code, Codex and Antigravity. See the
   [patterns](incantation/02-design-patterns.md), [modules](incantation/03-modules.md)
   and [claims](incantation/04-claims.md).
-- `brigade-service/` — not yet written.
-- `brigade-panel/` — not yet written. Includes the mod and pane.
+- [Brigade service](brigade-service/01-philosophy.md) — the local service that
+  starts, follows and steers members on every harness, and gives every chat
+  the code tools. See the [patterns](brigade-service/02-design-patterns.md),
+  [modules](brigade-service/03-modules.md) and [claims](brigade-service/04-claims.md).
+- [Brigade panel](brigade-panel/01-philosophy.md) — the panel in the apps and
+  in a browser, and the Brigade mod and pane in Claude Code. See the
+  [patterns](brigade-panel/02-design-patterns.md), [modules](brigade-panel/03-modules.md)
+  and [claims](brigade-panel/04-claims.md).
 - `head-chef/` — not yet written.
 - `groundtrack/` — not yet written.
 - `eagle-eye/` — not yet written.

@@ -432,7 +432,7 @@ R3. When it goes back into the chat, it drops all that it held, what was typed a
 
 ### In a browser
 
-On Windows the owner can open the same panel in an ordinary browser ([spec 0021](../../docs/spec/0021-brigade-panel-browser.md), S4). It looks the same, in the panel's own colours, and W1 to W5 are what a wide window gets. These rules are what it adds. `browser.js` takes the place of `bridge.js`.
+On Windows, macOS and Linux the owner can open the same panel in an ordinary browser ([spec 0021](../../docs/spec/0021-brigade-panel-browser.md), S4). It looks the same, in the panel's own colours, and W1 to W5 are what a wide window gets. These rules are what it adds. `browser.js` takes the place of `bridge.js`.
 
 B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity app alone. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
 

@@ -16,6 +16,9 @@ the chat, with control over when listening begins and whose approval counts.
   start without proof of typing. [Starting voice](../../adr/0028-incantation-follows-each-apps-start-boundary.md)
 - **Speech processing stays on the CPU on this machine.** One local runtime
   keeps support and installation on a single path. [Local runtime](../../adr/0025-incantation-uses-one-local-speech-runtime.md)
+- **The owner's Install press is the yes to download.** Setup happens in the
+  voice page. A heard turn never starts a download, and nothing asks for a
+  sign-in or a token. [Install decision](../../adr/0049-incantation-installs-on-the-owners-press-in-the-page.md)
 - **The voice path keeps no recording or heard-turn log.** Heard words go
   into the chat, where the app can retain them and send them to its provider.
   Temporary reply files support the mic band and fallback playback. [Data flows](../../security/brigade.md#what-leaves-the-machine)
