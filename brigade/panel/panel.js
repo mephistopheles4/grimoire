@@ -775,14 +775,14 @@
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
       h('div', { key: 'buttons', class: 'row', 'data-request': id },
-        !isLost && mayAllow && button(doing === 'Allowing' ? doing : isEntry ? 'Allow with a one-time pass' : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isWaiting(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+        !isLost && mayAllow && button(doing === 'Allowing' ? doing : isEntry ? 'Allow with a one-time pass' : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isWaiting(place), firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
         !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
         deny()),
       isEntry && one.isKept === false
         ? small('Its input was not kept when the service started again, so nobody can be shown it. You can only leave it.')
         : isLost
           ? small(`Too long to show whole: nobody can read all of it. You can only ${noWord.toLowerCase()} it.`)
-          : mayAllow && !isWhole && small('You can allow it once all of it is shown.'),
+          : false,
       noteAt(place));
   }
 

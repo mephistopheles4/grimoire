@@ -4,9 +4,9 @@
 // tests read what the pane would draw. register.tsx asks the service and draws.
 //
 // The pane draws a title, the lead's note and the line count, and the input only after a press of
-// Show input, which needs the pane's key, whole (./pane-key.ts, `drawnInput`). Allow is drawn only once the whole input has
-// been shown for 500 ms, and only while the pane holds its key; until then it is dim text with
-// the reason, which no press reaches.
+// Show input, which needs the pane's key, whole (./pane-key.ts, `drawnInput`). Allow is drawn once
+// the input has been shown, since its press signs what was drawn, and only while the pane holds its
+// key; until then it is dim text with the reason, which no press reaches.
 
 // @ts-ignore TS5097: Node needs the extension.
 import { hmacSha256Hex, inputDigest, keyOf, pressMessage, renewMessage, viewMessage } from './pane-key.ts'
@@ -39,9 +39,6 @@ export type Shown = { input: string; nonce?: string; isCut: boolean; isKept: boo
  *  first, or to this pane before a reload), the service could not be asked yet, or the service
  *  started again and holds no key for this session. */
 export type KeyLack = 'asking' | 'refused' | 'unreached' | 'lost'
-
-/** How long Allow stays off after the whole input is drawn (spec 0020's gate). */
-export const SHOW_MS = 500
 
 /** The longest id the pane keys a button by: the service's ids are 16 hex digits. */
 const ID = /^[0-9a-f]{1,64}$/
@@ -83,15 +80,13 @@ export function shownOf(answer: string, at: number): Shown | undefined {
   }
 }
 
-/** Whether Allow is drawn for one item now, and if not, the words in its place and when to look again. */
-export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined, now: number): { canAllow: true } | { canAllow: false; why: string; againIn?: number } {
+/** Whether Allow is drawn for one item, and if not, the words in its place. */
+export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined): { canAllow: true } | { canAllow: false; why: string } {
   if (item.isCut || shown?.isCut === true) return { canAllow: false, why: 'Too long to show whole: it was cut when held, so it cannot be allowed. Deny or leave it.' }
   if (!item.isKept || shown?.isKept === false) return { canAllow: false, why: 'Its input was not kept when the Brigade service started again, so nobody can be shown it. Leave it.' }
   if (lack !== undefined) return { canAllow: false, why: LACK_SAYS[lack] }
   if (shown === undefined) return { canAllow: false, why: 'Show the input to allow it.' }
-  if (shown.nonce === undefined) return { canAllow: false, why: LACK_SAYS.unreached }
-  const left = shown.at + SHOW_MS - now
-  return left > 0 ? { canAllow: false, why: 'Read it all first.', againIn: left } : { canAllow: true }
+  return shown.nonce === undefined ? { canAllow: false, why: LACK_SAYS.unreached } : { canAllow: true }
 }
 
 const LACK_SAYS: Record<KeyLack, string> = {

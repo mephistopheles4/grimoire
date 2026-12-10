@@ -307,12 +307,12 @@ test('claim 12: buttons that moved since the last drawing take no press', async 
   assert.equal(callsOf('panel_answer_request').length, 1);
 });
 
-test('claim 12: a long request is allowed only after this page drew all of it, whatever the service says of another', async () => {
+test('claim 12: a long request can be allowed before this page drew all of it, and Show all still draws the rest', async () => {
   const whole = `${'x'.repeat(2500)}the end`;
   const { app, seen, press, passed, isOff, find } = await openPage({ requests: [request(whole, { detailLoaded: true })] });
   await passed(HALF + 20);
   assert.match(seen(), /The first 2,000 of 2,507 characters\./);
-  assert.deepEqual([isOff('Allow once'), isOff('Deny')], [true, false]);
+  assert.deepEqual([isOff('Allow once'), isOff('Deny')], [false, false]);
   app.tools.panel_request_detail = () => ({ request: 'r1', input: whole, fullLength: whole.length, isUntrusted: true });
   await press('Show all 2,507');
   assert.ok(seen().includes(whole));
@@ -932,7 +932,7 @@ test('claim 16: in Codex every control of the panel can be pressed from the firs
   await passed(HALF);
   const off = () => root.querySelectorAll('button, input, textarea').filter(node => !node.closest('[hidden]') && node.getAttribute('aria-disabled') === 'true').map(node => node.textContent);
   for (const title of ['tide-tables', 'berth-planner']) await press(title);
-  assert.deepEqual(off(), ['Allow once'], 'until its whole input is loaded');
+  assert.deepEqual(off(), [], 'Allow once too, with its input not loaded whole');
   for (const label of ['Done: Merge it', 'Open in Codex', 'Take over', 'Mute', '3 Turbo']) assert.equal(isOff(label), false, label);
   await press('tab-decisions');
   assert.deepEqual(off(), []);

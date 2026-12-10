@@ -13800,7 +13800,7 @@ async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: P
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`0033 claim 15, ${surface}: Waiting on you draws a request with no input before Show input, then every character of it, and Allow only 500 ms after`, async ($, on) => {
+  test(`0033 claim 15, ${surface}: Waiting on you draws a request with no input before Show input, then every character of it, and Allow at once`, async ($, on) => {
     const { w, s } = await waitPane(on, $, surface)
     // The key was asked for once, as the mod loaded, with the mod's own config folder.
     expect(w.paneCalls[0]).toEqual({ key: true })
@@ -13822,11 +13822,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(text).toContain('4 hidden characters')
     // Text typed to look like an escape is drawn so it cannot pass for one: its backslash is an escape itself.
     expect(text).toContain('txt.exe \\u{5C}u{202E}')
-    // Not yet: the input has been drawn for less than 500 ms.
-    expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
-    await w.clock.advance(600)
-    await w.clock.settle()
-    await textOf(mounted)
+    // Allow is there as soon as the input is drawn: no time to read it first.
     expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
     await press($, `wait-allow-${WAIT_ID}`)
     await w.clock.settle()

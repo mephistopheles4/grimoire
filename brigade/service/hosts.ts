@@ -6,7 +6,7 @@
 import { SESSION_ID } from '../roster.ts'
 import type { Args, Caller } from './members.ts'
 import type { Host, Message } from './wire.ts'
-import { PANEL_REFUSALS, REFUSALS } from './words.ts'
+import { REFUSALS } from './words.ts'
 
 const CONVERSATION = 'antigravity.google/conversation_id'
 const ROOT = 'antigravity.google/root_conversation_id'
@@ -63,16 +63,15 @@ export const metaOfChat = (lead: string) => ({ threadId: lead, sessionId: lead, 
 const isOfPanel = (tool: string | undefined) => tool?.startsWith('panel_') === true
 
 /**
- * The lead that a call of one of the Brigade service's tools acts for. The panel's tools take its page alone, and
- * `open_brigade` takes the model's call too. It also answers one that names no chat, with a fixed line.
+ * The lead that a call of one of the Brigade service's tools acts for. The panel's tools and `open_brigade` take
+ * the chat's model and its page; ./panel.ts keeps the owner's presses to the page. It also answers one that names no chat, with a fixed line.
  * A helper agent is refused, so that it never passes for its chat. The code tools
  * steer no member, so they take any call.
  */
 export function leadOfTool(tool: string | undefined, meta: unknown): { lead?: string } | { refused: string } {
-  if (isOfPanel(tool) && isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
   const from = formOf(object(meta))
   if (tool?.startsWith('code_')) return from.form === 'chat' ? { lead: from.lead } : {}
-  if (isOfPanel(tool) ? from.form === 'page' : from.form === 'chat' || (tool === 'open_brigade' && from.form === 'page')) return { lead: from.lead }
+  if (from.form === 'chat' || (from.form === 'page' && (isOfPanel(tool) || tool === 'open_brigade'))) return { lead: from.lead }
   if (tool === 'open_brigade') return {}
   return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }
 }
