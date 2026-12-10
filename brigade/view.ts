@@ -2,7 +2,7 @@ import {
   AHEAD_MS, MAX_CARD_PRS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import type { GhPr, LinkParts, Move, SessionRow, StatAnswer } from './roster.ts'
+import type { GhPr, LinkParts, Move, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
 import {
   sha256Hex,
 // @ts-ignore TS5097: Node needs the extension.
@@ -313,8 +313,10 @@ export const STYLE = [
   // A PR pill, as Desktop draws its own: a tint of the state and its ink.
   '.tint-open{fill:#dff3e4}.tint-draft{fill:#e8e6dc}.tint-merged{fill:#ece6fb}.tint-closed{fill:#fbe3e1}',
   '.ink-open,.ink-draft,.ink-merged,.ink-closed{font-size:11px;font-weight:500}.ink-open{fill:#2f7d3f}.ink-draft{fill:#6b6a64}.ink-merged{fill:#6f4fc9}.ink-closed{fill:#c6413a}',
+  // GRIM-415: the review marks, as Desktop draws them: green for an approval, amber for changes asked.
+  '.rv-owner,.rv-other{fill:#2f7d3f;font-size:11px;font-weight:600}.rv-changes{fill:#b06a00;font-size:11px;font-weight:600}.rv-commented{fill:#6b6a64;font-size:11px;font-weight:600}',
   '.c0{fill:#d97757}.c1{fill:#6a9bcc}.c2{fill:#788c5d}.c3{fill:#c46686}.c4{fill:#8b7fc7}.c5{fill:#c9a227}.c6{fill:#5fa8a0}',
-  '@media (prefers-color-scheme: dark){text{fill:#e8e6e1}.muted{fill:#9c9a92}.track,.free{fill:#3a3935}.buffer{fill:#4a4944}.ok{fill:#5aa2ef}.proj{fill:#2f5f8f}.warn{fill:#e8a23a}.idle{fill:#8f6a24}.hot{fill:#ef6b62}.done{fill:#62b56f}.stopped{fill:#6b6a64}.tint-open{fill:#1f3a26}.tint-draft{fill:#3a3935}.tint-merged{fill:#2e2547}.tint-closed{fill:#3a1f1f}.ink-open{fill:#62b56f}.ink-draft{fill:#9c9a92}.ink-merged{fill:#a48be0}.ink-closed{fill:#ef6b62}.rule{fill:#333331}}',
+  '@media (prefers-color-scheme: dark){text{fill:#e8e6e1}.muted{fill:#9c9a92}.track,.free{fill:#3a3935}.buffer{fill:#4a4944}.ok{fill:#5aa2ef}.proj{fill:#2f5f8f}.warn{fill:#e8a23a}.idle{fill:#8f6a24}.hot{fill:#ef6b62}.done{fill:#62b56f}.stopped{fill:#6b6a64}.tint-open{fill:#1f3a26}.tint-draft{fill:#3a3935}.tint-merged{fill:#2e2547}.tint-closed{fill:#3a1f1f}.ink-open{fill:#62b56f}.ink-draft{fill:#9c9a92}.ink-merged{fill:#a48be0}.ink-closed{fill:#ef6b62}.rv-owner,.rv-other{fill:#62b56f}.rv-changes{fill:#e8a23a}.rv-commented{fill:#9c9a92}.rule{fill:#333331}}',
 ].join('')
 
 const XMLNS = 'http://www.w3.org/2000/svg'
@@ -1002,6 +1004,8 @@ export type PrRow = {
   detail: { cardTitle: string; counts?: string; repo?: string; age?: string }
   /** The PR's page (`prUrl`); absent without a checked repository and number. */
   href?: string
+  /** Its review mark, from gh's latest reviews (GRIM-415). */
+  review?: ReviewMark
 }
 
 /** A stored card's PR number as text, or undefined: the card must be a record
@@ -1092,6 +1096,7 @@ export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: Re
         if (age !== undefined) detail.age = age
       }
       const row: PrRow = { c, i, k, number, state, title: answer?.title ?? cardTitle, detail }
+      if (answer?.review !== undefined) row.review = answer.review
       const href = repo === undefined ? undefined : prUrl(repo, number)
       if (href !== undefined) row.href = href
       if (state === 'draft') out.draft.push(row)
@@ -1132,16 +1137,65 @@ const PILL_HEIGHT = 18
  *  and `#` with the number in the state's ink, 18 px high and as wide as its
  *  text, by an estimate of the font's widths. Undefined for a number that is
  *  not 1 to 7 digits or a state the Map does not hold, `constructor` included. */
-export function pillSvg(n: string, state: string): (BarImage & { width: number }) | undefined {
+export function pillSvg(n: string, state: string, review?: ReviewMark): (BarImage & { width: number }) | undefined {
   const look = PILL_LOOKS.get(state)
   if (look === undefined || !/^[0-9]{1,7}$/.test(n)) return undefined
-  const width = Math.round(36 + 6.3 * n.length)
+  const mark = review === undefined ? undefined : REVIEW_LOOKS.get(review)
+  const text = Math.round(22 + 6.3 * (n.length + 1))
+  const width = mark === undefined ? Math.round(36 + 6.3 * n.length) : text + 19
   const source =
     `<svg xmlns="${XMLNS}" width="${num(width)}" height="${num(PILL_HEIGHT)}"><style>${STYLE}</style>` +
     `<rect class="tint-${look.cls}" x="0" y="0" width="100%" height="${num(PILL_HEIGHT)}" rx="${num(PILL_HEIGHT / 2)}"/>` +
     `<text class="ink-${look.cls}" x="7" y="12.5">${look.mark}</text>` +
-    `<text class="ink-${look.cls}" x="22" y="12.5">#${svgText(n, 8)}</text></svg>`
-  return { source, alt: `#${n}, ${state}`, height: PILL_HEIGHT, width }
+    `<text class="ink-${look.cls}" x="22" y="12.5">#${svgText(n, 8)}</text>` +
+    (mark === undefined ? '' : `<text class="rv-${review}" x="${num(text + 4)}" y="12.5">${mark.glyph}</text>`) +
+    `</svg>`
+  return { source, alt: mark === undefined ? `#${n}, ${state}` : `#${n}, ${state}, ${mark.words}`, height: PILL_HEIGHT, width }
+}
+
+/** GRIM-415: each review mark's glyph, which the font holds, and its words. */
+export const REVIEW_LOOKS: ReadonlyMap<string, { glyph: string; words: string }> = new Map([
+  ['owner', { glyph: '✔', words: 'approved by you' }],
+  ['other', { glyph: '✓', words: 'approved' }],
+  ['changes', { glyph: '±', words: 'changes asked' }],
+  ['commented', { glyph: '❞', words: 'commented' }],
+])
+const REVIEW_ORDER = ['owner', 'other', 'changes', 'commented'] as const
+
+/** GRIM-415: the chip in words, for the terminal: `3 PRs · 1 approved by you · 1 changes asked`. */
+export function prChipWords(reviews: readonly (ReviewMark | undefined)[]): string {
+  const said = [`${reviews.length} PRs`]
+  for (const review of REVIEW_ORDER) {
+    const count = reviews.filter(r => r === review).length
+    const look = REVIEW_LOOKS.get(review)
+    if (count > 0 && look !== undefined) said.push(`${count} ${look.words}`)
+  }
+  return said.join(' · ')
+}
+
+/** GRIM-415 (design B): a card's pull requests as one chip: the open mark, how many, and a
+ *  count of each review mark, in that mark's colour. Undefined for fewer than two. */
+export function prChipSvg(reviews: readonly (ReviewMark | undefined)[]): (BarImage & { width: number }) | undefined {
+  if (reviews.length < 2 || reviews.length > 9) return undefined
+  const label = `${reviews.length} PRs`
+  let x = Math.round(22 + 6.3 * label.length) + 4
+  let marks = ''
+  const said: string[] = [`${reviews.length} pull requests`]
+  for (const review of REVIEW_ORDER) {
+    const count = reviews.filter(r => r === review).length
+    const look = REVIEW_LOOKS.get(review)
+    if (count === 0 || look === undefined) continue
+    marks += `<text class="rv-${review}" x="${num(x)}" y="12.5">${look.glyph}${count}</text>`
+    said.push(`${count} ${look.words}`)
+    x += 22
+  }
+  const width = x + 3
+  const source =
+    `<svg xmlns="${XMLNS}" width="${num(width)}" height="${num(PILL_HEIGHT)}"><style>${STYLE}</style>` +
+    `<rect class="tint-open" x="0" y="0" width="100%" height="${num(PILL_HEIGHT)}" rx="${num(PILL_HEIGHT / 2)}"/>` +
+    `<text class="ink-open" x="7" y="12.5">⇄</text>` +
+    `<text class="ink-open" x="22" y="12.5">${label}</text>${marks}</svg>`
+  return { source, alt: said.join(', '), height: PILL_HEIGHT, width }
 }
 
 /** A card's title as drawn and as a report's sender is kept: cleaned and cut

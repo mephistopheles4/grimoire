@@ -617,8 +617,14 @@
     right: 'M6 4l4 4l-4 4', down: 'M4 6l4 4l4-4', search: 'M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.5 10.5l3 3',
     flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8',
     popout: 'M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3.5a.5.5 0 0 1-.5.5h-8.5a.5.5 0 0 1-.5-.5v-8.5a.5.5 0 0 1 .5-.5h3.5',
+    // GRIM-415: the review marks. The owner's approval is a solid disc with its check cut out.
+    owner: [['M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4', 'solid'], ['M5.3 8.2l1.9 1.9l3.6-3.9', 'cut']],
+    other: `${ring}M5.3 8.2l1.9 1.9l3.6-3.9`,
+    changes: 'M3 2.75h7l3 3v7.5h-10zM8 5.5v4M6 7.5h4M6 11h4',
+    commented: 'M2.75 3.25h10.5v7.5h-6.25l-3 2.5v-2.5h-1.25z',
   };
-  const icon = (name, look = '') => h('svg', { class: `icon ${look}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: ICONS[name] }));
+  const icon = (name, look = '') => h('svg', { class: `icon ${look}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+    Array.isArray(ICONS[name]) ? ICONS[name].map(([d, part]) => h('path', { d, class: part })) : h('path', { d: ICONS[name] }));
 
   /**
    * A button. One that is off keeps the focus and does nothing. What a `firm` one does cannot be
@@ -884,7 +890,24 @@
   /** The state of a pull request for a screen reader, which sees no icon. */
   const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
   const pullIcon = state => [icon(state, `pr-${state}`), said(state)];
+  /** GRIM-415: a pull request's review, in words, and as a mark of its own shape and colour. */
+  const REVIEW_WORDS = { owner: 'approved by you', other: 'approved', changes: 'changes asked', commented: 'commented' };
+  const REVIEWS = ['owner', 'other', 'changes', 'commented'];
+  const reviewMark = (review, worded = false) => review && REVIEW_WORDS[review]
+    ? h('span', { class: `verdict r-${review}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))
+    : undefined;
   const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
+
+  /** GRIM-415 (design B): one chip for a card's pull requests, their count and a count of each review
+   *  mark. A press opens the row, which lists each of them. */
+  function pullChip(pulls, isOpen, open, title, id) {
+    const counts = REVIEWS.map(review => [review, pulls.filter(pull => pull.review === review).length]).filter(([, n]) => n > 0);
+    const said = [`${pulls.length} pull requests`, ...counts.map(([review, n]) => `${n} ${REVIEW_WORDS[review]}`)].join(', ');
+    return h('button', { key: 'chip', type: 'button', id, class: 'pull-chip', 'aria-expanded': String(isOpen), 'aria-label': `${said}: ${isOpen ? 'hide' : 'show'} them for ${title}`, onclick: open },
+      icon('open', 'pr-open'), `${pulls.length} pull requests`,
+      counts.map(([review, n]) => h('span', { key: review, class: `verdict r-${review}` }, icon(review), String(n))),
+      icon(isOpen ? 'down' : 'right', 'turn'));
+  }
 
   /** Hides cards in this panel alone (C10), and keeps **Undo** beside them for a while. */
   function dismiss(chosen, group) {
@@ -913,6 +936,8 @@
 
   function card(one, index, top, boxFor) {
     const { uid, title, work, settings, since, look, member, quickAction: quick, pr } = one;
+    // GRIM-415: every pull request on the card; an older snapshot names the one in `pr` alone.
+    const pulls = one.pulls ?? (pr ? [{ number: pr }] : []);
     const place = `card ${uid}`;
     const box = boxFor?.(uid, title);
     const isOpen = ui.openCards.has(uid);
@@ -920,9 +945,11 @@
     const row = pr && pullRows(snap.pullRequests).find(({ number, cardTitle }) => cardTitle === title && number === pr);
     const doing = ui.busy.get(place)?.word;
     const label = (text, word) => (doing === word ? word : text);
-    const open = () => {
+    // The focus stays on whichever opener was pressed: the name or the chip.
+    // A click handler hands in its event, so only a string names the opener.
+    const open = opener => {
       if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
-      show(`card-${uid}`);
+      show(typeof opener === 'string' ? opener : `card-${uid}`);
       readWritten();
     };
     const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
@@ -950,9 +977,17 @@
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
           member?.harness,
-          pr && link(place, row?.url, 'pull', pullIcon(row?.state ?? one.prState ?? 'open'), `#${pr}`),
+          pulls.length === 1 && h('span', { class: 'pill' }, link(place, pulls[0].url ?? row?.url, 'pull', pullIcon(pulls[0].state ?? row?.state ?? one.prState ?? 'open'), `#${pulls[0].number}`), reviewMark(pulls[0].review ?? row?.review)),
+          pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`),
           ...usageFacts(one, top)),
         isOpen && h('div', { key: 'open' },
+          pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },
+            // Each is a pill, as a card's one pull request is, then its title and its mark in words.
+            h('span', { class: 'pill' }, link(`${place} ${pull.number}`, pull.url, 'pull', pullIcon(pull.state ?? 'open'), `#${pull.number}`), reviewMark(pull.review)),
+            h('div', { class: 'grow' },
+              h('span', { class: 'any' }, pull.title ?? ''),
+              h('div', { class: 'small' }, pull.review && REVIEW_WORDS[pull.review] ? h('span', { class: `r-${pull.review}`, 'aria-hidden': 'true' }, REVIEW_WORDS[pull.review]) : h('span', { class: 'soft' }, 'no review')),
+              noteAt(`${place} ${pull.number}`))))),
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
@@ -1104,13 +1139,13 @@
       const own = cards.filter(({ title, pr, prs }) => title === cardTitle && (prs ?? [{ pr }]).some(p => p.pr === number));
       return own.length > 0 && own.every(({ uid }) => ui.dismissed.has(uid));
     };
-    const pull = ({ number, state, title, cardTitle, counts, repo, age: old, url }) => {
+    const pull = ({ number, state, title, cardTitle, counts, repo, age: old, url, review }) => {
       const place = `pull ${repo} ${number} ${cardTitle}`;
       return h('li', { key: place, class: 'pull-row' },
         icon(state, `pr-${state}`),
         h('div', { class: 'grow' },
           h('p', { class: 'any' }, link(place, url, 'any', said(state), title)),
-          facts(`#${number}`, repo, counts, title !== cardTitle && cardTitle),
+          facts(reviewMark(review, true), `#${number}`, repo, counts, title !== cardTitle && cardTitle),
           noteAt(place)),
         old && h('span', { class: 'small soft' }, old));
     };

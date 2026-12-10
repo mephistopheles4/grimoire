@@ -57,11 +57,16 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
     ...('error' in list ? { sessions: list.error, pullRequests: list.error } : 'error' in ticks ? { sessions: ticks.error } : {}),
     ...('error' in decisions ? { decisions: decisions.error } : {}),
   }
+  const groups = prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned)
+  // GRIM-415: each card's own pull requests, in the card's order, for its chip and its opened list.
+  const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed]
+  const pullsOf = (i: number) => rows.filter(r => r.i === i).sort((a, b) => a.k - b.k).map(({ number, state, title, href, review }) => ({ number, state, title, url: href, review }))
   return {
     cards: [
-      ...cards.map(card => {
+      ...cards.map((card, i) => {
         const quick = quickAction(card, looked.answers, moves)
-        return { ...shownCard(card, moves), ...shown(memberOf(card, own, now)), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        const pulls = pullsOf(i)
+        return { ...shownCard(card, moves), ...(pulls.length > 0 ? { pulls } : {}), ...shown(memberOf(card, own, now)), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
       ...memberCards(cards, own, now).map(({ member, status }) => {
         const look = statusOf(status)
@@ -69,7 +74,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),
-    pullRequests: { ...shownRows(prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned)), ...(looked.isDown ? { unavailable: true } : {}) },
+    pullRequests: { ...shownRows(groups), ...(looked.isDown ? { unavailable: true } : {}) },
     decisions: 'value' in decisions ? decisions.value : null,
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
     usage: usage.plans(),
@@ -121,7 +126,7 @@ function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonl
 export const ownSlug = () => linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)
 
 const shownRows = (groups: ReturnType<typeof prRows>) => {
-  const shown = ({ number, state, title, detail, href }: PrRow) => ({ number, state, title, ...detail, url: href })
+  const shown = ({ number, state, title, detail, href, review }: PrRow) => ({ number, state, title, ...detail, url: href, review })
   return { open: groups.open.map(shown), draft: groups.draft.map(shown), merged: groups.merged.map(shown), closed: groups.closed.map(shown) }
 }
 

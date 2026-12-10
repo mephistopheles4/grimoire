@@ -505,7 +505,11 @@ export const GH_ARGV: readonly string[] = [
   '--limit',
   '100',
   '--json',
-  'number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository',
+  'number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,author,latestReviews,baseRefName,headRefName',
+  // GRIM-415: each review as its state and the reviewer's association alone, with the
+  // author's own dropped, so no review body or login reaches the pane; the branches for a stack.
+  '--jq',
+  '[.[]|. as $p|{number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,base:.baseRefName,head:.headRefName,reviews:[.latestReviews[]?|select(.author.login != $p.author.login)|{s:.state,as:.authorAssociation}]}]',
 ]
 
 /** A `gh` run: the fixed argument list and its options, the 15-second limit
@@ -564,7 +568,26 @@ export function withGhConfig(run: GhRun | undefined, dir: string | undefined): G
 }
 
 /** One PR `gh` answered for, after its checks. `updatedAt` is epoch ms. */
-export type GhPr = { number: number; title: string; state: PrState; additions: number; deletions: number; updatedAt: number; repo: string }
+/** A pull request's review mark (GRIM-415): changes asked, approved by the repository's owner, approved by another, or commented. */
+export type ReviewMark = 'changes' | 'owner' | 'other' | 'commented'
+export type GhPr = { number: number; title: string; state: PrState; additions: number; deletions: number; updatedAt: number; repo: string; review?: ReviewMark }
+
+/** The most reviews of one pull request the parser reads. */
+const MAX_REVIEWS = 20
+
+/** The one mark the latest reviews give, the first that holds: changes asked, the owner's
+ *  approval, another approval, a comment. A dismissed or pending review, or an entry of
+ *  another shape, gives none. */
+function reviewMark(reviews: unknown): ReviewMark | undefined {
+  if (!Array.isArray(reviews)) return undefined
+  const seen = reviews.slice(0, MAX_REVIEWS).filter(isRecord)
+  const has = (s: string, owner?: boolean) => seen.some(r => r.s === s && (owner === undefined || (r.as === 'OWNER') === owner))
+  if (has('CHANGES_REQUESTED')) return 'changes'
+  if (has('APPROVED', true)) return 'owner'
+  if (has('APPROVED')) return 'other'
+  if (has('COMMENTED')) return 'commented'
+  return undefined
+}
 
 const GH_STATES: ReadonlyMap<string, PrState> = new Map([
   ['OPEN', 'open'],
@@ -612,7 +635,10 @@ export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
     }
     const updatedAt = Date.parse(e.updatedAt)
     if (!Number.isFinite(updatedAt) || out.has(e.number)) continue
-    out.set(e.number, { number: e.number, title: oneLine(e.title, 80), state, additions: e.additions, deletions: e.deletions, updatedAt, repo: url[1] ?? '' })
+    const row: GhPr = { number: e.number, title: oneLine(e.title, 80), state, additions: e.additions, deletions: e.deletions, updatedAt, repo: url[1] ?? '' }
+    const review = reviewMark(e.reviews)
+    if (review !== undefined) row.review = review
+    out.set(e.number, row)
   }
   return { value: out }
 }

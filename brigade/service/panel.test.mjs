@@ -580,6 +580,20 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.equal(pullRequests.draft[0].url, 'https://github.com/owner/repo/pull/7');
 });
 
+test('GRIM-415 C53 and C55: a card with several pull requests has each in pulls, in its order and with its mark, and each row of Pull requests carries its mark', async () => {
+  const service = await serve();
+  const lead = await app();
+  const cards = [card({ title: 'relaunch', status: 'idle', prs: [{ pr: '9' }, { pr: '8' }, { pr: '7' }] }), card({ title: 'tide', status: 'idle', pr: '6' })];
+  const answer = (number, review) => ({ number, title: `Pull ${number}`, state: 'open', additions: 1, deletions: 2, updatedAt: 1, repo: 'owner/repo', review });
+  const base = new Map([[9, answer(9, 'owner')], [8, answer(8, 'changes')], [7, answer(7, undefined)], [6, answer(6, 'commented')]]);
+  service.pullRequests.look = () => ({ cards: cards.map(one => ({ ...one, since: 1 })), answers: { base, pinned: 'owner/repo' }, isDown: false });
+  await lead.call('set_roster', { cards, todos: [], workspace: folder }, ofModel(A));
+  const { cards: [many, one], pullRequests } = await lead.snapshot();
+  assert.deepEqual(many.pulls.map(({ number, review, url }) => [number, review, url]), [['9', 'owner', 'https://github.com/owner/repo/pull/9'], ['8', 'changes', 'https://github.com/owner/repo/pull/8'], ['7', undefined, 'https://github.com/owner/repo/pull/7']]);
+  assert.deepEqual(one.pulls.map(({ number, review }) => [number, review]), [['6', 'commented']]);
+  assert.deepEqual(pullRequests.open.map(({ number, review }) => [number, review]).sort(), [['6', 'commented'], ['7', undefined], ['8', 'changes'], ['9', 'owner']]);
+});
+
 test("0043 claim 11: a Claude Code member's card is drawn from its record as a Codex member's is: its state, context, tokens burned, model and effort, and its messages", async () => {
   await serve({ harnesses: new Map([['stand-in', harness], ['claude-code', harness]]) });
   const lead = await app();

@@ -807,6 +807,29 @@ test('GRIM-415 C54: dismissing a card hides the rows of every pull request it ca
   assert.equal(shown.some(text => text.includes('Pull 7')), true);
 });
 
+test('GRIM-415 C53, C54 and C55: several pull requests draw one chip whose press lists each with its mark, one draws a pill, and Pull requests marks each row', async () => {
+  const pull = (number, review, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review });
+  const row = (number, cardTitle, review) => ({ ...pull(number, review), cardTitle, repo: 'acme/harbour' });
+  const many = card('relaunch', { pr: '994', pulls: [pull('994', 'owner'), pull('999', 'changes'), pull('1000', undefined, 'draft')] });
+  const one = card('tide', { pr: '7', pulls: [pull('7', 'commented')] });
+  const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [], merged: [], closed: [] } });
+  const chip = root.querySelector('.pull-chip');
+  assert.equal(chip.getAttribute('aria-expanded'), 'false');
+  assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 1 approved by you, 1 changes asked: show them for relaunch');
+  assert.equal(root.querySelectorAll('.card-pull').length, 0);
+  assert.equal(root.querySelectorAll('.pill').length, 1, 'before the press, only the card with one pull request has a pill');
+  assert.match(root.querySelector('.pill').textContent, /#7.*commented/);
+  await press(chip.getAttribute('id'));
+  const rows = root.querySelectorAll('.card-pull').map(({ textContent }) => textContent);
+  assert.deepEqual(rows.map(text => text.replace(/\s+/g, ' ').trim()), ['open pull request #994 approved by youPull 994approved by you', 'open pull request #999 changes askedPull 999changes asked', 'draft pull request #1000Pull 1000no review']);
+  assert.equal(root.querySelector('.pull-chip').getAttribute('aria-expanded'), 'true');
+  assert.equal(root.querySelectorAll('.pill').length, 4, 'each listed pull request is a pill');
+  assert.deepEqual(root.querySelectorAll('.card-pull').map(row => row.querySelector('a')?.getAttribute('href')), ['994', '999', '1000'].map(n => `https://github.com/acme/harbour/pull/${n}`));
+  await press('tab-pulls');
+  const marks = root.querySelectorAll('.verdict').map(({ textContent }) => textContent);
+  assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
+});
+
 const HOUR = 3_600_000;
 const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');
