@@ -225,7 +225,7 @@ test('S3.4: the words both leads get for a decision and a level are the mod\'s o
 
 // --- who may press ---
 
-test('claim 4: a tool of the panel is hidden from the model, and refused to it', async () => {
+test("claim 4: a tool of the panel is hidden from the model; the model's call is refused only for an allow, an entry or the level, and a helper's always", async () => {
   await serve();
   const lead = await app();
   const listed = (await lead.ask('tools/list')).tools.filter(({ name }) => name.startsWith('panel_'));
@@ -233,9 +233,17 @@ test('claim 4: a tool of the panel is hidden from the model, and refused to it',
   for (const tool of listed) assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, tool.name);
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
-  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' } };
+  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' } };
+  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry'];
+  const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
-    for (const params of [ofModel(A), ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), PANEL_REFUSALS.ownerOnly);
+    for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
+    // The tools that reach out of the service (a browser, the mic, the plan file) or wait are run as the model in their own tests.
+    if (!REACH_OUT.includes(name)) {
+      const byModel = refusal(await lead.tool(name, args[name] ?? {}, ofModel(A)));
+      if (OWNERS.includes(name)) assert.equal(byModel, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, name);
+      else assert.notEqual(byModel, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, name);
+    }
     isRefused(await lead.press(name, { ...args[name], more: 1 }), PANEL_REFUSALS.input);
   }
   for (const bad of [{ id: '', how: 'taken' }, { id: 123, how: 'taken' }, { id: '1-abcd', how: 'bogus' }]) {
@@ -331,7 +339,7 @@ test('claim 6: a lead sees and steers its own members alone, and takes back thos
 
 // --- what the owner presses ---
 
-test('claim 9: the owner answers a request once, and allows a long one only after loading the whole of it', async () => {
+test('claim 9: the owner answers a request once, and allows a long one with no load first', async () => {
   await serve();
   const lead = await app();
   await run(lead, 'worker');
@@ -348,18 +356,20 @@ test('claim 9: the owner answers a request once, and allows a long one only afte
   const long = waitsOn('worker', `${'x'.repeat(2000)}!`);
   assert.deepEqual([(await lead.snapshot()).requests[0].input.length, (await lead.snapshot()).requests[0].fullLength], [2000, 2001]);
   const allow = (who = lead) => who.press('panel_answer_request', { request: long.request, decision: 'allow' });
-  isRefused(await allow(), PANEL_REFUSALS.unread);
   const detail = (await lead.press('panel_request_detail', { request: long.request })).structuredContent;
   assert.deepEqual(detail, { request: long.request, input: `${'x'.repeat(2000)}!`, fullLength: 2001, isUntrusted: true });
   assert.equal((await lead.snapshot()).requests[0].detailLoaded, true);
   assert.equal((await allow()).isError, undefined);
   assert.deepEqual(long.given, [true]);
 
-  const denied = waitsOn('worker', 'x'.repeat(5000));
-  isRefused(await lead.press('panel_answer_request', { request: denied.request, decision: 'allow' }), PANEL_REFUSALS.unread);
+  // The owner's press needs no load first, however long the input.
+  const unloaded = waitsOn('worker', 'x'.repeat(5000));
+  assert.equal((await lead.press('panel_answer_request', { request: unloaded.request, decision: 'allow' })).isError, undefined);
+  assert.deepEqual(unloaded.given, [true]);
+  const denied = waitsOn('worker', 'y'.repeat(5000));
   await lead.press('panel_answer_request', { request: denied.request, decision: 'deny' });
   assert.deepEqual(denied.given, [false]);
-  assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
+  assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
 });
 
 test("0026 claim 5: the page gets its own lead's members' messages, from the one it names on, also after the member and the service ended", async () => {
@@ -392,7 +402,7 @@ test("0026 claim 5: the page gets its own lead's members' messages, from the one
   assert.deepEqual(await asked({}, next), { messages: [], isCut: false, isUntrusted: true });
 });
 
-test('claim 9: what one connection loaded allows nothing on another', async () => {
+test('claim 9: a connection that took a member over allows its request without loading it', async () => {
   await serve();
   const [first, second] = [await app(), await app()];
   await run(first, 'worker');
@@ -401,8 +411,22 @@ test('claim 9: what one connection loaded allows nothing on another', async () =
   await first.close();
   await until(() => recordOf('worker').leadGone);
   await second.press('panel_take_over', { member: recordOf('worker').id });
-  isRefused(await second.press('panel_answer_request', { request: id, decision: 'allow' }), PANEL_REFUSALS.unread);
-  assert.deepEqual(given, []);
+  assert.equal((await second.press('panel_answer_request', { request: id, decision: 'allow' })).isError, undefined);
+  assert.deepEqual(given, [true]);
+});
+
+test("the model's press in the panel is the lead's: its Deny is recorded as the lead's, with the panel's reason, and its Allow and level are refused", async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const held = waitsOn('worker', 'x');
+  const byModel = (tool, args) => lead.tool(tool, args, ofModel(A));
+  isRefused(await byModel('panel_answer_request', { request: held.request, decision: 'allow' }), PANEL_REFUSALS.ownerOnly);
+  isRefused(await byModel('panel_set_autonomy', { level: 3 }), PANEL_REFUSALS.ownerOnly);
+  assert.deepEqual(held.given, []);
+  assert.equal((await byModel('panel_answer_request', { request: held.request, decision: 'deny' })).isError, undefined);
+  assert.deepEqual(held.given, [false]);
+  assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['deny', 'lead']]);
 });
 
 test('claim 7: the owner sets the level with a goal, and is told the one before', async () => {
@@ -600,9 +624,7 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     t.after(() => channel.close());
     const token = 'c'.repeat(64);
     writeFileSync(join(listener, 'listen.json'), JSON.stringify({ port: channel.address().port, token }));
-    isRefused(await lead.tool('panel_mic_command', { command: 'stop' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
-    assert.deepEqual(got, []);
-    assert.deepEqual((await lead.press('panel_mic_command', { command: 'stop' })).structuredContent, { stopped: true });
+    assert.deepEqual((await lead.tool('panel_mic_command', { command: 'stop' }, ofModel(A))).structuredContent, { stopped: true });
     assert.deepEqual(got, [`stop ${token}\n`]);
   } finally {
     for (const [name, value] of Object.entries(before)) {
@@ -968,9 +990,8 @@ test("GRIM-159 claims 2 and 3: a press starts the opener once, with the chat's l
   const without = await runCodex(lead, 'without', null);
   for (const member of [ofOther, 'own', 'f'.repeat(32)]) isRefused(await lead.press('panel_open_member', { member }), REFUSALS.member);
   isRefused(await lead.press('panel_open_member', { member: without }), PANEL_REFUSALS.noChat);
-  isRefused(await lead.tool('panel_open_member', { member: own }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
   assert.deepEqual(opened, []);
-  assert.equal((await lead.press('panel_open_member', { member: own })).isError ?? false, false);
+  assert.equal((await lead.tool('panel_open_member', { member: own }, ofModel(A))).isError ?? false, false);
   assert.deepEqual(opened, [{ program: `${WINDOWS_FOLDER}\\explorer.exe`, args: [CHAT_LINK], shell: false }]);
 });
 
@@ -1057,7 +1078,7 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   await until(() => held()[0] === 1);
 });
 
-test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-369 changed it: a page in a browser allows a request or a list entry once it has loaded the whole input, and one page\'s loading is not another\'s', async t => {
+test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
@@ -1068,9 +1089,6 @@ test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-
   assert.deepEqual([(await first.snapshot({ lead: A })).requests[0].detailLoaded, (await first.snapshot({ lead: A })).requests[0].canAllow], [true, true]);
   const second = await inBrowser(web, lead);
   assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false, "what one page loaded is not another's");
-  says(await allow(second), PANEL_REFUSALS.unread);
-  assert.deepEqual(given, []);
-  assert.equal((await second.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
   assert.match((await allow(second)).data.said, /^Allowed request/);
   assert.deepEqual([given, recordOf('worker').answered[0].who], [[true], 'owner']);
 

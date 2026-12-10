@@ -181,9 +181,8 @@ export const refusalText = ({ refused, more, next }: { refused: string; more?: s
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
   noConversation: 'this call names no conversation, so there is no lead to keep it for',
-  ownerOnly: 'only the Brigade panel may call this, when the owner presses something there',
+  ownerOnly: "only the owner's press in the Brigade panel allows a request, answers an entry on the owner's list or sets the autonomy level",
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
-  unread: 'its input is longer than the panel shows at first',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
@@ -356,6 +355,8 @@ export const POLICY_SAYS = {
   timedOut: 'Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.',
   /** The reason of the owner's own Deny. */
   ownerDenied: 'The owner denied this. Go another way, or stop and say in your report what you need.',
+  /** A lead's model's Deny in the Brigade panel, which gives no reason of its own. */
+  panelDenied: 'Denied from the Brigade panel. Go another way, or stop and say in your report what you need.',
   /** An ACP member's next message after a denial: the title is its own, the reason is the lead's or one above. */
   denied: (title: string, reason: string, isLeads: boolean) => (isLeads ? `Your lead denied ${title}. Its reason, in its own words: ${reason}` : `${title} was denied. ${reason}`),
   /** What a member reads as its call's result when its lead passed the request to the owner. The service sends it `denied` with `passed` after it, as a message. */
@@ -571,9 +572,8 @@ export const LEAD_REFUSAL_NEXTS = {
 export const PANEL_REFUSAL_NEXTS = {
   input: 'Call again with only the inputs the tool lists.',
   noConversation: "Call it from the lead's own conversation.",
-  ownerOnly: 'Leave this to the owner, in the Brigade panel.',
+  ownerOnly: 'Deny the request or leave it to the owner, and leave the level to the owner, in the Brigade panel.',
   lead: 'Call it from a conversation that the panel shows as a lead.',
-  unread: 'Load the whole input before you allow it.',
   action: 'Call again with one of those actions and its ids.',
   unkept: 'Make the choice again, and tell the owner when it fails again.',
   notInBrowser: 'Use the Brigade panel in the app for it.',

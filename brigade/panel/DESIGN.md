@@ -96,9 +96,7 @@ The owner keeps this panel open beside a chat, at about 360 pixels wide, and loo
 
 It should feel like a part of the app. It uses the app's own font and colours, flat surfaces, thin lines, and no decoration.
 
-One thing is special to this panel: **the yes is at the end of the text.** When a session asks for permission, the panel draws all that it asks for, and **Allow once** comes after the last line. There is no small scrolling box inside the card and no cut-off text beside a button.
-
-**What this serves.** The spec's driver is one owner leading across tools, with low upkeep and a small security surface. Two qualities pull against each other here. A fast answer would put **Allow once** at the top, and a safe answer puts it after the text. This design takes the safe side, because an allowed command cannot be taken back.
+When a session asks for permission, the panel draws what it asks for, and **Allow once** stands under the text it drew. There is no small scrolling box inside the card. The owner may allow at once: nothing makes them read a long input first.
 
 ## Colors
 
@@ -273,11 +271,11 @@ P2. **The whole input is drawn** at full height, with its line breaks, wrapped, 
 
 P3. **Half a second first.** Both buttons are off for 500 ms after the request is first drawn. The 500 ms start again when the buttons come to stand at another place without the owner's scrolling (for example because a request above them left), when the foot changes its height and so may uncover them, when the owner comes back to this view, and when the page is shown again after being hidden. A button that is off has a dashed border and cannot be pressed by mouse or by key. Focus never goes to **Allow once** by itself.
 
-P4. **Over 2,000 characters** (`fullLength` is more than the length of `input`): the text ends with a dashed line and `The first 2,000 of 14,212 characters.` The buttons are **Allow once**, off; **Show all 14,212**; and **Deny**, on. Under them: `You can allow it once all of it is shown.`
+P4. **Over 2,000 characters** (`fullLength` is more than the length of `input`): the text ends with a dashed line and `The first 2,000 of 14,212 characters.` The buttons are **Allow once**, **Show all 14,212** and **Deny**, all on.
 
-P5. **Show all** loads the input with `panel_request_detail` and draws it in place of the first part. Then **Allow once** stands under the end of the text, and a second **Deny** stands beside the first line, so a no needs no scrolling. While it loads, the button reads `Loading`. If it fails, the service's words stand under the buttons and **Show all** is there again.
+P5. **Show all** loads the input with `panel_request_detail` and draws it in place of the first part. Then the buttons stand under the end of the text, and a second **Deny** stands beside the first line, so a no needs no scrolling. While it loads, the button reads `Loading`. If it fails, the service's words stand under the buttons and **Show all** is there again.
 
-P6. The gate looks at **what this page has drawn**, not at `detailLoaded`. The service sets that flag for every page of one connection, so it can be true for a page that drew only the first part. If `detailLoaded` is true and this page lacks the rest, P4 applies.
+P6. **Show all** goes by **what this page has drawn**, not by `detailLoaded`. The service sets that flag for every page of one connection, so it can be true for a page that drew only the first part. If `detailLoaded` is true and this page lacks the rest, P4 applies.
 
 P7. **Over 100,000 characters** the service did not keep the end. There is no **Allow once** and no **Show all**, only **Deny** and `The service did not keep its end, so nobody can read all of it. You can only deny it.` The same holds when the loaded input is shorter than its `fullLength`.
 
@@ -529,7 +527,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Text stays text, links are rebuilt | P8, C3, C7, C17, G2, Do's and Don'ts |
 | No `<form>` | X1, Do's and Don'ts |
 | Patching keeps typing, focus and scroll | X5 |
-| 500 ms delay and the full-input gate | P3, P4, P5, P6, P7 |
+| 500 ms delay, and no Allow for an input not kept whole | P3, P7 |
 | Hidden characters drawn | P8, P9, P10 |
 | The short id of a lead is never cut | L2, T4 |
 | Quick actions in two steps, bound to `quickDigest` | Q1, Q2, Q3 |
@@ -545,7 +543,7 @@ These are choices that the spec does not make.
 3. **Mark all as read** asks once before it marks (D8).
 4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). The spec names the Desktop pane's text, which speaks of a prompt box that this panel does not have.
 5. The half second starts again when the buttons move or the page comes back (P3).
-6. **Allow once** stands after the whole input, with no scrolling box (P2).
+6. **Allow once** stands under the input drawn, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).
 8. A decision that the lead flagged adds no number to the Decisions tab (F3).
 9. The dial, with no graph of how the context grew, and the plan usage with its pace (C13 to C16, U1 to U6).
