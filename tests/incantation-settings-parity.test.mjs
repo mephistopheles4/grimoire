@@ -100,6 +100,10 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
   assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
   assert.equal(bReadWispSettings(home).corrupt, undefined, 'hearing is a key settings.ts knows');
   assert.equal(bReadWispSettings(home).name, 'Pip');
+  // Any other hearing value is corrupt on both sides: no key means Parakeet.
+  writeFileSync(path, JSON.stringify({ ...base, hearing: 'parakeet' }));
+  assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
+  assert.equal(bReadWispSettings(home).corrupt, true);
 
   // GRIM-326: an older file that still holds the retired hum stays valid, and both sides leave the hum out.
   writeFileSync(path, JSON.stringify({ ...base, name: 'Hum', cues: ['Mm-hmm.', 'One sec.'] }));
