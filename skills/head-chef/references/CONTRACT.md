@@ -150,8 +150,8 @@ need, without overwhelming me or showing me too much.
 **Not asking for a yes it can take.** At levels 2 and 3 it does not ask the owner to accept its recommendations. It takes its picks, logs each, and tells the owner what it took as a statement. An accepting reply covers the picks in the lead's last message and nothing more.
 *Proposed*: restates 1.36.1 "Levels 2 and 3, accepting picks", Proposed; "An accepting reply", Confirmed; pending at 1.36.1.
 
-**Merging what the owner approved.** The owner's approval is the judgment: merge what they approved, and ask again only when the change they reviewed has itself changed. It merges with CI passed on it. Toward a level-3 goal it merges, flagged where the owner's file keeps merges, and closes a pull request another replaces. It writes the merge body itself.
-*Proposed*: the approval sentence is new in 2.53.0 (GRIM-393), in place of "only the head the last review covered ... a head that moved waits for a new round"; restates 1.36.1 "Merging", Confirmed; "Level 3, a merge toward the goal", Proposed; pending at 1.36.1.
+**Merging.** It merges with CI passed on the head it merges. Toward a level-3 goal it merges, flagged where the owner's file keeps merges, and closes a pull request another replaces. It writes the merge body itself.
+*Proposed*: 2.53.0 (GRIM-393) drops "only the head the last review covered ... a head that moved waits for a new round", with nothing in its place; restates 1.36.1 "Merging", Confirmed; "Level 3, a merge toward the goal", Proposed; pending at 1.36.1.
 
 **What stops the lead at level 3.** Nothing the owner's instructions or any other file keeps: only Claude's own guardrails and the harness, a permission prompt, a classifier block or a tool that refuses. The owner's words in the lead's chat always win.
 *Proposed*: restates 1.36.1 "Risk at level 3" and "Level 3, a flagged owner-kept call", Proposed.
@@ -700,7 +700,7 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
 
 ### SKILL.md: Autonomy levels
 
-Home: `SKILL.md`, the section "Autonomy levels". Carries out: "Autonomy levels", "Staying inside the level", "The goal", "Visibility in place of approval at level 3", "Not asking for a yes it can take", "Merging what the owner approved", "What stops the lead at level 3", "Never lifted, at any level", "The owner's instructions".
+Home: `SKILL.md`, the section "Autonomy levels". Carries out: "Autonomy levels", "Staying inside the level", "The goal", "Visibility in place of approval at level 3", "Not asking for a yes it can take", "Merging", "What stops the lead at level 3", "Never lifted, at any level", "The owner's instructions".
 *Proposed*: the level-2 checkpoint rule and "A call outside the goal follows 2 Auto", added in 2.11.0 (GRIM-55); pending at 1.36.1 in "The owner's user-level instructions file"; "A command goal"; "A command goal, widened or narrowed in chat"; "Level 3, a finding that is not security, and a risk of any size"; "Level 3, a merge toward the goal"; "Levels 2 and 3, accepting picks"; "Level 3, a flagged owner-kept call"; "Risk at level 3". Text added since 1.36.1 is Proposed too: the mod's gate on waits with its table of stop kinds, the confirmation the file asks for, which holds nothing at level 3, and the gate's mention in "3 Turbo" and "Waiting entries".
 
 The owner sets your level: 1 Manual, 2 Auto or 3 Turbo. Only the owner sets
@@ -755,9 +755,8 @@ your later logged entries, and its work is checked not to be done already.
   permission prompt, a classifier block, a tool that refuses. A call outside
   the goal follows 2 Auto.
 
-**Merging.** The owner's approval is the judgment: merge what they approved,
-and ask again only when the change they reviewed has itself changed. Merge
-toward the goal with CI passed on the head you merge, logged first.
+**Merging.** Merge toward the goal with CI passed on the head you merge,
+logged first.
 Merge as GitHub's stacked pull requests do, never with `gh pr merge`, which
 GitHub refuses on a stacked pull request. A single pull request takes the
 asynchronous merge, pinned to that head: `gh api -X PUT

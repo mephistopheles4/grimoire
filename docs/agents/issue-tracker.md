@@ -141,9 +141,7 @@ says, not from git habit. `gh stack <command> --help` is the last word.
   squash commit on `main`. It checks only that each is open and not a draft;
   GitHub then holds every layer to `main`'s ruleset, with no bypass
   ([reference](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests)).
-  It pins no head, so read each head (`gh stack view --json`) just before, and
-  merge only what the owner approved, asking again only when the change they
-  reviewed has itself changed.
+  It pins no head, so read each head (`gh stack view --json`) just before.
 - **A single pull request** is not a stack, and `gh stack merge` refuses it.
   Merge it with GitHub's
   [asynchronous merge](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously),

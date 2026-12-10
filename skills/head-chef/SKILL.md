@@ -417,9 +417,8 @@ your later logged entries, and its work is checked not to be done already.
   permission prompt, a classifier block, a tool that refuses. A call outside
   the goal follows 2 Auto.
 
-**Merging.** The owner's approval is the judgment: merge what they approved,
-and ask again only when the change they reviewed has itself changed. Merge
-toward the goal with CI passed on the head you merge, logged first.
+**Merging.** Merge toward the goal with CI passed on the head you merge,
+logged first.
 Merge as GitHub's stacked pull requests do, never with `gh pr merge`, which
 GitHub refuses on a stacked pull request. A single pull request takes the
 asynchronous merge, pinned to that head: `gh api -X PUT
