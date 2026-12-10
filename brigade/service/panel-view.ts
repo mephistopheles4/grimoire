@@ -59,7 +59,8 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
   }
   const groups = prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned)
   // GRIM-415: each card's own pull requests, in the card's order, for its chip and its opened list.
-  const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed]
+  // A stack's layers count as their own cards' rows here (GRIM-415).
+  const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
   const pullsOf = (i: number) => rows.filter(r => r.i === i).sort((a, b) => a.k - b.k).map(({ number, state, title, href, review }) => ({ number, state, title, url: href, review }))
   return {
     cards: [
@@ -126,7 +127,9 @@ function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonl
 export const ownSlug = () => linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)
 
 const shownRows = (groups: ReturnType<typeof prRows>) => {
-  const shown = ({ number, state, title, detail, href, review }: PrRow) => ({ number, state, title, ...detail, url: href, review })
+  const one = ({ number, state, title, detail, href, review }: PrRow) => ({ number, state, title, ...detail, url: href, review })
+  // GRIM-415: a stack's entry holds its layers, bottom first.
+  const shown = (r: PrRow) => (r.stack === undefined ? one(r) : { ...one(r), stack: r.stack.map(one) })
   return { open: groups.open.map(shown), draft: groups.draft.map(shown), merged: groups.merged.map(shown), closed: groups.closed.map(shown) }
 }
 

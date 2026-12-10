@@ -1006,6 +1006,36 @@ export type PrRow = {
   href?: string
   /** Its review mark, from gh's latest reviews (GRIM-415). */
   review?: ReviewMark
+  /** The number of the pull request it stacks on, from gh's base and head (GRIM-415). */
+  below?: string
+  /** On a stack's entry, its top layer: every layer, bottom first, this one last (GRIM-415). */
+  stack?: PrRow[]
+}
+
+/** GRIM-415: the open and draft rows that stack on one another become one entry, the top
+ *  layer's, holding them all bottom first. It stands in Open while any layer is open, else in
+ *  Draft. A layer joins one stack only; a loop or a row in another repository links nothing. */
+function foldStacks(out: { open: PrRow[]; draft: PrRow[] }) {
+  const live = [...out.open, ...out.draft]
+  const keyOf = (r: PrRow, n = r.number) => (r.detail.repo === undefined ? undefined : `${r.detail.repo.toLowerCase()}#${n}`)
+  const byKey = new Map(live.flatMap(r => { const k = keyOf(r); return k === undefined ? [] : [[k, r] as const] }))
+  const lower = (r: PrRow) => { const k = r.below === undefined ? undefined : keyOf(r, r.below); return k === undefined ? undefined : byKey.get(k) }
+  const stacked = new Set(live.flatMap(r => { const l = lower(r); return l === undefined || l === r ? [] : [l] }))
+  const taken = new Set<PrRow>()
+  for (const top of live) {
+    if (stacked.has(top) || lower(top) === undefined) continue
+    const chain: PrRow[] = []
+    let r: PrRow | undefined = top
+    for (; r !== undefined && !taken.has(r) && !chain.includes(r); r = lower(r)) chain.push(r)
+    // A walk that comes back on itself is a loop, tail and all: it links nothing.
+    if (chain.length < 2 || (r !== undefined && chain.includes(r))) continue
+    for (const r of chain) taken.add(r)
+    top.stack = chain.reverse()
+  }
+  const kept = (rows: PrRow[]) => rows.filter(r => !taken.has(r) || r.stack !== undefined)
+  const opens = (r: PrRow) => r.stack !== undefined && r.stack.some(l => l.state === 'open')
+  out.open = kept([...out.open, ...out.draft.filter(opens)])
+  out.draft = kept(out.draft.filter(r => !opens(r)))
 }
 
 /** A stored card's PR number as text, or undefined: the card must be a record
@@ -1097,6 +1127,7 @@ export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: Re
       }
       const row: PrRow = { c, i, k, number, state, title: answer?.title ?? cardTitle, detail }
       if (answer?.review !== undefined) row.review = answer.review
+      if (answer?.below !== undefined) row.below = String(answer.below)
       const href = repo === undefined ? undefined : prUrl(repo, number)
       if (href !== undefined) row.href = href
       if (state === 'draft') out.draft.push(row)
@@ -1105,6 +1136,7 @@ export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: Re
       else out.open.push(row)
       })
   })
+  foldStacks(out)
   return out
 }
 

@@ -594,6 +594,19 @@ test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls,
   assert.deepEqual(pullRequests.open.map(({ number, review }) => [number, review]).sort(), [['6', 'commented'], ['7', undefined], ['8', 'changes'], ['9', 'owner']]);
 });
 
+test('GRIM-415 C59: a stack reaches the panel as one entry holding its layers, and each card keeps its own pull requests', async () => {
+  const service = await serve();
+  const lead = await app();
+  const cards = [card({ title: 'relaunch', status: 'idle', prs: [{ pr: '7' }, { pr: '8' }] }), card({ title: 'tide', status: 'idle', pr: '9' })];
+  const answer = (number, below) => ({ number, title: `Pull ${number}`, state: 'open', additions: 1, deletions: 2, updatedAt: 1, repo: 'owner/repo', ...(below ? { below } : {}) });
+  const base = new Map([[7, answer(7)], [8, answer(8, 7)], [9, answer(9, 8)]]);
+  service.pullRequests.look = () => ({ cards: cards.map(one => ({ ...one, since: 1 })), answers: { base, pinned: 'owner/repo' }, isDown: false });
+  await lead.call('set_roster', { cards, todos: [], workspace: folder }, ofModel(A));
+  const { cards: [relaunch, tide], pullRequests } = await lead.snapshot();
+  assert.deepEqual(pullRequests.open.map(({ number, stack }) => [number, stack?.map(layer => [layer.number, layer.cardTitle])]), [['9', [['7', 'relaunch'], ['8', 'relaunch'], ['9', 'tide']]]]);
+  assert.deepEqual([relaunch.pulls.map(p => p.number), tide.pulls.map(p => p.number)], [['7', '8'], ['9']]);
+});
+
 test("0043 claim 11: a Claude Code member's card is drawn from its record as a Codex member's is: its state, context, tokens burned, model and effort, and its messages", async () => {
   await serve({ harnesses: new Map([['stand-in', harness], ['claude-code', harness]]) });
   const lead = await app();

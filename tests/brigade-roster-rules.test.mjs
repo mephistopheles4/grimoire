@@ -759,6 +759,24 @@ test('GRIM-415 C6: each pull request takes one review mark from the latest revie
   assert.equal(mark([...Array(20).fill(r('COMMENTED')), r('CHANGES_REQUESTED')]), 'commented');
 });
 
+test('GRIM-415 C59: a pull request stacks on the listed one whose head is its base, and no branch name is kept', () => {
+  const at = (number, base, head, over = {}) => pr({ number, url: `https://github.com/owner/repo/pull/${number}`, base, head, ...over });
+  const below = list => [...parse(list).value.values()].map(({ number, below }) => [number, below]);
+  assert.deepEqual(below([at(1, 'main', 'a'), at(2, 'a', 'b'), at(3, 'b', 'c')]), [[1, undefined], [2, 1], [3, 2]]);
+  // Two pull requests on one head link neither; none links to itself; a name over 255 links nothing.
+  assert.deepEqual(below([at(1, 'main', 'a'), at(2, 'main', 'a'), at(3, 'a', 'c')]), [[1, undefined], [2, undefined], [3, undefined]]);
+  assert.deepEqual(below([at(1, 'a', 'a')]), [[1, undefined]]);
+  const long = 'x'.repeat(256);
+  assert.deepEqual(below([at(1, 'main', long), at(2, long, 'b')]), [[1, undefined], [2, undefined]]);
+  assert.deepEqual(below([at(1, 'main', long.slice(1)), at(2, long.slice(1), 'b')]), [[1, undefined], [2, 1]]);
+  // A merged or closed pull request's head, a name that may be reused, is no layer's and blocks none.
+  assert.deepEqual(below([at(1, 'main', 'feat'), at(2, 'feat', 'b'), at(3, 'main', 'feat', { state: 'MERGED' })]), [[1, undefined], [2, 1], [3, undefined]]);
+  assert.deepEqual(below([at(3, 'main', 'feat', { state: 'CLOSED' }), at(2, 'feat', 'b')]), [[3, undefined], [2, undefined]]);
+  // An entry the parser drops links nothing.
+  assert.deepEqual(below([at(1, 'main', 'a', { isCrossRepository: true }), at(2, 'a', 'b')]), [[2, undefined]]);
+  for (const row of parse([at(1, 'main', 'a'), at(2, 'a', 'b')]).value.values()) assert.ok(!('base' in row) && !('head' in row), JSON.stringify(row));
+});
+
 test('GRIM-415 C9: the run asks for the latest reviews and branches and projects them in jq, keeping no review body, author login or branch name', () => {
   const at = roster.GH_ARGV.indexOf('--json');
   assert.deepEqual(roster.GH_ARGV[at + 1].split(','), ['number', 'title', 'state', 'isDraft', 'additions', 'deletions', 'updatedAt', 'url', 'isCrossRepository', 'author', 'latestReviews', 'baseRefName', 'headRefName']);

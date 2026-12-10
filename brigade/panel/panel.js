@@ -610,6 +610,7 @@
     hours: 'M4 2.2h8M4 13.8h8M5 2.2c0 3.6 6 4.2 6 5.8s-6 2.2-6 5.8M11 2.2c0 3.6-6 4.2-6 5.8s6 2.2 6 5.8',
     week: 'M2.8 4h10.4v9.5h-10.4zM2.8 7h10.4M5.6 2.2v2.6M10.4 2.2v2.6',
     warning: 'M8 2.5l6 11h-12zM8 6.5v3M8 11.6v.1',
+    stack: 'M4.5 2.5h7v3h-7zM3 7h7v3h-7zM6 11.5h7v3h-7z',
     open: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-4a2 2 0 0 0-2-2h-2M9 3l-1.5 1.5l1.5 1.5`,
     merged: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 9)}M4.5 5.5v5M4.5 5.5c0 2.5 2.5 3.5 5.5 3.5`,
     closed: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-3M10 2.5l3 3M13 2.5l-3 3`,
@@ -1149,12 +1150,51 @@
           noteAt(place)),
         old && h('span', { class: 'small soft' }, old));
     };
-    const shown = [['open', 'Open'], ['draft', 'Draft'], ['merged', 'Merged'], ['closed', 'Closed']].map(([id, title]) => ({ id, title, rows: groups[id].filter(row => !isDismissed(row)) }));
+    // GRIM-415: a stack is one entry, `Stack of N` with its repository and card, then each layer
+    // from the top down, each with its state, title, mark and number.
+    const stack = ({ number, cardTitle, repo, age: old, stack: all }) => {
+      const place = `stack ${repo} ${number} ${cardTitle}`;
+      const layers = [...all].reverse();
+      return h('li', { key: place, class: 'pull-row stack' },
+        icon('stack', 'pr-open'),
+        h('div', { class: 'grow' },
+          h('p', { class: 'strong' }, `Stack of ${layers.length}`),
+          facts(repo, cardTitle),
+          h('ul', { class: 'stack-layers' }, layers.map(layer => {
+            const at = `${place} ${layer.number}`;
+            return h('li', { key: at, class: 'stack-layer' },
+              icon(layer.state, `pr-${layer.state}`),
+              h('div', { class: 'grow' },
+                link(at, layer.url, 'any', said(layer.state), layer.title),
+                h('div', { class: 'small pull-facts' }, reviewMark(layer.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${layer.number}`), layer.cardTitle !== cardTitle && h('span', { class: 'soft' }, layer.cardTitle)),
+                noteAt(at)));
+          }))),
+        old && h('span', { class: 'small soft' }, old));
+    };
+    // A dismissed card's layers leave their stack, as hidden cards' do in the pane: what is left
+    // splits where they stood, a run of one is a row of its own in its state's group, and a
+    // longer run is a stack, in Open while any of it is open.
+    const runs = stack => stack.reduce((all, layer) => (isDismissed(layer) ? [...all, []] : [...all.slice(0, -1), [...all.at(-1), layer]]), [[]]).filter(run => run.length > 0);
+    const kept = { open: [], draft: [], merged: [], closed: [] };
+    for (const id of Object.keys(kept)) {
+      for (const row of groups[id]) {
+        if (!row.stack) {
+          if (!isDismissed(row)) kept[id].push(row);
+          continue;
+        }
+        for (const run of runs(row.stack)) {
+          const top = run.at(-1);
+          if (run.length === 1) kept[top.state in kept ? top.state : 'open'].push(top);
+          else kept[run.some(layer => layer.state === 'open') ? 'open' : 'draft'].push({ ...top, stack: run });
+        }
+      }
+    }
+    const shown = [['open', 'Open'], ['draft', 'Draft'], ['merged', 'Merged'], ['closed', 'Closed']].map(([id, title]) => ({ id, title, rows: kept[id] }));
     return [
       groups.unavailable && h('section', { key: 'unavailable' }, h('p', { class: 'strong' }, 'PR details unavailable'), small('GitHub did not answer for every repository. A row without details shows what the lead last said.')),
       pullRows(groups).length === 0
         ? h('p', { class: 'empty alone' }, "No pull requests yet. One shows here when the lead puts it on a session's card.")
-        : shown.filter(({ rows }) => rows.length > 0).map(({ id, title, rows }) => group(id, title, rows.length, { folds: true }, h('ul', { class: 'rows' }, rows.map(pull)))),
+        : shown.filter(({ rows }) => rows.length > 0).map(({ id, title, rows }) => group(id, title, rows.reduce((n, row) => n + (row.stack?.length ?? 1), 0), { folds: true }, h('ul', { class: 'rows' }, rows.map(row => (row.stack ? stack(row) : pull(row)))))),
     ];
   }
 

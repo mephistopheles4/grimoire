@@ -359,6 +359,8 @@ G1. Four groups: **Open**, **Draft**, **Merged**, **Closed**. Empty groups are l
 
 G2. A row has a state icon in the colour of K10, the title, its review mark in words (approved by you, approved, changes asked, commented) when it has one, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
 
+G2a. **A stack** (GRIM-415): open and draft pull requests that stack on one another, each on the one whose branch is its base, are one entry. It stands in Open while any layer is open, else in Draft, and the group's count holds every layer. The entry reads `Stack of N` with its repository and card, then each layer from the top down: its state icon, its title as a link, and under it its review mark in words and its number. A merged or closed layer stays a row of its own.
+
 G3. With `unavailable`, the top of the view reads `PR details unavailable` and `GitHub did not answer for every repository. A row without details shows what the lead last said.`
 
 G4. Empty: `No pull requests yet. One shows here when the lead puts it on a session's card.`
@@ -469,7 +471,7 @@ N4. **A session in the terminal** has a checkbox, the state's glyph, the title, 
 
 N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A review mark follows the number, in the mark's colour: `✔` approved by you, `✓` approved, `±` changes asked, `❞` commented (GRIM-415). A card may carry up to three pull requests (GRIM-415). With one, the card keeps its pill, and the browser panel draws it as a pill in the chip's shape. With two or more, the card draws one chip instead: `⇄`, `N PRs` and a count of each mark. Its press opens a list with one row for each pull request: its pill with its mark, the mark in words or `no review`, and its title. The terminal says the chip in words, `3 PRs · 1 approved by you · 1 changes asked`. Each pull request also has its row in Pull requests.
 
-N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill with its review mark, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line.
+N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill with its review mark, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line. A stack (G2a) reads `Stack of N`, then `repository · card · age`, then a line for each layer from the top down: its pill with its mark, which opens it, and its title.
 
 N7. **The views** are a row of three buttons: icons with tooltips on Desktop (`◫` Sessions, `⎇` Pull requests, `⚖` Decisions), words in the terminal. A group's heading on Desktop is a round bar with `▸` or `▾` and its count; in the terminal it is bold text. The level lives in the footer chip, `Brigade: <level>`, and its popover.
 

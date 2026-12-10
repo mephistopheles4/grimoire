@@ -829,6 +829,37 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
 });
 
+test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
+  const layer = (number, review) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
+  const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
+  const { root, press } = await openPage({ cards: [card('relaunch', { pr: '1', prs: [{ pr: '1' }, { pr: '2' }, { pr: '3' }] })], pullRequests: { open: [top, layer('9')], draft: [], merged: [], closed: [] } });
+  await press('tab-pulls');
+  assert.equal(root.querySelectorAll('.pull-row').length, 2);
+  assert.equal(root.querySelectorAll('.stack').length, 1);
+  assert.deepEqual(root.querySelectorAll('.stack-layer').map(row => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
+  assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
+  assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
+  assert.match(root.textContent, /Open4/);
+});
+
+test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
+  const layer = (number, cardTitle, state = 'open') => ({ number, state, title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const top = { ...layer('3', 'c'), stack: [layer('1', 'a'), layer('2', 'b', 'draft'), layer('3', 'c', 'draft')] };
+  const cards = ['a', 'b', 'c'].map((title, n) => card(title, { pr: String(n + 1), ...(title === 'b' ? { word: 'working', member: member(title, { state: 'failed', isLive: false }) } : {}) }));
+  const { root, press } = await openPage({ cards, pullRequests: { open: [top], draft: [], merged: [], closed: [] } });
+  await press('tab-pulls');
+  const said = root.querySelectorAll('.stack-layer').map(({ textContent }) => textContent);
+  assert.deepEqual([said[0].endsWith('#3'), said[2].endsWith('#1a')], [true, true], said.join(' | '));
+  await press('tab-sessions');
+  await press('Dismiss b');
+  await press('tab-pulls');
+  // 1 is left alone in Open and 3 alone in Draft: no stack, and the counts hold the two.
+  assert.equal(root.querySelectorAll('.stack').length, 0);
+  assert.deepEqual(root.querySelectorAll('.pull-row').map(row => row.querySelector('a')?.getAttribute('href')?.split('/').at(-1)), ['1', '3']);
+  assert.match(root.textContent, /Open1/);
+  assert.match(root.textContent, /Draft1/);
+});
+
 const HOUR = 3_600_000;
 const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');

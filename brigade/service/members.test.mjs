@@ -1497,6 +1497,13 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   }), {});
   const lenient = await now.snapshot({ lead: ONE });
   assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title[0])], [{}, { level: 2, setAt: 3000 }, 'idle', ['b', 'o']]);
+  // GRIM-415 C59: a row's `below` is a number of another pull request, or the row is left out.
+  const shownWith = async below => {
+    await first.tell({ pulls: { base: [{ ...row, below }], named: [], pinned: 'owner/repo', isDown: false } });
+    // A left-out answer leaves the card's own row, titled as its card.
+    return (await now.snapshot({ lead: ONE })).pullRequests.open.find(({ number }) => number === '7').title;
+  };
+  assert.deepEqual([await shownWith(3), await shownWith(0), await shownWith(7), await shownWith('3')], ['A pull request', 'build-1', 'build-1', 'build-1']);
 
   assert.equal(look.mock.callCount(), 0);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
