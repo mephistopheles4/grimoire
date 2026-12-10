@@ -40,8 +40,21 @@ export const viewModelScript = () => wrapModule(readPart(join(import.meta.dirnam
 export const sharedStyle = () => read('panel.css')
 export const sharedScript = () => read('bridge.js') + read('draw.js')
 
+/**
+ * The panel's code without the comments that stand on lines of their own, and its look without any:
+ * they are for the people who read the files, and the page has a size target (spec 0020, S7.1). A
+ * block comment goes only when nothing but space follows its end on that line, so no code goes with it.
+ */
+export const slim = (text: string, kind: 'script' | 'style') =>
+  kind === 'style'
+    ? text.replace(/\/\*(?:(?!\*\/)[\s\S])*\*\//g, '').replace(/^[ \t]*\n/gm, '')
+    : text.replace(/^[ \t]*\/\*(?:(?!\*\/)[\s\S])*\*\/[ \t]*\n/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '')
+
+const panelStyle = () => slim(sharedStyle(), 'style')
+const panelScript = (way: string) => slim(way + viewModelScript() + read('panel.js'), 'script')
+
 /** The whole page, with `HOST_MARK` in place of the app. */
-export function assemblePage(style = sharedStyle(), script = sharedScript() + viewModelScript() + read('panel.js'), template = read('template.html')): string {
+export function assemblePage(style = panelStyle(), script = panelScript(sharedScript()), template = read('template.html')): string {
   if (/<\/(script|style)/i.test(style + script)) throw new Error('A part of the page would end its own element.')
   const parts: { [name: string]: string } = { style, script, styleHash: hash(style), scriptHash: hash(script) }
   return template.replace(/\{\{(\w+)\}\}/g, (mark, name) => parts[name] ?? mark)
@@ -51,7 +64,7 @@ export function assemblePage(style = sharedStyle(), script = sharedScript() + vi
 export const browserScript = () => read('browser.js') + read('draw.js')
 
 /** A page for a browser, by default the panel, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
-export function assembleBrowserPage(style = sharedStyle(), script = browserScript() + viewModelScript() + read('panel.js'), template = read('browser.html')): { html: string; policy: string } {
+export function assembleBrowserPage(style = panelStyle(), script = panelScript(browserScript()), template = read('browser.html')): { html: string; policy: string } {
   return {
     html: assemblePage(style, script, template),
     policy: `default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`,

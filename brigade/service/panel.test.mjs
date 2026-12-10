@@ -11,7 +11,7 @@ import { EventEmitter } from 'node:events';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assembleBrowserPage, assemblePage } from '../panel/assemble.ts';
+import { assembleBrowserPage, assemblePage, slim } from '../panel/assemble.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
@@ -141,6 +141,18 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.ok(page.text.length < 120 * 1024);
   delete process.env.BRIGADE_PANEL_HTML;
+});
+
+test('GRIM-390: the page leaves out the comments of its files, and no code goes with them', () => {
+  const code = 'a();\n  // a note\n/** a block\n * of two lines */\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n';
+  assert.equal(slim(code, 'script'), 'a();\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n');
+  assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
+  for (const page of [assemblePage(), assembleBrowserPage().html]) {
+    const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)[1]);
+    assert.doesNotMatch(style, /\/\*/);
+    assert.doesNotMatch(script, /^[ \t]*(\/\/|\/\*)/m);
+    assert.doesNotThrow(() => new Function(script), 'the script still parses');
+  }
 });
 
 test('claim 2: a part that would end its own element makes no page', () => {
