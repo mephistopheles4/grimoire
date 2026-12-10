@@ -724,8 +724,8 @@
   }
 
   /** A held request, or with `isEntry` an entry of the owner's list, already denied (spec 0033, S5.2).
-   *  Allow shows only where the service says it may (`canAllow`): never on a page in a browser, nor
-   *  for an input cut when held or not kept since the service started again. */
+   *  Allow shows only where the service says it may (`canAllow`): never for an input cut when held
+   *  or not kept since the service started again. */
   function request(one, index, isEntry = false) {
     const { id, name, fullLength } = one;
     const place = `request ${id}`;
@@ -782,9 +782,7 @@
         ? small('Its input was not kept when the service started again, so nobody can be shown it. You can only leave it.')
         : isLost
           ? small(`Too long to show whole: nobody can read all of it. You can only ${noWord.toLowerCase()} it.`)
-          : !mayAllow
-            ? small('A page in a browser cannot allow: allow it in the Brigade pane or in the app.')
-            : !isWhole && small('You can allow it once all of it is shown.'),
+          : mayAllow && !isWhole && small('You can allow it once all of it is shown.'),
       noteAt(place));
   }
 

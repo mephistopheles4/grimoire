@@ -93,8 +93,6 @@ export type Asker = {
   sources: Sources
   /** Takes what is pressed, for a Claude Code lead, whose mod keeps its state. */
   press?: SeatLead['press']
-  /** A page in a browser, which a model can drive, so it never allows (docs/spec/0033-brigade-permission-policy.md, S5.2). */
-  isBrowser?: boolean
 }
 
 type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
@@ -248,11 +246,11 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const lead = args.lead as string
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
-    // Every call here comes from a page in a browser, which a Desktop model can drive, so it never allows (spec 0033, S5.2).
+    // A page in a browser allows as the pane does, by the owner's word (GRIM-369; spec 0033, S5.2).
     const asker: Asker | undefined = who
-      ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
+      ? { lead, who, meta: metaFor(who, lead), asked, sources }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
-        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
+        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press }
     if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
     // The page in Claude Desktop's Browser pane shows its pop-out sign (spec 0021, S3.6).
     if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...(web.isInPane() ? { inPane: true } : {}), ...snapshot(asker, args) })
@@ -281,7 +279,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, asked, sources, press, isBrowser } = asker
+    const { lead, who, meta, asked, sources, press } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
       const answer = await members.call(act, who, given, signal, meta, 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
@@ -309,7 +307,6 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       case 'panel_answer_entry': {
         const entry = entriesOf(own).find(({ id }) => id === args.entry)
         if (!entry) return { refused: REFUSALS.entry }
-        if (args.decision === 'allow' && isBrowser) return { refused: PANEL_REFUSALS.browserAllow }
         const isLoaded = asked.get(lead)?.get(entry.id)?.isLoaded
         if (args.decision === 'allow' && (entry.input ?? '').length > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
         return steer(OWNER_ENTRY, { entry: args.entry, decision: args.decision })
@@ -317,7 +314,6 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       default: {
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }
-        if (args.decision === 'allow' && isBrowser) return { refused: PANEL_REFUSALS.browserAllow }
         const isLoaded = asked.get(lead)?.get(waits.id)?.isLoaded
         if (args.decision === 'allow' && waits.inputLength > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
         return steer('answer', { request: args.request, decision: args.decision })
@@ -356,8 +352,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   /** The entries on the owner's list of these members (spec 0033, S5.1). */
   const entriesOf = (own: readonly DispatchRecord[]) => members.ownerEntries().filter(entry => own.some(({ id }) => id === entry.member))
 
-  // Shown as a request is, with the same rule on loading a long input before an allow. A browser page shows them with no Allow.
-  function shownEntries({ who, lead, asked, sources, isBrowser }: Asker) {
+  // Shown as a request is, with the same rule on loading a long input before an allow.
+  function shownEntries({ who, lead, asked, sources }: Asker) {
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead)
     return entriesOf(sources.members.of(who.connection, lead)).map(({ id, member, name, kind, title, lines, isCut, input, note, why, at }) => {
@@ -372,12 +368,12 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
         isKept: input !== undefined,
         detailLoaded: seen.isLoaded,
         firstSeenAt: seen.firstSeenAt,
-        canAllow: !isCut && !isBrowser && input !== undefined,
+        canAllow: !isCut && input !== undefined,
       }
     })
   }
 
-  function shownRequests({ who, lead, asked, sources, isBrowser }: Asker) {
+  function shownRequests({ who, lead, asked, sources }: Asker) {
     const before = asked.get(lead)
     const now = Date.now()
     const own = sources.members.of(who.connection, lead)
@@ -392,8 +388,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       fullLength: inputLength,
       detailLoaded: next.get(id)?.isLoaded ?? false,
       firstSeenAt: next.get(id)?.firstSeenAt,
-      // A page in a browser, which a model can drive, has no Allow, and nothing allows an input cut when held (spec 0033, S5.2).
-      canAllow: !isBrowser && inputLength <= input.length,
+      // Nothing allows an input cut when held (spec 0033, S5.2).
+      canAllow: inputLength <= input.length,
     }))
   }
 
