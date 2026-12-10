@@ -2,8 +2,8 @@
 // The hook behind .claude/settings.json (issue 377). Claude Code runs it before
 // every Bash and PowerShell call, with the call as JSON on standard input.
 // CONTRIBUTING.md makes `athanor run check` the default way to run the check
-// and `node scripts/check.mjs` on the host the fallback, for when athanor is
-// missing or a run ends with no result (exit 124, 125 or 137). An agent could
+// and `node scripts/check.mjs` on the host the fallback, for when an agent
+// cannot run the check in athanor, and should be avoided (GRIM-407). An agent could
 // still skip that order and nothing showed it, so this refuses the host check
 // while athanor is on the machine, and says how to name the fallback:
 // `--host-fallback=<reason>` on the same command. A direct `node --test` of the
@@ -41,8 +41,8 @@ export const REFUSAL = [
   'Refused: the host check does not run while athanor works.',
   'Run the check with `athanor run check` first.',
   'Brigade\'s tests run with `athanor run brigade`, and one test file with `athanor run \'--\' node --test <file>` (the quotes keep PowerShell from dropping the `--`; Bash reads it the same).',
-  'The host check, `node scripts/check.mjs`, is the fallback only when athanor is missing or its run produces no result (exit 124, 125 or 137).',
-  'If that is why you are here, rerun the same command with `--host-fallback=<reason>`, name the reason and the exit code in it in your own words (no path, token or pasted error text), and say in your report that you used the fallback.',
+  'Avoid the host fallback. When you cannot run the check in athanor (on Codex, ask to escalate the athanor call first), rerun the same command with `--host-fallback=<reason>`, the reason in your own words (no path, token or pasted error text), and say so in your report.',
+  'A hash mismatch in the image build is not a fallback case: stop and tell the owner.',
   'athanor sends the tracked files, with uncommitted edits, to the Docker engine it is set to use, so run it only against a local engine, as CONTRIBUTING.md ("Run the check in a container") explains.',
 ].join(' ');
 
