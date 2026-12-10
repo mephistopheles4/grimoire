@@ -235,11 +235,15 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
 
   const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' } };
   const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry'];
+  const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
     for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
-    const byModel = refusal(await lead.tool(name, args[name] ?? {}, ofModel(A)));
-    if (OWNERS.includes(name)) assert.equal(byModel, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, name);
-    else assert.notEqual(byModel, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, name);
+    // The tools that reach out of the service (a browser, the mic, the plan file) or wait are run as the model in their own tests.
+    if (!REACH_OUT.includes(name)) {
+      const byModel = refusal(await lead.tool(name, args[name] ?? {}, ofModel(A)));
+      if (OWNERS.includes(name)) assert.equal(byModel, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, name);
+      else assert.notEqual(byModel, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, name);
+    }
     isRefused(await lead.press(name, { ...args[name], more: 1 }), PANEL_REFUSALS.input);
   }
   for (const bad of [{ id: '', how: 'taken' }, { id: 123, how: 'taken' }, { id: '1-abcd', how: 'bogus' }]) {
