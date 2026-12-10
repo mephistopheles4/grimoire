@@ -56,12 +56,20 @@ const AGY_REFRESH_MS = 5 * 60000
 const AGY_TIMEOUT_MS = 10000
 const AGY_MAX_BYTES = 64 * 1024
 
-/** Run the installed CLI from the service's folder, with a fixed argument list. */
-export function readAgyUsage(folder: string): ReadAgyUsage {
+/**
+ * When its last update check is 15 minutes old, any `agy` run starts a background updater, and on Windows
+ * that updater runs `agy --version` in a console window of its own (GRIM-395). The read turns the check off;
+ * the CLI only takes the word `true`.
+ */
+const AGY_ENV = { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }
+
+/** Run the installed CLI from the service's folder, with a fixed argument list. `command` stands in for the program in tests. */
+export function readAgyUsage(folder: string, command?: readonly string[]): ReadAgyUsage {
   return async () => {
-    const program = programPath('agy', folder)
-    if ('why' in program) return undefined
-    const seen = await run([program.value, 'usage', '--json'], { cwd: folder, timeoutMs: AGY_TIMEOUT_MS })
+    const found = programPath('agy', folder)
+    const program = command ?? ('why' in found ? undefined : [found.value])
+    if (!program) return undefined
+    const seen = await run([...program, 'usage', '--json'], { cwd: folder, timeoutMs: AGY_TIMEOUT_MS, env: AGY_ENV })
     return seen?.exitCode === 0 ? seen.stdout : undefined
   }
 }
