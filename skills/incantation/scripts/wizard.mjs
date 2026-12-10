@@ -25,6 +25,8 @@ export const playLine = id => `Hi, I'm ${VOICES[id]}. This is how I sound.`;
 
 // How long `level` runs at most, and how long `hear` records.
 export const LEVEL_MS = 60_000;
+// The setup page's meter closes a bucket every 100 ms, so its level moves about 10 times a second; the band's stays at 250.
+export const LEVEL_METER = Object.freeze({ ...METER, bucketMs: 100 });
 export const HEAR_MS = 5_000;
 const RATE = 16_000;
 
@@ -176,7 +178,7 @@ async function level(args, o, platform) {
   const found = await picked(args, o, platform);
   if (found.usage) return usage();
   if (found.refused) return refusal(found.refused);
-  const meter = new Meter(METER);
+  const meter = new Meter(LEVEL_METER);
   const sound = capture(found, o, platform);
   const clock = o.clock ?? (() => Date.now());
   let heard = false;

@@ -27,6 +27,7 @@ const PLAN = {
 function wizard(answers) {
   const calls = [];
   const timers = [];
+  const delays = [];
   const call = async (name, inputs) => {
     calls.push(inputs);
     const got = answers[inputs.act];
@@ -34,7 +35,7 @@ function wizard(answers) {
   };
   const document = { hidden: false, addEventListener() {} };
   const make = new Function('document', 'setTimeout', 'clearTimeout', `${source}\nreturn createSetupWizard;`);
-  const create = make(document, fn => (timers.push(fn), timers.length), () => {});
+  const create = make(document, (fn, ms) => (timers.push(fn), delays.push(ms), timers.length), () => {});
   // What the page last drew: a step that waits on an answer shows it only once it redraws.
   let shown;
   const it = create({ h, call, render: () => (shown = it?.draw()), typed: '/incantation', startButton: () => h('button', { class: 'button main', key: 'main' }, 'Start listening') });
@@ -42,7 +43,7 @@ function wizard(answers) {
     for (const fn of timers.splice(0)) await fn();
     await settle();
   };
-  return { it, calls, tick, shown: () => textOf(shown) };
+  return { it, calls, delays, tick, shown: () => textOf(shown) };
 }
 const settle = () => new Promise(done => setTimeout(done, 5));
 
@@ -88,8 +89,11 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
     choose: () => ((state = { data: { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two (USB)', installing: false } }), { data: { chosen: true } }),
   });
   const seen = [];
+  const drawn = [];
   const look = () => {
-    const text = textOf(w.it.draw());
+    const tree = w.it.draw();
+    drawn.push(tree);
+    const text = textOf(tree);
     seen.push(text);
     return text;
   };
@@ -112,6 +116,9 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   progress = { data: { running: true, hearing: 'cohere', done: { addon: 'ok', detector: 'ok', python: 'ok', phonon: 'ok' } } };
   await w.tick();
   assert.match(look(), /Downloading/);
+  // GRIM-386: the bar is a native progress, its bytes in attributes: the page's policy blocks every inline style.
+  const bars = nodes(w.it.draw()).filter(n => n.tag === 'progress');
+  assert.deepEqual(bars.map(b => [b.props.value, b.props.max]), [['304', '1035']], 'the four parts that arrived, of the plan');
   await press(w, 'Set up the mic');
   await settle();
   await w.tick();
@@ -141,6 +148,9 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   assert.match(done, /Start listening/);
   assert.match(done, /Everly/);
   for (const text of seen) keepsTheRules(text);
+  // GRIM-386: no step draws a style attribute, which the page's policy (style-src with a hash alone) would block.
+  const styled = drawn.flatMap(tree => nodes(tree)).filter(n => n.props?.style !== undefined);
+  assert.deepEqual(styled.map(n => `${n.tag}: ${n.props.style}`), []);
 });
 
 test('0054 claim 18: a later visit opens on the summary, and a change of model downloads that part alone after its own Install', async () => {
@@ -193,4 +203,56 @@ test('0054 claim 19: no word of the wizard names a host, a limit for a time, or 
   for (const line of setupRefusals) keepsTheRules(line);
   for (const page of [voicePage(), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
   assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
+});
+
+test('GRIM-386: the mic level is asked for every 100 ms, its steps follow the newest digit, and its word holds the loudest of the last half second', async () => {
+  let digits = '000000000000000000000000';
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    level: () => ({ data: { digits } }),
+  });
+  await w.it.openAt('mic');
+  await settle();
+  const lit = () => nodes(w.it.draw()).filter(n => n.tag === 'i' && n.props.class).length;
+  const word = () => textOf(nodes(w.it.draw()).find(n => n.tag === 'span' && /^small /.test(n.props.class ?? '')));
+  assert.equal(w.delays.at(-1), 100, 'the next ask is 100 ms away');
+  digits = '000000000000000000000006';
+  await w.tick();
+  assert.deepEqual([lit(), word()], [18, 'Good']);
+  digits = '000000000000000000000060';
+  await w.tick();
+  assert.deepEqual([lit(), word()], [0, 'Good'], 'the steps fall at once, and the word holds');
+  digits = '000000000000000000600000';
+  await w.tick();
+  assert.deepEqual([lit(), word()], [0, 'Silent'], 'half a second of quiet is Silent');
+  assert.equal(w.delays.at(-1), 100);
+  assert.equal(w.calls.filter(c => c.act === 'level').length, 3, 'one ask per tick');
+});
+
+test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a second press keeps one choice', async () => {
+  let chosen;
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    voices: { data: { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: 'everly' } },
+    choose: () => new Promise(done => (chosen = done)),
+  });
+  await w.it.openAt('voice');
+  await settle();
+  await press(w, 'Finish');
+  const busy = buttonOf(w.it.draw(), 'Finishing');
+  assert.ok(busy, `Finishing in: ${textOf(w.it.draw())}`);
+  assert.deepEqual([busy.props['aria-disabled'], busy.props['aria-busy']], ['true', 'true']);
+  busy.props.onclick({ detail: 1 });
+  await settle();
+  assert.equal(w.calls.filter(c => c.act === 'choose').length, 1, 'the second press asks nothing');
+  chosen({ data: { chosen: true } });
+  await settle();
+  assert.match(textOf(w.it.draw()), /Voice is ready/);
+  assert.equal(buttonOf(w.it.draw(), 'Finishing'), undefined);
 });

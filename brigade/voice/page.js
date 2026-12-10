@@ -41,6 +41,7 @@
     ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => startButton() })
     : undefined;
   let isSetupAsked = false; // the wizard has asked once whether setup is done
+  let isSummaryComing = false; // opened on setup, and its summary has not come yet: no Voice is ready flashes first
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (incantation C28).
   const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
 
@@ -701,7 +702,13 @@
     if (setup && !isSetupAsked && !isActive()) {
       isSetupAsked = true;
       // Opened by /incantation install: the setup's summary, or the wizard when setup is not done (docs/spec/0054, S14).
-      void (view?.setup === true ? setup.openSummary() : setup.check());
+      if (view?.setup === true) {
+        isSummaryComing = true;
+        void setup.openSummary().finally(() => {
+          isSummaryComing = false;
+          render();
+        });
+      } else void setup.check();
     }
     if (!host.isDocked()) return small();
     if (isActive()) {
@@ -709,6 +716,7 @@
       return whileOn();
     }
     if (setup?.isShown() && view.state !== 'elsewhere') return setup.draw();
+    if (isSummaryComing) return !isAhead(openedAt + HALF_SECOND) && whole('Voice setup', h('p', { class: 'soft' }, 'Looking at what this computer has.'));
     return PARTS[view.state]?.();
   }
 
