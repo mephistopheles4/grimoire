@@ -5588,7 +5588,7 @@ export const register: Register = on => {
       // While a popover is open the pill drops its press layer: a positioned element later in the
       // tree paints over the popover, and a plain image does not (issue 598). It keeps its size.
       const pillBlock =
-        number === undefined ? null : chip !== undefined && pointer ? (
+        number === undefined ? null : chip !== undefined && pointer && Image !== undefined ? (
           // The chip, with a press layer that toggles its list. As the pill's, it has none while another
           // popover is open; its own list is drawn after it, so it paints over the layer.
           <Box position="relative" flexShrink={0}>
