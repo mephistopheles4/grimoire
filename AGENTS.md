@@ -79,7 +79,9 @@ and `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json`). It
 never reads, copies or sends Antigravity's tokens or credentials, never
 modifies or bypasses the runtime, never uses the harness as a raw model proxy,
 and never calls Google's Antigravity or model servers directly
-([Antigravity terms, Section 6](https://antigravity.google/terms)).
+([Antigravity terms, Section 6](https://antigravity.google/terms); see
+[ADR 0073](docs/adr/0073-grimoire-reaches-antigravity-only-through-agy.md) for
+the full comparison).
 
 The only references to `.gemini` in code are the owner's local trust lists in
 `brigade/service/trust.ts` (which hand back folder paths alone, never sign-in

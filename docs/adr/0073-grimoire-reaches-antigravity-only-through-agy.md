@@ -1,0 +1,58 @@
+# Grimoire reaches Antigravity only through agy
+
+Recorded in GRIM-411, still in force.
+
+This document is the project's own reading of Google's terms, not legal advice.
+
+## Context
+
+Google's [Antigravity Additional Terms](https://antigravity.google/terms)
+(Section 6, as read on 2026-12-10; the page carries no date and Google revised
+it in early December) restrict how third-party software may interact with
+Antigravity. In short, Section 6 forbids using Antigravity-provided
+entitlements or credentials (such as OAuth tokens) in third-party software
+outside the official runtime, modifying or bypassing the runtime, using the
+harness as a raw model proxy, or pooling one plan across multiple users. At
+the same time, it permits driving the official runtime through its supported
+interfaces — headless CLI, Agent Client Protocol (ACP), Model Context Protocol
+(MCP) servers, and hooks — including from a third-party UI or as a subagent
+started by another harness.
+
+## Decision
+
+grimoire reaches Antigravity only by running the unmodified `agy` program
+through its supported interfaces — headless CLI, ACP, MCP, and hooks. It never
+reads, copies, or sends Antigravity's tokens or credentials, never modifies or
+bypasses the runtime, never uses the harness as a raw model proxy, and never
+calls Google's Antigravity or model servers directly.
+
+`AGENTS.md` ("Antigravity: only through agy") states this rule for every agent
+working in the repository, and `tests/antigravity-only-agy.test.mjs` enforces
+it across every non-test code file.
+
+## Comparison with the terms
+
+| What grimoire does | Files | Verdict |
+| --- | --- | --- |
+| Starts Antigravity members as `agy acp` (unmodified CLI, headless, ACP) | [`brigade/service/acp.ts`](../../brigade/service/acp.ts) | Allowed — supported headless CLI, third-party UI via ACP, and subagent started from another harness. |
+| Sends member prompts over ACP `session/prompt` | [`brigade/service/acp.ts`](../../brigade/service/acp.ts) | Allowed — standard ACP interface. |
+| Delivers lead wakes and panel updates through Brigade's MCP tools | [`mcp_config.json`](../../mcp_config.json), [`brigade/service/wakes.ts`](../../brigade/service/wakes.ts), [`brigade/service/panel.ts`](../../brigade/service/panel.ts) | Allowed — supported MCP server interface. |
+| Runs edit-error checks and the pact's guard through Antigravity hooks | [`hooks.json`](../../hooks.json), [`brigade/service/edited.ts`](../../brigade/service/edited.ts) | Allowed — supported hooks interface. |
+| Reads plan usage by running `agy usage --json` | [`brigade/service/usage.ts`](../../brigade/service/usage.ts) | Allowed — the unmodified CLI handles its own auth and grimoire touches no token; the JSON output format is undocumented and may break. |
+| Reads Antigravity settings files for trusted folders and checks the plugin install path | [`brigade/service/trust.ts`](../../brigade/service/trust.ts), [`brigade/service/names.ts`](../../brigade/service/names.ts) | Allowed — not covered by Section 6's credential or runtime restrictions; returns local folder paths alone and never reads sign-in data. |
+| Runs several members in parallel on the owner's single account | [`brigade/service/acp.ts`](../../brigade/service/acp.ts), [`brigade/service/members.ts`](../../brigade/service/members.ts) | Allowed — the terms bar pooling across multiple users, not one owner running parallel sessions on their own account. |
+| Uses Claude models inside Antigravity | Antigravity's own model selection | Covered by Section 8 — Anthropic's terms apply to Claude models accessed through Antigravity. |
+
+## Not allowed and never done
+
+- Using Antigravity OAuth tokens or entitlements in third-party software outside the official runtime.
+- Modifying or bypassing the Antigravity runtime.
+- Using Antigravity as a raw model proxy.
+- Sharing or pooling one plan across multiple users.
+
+## Consequences
+
+- A breach of Section 6 risks losing Antigravity access (with an appeal path), not the underlying Google account.
+- Because the terms page carries no date, re-read it when Google updates the terms and update this ADR if any row changes.
+- Reading quota through `agy usage --json` keeps grimoire off tokens and undocumented servers, at the cost of depending on an undocumented CLI output shape that may change.
+- This ADR records the project's reading of the terms and is not legal advice.
