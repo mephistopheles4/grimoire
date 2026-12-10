@@ -11,7 +11,7 @@ import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { PARTS, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { HOSTS } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { runSetup } from '../skills/incantation/scripts/setup.mjs';
-import { LEVEL_METER, PLAY_ASKS, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
+import { LEVEL_METER, PLAY_ASKS, PLAY_GREETINGS, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
 
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
@@ -196,9 +196,18 @@ test('0054 claims 16, 29 and 31: play says Wisp\'s hello in the named voice and 
   writeFileSync(kept, JSON.stringify({ ...JSON.parse(readFileSync(kept, 'utf8')), name: 'Juno' }));
   const onDisk = await wizard(['play', 'zoey'], { home: r.home, loadEngine, player, fetchOptional, random: () => 0.99 });
   assert.deepEqual([onDisk.json, fetched], [{ played: true }, []], 'a voice on disk plays with no fetch');
-  assert.equal(said.at(-1)[2], `Hello there, I'm Juno. ${PLAY_ASKS.at(-1)}`, 'the name the person gave Wisp, and the ask picked');
+  assert.equal(said.at(-1)[2], `${PLAY_GREETINGS.at(-1)}, I'm Juno. ${PLAY_ASKS.at(-1)}`, 'the name the person gave Wisp, and the greeting and ask picked');
   assert.ok(PLAY_ASKS.length >= 3 && PLAY_ASKS.every(a => a.length <= 40 && /[.?!]$/.test(a)));
-  assert.deepEqual(PLAY_ASKS.map((_, i) => playLine('Wisp', () => i / PLAY_ASKS.length)), PLAY_ASKS.map(a => `Hello there, I'm Wisp. ${a}`), 'each ask can be picked');
+  assert.ok(PLAY_GREETINGS.length >= 3 && PLAY_GREETINGS.every(g => g.length <= 12 && /^[A-Z][a-z ]+$/.test(g)));
+  // The greeting and the ask are drawn one after the other: each of either can come.
+  for (const [i, greeting] of PLAY_GREETINGS.entries()) {
+    const draws = [i / PLAY_GREETINGS.length, 0];
+    assert.equal(playLine('Wisp', () => draws.shift()), `${greeting}, I'm Wisp. ${PLAY_ASKS[0]}`);
+  }
+  for (const [i, ask] of PLAY_ASKS.entries()) {
+    const draws = [0, i / PLAY_ASKS.length];
+    assert.equal(playLine('Wisp', () => draws.shift()), `Hello there, I'm Wisp. ${ask}`);
+  }
   const other = await wizard(['play', 'nobody'], { home: r.home, loadEngine, player });
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
 });

@@ -21,10 +21,12 @@ import { makePlayer } from './player.mjs';
 import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
 import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, readWispSettings, runDir, settingsPath, voiceFile, voiceLanguage } from './lib.mjs';
 
-// The line every voice says on Play (GRIM-388): Wisp, by the name the person gave it, says hello in that voice, and
-// asks one short, warm thing picked at random.
+// The line every voice says on Play (GRIM-388): Wisp, by the name the person gave it, greets in that voice and asks
+// one short, warm thing, the greeting and the ask each picked at random.
+export const PLAY_GREETINGS = Object.freeze(['Hello there', 'Hi', 'Hey there', 'Hello', 'Hi there', 'Hey']);
 export const PLAY_ASKS = Object.freeze(['Do you want to pair up?', 'Shall we build something together?', 'What are we making today?', 'Ready when you are.', 'Glad to meet you.']);
-export const playLine = (name, pick = Math.random) => `Hello there, I'm ${name}. ${PLAY_ASKS[Math.min(PLAY_ASKS.length - 1, Math.floor(pick() * PLAY_ASKS.length))]}`;
+const oneOf = (list, pick) => list[Math.min(list.length - 1, Math.floor(pick() * list.length))];
+export const playLine = (name, pick = Math.random) => `${oneOf(PLAY_GREETINGS, pick)}, I'm ${name}. ${oneOf(PLAY_ASKS, pick)}`;
 
 /** How long a 16-bit mono WAV the engine made plays, in ms: its data after the 44-byte header, at its rate. */
 const wavMs = wav => {
