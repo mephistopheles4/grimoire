@@ -25,6 +25,7 @@ pair reads the diff at Test (the lead's pick, decision 124).
 - [S11. Build order](#s11-build-order)
 - [S12. Needs the owner](#s12-needs-the-owner)
 - [S13. Members the Brigade service runs](#s13-members-the-brigade-service-runs)
+- [S14. A turn that ends on routine text (GRIM-425)](#s14-a-turn-that-ends-on-routine-text-grim-425)
 
 <!-- /toc -->
 
