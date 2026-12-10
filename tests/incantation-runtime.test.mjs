@@ -13,7 +13,8 @@ import { join, posix, win32 } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { ARCHIVES, FILES, HOSTS, LOCKS, SOURCES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { checkRuntime, download, findUv, installRuntime, makeTransport, namedEnv, partState, partialDir, planRuntime, pythonExe, readTgz, runtimeDir, uvArgs, verifyRuntime } from '../skills/incantation/scripts/runtime/install.mjs';
-import { ensureState } from '../skills/incantation/scripts/lib.mjs';
+import { VOICES, ensureState, phononVoiceId } from '../skills/incantation/scripts/lib.mjs';
+import { specOf } from '../skills/incantation/scripts/runtime/install.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const sha512 = b => createHash('sha512').update(b).digest('base64');
@@ -632,4 +633,42 @@ test('0054 claim 12: the install fetches the voice before the hearing model, and
   } finally {
     f.remove();
   }
+});
+
+test('GRIM-388: a part that gained a pinned file fetches that file alone, keeps the ones on disk after hashing them again, and the plan sizes it by what it fetches', async () => {
+  const f = fixture();
+  try {
+    await install(f);
+    const voice = Buffer.alloc(2_000_000, 7);
+    const phonon = PINS.FILES.find(g => g.part === 'phonon');
+    const grown = { ...PINS, FILES: PINS.FILES.map(g => (g === phonon ? { ...g, files: [...g.files, ['voices/b.safetensors', voice.length, sha256(voice)]] } : g)) };
+    assert.equal(partState(f.home, 'phonon', KEY, grown), 'damaged', 'the guard sees the part as incomplete');
+    const plan = planRuntime({ home: f.home, platform, arch, uv: UV, pins: grown });
+    assert.ok(plan.lines.includes('phonon missing 2 MB'), plan.lines.join('\n'));
+    assert.ok(plan.lines.includes('hearing present 1 MB'));
+    assert.match(plan.lines.find(l => l.startsWith('total download ')), /^total download 2 MB, /);
+    const map = served();
+    map.set(`huggingface.co${phonon.base}voices/b.safetensors`, voice);
+    const log = [];
+    const { code, lines } = await install(f, { pins: grown, transport: fakeTransport(map, log) });
+    assert.equal(code, 0, lines.join('\n'));
+    assert.deepEqual(log.map(l => l.path), [`${phonon.base}voices/b.safetensors`], 'only the new file is fetched');
+    const dest = join(runtimeDir(f.home), ...phonon.dest.split('/'));
+    assert.equal(readFileSync(join(dest, 'model.safetensors'), 'utf8'), 'phonon', 'the kept file is in place');
+    assert.equal(readFileSync(join(dest, 'voices', 'b.safetensors')).length, voice.length);
+    assert.equal(checkRuntime(f.home, KEY, grown).ok, true);
+  } finally {
+    f.remove();
+  }
+});
+
+test('GRIM-388: the real table pins the file of every English voice offered, from Phonon\'s voice catalog at its full commit, and the Phonon part is about 113 MB', () => {
+  const catalog = FILES.find(g => g.part === 'phonon' && g.base.startsWith('/gradium/phonon-voices/'));
+  assert.equal(catalog.base, '/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/');
+  const pinned = new Set(catalog.files.map(([file]) => file));
+  assert.ok(pinned.has('voices.jsonl'));
+  assert.equal(Object.keys(VOICES).length, 37);
+  for (const id of Object.keys(VOICES)) assert.ok(pinned.has(`voices/${phononVoiceId(id)}.safetensors`), id);
+  assert.equal(catalog.files.length, 38, 'the catalog and one file per voice offered, nothing more');
+  assert.equal(Math.ceil(specOf('phonon', 'win32-x64').bytes / 1_000_000), 113);
 });

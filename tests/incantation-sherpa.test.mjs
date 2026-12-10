@@ -136,7 +136,7 @@ test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the r
     const [{ file, args, opts }] = calls;
     assert.ok(file.startsWith(runtimeDir(f.home)) && /python/i.test(file));
     assert.equal(args[0], '-I');
-    assert.equal(args[2], 'Everly');
+    assert.equal(args[2], 'vjFyp2BcCyTlUmYb', 'the worker names Everly by its catalog voice_id');
     assert.equal(opts.shell, false);
     assert.deepEqual(opts.stdio, ['pipe', 'pipe', 'ignore']);
     assert.equal(opts.cwd, join(f.home, '.grimoire', 'incantation'));
@@ -160,7 +160,9 @@ test('claim 16: health and profiles require all six runtime parts and the runtim
     installFake(f.home, ['phonon']);
     assert.equal(await engine().health(), true);
     assert.equal(await engine(() => false).health(), false, 'requires the runtime interpreter');
-    assert.deepEqual(await engine().profiles(), [{ id: 'everly', name: 'everly', engine: 'phonon' }]);
+    const offered = await engine().profiles();
+    assert.equal(offered.length, 37);
+    assert.deepEqual(offered[0], { id: 'everly', name: 'Everly', engine: 'phonon' });
     assert.deepEqual(await engine(() => false).profiles(), []);
     writeFileSync(join(runtimeDir(f.home), 'hearing', 'f.bin'), 'x');
     assert.equal(await engine().health(), false, 'a short file fails health');

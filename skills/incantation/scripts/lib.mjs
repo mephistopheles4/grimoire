@@ -102,13 +102,56 @@ export function writeWhole(path, text) {
   }
 }
 
-// Phonon voices offered by the single local runtime. Kept in lib.mjs so
-// settings validation and setup never create a cycle with engines/ or runtime/.
-export const VOICES = Object.freeze({ everly: 'Everly' });
+// Phonon's English voices (docs/spec/0054, S12): every voice of the pinned catalog whose language is `en`,
+// as [profile id, name, catalog voice_id], Everly first as the default and the rest in the catalog's order.
+// Kept in lib.mjs so settings validation and setup never create a cycle with engines/ or runtime/; the pins
+// in runtime/pins.mjs fetch each one's file, and brigade/voice/settings.ts keeps the same ids.
+const PHONON_ENGLISH = [
+  ['everly', 'Everly', 'vjFyp2BcCyTlUmYb'],
+  ['zoey', 'Zoey', 'NbpkqMVS3CJeq2j8'],
+  ['juniper', 'Juniper', 'NIWIOv5vTi5eRMj8'],
+  ['harper', 'Harper', '4SZHfMpw-p46Ywgs'],
+  ['hadley', 'Hadley', 'bXwrkHhURL1VFJdG'],
+  ['delia', 'Delia', 'nGzMHMPAWGaJFHOo'],
+  ['easton', 'Easton', 'LMDIYE0Oa377Qh6Z'],
+  ['micah', 'Micah', '40QrMVgAxFiUnP9f'],
+  ['trevor', 'Trevor', '0zLApsZfVLLNaEGl'],
+  ['russell', 'Russell', '_6Aslh2DxfmnRLmP'],
+  ['preston', 'Preston', 'qIxlZ7Ei8KvWlyQH'],
+  ['miles', 'Miles', 'd9XCyhjo4JhkHF1d'],
+  ['maeve', 'Maeve', '6PWnV0Nq4wu7RVBT'],
+  ['freya', 'Freya', 'GgfEkEJtxZR7gnpy'],
+  ['pippa', 'Pippa', 'uem82D50GRv2Dwma'],
+  ['elodie-rose', 'Elodie-Rose', 'y9bQqIDnyxwqK01t'],
+  ['imogen', 'Imogen', 'gDT1nz7Ie36ZhL-C'],
+  ['lottie', 'Lottie', 'm9MxpY6IUGXtWp76'],
+  ['alfie', 'Alfie', 'X6NceqF285Gr04gb'],
+  ['hugh', 'Hugh', 'YyKcxPG7iIgS3jsK'],
+  ['edwin', 'Edwin', 'zUCxzrOrugTSis03'],
+  ['spencer', 'Spencer', 'JOW0vchyswkQUMDS'],
+  ['toby', 'Toby', 'dME3IWyZBvmh1n1q'],
+  ['teddy', 'Teddy', 'Zn7g6NxLqXlJb7Qi'],
+  ['bryony', 'Bryony', 'gfP44RlHwr2kEwk7'],
+  ['captain-silas-blackwater', 'Captain Silas Blackwater', 'xPDpsV3F592srkjA'],
+  ['morwenna-of-the-deep', 'Morwenna of the Deep', 'nOykTmcH9ydsGGIc'],
+  ['old-mortlake', 'Old Mortlake', 'lX3LavMNdlIbgEHH'],
+  ['azgorath', 'Azgorath', 'dGyGDKo2osj7h3s7'],
+  ['fennick-the-young-elf', 'Fennick the Young Elf', 'cXoIXJ2llS8S0WOW'],
+  ['the-thing-under-the-stairs', 'The Thing Under the Stairs', 'GXaSqMEmOg12OIYb'],
+  ['vyrmathrax-the-ancient', 'Vyrmathrax the Ancient', 'xO8xQo3BrB8FuI6J'],
+  ['grub-the-ogre', 'Grub the Ogre', 'cYtsRSxV5q9IMehn'],
+  ['master-aldric', 'Master Aldric', 'gSgG5Tor0GPEnqzC'],
+  ['the-snow-queen', 'The Snow Queen', 'NIWoEurJHMJjyUTe'],
+  ['sir-bramwell', 'Sir Bramwell', 'y2eiKxtQo2B67deU'],
+  ['fairy-godmother', 'Fairy Godmother', 'QXNr0SvkukLB4wPq'],
+];
+export const VOICES = Object.freeze(Object.fromEntries(PHONON_ENGLISH.map(([id, name]) => [id, name])));
 export const isProfile = name => typeof name === 'string' && Object.hasOwn(VOICES, name);
+/** The catalog's voice_id for a profile: the worker names its voice by it, so no name can match two voices. */
+export const phononVoiceId = profile => (isProfile(profile) ? PHONON_ENGLISH.find(([id]) => id === profile)[2] : undefined);
 
 // The language each voice speaks (docs/spec/0054, S5). Every Phonon voice offered is English.
-const VOICE_LANGUAGES = Object.freeze({ everly: 'en' });
+const VOICE_LANGUAGES = Object.freeze(Object.fromEntries(PHONON_ENGLISH.map(([id]) => [id, 'en'])));
 export const voiceLanguage = profile => (isProfile(profile) ? VOICE_LANGUAGES[profile] ?? null : null);
 
 /** The rule of a turn (docs/spec/0054, S5): Wisp answers in the language just spoken when a kept

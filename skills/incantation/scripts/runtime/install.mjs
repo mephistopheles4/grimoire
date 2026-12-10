@@ -11,7 +11,7 @@
 // a test runs it against a fake server.
 
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
 import { request as httpsRequest, Agent } from 'node:https';
 import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -121,6 +121,15 @@ export function pythonGap(key, release, pins = PINS) {
 
 const mb = bytes => Math.max(1, Math.ceil(bytes / 1_000_000));
 
+/** The bytes a missing part still fetches: a pinned file already on disk at its pinned size is kept, not
+ *  fetched again (the install re-hashes it), so a part that gained files, such as Phonon's English voices,
+ *  fetches only those. An archive and the Python layer are fetched whole. */
+function fetchBytes(home, part, spec) {
+  if (part === 'addon' || part === 'python') return spec.bytes;
+  const root = runtimeDir(home);
+  return spec.units.reduce((n, u) => n + u.files.reduce((m, f) => m + (sizeOf(join(root, ...f.rel.split('/'))) === f.size ? 0 : f.size), 0), 0);
+}
+
 // ---- state of a part on disk --------------------------------------------
 
 const sizeOf = p => {
@@ -222,8 +231,11 @@ export function planRuntime({ home, platform, arch, uv, release = osRelease(), p
       lines.push(`${part} present ${mb(spec.bytes)} MB`);
       continue;
     }
-    lines.push(`${part} missing ${mb(spec.bytes)} MB`);
-    download += spec.bytes;
+    const fetch = fetchBytes(home, part, spec);
+    lines.push(`${part} missing ${mb(fetch)} MB`);
+    download += fetch;
+    // A kept file is copied into the part's staging folder before the part moves into place.
+    if (part !== 'addon' && part !== 'python') unpacked += spec.bytes - fetch;
     if (part === 'python') unpacked += PYTHON_BYTES;
     if (part === 'addon') unpacked += spec.units.reduce((n, u) => n + u.files.reduce((m, f) => m + f.size, 0), 0);
   }
@@ -459,6 +471,20 @@ export async function installRuntime(o) {
   }
   let failed = false;
 
+  /** Keeps a pinned file already on disk: copies it into the stage and hashes the copy, which must match its
+   *  pin as a download must. Anything else, and it is fetched. */
+  const keep = (f, out) => {
+    const was = join(root, ...f.rel.split('/'));
+    if (sizeOf(was) !== f.size) return false;
+    try {
+      mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
+      copyFileSync(was, out, fsConstants.COPYFILE_EXCL);
+      if (sizeOf(out) === f.size && hashFile(out) === f.sha256) return true;
+    } catch {}
+    rmSync(out, { force: true });
+    return false;
+  };
+
   const installPart = async part => {
     const spec = specOf(part, key, pins, hearing);
     const stage = join(partial, part);
@@ -497,7 +523,9 @@ export async function installRuntime(o) {
       } else {
         for (const f of u.files) {
           if (!safeRel(f.file)) return `failed ${f.file}`;
-          const r = await download({ src: u.group.src, urlPath: `${u.group.base}${encodePath(f.file)}`, size: f.size, sha256: f.sha256, out: join(stage, ...u.dest.split('/'), ...f.file.split('/')), transport, origins: o.origins });
+          const out = join(stage, ...u.dest.split('/'), ...f.file.split('/'));
+          if (keep(f, out)) continue;
+          const r = await download({ src: u.group.src, urlPath: `${u.group.base}${encodePath(f.file)}`, size: f.size, sha256: f.sha256, out, transport, origins: o.origins });
           if (!r.ok) return `failed ${f.file}`;
           o.log?.(`fetched ${part} ${f.file}`);
         }

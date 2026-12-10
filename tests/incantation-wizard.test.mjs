@@ -178,9 +178,13 @@ test('0054 claim 16: play speaks the named voice\'s own line, and refuses a voic
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
 });
 
-test('0054 S12: voices lists each voice offered with its language, and every wizard refusal names its next step', async t => {
+test('0054 S12: voices lists all 37 of Phonon\'s English voices, Everly first, each with its language, and every wizard refusal names its next step', async t => {
   const r = await wizard(['voices']);
   t.after(r.remove);
-  assert.deepEqual(r.json, { voices: [{ id: 'everly', name: 'Everly', lang: 'en' }], kept: null });
+  assert.equal(r.json.kept, null);
+  assert.equal(r.json.voices.length, 37);
+  assert.deepEqual(r.json.voices[0], { id: 'everly', name: 'Everly', lang: 'en' });
+  assert.ok(r.json.voices.every(v => v.lang === 'en'));
+  assert.deepEqual(r.json.voices.find(v => v.id === 'the-thing-under-the-stairs'), { id: 'the-thing-under-the-stairs', name: 'The Thing Under the Stairs', lang: 'en' });
   for (const [name, line] of Object.entries(WIZARD_LINES)) assert.match(line, /^[^\n]+\nNEXT: [A-Z][^\n]*\.$/, name);
 });
