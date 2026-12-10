@@ -467,7 +467,7 @@ N3. **A session on Desktop** is two blocks. The first line has the state's dot, 
 
 N4. **A session in the terminal** has a checkbox, the state's glyph, the title, **Open** and **Dismiss**, the PR pill, its repository when it is not the lead's own, the state word and the age on one line, and `harness · id` under it.
 
-N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A card holds one pull request.
+N5. **The PR pill.** On Desktop it is an image 18 px high and as wide as its text: a round tint of the state, its mark (`⇄` open, `◌` draft, `⎇` merged, `⊘` closed) and `#` with the number, 11 px at weight 500, in the state's ink. A clear button over it opens the pull request, and an arrow `↗` beside it where a link can hold no image. In the terminal the pill is the number in the state's theme key. A card may carry up to three pull requests (GRIM-415); its pill is the first one's, and each of them has its row in Pull requests.
 
 N6. **Pull requests on Desktop.** The same four groups as G1. A row has the title on its first line, and on its second the pill, `repository · card · age` in dim text, and the changed lines at the right, `+` in `success` and `−` in `error`. In the terminal the pill and the title share the first line.
 

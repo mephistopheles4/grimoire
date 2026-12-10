@@ -14,7 +14,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  isIdle, prAnswer, slug, type Moves,
+  cardPrs, isIdle, prAnswer, slug, type Moves,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 
@@ -63,17 +63,21 @@ export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): Q
   if (isIdle(c, moves)) {
     return { action: 'ask', label: 'Ask', line: `What does ${title} need from me?` }
   }
-  if (c.status === 'done' && c.repo === undefined && c.pr !== undefined) {
-    const answer = prAnswer(c, answers.base, answers.named)
+  // GRIM-415: each of the card's pull requests with gh's answer; one gh has not answered may be open.
+  const prs = cardPrs(c).map(p => ({ p, answer: prAnswer(p, answers.base, answers.named) }))
+  const isEnded = ({ answer }: { answer?: { state: string } }) => answer?.state === 'merged' || answer?.state === 'closed'
+  const live = prs.filter(one => !isEnded(one))
+  // Merge: exactly one not ended, in the base repository, and every other known ended.
+  if (c.status === 'done' && live.length === 1 && live[0]?.p.repo === undefined) {
+    const answer = live[0].answer
     if (answer?.state === 'open' && answers.pinned !== undefined && answer.repo === answers.pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
       return { action: 'merge', label: 'Merge', line: `Merge PR #${answer.number} in ${answer.repo}.` }
     }
   }
-  if (c.status === 'done' || c.status === 'stopped') {
-    const answer = c.pr === undefined ? undefined : prAnswer(c, answers.base, answers.named)
-    if (c.pr === undefined || answer?.state === 'merged' || answer?.state === 'closed') {
-      return { action: 'cleanup', label: 'Clean up', line: `Show me what cleaning up ${title} would remove.` }
-    }
+  // A card that names a pull request the check refused is not known to be finished.
+  const named = Array.isArray(c.prs) ? c.prs.length : c.pr === undefined ? 0 : 1
+  if ((c.status === 'done' || c.status === 'stopped') && live.length === 0 && named === prs.length) {
+    return { action: 'cleanup', label: 'Clean up', line: `Show me what cleaning up ${title} would remove.` }
   }
   return undefined
 }

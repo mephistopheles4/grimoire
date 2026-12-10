@@ -1101,7 +1101,7 @@
     const { errors, pullRequests: groups, cards } = snap;
     if (errors.pullRequests !== undefined) return [damaged(`Pull requests can't be shown: ${errors.pullRequests}.`)];
     const isDismissed = ({ cardTitle, number }) => {
-      const own = cards.filter(({ title, pr }) => title === cardTitle && pr === number);
+      const own = cards.filter(({ title, pr, prs }) => title === cardTitle && (prs ?? [{ pr }]).some(p => p.pr === number));
       return own.length > 0 && own.every(({ uid }) => ui.dismissed.has(uid));
     };
     const pull = ({ number, state, title, cardTitle, counts, repo, age: old, url }) => {

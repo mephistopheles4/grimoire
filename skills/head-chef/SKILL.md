@@ -775,6 +775,8 @@ it falls back to the card's title only when no session file carries a
 Desktop id, so keep the title equal to the session's name, exactly. Give a card whose pull
 request is in another repository than your own working folder's that
 repository as `repo`, an `owner/name` with no host; give no other card one.
+A session with several pull requests gets them all in `prs`, up to 3, in
+place of `pr` and `prState`.
 
 A to-do names the
 question or the decision text only as the eased control below allows, and

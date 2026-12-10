@@ -244,6 +244,32 @@ test('C3: hidden-tab PR watch uses pulls.keep/drop cleanly, tolerates merged PR 
   assert.equal(ghCalls.length, callsBeforeClose, 'gh polling must stop cleanly after panel detach/drop');
 });
 
+test('GRIM-415 C2: a card with several pull requests gets a note for each of them, in each of their repositories', async t => {
+  withGhPath(t);
+  plant(A, 'roster', {
+    cards: [card({ title: 'relaunch', repo: 'owner/repo-a', prs: [{ pr: '42' }, { pr: '43' }, { pr: '7', repo: 'owner/repo-b' }] })],
+    todos: [],
+  });
+  const node = (n, repo, reviews = []) => ({ number: n, url: `https://github.com/${repo}/pull/${n}`, isCrossRepository: false, isDraft: false, headRefOid: `${n}${n}${n}`, author: 'alice', base: 'main', tip: '2222222', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [{ w: 'ci', n: 'test', s: 'SUCCESS', at: '2026-12-07T00:00:00Z' }], reviews });
+  const listed = (n, repo) => ({ number: n, title: `T ${n}`, state: 'OPEN', isDraft: false, reviewDecision: null, additions: 1, deletions: 1, updatedAt: '2026-12-07T00:00:00Z', url: `https://github.com/${repo}/pull/${n}`, statusCheckRollup: [] });
+  const runs = async (argv, { env }) => {
+    const repo = env?.GH_REPO?.replace(/^github\.com\//, '') ?? '';
+    const ns = repo === 'owner/repo-a' ? [42, 43] : repo === 'owner/repo-b' ? [7] : [];
+    const approved = [{ id: 'rev-9', state: 'APPROVED', as: 'OWNER', by: 'carol' }];
+    const nodes = argv.includes('graphql') ? ns.map(n => node(n, repo, n === 43 ? approved : [])) : ns.map(n => listed(n, repo));
+    return { exitCode: 0, stdout: JSON.stringify(nodes), isStdoutTruncated: false };
+  };
+  await serve({ runs, wake: { idleDebounceMs: 60, memberSettleMs: 20, nextMs: 120, silentMs: 120, pageGoneMs: 500, retryMs: 25, maxTries: 3, prPollMs: 250 } });
+  const lead = await app();
+  const w = await lead.nextWake(A);
+  const text = w.structuredContent.wake?.text ?? '';
+  assert.match(text, /PR 42/);
+  assert.match(text, /PR 43/);
+  assert.match(text, /PR 7/);
+  await lead.ackWake(w.structuredContent.wake.id, 'taken', A);
+  await lead.close();
+});
+
 test('C3 failure & repo isolation: sanitized log on gh failure, truncation/repo mismatch rejection, unmerged vanished error without base collision', async t => {
   withGhPath(t);
   // Part A: gh failure (exitCode 1 -> sanitized log), isStdoutTruncated, and wrong-repo URL -> 3 failures emit can't be read.

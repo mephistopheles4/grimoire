@@ -4,7 +4,7 @@
 
 import { randomInt } from 'node:crypto'
 import { memberOf } from '../dispatch.ts'
-import { cardRepo, prNumber } from '../view.ts'
+import { cardPrs, cardRepo, prNumber } from '../view.ts'
 import { newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
 import { TITLE } from '../quick.ts'
@@ -440,17 +440,21 @@ export function openWakes({
       const dueRepos = new Set<string>()
       const now = Date.now()
 
+      // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
       for (const card of looked.cards) {
-        const repo = card.repo === undefined ? pinnedLower : cardRepo(card)
-        const numStr = prNumber(card)
-        const num = numStr === undefined ? NaN : Number(numStr)
-        if (!repo || !REPO.test(repo) || !Number.isInteger(num) || num <= 0) continue
-        const row = card.repo === undefined ? looked.answers.base.get(num) : looked.answers.named?.get(repo)?.get(num)
-        if (isPrEnded(card.prState) || isPrEnded(row?.state)) continue
-        membersMap.set(`${repo}#${num}`, card.title)
-        cardsOf.set(repo, [...(cardsOf.get(repo) ?? []), card.title])
-        const last = entry.repoAskedAt.get(repo) ?? 0
-        if (now - last >= prPollMs) dueRepos.add(repo)
+        for (const p of cardPrs(card)) {
+          const repo = p.repo === undefined ? pinnedLower : cardRepo(p)
+          const numStr = prNumber(p)
+          const num = numStr === undefined ? NaN : Number(numStr)
+          if (!repo || !REPO.test(repo) || !Number.isInteger(num) || num <= 0) continue
+          const row = p.repo === undefined ? looked.answers.base.get(num) : looked.answers.named?.get(repo)?.get(num)
+          if (isPrEnded(p.prState) || isPrEnded(row?.state)) continue
+          membersMap.set(`${repo}#${num}`, card.title)
+          const titles = cardsOf.get(repo) ?? []
+          if (!titles.includes(card.title)) cardsOf.set(repo, [...titles, card.title])
+          const last = entry.repoAskedAt.get(repo) ?? 0
+          if (now - last >= prPollMs) dueRepos.add(repo)
+        }
       }
 
       if (dueRepos.size === 0) {

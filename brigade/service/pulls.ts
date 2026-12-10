@@ -7,7 +7,7 @@ import type { QuickAnswers } from '../quick.ts'
 import { answerFor, GH_ARGV, parsePrList } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import type { Card } from '../types'
-import { cardRepo, prNumber } from '../view.ts'
+import { cardPrs, cardRepo, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
 import type { Leads } from './leads.ts'
@@ -81,14 +81,15 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
     const answers = { base: new Map<number, GhPr>(), named: new Map<string, Map<number, GhPr>>() }
-    for (const card of cards) {
-      const repo = card.repo === undefined ? base : cardRepo(card)
-      const number = Number(prNumber(card))
+    // Each pull request a card carries (GRIM-415); one that names no repository is the pinned one's.
+    for (const p of cards.flatMap(card => cardPrs(card))) {
+      const repo = p.repo === undefined ? base : cardRepo(p)
+      const number = Number(prNumber(p))
       if (repo === undefined || !number) continue
-      wanted.set(repo, (wanted.get(repo) ?? new Map()).set(number, card.prState))
+      wanted.set(repo, (wanted.get(repo) ?? new Map()).set(number, p.prState as Card['prState']))
       const row = known.get(repo)?.rows?.get(number)
       if (!row) continue
-      if (card.repo === undefined) answers.base.set(number, row)
+      if (p.repo === undefined) answers.base.set(number, row)
       else answers.named.set(repo, (answers.named.get(repo) ?? new Map()).set(number, row))
     }
     // Merge compares the pinned name with a row's, so it is spelled as `gh` spells it once there is a row.

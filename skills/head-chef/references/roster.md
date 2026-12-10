@@ -70,6 +70,11 @@ the file itself.
 - `pr` and `prState` are the session's pull request, once it has one: its
   number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
   a draft pull request has its own grey pill and group.
+- `prs` holds a session's pull requests when it has more than one, up to 3,
+  in place of `pr` and `prState`: each item is `{ "pr": "994", "prState":
+  "open" }`, with its own `repo` when it is in another repository than the
+  card's. A card carries `pr` or `prs`, never both. Each pull request on the
+  card shows in Pull requests and gets its own notes.
 - `repo` is the pull request's repository, as `owner/name` with no host, when
   that pull request is in another repository than your own working folder's.
   Leave it out for a pull request in your own repository. The pane asks `gh`
