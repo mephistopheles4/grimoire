@@ -339,7 +339,7 @@ test('claim 6: a lead sees and steers its own members alone, and takes back thos
 
 // --- what the owner presses ---
 
-test('claim 9: the owner answers a request once, and allows a long one only after loading the whole of it', async () => {
+test('claim 9: the owner answers a request once, and allows a long one with no load first', async () => {
   await serve();
   const lead = await app();
   await run(lead, 'worker');
