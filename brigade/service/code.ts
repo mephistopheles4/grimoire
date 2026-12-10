@@ -29,8 +29,8 @@ import { mayRun, typescriptOf } from './typescript.ts'
 import type { Typescript } from './typescript.ts'
 import { CODE_REFUSALS, refuse, Refused, REFUSALS } from './words.ts'
 
-const PATH = 'a full path, or one from the top of your own worktree or of a folder your chat works in.'
-const FILE = { file: { type: 'string', description: `The file: ${PATH}` } }
+const PATH = 'a full path, or one from your own worktree or chat folder.'
+const FILE = { file: { type: 'string', description: `File: ${PATH}` } }
 const SYMBOL = {
   ...FILE,
   line: { type: 'integer', minimum: 1, description: 'The line the symbol is on, from 1.' },
