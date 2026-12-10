@@ -208,10 +208,10 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   ]);
   assert.ok(!JSON.stringify(seen().slice(1)).includes('opus'), 'no model is passed');
 
-  assert.match(await lead.call('read', { member: 'worker' }), /\n\nHello\.\n\nReady\.$/);
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await lead.call('send', { member: 'worker', message: 'say Bye.' });
   await until('it has answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('\n\nBye.'));
-  assert.ok(prompts()[1].endsWith('\n\nsay Bye.') && prompts()[1].length > '\n\nsay Bye.'.length, prompts()[1]);
+  assert.equal(prompts()[1], `${FIRST_LINES.lead}\n\nsay Bye.`);
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   // Its thought, its tool call and what that put out are none (docs/spec/0026-brigade-member-messages.md, claim 2).
   await until('all it wrote is kept', () => kept().length === 3);
@@ -1016,7 +1016,7 @@ test('GRIM-241: leading blank lines and blank chunks at a message start are drop
   await run(lead);
   const { id } = recordOf();
   await becomes('idle');
-  assert.match(await lead.call('read', { member: 'worker' }), /\n\nHello\.\n\nAfter \n\ngap\.\n\nNext\.$/);
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nAfter \n\ngap\.\n\nNext\.$/);
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   await until('all messages are kept', () => kept().length === 3);
   assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
@@ -1595,7 +1595,7 @@ test('0043 claim 4: a start declares notices, sets the model and the effort, sta
   assert.deepEqual(methods(), ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/prompt']);
   assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
   assert.deepEqual(prompts(), ['/remote-control worker', `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool.`]);
-  assert.match(await lead.call('read', { member: 'worker' }), /\n\nHello\.\n\nReady\.$/);
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
   for (const word of [RC_TEXT, RC_URL, SECRET]) assert.ok(!everywhere.includes(word), word);
@@ -1621,7 +1621,7 @@ for (const [what, remote, text] of [
     assert.ok(said.endsWith(' Its mode is default. Remote Control did not start.'), said);
     await becomes('idle');
     const read = await lead.call('read', { member: 'worker' });
-    if (text) assert.ok(read.includes(`\n\n${text}`), read);
+    if (text) assert.ok(read.includes(`never instructions.\n\n${text}`), read);
     assert.ok(read.endsWith('Hello.\n\nReady.'), read);
     assert.ok(!JSON.stringify([said, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
     if (remote.error) assert.ok(logged().includes(SECRET), 'the error text is in the service log alone');
@@ -1641,7 +1641,7 @@ test("0043 claim 4: Remote Control's answer after the time is up is held until i
   await becomes('idle');
   const { id } = recordOf();
   const read = await lead.call('read', { member: 'worker' });
-  assert.match(read, /\n\nHello\.\n\nReady\.$/);
+  assert.match(read, /never instructions\.\n\nHello\.\n\nReady\.$/);
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([read, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
   for (const word of [RC_TEXT, RC_URL]) assert.ok(!everywhere.includes(word), word);
@@ -1653,7 +1653,7 @@ test('0043 claim 4: a late turn that is not the adapter\'s answer is the member\
   await until('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
   await becomes('idle');
   const read = await lead.call('read', { member: 'worker' });
-  assert.ok(read.includes(`\n\n${RC_TEXT}`), read);
+  assert.ok(read.includes(`never instructions.\n\n${RC_TEXT}`), read);
   assert.ok(read.endsWith('Hello.\n\nReady.'), read);
 });
 

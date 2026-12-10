@@ -98,7 +98,7 @@ test('the band says the versions differ from the word the listener writes in run
 test('the band says what the voices\' words in run/voices mean, in one line, and nothing for an unknown word', () => {
   const [heard, noEcho, unmixed] = ['heard\n', 'no-echo\n', 'unmixed\n'].map(voicesNote);
   for (const note of [heard, noEcho, unmixed]) assert.ok(typeof note === 'string' && note !== '' && !note.includes('\n'));
-  assert.equal(new Set([heard, noEcho, unmixed]).size, 3, 'each word has its own meaning');
+  assert.equal(new Set([heard, noEcho, unmixed, voicesNote('mismatch\n')]).size, 4, 'each word has its own meaning');
   assert.equal(voicesNote('unmixed\nheard\n'), `${heard} ${unmixed}`, 'in a fixed order, whatever the file\'s');
   assert.equal(voicesNote('heard\nunmixed\n'), voicesNote('unmixed\nheard\n'));
   assert.equal(voicesNote('heard\nheard\n'), heard, 'a word twice is one line');

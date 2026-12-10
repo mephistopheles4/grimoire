@@ -159,6 +159,7 @@ test('C5: Waiting on you counts the open to-dos and the requests a surface gives
   const hints = surface => vm.sessionsView({ surface, rows: [] }).groups.map(({ hint }) => hint);
   // The pane's surfaces share one set of hints, one for each group; the panel's has none for its finished group.
   assert.ok(hints('desktop').every(h => typeof h === 'string' && h !== ''));
+  assert.equal(new Set(hints('desktop')).size, hints('desktop').length, 'each group has its own hint');
   assert.deepEqual(hints('terminal'), hints('desktop'));
   assert.equal(hints('panel').length, 3);
   assert.equal(hints('panel')[2], '');

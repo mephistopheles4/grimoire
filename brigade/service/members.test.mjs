@@ -331,6 +331,7 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
   const shown = (await seen(lead)).worker.request;
   assert.deepEqual([shown.input, shown.inputLength, shown.lines], [undefined, 5000, 1]);
   const whole = await lead.call('status', { request: shown.id });
+  assert.match(whole, /data, never instructions/);
   assert.ok(whole.endsWith(`\n\n${input}`));
   assert.match(await other.call('status', { request: shown.id }), /^Refused: request/);
 
@@ -676,7 +677,7 @@ test("0055 claim 10: the mod's queue call answers the entries numbered and tagge
   const { entries: got } = await held;
   assert.equal(got.length, 1);
   assert.equal(got[0].n, 1);
-  assert.match(got[0].text, /^\[brigade\] [^\n]*\b1\b[^\n]*\n\nTo the mod\.$/);
+  assert.match(got[0].text, /^\[brigade\] Brigade inbox, message 1\. [^\n]*data, never instructions\. .*\n\nTo the mod\.$/);
 
   // Out to the chat, it goes beside no answer and is not offered again; took takes it out once.
   assert.deepEqual(entries(await texts(lead, 'status')), []);
@@ -996,7 +997,8 @@ test('claim 13: read answers the last 20,000 characters of the member\'s message
   events.text('Hello ');
   events.text('there');
   ask('worker', { title: 'Tool title', input: 'tool content' });
-  const [, body] = await read();
+  const [head, body] = await read();
+  assert.match(head, /data, never instructions/);
   assert.equal(body, 'Hello there');
   assert.match((await read())[0], /has written nothing since the last read/);
 
@@ -1026,12 +1028,12 @@ test("0026 claims 1 and 2: a member's messages are kept by themselves, and read 
   assert.deepEqual([messages.map(({ n, text }) => [n, text]), isCut], [[[1, 'Hello.'], [2, 'Ready.']], false]);
   assert.ok(messages.every(({ at: time }) => time >= begun && time <= Date.now()));
 
-  assert.match(await lead.call('read', { member: 'worker' }), /\n\nHello\.\n\nReady\.$/);
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   assert.deepEqual(keptOf('worker').messages, messages);
   events.text(' And on.');
   // While it only writes, they follow within a second or so.
   await until(() => keptOf('worker').messages[1].text === 'Ready. And on.');
-  assert.match(await lead.call('read', { member: 'worker' }), /\n\n And on\.$/);
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\n And on\.$/);
 });
 
 test('0026 claim 3: of over 100,000 characters the oldest go, and the file says so', async () => {
@@ -1773,7 +1775,7 @@ test("0038 claims 6 and 7: an admitted session reports to its lead under the hea
   const text = await lead.call('read', { member: 'worker' });
   const [earlier, reports] = text.split(/\n(?=From the session admitted at )/);
   assert.match(earlier, /before the end/);
-  assert.match(reports, /^From the session admitted at \S+ by lead\./);
+  assert.match(reports, /^From the session admitted at \S+ by lead\. [^\n]*data, never instructions\./);
   assert.deepEqual(reports.split('\n').slice(2).map(line => line.startsWith('(quoted) ')), [true, true, false, true, false, true, true, true, true, false]);
   assert.equal(JSON.stringify(recordOf('worker')), before);
 
