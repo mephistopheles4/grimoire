@@ -195,7 +195,9 @@ for during the build, by voice, relayed by the lead session: "Actually I would e
 set it to ten. I don't think anything should ever go over ten." It covers every
 athanor run, and no command has a longer limit of its own. athanor's default is 30,
 and a stuck test had held one of the two slots for over 21 minutes. The limit counts
-the time in the container, not the wait for a slot or the image build.
+the time in the container, not the wait for a slot or the image build. GRIM-414 later
+raised it to 20, on the owner's word: the full check ran past 10 minutes when several
+runs shared the machine, which forced host fallbacks.
 `CONTRIBUTING.md` says so where it explains exit 124.
 
 `args` is supported by the athanor commit `CONTRIBUTING.md` pins. No `base`: the
