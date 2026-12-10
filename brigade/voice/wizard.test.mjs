@@ -271,7 +271,7 @@ test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a sec
 // GRIM-388: Phonon's English voices, as `voices` answers them: Everly first, then 36 more.
 const VOICES_37 = [{ id: 'everly', name: 'Everly', lang: 'en' }, ...Array.from({ length: 36 }, (_, i) => ({ id: `voice-${i + 1}`, name: `Voice ${i + 1}`, lang: 'en' }))];
 
-test('GRIM-388: the Voice step shows six voices, Everly first and kept, and Show all 37 opens the rest; Play is dashed with how far the download has to go until Phonon arrives', async () => {
+test('0054 claim 30: the Voice step shows six voices, Everly first and kept, and Show all 37 opens the rest; Play is dashed with how far the download has to go until Phonon arrives', async () => {
   let progress = { data: { running: false } };
   const w = wizard({
     state: { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } },
@@ -310,7 +310,7 @@ test('GRIM-388: the Voice step shows six voices, Everly first and kept, and Show
   assert.doesNotMatch(textOf(w.it.draw()), /The voices play once/);
 });
 
-test('GRIM-388: a kept voice past the first six opens the whole list, so the chosen row is always on screen', async () => {
+test('0054 claim 30: a kept voice past the first six opens the whole list, so the chosen row is always on screen', async () => {
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'voice-20', mic: 'Desk Mic One', installing: false } },
     plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
@@ -325,4 +325,31 @@ test('GRIM-388: a kept voice past the first six opens the whole list, so the cho
   assert.equal(radios.findIndex(r => r.props.checked), 20);
   assert.equal(buttonOf(w.it.draw(), 'Show all 37'), undefined);
   assert.doesNotMatch(textOf(w.it.draw()), /The voices play once/, 'Phonon is here');
+});
+
+test('0054 claim 30: a voice not on this computer plays through its own Play, and Finish keeps it only once it is here', async () => {
+  const offered = VOICES_37.map(v => ({ ...v, here: v.id === 'everly' }));
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    voices: { data: { voices: offered, kept: 'everly' } },
+    play: { data: { played: true } },
+    choose: { data: { chosen: true } },
+  });
+  await w.it.openAt('voice');
+  await settle();
+  const playOf = name => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === `Play ${name}`);
+  assert.equal(playOf('Voice 1').props['aria-disabled'], undefined, 'Play works on a voice not on disk once Phonon is');
+  nodes(w.it.draw()).filter(n => n.tag === 'input' && n.props.name === 'voice')[1].props.onchange(); // Voice 1
+  assert.equal(buttonOf(w.it.draw(), 'Finish').props['aria-disabled'], 'true', 'Finish waits for the voice');
+  assert.match(textOf(w.it.draw()), /Press Play to bring this voice here\./);
+  playOf('Voice 1').props.onclick();
+  await settle();
+  assert.deepEqual(w.calls.filter(c => c.act === 'play'), [{ act: 'play', voice: 'voice-1' }]);
+  assert.equal(buttonOf(w.it.draw(), 'Finish').props['aria-disabled'], undefined, 'it is here once it played');
+  assert.doesNotMatch(textOf(w.it.draw()), /Press Play to bring/);
+  await press(w, 'Finish');
+  assert.equal(w.calls.find(c => c.act === 'choose').voice, 'voice-1');
 });

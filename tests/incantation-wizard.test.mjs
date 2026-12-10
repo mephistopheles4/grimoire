@@ -165,7 +165,7 @@ test('0054 claim 15: hear records one line into the named mic and answers its wo
   assert.deepEqual([missing.code, missing.lines], [1, [WIZARD_LINES.hearing]]);
 });
 
-test('0054 claim 16: play speaks the named voice\'s own line, and refuses a voice that is not offered', async t => {
+test('0054 claims 16 and 29: play speaks the named voice\'s own line, fetches a voice not on disk first, and refuses a voice that is not offered', async t => {
   const said = [];
   const loadEngine = async (name, settings) => ({ synthesize: async text => (said.push([settings.profile, settings.ttsOnly, text]), Buffer.from('RIFF')), close() {} });
   const player = { play: () => ({ done: Promise.resolve(true), stop() {} }) };
@@ -191,7 +191,7 @@ test('0054 claim 16: play speaks the named voice\'s own line, and refuses a voic
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
 });
 
-test('0054 S12: voices lists all 37 of Phonon\'s English voices, Everly first, each with its language, and every wizard refusal names its next step', async t => {
+test('0054 claim 29: voices lists all 37 of Phonon\'s English voices, Everly first, each with its language, and every wizard refusal names its next step', async t => {
   const r = await wizard(['voices']);
   t.after(r.remove);
   assert.equal(r.json.kept, null);

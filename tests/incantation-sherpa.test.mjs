@@ -151,7 +151,7 @@ test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the r
   }
 });
 
-test('claim 16: health and profiles require all six runtime parts and the runtime interpreter', async () => {
+test('claim 16 and 0054 claim 29: health and profiles require all six runtime parts, the runtime interpreter and the voice\'s own file', async () => {
   const f = fixture();
   try {
     const engine = (exists = () => true) => makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists });

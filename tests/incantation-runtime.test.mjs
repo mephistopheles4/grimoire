@@ -635,7 +635,7 @@ test('0054 claim 12: the install fetches the voice before the hearing model, and
   }
 });
 
-test('GRIM-388: a part that gained a pinned file fetches that file alone, keeps the ones on disk after hashing them again, and the plan sizes it by what it fetches', async () => {
+test('0054 claim 27: a part that gained a pinned file fetches that file alone, keeps the ones on disk after hashing them again, and the plan sizes it by what it fetches', async () => {
   const f = fixture();
   try {
     await install(f);
@@ -662,7 +662,7 @@ test('GRIM-388: a part that gained a pinned file fetches that file alone, keeps 
   }
 });
 
-test('GRIM-388: the real table pins the file of every English voice offered, from Phonon\'s voice catalog at its full commit, and the Phonon part is about 113 MB', () => {
+test('0054 claim 26: the real table pins the file of every English voice offered, from Phonon\'s voice catalog at its full commit, and the Phonon part is about 113 MB', () => {
   const catalog = FILES.find(g => g.part === 'phonon' && g.base.startsWith('/gradium/phonon-voices/'));
   assert.equal(catalog.base, '/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/');
   const pinned = new Set(catalog.files.map(([file]) => file));
@@ -686,7 +686,7 @@ function servedOpt() {
   return m;
 }
 
-test('GRIM-388: an install with no optional voice works as before; the plan says what the voices would add, and an install fetches them alone', async () => {
+test('0054 claim 27: an install with no optional voice works as before; the plan says what the voices would add, and an install fetches them alone', async () => {
   const f = fixture();
   try {
     await install(f); // today's install: the table had no optional file
@@ -709,7 +709,7 @@ test('GRIM-388: an install with no optional voice works as before; the plan says
   }
 });
 
-test('GRIM-388: fetchOptional brings one optional voice, checked, and nothing else; it refuses a required file and a part not on disk', async () => {
+test('0054 claim 28: fetchOptional brings one optional voice, checked, and nothing else; it refuses a required file and a part not on disk', async () => {
   const f = fixture();
   try {
     const log = [];

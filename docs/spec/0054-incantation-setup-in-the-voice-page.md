@@ -22,6 +22,7 @@ Tier: Thorough, cut into four tickets, each its own session. It matches no label
 - [S12. T2: the wizard as built](#s12-t2-the-wizard-as-built)
 - [S13. T3: Wisp settings as built](#s13-t3-wisp-settings-as-built)
 - [S14. T4: install opens the page](#s14-t4-install-opens-the-page)
+- [S15. Every English voice (GRIM-388)](#s15-every-english-voice-grim-388)
 
 <!-- /toc -->
 
@@ -56,7 +57,7 @@ The page talks to the voice server through new page tools for the plan, an insta
 
 ## S3. Install is the yes
 
-Today `SKILL.md`'s Install section has the person type a yes in the chat before anything downloads, because on a first install no mic is open. With the wizard, the page shows the same plan, and **the press of Install on the page is that yes.** A part needed later gets its own plan and its own press. A heard turn never starts a download.
+Today `SKILL.md`'s Install section has the person type a yes in the chat before anything downloads, because on a first install no mic is open. With the wizard, the page shows the same plan, and **the press of Install on the page is that yes.** A part needed later gets its own plan and its own press. A heard turn never starts a download. One press besides Install fetches: **Play** on a voice not on this computer brings that voice's one file, and the press is the yes for it (S15).
 
 `SKILL.md`'s Install section then shrinks to checking Node and uv and opening the page (T4). Until T4 lands, the typed yes stays as it is, and `setup.mjs runtime plan` and `runtime install` keep working from the chat.
 
@@ -120,6 +121,7 @@ Decision 109, the lead's pick, flagged for the owner. Wisp settings gets three r
 
 - **The download.** Cohere's files come from `huggingface.co` and redirect to `us.aws.cdn.hf.co` (the ONNX files) or to `huggingface.co` itself (`tokenizer.json`), the two Hugging Face hosts the installer already names in `SOURCES` and `HOSTS`; this was checked against the pinned commit before revision 2. No host is added. If a Cohere file ever redirects elsewhere, the installer refuses it as it refuses any host the table does not name, and the host list changes only by the owner's decision. The plan line `hosts …` stays for the chat's plan; the page shows no hosts (S2).
 - **No sign-in and no token.** The installer sends no cookie, token or credential to any host (incantation C43), and the worker runs with `HF_HUB_OFFLINE=1`. Nothing asks for or stores a Hugging Face account.
+- **The voices.** Phonon's English voices come from `gradium/phonon-voices` at `da6c9ec0d47be8df5c87c730a3aa97187f3229c3`, Apache-2.0 and ungated, from the same Hugging Face hosts. No host is added (S15).
 - **No redistribution.** Grimoire ships no model file and no voice sample: every model is fetched from its own repository, at its pinned commit, by the person's own install.
 - **Audio and text.** The worker reads a turn's audio from its stdin and answers on its stdout. It writes no file, opens no socket and keeps nothing between turns. The written-out words reach the chat, as Parakeet's do.
 
@@ -159,8 +161,8 @@ T1's claims. Each of 1 to 9 has a test that can fail; 7 also has a manual check,
 ## S11. Open
 
 - **Cohere on each platform.** The pinned onnxruntime is 1.32.0 on every lock but Intel macOS (1.23.2). Cohere's q4 graph was loaded and run on Windows x64 only. The others are checked when T2 makes Cohere the default: where it cannot load, that platform's wizard keeps Parakeet as its default, with no wording of a limit.
-- **Phonon's English catalog**: the real voice names and the line each says on **Play** (T2).
-- **Where `phonon-31m-en` downloads from,** and whether its size differs from today's 104 MB Phonon part (T2).
+- **Phonon's English catalog**: the real voice names and the line each says on **Play** (T2). Answered in S15.
+- **Where `phonon-31m-en` downloads from,** and whether its size differs from today's 104 MB Phonon part (T2). Answered in S15.
 - **The mic level before the runtime is on disk** in Codex and Antigravity, where the level comes from the voice server's meter (T2).
 - **Whether a line said in the mic test is kept.** The design keeps none (T2).
 
@@ -190,9 +192,9 @@ Each runs `setup.mjs` as the settings tool does today: the runtime's own Node, n
 
 **The install.** The page's press of Install calls `install` (S3). It runs `setup.mjs runtime install <model>` as a child of the server, which goes on when the page closes; a second `install` while one runs is refused. The installer now fetches the voice before the hearing model (`addon`, `detector`, `python`, `phonon`, `turn`, `hearing`), so Play works early; the plan's lines keep their order. A failed part shows its own state, and **Try again** runs the install again, which fetches only the parts that are not ok.
 
-**The page.** The wizard opens when `state` says setup is not done: no usable settings, or the runtime of the kept model missing. A later visit opens on the summary, from Wisp settings (T3) and from `/incantation install` (T4). Cohere is chosen by default. In Codex's small form, a page with setup not done says `Voice is not set up` and `Press Expand to set it up.` The voice list draws one list for one language. The design's **Show all** appears only when the list holds more voices than fit, and today it holds one.
+**The page.** The wizard opens when `state` says setup is not done: no usable settings, or the runtime of the kept model missing. A later visit opens on the summary, from Wisp settings (T3) and from `/incantation install` (T4). Cohere is chosen by default. In Codex's small form, a page with setup not done says `Voice is not set up` and `Press Expand to set it up.` The voice list draws one list for one language: the first six voices, Everly first, and **Show all 37** for the rest (S15).
 
-**Answers to S11 for T2.** Phonon's English catalog is the one voice the runtime offers today, Everly, whose line on Play is `Hi, I'm Everly. This is how I sound.`; a voice added to `VOICES` and `VOICE_LANGUAGES` shows up with no change to the page. `phonon-31m-en` is today's Phonon part, unchanged. The mic level comes from the voice server's own capture in every app, since no app frame holds the mic. A line said in the mic test is kept nowhere. Cohere on macOS and Linux: CI installs it and hears an English and a French line on both (decision 127); Cohere stays the default on every platform where that passes.
+**Answers to S11 for T2.** Phonon's English catalog is the 37 voices of S15, each saying `Hi, I'm <name>. This is how I sound.` on Play; a voice added to the table in `lib.mjs` shows up with no change to the page. `phonon-31m-en` is today's Phonon part, unchanged, and the voices are S15's. The mic level comes from the voice server's own capture in every app, since no app frame holds the mic. A line said in the mic test is kept nowhere. Cohere on macOS and Linux: CI installs it and hears an English and a French line on both (decision 127); Cohere stays the default on every platform where that passes.
 
 **T2's claims.** Each has a test that can fail; 18 also has a manual check, recorded in the pull request.
 
@@ -240,3 +242,34 @@ The pre-install line of Wisp settings drops its `yet`: `Incantation is not set u
 23. `SKILL.md`'s Install runs only `listen.mjs stop` and `setup.mjs wizard plan cohere` in the chat, stops with the plan's `why` when `uv` is missing, says the press of Install on the page is the yes, and asks no yes in the chat.
 24. `/incantation install` typed at this computer opens the page with `setup` and goes on to the skill, and from elsewhere opens none; `open_voice` with `setup: true` answers that setup is on the page, refuses a `setup` that is not a boolean, and is held while voice is on; on both, the page's view says `setup: true` until an open without it.
 25. A page whose first view says `setup: true` opens on the summary when setup is done and on Welcome when it is not; a plain page with setup done opens as before.
+
+## S15. Every English voice (GRIM-388)
+
+The Voice step offers all of Phonon's English voices, as the design's step 5 draws it. The owner asked for every English voice. The lead chose to keep the 36 beyond Everly optional and to let Play fetch one; the rest are this build's picks, flagged in GRIM-388.
+
+**The catalog.** `gradium/phonon-voices` at `da6c9ec0d47be8df5c87c730a3aa97187f3229c3`, the revision ptts 0.7.1 itself defaults to, is Apache-2.0 and ungated, and needs no sign-in. Its `voices.jsonl` holds 37 voices whose language is `en`: 12 American, 13 British and 12 characters. All 37 are offered. Each is one 256,136-byte file under `voices/`, pinned by size and sha256 in the Phonon part's group. The voices come from `huggingface.co` and its CDN, hosts the installer names already. `phonon-31m-en` is unchanged: same repository, commit and 104 MB.
+
+**Everly is required, the rest optional.** Everly's file and the catalog are required, as today. The other 36 files are optional: a fourth element, `true`, on their rows. An install that holds Everly alone keeps working, unchanged:
+
+- The guard, a part's state and `checkRuntime` read the required files alone. `verify` checks an optional file that is on disk and passes over one that is not.
+- The engine offers a voice, and `choose` keeps it, only when its own file is on disk. `health()` asks for the kept voice's file.
+- The plan says what the optional files would add on a present part, as `phonon optional missing <n> MB` (10 MB today), and counts it in the total. The page reads parts alone, so it does not show that line.
+- An install fetches every file not on disk, optional ones included, so a fresh install brings all 37 inside the Phonon part, about 113 MB. A pinned file already on disk is kept, copied into the stage and hashed again, and never fetched twice.
+
+**The worker** names its voice by the catalog's `voice_id`, so no voice name can match two voices.
+
+**Ids.** A voice's id is its name in lower case, with its words joined by hyphens: `everly`, `elodie-rose`, `captain-silas-blackwater`. `voice_setup` takes one up to 32 characters long. `brigade/voice/settings.ts` keeps the same ids, and a test holds the two copies equal.
+
+**The Voice step.** Six voices, Everly first and chosen by default, then **Show all 37**, which opens the rest. A kept voice past the first six opens the whole list. One constant in `wizard.js`, `FIRST_VOICES`, sets the six; the owner decides on the six after trying the step. `voices` answers each voice with `here`, whether its file is on this computer.
+
+- **Before Phonon is on disk,** every Play is dashed, and the line under the heading says how far the download has to go: `The voices play once Phonon is on this computer: <n> of <m> MB.`, counting the parts up to Phonon in the order they download. With no install running, it says the line alone.
+- **Once Phonon is on disk,** every Play works. **Play on a voice not on this computer fetches that voice's one file first**, from its pin and checked as any download, renamed into place beside Everly; the press is the yes for that 256 KB. A fetch that fails plays nothing and gives `play`'s refusal, with its next step.
+- **Finish** keeps only a voice that is on this computer. While the chosen voice is not, Finish waits and says `Press Play to bring this voice here.`
+
+**S15's claims.** Each has a test that can fail.
+
+26. The pins hold the file of every English voice offered, at the catalog's full commit: Everly's required with `voices.jsonl`, the 36 others optional, and the Phonon part is 113 MB.
+27. An install with no optional voice passes the guard, `checkRuntime` and `verify`; its plan says `phonon optional missing <n> MB`; an install then fetches the optional files alone; a part that gained a file fetches that file alone and keeps the rest after hashing them again.
+28. `fetchOptional` brings one optional file of a part on disk, checked against its pin, and leaves nothing else; it refuses a required file, a path that leaves the folder, a part not on disk and bytes that miss the pin.
+29. The engine offers a voice only when its file is on disk, and names it to the worker by its `voice_id`; `voices` lists all 37, Everly first, each with `here`; `play` on a voice not on disk fetches it first, and a failed fetch plays nothing.
+30. The Voice step shows six voices, Everly first and chosen, and **Show all 37** opens the rest; a kept voice past six opens the list; Play is dashed with how far the download has to go until Phonon arrives; Finish keeps a voice not on disk only once its Play brought it.
