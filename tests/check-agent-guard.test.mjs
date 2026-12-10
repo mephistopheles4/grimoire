@@ -183,6 +183,7 @@ test('a settings file or guard script spelled in another case fails the check', 
 // Codex's and Antigravity's hooks files (GRIM-410), written here from the
 // spec and not read from the files: each runs the guard with its harness's
 // flag, found from the session's folder upward.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const findGuard = harness => `node -e "const f=require('node:fs'),p=require('node:path'),u=require('node:url');let d=process.cwd();for(;;){const s=p.join(d,'scripts','agent-check-guard.mjs');if(f.existsSync(s)){import(u.pathToFileURL(s).href).then(m=>m.main(['--harness=${harness}'])).catch(()=>{});break}const up=p.dirname(d);if(f.existsSync(p.join(d,'.git'))||up===d)break;d=up}"`;
 const HARNESS_HOOKS = {
   '.codex/hooks.json': { hooks: { PreToolUse: [{ matcher: '^Bash$', hooks: [{ type: 'command', command: findGuard('codex'), timeout: 15 }] }] } },
@@ -191,7 +192,6 @@ const HARNESS_HOOKS = {
 
 test('a harness hooks file fails the check when it holds anything but its guard entry, or is not JSON', () => {
   for (const [file, entry] of Object.entries(HARNESS_HOOKS)) {
-    const esc = file.replace(/\./g, '\\.');
     const edits = [
       JSON.stringify({ ...entry, extra: {} }),
       JSON.stringify(entry).replace('agent-check-guard.mjs', 'other.mjs'),
@@ -200,11 +200,11 @@ test('a harness hooks file fails the check when it holds anything but its guard 
     for (const text of edits) {
       const dir = tree();
       writeFileSync(join(dir, file), text);
-      assertFails(dir, new RegExp(`${esc} holds more or less than the one guard entry`));
+      assertFails(dir, new RegExp(`${esc(file)} holds more or less than the one guard entry`));
     }
     const bad = tree();
     writeFileSync(join(bad, file), '{ "hooks": ');
-    assertFails(bad, new RegExp(`${esc} is not JSON`));
+    assertFails(bad, new RegExp(`${esc(file)} is not JSON`));
   }
 });
 
@@ -220,7 +220,7 @@ test('a harness hooks file below the root fails the check', () => {
     const dir = tree();
     mkdirSync(join(dir, file, '..'), { recursive: true });
     writeFileSync(join(dir, file), '{}');
-    assertFails(dir, new RegExp(`${file.replace(/\./g, '\\.')} is a hooks file below the root`));
+    assertFails(dir, new RegExp(`${esc(file)} is a hooks file below the root`));
   }
 });
 
@@ -228,7 +228,7 @@ test('a hidden character in a harness hooks file fails the check', () => {
   for (const file of Object.keys(HARNESS_HOOKS)) {
     const dir = tree();
     appendFileSync(join(dir, file), '\n​\n');
-    assertFails(dir, new RegExp(`${file.replace(/\./g, '\\.')}:\\d+ holds U\\+200B`));
+    assertFails(dir, new RegExp(`${esc(file)}:\\d+ holds U\\+200B`));
   }
 });
 
@@ -240,6 +240,6 @@ test('a harness hooks file spelled in another case fails the check', () => {
     rmSync(join(dir, folder), { recursive: true });
     mkdirSync(join(dir, twin, '..'), { recursive: true });
     writeFileSync(join(dir, twin), content);
-    assertFails(dir, new RegExp(`${twin.replace(/\./g, '\\.')} is ${file.replace(/\./g, '\\.')} in another case`));
+    assertFails(dir, new RegExp(`${esc(twin)} is ${esc(file)} in another case`));
   }
 });
