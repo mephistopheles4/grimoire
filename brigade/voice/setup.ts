@@ -33,11 +33,13 @@ const LIMIT_MS: Partial<Record<Act, number>> = { state: 20_000, plan: 20_000, ve
 export const LEVEL_IDLE_MS = 2_000
 /** How long a `level` ask with `after` waits for the capture's next digit before it answers what it has. */
 export const LEVEL_WAIT_MS = 1_000
+/** How long the mic list `devices` made stays good for a level capture, which then skips listing the mics again. */
+export const LISTED_MS = 30_000
 
 /** What runs setup.mjs: its arguments, and the answer's exit code and stdout. Replaced in the tests. */
 export type RunSetup = (args: string[], limitMs: number) => Promise<{ code: number; stdout: string }>
 /** What starts a long run of setup.mjs whose lines come as they are written. Replaced in the tests. */
-export type StartSetup = (args: string[], line: (text: string) => void, ended: (code: number) => void) => { stdin?: { end(): void }; stop(): void }
+export type StartSetup = (args: string[], line: (text: string) => void, ended: (code: number) => void) => { stdin?: { write(text: string): void; end(): void }; stop(): void }
 
 export type SetupOptions = {
   home?: string
@@ -88,7 +90,7 @@ function answerOf({ code, stdout }: { code: number; stdout: string }): SetupAnsw
 
 type PartState = 'ok' | 'failed' | 'skipped'
 /** A level capture: its newest digits, how many lines of digits came (`seq`), whether any came yet (`live`: the mic is open), and the asks waiting for the next. */
-type Level = { mic: string; stamp: string; digits: string; seq: number; live: boolean; waiting: Set<() => void>; askedAt: number; refused?: string; ended: boolean; run: { stdin?: { end(): void }; stop(): void } }
+type Level = { mic: string; stamp: string; digits: string; seq: number; live: boolean; waiting: Set<() => void>; askedAt: number; refused?: string; ended: boolean; run: ReturnType<StartSetup> }
 type Install = { hearing: string; done: Record<string, PartState>; fetched: number; ended: boolean; code?: number; why?: string; run: { stop(): void } }
 
 export type Setup = {
@@ -102,6 +104,8 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
   /** The level capture under way: which mic, its newest digits, and when the page last asked. */
   let level: Level | undefined
   let idle: ReturnType<typeof setInterval> | undefined
+  /** The mic list of the last `devices`, with its ids: kept here alone, in memory, never in a page's answer. */
+  let listed: { stamp: string; listing: object; at: number } | undefined
 
   function endLevel(): void {
     if (!level) return
@@ -146,7 +150,10 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
         now0.waiting.clear()
       }
       const lines: string[] = []
-      now0.run = start(['wizard', 'level', mic, stamp], text => {
+      // The list `devices` made a moment ago goes to the capture on its stdin, so it need not list the mics again
+      // (about 1.4 s on Windows). It checks the list against the stamp itself and lists them when they differ.
+      const fresh = listed !== undefined && listed.stamp === stamp && now() - listed.at < LISTED_MS ? listed : undefined
+      now0.run = start(['wizard', 'level', mic, stamp, ...(fresh ? ['listed'] : [])], text => {
         lines.push(text)
         try {
           const value = JSON.parse(text)
@@ -165,6 +172,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
           if ('refused' in said) now0.refused = said.refused
         }
       })
+      if (fresh) now0.run.stdin?.write(`${JSON.stringify(fresh.listing)}\n`)
       level = kept = now0
       idle = setInterval(() => {
         if (level && now() - level.askedAt > LEVEL_IDLE_MS) endLevel()
@@ -228,8 +236,13 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
         }
         return { data: { done } }
       }
-      case 'devices':
-        return answerOf(await run(['wizard', 'devices'], LIMIT_MS.devices!))
+      case 'devices': {
+        const got = answerOf(await run(['wizard', 'devices'], LIMIT_MS.devices!))
+        if (!('data' in got)) return got
+        const { listing, ...data } = got.data as { listing?: object; stamp?: unknown }
+        listed = listing && typeof data.stamp === 'string' ? { stamp: data.stamp, listing, at: now() } : undefined
+        return { data }
+      }
       case 'level':
         return levelOf(mic!, stamp!, inputs.after as string | undefined)
       case 'hear':

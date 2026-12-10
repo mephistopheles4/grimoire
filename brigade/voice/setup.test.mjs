@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS } from './setup.ts';
+import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS } from './setup.ts';
 import { OPENED, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mjs';
 
@@ -23,9 +23,9 @@ function fakeSetup(answers = {}) {
     return typeof got === 'function' ? got(args) : got;
   };
   const start = (args, line, ended) => {
-    const it = { args, line, ended, stdinEnded: false, stopped: false };
+    const it = { args, line, ended, written: '', stdinEnded: false, stopped: false };
     starts.push(it);
-    return { stdin: { end: () => (it.stdinEnded = true) }, stop: () => (it.stopped = true) };
+    return { stdin: { write: text => (it.written += text), end: () => (it.stdinEnded = true) }, stop: () => (it.stopped = true) };
   };
   return { runs, starts, run, start };
 }
@@ -187,5 +187,25 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
   assert.equal((await last).data.seq, 2);
   assert.deepEqual(await setup.answer({ act: 'level', mic: '1', stamp: STAMP, after: 'x' }), { refused: REFUSED.input });
   assert.deepEqual(await setup.answer({ act: 'devices', after: '1' }), { refused: REFUSED.input }, 'after belongs to level alone');
+  setup.close();
+});
+
+test('GRIM-386: the mic list devices made goes to the next level capture on its stdin, never to the page, and only while it is fresh and its stamp matches', async () => {
+  const LISTING = { row: 0, devices: [{ name: 'Desk Mic One', id: 'desk-one' }, { name: 'Headset Mic Two', id: 'headset-two' }] };
+  const fake = fakeSetup({ 'wizard devices': { code: 0, stdout: `${JSON.stringify({ ...MICS, listing: LISTING })}\n` } });
+  let clock = 0;
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start, now: () => clock });
+  assert.deepEqual(await setup.answer({ act: 'devices' }), { data: MICS }, 'the page gets no ids');
+  await setup.answer({ act: 'level', mic: '1', stamp: STAMP });
+  assert.deepEqual(fake.starts[0].args, ['wizard', 'level', '1', STAMP, 'listed']);
+  assert.deepEqual(JSON.parse(fake.starts[0].written), LISTING, 'the list, on stdin');
+  assert.ok(fake.starts[0].written.endsWith('\n') && !fake.starts[0].args.some(a => a.includes('desk-one')), 'never on a command line');
+  // Another stamp lists the mics again.
+  await setup.answer({ act: 'level', mic: '1', stamp: 'fedcba9876543210' });
+  assert.deepEqual([fake.starts[1].args, fake.starts[1].written], [['wizard', 'level', '1', 'fedcba9876543210'], '']);
+  // So does a list past its time.
+  clock += LISTED_MS;
+  await setup.answer({ act: 'level', mic: '0', stamp: STAMP });
+  assert.deepEqual([fake.starts[2].args, fake.starts[2].written], [['wizard', 'level', '0', STAMP], '']);
   setup.close();
 });

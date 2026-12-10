@@ -91,7 +91,8 @@ test('0054 claim 11: with no uv the plan is not ok and says why with the plan\'s
 test('0054 claim 15: devices lists the mics by name with the stamp, and marks the kept one once chosen', async t => {
   const r = await wizard(['devices']);
   t.after(r.remove);
-  assert.deepEqual(r.json, { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }, { index: 1, name: 'Headset Mic Two' }], kept: null });
+  // `listing` is for the voice server, which strips it before the page (GRIM-386): the list with its ids.
+  assert.deepEqual(r.json, { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }, { index: 1, name: 'Headset Mic Two' }], kept: null, listing: { row: 0, devices: DEVICES } });
   assert.ok(!r.lines.join('').includes(BIN), 'no path');
   const chosen = await runSetup(['choose', '1', STAMP, 'everly', 'cohere'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
   assert.equal(chosen.code, 0);
@@ -123,6 +124,27 @@ test('0054 claim 15: level answers digits alone while the page asks, and ends it
   assert.deepEqual([stale.code, stale.lines], [1, [WIZARD_LINES.stale]]);
   const silent = await wizard(['level', '0', STAMP], { home: r.home, capture: fakeMic(0).capture, levelMs: 50 });
   assert.deepEqual([silent.code, silent.lines], [1, [WIZARD_LINES.capture]]);
+});
+
+test('GRIM-386: level listed takes the list the voice server sends on stdin when its stamp matches, and lists the mics itself when not', async t => {
+  let listings = 0;
+  const list = async () => (listings++, LISTING);
+  const listed = (line, mic) => wizard(['level', '1', STAMP, 'listed'], { capture: mic.capture, list, stdinFirst: async () => line, stdinEnded: () => new Promise(done => setTimeout(done, 100)), clock: (() => { let at = 0; return () => (at += 30); })() });
+  const good = fakeMic(20, 8000, false);
+  const r = await listed(JSON.stringify({ row: 0, devices: DEVICES }), good);
+  t.after(r.remove);
+  assert.deepEqual([r.code, good.device?.name, listings], [0, 'Headset Mic Two', 0], 'no listing: the list sent was the one the stamp names');
+  for (const [line, why] of [[JSON.stringify({ row: 0, devices: DEVICES.slice(0, 1) }), 'another stamp'], ['not json', 'not a list'], [JSON.stringify({ row: 0, devices: [{ name: 1, id: 2 }] }), 'not whole'], [undefined, 'none came']]) {
+    const before = listings;
+    const mic = fakeMic(20, 8000, false);
+    const again = await listed(line, mic);
+    t.after(again.remove);
+    assert.deepEqual([again.code, mic.device?.name, listings - before], [0, 'Headset Mic Two', 1], `${why}: listed here`);
+  }
+  // A list that is out of date, whose mic gives no sound, is checked by listing: here the list changed, so it is stale.
+  const gone = await wizard(['level', '0', stampOf(DEVICES.slice(0, 1)), 'listed'], { capture: fakeMic(0).capture, list, stdinFirst: async () => JSON.stringify({ row: 0, devices: DEVICES.slice(0, 1) }), levelMs: 50 });
+  t.after(gone.remove);
+  assert.deepEqual([gone.code, gone.lines], [1, [WIZARD_LINES.stale]]);
 });
 
 test('0054 claim 15: hear records one line into the named mic and answers its words and language', async t => {
