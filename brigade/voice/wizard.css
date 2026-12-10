@@ -32,6 +32,7 @@
 /* One bordered list of choices, as I36's Joined list: a row of at least 44 px each. */
 .choices { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--ground); }
 .choices > li + li { border-top: 1px solid var(--line); }
+.choices > li.more { padding: 6px 6px; }
 .choice { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; cursor: pointer; }
 .choice:hover { background: var(--raised); }
 .choice.on { background: color-mix(in srgb, var(--raised) 70%, var(--ground)); }

@@ -267,3 +267,62 @@ test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a sec
   assert.match(textOf(w.it.draw()), /Voice is ready/);
   assert.equal(buttonOf(w.it.draw(), 'Finishing'), undefined);
 });
+
+// GRIM-388: Phonon's English voices, as `voices` answers them: Everly first, then 36 more.
+const VOICES_37 = [{ id: 'everly', name: 'Everly', lang: 'en' }, ...Array.from({ length: 36 }, (_, i) => ({ id: `voice-${i + 1}`, name: `Voice ${i + 1}`, lang: 'en' }))];
+
+test('GRIM-388: the Voice step shows six voices, Everly first and kept, and Show all 37 opens the rest; Play is dashed with how far the download has to go until Phonon arrives', async () => {
+  let progress = { data: { running: false } };
+  const w = wizard({
+    state: { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } },
+    plan: () => ({ data: PLAN }),
+    install: () => ((progress = { data: { running: true, hearing: 'cohere', done: {} } }), { data: { started: true } }),
+    progress: () => progress,
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: null } },
+    level: { data: { digits: '0' } },
+    voices: { data: { voices: VOICES_37, kept: null } },
+  });
+  await w.it.check();
+  await press(w, 'Begin');
+  await press(w, 'Continue');
+  await settle();
+  await press(w, 'Install');
+  progress = { data: { running: true, hearing: 'cohere', done: { addon: 'ok', detector: 'ok' } } };
+  await w.tick();
+  await press(w, 'Set up the mic');
+  await settle();
+  await press(w, 'Continue');
+  await settle();
+  const radios = () => nodes(w.it.draw()).filter(n => n.tag === 'input' && n.props.name === 'voice');
+  assert.deepEqual(radios().map(r => r.props.checked), [true, false, false, false, false, false], 'six voices, Everly first and chosen');
+  assert.match(textOf(w.it.draw()), /Everly .*the default voice/);
+  const plays = () => nodes(w.it.draw()).filter(n => n.tag === 'button' && /^Play /.test(n.props['aria-label'] ?? ''));
+  assert.ok(plays().every(b => b.props['aria-disabled'] === 'true'), 'Play is dashed before Phonon is here');
+  // The parts up to Phonon, in download order: addon 9, detector 1, python 190 and Phonon 104 MB.
+  assert.match(textOf(w.it.draw()), /The voices play once Phonon is on this computer: 10 of 304 MB\./);
+  keepsTheRules(textOf(w.it.draw()));
+  await press(w, 'Show all 37');
+  assert.equal(radios().length, 37);
+  assert.equal(buttonOf(w.it.draw(), 'Show all 37'), undefined, 'Show all is gone once the rest is open');
+  progress = { data: { running: true, hearing: 'cohere', done: { addon: 'ok', detector: 'ok', python: 'ok', phonon: 'ok' } } };
+  await w.tick();
+  assert.ok(plays().every(b => b.props['aria-disabled'] === undefined), 'every Play works once Phonon is here');
+  assert.doesNotMatch(textOf(w.it.draw()), /The voices play once/);
+});
+
+test('GRIM-388: a kept voice past the first six opens the whole list, so the chosen row is always on screen', async () => {
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'voice-20', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    voices: { data: { voices: VOICES_37, kept: 'voice-20' } },
+  });
+  await w.it.openAt('voice');
+  await settle();
+  const radios = nodes(w.it.draw()).filter(n => n.tag === 'input' && n.props.name === 'voice');
+  assert.equal(radios.length, 37);
+  assert.equal(radios.findIndex(r => r.props.checked), 20);
+  assert.equal(buttonOf(w.it.draw(), 'Show all 37'), undefined);
+  assert.doesNotMatch(textOf(w.it.draw()), /The voices play once/, 'Phonon is here');
+});

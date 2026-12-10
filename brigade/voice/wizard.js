@@ -21,6 +21,7 @@ function createSetupWizard(given) {
   const PART_NAMES = { addon: 'Mic and speaker addon', detector: 'Speech detector', python: 'Python for the voice', turn: 'Turn detector', phonon: 'Voice: Phonon English' };
   const partName = (part, hearing) => (part === 'hearing' ? `Hearing: ${modelName(hearing)}` : PART_NAMES[part] ?? part);
   const STEPS = ['Hearing', 'Download', 'Mic', 'Voice'];
+  const FIRST_VOICES = 6; // the voices the Voice step shows before Show all, as the design draws it
 
   let st; // the newest `state`
   let step; // where the wizard is, or undefined when it is not shown
@@ -40,6 +41,7 @@ function createSetupWizard(given) {
   let lastAt;
   let heard; // the line said in the mic test: kept on this page alone, until the next one
   let voices;
+  let allVoices = false; // Show all opens the voices past the first few (setup-design.md, step 5)
   let voice = 'everly';
   let playing;
   const busy = new Set();
@@ -262,6 +264,15 @@ function createSetupWizard(given) {
   const hasFailed = () => prog?.ended === true && !prog.ok;
   const isDownloaded = () => plan?.ok === true && missing().every(p => isHere(p.part));
   const doneMb = () => missing().reduce((n, p) => n + (isHere(p.part) ? p.mb : 0), 0);
+  /** How far the download has to go before Play works: the parts up to Phonon, in the order they download. */
+  function untilVoice() {
+    const all = missing();
+    const upTo = all.slice(0, all.findIndex(p => p.part === 'phonon') + 1);
+    const line = 'The voices play once Phonon is on this computer';
+    if (!isInstalling() || !upTo.length) return `${line}.`;
+    const done = upTo.reduce((n, p) => n + (isHere(p.part) ? p.mb : 0), 0);
+    return `${line}: ${done} of ${mb(upTo.reduce((n, p) => n + p.mb, 0))}.`;
+  }
 
   // --- drawing ---
 
@@ -400,7 +411,12 @@ function createSetupWizard(given) {
 
   function VOICE() {
     const here = isHere('phonon');
-    const list = (voices?.voices ?? []).map(v => h('li', { key: v.id },
+    const offered = voices?.voices ?? [];
+    // The first few, Everly first, and the kept voice wherever it sits; Show all opens the rest.
+    const chosenAt = offered.findIndex(v => v.id === voice);
+    const open = allVoices || chosenAt >= FIRST_VOICES || offered.length <= FIRST_VOICES + 1;
+    const shown = open ? offered : offered.slice(0, FIRST_VOICES);
+    const list = shown.map(v => h('li', { key: v.id },
       h('label', { class: `choice${voice === v.id ? ' on' : ''}` },
         h('input', { class: 'radio', type: 'radio', name: 'voice', checked: voice === v.id, onchange: () => { voice = v.id; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.id === 'everly' && h('span', { class: 'facts' }, h('span', {}, 'the default voice'))),
@@ -410,9 +426,10 @@ function createSetupWizard(given) {
       strip(),
       h('h2', { tabindex: '-1' }, 'Choose Wisp’s voice'),
       h('p', {}, 'Press play to hear it say a line. Wisp answers in English with the voice you keep, whatever language you speak to it.'),
-      !here && h('p', { class: 'small soft' }, 'The voices play once Phonon is on this computer.'),
+      !here && h('p', { key: 'until', class: 'small soft' }, untilVoice()),
       noteAt('voices'), note?.place?.startsWith('play ') && noteAt(note.place),
-      h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list),
+      h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list,
+        !open && h('li', { key: 'all', class: 'more' }, button(`Show all ${offered.length}`, () => { allVoices = true; render(); }, { look: 'text-button', key: 'all' }))),
       noteAt('finish'),
     ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });
   }

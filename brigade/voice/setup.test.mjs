@@ -43,6 +43,7 @@ test('0054 claim 13: voice_setup is the page\'s alone, and no answer\'s text hol
     assert.equal(await page.setup({ act: 'devices', mic: '0' }), REFUSED.input, 'an input the act does not take');
     assert.equal(await page.setup({ act: 'level', mic: 'x', stamp: STAMP }), REFUSED.input);
     assert.equal(await page.setup({ act: 'plan', hearing: 'whisper' }), REFUSED.input);
+    for (const voice of ['-everly', 'the--thing', 'Everly', 'a'.repeat(33)]) assert.equal(await page.setup({ act: 'play', voice }), REFUSED.input, voice);
     await it.close();
   }
   assert.ok(fake.runs.every(args => args.every(a => !a.includes('Desk'))), 'no name on a command line');
@@ -136,6 +137,9 @@ test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and th
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'cohere' }), { data: { chosen: true } });
   assert.deepEqual(fake.runs, [['choose', '1', STAMP, 'everly', 'cohere']]);
+  // GRIM-388: a voice id is its name in lower case, its words joined by hyphens.
+  assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'the-thing-under-the-stairs', hearing: 'cohere' }), { data: { chosen: true } });
+  assert.deepEqual(fake.runs.at(-1), ['choose', '1', STAMP, 'the-thing-under-the-stairs', 'cohere']);
   setup.close();
 });
 
