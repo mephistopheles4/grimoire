@@ -510,7 +510,7 @@ export const REFUSAL_NEXTS = {
   claudeTrust: 'Ask the owner to open Claude Code once in that folder and answer yes to its trust box, then start it again.',
   closing: 'Call again once the service has started again.',
   ended: 'Start a new member for the work, or leave it.',
-  notHeld: 'Leave it, since this service cannot reach it, or ask the owner to stop it in the app it runs in.',
+  notHeld: 'Resume it: that ends its program if it still runs and opens its session in this run. Where resume is refused, status marks it failed within three minutes; then start it again.',
   beforeAcpNoJob: 'Ask the owner to stop it with claude stop, or leave it.',
   beforeAcpStop: 'Call stop again once, then ask the owner to stop it with claude stop.',
   self: 'Name another member: status names the live ones.',

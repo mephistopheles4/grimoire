@@ -16,6 +16,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
+  isLive,
   memberOf,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
@@ -150,6 +151,9 @@ export function quietNote(titles: readonly string[], namesServiceMember = false,
 /** The note's last sentence when it names a member the Brigade service runs. */
 const READ_FIRST = "Before you ask a member the Brigade service runs, read what it wrote with the service's `read`."
 
+/** A service beats each member it holds every 30 seconds; a live record silent for longer than this has no service that reaches it. */
+export const UNREACHED_MS = 75000
+
 /** Record states that give the row status `idle`: the member's turn ended, or its run did. */
 const ENDED: ReadonlySet<string> = new Set(['idle', 'done', 'failed'])
 
@@ -208,6 +212,11 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
     if (m === undefined) continue
     fromRecord.add(c.title)
     ids.set(c.title, m.id)
+    // No service holds a live member whose heartbeat stopped, so nobody can reach it: it is neither noted nor gone (GRIM-406).
+    if (isLive(m) && now - m.heartbeat > UNREACHED_MS) {
+      rows.set(c.title, [{ name: m.name, status: '?' }])
+      continue
+    }
     const idle = ENDED.has(m.state)
     rows.set(c.title, [{ name: m.name, status: idle ? 'idle' : m.state, updatedAt: m.stateAt }])
     if (idle) w.sent.set(c.title, Math.max(w.sent.get(c.title) ?? -Infinity, m.stateAt - 1))

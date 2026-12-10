@@ -9,7 +9,7 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, samePath, SHIM_ONLY, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
@@ -145,6 +145,7 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     mode: 'agent',
     needsMode: true,
     withheld: OF_A_CHAT,
+    writesGit: true,
     given: async folder => {
       const program = programOf(['codex'], folder)
       // With none the adapter would run the copy it brings.
@@ -153,6 +154,24 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     },
     temps,
   })
+
+/**
+ * The git folders a commit in a linked worktree writes (GRIM-406): the worktree's own folder in the shared one, which
+ * holds its index and HEAD, and the shared objects, refs and logs. Codex keeps every `.git` folder read-only, so the
+ * shared one cannot be given whole; its hooks and config stay out, and so does a `git push -u`'s upstream setting.
+ * None for a worktree that is not a linked one, or whose git files cannot be read.
+ */
+export function gitFolders(worktree: string): string[] {
+  try {
+    const pointer = /^gitdir: (.+?)\s*$/m.exec(readFileSync(join(worktree, '.git'), 'utf8'))?.[1]
+    if (!pointer) return []
+    const own = resolve(worktree, pointer)
+    const common = resolve(own, readFileSync(join(own, 'commondir'), 'utf8').trim())
+    return [own, ...['objects', 'refs', 'logs'].map(name => join(common, name))].filter(path => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true)
+  } catch {
+    return []
+  }
+}
 
 function codexCommandRefusal(command: readonly string[], folder: string): string | undefined {
   if (command.length === 0) return REFUSALS.codexUnset
@@ -409,6 +428,8 @@ type Own = {
   given?: (folder: string) => Promise<{ env: NodeJS.ProcessEnv; runs?: string }>
   /** The `_meta` of its `session/new`, for the owner's folder and the member's worktree. It may throw a `StartFailed`. */
   sessionMeta?: (folder: string, worktree: string) => object | undefined
+  /** Where its agent offers additional directories, it gets its worktree's own git folders as such, to write: a sandbox that keeps them out stops `git add` (GRIM-406). */
+  writesGit?: boolean
   /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (0043, S4.2). */
   notices?: boolean
   /** The start's answer names its adapter's version and its mode, and `status` names a mode in which it asks nobody (0043, S3.8). */
@@ -683,7 +704,8 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
       // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (0043, S3.8 and S9).
       const meta = own.sessionMeta?.(folder, worktree)
-      const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}) }
+      const writes = own.writesGit && object(object(capabilities).sessionCapabilities).additionalDirectories !== undefined ? gitFolders(worktree) : []
+      const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}), ...(writes.length > 0 ? { additionalDirectories: writes } : {}) }
       if (resume !== undefined) {
         modes = await reopen(agent, capabilities, resume, place)
       } else {
@@ -738,7 +760,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
  * Opens a session again (0041, S5.3): `session/resume` where the agent offers it, which sends no history back,
  * else `session/load`, whose replay of the conversation is dropped until it answers. Answers the modes it offers.
  */
-async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object }): Promise<unknown> {
+async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object; additionalDirectories?: string[] }): Promise<unknown> {
   const offers = object(capabilities)
   const method = object(offers.sessionCapabilities).resume !== undefined ? 'session/resume' : offers.loadSession === true ? 'session/load' : undefined
   if (!method) throw new ResumeFailed('resumeNone')
