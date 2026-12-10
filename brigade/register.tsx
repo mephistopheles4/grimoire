@@ -1405,7 +1405,7 @@ async function runGh($: EngineInterface, repo?: string, wanted: readonly number[
   for (const n of named === undefined ? [] : missingPrs(wanted, listed, n => ended.has(n))) {
     const one = await ghRows($, withGhConfig(ghOneRun(String(n), repo), await ownGhConfigNow($)))
     const row = one?.get(n)
-    if (row === undefined || row.repo.toLowerCase() !== named.toLowerCase()) continue
+    if (row === undefined || named === undefined || row.repo.toLowerCase() !== named.toLowerCase()) continue
     out.set(n, row)
     if (row.state === 'merged' || row.state === 'closed') ended.set(n, row)
   }
