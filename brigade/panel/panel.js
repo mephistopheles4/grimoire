@@ -882,7 +882,7 @@
       look.word === 'idle' && graph.warmUntil !== undefined && h('span', { class: 'fact' }, icon('cache'), left > 0 ? `warm for ${left}m` : 'cold'),
     ];
   }
-  /** The burn rate, beside the work and the facts and as high as both, so it never wraps to a line of its own. */
+  /** The burn rate, at the right of a card's facts, so it never wraps to a line of its own. */
   const burning = (one, top) => {
     const { graph, member } = one;
     return graph && member.isLive && graph.burn && rateOf(graph) !== '0'
@@ -979,16 +979,17 @@
         h('div', { class: 'row top' },
           h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
           since !== undefined && h('span', { class: 'small soft' }, ageText(since, now) ?? '')),
-        // The work under the title, the state and the harness under it, and the burn rate at the right of both.
-        h('div', { class: 'sub' }, h('div', { class: 'lines' },
+        // The work under the title, across the card; under it the state, the harness and the pull requests,
+        // with the burn rate at their right, so the burn rate never narrows the work.
         work && h('p', { class: isOpen ? 'any' : 'any clip' }, work),
+        h('div', { class: 'sub' },
         facts(
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
           member?.harness,
           pulls.length === 1 && h('span', { class: 'pill' }, link(place, pulls[0].url ?? row?.url, 'pull', pullIcon(pulls[0].state ?? row?.state ?? one.prState ?? 'open'), `#${pulls[0].number}`), reviewMark(pulls[0].review ?? row?.review)),
           pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`),
-          ...usageFacts(one, top))),
+          ...usageFacts(one, top)),
         burning(one, top)),
         isOpen && h('div', { key: 'open' },
           pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },

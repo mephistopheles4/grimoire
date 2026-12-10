@@ -193,7 +193,7 @@ Flat. There are no shadows, no blur and no gradients. `raised` marks a short que
 
 Controls and cards have corners of 6 px, or the app's `--border-radius-md` when it sent one. A box inside a card has 2 px less. A badge is round. Icons are 16 px line drawings with a 1.5 px line, built as SVG elements in the script, because the page's rules allow no images and no icon font.
 
-A session card in the browser panel is the title, the work under it, and the state and harness under that, with the burn rate at the right of those two lines and centred on them, so a narrow card never puts it on a line of its own (GRIM-417).
+A session card in the browser panel is the title, the work under it across the card, and under that the state, the harness and the PR pill, with the burn rate at their right at one size on every card (GRIM-417). A narrow card wraps its facts, never the burn rate, and the burn rate never narrows the title or the work. A card with no pull request leaves the pill's place empty, and one with no burn rate, such as an idle session, leaves its place empty.
 
 Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a 1.5 px ring that fills with ink and shows a tick in the ground's colour once chosen. A to-do's ring is the owner's blue, and an off one is dashed. Only the size follows the place: 20 px in a row, 24 px on touch, and the ring's 32 px where it takes a card's dial (C11). The pane draws the same idea as text, `○` that turns into `✓` in ink, on a to-do and a Flagged row alike; a card's mark keeps its state's colour, since it is the state's dot.
 
