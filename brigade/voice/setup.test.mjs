@@ -48,38 +48,37 @@ test('0054 claim 13: voice_setup is the page\'s alone, and no answer\'s text hol
   assert.ok(fake.runs.every(args => args.every(a => !a.includes('Desk'))), 'no name on a command line');
 });
 
-test('0054 claim 13: in the Browser pane only state answers; elsewhere a refusal comes with setup.mjs\'s own next step', async () => {
+test('0054 claim 13: a refusal comes with setup.mjs\'s own next step', async () => {
   const fake = fakeSetup({
     'wizard state': { code: 0, stdout: '{"set":false,"hearing":"parakeet","runtime":false}\n' },
     'wizard hear': { code: 1, stdout: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.\n' },
     'wizard voices': { code: 1, stdout: '/home/' + 'someone/secret path\n' },
   });
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
-  assert.deepEqual(await setup.answer({ act: 'state' }, 'pane'), { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } });
-  assert.deepEqual(await setup.answer({ act: 'plan', hearing: 'cohere' }, 'pane'), { refused: REFUSED.setupPane });
-  assert.deepEqual(await setup.answer({ act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }, 'page'), { refused: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.' });
-  assert.deepEqual(await setup.answer({ act: 'voices' }, 'page'), { refused: REFUSED.setupFailed }, 'words with no next step are not passed on');
+  assert.deepEqual(await setup.answer({ act: 'state' }), { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } });
+  assert.deepEqual(await setup.answer({ act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }), { refused: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.' });
+  assert.deepEqual(await setup.answer({ act: 'voices' }), { refused: REFUSED.setupFailed }, 'words with no next step are not passed on');
   setup.close();
 });
 
 test('0054 claim 14: install starts one runtime install with the model named, and progress follows its own lines to the end', async () => {
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
-  assert.deepEqual(await setup.answer({ act: 'progress' }, 'page'), { data: { running: false } });
-  assert.deepEqual(await setup.answer({ act: 'install', hearing: 'cohere' }, 'page'), { data: { started: true } });
+  assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false } });
+  assert.deepEqual(await setup.answer({ act: 'install', hearing: 'cohere' }), { data: { started: true } });
   assert.deepEqual(fake.starts.map(s => s.args), [['runtime', 'install', 'cohere']]);
-  assert.deepEqual(await setup.answer({ act: 'install', hearing: 'parakeet' }, 'page'), { refused: REFUSED.setupInstalling });
+  assert.deepEqual(await setup.answer({ act: 'install', hearing: 'parakeet' }), { refused: REFUSED.setupInstalling });
   const [run] = fake.starts;
   run.line('addon ok');
   run.line('fetched phonon model.bin');
   run.line('phonon ok');
   run.line('hearing failed onnx/encoder_model_q4.onnx_data');
-  assert.deepEqual(await setup.answer({ act: 'progress' }, 'page'), { data: { running: true, hearing: 'cohere', done: { addon: 'ok', phonon: 'ok', hearing: 'failed' } } });
-  assert.equal((await setup.answer({ act: 'state' }, 'page')).data.installing, true);
+  assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: true, hearing: 'cohere', done: { addon: 'ok', phonon: 'ok', hearing: 'failed' } } });
+  assert.equal((await setup.answer({ act: 'state' })).data.installing, true);
   run.ended(1);
-  assert.deepEqual(await setup.answer({ act: 'progress' }, 'page'), { data: { running: false, hearing: 'cohere', done: { addon: 'ok', phonon: 'ok', hearing: 'failed' }, ended: true, ok: false } });
+  assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false, hearing: 'cohere', done: { addon: 'ok', phonon: 'ok', hearing: 'failed' }, ended: true, ok: false } });
   // Try again: a new install, which fetches only what is not ok.
-  assert.deepEqual(await setup.answer({ act: 'install', hearing: 'cohere' }, 'page'), { data: { started: true } });
+  assert.deepEqual(await setup.answer({ act: 'install', hearing: 'cohere' }), { data: { started: true } });
   assert.equal(fake.starts.length, 2);
   setup.close();
   assert.ok(fake.starts[1].stopped, 'the server ending ends the install');
@@ -89,7 +88,7 @@ test('0054 claim 15: level keeps one capture of the mic named while the page ask
   const fake = fakeSetup();
   let clock = 0;
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start, now: () => clock });
-  const ask = () => setup.answer({ act: 'level', mic: '1', stamp: STAMP }, 'page');
+  const ask = () => setup.answer({ act: 'level', mic: '1', stamp: STAMP });
   assert.deepEqual(await ask(), { data: { digits: '0'.repeat(24) } });
   fake.starts[0].line('{"digits":"000000000000000000000358"}');
   fake.starts[0].line('not a level');
@@ -101,11 +100,11 @@ test('0054 claim 15: level keeps one capture of the mic named while the page ask
   assert.ok(fake.starts[0].stdinEnded && fake.starts[0].stopped, 'the capture ended when the page stopped asking');
   // Another mic ends the first capture at once.
   await ask();
-  await setup.answer({ act: 'level', mic: '0', stamp: STAMP }, 'page');
+  await setup.answer({ act: 'level', mic: '0', stamp: STAMP });
   assert.ok(fake.starts[1].stopped);
   assert.deepEqual(fake.starts[2].args, ['wizard', 'level', '0', STAMP]);
   // hear ends the level capture before it records.
-  await setup.answer({ act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }, 'page');
+  await setup.answer({ act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' });
   assert.ok(fake.starts[2].stopped);
   assert.deepEqual(fake.runs.at(-1), ['wizard', 'hear', '0', STAMP, 'cohere']);
   setup.close();
@@ -115,11 +114,11 @@ test('0054 claim 15: while voice is on, level, hear and play are refused, and no
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => true, run: fake.run, start: fake.start });
   for (const args of [{ act: 'level', mic: '0', stamp: STAMP }, { act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }, { act: 'play', voice: 'everly' }]) {
-    assert.deepEqual(await setup.answer(args, 'page'), { refused: REFUSED.setupVoiceOn }, args.act);
+    assert.deepEqual(await setup.answer(args), { refused: REFUSED.setupVoiceOn }, args.act);
   }
   assert.deepEqual([fake.runs, fake.starts], [[], []]);
   // The rest of setup reads on.
-  assert.ok('data' in (await setup.answer({ act: 'voices' }, 'page')));
+  assert.ok('data' in (await setup.answer({ act: 'voices' })));
   setup.close();
   // The voice server asks its own mic: voice on in another chat holds it too.
   const served = fakeSetup();
@@ -135,7 +134,7 @@ test('0054 claim 15: while voice is on, level, hear and play are refused, and no
 test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and the model', async () => {
   const fake = fakeSetup({ 'choose 1': { code: 0, stdout: 'setup: saved. Run /incantation in a session.\n' } });
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
-  assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'cohere' }, 'page'), { data: { chosen: true } });
+  assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'cohere' }), { data: { chosen: true } });
   assert.deepEqual(fake.runs, [['choose', '1', STAMP, 'everly', 'cohere']]);
   setup.close();
 });

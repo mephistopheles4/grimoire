@@ -147,12 +147,16 @@ const inside = (paths, parent, child) => {
 
 // The recorder, by the platform's rule, as its real path, or null. Skipped on
 // every platform: an empty or relative PATH entry, the current folder, and
-// any entry inside the folder Claude Code started in. On Windows only fully
-// qualified drive folders count, and the real path must still be a drive
-// path (590's rule). On macOS and Linux only absolute entries count.
-export function resolveRecorder({ platform, pathValue, startDir, fs = realFs, name = recorderName(platform) }) {
+// any entry inside the folder Claude Code started in, so a project checkout
+// cannot plant one. A start folder that is the home folder, or holds it, is
+// no checkout: skipping inside it would skip every user PATH entry (winget's,
+// `.local/bin`), so with `home` given there it skips none. On Windows only
+// fully qualified drive folders count, and the real path must still be a
+// drive path (590's rule). On macOS and Linux only absolute entries count.
+export function resolveRecorder({ platform, pathValue, startDir, home, fs = realFs, name = recorderName(platform) }) {
   const paths = platform === 'win32' ? win32 : posix;
   const sep = platform === 'win32' ? ';' : ':';
+  if (startDir && home && inside(paths, startDir, home)) startDir = undefined;
   for (let entry of String(pathValue ?? '').split(sep)) {
     entry = entry.trim().replace(/^"(.*)"$/, '$1').trim();
     if (!entry || entry === '.') continue;

@@ -9,7 +9,10 @@ hand-back preserves the person's mute.
 
 The voice page opens a ticketed socket because requests for individual
 frames would repeat the sign-in and make playback wait on polling. The
-Desktop Browser pane can show the page, but the capture route stays outside
-that pane. Its host tools are not cleared for access to a live sound stream.
+Desktop Browser pane takes the capture route as any browser does (the
+owner, 2026-12-09, "stop protecting me against yourself"): where the pane
+cannot open a mic, the take fails there as in any browser without one. This
+replaces the earlier rule that kept capture out of the pane until its host
+tools were cleared.
 The [loopback decision](0021-the-brigade-service-may-listen-on-127-0-0-1.md)
 records why a browser page needs a local port at all.

@@ -12,8 +12,6 @@ import { SKILL } from './listener.ts'
 import { REFUSED, SETUP_ACTS } from './tools.ts'
 
 export type SetupAnswer = { data: object } | { refused: string }
-/** Where the call comes from: the page in a browser or an app, or the Browser pane, whose page the chat's model can script. */
-export type SetupWhere = 'page' | 'pane'
 
 export const ACTS = SETUP_ACTS
 export type Act = (typeof ACTS)[number]
@@ -89,7 +87,7 @@ type Level = { mic: string; stamp: string; digits: string; askedAt: number; refu
 type Install = { hearing: string; done: Record<string, PartState>; fetched: number; ended: boolean; code?: number; why?: string; run: { stop(): void } }
 
 export type Setup = {
-  answer(inputs: Record<string, unknown>, where: SetupWhere): Promise<SetupAnswer>
+  answer(inputs: Record<string, unknown>): Promise<SetupAnswer>
   /** Ends the level capture and the install: the server is ending. */
   close(): void
 }
@@ -166,13 +164,12 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     return { running: !ended, hearing, done, ...(ended ? { ended: true, ok: code === 0 } : {}), ...(why ? { why } : {}) }
   }
 
-  async function answer(inputs: Record<string, unknown>, where: SetupWhere): Promise<SetupAnswer> {
+  async function answer(inputs: Record<string, unknown>): Promise<SetupAnswer> {
     const act = inputs.act as Act
     if (!ACTS.includes(act)) return { refused: REFUSED.input }
     const given = Object.keys(inputs).filter(k => k !== 'act' && k !== 'key')
     const needs = NEEDS[act]
     if (given.length !== needs.length || !needs.every(k => typeof inputs[k] === 'string' && FORMS[k]!.test(inputs[k] as string))) return { refused: REFUSED.input }
-    if (where === 'pane' && act !== 'state') return { refused: REFUSED.setupPane }
     const [mic, stamp, voice, hearing] = ['mic', 'stamp', 'voice', 'hearing'].map(k => inputs[k] as string)
     if (hearing !== undefined && !MODELS.includes(hearing)) return { refused: REFUSED.input }
     if (SOUND.includes(act) && isVoiceOn()) {
