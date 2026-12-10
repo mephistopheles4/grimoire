@@ -1295,10 +1295,19 @@
     return minutes >= 1440 ? `${Math.round(minutes / 1440)}d` : minutes >= 60 ? `${Math.round(minutes / 60)}h` : `${minutes}m`;
   };
 
+  /** Where the limit's window is now, as a short tick across its ring (U4). */
+  function timeMark({ r, lasts, resetsAt }) {
+    const turned = 2 * Math.PI * Math.min(1, Math.max(0, 1 - (resetsAt - now) / lasts));
+    const at = far => `${18 + far * Math.sin(turned)} ${18 - far * Math.cos(turned)}`;
+    const d = `M${at(r - 2)}L${at(r + 2)}`;
+    return [h('path', { class: 'mark-edge', d }), h('path', { class: 'mark', d })];
+  }
+
   const rings = (limits, isLarge) => h('svg', { class: isLarge ? 'rings large' : 'rings', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
     LIMITS.map(({ r }) => h('path', { class: 'track', d: round(r) })),
     isLarge && limits.filter(({ pace }) => pace).map(({ r, pace, isLow }) => arc(r, pace.percent, isLow ? 'ahead low' : 'ahead')),
-    limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)));
+    limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)),
+    isLarge && limits.filter(limit => limit.resetsAt !== undefined).map(timeMark));
 
   function planUsage() {
     const plans = snap.usage.map(plan => ({

@@ -404,7 +404,7 @@ U2. **Closed**, an app is one button: two rings, its name, and the limit that is
 
 U3. **A press opens it** above the line of buttons, and another one closes it, on the button or on the opened part. Each app opens for itself. They are closed at first, and the service remembers what is open, for every lead.
 
-U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. Under it the pace says where the limit lands at its reset if it goes on as it has since its window began: `on pace for 58%`, or past 100% `runs out about 2h early`, in amber. On the ring a faint arc runs on from the limit's arc to that landing point, and fills the ring when it runs out. The pace is left out until a tenth of the window has passed, for a limit at 0% or one that has run out, and in the closed button. The panel keeps no samples of the figures, so its pace is the percent over the part of the window that has passed. The Claude pane measures its 5 hours over recent samples, so the two can differ early in a window.
+U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. Under it the pace says where the limit lands at its reset if it goes on as it has since its window began: `on pace for 58%`, or past 100% `runs out about 2h early`, in amber. On the ring a faint arc runs on from the limit's arc to that landing point, and fills the ring when it runs out. A short, soft tick across each ring marks how much of that limit's window has passed, so the arc and the time can be read together; a window that starts on use has no tick, and the closed button's rings have neither tick nor pace arc. The pace is left out until a tenth of the window has passed, for a limit at 0% or one that has run out, and in the closed button. The panel keeps no samples of the figures, so its pace is the percent over the part of the window that has passed. The Claude pane measures its 5 hours over recent samples, so the two can differ early in a window.
 
 U5. **From 90%** the limit's arc, its pace's arc and its line are amber, and the warning sign stands on its line and beside the name on the button.
 
@@ -550,7 +550,7 @@ These are choices that the spec does not make.
 6. **Allow once** stands under the input drawn, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).
 8. A decision that the lead flagged adds no number to the Decisions tab (F3).
-9. The dial, with no graph of how the context grew, and the plan usage with its pace (C13 to C16, U1 to U6).
+9. The dial, with no graph of how the context grew, and the plan usage with its time tick and its pace (C13 to C16, U1 to U6).
 10. A colour for each app and for each state of a pull request (K9, K10).
 11. No button at the right of a row (C5, Q1). That the button goes into the opened row was the lead's pick, from the owner's words.
 12. A failed row's sign dismisses it, rows are chosen together in `Working and idle`, a dismiss can be undone, the lead's name has a line of its own on a narrow page, and a working pulse line moves (C10a, C10b, C11, L3, X6), from the owner's words of 2026-12-09.
