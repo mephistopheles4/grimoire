@@ -408,3 +408,51 @@ test('the merge refusal says what failed, then a NEXT: step naming both merges (
   assert.ok(next.includes('gh stack merge <top-pr> --yes --squash'));
   assert.ok(next.includes('/merge-async -f merge_method=squash -f sha=<full sha>'));
 });
+
+// Codex and Antigravity (GRIM-410). Codex names every shell `Bash`, and
+// Antigravity runs PowerShell on Windows, so both read a command in either
+// shell's grammar.
+test('Codex reads a command in either shell, so a PowerShell-only form is refused', async () => {
+  const input = { tool_name: 'Bash', tool_input: { command: 'node `\nscripts/check.mjs' } };
+  assert.equal(await decide(input, { athanorPresent: present }), null);
+  assert.deepEqual(await decide(input, { athanorPresent: present, harness: 'codex' }), { reason: REFUSAL });
+});
+
+test('Antigravity\'s shell tools are read, and its other tools pass', async () => {
+  const ag = (name, args, athanorPresent = present) => decide({ toolCall: { name, args } }, { athanorPresent, harness: 'antigravity' });
+  assert.deepEqual(await ag('run_command', { CommandLine: 'node scripts/check.mjs' }), { reason: REFUSAL });
+  assert.deepEqual(await ag('send_command_input', { Input: 'node `\nscripts/check.mjs' }), { reason: REFUSAL });
+  assert.deepEqual(await ag('run_command', { CommandLine: 'node `\nscripts/check.mjs' }), { reason: REFUSAL });
+  assert.deepEqual(await ag('manage_task', { Input: 'node scripts/check.mjs' }), { reason: REFUSAL });
+  assert.deepEqual(await ag('run_command', { CommandLine: 'gh pr merge 5' }, missing), { reason: MERGE_REFUSAL });
+  assert.equal(await ag('run_command', { CommandLine: 'node scripts/check.mjs' }, missing), null);
+  assert.equal(await ag('view_file', { CommandLine: 'node scripts/check.mjs' }), null);
+});
+
+// The wiring as each harness runs it: the hook file's matcher and command,
+// run by a shell from a folder below the repository root.
+const wired = [
+  ['.codex/hooks.json', j => j.hooks, 'Bash', { tool_name: 'Bash', tool_input: { command: 'gh pr merge 5' } }, { tool_name: 'Bash', tool_input: { command: 'ls' } },
+    out => out.hookSpecificOutput],
+  ['.agents/hooks.json', j => j['agent-check-guard'], 'run_command', { toolCall: { name: 'run_command', args: { CommandLine: 'gh pr merge 5' } } }, { toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } },
+    out => out],
+];
+for (const [file, entry, tool, refused, passed, verdict] of wired) {
+  test(`${file} refuses in its harness's format, from a folder below the root, and passes the rest silently`, () => {
+    const [group] = entry(JSON.parse(readFileSync(join(root, file), 'utf8'))).PreToolUse;
+    assert.match(tool, new RegExp(group.matcher));
+    const run = input => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8' });
+    const r = run(refused);
+    assert.equal(r.status, 0);
+    const v = verdict(JSON.parse(r.stdout));
+    if (v.permissionDecision) {
+      assert.deepEqual(Object.keys(v), ['hookEventName', 'permissionDecision', 'permissionDecisionReason']);
+      assert.equal(v.permissionDecision, 'deny');
+      assert.equal(v.permissionDecisionReason, MERGE_REFUSAL);
+    } else {
+      assert.deepEqual(v, { decision: 'deny', reason: MERGE_REFUSAL });
+    }
+    const p = run(passed);
+    assert.deepEqual([p.status, p.stdout, p.stderr], [0, '', '']);
+  });
+}

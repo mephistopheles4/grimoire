@@ -213,7 +213,8 @@ such a package without asking when no one is at a terminal.
 
 `.claude/settings.json` registers one Claude Code hook, `scripts/agent-check-guard.mjs`,
 which runs before every Bash and PowerShell call an agent makes in this
-repository. When the call is `node scripts/check.mjs` or `node --test` in any of its forms (the
+repository. `.codex/hooks.json` registers the same script for Codex's shell
+calls, and `.agents/hooks.json` for Antigravity's (GRIM-410). When the call is `node scripts/check.mjs` or `node --test` in any of its forms (the
 plain, `./` and backslash paths, quoted or not, behind `cd`, `;`, `&&`, `&`,
 `FOO=1` or `timeout`) and `athanor` works on the machine, the hook refuses it
 and tells the agent to run `athanor run check`. Avoid the host fallback. When
@@ -241,6 +242,13 @@ path, so a merge made another way passes.
   folder switched off), so a file named `athanor` in the branch is not run. Like
   any program it starts, the probe inherits the session's environment, and it
   finds the first `athanor` on `PATH`.
+- **Codex and Antigravity** read the refusal from the script's standard
+  output, as Claude Code does: Codex the same `hookSpecificOutput`, and
+  Antigravity `{ "decision": "deny", "reason" }`. Both hooks find the script
+  from the session's folder upward, so a session opened in a subfolder is
+  covered. Codex runs a repository's hooks only in a project you trust, and
+  only once you approve each new or changed hook in `/hooks`. Both harnesses
+  may run a command in either shell, so the script reads it both ways.
 - **Everything else passes in silence:** the hook prints nothing, so your
   permission rules decide, as they would without it. The same holds when it
   fails. A hook that cannot start because `node` or the script is missing makes
@@ -252,7 +260,7 @@ path, so a merge made another way passes.
   anyone runs it. The hook only makes the order visible.
 - **Opening an agent session on a branch runs that branch's hooks.** The hook
   is tracked code, so a pull request that edits `scripts/agent-check-guard.mjs`
-  or `.claude/settings.json` runs its code when a session opens on it, with
+  or `.claude/settings.json` (or `.agents/hooks.json` for Antigravity) runs its code when a session opens on it, with
   your rights and your environment, before anyone has reviewed it. That is so
   for a worktree under a checkout you already trust, for `claude -p` and SDK
   sessions, which show no trust dialog, for a branch checked out inside a
