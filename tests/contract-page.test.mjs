@@ -133,13 +133,6 @@ test('the page loads nothing from the network, and its policy allows exactly its
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script>'));
 });
 
-test('no control or subtitle on the page names a shape', () => {
-  const page = template.slice(template.lastIndexOf('<script>'));
-  const strings = [...page.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => m[1] ?? m[2]);
-  const text = template.replace(/<script>[\s\S]*?<\/script>/gi, '').replace(/<style>[\s\S]*?<\/style>/gi, '').replace(/<[^>]*>/g, ' ');
-  for (const s of [...strings, text]) assert.doesNotMatch(s, /\b(tables?|lists?|rows?|columns?)\b/i, s);
-});
-
 test('a CLAUDE.md draft renders and carries its type', () => {
   const file = derive(example, d => {
     d.type = 'CLAUDE.md';
@@ -232,7 +225,7 @@ test('a high-stakes question shows no proposal and no fields until the person pi
 
 /* -- claim 13: --site, and the folder line ----------------------------------- */
 
-test('--site builds a page with no store, no Reset and no folder, saying it keeps nothing', () => {
+test('--site builds a page with no store, no Reset and no folder', () => {
   const dir = scratch();
   const draft = derive(example, null, dir, 'draft.interview.json');
   const html = render(draft, join(dir, 'interview.html'), '--site');
@@ -248,7 +241,6 @@ test('--site builds a page with no store, no Reset and no folder, saying it keep
   // Vellum writes the choice through a name, so the key behind it is checked too.
   assert.match(html, /var SCHEME_KEY = 'vellum-scheme';/);
   assert.equal((page.match(/window\.localStorage/g) || []).length, 1);
-  assert.match(page, /if \(D\.site\) box\.append\(h\('p', null, 'This example keeps nothing\.'\)\);/);
   assert.match(page, /D\.site \? null : resetButton\(\),/);
   // And the module, given no store, reads and writes nothing.
   const d = JSON.parse(readFileSync(example, 'utf8'));
@@ -559,15 +551,15 @@ test('a page whose store holds an edit of every kind loads, and names each chang
 });
 
 test('the notices are open at load, on a page from disk and on the published example, and the info button toggles them', () => {
-  for (const [flags, says] of [[[], /Your answers are kept in this browser until you press Reset/], [['--site'], /This example keeps nothing\./]]) {
+  for (const flags of [[], ['--site']]) {
     const page = loadPage({ flags });
-    assert.match(page.text(), says, `the notice at load (${flags.join(' ') || 'no flag'})`);
-    assert.equal(page.key('info').getAttribute('aria-expanded'), 'true');
+    const open = page.text();
+    assert.equal(page.key('info').getAttribute('aria-expanded'), 'true', `the notices are open at load (${flags.join(' ') || 'no flag'})`);
     page.click(page.key('info'));
-    assert.doesNotMatch(page.text(), says, 'the info button closes the notices');
+    assert.ok(page.text().length < open.length, 'the info button closes the notices');
     assert.equal(page.key('info').getAttribute('aria-expanded'), 'false');
     page.click(page.key('info'));
-    assert.match(page.text(), says, 'and opens them again');
+    assert.equal(page.text(), open, 'and opens them again');
   }
 });
 

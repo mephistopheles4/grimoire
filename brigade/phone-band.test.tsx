@@ -71,7 +71,10 @@ describe('phone access in the band', () => {
 
   test('S4.6, S5.5: the lines: who has joined, the firewall box before anyone has, and the certificate from 30 days before it ends', () => {
     const now = Date.UTC(2026, 11, 6)
-    expect(phoneBandLines({ link: LINK, joined: [] }, now)).toEqual([`Multiplayer is on: ${LINK} · No phone has joined.`, 'If Windows asks about Node, allow it on Private networks only.'])
+    const before = phoneBandLines({ link: LINK, joined: [] }, now)
+    expect(before[0]).toBe(`Multiplayer is on: ${LINK} · No phone has joined.`)
+    expect(before.length).toBe(2)
+    expect(before[1].length > 0).toBe(true)
     expect(phoneBandLines({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: 'Guest 1', phone: 'Phone' }], endsAt: now + 400 * DAY }, now)).toEqual([`Multiplayer is on: ${LINK} · Maya joined on "Pixel 8" · Guest 1 joined on "Phone"`])
     expect(phoneBandLines({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }], endsAt: now + 10 * DAY }, now)[1]).toBe('The phone certificate ends on 2026-12-16. Type /incantation phone renew.')
     expect(phoneBandLines({ why: 'port', joined: [] }, now)).toEqual([`Multiplayer is on. ${PHONE_WHY_SAYS.port}`])

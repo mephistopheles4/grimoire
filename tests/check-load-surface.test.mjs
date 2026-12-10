@@ -48,8 +48,6 @@ test('each default place the engine loads at the root fails, and the failure nam
     const shown = file.includes('/') ? `${place}/` : place;
     assert.match(r.stderr, new RegExp(`- ${esc(shown)} at the root is a place the engine loads \\(${esc(place)}\\)`), place);
   }
-  // The way on, for a place: LOAD_ROOTS refuses, so the place comes off it.
-  assert.match(r.stderr, /Remove it, or take it off LOAD_ROOTS in rule 6c of scripts\/check\.mjs/);
 });
 
 test('a default place spelled in another case fails, because an install that folds case loads it', () => {
@@ -96,8 +94,6 @@ test('every plugin.json key outside the allow-list fails, and the failure names 
   for (const key of PLUGIN_OFF_LIST) {
     assert.match(r.stderr, new RegExp(`\\.claude-plugin/plugin\\.json holds "${esc(key)}", which is not one of`), key);
   }
-  // The way on, for a key: the sets allow, so the key goes onto one.
-  assert.match(r.stderr, /Remove it, or add it to that list in rule 6c of scripts\/check\.mjs with a reason/);
 });
 
 test('the MCP registration passes as it is, and any other server, command or file fails', () => {

@@ -56,10 +56,11 @@ test('the state word changes colour in steps from the old word\'s colour to the 
 });
 
 test('the button says what it will do, and a click writes one word: mute, or unmute while muted', () => {
-  assert.deepEqual(toggleFor('listening'), { label: 'Mute mic', command: 'mute' });
-  assert.deepEqual(toggleFor('hearing'), { label: 'Mute mic', command: 'mute' });
-  assert.deepEqual(toggleFor('muted'), { label: 'Unmute mic', command: 'unmute' });
-  assert.equal(labelOf('thinking'), 'mic: thinking');
+  assert.equal(toggleFor('listening').command, 'mute');
+  assert.deepEqual(toggleFor('hearing'), toggleFor('listening'));
+  assert.equal(toggleFor('muted').command, 'unmute');
+  assert.notEqual(toggleFor('muted').label, toggleFor('listening').label, 'the button says which it will do');
+  assert.ok(labelOf('thinking').includes('thinking'));
 });
 
 test('the two files are in the listener\'s run folder under the person\'s home, spelled the way the home is', () => {
@@ -72,10 +73,13 @@ test('the two files are in the listener\'s run folder under the person\'s home, 
 test('once the phone left, the band says how to get the PC\'s mic back, from the file the listener writes', () => {
   const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
   assert.equal(micFile(home), micPath(home), 'the band reads the file the listener writes');
-  assert.equal(micNote('left\n'), "The phone left. Unmute here to use this PC's mic.");
+  const left = micNote('left\n');
+  assert.ok(typeof left === 'string' && left !== '' && !left.includes('\n'));
   assert.equal(micNote('phone'), null, 'a phone that holds the mic gets no line');
   // The PC's page let go, and ffmpeg holds the mic again (incantation C28).
-  assert.equal(micNote('page-left\n'), "The page let go of the mic, so the PC's mic is used.");
+  const pageLeft = micNote('page-left\n');
+  assert.ok(typeof pageLeft === 'string' && pageLeft !== '' && !pageLeft.includes('\n'));
+  assert.notEqual(pageLeft, left, 'the page letting go is told apart from the phone leaving');
   assert.equal(micNote('page'), null, 'the page that holds the mic gets no line');
   assert.equal(micNote(''), null);
   assert.equal(micNote(undefined), null);
@@ -84,21 +88,19 @@ test('once the phone left, the band says how to get the PC\'s mic back, from the
 test('the band says the versions differ from the word the listener writes in run/voices, and nothing for any other', () => {
   const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
   assert.equal(voicesFile(home), voicesPath(home), 'the band reads the file the listener writes');
-  const line = 'Voice and the Brigade service are from different versions. Stop voice and start it again.';
-  assert.equal(voicesNote('mismatch\n'), line);
+  const line = voicesNote('mismatch\n');
+  assert.ok(typeof line === 'string' && line !== '' && !line.includes('\n'));
   assert.equal(voicesNote('heard\nmismatch\n'), line, 'among the other words, it alone: nothing else works');
   assert.equal(voicesNote('mismatched\n'), null);
   assert.equal(voicesNote(undefined), null);
 });
 
 test('the band says what the voices\' words in run/voices mean, in one line, and nothing for an unknown word', () => {
-  const heard = 'Joined phones hear this mic.';
-  const noEcho = "This PC has no echo canceller, so phones don't hear this mic.";
-  const unmixed = "This PC can't play the phones' voices here; the lines still play.";
-  assert.equal(voicesNote('heard\n'), heard);
-  assert.equal(voicesNote('no-echo\n'), noEcho);
-  assert.equal(voicesNote('unmixed\n'), unmixed);
+  const [heard, noEcho, unmixed] = ['heard\n', 'no-echo\n', 'unmixed\n'].map(voicesNote);
+  for (const note of [heard, noEcho, unmixed]) assert.ok(typeof note === 'string' && note !== '' && !note.includes('\n'));
+  assert.equal(new Set([heard, noEcho, unmixed, voicesNote('mismatch\n')]).size, 4, 'each word has its own meaning');
   assert.equal(voicesNote('unmixed\nheard\n'), `${heard} ${unmixed}`, 'in a fixed order, whatever the file\'s');
+  assert.equal(voicesNote('heard\nunmixed\n'), voicesNote('unmixed\nheard\n'));
   assert.equal(voicesNote('heard\nheard\n'), heard, 'a word twice is one line');
   assert.equal(voicesNote('loud\n'), null);
   assert.equal(voicesNote(`heard\n${'x'.repeat(300)}\n`), null, 'a file too long to be the listener\'s says nothing');

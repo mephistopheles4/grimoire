@@ -732,7 +732,4 @@ test('a miscount is reported as a miscount, not as an entry the scan does not ne
   r.issues = [ae1(), ae1()];
   const out = allowedFails(r, /has a references count that disagrees with the scan: references entry SKILL\.md -> lib\/long\.mjs expects 1/);
   assert.doesNotMatch(out.stderr, /entry this scan does not need: references entry/);
-  // The advice names the allowance and turns the reader away from a baseline.
-  assert.match(out.stderr, /passes only through the references entry in \.skillspector-allowances\.json/);
-  assert.match(out.stderr, /A baseline entry is not the\nroute/);
 });

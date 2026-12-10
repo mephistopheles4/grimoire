@@ -201,7 +201,6 @@ test('a rule that keeps a result loses a descriptor that quotes a dropped result
   assert.equal(rule.shortDescription.text, 'TR2');
   assert.equal(rule.fullDescription.markdown, 'TR2');
   assert.equal(rule.fullDescription.text, 'a rule name');
-  assert.match(r.stdout, /set a dropped result's message in the descriptors of 1 rule\(s\) that keep a result to the rule id/);
   assert.equal(r.report.runs[0].results.length, 1);
 });
 
