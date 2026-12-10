@@ -14,7 +14,7 @@ import { gzipSync } from 'node:zlib';
 import { ARCHIVES, FILES, HOSTS, LOCKS, SOURCES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { checkRuntime, download, findUv, installRuntime, makeTransport, namedEnv, partState, partialDir, planRuntime, pythonExe, readTgz, runtimeDir, uvArgs, verifyRuntime } from '../skills/incantation/scripts/runtime/install.mjs';
 import { VOICES, ensureState, phononVoiceId } from '../skills/incantation/scripts/lib.mjs';
-import { specOf } from '../skills/incantation/scripts/runtime/install.mjs';
+import { fetchOptional, specOf } from '../skills/incantation/scripts/runtime/install.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const sha512 = b => createHash('sha512').update(b).digest('base64');
@@ -670,5 +670,67 @@ test('GRIM-388: the real table pins the file of every English voice offered, fro
   assert.equal(Object.keys(VOICES).length, 37);
   for (const id of Object.keys(VOICES)) assert.ok(pinned.has(`voices/${phononVoiceId(id)}.safetensors`), id);
   assert.equal(catalog.files.length, 38, 'the catalog and one file per voice offered, nothing more');
+  // Everly's file is required with the catalog; every other voice's is optional, so an install with Everly alone works.
+  assert.deepEqual(catalog.files.filter(r => r[3] !== true).map(([file]) => file), ['voices.jsonl', `voices/${phononVoiceId('everly')}.safetensors`]);
+  assert.ok(catalog.files.filter(r => r[3] === true).length === 36);
   assert.equal(Math.ceil(specOf('phonon', 'win32-x64').bytes / 1_000_000), 113);
+});
+
+// GRIM-388: the test table with Phonon's other voices as optional files, served beside the required ones.
+const OPTIONAL = { 'voices/z.safetensors': Buffer.alloc(1_500_000, 3), 'voices/y.safetensors': Buffer.from('y voice') };
+const PHONON = PINS.FILES.find(g => g.part === 'phonon');
+const PINS_OPT = { ...PINS, FILES: PINS.FILES.map(g => (g === PHONON ? { ...g, files: [...g.files, ...Object.entries(OPTIONAL).map(([f, d]) => [f, d.length, sha256(d), true])] } : g)) };
+function servedOpt() {
+  const m = served();
+  for (const [f, d] of Object.entries(OPTIONAL)) m.set(`huggingface.co${PHONON.base}${f}`, d);
+  return m;
+}
+
+test('GRIM-388: an install with no optional voice works as before; the plan says what the voices would add, and an install fetches them alone', async () => {
+  const f = fixture();
+  try {
+    await install(f); // today's install: the table had no optional file
+    assert.equal(checkRuntime(f.home, KEY, PINS_OPT).ok, true, 'the guard needs no optional voice');
+    assert.equal(partState(f.home, 'phonon', KEY, PINS_OPT), 'ok');
+    assert.deepEqual(verifyRuntime({ home: f.home, platform, arch, pins: PINS_OPT }).code, 0, 'an optional file not on disk is not a fault');
+    const plan = planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_OPT });
+    assert.ok(plan.lines.includes('phonon present 2 MB') && plan.lines.includes('phonon optional missing 2 MB'), plan.lines.join('\n'));
+    assert.match(plan.lines.find(l => l.startsWith('total download ')), /^total download 2 MB, /);
+    const log = [];
+    const { code } = await install(f, { pins: PINS_OPT, transport: fakeTransport(servedOpt(), log) });
+    assert.equal(code, 0);
+    assert.deepEqual(log.map(l => l.path).sort(), Object.keys(OPTIONAL).map(n => `${PHONON.base}${n}`).sort(), 'only the optional voices are fetched');
+    assert.ok(!planRuntime({ home: f.home, platform, arch, uv: UV, pins: PINS_OPT }).lines.some(l => l.includes('optional')));
+    // A voice file that is there is checked as any other.
+    writeFileSync(join(runtimeDir(f.home), ...PHONON.dest.split('/'), 'voices', 'y.safetensors'), 'Y VOICE');
+    assert.deepEqual(verifyRuntime({ home: f.home, platform, arch, pins: PINS_OPT }).lines.find(l => l.startsWith('phonon')), 'phonon failed voices/y.safetensors');
+  } finally {
+    f.remove();
+  }
+});
+
+test('GRIM-388: fetchOptional brings one optional voice, checked, and nothing else; it refuses a required file and a part not on disk', async () => {
+  const f = fixture();
+  try {
+    const log = [];
+    const one = file => fetchOptional({ home: f.home, platform, arch, part: 'phonon', file, pins: PINS_OPT, transport: fakeTransport(servedOpt(), log) });
+    assert.equal(await one('voices/y.safetensors'), false, 'Phonon is not on disk');
+    assert.deepEqual(log, []);
+    await install(f);
+    assert.equal(await one('model.safetensors'), false, 'a required file is the install\'s');
+    assert.equal(await one('voices/../model.safetensors'), false);
+    assert.deepEqual(log, []);
+    assert.equal(await one('voices/y.safetensors'), true);
+    assert.deepEqual(log.map(l => l.path), [`${PHONON.base}voices/y.safetensors`]);
+    const dir = join(runtimeDir(f.home), ...PHONON.dest.split('/'), 'voices');
+    assert.deepEqual(readdirSync(dir), ['y.safetensors'], 'in place, and no partial file left');
+    assert.equal(await one('voices/y.safetensors'), true, 'one already there');
+    assert.equal(log.length, 1, 'is not fetched again');
+    const bad = servedOpt();
+    bad.set(`huggingface.co${PHONON.base}voices/z.safetensors`, Buffer.alloc(1_500_000, 4));
+    assert.equal(await fetchOptional({ home: f.home, platform, arch, part: 'phonon', file: 'voices/z.safetensors', pins: PINS_OPT, transport: fakeTransport(bad) }), false, 'bytes that miss the pin are refused');
+    assert.deepEqual(readdirSync(dir), ['y.safetensors'], 'and leave nothing behind');
+  } finally {
+    f.remove();
+  }
 });

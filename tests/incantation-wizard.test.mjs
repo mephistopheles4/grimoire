@@ -3,12 +3,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
-import { PARTS } from '../skills/incantation/scripts/runtime/install.mjs';
+import { PARTS, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { HOSTS } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { runSetup } from '../skills/incantation/scripts/setup.mjs';
 import { LEVEL_METER, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
@@ -169,10 +169,23 @@ test('0054 claim 16: play speaks the named voice\'s own line, and refuses a voic
   const said = [];
   const loadEngine = async (name, settings) => ({ synthesize: async text => (said.push([settings.profile, settings.ttsOnly, text]), Buffer.from('RIFF')), close() {} });
   const player = { play: () => ({ done: Promise.resolve(true), stop() {} }) };
-  const r = await wizard(['play', 'everly'], { loadEngine, player });
+  // GRIM-388: a voice not on this computer is fetched first, alone, and a fetch that fails plays nothing.
+  const fetched = [];
+  const fetchOptional = async a => (fetched.push(a.file), true);
+  const r = await wizard(['play', 'everly'], { loadEngine, player, fetchOptional });
   t.after(r.remove);
   assert.deepEqual(r.json, { played: true });
   assert.deepEqual(said, [['everly', true, playLine('everly')]]);
+  assert.deepEqual(fetched, ['voices/vjFyp2BcCyTlUmYb.safetensors']);
+  const failed = await wizard(['play', 'zoey'], { home: r.home, loadEngine, player, fetchOptional: async () => false });
+  assert.deepEqual([failed.code, failed.lines], [1, [WIZARD_LINES.play]]);
+  assert.equal(said.length, 1, 'nothing is said when the voice did not come');
+  const dest = join(runtimeDir(r.home), 'hf', 'hub', 'models--gradium--phonon-voices', 'snapshots', 'da6c9ec0d47be8df5c87c730a3aa97187f3229c3', 'voices');
+  mkdirSync(dest, { recursive: true });
+  writeFileSync(join(dest, 'NbpkqMVS3CJeq2j8.safetensors'), Buffer.alloc(256136));
+  fetched.length = 0;
+  const onDisk = await wizard(['play', 'zoey'], { home: r.home, loadEngine, player, fetchOptional });
+  assert.deepEqual([onDisk.json, fetched], [{ played: true }, []], 'a voice on disk plays with no fetch');
   assert.equal(playLine('everly'), "Hi, I'm Everly. This is how I sound.");
   const other = await wizard(['play', 'nobody'], { home: r.home, loadEngine, player });
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
@@ -183,8 +196,8 @@ test('0054 S12: voices lists all 37 of Phonon\'s English voices, Everly first, e
   t.after(r.remove);
   assert.equal(r.json.kept, null);
   assert.equal(r.json.voices.length, 37);
-  assert.deepEqual(r.json.voices[0], { id: 'everly', name: 'Everly', lang: 'en' });
+  assert.deepEqual(r.json.voices[0], { id: 'everly', name: 'Everly', lang: 'en', here: false });
   assert.ok(r.json.voices.every(v => v.lang === 'en'));
-  assert.deepEqual(r.json.voices.find(v => v.id === 'the-thing-under-the-stairs'), { id: 'the-thing-under-the-stairs', name: 'The Thing Under the Stairs', lang: 'en' });
+  assert.deepEqual(r.json.voices.find(v => v.id === 'the-thing-under-the-stairs'), { id: 'the-thing-under-the-stairs', name: 'The Thing Under the Stairs', lang: 'en', here: false });
   for (const [name, line] of Object.entries(WIZARD_LINES)) assert.match(line, /^[^\n]+\nNEXT: [A-Z][^\n]*\.$/, name);
 });

@@ -21,7 +21,8 @@ function createSetupWizard(given) {
   const PART_NAMES = { addon: 'Mic and speaker addon', detector: 'Speech detector', python: 'Python for the voice', turn: 'Turn detector', phonon: 'Voice: Phonon English' };
   const partName = (part, hearing) => (part === 'hearing' ? `Hearing: ${modelName(hearing)}` : PART_NAMES[part] ?? part);
   const STEPS = ['Hearing', 'Download', 'Mic', 'Voice'];
-  const FIRST_VOICES = 6; // the voices the Voice step shows before Show all, as the design draws it
+  // The voices the Voice step shows before Show all, as the design draws it. Infinity shows every voice at once.
+  const FIRST_VOICES = 6;
 
   let st; // the newest `state`
   let step; // where the wizard is, or undefined when it is not shown
@@ -141,7 +142,11 @@ function createSetupWizard(given) {
       const got = await call('voice_setup', { act: 'progress' });
       if (got?.data) prog = got.data;
       if (prog?.running) followInstall();
-      else if (prog?.ended && prog.ok) st = { ...st, runtime: true };
+      else if (prog?.ended && prog.ok) {
+        st = { ...st, runtime: true };
+        // The install brought every voice: the list learns which are here, and the choice stays.
+        if (voices) voices = { ...voices, voices: (await call('voice_setup', { act: 'voices' }))?.data?.voices ?? voices.voices };
+      }
       render();
     }, SECOND);
   }
@@ -227,10 +232,13 @@ function createSetupWizard(given) {
     render();
   }
 
+  // Play on a voice not on this computer brings its one file first (GRIM-388), so it is here once it played.
   async function play(id) {
     playing = id;
-    await ask(`play ${id}`, { act: 'play', voice: id });
+    const played = (await ask(`play ${id}`, { act: 'play', voice: id }))?.played;
     playing = undefined;
+    const v = voices?.voices?.find(x => x.id === id);
+    if (played && v) v.here = true;
     render();
   }
 
@@ -422,6 +430,8 @@ function createSetupWizard(given) {
         h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.id === 'everly' && h('span', { class: 'facts' }, h('span', {}, 'the default voice'))),
         h('span', { class: 'end' }, h('button', { type: 'button', class: `play${playing === v.id ? ' playing' : ''}`, 'aria-label': `Play ${v.name}`, 'aria-disabled': here && !playing ? undefined : 'true', onclick: () => here && !playing && play(v.id) }, sign(playing === v.id ? 'stop' : 'play'))))));
     const ready = isDownloaded() || (plan?.ok && !missing().length);
+    // A voice comes with Install or with its own Play; Finish keeps only one on this computer.
+    const voiceHere = offered.find(v => v.id === voice)?.here !== false;
     return frame({ at: 'Voice', body: [
       strip(),
       h('h2', { tabindex: '-1' }, 'Choose Wisp’s voice'),
@@ -431,7 +441,7 @@ function createSetupWizard(given) {
       h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list,
         !open && h('li', { key: 'all', class: 'more' }, button(`Show all ${offered.length}`, () => { allVoices = true; render(); }, { look: 'text-button', key: 'all' }))),
       noteAt('finish'),
-    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });
+    ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), ready && !voiceHere && h('span', { key: 'why', class: 'why' }, 'Press Play to bring this voice here.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || !voiceHere || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });
   }
 
   function DONE() {

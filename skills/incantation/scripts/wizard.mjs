@@ -18,8 +18,8 @@ import { loadEngine } from './engines/index.mjs';
 import { frameBytes, levelDb } from './gate.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
-import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, findUv, planRuntime, platformKey } from './runtime/install.mjs';
-import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, runDir, settingsPath, voiceLanguage } from './lib.mjs';
+import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
+import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, runDir, settingsPath, voiceFile, voiceLanguage } from './lib.mjs';
 
 // The line each voice says on Play: its own name, so the person knows which one they hear.
 export const playLine = id => `Hi, I'm ${VOICES[id]}. This is how I sound.`;
@@ -269,9 +269,12 @@ async function hear(args, o, platform, arch) {
   }
 }
 
-function voices(o) {
+// Every English voice, each with whether its file is on this computer: Everly's comes with Phonon, the others
+// when Install or Play fetches them (GRIM-388).
+function voices(o, platform, arch) {
   const kept = settingsOf(o.home)?.profile;
-  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id) })), kept: kept ?? null });
+  const here = filesHere(o.home, 'phonon', platformKey(platform, arch), o.pins);
+  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id), here: here.has(voiceFile(id)) })), kept: kept ?? null });
 }
 
 async function play(args, o, platform, arch) {
@@ -282,6 +285,12 @@ async function play(args, o, platform, arch) {
   let engine;
   let handle;
   try {
+    // A voice not on this computer comes first, alone: the press of Play is the yes for its one file (GRIM-388).
+    const key = platformKey(platform, arch);
+    if (!filesHere(o.home, 'phonon', key, o.pins).has(voiceFile(args[0]))) {
+      const got = await (o.fetchOptional ?? fetchOptional)({ home: o.home, platform, arch, part: 'phonon', file: voiceFile(args[0]), ...(o.pins ? { pins: o.pins } : {}), ...(o.transport ? { transport: o.transport } : {}) });
+      if (!got) return refusal(WIZARD_LINES.play);
+    }
     engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch, env: o.env ?? process.env, profile: args[0], ttsOnly: true });
     const wav = await engine.synthesize(playLine(args[0]));
     if (!wav) return refusal(WIZARD_LINES.play);
@@ -313,7 +322,7 @@ export async function runWizard(args, o, platform) {
     case 'hear':
       return hear(rest, o, platform, arch);
     case 'voices':
-      return rest.length ? usage() : voices(o);
+      return rest.length ? usage() : voices(o, platform, arch);
     case 'play':
       return play(rest, o, platform, arch);
     default:

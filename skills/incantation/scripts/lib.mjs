@@ -149,6 +149,8 @@ export const VOICES = Object.freeze(Object.fromEntries(PHONON_ENGLISH.map(([id, 
 export const isProfile = name => typeof name === 'string' && Object.hasOwn(VOICES, name);
 /** The catalog's voice_id for a profile: the worker names its voice by it, so no name can match two voices. */
 export const phononVoiceId = profile => (isProfile(profile) ? PHONON_ENGLISH.find(([id]) => id === profile)[2] : undefined);
+/** A voice's file in the Phonon part, as runtime/pins.mjs names it: Everly's is required, every other optional. */
+export const voiceFile = profile => (isProfile(profile) ? `voices/${phononVoiceId(profile)}.safetensors` : undefined);
 
 // The language each voice speaks (docs/spec/0054, S5). Every Phonon voice offered is English.
 const VOICE_LANGUAGES = Object.freeze(Object.fromEntries(PHONON_ENGLISH.map(([id]) => [id, 'en'])));
