@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, parse, relative } from 'node:path';
+import { basename, dirname, join, parse, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { realPath } from './checkout.ts';
 import { installFakes } from './fake-language-server.mjs';
@@ -135,6 +135,42 @@ test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file
     }
     for (const tool of ['code_diagnostics', 'code_references', 'code_rename']) assert.equal(await lead.call(tool, { ...(tool === 'code_diagnostics' ? {} : { line: 1, symbol: 'foo' }), ...(tool === 'code_rename' ? { new_name: 'bar' } : {}), file: 'a.ts' }, params), `Refused: ${CODE_REFUSALS.fullPath}.`);
   }
+});
+
+test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async () => {
+  await serve();
+  const other = checkout(join(work, `other-${count}`));
+  write(other, TS);
+  const kind = WINDOWS ? 'junction' : 'dir';
+  // A third folder that is the second by a link, and a link in the second that leads out to another checkout.
+  const same = join(work, `same-${count}`);
+  fs.symlinkSync(repo, same, kind);
+  fs.symlinkSync(other, join(repo, 'out'), kind);
+  const ROOTS = { ...ANTIGRAVITY, capabilities: { ...ANTIGRAVITY.capabilities, roots: { listChanged: true } } };
+  const lead = await connect(at, { folder: work }, { roots: [work, repo, same].map(folder => pathToFileURL(folder).href) });
+  await lead.ask('initialize', ROOTS);
+  const PROBLEM = `Paths are from the top of the worktree ${repo}.\na.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)`;
+  // Not in the first folder; in the second, and in the third as the same file.
+  assert.equal(await lead.call('code_diagnostics', { file: 'a.ts' }), PROBLEM);
+  assert.equal(await lead.call('code_diagnostics', { file: './lib/../a.ts' }), PROBLEM);
+  // Out of a folder by a link, and by .. though it comes back in: each is refused, and each file is there.
+  assert.equal(await lead.call('code_diagnostics', { file: join('out', 'a.ts') }), `Refused: ${CODE_REFUSALS.outsideRoots}.`);
+  assert.equal(await lead.call('code_diagnostics', { file: join('..', basename(repo), 'a.ts') }), `Refused: ${CODE_REFUSALS.outsideRoots}.`);
+  assert.equal(await lead.call('code_diagnostics', { file: 'none.ts' }), `Refused: ${CODE_REFUSALS.notInRoots}.`);
+  // A client that says it can name its folders and then does not gets the refusal of today.
+  const silent = await connect(at, { folder: work });
+  await silent.ask('initialize', ROOTS);
+  assert.equal(await silent.call('code_diagnostics', { file: 'a.ts' }), `Refused: ${CODE_REFUSALS.fullPath}.`);
+});
+
+test('claim 33: two folders of a chat that each hold a different file by one short path get a refusal that asks for the full one', async () => {
+  await serve();
+  const other = checkout(join(work, `other-${count}`));
+  write(other, TS);
+  const ROOTS = { ...ANTIGRAVITY, capabilities: { ...ANTIGRAVITY.capabilities, roots: {} } };
+  const lead = await connect(at, { folder: work }, { roots: [pathToFileURL(repo).href, pathToFileURL(other).href] });
+  await lead.ask('initialize', ROOTS);
+  assert.equal(await lead.call('code_diagnostics', { file: 'a.ts' }), `Refused: ${CODE_REFUSALS.twoRoots}.`);
 });
 
 test('claims 2, 3 and 10: a rename takes an entry of the caller\'s own app for that very checkout, or for the main one of a worktree, and tells nothing of a list', async () => {

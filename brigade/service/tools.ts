@@ -22,7 +22,7 @@ import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import type { Wakes } from './wakes.ts'
-import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
+import { clientName, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
 import type { Host, Message } from './wire.ts'
 import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
 
@@ -176,6 +176,7 @@ export async function answer(
       who.host = hostOf(params, who.host)
       who.hasPage = showsPages(params)
       who.client = clientName(params)
+      who.offersRoots = offersRoots(params)
       who.isGreeted = true
       const notes = [
         ...(service.restart.waits ? [RESTART_SAYS.waits(service.version, service.restart.newer)] : []),
