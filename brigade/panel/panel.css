@@ -70,7 +70,10 @@ header { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--li
 header:empty { display: none; }
 footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--line); background: var(--ground); }
 .views { flex: 1; padding: 0 var(--side) 20px; }
-.lead { display: flex; align-items: center; gap: 8px; padding: 8px var(--side); border-bottom: 1px solid var(--line); background: var(--raised); }
+.lead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px var(--side); border-bottom: 1px solid var(--line); background: var(--raised); }
+/* On a narrow page the lead's name has a line of its own, and what is about it stands under it (L3). */
+.lead .change { margin-left: auto; }
+@media (max-width: 639px) { .lead > .grow:first-child { flex-basis: 100%; } }
 /* The pop-out sign of the page in Claude Desktop's Browser pane (spec 0021, S3.6). */
 .lead .popout { width: var(--low); height: var(--low); }
 .popout-line { display: flex; flex-direction: column; align-items: flex-end; }
@@ -110,7 +113,10 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .rows > li { border-top: 1px solid var(--line); padding: 9px 0; }
 .rows > li:first-child { border-top: 0; padding-top: 4px; }
 .card, .todo, .pull-row, .entry { display: flex; align-items: flex-start; gap: 9px; }
-.pull-row > .icon, .entry > .icon, .card > .box, .entry > .box { margin-top: 1px; }
+.pull-row > .icon, .entry > .icon, .entry > .box { margin-top: 1px; }
+/* A box takes the dial's place: its 36 px column and its centre, so no title moves when choosing starts or ends. */
+.card > .box { margin: 11px 9px 0; }
+.touch .card > .box { margin: 8px 6px 0; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
 .empty { max-width: 60ch; padding: 2px 0 6px; color: var(--soft); }
 .alone { padding-top: 18px; }
@@ -129,18 +135,33 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .question .line { margin: 6px 0 10px; }
 .question p + .row { margin-top: 9px; }
 .group + .question { margin: 0 0 12px; }
-.bar { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: var(--r); background: var(--raised); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: var(--r); background: var(--raised); }
+.undo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 6px; }
 .view > .text-button { margin-top: 12px; }
 
 /* A session's dial and figures */
 .dial-box { flex: none; width: 36px; cursor: pointer; }
-.dial-box.plain { display: grid; place-items: center; height: 36px; }
+.dial-box.plain { display: grid; place-items: center; height: 36px; margin-top: 2px; }
 .dial { display: block; width: 36px; height: 36px; margin-top: 2px; fill: none; stroke-width: 3; }
 .track { stroke: var(--line); }
 .of-claude { --app: var(--claude); } .of-codex { --app: var(--codex); } .of-antigravity { --app: var(--antigravity); }
 .arc { stroke: var(--app); } .arc.hours { stroke: color-mix(in srgb, var(--app) 62%, var(--ground)); } .arc.low { stroke: var(--warn-line); }
 .warm { stroke: color-mix(in srgb, var(--app) 24%, var(--ground)); stroke-width: 11.5; }
 .sign { stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; } .sign.bad { stroke: var(--bad); }
+/* A failed row's sign is its Dismiss button: the cross takes the place of the ! under the pointer or the focus, and on a touch screen. */
+.quit { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bad); }
+.quit .cross { position: absolute; left: 10px; top: 12px; display: none; color: var(--text); }
+.quit.plain .cross { top: 10px; }
+.quit:hover .cross, .quit:focus-visible .cross, .touch .quit .cross { display: block; }
+.quit:hover .bad, .quit:focus-visible .bad, .touch .quit .bad { visibility: hidden; }
+.quit:hover .track, .quit:focus-visible .track { stroke: var(--edge); }
+/* A working session's pulse line: a brighter part runs along it, then rests (X6). With less movement asked for, the line stands still. */
+.trace { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .beat { opacity: 0.4; }
+  .trace { display: inline; stroke-dasharray: 26 200; stroke-dashoffset: 26; animation: trace 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+}
+@keyframes trace { 0% { stroke-dashoffset: 26; } 60%, 100% { stroke-dashoffset: -100; } }
 .burning { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .bars { width: 45px; height: 14px; }
 .burnt { fill: var(--app); } .calm { fill: var(--line); }

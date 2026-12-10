@@ -214,7 +214,7 @@ C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figu
 | `word` stopped | a square | `stopped` |
 | `member.state` waiting | as its `word` | adds `waits for a permission` |
 | `member.state` starting | as its `word` | adds `starting` |
-| `word` working or idle, `member.state` failed or not answering | a `!`, red | `failed` or `not answering`, in place of the `word` |
+| `word` working or idle, `member.state` failed or not answering | a `!`, red; for a failed one it is the **Dismiss** button of C10a | `failed` or `not answering`, in place of the `word` |
 | `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
 | a live member with `leadGone` | as its `word` | adds `lost its lead`, in the warning colour, because what it waits for does not show |
@@ -245,9 +245,13 @@ C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the 
 
 C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.`
 
-C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
+C10. **Dismiss** hides a card in this panel only. It tells nobody, deletes nothing and stops no session. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 
-C11. **Choosing several.** The heading of an open `Done and stopped` has **Select**. It puts a box in place of each dial or icon and a bar over the rows: `2 chosen`, **Dismiss**, **Cancel**. `Flagged to revisit` works the same way with **Unflag**. With nothing chosen, the main button is off.
+C10a. **A failed row dismisses on one press.** Its `!` is a button named `Dismiss berth-planner`. Under the pointer or the focus, and always on a touch screen, a cross stands in its place; the word `failed` still says the state. A press on it dismisses that row alone. A session that is `not answering` may come back, so its `!` stays a sign.
+
+C10b. **Undo.** After any dismiss, the place the rows left shows `Dismissed berth-planner.` or `Dismissed 2 sessions.` with **Undo**, for 8 seconds, and the focus goes to **Undo**. It brings back just those rows. A dismiss from `Done and stopped` shows it under the last group.
+
+C11. **Choosing several.** The heading of `Working and idle`, when it holds an idle or failed row, and of an open `Done and stopped` has **Select**. It puts a box in place of the dial or icon of each row that can be dismissed, leaves a working row's dial, and puts a bar over the rows: `2 chosen`, **Dismiss 2**, **Cancel**. In `Working and idle` the bar also has `Choose the failed (2)`, which ticks every failed row, until all of them are ticked. A box is a checkbox, so Tab and Space choose; Escape ends choosing as **Cancel** does. A box takes the dial's place, its 36 px column and its centre, so no title moves when choosing starts or ends. `Flagged to revisit` works the same way with **Unflag 2**. With nothing chosen, the main button reads **Dismiss** or **Unflag** and is off.
 
 C12. No session at all: `No session yet. Ask the lead in its chat to start one.` Only finished ones: `No session is working.`
 
@@ -412,7 +416,7 @@ L1. With `fallbackMode` and more than one lead, the whole panel is the picker: `
 
 L2. Each lead is one row: the name, the short id, and the age of `updatedAt`. The short id is the first 8 characters of `lead`, in mono, in a column of its own that never wraps and is never cut. The name is `label` without the ` (<short id>)` that the service puts at its end, and it wraps. A label that is only the short id reads `No name`.
 
-L3. After the choice a bar at the top shows the name, the short id and **Change**. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
+L3. After the choice a bar at the top shows the name, the short id and **Change**. Under 640 px the name has a line of its own, and the app, the short id and the buttons stand under it, the buttons at the right. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
 
 L4. **Change** forgets what was open, chosen, skipped, searched and typed, so nothing of one lead can act on another. The warning of A6 belongs to its lead. It is kept while the page is open, and shows only when that lead is chosen.
 
@@ -476,7 +480,7 @@ X4. One polite live region speaks a new request (`tide-tables asks for permissio
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 
-X6. There is almost no movement. Nothing slides, pulses or spins.
+X6. There is almost no movement. Nothing slides, pulses or spins, with one exception: the pulse line of a working session, in its dial or alone, is drawn faint and a brighter part runs along it once every 2.8 seconds, then rests. It is CSS alone, with no timer of the page. Where the system asks for less movement, the line stands still at full strength, and the word `working` says the same. Idle, waiting and failed signs never move; they differ by shape (moon, the words `waits for a permission`, `!`) as well as by colour.
 
 X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. Where the control is on again before a second click can come, it ignores the second click of a double click. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 
@@ -549,5 +553,6 @@ These are choices that the spec does not make.
 9. The dial, with no graph of how the context grew, and the plan usage with its pace (C13 to C16, U1 to U6).
 10. A colour for each app and for each state of a pull request (K9, K10).
 11. No button at the right of a row (C5, Q1). That the button goes into the opened row was the lead's pick, from the owner's words.
+12. A failed row's sign dismisses it, rows are chosen together in `Working and idle`, a dismiss can be undone, the lead's name has a line of its own on a narrow page, and a working pulse line moves (C10a, C10b, C11, L3, X6), from the owner's words of 2026-12-09.
 
 B1 to B7 are not among them yet. The owner looks at the page in a browser before the change that brings it is merged.

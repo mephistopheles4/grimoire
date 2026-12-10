@@ -1450,3 +1450,59 @@ test('0049 S5 & C6: silent wake sets a sticky header note cleared only on next t
   assert.deepEqual(opened.callsOf('panel_wake_sent').at(-1), { tool: 'panel_wake_sent', id: '4-ok44', how: 'taken' });
   assert.equal(stickyNotice(), '');
 });
+
+// --- GRIM-390: failed rows are dismissed by their sign or chosen together, a dismiss can be undone, and a working sign moves ---
+
+const failedCard = (title, more = {}) => card(title, { word: 'working', member: member(title, { state: 'failed', isLive: false }), ...more });
+
+test('GRIM-390: a failed row\'s sign dismisses it on one press, in this panel alone, and Undo brings it back until its time is up', async () => {
+  const { find, press, seen, passed, page, callsOf } = await openPage({ cards: [failedCard('berth-planner'), card('tide-tables')] });
+  assert.equal(find('Dismiss tide-tables'), undefined, 'an idle row\'s sign opens it, as before');
+  await press('Dismiss berth-planner');
+  assert.doesNotMatch(seen(), /berth-planner does its work/);
+  assert.match(seen(), /Dismissed berth-planner\./);
+  assert.equal(page.activeElement, find('Undo'), 'the focus is on Undo');
+  assert.deepEqual(callsOf('panel_stop_member'), [], 'a dismiss tells nobody');
+  await press('Undo');
+  assert.match(seen(), /berth-planner does its work/);
+  assert.equal(find('Undo'), undefined);
+  await press('Dismiss berth-planner');
+  await passed(8_000);
+  assert.equal(find('Undo'), undefined, 'Undo goes after 8 seconds');
+  assert.match(seen(), /Show 1 dismissed/, 'and Show dismissed still brings it back');
+});
+
+test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {
+  const cards = [card('crane-hours', { word: 'working', member: member('crane-hours', { state: 'working' }) }), card('tide-tables'), failedCard('berth-planner'), failedCard('quay-lights')];
+  const { root, find, press, seen } = await openPage({ cards });
+  await press('Select');
+  assert.deepEqual(root.querySelectorAll('.box').map(box => box.getAttribute('aria-label')).filter(label => label.startsWith('Choose')), ['Choose tide-tables', 'Choose berth-planner', 'Choose quay-lights'], 'a working row gets no box');
+  assert.equal(find('Dismiss').getAttribute('aria-disabled'), 'true', 'nothing chosen, nothing to dismiss');
+  await press('Choose the failed (2)');
+  assert.match(seen(), /2 chosen/);
+  assert.equal(find('Choose the failed (2)'), undefined, 'gone once all of them are chosen');
+  await press('Dismiss 2');
+  assert.doesNotMatch(seen(), /berth-planner does its work|quay-lights does its work/);
+  assert.match(seen(), /crane-hours does its work/);
+  assert.match(seen(), /Dismissed 2 sessions\./);
+  assert.equal(root.querySelectorAll('.box').filter(box => box.getAttribute('aria-label').startsWith('Choose')).length, 0, 'choosing ends with the dismiss');
+  await press('Undo');
+  assert.match(seen(), /berth-planner does its work/);
+  assert.match(seen(), /quay-lights does its work/);
+});
+
+test('GRIM-390: a working sign has a trace that runs along it, an idle or failed one has none, and the trace stands still when less movement is asked for', async () => {
+  const graph = { used: 1000, full: 2000, warmUntil: 0, burn: [] };
+  const cards = [
+    card('crane-hours', { word: 'working', member: member('crane-hours', { state: 'working' }) }),
+    card('dial-works', { word: 'working', member: member('dial-works', { harness: 'Claude Code', state: 'working' }), graph }),
+    card('tide-tables'), card('dial-idle', { member: member('dial-idle', { harness: 'Claude Code' }), graph }), failedCard('berth-planner'),
+  ];
+  const { root } = await openPage({ cards });
+  const traced = root.querySelectorAll('.card').filter(row => row.querySelector('.trace')).map(row => row.querySelector('.name').textContent);
+  assert.deepEqual(traced, ['crane-hours', 'dial-works']);
+  const style = readFileSync(new URL('../brigade/panel/panel.css', import.meta.url), 'utf8');
+  const [, moving = ''] = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(style) ?? [];
+  assert.match(moving, /\.trace \{[^}]*animation:/, 'the trace moves only where movement is not turned down');
+  assert.doesNotMatch(style.replace(moving, ''), /animation:/, 'no other rule moves anything');
+});

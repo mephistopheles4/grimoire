@@ -13,6 +13,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Cards and reads](#cards-and-reads)
 - [The shared view](#the-shared-view)
 - [The lead's queue](#the-leads-queue)
+- [Dismissing and movement](#dismissing-and-movement)
 
 <!-- /toc -->
 
@@ -127,3 +128,11 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C46.** The mod's own notes go through the same relay, and with voice on a heard line and a Brigade entry both reach the chat, one after the other. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L148), "the mod's own note goes the same way, and a dropped one is told so" · [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L167), "with voice on too, a heard line and a Brigade entry both reach the chat, one prompt…".
 
 **C47.** The start prompt names the lead by its Brigade id, with the record's name as a JSON string, and no session title; the mod asks the service for the id at each start, and with none the start is refused. Test: [`tests/brigade-start.test.mjs`](../../../tests/brigade-start.test.mjs#L81), "the prompt names the lead by its Brigade id, with the record's name as a JSON string…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L11442), "the mod asks the service for its lead's id at each start, sends it as leadId, and reads…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L11454), "with no lead id from the service, the start is refused before the service's start is…".
+
+## Dismissing and movement
+
+**C48.** A failed row's sign dismisses it on one press, in this panel alone and telling nobody, and **Undo** brings it back for 8 seconds. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1458), "a failed row's sign dismisses it on one press, in this panel alone, and Undo…".
+
+**C49.** In Working and idle, **Select** boxes the idle and failed rows alone, `Choose the failed` ticks every failed row, and **Dismiss N** hides those chosen. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1475), "in Working, Select boxes the idle and failed rows alone, picks the failed in one…".
+
+**C50.** A working sign's trace moves, and only where the system does not ask for less movement; no other sign moves. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1494), "a working sign has a trace that runs along it, an idle or failed one has none…".
