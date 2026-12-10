@@ -26,6 +26,8 @@ const NEEDS: Record<Act, readonly string[]> = {
 /** What an act may also take. `level`'s `after` is the last count of digits the page has: the answer waits for a newer one. */
 const MAY: Partial<Record<Act, readonly string[]>> = { level: ['after'] }
 const FORMS: Record<string, RegExp> = { mic: /^\d{1,3}$/, stamp: /^[0-9a-f]{16}$/, voice: /^(?=.{1,32}$)[a-z]+(?:-[a-z]+)*$/, hearing: /^(parakeet|cohere)$/, after: /^\d{1,9}$/ }
+/** Every input an act may take beyond `act`. The page tool's schema in tools.ts names each one, or the server refuses it first. */
+export const SETUP_INPUTS: readonly string[] = Object.keys(FORMS)
 
 /** How long each act may take. `hear` loads the hearing model and records 5 seconds. */
 const LIMIT_MS: Partial<Record<Act, number>> = { state: 20_000, plan: 20_000, verify: 120_000, devices: 20_000, hear: 60_000, voices: 10_000, play: 40_000, choose: 60_000 }

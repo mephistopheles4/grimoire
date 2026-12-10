@@ -107,6 +107,7 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_stop', 'Closes the mic.'),
   appOnly('voice_popout', 'Opens this page in the browser, served by the voice server, after the owner pressed for it.'),
   appOnly('voice_setup', 'Sets up voice: the plan, the install, the mic and its level, a heard line, the voices and Play, and the choice (docs/spec/0054, S12).', { act: { type: 'string', enum: [...SETUP_ACTS] } }, {
+    after: { type: 'string', maxLength: 9 },
     hearing: { type: 'string', enum: ['parakeet', 'cohere'] },
     mic: { type: 'string', maxLength: 3 },
     stamp: { type: 'string', maxLength: 16 },
