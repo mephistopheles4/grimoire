@@ -163,7 +163,7 @@ such a package without asking when no one is at a terminal.
   does not cover the plugin validator, SkillSpector or zizmor. `validate` runs the
   first and `scan` the second; zizmor stays in CI.
 - Exit 124, 125 and 137 mean athanor produced no result, whether from a time
-  limit, Docker or its configuration. A run is stopped, with exit 124, after 10
+  limit, Docker or its configuration. A run is stopped, with exit 124, after 20
   minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
   free slot and building the image do not count. An older athanor refuses every command
   here, with "must be an array of strings" or with an unknown key
