@@ -3,8 +3,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS } from './setup.ts';
-import { OPENED, REFUSED } from './tools.ts';
+import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS, SETUP_INPUTS } from './setup.ts';
+import { OPENED, PAGE_TOOLS, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -192,6 +192,17 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
   assert.deepEqual(await setup.answer({ act: 'level', mic: '1', stamp: STAMP, after: 'x' }), { refused: REFUSED.input });
   assert.deepEqual(await setup.answer({ act: 'devices', after: '1' }), { refused: REFUSED.input }, 'after belongs to level alone');
   setup.close();
+});
+
+test('GRIM-422: the page\'s voice_setup takes level\'s after, and its schema names every input setup.ts reads', async () => {
+  const props = Object.keys(PAGE_TOOLS.find(t => t.name === 'voice_setup').inputSchema.properties).filter(k => k !== 'key' && k !== 'act');
+  assert.deepEqual(props.sort(), [...SETUP_INPUTS].sort());
+  const fake = fakeSetup();
+  const it = await connection({ app: 'codex', setupRun: fake.run, setupStart: fake.start });
+  const page = await it.page(A);
+  const got = await page.setup({ act: 'level', mic: '1', stamp: STAMP, after: '0' });
+  assert.deepEqual(got, { digits: '0'.repeat(24), seq: 0, live: false });
+  await it.close();
 });
 
 test('GRIM-386: the mic list devices made goes to the next level capture on its stdin, never to the page, and only while it is fresh and its stamp matches', async () => {
