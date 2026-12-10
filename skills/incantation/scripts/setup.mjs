@@ -343,10 +343,43 @@ export async function runSetup(argv, o) {
   return { lines: [LINES.saved], code: 0 };
 }
 
+// stdin as `wizard level` reads it: its first line, if the voice server sends one, and its end, which stops the
+// capture. Both come from one reader, made on the first ask; a first line longer than MAX_STDIN is none.
+function stdinLines() {
+  let made;
+  const make = () => {
+    if (made) return made;
+    let text = '';
+    let first;
+    const firstLine = new Promise(done => (first = done));
+    const ended = new Promise(done => {
+      process.stdin.on('data', chunk => {
+        if (text === null) return;
+        text += chunk.toString('utf8');
+        const at = text.indexOf('\n');
+        if (at >= 0) {
+          first(text.slice(0, at));
+          text = null;
+        } else if (text.length > MAX_STDIN) {
+          first(undefined);
+          text = null;
+        }
+      });
+      const end = () => {
+        first(undefined);
+        done();
+      };
+      process.stdin.on('end', end).on('close', end).resume();
+    });
+    return (made = { firstLine, ended });
+  };
+  return { stdinFirst: () => make().firstLine, stdinEnded: () => make().ended };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let result;
   try {
-    result = await runSetup(process.argv.slice(2), { home: homedir(), pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), env: process.env, log: l => process.stdout.write(`${l}\n`), stdinEnded: () => new Promise(done => process.stdin.on('end', done).on('close', done).resume()) });
+    result = await runSetup(process.argv.slice(2), { home: homedir(), pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), env: process.env, log: l => process.stdout.write(`${l}\n`), ...stdinLines() });
   } catch (e) {
     result = { lines: [e?.message === 'state' ? LINES.state : LINES.failed], code: 1 };
   }

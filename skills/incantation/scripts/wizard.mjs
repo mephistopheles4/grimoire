@@ -6,7 +6,8 @@
 //   wizard state                                whether setup is done, and the kept model, voice and mic
 //   wizard plan <model>                         each part's state and size, the total and the minutes
 //   wizard devices                              the mics by name, the list's stamp, the kept one
-//   wizard level <index> <stamp>                the mic's level digits, until stdin closes or 60 s
+//   wizard level <index> <stamp> [listed]       the mic's level digits, until stdin closes or 60 s; with `listed`,
+//                                               stdin's first line is the list `devices` made, for the voice server
 //   wizard hear <index> <stamp> <model>         one line said into the mic, written out
 //   wizard voices                               the voices offered, with their language
 //   wizard play <voice>                         that voice says its own line
@@ -25,6 +26,11 @@ export const playLine = id => `Hi, I'm ${VOICES[id]}. This is how I sound.`;
 
 // How long `level` runs at most, and how long `hear` records.
 export const LEVEL_MS = 60_000;
+// The setup page's meter closes a bucket with every 30 ms frame the mic is read in, the finest it can, and the
+// voice server hands each digit to the page as it comes; the band's meter stays at 250 ms.
+export const LEVEL_METER = Object.freeze({ ...METER, bucketMs: METER.frameMs });
+// How long `level ... listed` waits for the list on stdin before it lists the mics itself.
+const LISTED_WAIT_MS = 2_000;
 export const HEAR_MS = 5_000;
 const RATE = 16_000;
 
@@ -138,7 +144,9 @@ async function devices(o, platform) {
   const found = await listing(o, platform);
   if (found.refused) return refusal(found.refused);
   const mics = found.devices.map((d, index) => ({ index, name: cleanText(d.name, 64) }));
-  return answer({ stamp: stampOf(found.devices), mics, kept: keptIndex(o.home, found.devices, settingsOf(o.home)) });
+  // `listing` is for the voice server alone, which keeps it a short while and strips it from the page's answer: a
+  // level capture of the same list then skips listing the mics again (GRIM-386).
+  return answer({ stamp: stampOf(found.devices), mics, kept: keptIndex(o.home, found.devices, settingsOf(o.home)), listing: { row: found.row, devices: found.devices.map(({ name, id }) => ({ name, id })) } });
 }
 
 // The device an index and stamp name, as `choose` checks them.
@@ -171,12 +179,34 @@ function frames(stream, each) {
   });
 }
 
+// The list the voice server sent on stdin, as `picked` would answer it, or undefined to list the mics here: one that
+// is not whole, or not the list the stamp names, is not used.
+async function listedPick(args, o, platform) {
+  const recorder = recorderOf(o, platform);
+  if (!recorder || !o.stdinFirst) return undefined;
+  const line = await Promise.race([o.stdinFirst(), new Promise(done => setTimeout(done, LISTED_WAIT_MS))]);
+  let given;
+  try {
+    given = JSON.parse(line ?? '');
+  } catch {
+    return undefined;
+  }
+  const isDevice = d => d && typeof d.name === 'string' && typeof d.id === 'string' && d.name.length <= 512 && d.id.length <= 512;
+  if (!Number.isInteger(given?.row) || given.row < 0 || given.row > 9 || !Array.isArray(given.devices) || given.devices.length > 64 || !given.devices.every(isDevice)) return undefined;
+  const devices = given.devices.map(({ name, id }) => ({ name, id }));
+  if (args[1] !== stampOf(devices) || Number(args[0]) >= devices.length) return undefined;
+  return { recorder, row: given.row, devices, device: devices[Number(args[0])] };
+}
+
 async function level(args, o, platform) {
-  if (args.length !== 2) return usage();
-  const found = await picked(args, o, platform);
+  const isListed = args.length === 3 && args[2] === 'listed';
+  if (args.length !== 2 && !isListed) return usage();
+  if (!/^\d{1,3}$/.test(args[0] ?? '') || !/^[0-9a-f]{16}$/.test(args[1] ?? '')) return usage();
+  const given = isListed ? await listedPick(args, o, platform) : undefined;
+  const found = given ?? (await picked(args.slice(0, 2), o, platform));
   if (found.usage) return usage();
   if (found.refused) return refusal(found.refused);
-  const meter = new Meter(METER);
+  const meter = new Meter(LEVEL_METER);
   const sound = capture(found, o, platform);
   const clock = o.clock ?? (() => Date.now());
   let heard = false;
@@ -193,7 +223,13 @@ async function level(args, o, platform) {
     sound.stdout.on('end', () => (clearTimeout(timer), resolve()));
   });
   sound.stop();
-  return heard ? { out: [], code: 0 } : refusal(WIZARD_LINES.capture);
+  if (heard) return { out: [], code: 0 };
+  // A list from the voice server can be out of date: a mic unplugged since. Listing again says so, as a stale list.
+  if (given) {
+    const fresh = await picked(args.slice(0, 2), o, platform);
+    if (fresh.refused) return refusal(fresh.refused);
+  }
+  return refusal(WIZARD_LINES.capture);
 }
 
 async function hear(args, o, platform, arch) {
