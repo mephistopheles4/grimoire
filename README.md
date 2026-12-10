@@ -196,6 +196,16 @@ install again.
 Most of head-chef's text describes a lead in Claude Desktop. Its section on these apps
 says what differs, starting and stopping members included.
 
+**Antigravity's sandbox and your tools.** On Windows, a command in Antigravity's
+terminal sandbox can't start a program from inside your user folder. That covers
+node, athanor or any tool that mise, nvm, volta or a per-user installer put there:
+each fails with "Access is denied", and agents then turn the sandbox off for the
+command. A `read_file` grant in Antigravity's permissions lets the sandbox read such
+a folder but still not run a program from it (measured with agy 1.5.28, GRIM-409),
+so grimoire sets nothing for this. To keep those commands in the sandbox, install
+the tools agents run for all users, outside your user folder, as Git for Windows
+is. macOS and Linux were not measured.
+
 </details>
 
 <details>

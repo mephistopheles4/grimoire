@@ -420,3 +420,16 @@ test("claims 2, 3 and 8 for a fix and a move: outside the caller's own worktree 
   assert.equal(await codex.call('code_move', { file: join(other, 'b.ts'), new_path: 'c.ts' }, chat), refused('newPath'));
   assert.match(await codex.call('code_move', { file: join(other, 'b.ts'), new_path: join(other, 'c.ts') }, chat), /Moved b\.ts to c\.ts\. /);
 });
+
+test('claim 34: a chat whose client names its folders moves a file by short paths, the new one from the folder that holds the file', async () => {
+  const other = checkout(join(work, `other-${count}`));
+  write({ 'tsconfig.json': '{}', 'a.ts': 'export const a = 1\n' }, other);
+  write({ '.gemini/antigravity-cli/settings.json': json({ trustedWorkspaces: [other] }) }, home);
+  const agy = await connect(at, { folder: work }, { roots: [pathToFileURL(work).href, pathToFileURL(other).href] });
+  await agy.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} }, roots: {} }, clientInfo: { name: 'antigravity' } });
+  assert.equal(await agy.call('code_move', { file: 'a.ts', new_path: join('..', 'b.ts') }), refused('newPath'));
+  assert.match(await agy.call('code_move', { file: 'a.ts', new_path: 'lib/b.ts' }), /Moved a\.ts to lib\/b\.ts\. /);
+  assert.ok(existsSync(join(other, 'lib', 'b.ts')));
+  // A full file of that folder takes a short new path from it too.
+  assert.match(await agy.call('code_move', { file: join(other, 'lib', 'b.ts'), new_path: 'c.ts' }), /Moved lib\/b\.ts to c\.ts\. /);
+});
