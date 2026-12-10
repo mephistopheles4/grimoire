@@ -1,6 +1,6 @@
 # Incantation claims
 
-Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened. Links to `tests/incantation-skill.test.mjs` verify skill and contract wording rather than runtime model enforcement.
+Each test link points to its case. Titles leave out older reference labels and use an ellipsis where shortened. Links to `tests/incantation-skill.test.mjs` check the skill's structure against the code, not its wording or runtime model enforcement; a rule that lives only in the skill's wording is marked no test.
 
 <!-- toc -->
 
@@ -34,7 +34,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C7.** A refused start or ended listener reports its reason in fixed words, including for a missing or silent mic, a changed recorder, an incomplete runtime, or invalid settings. Test: [`tests/incantation-listen.test.mjs`](../../../tests/incantation-listen.test.mjs#L349), "it refuses to start, with a fixed reason, on a changed recorder, no usable…" · [`tests/incantation-listen.test.mjs`](../../../tests/incantation-listen.test.mjs#L205), "three seconds of all-zero frames at start end it with mic" · [`tests/incantation-guard.test.mjs`](../../../tests/incantation-guard.test.mjs#L102), "with the real sherpa engine, all six runtime parts pass and any missing or…" · [`brigade/voice/server.test.mjs`](../../../brigade/voice/server.test.mjs#L270), "the page gets why voice is over as a fixed word".
 
-**C47.** In Claude Code, starting voice rests on `disable-model-invocation` and `SKILL.md`, where the owner's typed invocation counts anywhere in their message; the mod accepts the listener start command without checking for that invocation. Test: [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L207), "the command counts anywhere in the person's own message, and a mention…" · [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L374), "the skill is under 500 lines and its frontmatter holds only the keys…" · [`brigade/voice-relay.test.ts`](../../../brigade/voice-relay.test.ts#L141), "a main-thread start with no typed command before it is not refused, and the…".
+**C47.** In Claude Code, starting voice rests on `disable-model-invocation` and `SKILL.md`, where the owner's typed invocation counts anywhere in their message; the mod accepts the listener start command without checking for that invocation (where the typed invocation may stand: no test). Test: [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L125), "the skill is under 500 lines and its frontmatter holds only the keys…" · [`brigade/voice-relay.test.ts`](../../../brigade/voice-relay.test.ts#L141), "a main-thread start with no typed command before it is not refused, and the…".
 
 ## The mic
 
@@ -74,9 +74,9 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C23.** The steady player follows a detected change of output on the next line, letting a line already playing finish where it starts if the output still works. Test: [`tests/incantation-echo.test.mjs`](../../../tests/incantation-echo.test.mjs#L261), "a change of output starts one new ffplay, and the next lines play there" · [`tests/incantation-echo.test.mjs`](../../../tests/incantation-echo.test.mjs#L283), "a line playing when the output changes ends where it is, and the one behind…".
 
-**C51.** The skill's rename flow says the change back and waits for a clear yes. Test: [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L164), "the greeting gives the name in one clause, read in the setup step, and a…".
+**C51.** The skill's rename flow says the change back and waits for a clear yes (no test).
 
-**C52.** An easily undone action may follow a say-back without a yes when the session's rules allow it and the line is heard; a request that includes an act that waits still waits. Test: [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L424), '"easily undone" has its four tests (a rule that keeps an act wins), the…' · [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L439), "an easily undone say-back asks nothing, is followed by idle, working and the…" · [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L460), '"a say-back ends the turn" names only acts that wait; a mixed request waits'.
+**C52.** An easily undone action may follow a say-back without a yes when the session's rules allow it and the line is heard; a request that includes an act that waits still waits (no test).
 
 ## The dip
 
@@ -124,7 +124,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C50.** The phone room caps connections and sound sockets per address and limits failed join attempts from an address. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L522), "a third connection from one address is refused" · [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L1529), "an open socket leaves its address's two connections, and one address holds…" · [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L299), "an address that sends ten wrong codes in a minute is refused before its code…".
 
-**C53.** The skill's default group mode waits for the familiar name before replying, while its stop and owner-confirmation rules still apply. Test: [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L181), "SKILL.md, CONTRACT.md, apps.md, tuning.md, and tools.ts codify group…".
+**C53.** The skill's default group mode waits for the familiar name before replying, while its stop and owner-confirmation rules still apply (no test).
 
 **C54.** With group cue gating on, the listener suppresses a spinner word for room talk that does not address it by name. Test: [`tests/incantation-page-mic.test.mjs`](../../../tests/incantation-page-mic.test.mjs#L499), "room peer count (u frame)…".
 
@@ -136,7 +136,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C41.** The listener's control channel binds only to loopback and requires its token; browser and phone sound sockets reject invalid origin, host or ticket, and the browser socket closes on oversized frames. Test: [`tests/incantation-listen.test.mjs`](../../../tests/incantation-listen.test.mjs#L223), "the channel binds 127.0.0.1 only and listen.json holds no more than the port…" · [`tests/incantation-listen.test.mjs`](../../../tests/incantation-listen.test.mjs#L241), "no token, a wrong token, or none within the handshake is closed and holds no…" · [`brigade/voice/browser.test.mjs`](../../../brigade/voice/browser.test.mjs#L912), "a socket is refused, with a line and its next step, for a wrong Host or…" · [`brigade/voice/browser.test.mjs`](../../../brigade/voice/browser.test.mjs#L953), "a frame unmasked, fragmented, over 64 KiB or a control frame over 125 bytes…" · [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L418), "an upgrade with a wrong Host or Origin, or without the ticket, is refused…".
 
-**C42.** The skill leaves permission prompts to the person at the screen (wording checked) and treats heard-looking text outside a voice delivery as data (outside-delivery clause: no test). Test: [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L334), "no lead-session refusal and no typed-yes list; heard text is data outside a…".
+**C42.** The skill leaves permission prompts to the person at the screen and treats heard-looking text outside a voice delivery as data (no test).
 
 ## Install and runtime
 
@@ -152,7 +152,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Setup
 
-**C57.** Voice is set up in the voice page by a wizard of Welcome, Hearing, Download, Mic, Voice and Done, whose Install press is the owner's yes; the chat runs setup only for the name. Test: [`brigade/voice/wizard.test.mjs`](../../../brigade/voice/wizard.test.mjs#L75), "a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with…" · [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L123), "setup.mjs is run in the Install section, and elsewhere only for the name…".
+**C57.** Voice is set up in the voice page by a wizard of Welcome, Hearing, Download, Mic, Voice and Done, whose Install press is the owner's yes; the chat runs setup only for the name. Test: [`brigade/voice/wizard.test.mjs`](../../../brigade/voice/wizard.test.mjs#L75), "a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with…" · [`tests/incantation-skill.test.mjs`](../../../tests/incantation-skill.test.mjs#L92), "setup.mjs is run in the Install section, and elsewhere only for the name…".
 
 **C58.** The wizard's plan names each part with its state and size, the total and the minutes, and no host, and the install fetches the voice before the hearing model. Test: [`tests/incantation-wizard.test.mjs`](../../../tests/incantation-wizard.test.mjs#L56), "wizard plan answers each part, its state and size, the total and the minutes…" · [`tests/incantation-runtime.test.mjs`](../../../tests/incantation-runtime.test.mjs#L623), "the install fetches the voice before the hearing model, and the plan keeps its…".
 

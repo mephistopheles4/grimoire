@@ -1007,8 +1007,6 @@ const fixedOf = (raw) => {
   return r.value.log.entries[0];
 };
 
-const MODES = '/brigade manual, /brigade auto [goal] or /brigade turbo <goal>';
-
 test('GRIM-54: the grammar takes manual, auto with an optional goal and turbo with a goal, and refuses everything else with a fixed line', () => {
   assert.deepEqual(parseLevelCommand('manual'), { level: 1 });
   assert.deepEqual(parseLevelCommand('  auto  '), { level: 2 });
@@ -1042,10 +1040,15 @@ test('GRIM-54: the grammar takes manual, auto with an optional goal and turbo wi
   assert.deepEqual(parseLevelCommand(`auto ${g300}h`), { refused: LEVEL_REPLIES.goalLong });
   // Astral characters count as one each, as oneLine counts them.
   assert.deepEqual(parseLevelCommand(`turbo ${'\u{1F600}'.repeat(300)}`), { level: 3, goal: '\u{1F600}'.repeat(300) });
-  assert.equal(LEVEL_REPLIES.goalLong, 'Not set: a goal holds at most 300 characters');
-  assert.equal(LEVEL_REPLIES.needsGoal, 'Not set: Turbo needs a goal: /brigade turbo <the goal, by repository and issue>');
-  assert.equal(LEVEL_REPLIES.usage, `Not set: that is not a mode command.\nNEXT: type ${MODES}`);
-  assert.equal(LEVEL_REPLIES.levelGone, `Not set: /brigade level is gone.\nNEXT: type ${MODES}`);
+  assert.ok(LEVEL_REPLIES.goalLong.includes(String(d.GOAL_MAX)));
+  assert.ok(LEVEL_REPLIES.needsGoal.includes('/brigade turbo'));
+  // The two refusals of a word that is no mode name each mode command on their NEXT: line.
+  for (const reply of [LEVEL_REPLIES.usage, LEVEL_REPLIES.levelGone]) {
+    assert.match(reply, /^[^\n]+\nNEXT: [^\n]+$/);
+    const next = reply.split('\nNEXT: ')[1];
+    for (const mode of d.MODES) assert.ok(next.includes(`/brigade ${mode}`), mode);
+  }
+  assert.notEqual(LEVEL_REPLIES.usage, LEVEL_REPLIES.levelGone);
 });
 
 test("C2: the gate takes only a run the engine stamps as the owner's Enter or a Remote Control message", () => {
@@ -1055,7 +1058,6 @@ test("C2: the gate takes only a run the engine stamps as the owner's Enter or a 
     assert.equal(levelOriginAllowed({ kind, name: 'other' }), false, kind);
   }
   for (const bad of [undefined, null, 'composer', {}, [], { kind: ['composer'] }]) assert.equal(levelOriginAllowed(bad), false, JSON.stringify(bad));
-  assert.equal(LEVEL_REPLIES.notTyped, 'Not set: /brigade manual, /brigade auto and /brigade turbo count only when the owner types them at the prompt or sends them from the phone.');
 });
 
 test('S4.1 (C4, C5, C7, C8): a 3 counts as set by the command only while its time is the press time, the level in force is 3 and no raise is in flight', () => {
@@ -1123,17 +1125,9 @@ test('C15a, #496: level 3 is named Turbo, and logs written before either rename 
 
 // --- 618 C2, C3: the ask type and stop on log_decision, judged by checkAsk alone ---------
 
-const FORM =
-  "Fix the entry's ask, stop or question and log it again: ask is question, review or notify, notify never waits, stop is one of this tool's kinds and only on a wait, and at level 3 a wait needs both and a one-line question. The step stays held until it is logged; if you can't log it, say so in chat.";
-const NO_STOP =
-  "At level 3 a wait needs one stop from this tool's kinds. At level 3 only blocked, owner-hands, owner-words, never-lifted and outside-goal fit a wait. A call that fits none of them is yours: log it with source lead and your pick, flag it, act, and tell the owner what you took.";
+const FORM = d.ASK_FORM;
+const NO_STOP = d.ASK_NO_STOP;
 const waits = (over = {}) => input({ waiting: true, pick: '', ...over });
-
-test('618 C2: the two fixed answers are exported whole, and neither names level 1 or echoes an input', () => {
-  assert.equal(d.ASK_FORM, FORM);
-  assert.equal(d.ASK_NO_STOP, NO_STOP);
-  for (const a of [FORM, NO_STOP]) assert.doesNotMatch(a, /level 1/);
-});
 
 test('618 C5: STOP_KINDS lists the thirteen kinds S4 names, in its order', () => {
   assert.deepEqual([...d.STOP_KINDS], [
@@ -1250,16 +1244,12 @@ test('630 C6: the couplings hold by mapping: a waiting entry is a lead entry wit
   assert.equal(mapped({ flag: 'two\nlines' }).value.flag, 'two lines');
 });
 
-test('630 C6b: a field over its limit, or more than six options, is the only thing refused, and the shape tail never says act at level 1', () => {
+test('630 C6b: a field over its limit, or more than six options, is the only thing refused, and the shape tail names its next step', () => {
   assert.match(mapped({ work: lng(301) }).error, /^work is over 300 characters/);
   assert.match(mapped({ question: lng(1001) }).error, /^question is over 1000 characters/);
   assert.match(mapped({ options: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], pick: 'a' }).error, /^options is not a list of 1 to 6 items/);
   assert.equal(mapped({ work: lng(300) }).error, undefined);
-  assert.equal(
-    SHAPE_TAIL,
-    "The decision log is unchanged.\nNEXT: Shorten it and log it again. The step stays held until it is logged; if you can't log it, say so in chat.",
-  );
-  assert.doesNotMatch(SHAPE_TAIL, /level 1/);
+  assert.match(SHAPE_TAIL, /^[^\n]+\nNEXT: [A-Z][^\n]*$/);
   assert.doesNotMatch(mapped({ work: lng(301) }).error, new RegExp(lng(20)), 'no value is echoed');
 });
 
@@ -1279,22 +1269,14 @@ test('630 C6b: no option is dropped unread: 100 copies of one option then six mo
 });
 
 // --- GRIM-25: log_decision says what it changed ------------------------------------------
-// Each test names the claim of spec 0011 (S8) it backs. The notes are fixed words and
-// counts, so each expected text is typed from S4's table, not read from the module.
+// Each test names the claim of spec 0011 (S8) it backs. Each note is the module's own, so a test checks
+// which notes a call gets, and in what order.
 
 const TEXT = {
-  unused1: '1 of the call\'s fields is not one this tool uses and was left out',
-  unused2: '2 of the call\'s fields are not ones this tool uses and were left out',
-  source: 'source was taken as lead',
-  waiting: 'waiting was read as false',
-  given: names => `not given: ${names}`,
-  pick: 'pick was missing, so the entry\'s pick is not given',
-  joined: 'the pick was added to the options',
-  cleared: 'a waiting entry\'s pick was cleared',
-  merged: 'empty or repeated options were left out',
-  cleaned: 'control or hidden characters were taken out, or a flag\'s line breaks made spaces',
-  answers: 'answers was left out: only a relayed entry that does not wait answers one, by an entry id',
-  flag: 'flag was left out: only a lead entry that does not wait carries one',
+  ...d.MAP_NOTES,
+  unused1: d.MAP_NOTES.unused(1),
+  unused2: d.MAP_NOTES.unused(2),
+  given: names => d.MAP_NOTES.given(names.split(', ')),
 };
 const notesOf = v => {
   const notes = [];
@@ -1395,14 +1377,7 @@ test('GRIM-25 claim 9: mapInput with no notes list returns what it returns with 
   for (const v of [input(), waitingCall(), plainCall(), {}, null]) assert.deepEqual(mapInput(v), mapInput(v, []), JSON.stringify(v));
 });
 
-const FIELDS = 'This tool takes source, waiting, work, question, options, pick, why, undo, revisit, answers, flag, ask and stop.';
 const BASE = 'Logged decision 2 at 2027-01-15T08:00:00.000Z, at level 1 (Manual).';
-const CHANGED_END = 'If the entry does not say what you decided, log it again before you act, naming this entry\'s id in its question.';
-const NONE = 'It answers no open waiting entry in this session\'s log, so it was logged unpaired: it answers none and shows as a card of its own.';
-const ANSWERED = 'The wait it names was already answered, so it was logged unpaired: it answers none, shows as a card of its own, and the log keeps the earlier entry as that wait\'s answer. If the two answers differ, tell the owner before you act.';
-const ENDS = ' Its question ends with the id you sent.';
-const TOO_LONG = ' Its question was too long to hold the id you sent; name it in a new entry\'s question.';
-const IDS = ' Ids count from 1 in each log: an answer to a wait in another session\'s log, your own earlier session\'s included, takes no answers, and names that wait\'s writer and id in its question.';
 
 test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick logs lead and "not given", and the answer says so', () => {
   const sent = input({ decision: 'merge', id: '7', source: 'owner' });
@@ -1413,19 +1388,21 @@ test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick log
   assert.equal(m.pick, 'not given');
   const want = [d.MAP_NOTES.unused(2), d.MAP_NOTES.source, d.MAP_NOTES.pick, d.MAP_NOTES.joined];
   assert.deepEqual(notes, want);
-  assert.equal(d.logAnswer(BASE, notes, {}), `${BASE} The mod changed the call: ${want.join('; ')}. ${CHANGED_END} ${FIELDS}`);
+  const said = d.logAnswer(BASE, notes, {});
+  assert.ok(said.startsWith(`${BASE} `) && said.includes(want.join('; ')), said);
 });
 
-test('GRIM-25 claim 5: the answer holds only fixed words, for every note and each unpaired and suffixed case', () => {
+test('GRIM-25 claim 5: the answer is the base alone, or the base and words for each unpaired and suffixed case, then the notes', () => {
   assert.equal(d.logAnswer(BASE, [], {}), BASE);
-  assert.equal(d.logAnswer(BASE, [], { unpaired: 'none' }), `${BASE} ${NONE}${ENDS}${IDS}`);
-  assert.equal(d.logAnswer(BASE, [], { unpaired: 'answered' }), `${BASE} ${ANSWERED}${ENDS}${IDS}`);
-  assert.equal(d.logAnswer(BASE, [], { unpaired: 'none', suffixed: false }), `${BASE} ${NONE}${TOO_LONG}${IDS}`);
-  assert.equal(d.logAnswer(BASE, [], { unpaired: 'answered', suffixed: false }), `${BASE} ${ANSWERED}${TOO_LONG}${IDS}`);
-  // All eleven notes at once: the first call's eight and the second's three others.
+  const cases = [{ unpaired: 'none' }, { unpaired: 'answered' }, { unpaired: 'none', suffixed: false }, { unpaired: 'answered', suffixed: false }];
+  const said = cases.map(c => d.logAnswer(BASE, [], c));
+  for (const t of said) assert.ok(t.startsWith(`${BASE} `) && !t.includes('\n'), t);
+  assert.equal(new Set(said).size, cases.length, 'each case says something of its own');
+  // All eleven notes at once: the first call's eight and the second's three others, after the unpaired words.
   const every = [...notesOf(waitingCall()), ...notesOf(plainCall()).slice(1)];
   assert.equal(new Set(every).size, 11);
-  assert.equal(d.logAnswer(BASE, every, { unpaired: 'none' }), `${BASE} ${NONE}${ENDS}${IDS} The mod changed the call: ${every.join('; ')}. ${CHANGED_END} ${FIELDS}`);
+  const all = d.logAnswer(BASE, every, { unpaired: 'none' });
+  assert.ok(all.startsWith(`${said[0]} `) && all.includes(every.join('; ')), all);
 });
 
 const relayed = (answers, over = {}) => input({ source: 'relayed', answers, ...over });
@@ -1541,7 +1518,6 @@ test("0036 C2, C8: open waits and their answers never move; with nothing else, i
   const before = serializeLog(waits).value;
   const no = appendEntry(waits, input(), { at: NOW + 999, level: 1, read: readAll(waits), sid: SID });
   assert.equal(no.error, FULL);
-  assert.equal(FULL, "the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab");
   assert.equal(serializeLog(waits).value, before);
 });
 

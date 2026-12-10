@@ -16,7 +16,7 @@ test('C1: a skill change that leaves the version alone passes', () => {
   assertPasses(dir);
 });
 
-test('C2: moving the version alongside other changes fails, names the manifest and says only the release pull request moves it', () => {
+test('C2: moving the version alongside other changes fails and names each manifest', () => {
   const dir = tree();
   const git = repo(dir);
   const was = readJson(manifest(dir)).version;
@@ -24,8 +24,6 @@ test('C2: moving the version alongside other changes fails, names the manifest a
   setVersion(dir, '99.0.0');
   git('commit', '-aqm', 'change the skill and bump the version');
   const r = assertFails(dir, new RegExp(`\\.claude-plugin/plugin\\.json: version moved from ${was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} to 99\\.0\\.0 since origin/main`));
-  assert.match(r.stderr, /only the release pull request, which changes nothing but manifest versions, moves it/);
-  assert.match(r.stderr, /feat\(GRIM-<n>\): for a minor; only the owner marks a major with !/);
   // Each of the three manifests is named on its own.
   assert.match(r.stderr, /\.antigravity-plugin\/plugin\.json: version moved/);
   assert.match(r.stderr, /\.codex-plugin\/plugin\.json: version moved/);

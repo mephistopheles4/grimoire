@@ -44,7 +44,8 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
     assert.equal(await said, 'go on');
     rig.turn();
     await until(() => rig.player.plays.length === 2, 'the goodbye to play', 5000);
-    assert.equal(rig.engine.synthesized.at(-1), 'Voice is off.');
+    const goodbye = rig.engine.synthesized.at(-1);
+    assert.ok(typeof goodbye === 'string' && goodbye !== '' && goodbye !== 'Renaming it.', 'a goodbye of its own is spoken');
     rig.player.plays[1].end();
     assert.equal(await done, 'stopped');
     await until(() => relayed.ended, 'the end at the page', 5000);

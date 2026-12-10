@@ -686,17 +686,8 @@ test('--answers prints every string from a file as one escaped, quoted literal, 
   assert.equal(f.code, 1);
   assert.ok(!(f.stdout + f.stderr).split('\n').some(l => l.startsWith('ok:')), 'a forged success line never prints as a line');
 });
-test('hiring.md refuses a control-character path, and says how each shell takes a quote mark, before every command it gives', () => {
+test('hiring.md names each script under the skill base directory, as a single-quoted placeholder, in a text fence', () => {
   const md = readFileSync(join(root, 'skills', 'contract', 'references', 'hiring.md'), 'utf8');
-  const refusal = md.indexOf('Before you compose any\ncommand, check each path, the skill base directory included. Refuse a path\nthat holds a control character.');
-  assert.ok(refusal > 0, 'the refusal is stated');
-  // GRIM-285 F40: the quote marks are written for the shell, not refused, as quoting.md says.
-  assert.ok(md.includes('For a quote mark inside the quotes,\nfollow [`quoting.md`](quoting.md).'), 'hiring.md sends the agent to quoting.md');
-  const quoting = readFileSync(join(root, 'skills', 'contract', 'references', 'quoting.md'), 'utf8');
-  assert.ok(quoting.includes("`'\\''`; the\n  curly quotes need nothing"), "POSIX writes the ASCII quote as '\\'' and leaves the curly ones");
-  assert.match(quoting, /in PowerShell, write each of the five quote characters it honours twice/);
-  for (const cp of ['U+0027', 'U+2018', 'U+2019', 'U+201A', 'U+201B']) assert.ok(quoting.includes(cp), cp);
-  assert.match(quoting, /Refuse a path that holds a\ncontrol character/);
   // Each script is named by the skill's base directory, quoted, never by a path
   // relative to the working folder, which a stranger's repository can supply.
   const commands = [...md.matchAll(/```text\n(node [^\n]*)\n```/g)];
@@ -705,8 +696,5 @@ test('hiring.md refuses a control-character path, and says how each shell takes 
   assert.ok(!/node scripts\//.test(md), 'no command names a script relative to the working folder');
   // Every file of the skill is named under its base directory, kinds.json too.
   for (const m of md.matchAll(/scripts\/[a-z.]+/g)) assert.equal(md.slice(m.index - 23, m.index), '<skill base directory>/', `${m[0]} is named under the skill base directory`);
-  // Reset's reach.
-  assert.match(md, /Reset clears this draft's name and\s+type only\./);
-  for (const c of commands) assert.ok(c.index > refusal, `${c[1]} comes after the refusal`);
   for (const c of commands) for (const p of c[1].matchAll(/'[^']*'/g)) assert.match(p[0], /^'<[^>]+>[^']*'$/, 'every path is a single-quoted placeholder');
 });

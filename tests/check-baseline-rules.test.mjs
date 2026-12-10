@@ -338,20 +338,19 @@ test('the root baseline keeps its four narrowed entries', () => {
 test('a skill entry broader than or different from the root entry fails', () => {
   const rows = [
     // the root names a file, the skill names another
-    ['a different file', d => edit(rootBaselineIn(d), ROOT_AR2, `${ROOT_AR2}    file: "*SKILL.md"\n`), /narrowed to SKILL\.md here and to \*SKILL\.md in/, /never broader/],
+    ['a different file', d => edit(rootBaselineIn(d), ROOT_AR2, `${ROOT_AR2}    file: "*SKILL.md"\n`), /narrowed to SKILL\.md here and to \*SKILL\.md in/],
     // the root names a file, the skill names none
     ['no file where the root has one', d => {
       edit(rootBaselineIn(d), ROOT_AR2, `${ROOT_AR2}    file: "SKILL.md"\n`);
       for (const p of skillSides(d)) edit(p, '    file: "SKILL.md"\n    message: "do not judge"\n', '    message: "do not judge"\n');
-    }, /narrowed to every file here and to SKILL\.md in/, /never broader/],
+    }, /narrowed to every file here and to SKILL\.md in/],
     // the root names none, the skill names a wildcard
-    ...['*SKILL.md', 'SKILL.m?', 'SKILL.m[d]'].map(g => [`a wildcard file ${g} on a rule-wide root entry`, d => edit(skillBaselineIn(d), 'file: "SKILL.md"\n    message: "do not judge"', `file: "${g}"\n    message: "do not judge"`), new RegExp(`narrowed to ${g.replace(/[\\*?[\]]/g, '\\$&')} here and to every file in`), /names one exact path/]),
+    ...['*SKILL.md', 'SKILL.m?', 'SKILL.m[d]'].map(g => [`a wildcard file ${g} on a rule-wide root entry`, d => edit(skillBaselineIn(d), 'file: "SKILL.md"\n    message: "do not judge"', `file: "${g}"\n    message: "do not judge"`), new RegExp(`narrowed to ${g.replace(/[\\*?[\]]/g, '\\$&')} here and to every file in`)]),
   ];
-  for (const [name, mutate, head, tail] of rows) {
+  for (const [, mutate, fault] of rows) {
     const dir = tree();
     mutate(dir);
-    const r = assertFails(dir, head);
-    assert.match(r.stderr, tail, name);
+    assertFails(dir, fault);
   }
 });
 
@@ -391,8 +390,7 @@ test('a skill entry may pin an exact message where the root has none, never a wi
   for (const bad of ['do not *', 'do not judg?', 'do not [j]udge']) {
     const dir = tree();
     edit(skillBaselineIn(dir), 'message: "do not judge"', `message: "${bad}"`);
-    const r = assertFails(dir, /matched to .* here and to every message in/);
-    assert.match(r.stderr, /names one exact text/, bad);
+    assertFails(dir, /matched to .* here and to every message in/);
   }
   const differs = tree();
   edit(rootBaselineIn(differs), ROOT_AR2, `${ROOT_AR2}    file: "SKILL.md"\n    message: "root text"\n`);

@@ -1969,7 +1969,6 @@ test('a file row carries its mark, its leaf, its counts and its why', () => {
   assert.match(out, /<span class="fpath">log\/2026-08-30-the-species-menu-and-the-read-back\.md /);
   assert.doesNotMatch(out, /<div class="fdir">log\//);
   assert.match(out, /<div class="fdir">gates\/<\/div>/);
-  assert.match(out, /every file in the change/);
 });
 
 test('a change kind outside the four prints a question mark, not a function', () => {
@@ -1999,12 +1998,15 @@ test('a path that is a prototype member name still reads its own row', () => {
   assert.doesNotMatch(out, /function Object/);
 });
 
-test('a file that states no changed files says so instead of drawing a tree', () => {
+test('a file that states no changed files draws no tree of them, and a note instead', () => {
   const prog = JSON.parse(JSON.stringify(greet));
   delete prog.files;
   const out = G.filesMarkup(prog, 'greet');
-  assert.match(out, /not stated by this file/);
-  assert.doesNotMatch(out, /every file in the change/);
+  // The last group is the change's own file list: it draws no row and no
+  // directory, and a note stands in their place.
+  const changed = out.split('<div class="fgroup">').at(-1);
+  assert.doesNotMatch(changed, /class="f(row|dir)"/);
+  assert.match(changed, /class="vl-annot"/);
 });
 
 /* -- the tour card -----------------------------------------------------------

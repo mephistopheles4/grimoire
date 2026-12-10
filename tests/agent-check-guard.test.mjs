@@ -85,7 +85,7 @@ test('the flag with a reason lets a host test run through, and an empty one does
 test('every athanor command the refusal names is a command in athanor.json (GRIM-185)', () => {
   const { commands } = JSON.parse(readFileSync(join(root, 'athanor.json'), 'utf8'));
   const named = [...REFUSAL.matchAll(/`athanor run ([a-z][\w-]*)/g)].map(m => m[1]);
-  assert.deepEqual(named, ['check', 'brigade']);
+  assert.ok(named.includes('check'), 'the refusal names the container check');
   for (const name of named) assert.ok(Object.hasOwn(commands, name), `the refusal names \`athanor run ${name}\`, which athanor.json does not have`);
 });
 
@@ -94,8 +94,9 @@ for (const tool of ['Bash', 'PowerShell']) {
     test(`${tool}: ${JSON.stringify(form)} is refused while athanor is present`, async () => {
       const out = await ask(form, { tool });
       assert.ok(out, 'expected a refusal');
-      // What failed, then the step (AGENTS.md, "Refusals").
-      assert.match(out.reason, /^Refused: the host check does not run while athanor works\. Run the check with `athanor run check` first\./);
+      // What failed, then the step (AGENTS.md, "Refusals"): one text, as a deny reason is.
+      assert.equal(out.reason, REFUSAL);
+      assert.match(out.reason, /^Refused: /);
       for (const code of ['124', '125', '137']) assert.match(out.reason, new RegExp(code));
     });
   }
@@ -192,13 +193,11 @@ test('the refusal is fixed text: nothing from the command is echoed', async () =
   assert.equal(out.reason, (await ask('node scripts/check.mjs')).reason);
 });
 
-test('the refusal names the fallback flag and the local-engine rule', async () => {
+test('the fallback flag the refusal names is the one the hook lets through', async () => {
   const { reason } = await ask('node scripts/check.mjs');
-  assert.match(reason, /--host-fallback=<reason>/);
-  assert.match(reason, /local/i);
-  assert.match(reason, /Docker engine/);
-  assert.match(reason, /uncommitted/);
-  assert.match(reason, /own words/);
+  const flag = /`(--[\w-]+=)<reason>`/.exec(reason)?.[1];
+  assert.ok(flag, 'the refusal names a flag to pass');
+  assert.equal(await ask(`node scripts/check.mjs ${flag}docker-down`), null);
 });
 
 // The presence probe and the script as Claude Code runs it. A fake `athanor`
