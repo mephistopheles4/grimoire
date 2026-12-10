@@ -844,7 +844,7 @@
       h('path', { class: 'track', d: round(16) }), graph && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
-        : h('path', { class: isBad(look.word) ? 'sign bad' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
+        : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? 'sign soft' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
 
   /** The last 30 minutes, the newest at the right. `top` is the highest minute of all cards, so that they share one scale. */
