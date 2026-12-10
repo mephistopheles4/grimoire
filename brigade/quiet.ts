@@ -225,7 +225,7 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
     }
     const idle = ENDED.has(m.state)
     rows.set(c.title, [{ name: m.name, status: idle ? 'idle' : m.state, updatedAt: m.stateAt }])
-    if (idle && m.routineEnd === true) routine.add(c.title)
+    if (idle && m.isRoutineEnd === true) routine.add(c.title)
     if (idle) w.sent.set(c.title, Math.max(w.sent.get(c.title) ?? -Infinity, m.stateAt - 1))
   }
   if (complete) {
