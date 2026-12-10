@@ -35,6 +35,10 @@ model records it as an accepted risk, with its date and source. What limits
 it is Reset, the deletes at the hand-back, and a scratch folder only the
 person's account can open on macOS and Linux.
 
+**Scratch permissions.** The interview script now leaves the folder and
+file modes to the system defaults. See the current
+[scratch data and limits](../security/hiring-interview.md#the-hiring-interview-its-data-and-its-limits).
+
 ## SHA-256 binds a block to its draft, and proves nothing more
 
 The page carries the SHA-256 of the draft it was made from and of the kinds

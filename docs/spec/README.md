@@ -21,7 +21,7 @@ and the [contribution rules](../../CONTRIBUTING.md#specs).
 - `head-chef/` — not yet written.
 - `groundtrack/` — not yet written.
 - `eagle-eye/` — not yet written.
-- `contract/` — not yet written.
+- [contract](contract/01-philosophy.md) — agree the terms for a reusable skill, agent or CLAUDE.md, then build from them. See the [patterns](contract/02-design-patterns.md), [modules](contract/03-modules.md) and [claims](contract/04-claims.md).
 - `page-link/` — not yet written.
 - `checks-and-release/` — not yet written.
 
