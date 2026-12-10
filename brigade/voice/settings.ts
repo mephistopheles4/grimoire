@@ -167,7 +167,12 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   customCues: isCustomCues,
   nameGatedCues: v => typeof v === 'boolean',
   proactiveGroup: v => typeof v === 'boolean',
+  // The hearing model (docs/spec/0054, S4): written only when it is Cohere.
+  hearing: v => v === 'cohere',
 }
+
+/** The keys a settings file may hold. tests/incantation-settings-parity.test.mjs holds them equal to lib.mjs's SETTINGS_KEYS. */
+export const SETTINGS_KEY_NAMES: readonly string[] = Object.keys(KEYS)
 
 const defaults = (): Omit<WispSettings, 'installed' | 'corrupt'> => ({
   name: DEFAULT_NAME,

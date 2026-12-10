@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   DEFAULT_NAME,
   FAMILIAR_PRESETS,
+  SETTINGS_KEYS,
   VOICES,
   WISP_CUES,
   WISP_PATCH_KEYS,
@@ -21,6 +22,7 @@ import { SPINNERS } from '../skills/incantation/scripts/listen.mjs';
 import {
   DEFAULT_NAME as B_DEFAULT_NAME,
   FAMILIAR_PRESETS as B_FAMILIAR_PRESETS,
+  SETTINGS_KEY_NAMES as B_SETTINGS_KEY_NAMES,
   VOICE_IDS as B_VOICE_IDS,
   WISP_CUES as B_WISP_CUES,
   WISP_PATCH_KEYS as B_WISP_PATCH_KEYS,
@@ -35,6 +37,8 @@ test('brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCue
   assert.deepEqual(B_FAMILIAR_PRESETS, FAMILIAR_PRESETS);
   assert.deepEqual(B_WISP_PATCH_KEYS, WISP_PATCH_KEYS);
   assert.deepEqual(B_VOICE_IDS, Object.keys(VOICES));
+  // GRIM-423: a key lib.mjs writes that settings.ts does not know reads as a corrupt file there.
+  assert.deepEqual([...B_SETTINGS_KEY_NAMES].sort(), Object.keys(SETTINGS_KEYS).sort());
   assert.equal(WISP_CUES.length, 11);
   // GRIM-326: a hum is no longer offered, and the listener still knows it as its own echo.
   assert.ok(!WISP_CUES.includes('Mm-hmm.'));
@@ -90,6 +94,12 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
   assert.equal(bReadWispSettings(home).installed, true);
   assert.equal(bReadWispSettings(home).name, 'Pip');
   assert.equal(bReadWispSettings(home).preset, 'crisp');
+
+  // GRIM-423: a file that names Cohere hearing reads the same on both sides, not as corrupt.
+  writeFileSync(path, JSON.stringify({ ...base, hearing: 'cohere' }));
+  assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
+  assert.equal(bReadWispSettings(home).corrupt, undefined, 'hearing is a key settings.ts knows');
+  assert.equal(bReadWispSettings(home).name, 'Pip');
 
   // GRIM-326: an older file that still holds the retired hum stays valid, and both sides leave the hum out.
   writeFileSync(path, JSON.stringify({ ...base, name: 'Hum', cues: ['Mm-hmm.', 'One sec.'] }));
