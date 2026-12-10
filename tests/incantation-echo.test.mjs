@@ -146,9 +146,12 @@ test('claim 9: the steady player writes what is due, hands the reference out at 
   child.stdin.on('data', d => written.push(d));
   const ref = [];
   const started = [];
-  const player = makeStreamPlayer({ ffplay: 'ffplay', cwd: 'STATE', exists: always, spawn: (file, args, opts) => (started.push(opts), child), onWrite: s => ref.push(...s), timers: false, latencyMs: 0, leadMs: 0 });
+  // The clock moves with the mic, as a sound card's does. On the wall clock, six pumps in one
+  // millisecond read as a burst, and the sixth frame passed as silence never written (GRIM-391).
+  let t = 0;
+  const player = makeStreamPlayer({ ffplay: 'ffplay', cwd: 'STATE', exists: always, spawn: (file, args, opts) => (started.push(opts), child), onWrite: s => ref.push(...s), timers: false, latencyMs: 0, leadMs: 0, now: () => t });
   const line = player.play(wav(new Array(2400).fill(1000), OUT_RATE)); // 100 ms
-  for (let i = 0; i < 6; i++) player.pump(30);
+  for (let i = 0; i < 6; i++) (t += 30), player.pump(30);
   child.stderr.write('   0.10 M-A:  0.000 fd=   0 aq=    0KB vq=    0KB sq=    0B \r');
   assert.equal(started[0].cwd, 'STATE', 'ffplay starts in the state folder, not the session\'s');
   assert.equal(started[0].shell, false);
