@@ -1025,6 +1025,17 @@ test('an answer counts for a named repository only when every pull request names
   assert.equal(answerFor('other/proj', new Map()).size, 0);
 });
 
+test('GRIM-419: the numbers read one by one are those a card carries that the list lacks and not known ended, at most 5, lowest first', () => {
+  const { missingPrs, ghOneRun, ghOneArgv } = roster;
+  const listed = new Map([[3, {}]]);
+  assert.deepEqual(missingPrs([9, 8, 7, 6, 5, 4, 3, 2, 2, 1], listed, n => n === 2), [1, 4, 5, 6, 7]);
+  assert.deepEqual(missingPrs([0, -1, 1.5, 1e8], new Map(), () => false), []);
+  assert.equal(ghOneRun('12345678', 'o/r'), undefined);
+  assert.equal(ghOneRun('-1', 'o/r'), undefined);
+  assert.equal(ghOneRun('5', 'o/../r'), undefined);
+  assert.deepEqual(ghOneRun('5', 'o/r'), { argv: ghOneArgv('5'), init: { timeoutMs: 15000, env: { GH_REPO: 'o/r' } } });
+});
+
 test('the named runs take turns: at most the cap a minute, in order, from where the last minute stopped', () => {
   const repos = ['g/7', 'a/1', 'c/3', 'b/2', 'e/5', 'd/4', 'f/6'];
   assert.deepEqual(rotate(repos, undefined, 5), ['a/1', 'b/2', 'c/3', 'd/4', 'e/5']);

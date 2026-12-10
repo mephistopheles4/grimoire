@@ -107,7 +107,8 @@ that repository too, the repositories taking
 turns past five, and the pane names it on the Pull
 requests row. While one of these pull requests is open, the pane also reads its
 checks, merge state, target branch and reviews in the same minute, at most 12 runs a
-minute in all. Once the lead is idle, it tells it when one has failed checks, a conflict,
+minute in all. A row's pull request older than the 100 newest is read by its number, at most
+five a repository each minute, and no more once it is merged or closed. Once the lead is idle, it tells it when one has failed checks, a conflict,
 an approval or a new review, or is ready to merge, when the branch it targets moved,
 and when it can't read them three times in a row. **The
 details need `gh` installed, signed in, and run from a github.com repository.**
