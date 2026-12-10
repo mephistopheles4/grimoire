@@ -671,6 +671,9 @@ test('C13 to C16: a closed card says when a context is nearly full and the cache
   assert.equal(root.querySelectorAll('.trend').length, 2, 'cold and busy are open, and each burned');
   assert.deepEqual(bars.slice(-3).map(bar => bar.getAttribute('height')), ['1', '28', '28'], 'on the session\'s own scale, so it reads as a trend');
   assert.equal(root.querySelector('.trend-box').is('.of-codex'), true, 'in its app\'s colour');
+  await press('uncached');
+  const own = root.querySelectorAll('rect').filter(bar => bar.closest('.trend')).slice(-30);
+  assert.equal(own.at(-1).getAttribute('height'), '28', 'a smaller burn than busy\'s still reaches the top of its own trend');
 });
 
 test('GRIM-240: context can be shown before any turn has reported its token counts', async () => {
@@ -843,7 +846,7 @@ test('GRIM-417: a card keeps its title above, its work and facts at the left, an
   const subs = root.querySelectorAll('.sub');
   assert.equal(subs.length, 3, 'every card has the block under its title');
   assert.deepEqual(subs.map(sub => sub.kids.map(kid => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
-  assert.equal(root.querySelectorAll('.top').some(row => row.kids.some(kid => /pill|pull-chip/.test(kid.getAttribute?.('class') ?? ''))), false, 'never in the title\'s row');
+  assert.equal(root.querySelectorAll('.top').some(row => row.querySelectorAll('.pill, .pull-chip').length > 0), false, 'never in the title\'s row');
 });
 
 test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
@@ -857,15 +860,6 @@ test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the t
   assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
   assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
   assert.match(root.textContent, /Open4/);
-});
-
-test('GRIM-417: a card keeps its title above, its work and facts at the left, and its pill or chip beside them', async () => {
-  const pull = number => ({ number, state: 'open', title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}` });
-  const { root } = await openPage({ cards: [card('relaunch', { pr: '1', pulls: [pull('1'), pull('2')] }), card('tide', { pr: '7', pulls: [pull('7')] }), card('calm')] });
-  const subs = root.querySelectorAll('.sub');
-  assert.equal(subs.length, 3, 'every card has the block under its title');
-  assert.deepEqual(subs.map(sub => sub.kids.map(kid => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
-  assert.equal(root.querySelectorAll('.top').some(row => row.kids.some(kid => /pill|pull-chip/.test(kid.getAttribute?.('class') ?? ''))), false, 'never in the title\'s row');
 });
 
 test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
