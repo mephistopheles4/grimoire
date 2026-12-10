@@ -139,7 +139,10 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .card-pulls { margin: 8px 0 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .card-pull { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; font-size: 12px; } .card-pull .icon { width: 14px; height: 14px; flex: none; margin-top: 1px; }
 .card-pull .grow { min-width: 0; overflow-wrap: anywhere; } .card-pull .grow > a { line-height: 17px; }
-.card-pull .pull-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 2px; }
+/* GRIM-415: a stack's layers, under its entry. */
+.stack-layers { margin: 6px 0 0; padding-left: 2px; } .stack-layer { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0; font-size: 12px; }
+.stack-layer .icon { width: 14px; height: 14px; flex: none; margin-top: 1px; } .stack-layer .grow { min-width: 0; overflow-wrap: anywhere; }
+.stack-layer .pull-facts, .card-pull .pull-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 2px; }
 .pull-chip .turn { width: 12px; height: 12px; margin-left: -2px; color: var(--soft); }
 .details { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 10px; }
 .note { margin-top: 6px; }

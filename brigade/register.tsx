@@ -5102,7 +5102,8 @@ export const register: Register = on => {
     const named = namedAnswers()
     const prs = prRows(cards, hidden, ghAnswers, now, moves, named, waitHidden, ghRepo)
     const unavailable = unavailableLine(ghDown, [...ghNamed.values()].filter(b => b.down).length)
-    const prCount = prs.open.length + prs.draft.length + prs.merged.length + prs.closed.length
+    // A stack counts each of its layers (GRIM-415).
+    const prCount = [...prs.open, ...prs.draft, ...prs.merged, ...prs.closed].reduce((n, r) => n + (r.stack?.length ?? 1), 0)
 
     // A pointer over a scope lights every element drawn with it. Desktop only:
     // the terminal has no pointer. At rest a round border in the pane's own
@@ -6038,7 +6039,40 @@ export const register: Register = on => {
     // mobile rows sit a small step apart with no hairline; the editor, where
     // that step is nothing, and the terminal part them as `rows` does.
     const rowHref = (r: PrRow) => r.href
-    const prRow = (r: PrRow) =>
+    // GRIM-415: a stack is one entry: `Stack of N`, its repository, card and age, then each
+    // layer from the top down, each with its own pill, mark and title.
+    const stackRow = (r: PrRow) => {
+      const layers = [...(r.stack ?? [])].reverse()
+      const facts = [r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')
+      const layerPill = (l: PrRow) =>
+        pointer && l.href !== undefined
+          ? pillLayer(`${keyFor('pill', l.i, String(l.c.title))}-${l.k}`, l.number, l.state, l.review)
+          : l.href !== undefined && Image === undefined
+            ? linkedNumber(l.number, l.state, l.href, l.review)
+            : pill(l.number, l.state, l.review)
+      return (
+        <Box flexDirection="column" paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'} marginBottom={pointer || stepped ? 'xs' : 0} {...hoverFill(`pr-${r.i}-${slug(r.number)}`)}>
+          <Text weight="semibold" wrap="truncate-end">
+            {`Stack of ${layers.length}`}
+          </Text>
+          <Text dimColor size="footnote" wrap="truncate-end">
+            {facts}
+          </Text>
+          {layers.map(l => (
+            <Box key={`layer-${l.i}-${l.k}-${slug(l.number)}`} flexDirection="row" columnGap={1} alignItems="center" paddingLeft={terminal ? 2 : 0}>
+              <Box flexShrink={0}>{layerPill(l)}</Box>
+              <Box flexGrow={1} flexShrink={1} minWidth={0}>
+                <Text size="footnote" wrap="truncate-end">
+                  {[l.title, l.detail.cardTitle === r.detail.cardTitle ? undefined : l.detail.cardTitle].filter(x => x !== undefined).join(' · ')}
+                </Text>
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+    const prRow = (r: PrRow) => (r.stack !== undefined ? stackRow(r) : prOne(r))
+    const prOne = (r: PrRow) =>
       pointer ? (
         // Desktop (issue 513, S10): the title on the first line; on the
         // second the pill, the dim repository, card title and age, then the

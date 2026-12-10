@@ -570,7 +570,10 @@ export function withGhConfig(run: GhRun | undefined, dir: string | undefined): G
 /** One PR `gh` answered for, after its checks. `updatedAt` is epoch ms. */
 /** A pull request's review mark (GRIM-415): changes asked, approved by the repository's owner, approved by another, or commented. */
 export type ReviewMark = 'changes' | 'owner' | 'other' | 'commented'
-export type GhPr = { number: number; title: string; state: PrState; additions: number; deletions: number; updatedAt: number; repo: string; review?: ReviewMark }
+export type GhPr = { number: number; title: string; state: PrState; additions: number; deletions: number; updatedAt: number; repo: string; review?: ReviewMark; below?: number }
+
+/** The longest branch name the parser compares; a longer one links no stack. */
+const MAX_REF = 255
 
 /** The most reviews of one pull request the parser reads. */
 const MAX_REVIEWS = 20
@@ -612,6 +615,9 @@ export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
   }
   if (!Array.isArray(parsed)) return { error: 'gh printed no list' }
   const out = new Map<number, GhPr>()
+  // GRIM-415: each kept pull request's branches, for its `below` alone; no name is kept.
+  const refs = new Map<number, { base: string; head: string }>()
+  const ref = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= MAX_REF ? v : undefined)
   for (const e of parsed.slice(0, MAX_GH_ENTRIES)) {
     if (!isRecord(e)) continue
     const listed = typeof e.state === 'string' ? GH_STATES.get(e.state) : undefined
@@ -639,6 +645,18 @@ export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
     const review = reviewMark(e.reviews)
     if (review !== undefined) row.review = review
     out.set(e.number, row)
+    const base = ref(e.base)
+    const head = ref(e.head)
+    if (base !== undefined && head !== undefined) refs.set(e.number, { base, head })
+  }
+  // A pull request stacks on the listed one whose head is its base: the layer below it.
+  // A head two pull requests share links neither, and none links to itself.
+  const heads = new Map<string, number | undefined>()
+  for (const [n, { head }] of refs) heads.set(head, heads.has(head) ? undefined : n)
+  for (const [n, { base }] of refs) {
+    const below = heads.get(base)
+    const row = out.get(n)
+    if (below !== undefined && below !== n && row !== undefined) row.below = below
   }
   return { value: out }
 }

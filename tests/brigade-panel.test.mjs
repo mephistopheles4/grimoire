@@ -829,6 +829,19 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
 });
 
+test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
+  const layer = (number, review) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
+  const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
+  const { root, press } = await openPage({ cards: [card('relaunch', { pr: '1', prs: [{ pr: '1' }, { pr: '2' }, { pr: '3' }] })], pullRequests: { open: [top, layer('9')], draft: [], merged: [], closed: [] } });
+  await press('tab-pulls');
+  assert.equal(root.querySelectorAll('.pull-row').length, 2);
+  assert.equal(root.querySelectorAll('.stack').length, 1);
+  assert.deepEqual(root.querySelectorAll('.stack-layer').map(row => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
+  assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
+  assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
+  assert.match(root.textContent, /Open4/);
+});
+
 const HOUR = 3_600_000;
 const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');

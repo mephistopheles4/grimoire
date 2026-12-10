@@ -13555,6 +13555,32 @@ test('GRIM-415 C58: the Pull requests tab marks each row with its review', async
   expect(text).toContain('#342 ±')
 })
 
+test('GRIM-415 C59: on the Pull requests tab a stack is one entry, its layers listed from the top down, each pill opening its own', async ($, on) => {
+  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], w => {
+    w.ghOut = JSON.stringify([
+      ghPr(341, { base: 'main', head: 'one' }),
+      ghPr(342, { base: 'one', head: 'two', reviews: [{ s: 'APPROVED', as: 'OWNER' }] }),
+      ghPr(343, { base: 'two', head: 'three' }),
+    ])
+  })
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  const all = await nodes(m)
+  expect(texts(all, 'Stack of 3').length).toBe(1)
+  expect(texts(all, 'o/r · alpha · now').length).toBe(1)
+  expect(texts(all, 'Title 343').length).toBe(1)
+  expect(pillKeys(all)).toEqual(['pill-0-alpha-2', 'pill-0-alpha-1', 'pill-0-alpha-0'])
+  expect(svgAlts(all)).toContain('#342, open, approved by you')
+  await m.press({ key: 'pill-0-alpha-0' })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/341']])
+  const t = await mountOn($, 'terminal')
+  await t.press({ key: 'view-prs' })
+  const text = await textOf(t)
+  expect(text).toContain('Stack of 3')
+  expect(text.indexOf('#343')).toBeLessThan(text.indexOf('#342 ✔'))
+  expect(text.indexOf('#342 ✔')).toBeLessThan(text.indexOf('#341'))
+})
+
 test('spec 0019 C4: the second run does not go when no shown pull request is open', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])

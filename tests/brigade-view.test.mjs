@@ -4556,6 +4556,31 @@ test('GRIM-415: the PR rows hold one row for each pull request a card carries, e
   assert.equal(rows.open[0].detail.cardTitle, 'relaunch');
 });
 
+test('GRIM-415 C59: open and draft pull requests that stack on one another are one entry, the top layer\'s, holding them bottom first', () => {
+  const card = (title, prs) => ({ ...cardOf(title, 'working'), prs: prs.map(pr => ({ pr })) });
+  const answers = new Map([
+    [1, ghAnswer(1, { state: 'open' })],
+    [2, ghAnswer(2, { state: 'open', below: 1 })],
+    [3, ghAnswer(3, { state: 'draft', below: 2 })],
+    [4, ghAnswer(4, { state: 'open' })],
+    [5, ghAnswer(5, { state: 'merged', below: 4 })],
+  ]);
+  const rows = prRows([card('a', ['1', '2']), card('b', ['3', '4', '5'])], new Set(), answers, NOW);
+  // 3, a draft, is the top; 1 and 2 are open, so the entry stands in Open and Draft is empty. A merged layer stays on its own.
+  assert.deepEqual(rows.open.map(r => [r.number, (r.stack ?? []).map(l => l.number)]), [['4', []], ['3', ['1', '2', '3']]]);
+  assert.deepEqual(rows.draft, []);
+  assert.deepEqual(rows.merged.map(r => r.number), ['5']);
+  assert.deepEqual(rows.open[1].stack.map(l => [l.i, l.k, l.detail.cardTitle]), [[0, 0, 'a'], [0, 1, 'a'], [1, 0, 'b']]);
+  // With every layer a draft, the entry stands in Draft.
+  const drafts = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'draft' })], [2, ghAnswer(2, { state: 'draft', below: 1 })]]), NOW);
+  assert.deepEqual([drafts.open, drafts.draft.map(r => r.number)], [[], ['2']]);
+  // A loop, and a layer in another repository, link nothing.
+  const loop = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
+  assert.deepEqual(loop.open.map(r => [r.number, r.stack]), [['1', undefined], ['2', undefined]]);
+  const apart = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', repo: 'x/y' })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
+  assert.deepEqual(apart.open.map(r => r.stack), [undefined, undefined]);
+});
+
 test('GRIM-415 C4/C6: the chip counts a card\'s pull requests and each review mark, the pill carries one mark, and both hold to the allowlist', () => {
   const chip = view.prChipSvg(['owner', 'changes', undefined]);
   assertAllowlisted(chip.source);
