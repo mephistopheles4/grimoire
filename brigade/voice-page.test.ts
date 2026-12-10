@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { BROWSER_SAYS } from './browser-panel.ts'
 import { levelsFile, startFile } from './mic-view.ts'
 import { PAGE_MIC_SAYS, PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
 import { NO_HOLDER } from './voice-relay.ts'
@@ -265,7 +266,7 @@ describe('the Incantation page', () => {
     expect((await typed($, ' Browser  DEFAULT ')).text).toBe(OPENED)
     expect(w.called).toEqual([])
     expect(w.asked).toEqual([{ open: { session: w.sid } }])
-    expect((await typed($, 'browser default', 'bridge')).text).toBe('Type it on the computer: it opens a browser there.')
+    expect((await typed($, 'browser default', 'bridge')).text).toBe(BROWSER_SAYS.elsewhere)
     expect(w.asked.length).toBe(1)
     await finish($, w, band)
   })
@@ -331,13 +332,13 @@ describe('the Incantation page', () => {
   test('S5: `browser` counts when it was typed at this computer, all else is the skill\'s, and an older service is told of', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
-    expect((await typed($, 'browser', 'bridge')).text).toBe('Type it on the computer: it opens a browser there.')
+    expect((await typed($, 'browser', 'bridge')).text).toBe(BROWSER_SAYS.elsewhere)
     expect(w.asked).toEqual([])
     expect((await typed($, 'browser', 'sdk')).text).toBe(OPENED)
     for (const args of ['', 'mute', 'browser now', 'browser defaults', 'observe browser']) await typed($, args)
     expect(w.skills.map((one: any) => one.args)).toEqual(['', 'mute', 'browser now', 'browser defaults', 'observe browser'])
     w.isOld = true
-    expect((await typed($, 'browser')).text).toBe('The Brigade service is being updated. Try again when no member is running.')
+    expect((await typed($, 'browser')).text).toBe(BROWSER_SAYS.updating)
     await finish($, w, band)
   })
 

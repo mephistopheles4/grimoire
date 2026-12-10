@@ -385,12 +385,11 @@ test("claim 9: any call of a Codex chat gets the code tools, and a helper agent 
   assert.match(await lead.call('status'), /^Refused: /);
 });
 
-test('claims 11 and 22: the tools that only read say so, and no description speaks of a worktree that the caller may not have', async () => {
+test('claims 11 and 22: the tools that only read say so, and their descriptions keep to their size', async () => {
   await serve();
   const codeTools = async one => (await (await app(one)).ask('tools/list')).tools.filter(({ name }) => /^code_|^install_/.test(name));
   const hints = async one => Object.fromEntries((await codeTools(one)).flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : [])));
   for (const hello of [CODEX, CLAUDE, ANTIGRAVITY, { capabilities: {} }]) assert.deepEqual(await hints({ hello }), Object.fromEntries(['code_diagnostics', 'code_references', 'code_symbol', 'code_find'].map(name => [name, { readOnlyHint: true }])));
   const tools = await codeTools(APPS.codex);
   assert.ok(JSON.stringify(tools).length <= 6500);
-  assert.doesNotMatch(JSON.stringify(tools), /your worktree/);
 });

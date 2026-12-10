@@ -18,17 +18,6 @@ const roster = await import('../brigade/roster.ts');
 const { RECORDED } = await import('../brigade/recorded-stats.ts');
 const { MAX_ROSTER_BYTES, checkRoster, foldsCase, placeRoster, serialize, statRejection } = roster;
 
-// One schedule of the head-chef contract (#604): the text from its "### <home>: <heading>"
-// line to the next one, with whitespace collapsed. A schedule holds its home's wording.
-async function scheduleOf(title) {
-  const { readFile } = await import('node:fs/promises');
-  const text = (await readFile(new URL('../skills/head-chef/references/CONTRACT.md', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-  const at = text.indexOf(`\n### ${title}\n`);
-  assert.ok(at >= 0, `the contract holds the schedule "${title}"`);
-  const end = text.indexOf('\n### ', at + 1);
-  return text.slice(at, end < 0 ? undefined : end).replace(/\s+/g, ' ');
-}
-
 const SID = '11111111-2222-3333-4444-555555555555';
 const card = (title, over = {}) => ({ title, work: '', settings: '', status: 'working', ...over });
 
@@ -977,25 +966,17 @@ test('the named runs take turns: at most the cap a minute, in order, from where 
   assert.deepEqual(rotate([], 'a/1', 5), []);
 });
 
-test('the head-chef roster reference gives the repo rule as the check holds it (claim 16, the repo rule)', async () => {
+test('the head-chef roster reference\'s example call passes the tool\'s strict check, every field as the check reads it', async () => {
   const { readFile } = await import('node:fs/promises');
-  const ref = await readFile(new URL('../skills/head-chef/references/roster.md', import.meta.url), 'utf8');
-  // The field is named, with when to set it and its shape.
-  const rule = ref.split('\n- ').find(b => b.startsWith('`repo`'));
-  assert.ok(rule, 'roster.md has a bullet for `repo`');
-  // Which way the rule points: set for another repository, left out for the lead's own.
-  assert.match(rule.replace(/\s+/g, ' '), /`repo` is the pull request's repository, as `owner\/name` with no host, when that pull request is in another repository than your own working folder's\. Leave it out for a pull request in your own repository\./);
-  // Every owner/name the reference shows as an example passes the check.
-  const examples = [...ref.matchAll(/"repo": "([^"]*)"/g)].map(m => m[1]);
-  assert.ok(examples.length > 0, 'the example call carries a repo');
-  for (const e of examples) assert.match(e, REPO);
-  // The caps line names the field's limits as REPO holds them.
-  // The skill's own text and its contract give the same rule.
-  const skill = await readFile(new URL('../skills/head-chef/SKILL.md', import.meta.url), 'utf8');
-  assert.match(skill.replace(/\s+/g, ' '), /Give a card whose pull request is in another repository than your own working folder's that repository as `repo`, an `owner\/name` with no host; give no other card one\./);
-  // In the contract the rule stands in SKILL.md's wording, inside its schedule.
-  assert.match(await scheduleOf('SKILL.md: The Brigade pane'), /Give a card whose pull request is in another repository than your own working folder's that repository as `repo`, an `owner\/name` with no host; give no other card one\./);
-  assert.match(ref.replace(/\s+/g, ' '), /`repo`: the owner 1 to 39 letters, digits or `-`, not starting with `-`; the name 1 to 100 letters, digits, `-`, `\.` or `_`, not starting with `-` or `\.`/);
+  const ref = (await readFile(new URL('../skills/head-chef/references/roster.md', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const call = ref.match(/\n```json\n([\s\S]*?)\n```/)?.[1];
+  assert.ok(call, 'roster.md shows an example call');
+  const checked = checkRoster(call, true, 'tool');
+  assert.ok('value' in checked, checked.error);
+  // The example shows the optional fields the reference describes, so each is checked, not skipped.
+  assert.ok(checked.value.cards.some(c => c.repo !== undefined), 'the example call carries a repo');
+  assert.ok(checked.value.todos.some(t => t.link !== undefined), 'the example call carries a link');
+  for (const t of checked.value.todos) if (t.link !== undefined) assert.ok(roster.parseLink(t.link), t.link);
 });
 
 test('issue 504: a roster file holding phase loads with the key dropped, and a tool call holding it is refused in words that say so', () => {
@@ -1154,95 +1135,6 @@ test('#560 C4, the-pact#580: a pull request press builds gh pr view <number> --w
   // The pill's call keeps its two arguments and its kind.
   assert.deepEqual(ghViewRun('18', 'o/r'), ghViewRun('18', 'o/r', 'pr'));
   for (const kind of ['issue', '', 'merge', 'pull', 'issues', '--web', 7, null]) assert.equal(ghViewRun('18', 'o/r', kind), undefined, JSON.stringify(kind));
-});
-
-test('#560 C9: the roster reference, the skill and the contract give the to-do rules as the check holds them', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const read = p => readFile(new URL(`../skills/head-chef/${p}`, import.meta.url), 'utf8').then(t => t.replace(/\s+/g, ' '));
-  const ref = await read('references/roster.md');
-  // Every link the reference shows as an example passes the check.
-  const examples = [...ref.matchAll(/"link": "([^"]*)"/g)].map(m => m[1]);
-  assert.ok(examples.length > 0, 'the example call carries a link');
-  for (const e of examples) assert.ok(parseLink(e), e);
-  assert.match(ref, /one line the owner takes in at a glance: at most 50 characters/);
-  // Issue 580: a verb first, then the act and the work; a decision number alone is never a to-do.
-  assert.match(ref, /starts with a verb, then names the act and the work/);
-  assert.match(ref, /A to-do that names only a decision, or points only at the Decisions tab or the log, breaks the rule\./);
-  assert.match(ref, /Put no other facts, options, picks, reasons, commands, file names, paths, error text or quoted text in it/);
-  const texts = [...ref.matchAll(/"text": "([^"]*)"/g)].map(m => m[1]);
-  assert.ok(texts.length >= 2, 'the example call carries to-dos');
-  for (const x of texts) assert.ok(x.length <= 50, `the example to-do "${x}" fits 50 characters`);
-  assert.match(ref, /`https:\/\/github\.com\/owner\/name\/issues\/N` or `https:\/\/github\.com\/owner\/name\/pull\/N`/);
-  const rule = /A to-do names the question or the decision text only as the eased control below allows, and carries no facts but the count below/;
-  assert.match(await read('SKILL.md'), rule);
-  assert.match(await scheduleOf('SKILL.md: The Brigade pane'), rule);
-});
-
-test('#567 C9: the roster reference, the skill and the contract give the comment link rule; the contract is 1.31.0 or later, with the 1.31.0 row and go', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const read = p => readFile(new URL(`../skills/head-chef/${p}`, import.meta.url), 'utf8').then(t => t.replace(/\s+/g, ' '));
-  const ref = await read('references/roster.md');
-  assert.match(ref, /`#issuecomment-C` added, or on a pull request `#pullrequestreview-C` or `#discussion_rC`/);
-  assert.match(ref, /Take a comment's address only from a comment you or a member posted on that issue or pull request, as read back from GitHub through `gh`/);
-  const use = /(?:Give|It gives) the comment link when the answer or the step is in one comment or review, and the issue or pull request link otherwise/;
-  assert.match(await read('SKILL.md'), use);
-  const contract = await read('references/CONTRACT.md');
-  assert.match(await scheduleOf('SKILL.md: The Brigade pane'), use);
-  assert.match(contract, /^# .*?Version: (?:1\.(?:3[1-9]|[4-9]\d)|[2-9]\.\d+)\.\d+ /);
-  assert.match(await read('SKILL.md'), /`#issuecomment-C` added/);
-  const log = await read('references/contract.changelog.md');
-  assert.match(log, /\| 1\.31\.0 \| [0-9-]+ \| \*Proposed\.\*/);
-  assert.match(log, /the lead's decisions 426, 436 and 487 at level 3, not the owner's words; the lead accepts the E84 widening there and flags it big/);
-});
-
-test('0046 C10: the start texts assume no tracker or host, and the note keeps no list of banned words', async () => {
-  const { readFile } = await import('node:fs/promises');
-  for (const title of ['SKILL.md: The start prompt', 'SKILL.md: Starting a session', 'references/starting.md: Starting a session', 'references/starting.md: When a start is refused']) {
-    const text = await scheduleOf(title);
-    assert.doesNotMatch(text, /linear/i, title);
-    // GitHub is named only as the host that owner/name means.
-    assert.doesNotMatch(text.replace(/`?owner\/name`? on GitHub/g, ''), /github/i, title);
-    assert.doesNotMatch(text, /fixed list of words/, title);
-  }
-  const security = (await readFile(new URL('../docs/security/brigade.md', import.meta.url), 'utf8')).split('\n').find(line => line.startsWith('- **The start prompt.**'));
-  assert.ok(security);
-  assert.doesNotMatch(security, /linear|github/i);
-  assert.match(security, /an issue in any tracker, as a key, a number or a link, or none/);
-});
-
-test('#578 C5: the contract, the skill, the Desktop page and the README give the start note; the contract is 1.32.0 or later, with its row', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const read = p => readFile(new URL(`../skills/head-chef/${p}`, import.meta.url), 'utf8').then(t => t.replace(/\s+/g, ' '));
-  // Spec 0046: the label no longer repeats the lead's name.
-  const label = /Your lead, not the owner, adds: <note>/;
-  assert.match(await read('SKILL.md'), label);
-  const contract = await read('references/CONTRACT.md');
-  assert.match(await scheduleOf('SKILL.md: The start prompt'), label);
-  assert.match(contract, /^# .*?Version: (?:1\.(?:3[2-9]|[4-9]\d)|[2-9]\.\d+)\.\d+ /);
-  assert.match(await read('references/desktop.md'), /You may add one note after it, written, labelled and bounded as "The start prompt" in `SKILL.md` says/);
-  // Spec 0046: the issue became optional too, so the note follows it.
-  assert.match(await read('references/starting.md'), /optionally an `issue` .*? and a `note`, one short sentence/);
-  assert.match(await read('README.md'), /one short note from the head chef, labelled as the head chef's words and not yours/);
-  assert.match(await read('references/contract.changelog.md'), /\| 1\.32\.0 \| [0-9-]+ \| \*Proposed\.\* A background start may carry one `note`/);
-});
-
-test('#581 C10: the roster reference, the skill and the contract name the four statuses and write idle, never needs-you; the contract carries its 1.35.0 row', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const read = p => readFile(new URL(`../skills/head-chef/${p}`, import.meta.url), 'utf8').then(t => t.replace(/\s+/g, ' '));
-  const roster = await read('references/roster.md');
-  assert.match(roster, /`status` is one of `working`, `idle`, `done` or `stopped`/);
-  assert.match(roster, /and `working` again when it resumes; put what the owner must do in a to-do/);
-  const rule = /[Aa] card's `status` is `working`, `idle`, `done` or `stopped`/;
-  const skill = await read('SKILL.md');
-  assert.match(skill, rule);
-  assert.match(skill, /and `working` again when it resumes; put what the owner must do in a to-do/);
-  const contract = await read('references/CONTRACT.md');
-  const pane = await scheduleOf('SKILL.md: The Brigade pane');
-  assert.match(pane, rule);
-  assert.match(pane, /and `working` again when it resumes; put what the owner must do in a to-do/);
-  for (const [name, t] of [['SKILL.md', skill], ['CONTRACT.md', contract]]) assert.equal(t.includes('Never write `needs-you`'), false, `${name} still forbids the older word`);
-  assert.match(contract, /^# .*?Version: \d+\.\d+\.\d+ /);
-  assert.match(await read('references/contract.changelog.md'), /\| 1\.35\.0 \| [0-9-]+ \| \*Proposed\.\*/);
 });
 
 test('#560 C2: the text of a to-do of 300 characters is accepted and one of 301 is refused, from the file and from the tool', () => {

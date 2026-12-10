@@ -327,9 +327,8 @@ submit lands, and other plugins' hooks.
   `notify_when_idle`, no "subscribe again", no "subscribe to its idle notice" or
   "subscribe to the session's idle", "asks for the session's idle", "idle
   notice, so it never polls", and no idle notice that "came"
-  (case-insensitive, over each file's text with line breaks folded). Test:
-  one case in
-  `tests/head-chef-evals.test.mjs`. The contract is held by
+  (case-insensitive, over each file's text with line breaks folded). No test:
+  the claim is about wording alone. The contract is held by
   `tests/contract-schedules.test.mjs`; its changelog keeps the history.
 - **C10.** `athanor run check` and `athanor run plugin-test` pass.
 - **C11.** Live, after an install from `main`: a lead with the pane open sees

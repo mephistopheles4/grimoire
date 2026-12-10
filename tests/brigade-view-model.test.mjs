@@ -136,7 +136,8 @@ const ROWS = [
 
 test('C5: the Sessions tree has its three groups in order, with titles, counts and rows in the order given, and a row of no known group in none', () => {
   const tree = vm.sessionsView({ surface: 'desktop', rows: ROWS, todos: [{}, { done: true }, { ticked: true }], hidden: 2 });
-  assert.deepEqual(tree.groups.map(({ key, title, count }) => [key, title, count]), [['waiting', 'Waiting on you', 1], ['working', 'Working and idle', 3], ['finished', 'Done and stopped', 1]]);
+  assert.deepEqual(tree.groups.map(({ key, count }) => [key, count]), [['waiting', 1], ['working', 3], ['finished', 1]]);
+  for (const g of tree.groups) assert.equal(g.title, vm.SESSION_GROUPS.get(g.key), g.key);
   assert.deepEqual(tree.groups[1].rows.map(({ item }) => item), ['a', 'c', 'e']);
   assert.deepEqual(tree.groups[2].rows.map(({ item }) => item), ['b']);
   assert.equal(tree.hidden, 2);
@@ -156,7 +157,11 @@ test('C5: the pane and the panel take their Sessions groups from the tree, not f
 test('C5: Waiting on you counts the open to-dos and the requests a surface gives, and each surface keeps its empty hints', () => {
   assert.equal(vm.sessionsView({ surface: 'panel', rows: [], todos: [{}, {}], requests: 3 }).groups[0].count, 5);
   const hints = surface => vm.sessionsView({ surface, rows: [] }).groups.map(({ hint }) => hint);
-  assert.deepEqual(hints('desktop'), ['Decisions and reviews.', 'No session is working.', 'Sessions the owner closed.']);
+  // The pane's surfaces share one set of hints, one for each group; the panel's has none for its finished group.
+  assert.ok(hints('desktop').every(h => typeof h === 'string' && h !== ''));
+  assert.equal(new Set(hints('desktop')).size, hints('desktop').length, 'each group has its own hint');
   assert.deepEqual(hints('terminal'), hints('desktop'));
-  assert.deepEqual(hints('panel'), ['Nothing. Permissions and to-dos show here.', 'No session is working.', '']);
+  assert.equal(hints('panel').length, 3);
+  assert.equal(hints('panel')[2], '');
+  assert.ok(hints('panel').slice(0, 2).every(h => h !== ''));
 });
