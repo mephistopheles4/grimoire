@@ -116,6 +116,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .card, .todo, .pull-row, .entry { display: flex; align-items: flex-start; gap: 9px; }
 .pull-row > .icon, .entry > .icon { margin-top: 1px; }
 .entry > .box, .todo > .box { margin-top: -1px; }
+.touch .entry > .box, .touch .todo > .box { margin-top: -3px; }
 /* A box takes the dial's place: a round box of the ring's size, in its 36 px column and on its centre, so no title moves when choosing starts or ends. */
 .card > .box, .touch .card > .box { width: 32px; height: 32px; margin: 4px 2px 0; border-width: 2px; border-radius: 50%; }
 .card > .box:checked::after { width: 13px; height: 7px; border-width: 0 0 2.5px 2.5px; }
