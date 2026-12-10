@@ -74,7 +74,7 @@ test('claim 4: no button on a working card, a draft PR, a stopped card with an o
   none(card('alpha', { status: 'done', pr: '18' }), answers());
 });
 
-test('GRIM-415 C52: a done card with several pull requests gets Merge only when exactly one is not ended and every other is known merged or closed', () => {
+test('GRIM-415 C55: a done card with several pull requests gets Merge only when exactly one is not ended and every other is known merged or closed', () => {
   const two = card('a', { status: 'done', prs: [{ pr: '1' }, { pr: '2' }] });
   const merged1 = gh(1, { state: 'merged' });
   assert.equal(quickAction(two, answers([merged1, gh(2)]))?.line, 'Merge PR #2 in o/r.');
@@ -89,7 +89,7 @@ test('GRIM-415 C52: a done card with several pull requests gets Merge only when 
   assert.equal(quickAction(card('a', { status: 'done', prs: [{ pr: 'abc' }, { pr: '2' }] }), answers([gh(2)])), undefined);
 });
 
-test('GRIM-415 C52: Clean up only when every pull request on the card is known merged or closed', () => {
+test('GRIM-415 C55: Clean up only when every pull request on the card is known merged or closed', () => {
   const two = card('a', { status: 'stopped', prs: [{ pr: '1' }, { pr: '2' }] });
   assert.equal(quickAction(two, answers([gh(1, { state: 'merged' }), gh(2, { state: 'closed' })]))?.action, 'cleanup');
   assert.equal(quickAction(two, answers([gh(1, { state: 'merged' })])), undefined);

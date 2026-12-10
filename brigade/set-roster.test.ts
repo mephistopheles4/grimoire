@@ -13464,7 +13464,7 @@ test("spec 0019 C4: an open pull request on a card is read once a minute per rep
   expect(prNotes(seen).length).toBe(1)
 })
 
-test('GRIM-415 C51: a card with several pull requests gets a note for each of them, and is named once when they cannot be read', async ($, on) => {
+test('GRIM-415 C54: a card with several pull requests gets a note for each of them, and is named once when they cannot be read', async ($, on) => {
   const seen = submits(on)
   const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }] })], w => {
     w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
@@ -13480,7 +13480,7 @@ test('GRIM-415 C51: a card with several pull requests gets a note for each of th
   expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
 })
 
-test('GRIM-415 C51: on the Pull requests tab a pill press opens the pull request at its own place on the card', async ($, on) => {
+test('GRIM-415 C54: on the Pull requests tab a pill press opens the pull request at its own place on the card', async ($, on) => {
   const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }] })], w => {
     w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
   })
