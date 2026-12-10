@@ -15,16 +15,15 @@ It loads nothing else, makes no markup from a string, and keeps hostile text as
 text. A link opens only on a press, through the app, to a plain `https`
 address. [Panel design](../../../brigade/panel/DESIGN.md)
 
-## Only a press acts for the owner
+## Allow and the level are the owner's presses
 
-The page's own tools are hidden from the model and refused to it. A press in an
-app's panel goes through those tools; a press in the Claude Code pane carries
-an HMAC with the pane's key. A press that came after its buttons moved, or on a
-card that changed, does nothing. A browser page denies and leaves, and allows
-nothing. [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
+A member's request, or an entry on the owner's list, is allowed only by the
+owner's press: in an app's panel through the page's own tools, and in the
+Claude Code pane with an HMAC from the pane's key.
+[Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
 [Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md)
 
-## The level is the owner's, and a raise must be logged
+## A raise of the level must be logged
 
 The autonomy level changes only by a slider press or the owner's typed
 `/brigade manual`, `/brigade auto` or `/brigade turbo`. A raise that cannot be
@@ -46,6 +45,19 @@ TypeScript modules with no engine import, so `node --test` runs them. They
 keep their state in module memory, hand the lead one note when something
 changes, tell nothing while the lead works, and only what still stands after.
 [No idle rule](../../adr/0019-the-brigade-mod-holds-no-idle-rule.md)
+
+## The page and the mod deliver the lead's queue
+
+The lead's queue lives in the service. In Antigravity the page waits on it
+with `panel_next_wake`, sends each entry into the chat with `ui/message`, and
+reports with `panel_wake_sent` whether the chat took it. In Codex the page
+first shows the owner a sentence with a code, and delivers only after the
+owner says it was sent in that chat; a service that starts again names a new
+code, and the page asks again. In Claude Code the mod's lead relay holds the
+queue call and puts each entry in as a prompt between turns, or on the next
+tool result while the lead works, one prompt after another with Incantation's
+voice relay. The mod's own notes take the same path.
+[Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
 ## Reads are checked, capped and drawn as text
 

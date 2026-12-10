@@ -16,11 +16,14 @@ live.
 
 A connection is settled once, at the hello: a member by the id its shim
 brings or by a launch folder inside a live member's worktree, a lead
-otherwise, and a stranger when the id is unknown. What a caller may see and
+otherwise, and a stranger when the id is unknown. A lead's first call of any
+tool mints its Brigade id, and a later call with the same conversation id, or
+`join_as_lead` with the id, is that lead again. What a caller may see and
 steer follows from that: a lead steers the members it started or took over,
 and a member's connection never gets `answer`, `take_over` or `admit`. A
 stranger may call nothing.
-[Who may do what](../../security/brigade.md#the-brigade-service)
+[Who may do what](../../security/brigade.md#the-brigade-service) ·
+[Lead id decision](../../adr/0051-a-lead-is-whoever-names-its-brigade-id.md)
 
 ## Every harness through one adapter shape
 
@@ -64,6 +67,17 @@ it steers. A member idle for over an hour takes a send only when the first line
 names a cold wake.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·
 [Mid-work decision](../../adr/0047-a-message-reaches-a-working-member-at-its-next-tool-call.md)
+
+## A lead's inbox is a queue into its chat
+
+Each lead has an inbox of at most 20 messages in the service's memory, and
+the panel's wake notes join it there. A deliverer that waits on the queue,
+the Brigade page or the Brigade mod, brings each entry into the lead's chat
+and says when the chat took it; only then does the entry leave. After three
+failed tries an entry goes to the pull. While no deliverer waits, the inbox
+rides beside the lead's next answer of any tool, except a call that carries
+`engine`, whose answer goes to code. `wait` with no member waits on the inbox.
+[Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
 ## Code tools read local disks and run nothing of the worktree's
 

@@ -37,6 +37,15 @@ limit keep that from waking stale or busy members by accident.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·
 [Threat model](../../security/threat-model.md#boundaries)
 
+A lead is in the brigade too, with a Brigade id that outlasts its connection.
+Members send to it as they send to each other, the start prompt names it by
+that id, and whoever names the id is that lead, on the owner's word that no
+guard stands against their own agents. What members write comes into the
+lead's chat the way Incantation brings a heard line, marked as data, on every
+harness and every system.
+[Lead id decision](../../adr/0051-a-lead-is-whoever-names-its-brigade-id.md) ·
+[Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
+
 Claude Code members run over the same protocol as the others, through an
 adapter the plugin installs from its lockfile, on the owner's own Claude Code.
 One route serves every harness, at the cost of an extra pinned dependency.

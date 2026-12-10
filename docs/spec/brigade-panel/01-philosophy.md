@@ -11,13 +11,6 @@ The driver is one owner leading across apps with little upkeep and a small
 security surface. The look answers one question first: does anything wait for
 the owner?
 
-- **The owner's presses are the owner's alone.** The autonomy level, an Allow,
-  a Dismiss or a quick action comes from a press or from a command the owner
-  typed. A model's tool call cannot set the level, log as the owner, or call a
-  tool that belongs to the page. [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md)
-- **The yes comes after the text.** A permission request is drawn whole, and
-  Allow is offered only after the page has drawn all of it. A browser page
-  allows nothing. [Panel design](../../../brigade/panel/DESIGN.md)
 - **One lead's own records.** The Decisions tab draws only the current lead's
   log, and the panel shows a lead only its own members.
   [Decisions tab](../../adr/0017-the-decisions-tab-draws-only-the-current-leads-log.md)
@@ -28,6 +21,10 @@ the owner?
   a member goes quiet or a pull request moves, so the lead keeps no timer and
   the mod holds no idle rule of its own.
   [No idle rule](../../adr/0019-the-brigade-mod-holds-no-idle-rule.md)
+- **Every Brigade line takes one path into the chat.** Members' messages and
+  wake notes reach the lead's chat through the page in Antigravity and Codex
+  and through the mod in Claude Code, as Incantation's heard lines do.
+  [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
 A full decision log moves its oldest entries to an archive the tab still
 draws, so a limit never drops the lead to Manual. Cleanup of a member's
