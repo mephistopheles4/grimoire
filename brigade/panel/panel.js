@@ -1151,10 +1151,10 @@
         old && h('span', { class: 'small soft' }, old));
     };
     // GRIM-415: a stack is one entry, `Stack of N` with its repository and card, then each layer
-    // from the top down, each with its state, title, mark and number. A dismissed card's layers leave it.
+    // from the top down, each with its state, title, mark and number.
     const stack = ({ number, cardTitle, repo, age: old, stack: all }) => {
       const place = `stack ${repo} ${number} ${cardTitle}`;
-      const layers = all.filter(layer => !isDismissed(layer)).reverse();
+      const layers = [...all].reverse();
       return h('li', { key: place, class: 'pull-row stack' },
         icon('stack', 'pr-open'),
         h('div', { class: 'grow' },
@@ -1171,8 +1171,25 @@
           }))),
         old && h('span', { class: 'small soft' }, old));
     };
-    const live = row => (row.stack ? row.stack.some(layer => !isDismissed(layer)) : !isDismissed(row));
-    const shown = [['open', 'Open'], ['draft', 'Draft'], ['merged', 'Merged'], ['closed', 'Closed']].map(([id, title]) => ({ id, title, rows: groups[id].filter(live) }));
+    // A dismissed card's layers leave their stack, as hidden cards' do in the pane: what is left
+    // splits where they stood, a run of one is a row of its own in its state's group, and a
+    // longer run is a stack, in Open while any of it is open.
+    const runs = stack => stack.reduce((all, layer) => (isDismissed(layer) ? [...all, []] : [...all.slice(0, -1), [...all.at(-1), layer]]), [[]]).filter(run => run.length > 0);
+    const kept = { open: [], draft: [], merged: [], closed: [] };
+    for (const id of Object.keys(kept)) {
+      for (const row of groups[id]) {
+        if (!row.stack) {
+          if (!isDismissed(row)) kept[id].push(row);
+          continue;
+        }
+        for (const run of runs(row.stack)) {
+          const top = run.at(-1);
+          if (run.length === 1) kept[top.state in kept ? top.state : 'open'].push(top);
+          else kept[run.some(layer => layer.state === 'open') ? 'open' : 'draft'].push({ ...top, stack: run });
+        }
+      }
+    }
+    const shown = [['open', 'Open'], ['draft', 'Draft'], ['merged', 'Merged'], ['closed', 'Closed']].map(([id, title]) => ({ id, title, rows: kept[id] }));
     return [
       groups.unavailable && h('section', { key: 'unavailable' }, h('p', { class: 'strong' }, 'PR details unavailable'), small('GitHub did not answer for every repository. A row without details shows what the lead last said.')),
       pullRows(groups).length === 0

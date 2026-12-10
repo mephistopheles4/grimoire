@@ -13567,6 +13567,7 @@ test('GRIM-415 C59: on the Pull requests tab a stack is one entry, its layers li
   await m.press({ key: 'view-prs' })
   const all = await nodes(m)
   expect(texts(all, 'Stack of 3').length).toBe(1)
+  expect((await textOf(m)).includes('Pull requests 3')).toBe(true)
   expect(texts(all, 'o/r · alpha · now').length).toBe(1)
   expect(texts(all, 'Title 343').length).toBe(1)
   expect(pillKeys(all)).toEqual(['pill-0-alpha-2', 'pill-0-alpha-1', 'pill-0-alpha-0'])

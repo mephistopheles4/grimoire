@@ -768,6 +768,10 @@ test('GRIM-415 C59: a pull request stacks on the listed one whose head is its ba
   assert.deepEqual(below([at(1, 'a', 'a')]), [[1, undefined]]);
   const long = 'x'.repeat(256);
   assert.deepEqual(below([at(1, 'main', long), at(2, long, 'b')]), [[1, undefined], [2, undefined]]);
+  assert.deepEqual(below([at(1, 'main', long.slice(1)), at(2, long.slice(1), 'b')]), [[1, undefined], [2, 1]]);
+  // A merged or closed pull request's head, a name that may be reused, is no layer's and blocks none.
+  assert.deepEqual(below([at(1, 'main', 'feat'), at(2, 'feat', 'b'), at(3, 'main', 'feat', { state: 'MERGED' })]), [[1, undefined], [2, 1], [3, undefined]]);
+  assert.deepEqual(below([at(3, 'main', 'feat', { state: 'CLOSED' }), at(2, 'feat', 'b')]), [[3, undefined], [2, undefined]]);
   // An entry the parser drops links nothing.
   assert.deepEqual(below([at(1, 'main', 'a', { isCrossRepository: true }), at(2, 'a', 'b')]), [[2, undefined]]);
   for (const row of parse([at(1, 'main', 'a'), at(2, 'a', 'b')]).value.values()) assert.ok(!('base' in row) && !('head' in row), JSON.stringify(row));

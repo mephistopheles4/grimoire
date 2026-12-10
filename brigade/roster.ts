@@ -649,10 +649,14 @@ export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
     const head = ref(e.head)
     if (base !== undefined && head !== undefined) refs.set(e.number, { base, head })
   }
-  // A pull request stacks on the listed one whose head is its base: the layer below it.
-  // A head two pull requests share links neither, and none links to itself.
+  // A pull request stacks on the listed open or draft one whose head is its base: the layer below
+  // it. A merged or closed one's head is no layer's, since its name may be reused. A head two
+  // open pull requests share links neither, and none links to itself.
   const heads = new Map<string, number | undefined>()
-  for (const [n, { head }] of refs) heads.set(head, heads.has(head) ? undefined : n)
+  for (const [n, { head }] of refs) {
+    const state = out.get(n)?.state
+    if (state === 'open' || state === 'draft') heads.set(head, heads.has(head) ? undefined : n)
+  }
   for (const [n, { base }] of refs) {
     const below = heads.get(base)
     const row = out.get(n)

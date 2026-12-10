@@ -4577,6 +4577,12 @@ test('GRIM-415 C59: open and draft pull requests that stack on one another are o
   // A loop, and a layer in another repository, link nothing.
   const loop = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
   assert.deepEqual(loop.open.map(r => [r.number, r.stack]), [['1', undefined], ['2', undefined]]);
+  const tail = prRows([card('a', ['1', '2', '3'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', below: 2 })], [2, ghAnswer(2, { state: 'open', below: 1 })], [3, ghAnswer(3, { state: 'open', below: 1 })]]), NOW);
+  assert.deepEqual(tail.open.map(r => [r.number, r.stack]), [['1', undefined], ['2', undefined], ['3', undefined]], 'a loop with a tail links nothing');
+  // Two on one layer: it joins one stack only, so it shows once.
+  const fork = prRows([card('a', ['1', '2', '3'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open' })], [2, ghAnswer(2, { state: 'open', below: 1 })], [3, ghAnswer(3, { state: 'open', below: 1 })]]), NOW);
+  assert.deepEqual(fork.open.flatMap(r => (r.stack ?? [r]).map(l => l.number)).sort(), ['1', '2', '3']);
+  assert.equal(fork.open.filter(r => r.stack !== undefined).length, 1);
   const apart = prRows([card('a', ['1', '2'])], new Set(), new Map([[1, ghAnswer(1, { state: 'open', repo: 'x/y' })], [2, ghAnswer(2, { state: 'open', below: 1 })]]), NOW);
   assert.deepEqual(apart.open.map(r => r.stack), [undefined, undefined]);
 });

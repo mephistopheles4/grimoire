@@ -1025,8 +1025,10 @@ function foldStacks(out: { open: PrRow[]; draft: PrRow[] }) {
   for (const top of live) {
     if (stacked.has(top) || lower(top) === undefined) continue
     const chain: PrRow[] = []
-    for (let r: PrRow | undefined = top; r !== undefined && !taken.has(r) && !chain.includes(r); r = lower(r)) chain.push(r)
-    if (chain.length < 2) continue
+    let r: PrRow | undefined = top
+    for (; r !== undefined && !taken.has(r) && !chain.includes(r); r = lower(r)) chain.push(r)
+    // A walk that comes back on itself is a loop, tail and all: it links nothing.
+    if (chain.length < 2 || (r !== undefined && chain.includes(r))) continue
     for (const r of chain) taken.add(r)
     top.stack = chain.reverse()
   }

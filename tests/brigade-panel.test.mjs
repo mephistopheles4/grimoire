@@ -842,6 +842,24 @@ test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the t
   assert.match(root.textContent, /Open4/);
 });
 
+test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
+  const layer = (number, cardTitle, state = 'open') => ({ number, state, title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const top = { ...layer('3', 'c'), stack: [layer('1', 'a'), layer('2', 'b', 'draft'), layer('3', 'c', 'draft')] };
+  const cards = ['a', 'b', 'c'].map((title, n) => card(title, { pr: String(n + 1), ...(title === 'b' ? { word: 'working', member: member(title, { state: 'failed', isLive: false }) } : {}) }));
+  const { root, press } = await openPage({ cards, pullRequests: { open: [top], draft: [], merged: [], closed: [] } });
+  await press('tab-pulls');
+  const said = root.querySelectorAll('.stack-layer').map(({ textContent }) => textContent);
+  assert.deepEqual([said[0].endsWith('#3'), said[2].endsWith('#1a')], [true, true], said.join(' | '));
+  await press('tab-sessions');
+  await press('Dismiss b');
+  await press('tab-pulls');
+  // 1 is left alone in Open and 3 alone in Draft: no stack, and the counts hold the two.
+  assert.equal(root.querySelectorAll('.stack').length, 0);
+  assert.deepEqual(root.querySelectorAll('.pull-row').map(row => row.querySelector('a')?.getAttribute('href')?.split('/').at(-1)), ['1', '3']);
+  assert.match(root.textContent, /Open1/);
+  assert.match(root.textContent, /Draft1/);
+});
+
 const HOUR = 3_600_000;
 const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');
