@@ -622,23 +622,46 @@ jobs:
   # request on Linux alone. The results reach the script as environment, never
   # through `${{ }}` in it.
   #
+  # **A superseded fast run is not red** (GRIM-407). Marking a draft ready
+  # starts the full tier, whose run cancels the fast one in the same group, so
+  # its jobs end `cancelled`. In the fast tier alone, and only when the run
+  # itself was cancelled, a job that ended `cancelled` counts as passed; one
+  # that failed still fails the gate. The full tier's gate still fails closed
+  # on a cancel, and `check (fast)` satisfies no rule either way.
+  #
   # **Named `check` in the full tier only.** GitHub makes a job's check run
   # when the job starts, and this one starts last. Were the fast tier's gate
   # also `check`, a draft marked ready would show the fast tier's green
   # `check` on its commit until the full tier's gate began, about 8 minutes,
   # and could merge in that time. As `check (fast)` it never satisfies the
   # ruleset.
+  # **Whether this run was cancelled.** A step's own cancelled() reads its
+  # job, which a cancel does not touch (measured on #994), so the signal comes
+  # from a job whose `if:` GitHub evaluates for the run: it runs, and passes,
+  # only once the run is cancelled, and is skipped otherwise.
+  cancelled:
+    timeout-minutes: 2
+    if: cancelled()
+    needs: [linux, linux-mod, node24, macos, windows-service, windows-mod]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "This run was cancelled."
+
   check:
     timeout-minutes: 5
     name: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)' }}
     if: always()
-    needs: [linux, linux-mod, node24, macos, windows-service, windows-mod]
+    needs: [linux, linux-mod, node24, macos, windows-service, windows-mod, cancelled]
     runs-on: ubuntu-24.04
     steps:
       - name: Each job that should have run passed
+        # A step's own default is success(), which a cancelled run makes false:
+        # without this the gate of a cancelled run would never read its jobs.
+        if: always()
         shell: bash
         env:
           FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+          RUN_CANCELLED: ${{ needs.cancelled.result == 'success' }}
           LINUX: ${{ needs.linux.result }}
           LINUX_MOD: ${{ needs.linux-mod.result }}
           NODE24: ${{ needs.node24.result }}
@@ -653,6 +676,8 @@ jobs:
             IFS== read -r job got want <<< "$pair"
             if [ "$got" = "$want" ]; then
               echo "ok: ${job} ${got}"
+            elif [ "$tier" = fast ] && [ "$RUN_CANCELLED" = true ] && [ "$got" = cancelled ]; then
+              echo "ok: ${job} cancelled, as a newer run superseded this fast one"
             else
               echo "FAILED: ${job} is ${got}, the ${tier} tier needs ${want}"
               bad=1

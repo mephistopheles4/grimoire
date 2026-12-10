@@ -216,16 +216,15 @@ which runs before every Bash and PowerShell call an agent makes in this
 repository. When the call is `node scripts/check.mjs` or `node --test` in any of its forms (the
 plain, `./` and backslash paths, quoted or not, behind `cd`, `;`, `&&`, `&`,
 `FOO=1` or `timeout`) and `athanor` works on the machine, the hook refuses it
-and tells the agent to run `athanor run check`. The host check stays the
-fallback for when athanor is missing or its run exits 124, 125 or 137, but
-not for a hash mismatch (Claude Code's sha512 or pip's), which also exits 125: stop and tell the owner. When
-athanor is missing the hook lets the plain host check through, and there is
-nothing to name. When a run exits 124, 125 or 137, it adds
-`--host-fallback=<reason>` to the same command, last, after any test files, with the reason and the exit
-code in it in its own words (no path, token or pasted error text), and names
-that in its report. `node scripts/check.mjs` prints the reason as one note and
-runs as it always does. The flag is a way to
-make a skip visible, not to stop one: the refusal names it.
+and tells the agent to run `athanor run check`. Avoid the host fallback. When
+the agent cannot run the check in athanor (on Codex, it asks to escalate the
+athanor call first), it may add `--host-fallback=<reason>` to the same command,
+last, after any test files, with the reason in its own words (no path, token or
+pasted error text), and says so in its report. `node scripts/check.mjs` prints
+the reason as one note and runs as it always does. A hash mismatch in the image
+build (Claude Code's sha512 or pip's) is not a fallback case: stop and tell the
+owner. The flag is a way to make a skip visible, not to stop one: the refusal
+names it.
 
 The same hook refuses `gh pr merge`, by any path to `gh` and through a helper
 that runs it, whether athanor works or not (GRIM-353). Its `NEXT:` names

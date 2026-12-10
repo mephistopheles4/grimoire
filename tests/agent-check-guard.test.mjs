@@ -97,7 +97,6 @@ for (const tool of ['Bash', 'PowerShell']) {
       // What failed, then the step (AGENTS.md, "Refusals"): one text, as a deny reason is.
       assert.equal(out.reason, REFUSAL);
       assert.match(out.reason, /^Refused: /);
-      for (const code of ['124', '125', '137']) assert.match(out.reason, new RegExp(code));
     });
   }
 }
