@@ -13504,7 +13504,7 @@ const REVIEWED = (w: World) => {
 }
 const svgAlts = (all: Drawn[]) => all.filter(n => n.type === 'Svg').map(n => String(n.props.alt))
 
-test('GRIM-415 C53: on Desktop a card with several pull requests draws one chip, and its press lists each with its mark', async ($, on) => {
+test('GRIM-415 C56: on Desktop a card with several pull requests draws one chip, and its press lists each with its mark', async ($, on) => {
   const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], REVIEWED)
   const m = await mountOn($, 'desktop')
   let all = await nodes(m)
@@ -13524,7 +13524,7 @@ test('GRIM-415 C53: on Desktop a card with several pull requests draws one chip,
   expect(pillKeys(await nodes(m))).toEqual([])
 })
 
-test('GRIM-415 C53: in the terminal a card with several pull requests says them in words, each mark counted', async ($, on) => {
+test('GRIM-415 C56: in the terminal a card with several pull requests says them in words, each mark counted', async ($, on) => {
   await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], w => {
     w.ghOut = JSON.stringify([
       ghPr(341, { reviews: [{ s: 'APPROVED', as: 'MEMBER' }] }),
@@ -13535,7 +13535,7 @@ test('GRIM-415 C53: in the terminal a card with several pull requests says them 
   expect(await textOf(await mountOn($, 'terminal'))).toContain('3 PRs · 1 approved by you · 1 approved · 1 commented')
 })
 
-test('GRIM-415 C54: a card with one pull request keeps its pill, with the review mark beside the number', async ($, on) => {
+test('GRIM-415 C57: a card with one pull request keeps its pill, with the review mark beside the number', async ($, on) => {
   await namedPane(on, $, [card('alpha', { status: 'working', pr: '341' })], REVIEWED)
   const m = await mountOn($, 'desktop')
   expect(svgAlts(await nodes(m))).toContain('#341, open, approved by you')
@@ -13543,7 +13543,7 @@ test('GRIM-415 C54: a card with one pull request keeps its pill, with the review
   expect(await textOf(await mountOn($, 'terminal'))).toContain('#341 ✔')
 })
 
-test('GRIM-415 C55: the Pull requests tab marks each row with its review', async ($, on) => {
+test('GRIM-415 C58: the Pull requests tab marks each row with its review', async ($, on) => {
   await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }, { pr: '343' }] })], REVIEWED)
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'view-prs' })

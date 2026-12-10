@@ -807,7 +807,7 @@ test('GRIM-415 C54: dismissing a card hides the rows of every pull request it ca
   assert.equal(shown.some(text => text.includes('Pull 7')), true);
 });
 
-test('GRIM-415 C53, C54 and C55: several pull requests draw one chip whose press lists each with its mark, one draws a pill, and Pull requests marks each row', async () => {
+test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press lists each with its mark, one draws a pill, and Pull requests marks each row', async () => {
   const pull = (number, review, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review });
   const row = (number, cardTitle, review) => ({ ...pull(number, review), cardTitle, repo: 'acme/harbour' });
   const many = card('relaunch', { pr: '994', pulls: [pull('994', 'owner'), pull('999', 'changes'), pull('1000', undefined, 'draft')] });

@@ -580,7 +580,7 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.equal(pullRequests.draft[0].url, 'https://github.com/owner/repo/pull/7');
 });
 
-test('GRIM-415 C53 and C55: a card with several pull requests has each in pulls, in its order and with its mark, and each row of Pull requests carries its mark', async () => {
+test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls, in its order and with its mark, and each row of Pull requests carries its mark', async () => {
   const service = await serve();
   const lead = await app();
   const cards = [card({ title: 'relaunch', status: 'idle', prs: [{ pr: '9' }, { pr: '8' }, { pr: '7' }] }), card({ title: 'tide', status: 'idle', pr: '6' })];
