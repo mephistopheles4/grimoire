@@ -646,7 +646,8 @@ test('C13 to C16: a closed card says when a context is nearly full, the cache of
     card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() }), card('rests', { graph: graph({ burn: Array(30).fill(0), used: 359000 }) }),
     card('cold', { graph: graph({ warmUntil: 1, used: 361000 }) }), card('uncached', { graph: graph({ warmUntil: undefined, burn: [...Array(29).fill(0), 165000] }) }), card('other'), card('gone', { ...gone, graph: graph() }),
   ] });
-  assert.equal(root.querySelectorAll('.dial').length, 5);
+  assert.equal(root.querySelectorAll('.dial').length, 6, 'GRIM-390: every row has a dial');
+  assert.equal(root.querySelectorAll('.arc').length, 5, 'and an arc only where it has a graph');
   assert.equal(root.querySelectorAll('.of-codex').length, 8, 'in the colour of the session\'s own app');
   assert.match(seen(), /busy does its workworkingCodex22k\/min/);
   assert.match(seen(), /rests does its workidleCodex90% fullwarm for 42m/);

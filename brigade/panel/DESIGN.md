@@ -204,7 +204,7 @@ C3. A **to-do** is a box, the text, the session's name and the link's label. It 
 
 C4. A ticked to-do stays for 30 seconds with its text struck through and `Goes in 18 seconds. Clear the box to keep it.` The panel counts from `tickedAt`. After that the to-do leaves, and it cannot come back from the panel. A to-do with `isDone` is not drawn.
 
-C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figures), or a status icon in the same place; the title, the work in up to two lines, and a line of small facts; and the age. The small facts are the status words, the program it runs in (`harness`), the PR, and those of C15. No button stands at the right.
+C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figures), whose ring is empty when the session has no figures, with its status sign inside; the title, the work in up to two lines, and a line of small facts; and the age. The small facts are the status words, the program it runs in (`harness`), the PR, and those of C15. No button stands at the right.
 
 | Data | Icon | Words |
 | --- | --- | --- |
@@ -251,15 +251,15 @@ C10a. **A failed row dismisses on one press.** Its `!` is a button named `Dismis
 
 C10b. **Undo.** After any dismiss, the place the rows left shows `Dismissed berth-planner.` or `Dismissed 2 sessions.` with **Undo**, for 8 seconds, and the focus goes to **Undo**. It brings back just those rows. A dismiss from `Done and stopped` shows it under the last group.
 
-C11. **Choosing several.** The heading of `Working and idle`, when it holds an idle or failed row, and of an open `Done and stopped` has **Select**. It puts a box in place of the dial or icon of each row that can be dismissed, leaves a working row's dial, and puts a bar over the rows: `2 chosen`, **Dismiss 2**, **Cancel**. In `Working and idle` the bar also has `Choose the failed (2)`, which ticks every failed row, until all of them are ticked. A box is a checkbox, so Tab and Space choose; Escape ends choosing as **Cancel** does. A box takes the dial's place, its 36 px column and its centre, so no title moves when choosing starts or ends. `Flagged to revisit` works the same way with **Unflag 2**. With nothing chosen, the main button reads **Dismiss** or **Unflag** and is off.
+C11. **Choosing several.** The heading of `Working and idle`, when it holds an idle or failed row, and of an open `Done and stopped` has **Select**. It puts a round box, of the ring's size and on its centre, in place of the dial of each row that can be dismissed, leaves a working row's dial, and puts a bar over the rows: `2 chosen`, **Dismiss 2**, **Cancel**. In `Working and idle` the bar also has `Choose the failed (2)`, which ticks every failed row, until all of them are ticked. A box is a checkbox, so Tab and Space choose; Escape ends choosing as **Cancel** does. A box takes the dial's place, its 36 px column and its centre, so no title moves when choosing starts or ends. `Flagged to revisit` works the same way with **Unflag 2**. With nothing chosen, the main button reads **Dismiss** or **Unflag** and is off.
 
 C12. No session at all: `No session yet. Ask the lead in its chat to start one.` Only finished ones: `No session is working.`
 
 ### The dial and the figures
 
-A session has them when the data has a `graph`, which only a Claude Code session has today. The data holds the tokens in use (`used`), where the session compacts (`full`), when its cache goes cold (`warmUntil`) and the new tokens of each of the last 30 minutes (`burn`).
+A dial has its arcs, and a session its figures, when the data has a `graph`, which only a Claude Code session has today. The data holds the tokens in use (`used`), where the session compacts (`full`), when its cache goes cold (`warmUntil`) and the new tokens of each of the last 30 minutes (`burn`).
 
-C13. **The dial** is 36 px. Its outer ring is how full the context is, from the top and clockwise. Claude Code measures against its compaction line. An ACP member measures against the context window its adapter reports. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
+C13. **The dial** is 36 px, on every row. A session with no `graph` has its ring empty, and its sign inside, so each row reads alike (GRIM-390). Its outer ring is how full the context is, from the top and clockwise. Claude Code measures against its compaction line. An ACP member measures against the context window its adapter reports. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
 
 C14. **Nothing is only in the dial.** A screen reader does not see it, and all of it is in words in C15 and C16.
 
@@ -480,7 +480,7 @@ X4. One polite live region speaks a new request (`tide-tables asks for permissio
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 
-X6. There is almost no movement. Nothing slides, pulses or spins, with one exception: the pulse line of a working session, in its dial or alone, is drawn faint and a brighter part runs along it once every 2.8 seconds, then rests. It is CSS alone, with no timer of the page. Where the system asks for less movement, the line stands still at full strength, and the word `working` says the same. Idle, waiting and failed signs never move; they differ by shape (moon, the words `waits for a permission`, `!`) as well as by colour.
+X6. There is almost no movement. Nothing slides, pulses or spins, with one exception: the pulse line of a working session, in its dial, is drawn faint and a brighter part runs along it once every 2.8 seconds, then rests. It is CSS alone, with no timer of the page. Where the system asks for less movement, the line stands still at full strength, and the word `working` says the same. Idle, waiting and failed signs never move; they differ by shape (moon, the words `waits for a permission`, `!`) as well as by colour.
 
 X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. Where the control is on again before a second click can come, it ignores the second click of a double click. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 

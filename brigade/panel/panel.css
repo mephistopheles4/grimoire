@@ -114,9 +114,9 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .rows > li:first-child { border-top: 0; padding-top: 4px; }
 .card, .todo, .pull-row, .entry { display: flex; align-items: flex-start; gap: 9px; }
 .pull-row > .icon, .entry > .icon, .entry > .box { margin-top: 1px; }
-/* A box takes the dial's place: its 36 px column and its centre, so no title moves when choosing starts or ends. */
-.card > .box { margin: 11px 9px 0; }
-.touch .card > .box { margin: 8px 6px 0; }
+/* A box takes the dial's place: a round box of the ring's size, in its 36 px column and on its centre, so no title moves when choosing starts or ends. */
+.card > .box, .touch .card > .box { width: 32px; height: 32px; margin: 4px 2px 0; border-width: 2px; border-radius: 50%; }
+.card > .box:checked::after { width: 13px; height: 7px; border-width: 0 0 2.5px 2.5px; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
 .empty { max-width: 60ch; padding: 2px 0 6px; color: var(--soft); }
 .alone { padding-top: 18px; }
@@ -141,7 +141,6 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 
 /* A session's dial and figures */
 .dial-box { flex: none; width: 36px; cursor: pointer; }
-.dial-box.plain { display: grid; place-items: center; height: 36px; margin-top: 2px; }
 .dial { display: block; width: 36px; height: 36px; margin-top: 2px; fill: none; stroke-width: 3; }
 .track { stroke: var(--line); }
 .of-claude { --app: var(--claude); } .of-codex { --app: var(--codex); } .of-antigravity { --app: var(--antigravity); }
@@ -151,7 +150,6 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 /* A failed row's sign is its Dismiss button: the cross takes the place of the ! under the pointer or the focus, and on a touch screen. */
 .quit { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bad); }
 .quit .cross { position: absolute; left: 10px; top: 12px; display: none; color: var(--text); }
-.quit.plain .cross { top: 10px; }
 .quit:hover .cross, .quit:focus-visible .cross, .touch .quit .cross { display: block; }
 .quit:hover .bad, .quit:focus-visible .bad, .touch .quit .bad { visibility: hidden; }
 .quit:hover .track, .quit:focus-visible .track { stroke: var(--edge); }

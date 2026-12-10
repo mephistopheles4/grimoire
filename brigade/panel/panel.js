@@ -813,7 +813,6 @@
   }
 
   const isBad = word => word === 'failed' || word === 'not answering';
-  const cardIcon = word => (isBad(word) ? icon('lost', 'bad') : icon(word, { done: 'good', working: '' }[word] ?? 'soft'));
 
   // --- a session's dial and figures (C13 to C16) ---
 
@@ -830,7 +829,7 @@
   /** A part of a circle, from the top and clockwise. */
   const arc = (r, percent, look) => h('path', { class: look, d: round(r), pathLength: 100, 'stroke-dasharray': `${Math.min(100, percent)} 200` });
 
-  /** The outer ring is the context, the disc inside is the time that the cache stays warm. */
+  /** The outer ring is the context, the disc inside is the time that the cache stays warm. With no graph, the ring is empty (C13). */
   /** A pulse line with a brighter part that runs along it, while the session works (X6). */
   const beat = (look, transform) => [
     h('path', { key: 'line', class: `${look} beat`, d: ICONS.working, transform }),
@@ -839,11 +838,10 @@
 
   function dial(one) {
     const { graph, look } = one;
-    if (!graph) return look.word === 'working' ? h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, beat('')) : cardIcon(look.word);
-    const percent = percentOf(graph);
+    const percent = graph && percentOf(graph);
     return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
-      graph.warmUntil !== undefined && arc(5.75, warmFor(one) / 0.6, 'warm'),
-      h('path', { class: 'track', d: round(16) }), arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
+      graph?.warmUntil !== undefined && arc(5.75, warmFor(one) / 0.6, 'warm'),
+      h('path', { class: 'track', d: round(16) }), graph && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
         : h('path', { class: isBad(look.word) ? 'sign bad' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
@@ -936,7 +934,7 @@
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
     const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
-    const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box plain';
+    const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
     // A failed row's sign dismisses it on one press, and shows a cross under the pointer or the focus.
     const quits = isBad(look.word) && canDismiss(look.word, 'panel');
     return h('li', { key: uid, class: 'card' },
