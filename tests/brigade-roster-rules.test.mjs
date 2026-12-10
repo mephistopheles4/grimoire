@@ -634,11 +634,14 @@ test('GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with i
       [{ prs: [] }, 'prs is empty'],
       [{ prs: 'x' }, 'prs is not a list'],
       [{ prs: [{ pr: '1' }, { pr: '1' }] }, 'prs names pull request 1 twice'],
+      [{ prs: [{ pr: '1', repo: 'O/R' }, { pr: '1', repo: 'o/r' }] }, 'prs names pull request 1 twice'],
+      [{ repo: 'o/r', prs: [{ pr: '1' }, { pr: '1', repo: 'o/r' }] }, 'prs names pull request 1 twice'],
+      [{ prs: [{ pr: '01' }, { pr: '1' }] }, 'twice'],
       [{ prs: [{ pr: 'abc' }] }, 'pull request 1 pr is not 1 to 7 digits'],
       [{ prs: [{ pr: '1', prState: 'OPEN' }] }, 'pull request 1 prState is not one of'],
       [{ prs: [{ pr: '1', repo: 'not a repo' }] }, 'pull request 1 repo is not a plain owner/name'],
-      [{ prs: [{ pr: '1', extra: 1 }] }, 'pull request 1'],
-      [{ prs: [null] }, 'pull request 1'],
+      [{ prs: [{ pr: '1', extra: 1 }] }, 'pull request 1 has a field the roster does not use'],
+      [{ prs: [null] }, 'pull request 1 is not an object'],
     ]) {
       const r = check(over);
       assert.ok('error' in r, JSON.stringify(over));

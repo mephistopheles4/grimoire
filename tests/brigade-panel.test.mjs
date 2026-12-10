@@ -796,6 +796,17 @@ test('C7 and G2: a pull request says its state in its icon and in its name', asy
   for (const state of ['open', 'draft']) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
 });
 
+test('GRIM-415 C51: dismissing a card hides the rows of every pull request it carries, and only its own', async () => {
+  const row = (number, cardTitle) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const failed = card('relaunch', { word: 'working', member: member('relaunch', { state: 'failed', isLive: false }), pr: '994', prs: [{ pr: '994' }, { pr: '999' }] });
+  const { root, press } = await openPage({ cards: [failed, card('tide', { pr: '7' })], pullRequests: { open: [row('994', 'relaunch'), row('999', 'relaunch'), row('7', 'tide')], draft: [], merged: [], closed: [] } });
+  await press('Dismiss relaunch');
+  await press('tab-pulls');
+  const shown = root.querySelectorAll('.pull-row').map(({ textContent }) => textContent);
+  assert.equal(shown.some(text => text.includes('Pull 994') || text.includes('Pull 999')), false, shown.join(' | '));
+  assert.equal(shown.some(text => text.includes('Pull 7')), true);
+});
+
 const HOUR = 3_600_000;
 const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');

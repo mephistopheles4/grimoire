@@ -304,7 +304,9 @@ function card(i: number, v: unknown, source: Source): Checked<Card> {
     for (const [k, item] of o.prs.entries()) {
       const one = cardPr(`${where} pull request ${k + 1}`, item)
       if ('error' in one) return one
-      if (prs.some(p => p.pr === one.value.pr && (p.repo ?? '').toLowerCase() === (one.value.repo ?? '').toLowerCase())) {
+      // The same pull request, by its number and the repository it resolves to (its own, else the card's).
+      const at = (p: CardPr) => `${(p.repo ?? out.repo ?? '').toLowerCase()}#${Number(p.pr)}`
+      if (prs.some(p => at(p) === at(one.value))) {
         return { error: `${where} prs names pull request ${one.value.pr} twice` }
       }
       prs.push(one.value)

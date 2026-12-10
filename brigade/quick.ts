@@ -67,16 +67,17 @@ export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): Q
   const prs = cardPrs(c).map(p => ({ p, answer: prAnswer(p, answers.base, answers.named) }))
   const isEnded = ({ answer }: { answer?: { state: string } }) => answer?.state === 'merged' || answer?.state === 'closed'
   const live = prs.filter(one => !isEnded(one))
+  // A card that names a pull request the check refused is not known to be finished.
+  const named = Array.isArray(c.prs) ? c.prs.length : c.pr === undefined ? 0 : 1
+  const isWhole = named === prs.length
   // Merge: exactly one not ended, in the base repository, and every other known ended.
-  if (c.status === 'done' && live.length === 1 && live[0]?.p.repo === undefined) {
+  if (c.status === 'done' && isWhole && live.length === 1 && live[0]?.p.repo === undefined) {
     const answer = live[0].answer
     if (answer?.state === 'open' && answers.pinned !== undefined && answer.repo === answers.pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
       return { action: 'merge', label: 'Merge', line: `Merge PR #${answer.number} in ${answer.repo}.` }
     }
   }
-  // A card that names a pull request the check refused is not known to be finished.
-  const named = Array.isArray(c.prs) ? c.prs.length : c.pr === undefined ? 0 : 1
-  if ((c.status === 'done' || c.status === 'stopped') && live.length === 0 && named === prs.length) {
+  if ((c.status === 'done' || c.status === 'stopped') && live.length === 0 && isWhole) {
     return { action: 'cleanup', label: 'Clean up', line: `Show me what cleaning up ${title} would remove.` }
   }
   return undefined

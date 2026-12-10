@@ -4751,7 +4751,7 @@ test('desktop, C1: a press layer sits on each pill whose repository is known, on
   expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
   expect((await nodes(m)).some(n => n.type === 'Text' && n.text === '↗')).toBe(false)
   await m.press({ key: 'view-prs' })
-  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-1-beta-0'])
 })
 
 for (const tab of ['sessions', 'prs']) {
@@ -4759,7 +4759,8 @@ for (const tab of ['sessions', 'prs']) {
     const w = await prPane(on, $)
     const m = await mountOn($, 'desktop')
     if (tab === 'prs') await m.press({ key: 'view-prs' })
-    await m.press({ key: 'pill-0-alpha' })
+    // On Pull requests a pill names its place on the card (GRIM-415).
+    await m.press({ key: tab === 'prs' ? 'pill-0-alpha-0' : 'pill-0-alpha' })
     expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/341']])
     expect(viewRuns(w)).toEqual([])
     expect(w.toasts).toEqual([])
@@ -4791,9 +4792,10 @@ for (const surface of SURFACES) {
     expect(openable(await nodes(m), surface)).toEqual(only)
     if (surface === 'desktop') await m.press({ key: 'pill-0-alpha' })
     await m.press({ key: 'view-prs' })
-    expect(openable(await nodes(m), surface)).toEqual(only)
+    // On Pull requests a pill names its place on the card (GRIM-415).
+    expect(openable(await nodes(m), surface)).toEqual(surface === 'desktop' ? ['pill-0-alpha-0'] : only)
     if (surface !== 'desktop') return
-    await m.press({ key: 'pill-0-alpha' })
+    await m.press({ key: 'pill-0-alpha-0' })
     expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7'], ['explorer.exe', 'https://github.com/other/proj/pull/7']])
     expect(viewRuns(w)).toEqual([])
     expect(w.toasts).toEqual([])
@@ -9784,7 +9786,7 @@ for (const surface of [...SURFACES, 'mobile'] as const) {
     const text = await textOf(m)
     expect(text.includes('Other title')).toBe(true)
     expect(text.includes(surface === 'desktop' ? 'other/proj · beta' : 'beta · +12 −3 · other/proj')).toBe(true)
-    expect(openable(await nodes(m), surface)).toEqual(surface === 'desktop' ? ['pill-0-alpha', 'pill-1-beta'] : ['https://github.com/o/r/pull/341', `${OTHER}/7`])
+    expect(openable(await nodes(m), surface)).toEqual(surface === 'desktop' ? ['pill-0-alpha-0', 'pill-1-beta-0'] : ['https://github.com/o/r/pull/341', `${OTHER}/7`])
     expect(text.includes('PR details unavailable')).toBe(false)
     // The rows stay in the module: no title gh answered reaches plugin state.
     expect(w.states.some(([, v]) => v.includes('Other title') || v.includes('Base title'))).toBe(false)
@@ -9808,7 +9810,7 @@ for (const [label, answer] of [
     await m.press({ key: 'view-prs' })
     // The row names it, and links there with no answer.
     expect((await textOf(m)).includes('other/proj · beta')).toBe(true)
-    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
+    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-1-beta-0'])
     const text = await textOf(m)
     expect(text.includes('Base seven')).toBe(false)
     expect(text.includes('Other title')).toBe(false)
@@ -13460,6 +13462,33 @@ test("spec 0019 C4: an open pull request on a card is read once a minute per rep
   await w.clock.advance(1000)
   expect(w.watchCalls.length).toBe(4)
   expect(prNotes(seen).length).toBe(1)
+})
+
+test('GRIM-415 C51: a card with several pull requests gets a note for each of them, and is named once when they cannot be read', async ($, on) => {
+  const seen = submits(on)
+  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }] })], w => {
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342, 'o/r', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('PR 341 is ready to merge')
+  expect(text).toContain('PR 342 has a conflict')
+  w.watchExit = 1
+  await w.clock.advance(60000)
+  await w.clock.advance(60000)
+  await w.clock.advance(60000)
+  expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
+})
+
+test('GRIM-415 C51: on the Pull requests tab a pill press opens the pull request at its own place on the card', async ($, on) => {
+  const w = await namedPane(on, $, [card('alpha', { status: 'working', prs: [{ pr: '341' }, { pr: '342' }] })], w => {
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
+  })
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-0-alpha-1'])
+  await m.press({ key: 'pill-0-alpha-1' })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/342']])
 })
 
 test('spec 0019 C4: the second run does not go when no shown pull request is open', async ($, on) => {
