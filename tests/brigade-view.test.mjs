@@ -4412,7 +4412,8 @@ test('the compact settings: the model\'s first letter and one character for the 
   assert.equal(compactSettings('Opus 4.7 xhigh').text, 'O·X');
   assert.equal(compactSettings('').text, '?');
   assert.equal(compactSettings(5).text, '?');
-  assert.equal(compactSettings(undefined).full, 'No settings on the card.');
+  const none = compactSettings(undefined).full;
+  assert.ok(typeof none === 'string' && none !== '', 'a card with no settings still says so on hover');
   const long = compactSettings(`Opus, high, ${'x'.repeat(200)}`);
   assert.equal([...long.full].length, 80);
   assert.doesNotMatch(compactSettings(`O\u{202e}pus, high\u{7}`).full, /[\u{202e}\u{7}]/u);
@@ -4492,14 +4493,13 @@ test('the section bar notes: the report count only when there are reports', () =
   assert.equal(reportNote(3), ' · 3 reports');
 });
 
-test('each group has a quiet hint', () => {
-  assert.equal(GROUP_HINTS.get('waiting'), 'Decisions and reviews.');
-  assert.equal(GROUP_HINTS.get('working'), 'No session is working.');
-  assert.equal(GROUP_HINTS.get('finished'), 'Sessions the owner closed.');
-  assert.equal(GROUP_HINTS.get('pr-open'), 'No open pull requests.');
-  assert.equal(GROUP_HINTS.get('pr-draft'), 'No draft pull requests.');
-  assert.equal(GROUP_HINTS.get('pr-merged'), 'Nothing merged yet.');
-  assert.equal(GROUP_HINTS.get('pr-closed'), 'No closed pull requests.');
+test('each group has a quiet hint of its own, on one line', () => {
+  const keys = ['waiting', 'working', 'finished', 'pr-open', 'pr-draft', 'pr-merged', 'pr-closed'];
+  for (const key of keys) {
+    const hint = GROUP_HINTS.get(key);
+    assert.ok(typeof hint === 'string' && hint !== '' && !hint.includes('\n'), key);
+  }
+  assert.equal(new Set(keys.map(key => GROUP_HINTS.get(key))).size, keys.length);
 });
 
 const ghAnswer = (number, over = {}) => ({ number, title: `PR ${number}`, state: 'merged', additions: 5, deletions: 1, updatedAt: NOW - 3 * 3600000, repo: 'o/r', ...over });

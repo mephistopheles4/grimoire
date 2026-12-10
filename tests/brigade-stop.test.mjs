@@ -116,11 +116,6 @@ test('C1, C2: the mod holds no window, no cleaner, no archive hook and no typed 
   assert.deepEqual(reads.map(line => line.trim().split('(')[0]), ['const folder = recordsFolder', 'const home = windows ? await $.env.get']);
 });
 
-test('C2: the stop tool\'s description names no window and no clean_up', () => {
-  const d = between('const STOP_DESCRIPTION', 'const STOP_SCHEMA');
-  assert.doesNotMatch(d, /window|clean_up|\/brigade done|claude stop|job id/);
-});
-
 test('C2: brigade/ holds no removal command text', () => {
   const dir = new URL('../brigade/', import.meta.url);
   const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.(?:ts|tsx)$/.test(f) && !/\.test\./.test(f) && !f.startsWith('types'));

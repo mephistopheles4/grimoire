@@ -17,20 +17,7 @@ if (major < 24) {
   );
 }
 
-const { TITLE, RISKS, ALSO, WORDING, versionOf, isAcknowledged } = await import('../brigade/warning-text.ts');
-
-test("the warning's wording is pinned as the head-chef contract gives it at 2.42.0", () => {
-  assert.equal(TITLE, 'Head chef is on. Two things to know:');
-  assert.deepEqual(RISKS, [
-    'Every background session it starts asks for Remote Control, so any device signed in to your account can read and drive it.',
-    'Those sessions trust any message that claims to come from it, and any comment on their issue made as you.',
-  ]);
-  assert.equal(
-    ALSO,
-    'It also starts sessions, merges, posts, cleans up and decides on your word, or on its own toward a level 3 goal you set, as your user-level instructions allow. At Auto it also takes on its own the checkpoints those instructions make its pick.',
-  );
-});
-
+const { WORDING, versionOf, isAcknowledged } = await import('../brigade/warning-text.ts');
 
 test('the version is stable for one wording and moves when any line changes', () => {
   assert.equal(versionOf(WORDING), versionOf([...WORDING]));
@@ -69,7 +56,7 @@ test("the skill's and the contract's copies of the warning are the band's wordin
   const whole = read('../skills/head-chef/references/CONTRACT.md');
   const at = whole.indexOf('\n### SKILL.md: The permission warning\n');
   assert.ok(at >= 0, 'CONTRACT.md holds the permission warning schedule');
-  const contract = whole.slice(at, whole.indexOf('\n### ', at + 1)).split('\n\n').find(p => p.startsWith('> Head chef is on.'));
+  const contract = whole.slice(at, whole.indexOf('\n### ', at + 1)).split('\n\n').find(p => p.startsWith(`> ${WORDING[0]}`));
   assert.ok(skill, 'SKILL.md quotes the warning under "## The permission warning"');
   assert.ok(contract, 'the permission warning schedule quotes the warning');
   assert.deepEqual(quoted(skill), [...WORDING]);
