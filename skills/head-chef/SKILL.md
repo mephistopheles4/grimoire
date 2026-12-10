@@ -159,6 +159,13 @@ line and the owner sets it in that session.
   it comes beside your next Brigade answer, and `wait` with no member waits
   up to 50 seconds for it. Its first line names the sender; a lead's names
   its Brigade id.
+- **What wakes you.** A member's message that says only moving, whose
+  first line begins `PROGRESS:`, or that repeats one it sent you in the last
+  hour waits for your next turn, or 15 minutes, and so does a pull request
+  note that names only target branches that moved. Anything else wakes you.
+  A wake opens with Brigade's own first line: tell the owner only what they
+  need to know or decide, and otherwise end your turn with no text. In Claude
+  Code the owner sees the wake as one dim Brigade line.
 - Send to any other session, a Desktop one, as to a lead: with the service's
   `send`, by the Brigade lead id its message's first line names. Name each
   session yourself, never two alike, as [names](<references/starting.md#names>)

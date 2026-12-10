@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { leadPost, SAID_WHILE_WORKING } from './lead-relay.ts'
+import { leadPost, SAID_WHILE_WORKING, WAKE_HEAD } from './lead-relay.ts'
 
 // The Brigade lead relay (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2 and S5.3, claim 10),
 // driven the way a Claude Code lead meets it: the service answers the mod's queue call, turns and tool calls go by,
@@ -46,6 +46,8 @@ function world(on: On) {
     w.asks.push(queue)
     if (w.refusal !== undefined) return { value: { content: [{ type: 'text', text: w.refusal }], isError: true } } as any
     if (queue.took !== undefined) return { value: { content: [{ type: 'text', text: '{"took":true}' }], isError: false } } as any
+    if (queue.back !== undefined) return { value: { content: [{ type: 'text', text: '{"back":true}' }], isError: false } } as any
+    if (queue.wait === undefined && queue.ride !== undefined) return { value: { content: [{ type: 'text', text: JSON.stringify({ ride: queue.ride }) }], isError: false } } as any
     while (w.queue.length === 0) await new Promise<void>(res => (w.wake = res))
     const entries = w.queue.shift()
     return { value: { content: [{ type: 'text', text: JSON.stringify({ entries }) }], isError: false } } as any
@@ -97,10 +99,10 @@ describe('lead relay', () => {
   test('between turns an entry goes in as one prompt, not in the owner\'s role, and the service is told it was taken', async ($, on) => {
     const w = world(on)
     await begin($, w)
-    expect(w.asks[0]).toEqual({ wait: true })
+    expect(w.asks[0]).toEqual({ wait: true, ride: false })
     offer(w, { n: 1, text: ENTRY(1, 'Done: PR 12.') }, { n: 2, text: ENTRY(2, 'One more.') })
     await tick()
-    expect(w.submits).toEqual([{ text: `${ENTRY(1, 'Done: PR 12.')}\n\n${ENTRY(2, 'One more.')}`, asUser: undefined }])
+    expect(w.submits).toEqual([{ text: `${WAKE_HEAD}\n\n${ENTRY(1, 'Done: PR 12.')}\n\n${ENTRY(2, 'One more.')}`, asUser: undefined }])
     expect(tooks(w)).toEqual([1, 2])
     // An entry the engine refused goes again after its rest, once, even though the service offers it again meanwhile.
     offer(w, { n: 3, text: ENTRY(3, 'Third.') })
@@ -109,7 +111,7 @@ describe('lead relay', () => {
     offer(w, { n: 3, text: ENTRY(3, 'Third.') })
     await w.clock.advance(1_000)
     await tick()
-    expect(w.submits.map(s => s.text).filter(t => t.includes('Third.'))).toEqual([ENTRY(3, 'Third.'), ENTRY(3, 'Third.')])
+    expect(w.submits.map(s => s.text).filter(t => t.includes('Third.'))).toEqual(Array(2).fill(`${WAKE_HEAD}\n\n${ENTRY(3, 'Third.')}`))
     expect(tooks(w)).toEqual([1, 2, 3])
     await finish($, w)
   })
@@ -181,7 +183,7 @@ describe('lead relay', () => {
     await tick()
     const texts = w.submits.map(s => s.text)
     expect(texts.some(t => t.startsWith('[voice] Heard: "what is next"'))).toBe(true)
-    expect(texts).toContain(ENTRY(1, 'From the brigade.'))
+    expect(texts).toContain(`${WAKE_HEAD}\n\n${ENTRY(1, 'From the brigade.')}`)
     expect(w.submits.find(s => s.text.startsWith('[voice]'))?.asUser).toBe(true)
     expect(tooks(w)).toEqual([1])
     // Mid-turn, both ride one tool result, each in its own line.
@@ -199,5 +201,52 @@ describe('lead relay', () => {
     w.waits.push('stopped')
     w.listen?.()
     await finish($, w)
+  })
+  // --- GRIM-403: routine traffic waits for a turn of the lead's, and a wake draws as one dim line ---
+
+  test("the lead's turn start and end tell the service whether routine messages may ride", async ($, on) => {
+    const w = world(on)
+    await begin($, w)
+    await turnStart($)
+    await turnEnd($)
+    await tick()
+    expect(w.asks.filter((q: any) => q.ride !== undefined && q.wait === undefined)).toEqual([{ ride: true }, { ride: false }])
+    await finish($, w)
+  })
+
+  test('routine entries alone that come once the turn ended go back to the service, and with a waking one they go in', async ($, on) => {
+    const w = world(on)
+    await begin($, w)
+    offer(w, { n: 1, text: ENTRY(1, 'moving'), routine: true } as any)
+    await tick()
+    expect(w.submits).toEqual([])
+    expect(w.asks.filter((q: any) => q.back !== undefined)).toEqual([{ back: 1 }])
+    expect(tooks(w)).toEqual([])
+    offer(w, { n: 2, text: ENTRY(2, 'Blocked.') }, { n: 1, text: ENTRY(1, 'moving'), routine: true } as any)
+    await tick()
+    expect(w.submits.map(s => s.text)).toEqual([`${WAKE_HEAD}\n\n${ENTRY(2, 'Blocked.')}\n\n${ENTRY(1, 'moving')}`])
+    expect(tooks(w)).toEqual([2, 1])
+    await finish($, w)
+  })
+
+  test("a wake's row draws as one dim Brigade line on every surface; the owner's prompt, another plugin's and the full view keep theirs", async $ => {
+    const row = (surface: string, text: string, origin: object, isExpanded = false) =>
+      ({ plugin: 'grimoire', surface, component: 'UserMessage', props: { text, origin, isExpanded } }) as never
+    const shows = async (r: never) => {
+      const ui = await $.ui.mount(r)
+      const drawn = JSON.stringify((await ui.find({ type: 'Text' })) ?? null)
+      await ui.unmount()
+      return drawn
+    }
+    const wake = `${WAKE_HEAD}\n\n${ENTRY(1, 'Done: PR 12.')}`
+    for (const surface of ['terminal', 'desktop', 'mobile', 'vscode']) {
+      const own = await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }))
+      expect(own).toContain('Brigade woke the lead')
+      expect(own).not.toContain('Done: PR 12.')
+      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }, true))).not.toContain('Brigade woke the lead')
+      expect(await shows(row(surface, wake, { kind: 'composer' }))).not.toContain('Brigade woke the lead')
+      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'other' }))).not.toContain('Brigade woke the lead')
+      expect(await shows(row(surface, '[voice] Heard: "go"', { kind: 'plugin', name: 'grimoire' }))).not.toContain('Brigade woke the lead')
+    }
   })
 })

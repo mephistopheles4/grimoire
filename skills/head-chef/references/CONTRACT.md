@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.53.0
+Version: 2.54.0
 Kind: skill
 Level: Thorough
 
@@ -93,7 +93,7 @@ need, without overwhelming me or showing me too much.
 **Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
 *Proposed*: new (GRIM-9).
 
-**Sending and listening.** It sends with the Brigade service's `send`, on every harness: to a member by its member id, and to a lead, a Desktop session among them, by its Brigade lead id; it uses no app's own message tool. It knows its own Brigade id from `status`, takes it back with `join_as_lead` after a reconnect, and takes members' and other leads' messages as they come into its chat, marked as data, or beside its next Brigade answer, waiting on them with `wait` and no member. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member takes the service's `send` at once when it is idle; a working one takes it at its next tool call where its harness can, Claude Code and Codex, and once it is idle on Antigravity. The lead may `interrupt` a member it steers, which ends its turn and hands the message as its next prompt, or `pause` it, which ends its turn and holds every message until the lead's next `send`.
+**Sending and listening.** It sends with the Brigade service's `send`, on every harness: to a member by its member id, and to a lead, a Desktop session among them, by its Brigade lead id; it uses no app's own message tool. It knows its own Brigade id from `status`, takes it back with `join_as_lead` after a reconnect, and takes members' and other leads' messages as they come into its chat, marked as data, or beside its next Brigade answer, waiting on them with `wait` and no member. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. Only what matters wakes it: a member's message that says only moving, begins `PROGRESS:` or repeats one from the last hour, and a pull request note naming only target branches that moved, wait for its next turn or 15 minutes. A wake tells it to tell the owner only what they need to know or decide, and otherwise to end its turn with no text. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member takes the service's `send` at once when it is idle; a working one takes it at its next tool call where its harness can, Claude Code and Codex, and once it is idle on Antigravity. The lead may `interrupt` a member it steers, which ends its turn and hands the message as its next prompt, or `pause` it, which ends its turn and holds every message until the lead's next `send`.
 *Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298); a message mid-work, `interrupt` and `pause` are *Proposed* (2.49.0, GRIM-332); every send by the service's `send`, its Brigade id, `join_as_lead` and its inbox are *Proposed*, new (2.52.0, GRIM-355, spec 0055).
 
 **Pull request notes.** While the Brigade mod's reads run it keeps no timer for a member's checks, conflicts, reviews or merge readiness: the pane notes them. It tells the member once, reads and passes on none of a review's text, and treats "ready to merge" as a prompt to look and never as an approval; a review nobody in the owner's process asked for clears no merge. A target branch that moved is a reminder: the lead judges what takes in the new base, and when. A note that needs nothing from the owner gets one short line and leaves an open question standing. The timer comes back when the mod's reads are stopped or a note says pull requests can't be read.
@@ -488,6 +488,13 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
   it comes beside your next Brigade answer, and `wait` with no member waits
   up to 50 seconds for it. Its first line names the sender; a lead's names
   its Brigade id.
+- **What wakes you.** A member's message that says only moving, whose
+  first line begins `PROGRESS:`, or that repeats one it sent you in the last
+  hour waits for your next turn, or 15 minutes, and so does a pull request
+  note that names only target branches that moved. Anything else wakes you.
+  A wake opens with Brigade's own first line: tell the owner only what they
+  need to know or decide, and otherwise end your turn with no text. In Claude
+  Code the owner sees the wake as one dim Brigade line.
 - Send to any other session, a Desktop one, as to a lead: with the service's
   `send`, by the Brigade lead id its message's first line names. Name each
   session yourself, never two alike, as [names](<references/starting.md#names>)

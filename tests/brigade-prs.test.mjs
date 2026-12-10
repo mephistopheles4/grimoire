@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } = await import('../brigade/prs.ts');
+const { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } = await import('../brigade/prs.ts');
 
 const check = (s, extra = {}) => ({ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s, ...extra });
 const pr = (number, over = {}) => ({
@@ -302,6 +302,30 @@ test('C9: a failed check found while a move is untold is noted on its own, and r
   read(w, {});
   assert.equal(read(w, { ...MOVED, ...RED }), says('has failed checks'));
   assert.equal(read(w, { ...MOVED, ...READY }), `${moved('build-9 PR 71 (behind)')}\n${says('is ready to merge')}`);
+});
+
+test('GRIM-403: a reminder of moves alone, none in conflict, is routine; one with a conflict, a ready line or a failed read wakes', () => {
+  const kinds = [];
+  const note = (w, over) => {
+    const n = found(w, over);
+    if (n) kinds.push([n.text.split('\n').length, isRoutineNote(n)]);
+  };
+  const w = newPrWatch();
+  note(w, {});
+  for (let i = 0; i < 4; i++) note(w, { ...MOVED, ...UNKNOWN });
+  const v = newPrWatch();
+  note(v, {});
+  note(v, MOVED);
+  note(v, { ...MOVED, ...CONFLICT });
+  const r = newPrWatch();
+  note(r, {});
+  note(r, { ...MOVED, ...READY });
+  note(r, { ...MOVED, ...READY });
+  assert.deepEqual(kinds, [[1, true], [1, false], [2, false]]);
+  const down = newPrWatch();
+  for (let i = 0; i < 3; i++) readDone(down, 'o/r', false);
+  const failed = prNote(down, ONE, [], new Map([['o/r', ['build-9']]]), true);
+  assert.equal(isRoutineNote(failed), false, 'a failed read wakes');
 });
 
 test('C9: the reminder names ten pull requests, those in conflict first, and counts the rest', () => {

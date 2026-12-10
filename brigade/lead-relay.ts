@@ -28,9 +28,16 @@ export const BACKOFF_MAX_MS = 30_000
 export const RETRY_MS = 1_000
 export const MAX_TRIES = 20
 export const SAID_WHILE_WORKING = '(Brigade, while you worked)'
+/**
+ * The first line of every prompt this relay submits (GRIM-403): register.tsx draws a row that begins with it as one dim
+ * Brigade line, not as the owner's message, and it tells the lead when to speak.
+ */
+export const WAKE_HEAD = 'Brigade woke you. Act on what follows. Tell the owner only what they need to know or decide; otherwise end your turn with no text.'
+/** The longest a routine note of the mod's own waits for a turn of the lead's before it wakes the lead, as the service's (GRIM-403). */
+export const QUIET_MAX_MS = 15 * 60 * 1000
 
 /** One line for the chat: a queue entry with its number, or a note of the mod's own with what follows its outcome. */
-type Item = { text: string; n?: number; outcome?: (landed: boolean) => void }
+type Item = { text: string; n?: number; outcome?: (landed: boolean) => void; routine?: number }
 
 let pending: Item[] = []
 let busy = false
@@ -48,6 +55,9 @@ export function serial<T>(act: () => Promise<T>): Promise<T> {
   return done
 }
 
+/** The timer that wakes the lead for a routine note that waited QUIET_MAX_MS. */
+let dueTimer: { cancel(): void } | undefined
+
 /** What is held, for the tests. */
 export const leadRelayState = () => ({ busy, pending: pending.map(p => p.text), running: generation })
 
@@ -58,7 +68,7 @@ async function configOf($: EngineInterface): Promise<string | undefined> {
 }
 
 /** One call for the queue. Undefined when it never reached the service; a refusal ends the loop: a member, another account. */
-async function askQueue($: EngineInterface, queue: { wait: true } | { took: number }): Promise<{ entries?: unknown; refused?: true } | undefined> {
+async function askQueue($: EngineInterface, queue: { wait: true; ride: boolean } | { took: number } | { ride: boolean } | { back: number }): Promise<{ entries?: unknown; refused?: true } | undefined> {
   try {
     const config = await configOf($)
     if (config === undefined) return undefined
@@ -73,7 +83,7 @@ async function askQueue($: EngineInterface, queue: { wait: true } | { took: numb
   }
 }
 
-const isEntry = (v: unknown): v is { n: number; text: string } =>
+const isEntry = (v: unknown): v is { n: number; text: string; routine?: true } =>
   Number.isSafeInteger((v as { n?: unknown } | null)?.n) && typeof (v as { text?: unknown }).text === 'string' && ((v as { text: string }).text).startsWith('[brigade] ')
 
 // The engine took these: each entry is told to the service, each note learns it landed.
@@ -95,16 +105,37 @@ function lost(items: readonly Item[]): void {
 
 const joined = (items: readonly Item[]) => items.map(item => item.text).join('\n\n')
 
+/**
+ * Whether what is held may wake the lead (GRIM-403): anything that is not routine may, and a routine note once it waited
+ * QUIET_MAX_MS. While only routine notes wait, a timer drains again when the first is due.
+ */
+async function mayWake($: EngineInterface): Promise<boolean> {
+  const wakes = () => pending.some(item => item.routine === undefined)
+  if (wakes()) return true
+  if (pending.length === 0) return false
+  const now = await $.clock.now()
+  // Read again after the wait: an entry that came meanwhile and wakes the lead goes now.
+  if (wakes()) return true
+  const waiting = pending.flatMap(item => (item.routine === undefined ? [] : [item.routine]))
+  if (waiting.length === 0) return false
+  const left = Math.min(...waiting) + QUIET_MAX_MS - now
+  if (left <= 0) return true
+  dueTimer?.cancel()
+  dueTimer = $.clock.after(left, () => void drain($).catch(() => undefined))
+  return false
+}
+
 // Between turns, as one prompt for what piled up.
 async function drain($: EngineInterface): Promise<void> {
   if (draining || busy) return
   draining = true
   try {
+    if (!(await mayWake($))) return
     for (let tries = 0; pending.length && !busy && tries < MAX_TRIES; ) {
       const batch = pending.splice(0)
       let isRefused = false
       try {
-        const r = (await serial(() => $.prompt.submit({ text: joined(batch) }))) as { drop?: unknown } | undefined
+        const r = (await serial(() => $.prompt.submit({ text: `${WAKE_HEAD}\n\n${joined(batch)}` }))) as { drop?: unknown } | undefined
         isRefused = r?.drop !== undefined
       } catch {
         isRefused = true
@@ -134,15 +165,22 @@ function hold($: EngineInterface, item: Item): void {
   void drain($).catch(() => undefined)
 }
 
-/** A note of the mod's own for the lead's chat, with what follows whether the engine took it. */
-export function leadPost($: EngineInterface, text: string, outcome?: (landed: boolean) => void): void {
-  hold($, { text, outcome })
+/**
+ * A note of the mod's own for the lead's chat, with what follows whether the engine took it. A routine one waits for the
+ * lead's next turn, a note that wakes it, or QUIET_MAX_MS (GRIM-403).
+ */
+export function leadPost($: EngineInterface, text: string, outcome?: (landed: boolean) => void, isRoutine = false): void {
+  if (!isRoutine) return hold($, { text, outcome })
+  void $.clock.now().then(
+    routine => hold($, { text, outcome, routine }),
+    () => outcome?.(false),
+  )
 }
 
 async function loop($: EngineInterface, mine: number): Promise<void> {
   let backoff = BACKOFF_MS
   while (mine === generation) {
-    const answer = await askQueue($, { wait: true })
+    const answer = await askQueue($, { wait: true, ride: busy })
     if (mine !== generation) return
     if (answer?.refused) {
       generation++
@@ -154,8 +192,15 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
       continue
     }
     backoff = BACKOFF_MS
+    const entries = answer.entries.filter(isEntry)
+    // Routine messages alone that came as the lead's turn ended go back to the service, to wait for its next turn
+    // (GRIM-403): they would wake the lead on their own.
+    if (!busy && entries.length > 0 && entries.every(entry => entry.routine === true)) {
+      for (const entry of entries) void askQueue($, { back: entry.n })
+      continue
+    }
     // One answer's entries are held together, so that they go as one prompt.
-    for (const entry of answer.entries.filter(isEntry)) {
+    for (const entry of entries) {
       if (holding.has(entry.n)) continue
       holding.add(entry.n)
       pending.push({ text: entry.text, n: entry.n })
@@ -177,18 +222,23 @@ export async function leadRelayStart($: EngineInterface): Promise<void> {
 /** The session's end: the loop stops, and what is held goes back to the service by its timer. */
 export function leadRelayStop(): void {
   generation++
+  dueTimer?.cancel()
+  dueTimer = undefined
   lost(pending.splice(0))
 }
 
-/** The lead's turn start: what comes from here on rides a tool result. */
-export function leadTurnStart(e: { agentId?: string }): void {
-  if (e.agentId === undefined) busy = true
+/** The lead's turn start: what comes from here on rides a tool result, the service's routine messages too (GRIM-403). */
+export function leadTurnStart($: EngineInterface, e: { agentId?: string }): void {
+  if (e.agentId !== undefined) return
+  busy = true
+  void askQueue($, { ride: true })
 }
 
 /** The lead's turn end: what is held goes as a prompt. */
 export function leadTurnEnd($: EngineInterface, e: { agentId?: string }): void {
   if (e.agentId !== undefined) return
   busy = false
+  void askQueue($, { ride: false })
   void drain($).catch(() => undefined)
 }
 

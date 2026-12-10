@@ -1,5 +1,19 @@
 # Brigade service design patterns
 
+<!-- toc -->
+
+- [One service, many shims](#one-service-many-shims)
+- [The hello settles who is calling](#the-hello-settles-who-is-calling)
+- [Every harness through one adapter shape](#every-harness-through-one-adapter-shape)
+- [A start is a fixed sequence](#a-start-is-a-fixed-sequence)
+- [A request is held, never allowed by a model](#a-request-is-held-never-allowed-by-a-model)
+- [Messages wait in an inbox](#messages-wait-in-an-inbox)
+- [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
+- [Code tools read local disks and run nothing of the worktree's](#code-tools-read-local-disks-and-run-nothing-of-the-worktrees)
+- [Refusals come from fixed tables](#refusals-come-from-fixed-tables)
+
+<!-- /toc -->
+
 ## One service, many shims
 
 Each harness starts a shim as its MCP server. The shim passes each message to
@@ -77,6 +91,13 @@ and says when the chat took it; only then does the entry leave. After three
 failed tries an entry goes to the pull. While no deliverer waits, the inbox
 rides beside the lead's next answer of any tool, except a call that carries
 `engine`, whose answer goes to code. `wait` with no member waits on the inbox.
+
+Only what matters wakes a lead (GRIM-403). A member's message that says only
+moving, begins `PROGRESS:`, or repeats one it sent that lead in the last hour
+is routine. A deliverer is not handed a routine message until a message that
+wakes the lead goes with it, the Brigade mod says the lead's turn runs, or 15
+minutes pass. The routine kinds are a closed list in `members.ts`: every other
+message wakes the lead, and needs no tuning.
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
 ## Code tools read local disks and run nothing of the worktree's

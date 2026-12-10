@@ -13,6 +13,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Records and logs](#records-and-logs)
 - [Code tools](#code-tools)
 - [Leads](#leads)
+- [Quiet traffic](#quiet-traffic)
 
 <!-- /toc -->
 
@@ -38,13 +39,13 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C9.** A member is taken over only once its lead has gone, and a lead whose connection restarted is told once which members it can take back. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L347), "a member is taken over only once its lead has gone, by a logged call, and then…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L388), "a lead whose connection restarted is told once, by name, which members it can…".
 
-**C10.** `status` shows a lead its own members in full and other live members barely. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L758), "status shows a lead its own members in full, others barely, and a member…".
+**C10.** `status` shows a lead its own members in full and other live members barely. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L854), "status shows a lead its own members in full, others barely, and a member…".
 
 **C11.** In Codex, two chats on one connection each see and steer their own members alone, and a call without the chat's model marks is refused every tool but the code tools. Test: [`brigade/service/codex.test.mjs`](../../../brigade/service/codex.test.mjs#L193), "two chats on one connection, and two on two, see and steer their own members alone" · [`brigade/service/codex.test.mjs`](../../../brigade/service/codex.test.mjs#L176), "a call that lacks one mark of the chat's model, or has one of something else…".
 
 ## Starting a member
 
-**C12.** A start on an unknown harness or from a folder that fails its check is refused; a start at depth 3, past the live limit or under a live name is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L70), "a start on an unknown harness or from a folder that fails its check is refused…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1100), "a start at depth 3, past the live limit or under a live name is refused".
+**C12.** A start on an unknown harness or from a folder that fails its check is refused; a start at depth 3, past the live limit or under a live name is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L70), "a start on an unknown harness or from a folder that fails its check is refused…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1196), "a start at depth 3, past the live limit or under a live name is refused".
 
 **C13.** A member starts only in a folder its harness already trusts: Claude Code's `.claude.json`, Codex's settings, or Antigravity's trusted workspaces or projects, by an exact match. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1491), "a Claude Code start passes only in a folder that .claude.json names exactly…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L704), "a Codex start passes only in a folder that Codex's settings name exactly and trust" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L124), "an Antigravity start passes only in a folder that Antigravity's list of trusted…".
 
@@ -58,17 +59,17 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Steering and messages
 
-**C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L810), "any session sends to any live member, whose first line names the sender…".
+**C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L906), "any session sends to any live member, whose first line names the sender…".
 
-**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only with the cold-wake line. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L782), "messages to a working member are held in order, the 21st is refused, and an idle…".
+**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only with the cold-wake line. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L878), "messages to a working member are held in order, the 21st is refused, and an idle…".
 
-**C20.** Past the hourly wake cap another member's message waits and its sender is told, while a lead's goes at once. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L835), "past the cap another member's message waits and its sender is told, a lead's…".
+**C20.** Past the hourly wake cap another member's message waits and its sender is told, while a lead's goes at once. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L931), "past the cap another member's message waits and its sender is told, a lead's…".
 
-**C21.** A working member whose harness steers takes a message mid-work, in order; on a harness that cannot, the message is held, the sender is told why, and it goes at the next idle. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L860), "a working member whose harness steers takes a lead's and a member's message…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L878), "a harness that takes no message mid-work, or a turn that just ended, holds it…".
+**C21.** A working member whose harness steers takes a message mid-work, in order; on a harness that cannot, the message is held, the sender is told why, and it goes at the next idle. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L956), "a working member whose harness steers takes a lead's and a member's message…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L974), "a harness that takes no message mid-work, or a turn that just ended, holds it…".
 
-**C22.** A pause ends the turn and holds every message until the lead's next send, and an interrupt is the steering lead's alone and hands its message as the next prompt; both keep the session. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L900), "a pause ends the turn and holds every message until the lead's next send…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L936), "an interrupt is its steering lead's, ends the turn and hands the message as…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1026), "an agent that offers steering takes a message mid-work; a pause and an…".
+**C22.** A pause ends the turn and holds every message until the lead's next send, and an interrupt is the steering lead's alone and hands its message as the next prompt; both keep the session. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L996), "a pause ends the turn and holds every message until the lead's next send…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1032), "an interrupt is its steering lead's, ends the turn and hands the message as…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1026), "an agent that offers steering takes a message mid-work; a pause and an…".
 
-**C23.** `read` answers at most the last 20,000 characters a member wrote since the last read, and `wait` returns at once on a change or within 60 seconds. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L991), "read answers the last 20,000 characters of the member's messages since the last…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1073), "wait returns at once on a change" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1088), "wait returns within 60 seconds with no change".
+**C23.** `read` answers at most the last 20,000 characters a member wrote since the last read, and `wait` returns at once on a change or within 60 seconds. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1087), "read answers the last 20,000 characters of the member's messages since the last…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1169), "wait returns at once on a change" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1184), "wait returns within 60 seconds with no change".
 
 **C24.** Stop cancels a member, ends its program and those under it, and unlocks its worktree; after a crash only the program its record names is ended. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1832), "stop cancels a Claude Code member, ends its program and those under it, and…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L971), "after a crash a stale member is failed and unlocked, and only the very program…".
 
@@ -92,19 +93,19 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Rejoin
 
-**C33.** `rejoin` opens a request only for an ended member a lead started, and only an allow ties the session to it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1593), "rejoin opens a request only for an ended member a lead started, and nothing but…".
+**C33.** `rejoin` opens a request only for an ended member a lead started, and only an allow ties the session to it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1689), "rejoin opens a request only for an ended member a lead started, and nothing but…".
 
-**C34.** Only the steering lead sees a request, unverified, and `admit` is that lead's, never the asker's; it allows only a member it steered when it ended. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1676), "only the steering lead sees a request, unverified, with three facts and no text…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1730), "admit is the steering lead's, never the asker's, and allow only by the lead…".
+**C34.** Only the steering lead sees a request, unverified, and `admit` is that lead's, never the asker's; it allows only a member it steered when it ended. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1772), "only the steering lead sees a request, unverified, with three facts and no text…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1826), "admit is the steering lead's, never the asker's, and allow only by the lead…".
 
-**C35.** A tie ends with its connection, the lead's stop or refuse, a take-over or a restart. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1824), "a tie ends with its connection, the lead's stop or refuse, a take_over and a…".
+**C35.** A tie ends with its connection, the lead's stop or refuse, a take-over or a restart. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1920), "a tie ends with its connection, the lead's stop or refuse, a take_over and a…".
 
 ## Records and logs
 
-**C36.** A member's messages are kept apart from `read`, cut from the oldest past 100,000 characters, and removed with the record 30 days after the end. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1016), "a member's messages are kept by themselves, and read neither sees nor empties…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1040), "of over 100,000 characters the oldest go, and the file says so" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1058), "the messages go with the record, 30 days after the end".
+**C36.** A member's messages are kept apart from `read`, cut from the oldest past 100,000 characters, and removed with the record 30 days after the end. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1112), "a member's messages are kept by themselves, and read neither sees nor empties…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1136), "of over 100,000 characters the oldest go, and the file says so" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1154), "the messages go with the record, 30 days after the end".
 
-**C37.** An agent's or a harness's error text is in the service log and in nothing the service answers or keeps elsewhere. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L613), "an agent's error text is in the service log, and in no answer, record or start log" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1175), "error text of a harness is in the service log, and in nothing the service…".
+**C37.** An agent's or a harness's error text is in the service log and in nothing the service answers or keeps elsewhere. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L613), "an agent's error text is in the service log, and in no answer, record or start log" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1271), "error text of a harness is in the service log, and in nothing the service…".
 
-**C38.** The start log holds ids and fixed words, and no typed input, client name, report or message reaches a log. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1874), "the start log holds ids and fixed words, and no typed input, client name…".
+**C38.** The start log holds ids and fixed words, and no typed input, client name, report or message reaches a log. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1970), "the start log holds ids and fixed words, and no typed input, client name…".
 
 ## Code tools
 
@@ -143,3 +144,13 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C54.** The mod's queue call answers the entries numbered, `took` takes each out once, and an entry never acknowledged is offered again after 30 seconds and goes to the pull after three tries; a member's queue call is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L669), "the mod's queue call answers the entries numbered and tagged, took takes each out…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L703), "an entry the mod never acknowledges is offered again after 30 seconds, and after three…".
 
 **C55.** An entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L718), "an entry handed out by pull leaves only once the answer that carries it is written…" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L823), "an answer counts as written only when its write succeeds; none to write and a failed…".
+
+## Quiet traffic
+
+**C56.** A member's message to its lead that says only moving, or whose first line begins `PROGRESS:`, ends no wait of the mod's, and goes once the lead's turn starts. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L753), "GRIM-403: a member's ${kind} message ends no wait of the mod's, and rides the lead's next turn".
+
+**C57.** Any other member's message, and every lead's, wakes the lead, and the routine messages waiting go with it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L770), "GRIM-403: a member's message of another kind, or another lead's, wakes the lead, and the routine ones waiting go with it".
+
+**C58.** A member's message the same as one it sent that lead in the last hour, which went out, is routine; past the hour it wakes. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L788), "GRIM-403: a member's message the same as one it sent this lead in the last hour waits; one past the hour wakes".
+
+**C59.** A routine message no turn takes wakes the lead after 15 minutes; the lead's turn end stops the ride, and a ride call takes a boolean alone. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L805), "GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L819), "GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone".

@@ -22,6 +22,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
+import { QUIET_MAX_MS, WAKE_HEAD } from './lead-relay.ts'
 import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
@@ -10666,12 +10667,17 @@ const sent = async (w: World) => {
   await w.clock.advance(WAKE_DELAY)
   await w.clock.settle()
 }
-// The prompts the mod submits, as the engine beneath it receives them; `answer` stands in for the engine's.
+// A wake of the lead relay's begins with its fixed first line (GRIM-403): each one must, and the tests read what follows it.
+const bare = (e: any) => {
+  expect(String(e.text).startsWith(`${WAKE_HEAD}\n\n`)).toBe(true)
+  return { ...e, text: e.text.slice(WAKE_HEAD.length + 2) }
+}
+// The prompts the mod submits, as the engine beneath it receives them, less the wake's first line; `answer` stands in for the engine's.
 const submits = (on: On, answer: (e: any) => unknown = e => ({ text: e.text })) => {
   const seen: any[] = []
   on('prompt.submit', ($, e: any) => {
-    seen.push(e)
-    return answer(e) as any
+    seen.push(bare(e))
+    return answer(bare(e)) as any
   })
   return seen
 }
@@ -12571,7 +12577,7 @@ async function quickPane(on: On, $: any, box: Box = {}) {
     return (box.fill === undefined ? { isFilled: true, text: `${box.draft ?? ''}${e.text}` } : box.fill(e)) as any
   })
   on('prompt.submit', (_$: any, e: any) => {
-    seen.submits.push(e)
+    seen.submits.push(bare(e))
     return { text: e.text } as any
   })
   on('ui.log', (_$: any, e: any) => {
@@ -13514,6 +13520,34 @@ test('spec 0019 C4: a pane closed during the second run gives no note', async ($
   await w.clock.settle()
   expect(w.watchCalls.length).toBe(1)
   expect(prNotes(seen)).toEqual([])
+})
+
+// GRIM-403: a reminder that only a target branch moved is routine. It wakes no idle lead until 15 minutes pass, and goes
+// with a prompt that wakes it before.
+const MOVE_NOTE = `Brigade (plugin note): the target branch moved for alpha PR 341 (green, behind). A reminder, ${PR_SAYS}`
+async function movedWorld(on: On, $: any) {
+  const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BLOCKED' })]) })
+  w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'BEHIND', tip: '2'.repeat(40) })])
+  await w.clock.advance(120000)
+  return { w, seen }
+}
+
+test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes', async ($, on) => {
+  const { w, seen } = await movedWorld(on, $)
+  expect(prNotes(seen)).toEqual([])
+  // The reminder goes a read or two after the move; 15 minutes on from it, it wakes the lead.
+  await w.clock.advance(QUIET_MAX_MS - 60000)
+  expect(prNotes(seen)).toEqual([])
+  await w.clock.advance(240000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([MOVE_NOTE])
+})
+
+test('GRIM-403: a reminder that a target branch moved goes with the next prompt that wakes the lead', async ($, on) => {
+  const { w, seen } = await movedWorld(on, $)
+  expect(prNotes(seen)).toEqual([])
+  w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', tip: '2'.repeat(40) })])
+  await w.clock.advance(60000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`${MOVE_NOTE}\n\nBrigade (plugin note): alpha PR 341 has a conflict. Act ${PR_SAYS}`])
 })
 
 const leadTurn = ($: any, over: object = {}) => ({

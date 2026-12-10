@@ -269,20 +269,39 @@ type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boole
  * A lead's inbox, in memory alone (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.3 to S4.5): the messages in order,
  * the number the next one gets, when each member's message of the last hour was handed out, and the waits on it.
  */
-type LeadInbox = { held: LeadHeld[]; next: number; handed: number[]; waits: Set<() => void>; deliverer?: Deliverer; hourTimer?: NodeJS.Timeout }
+type LeadInbox = {
+  held: LeadHeld[]
+  next: number
+  handed: number[]
+  waits: Set<() => void>
+  deliverer?: Deliverer
+  hourTimer?: NodeJS.Timeout
+  /** Each member's message of the last hour that went out, by sender and its text's digest alone: the same again is a repeat (GRIM-403). */
+  told: { from: string; digest: string; at: number }[]
+}
 
 /**
  * A lead's message with its delivery (0055, S5.3): the connection that holds it out to a chat and until when,
  * the tries that failed, whether it went to the pull after its third, and the connection whose answer carries it
  * by pull until that answer is written.
  */
-type LeadHeld = Held & { n: number; tries: number; out?: { connection: string; timer: NodeJS.Timeout }; toPull?: boolean; pulledBy?: AbortSignal }
+type LeadHeld = Held & {
+  n: number
+  tries: number
+  out?: { connection: string; timer: NodeJS.Timeout }
+  toPull?: boolean
+  pulledBy?: AbortSignal
+  /** The sending member's id, for the repeat (GRIM-403). */
+  from?: string
+  /** A routine kind's message (ROUTINE), with when it came and the timer that lets it wake the lead at QUIET_MAX_MS. */
+  routine?: { at: number; timer: NodeJS.Timeout }
+}
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (0055, S5.2). */
-type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void }
+type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void; ride?: boolean }
 
 /** One entry a deliverer takes out to its chat, by its number. */
-export type Delivery = { n: number; text: string }
+export type Delivery = { n: number; text: string; routine?: true }
 /** What a deliverer says of an entry: the chat took it, refused it, never answered, or it waited for the owner's own message. */
 export type DeliveryOutcome = 'taken' | 'refused' | 'silent' | 'deferred'
 
@@ -398,6 +417,20 @@ const DELIVERER_MS = 60 * 1000
 const OUT_MS = 30 * 1000
 /** After this many failed tries an entry goes to the pull (S5.3). */
 const MAX_DELIVERY_TRIES = 3
+/** The longest a routine message waits for a turn of its lead's before it wakes the lead (GRIM-403). */
+export const QUIET_MAX_MS = 15 * 60 * 1000
+
+/**
+ * The routine kinds of a member's message to its lead (GRIM-403), a closed list: a message of one waits for the lead's
+ * next turn, or QUIET_MAX_MS, and any other message wakes the lead. A message the same as one the member sent this lead
+ * in the last hour that went out is a repeat, routine too. A lead's message is never routine.
+ */
+export const ROUTINE = {
+  /** The whole answer head-chef's check asks a waiting member for. */
+  moving: (text: string) => /^moving\.?$/i.test(text.trim()),
+  /** A progress line: its first line begins so. */
+  progress: (text: string) => text.startsWith('PROGRESS:'),
+} as const
 const MAX_ANSWERED = 1000
 const SHOWN_ANSWERED = 10
 
@@ -1168,7 +1201,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function inboxOf(id: string): LeadInbox {
     let inbox = inboxes.get(id)
-    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set() }))
+    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set(), told: [] }))
     return inbox
   }
 
@@ -1198,6 +1231,28 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return inbox.held.filter(held => !held.isPeer || room-- > 0)
   }
 
+  /** Whether a member's message is of a routine kind, or a repeat of one that went out in the last hour (GRIM-403). */
+  function isRoutine(inbox: LeadInbox, from: string, text: string): boolean {
+    if (ROUTINE.moving(text) || ROUTINE.progress(text)) return true
+    inbox.told = inbox.told.filter(told => told.at > Date.now() - HOUR_MS)
+    const digest = digestOf(text)
+    return inbox.told.some(told => told.from === from && told.digest === digest)
+  }
+
+  /**
+   * What a chat's deliverer may take now (GRIM-403): everything that may go while the lead works, or once one message that
+   * wakes it may go, else nothing: a routine message waits for either, or for QUIET_MAX_MS, when its timer clears it.
+   */
+  function forChat(inbox: LeadInbox): LeadInbox['held'] {
+    const going = takable(inbox)
+    if (inbox.deliverer?.ride === true) return going
+    // Only a waking message not yet out counts, so one out to the chat lets no routine message through as a wake of its
+    // own; and it goes first, so a page that takes one at a time (panel.ts) wakes for it and not for a routine one.
+    const wakes = going.filter(held => held.routine === undefined)
+    if (!wakes.some(held => !held.toPull && !held.out && held.pulledBy === undefined)) return []
+    return [...wakes, ...going.filter(held => held.routine !== undefined)]
+  }
+
   // Any session to any lead, live or not: it may come back (S4.1). COLD WAKE does not apply to a lead.
   function sendToLead(who: Acting, lead: LeadIdRecord, message: unknown): Answer {
     if (typeof message !== 'string' || message.trim() === '') return { refused: REFUSALS.message }
@@ -1209,6 +1264,18 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
     const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
+    if (who.member !== undefined) {
+      held.from = who.member.record.id
+      if (isRoutine(inbox, held.from, message)) {
+        const timer = setTimeout(() => {
+          if (held.routine?.timer !== timer) return
+          held.routine = undefined
+          for (const wake of [...inbox.waits]) wake()
+        }, QUIET_MAX_MS)
+        timer.unref()
+        held.routine = { at: Date.now(), timer }
+      }
+    }
     inbox.held.push(held)
     if (!takable(inbox).includes(held)) {
       armHour(inbox)
@@ -1238,6 +1305,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** Takes entries out of the inbox: each leaves it, and a member's counts toward the hour (S4.4). */
   function takeOut(inbox: LeadInbox, going: readonly LeadHeld[]): void {
     for (const held of going) clearTimeout(held.out?.timer)
+    for (const held of going) clearTimeout(held.routine?.timer)
+    inbox.told = inbox.told.filter(told => told.at > Date.now() - HOUR_MS)
+    for (const held of going) if (held.from !== undefined) inbox.told.push({ from: held.from, digest: digestOf(held.text), at: Date.now() })
     inbox.held = inbox.held.filter(held => !going.includes(held))
     for (const held of going) if (held.isPeer) inbox.handed.push(Date.now())
     armHour(inbox)
@@ -1299,13 +1369,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   function deliverable(caller: Caller, lead: string | undefined, max: number): Delivery[] {
     const inbox = queueFor(caller, lead)
     if (!inbox) return []
-    const going = takable(inbox).filter(held => !held.toPull && !held.out && held.pulledBy === undefined).slice(0, Math.max(0, max))
+    const going = forChat(inbox).filter(held => !held.toPull && !held.out && held.pulledBy === undefined).slice(0, Math.max(0, max))
     for (const held of going) {
       const timer = setTimeout(() => held.out?.timer === timer && failTry(inbox, held), OUT_MS)
       timer.unref()
       held.out = { connection: caller.connection, timer }
     }
-    return going.map(held => ({ n: held.n, text: INBOX_SAYS.entry(held.n, held.firstLine, held.text) }))
+    return going.map(held => ({ n: held.n, text: INBOX_SAYS.entry(held.n, held.firstLine, held.text), ...(held.routine ? { routine: true } : {}) }))
   }
 
   function onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void {
@@ -1351,11 +1421,29 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!isOwnConfig(engine.config)) return { refused: REFUSALS.config }
     const asked = engine.queue as Args | null
     const took = asked?.took
+    // The lead's turn starts or ends (GRIM-403): while it works, routine messages may go to ride its tool results. Each
+    // wait says so too, so a lost or late call of these leaves the flag wrong only until the next wait.
+    const ride = asked !== null && typeof asked === 'object' && 'ride' in asked ? asked.ride : undefined
+    if (ride !== undefined && typeof ride !== 'boolean') return { refused: REFUSALS.input }
+    if (ride !== undefined && Object.keys(asked as object).length === 1) {
+      const inbox = queueFor(caller, lead)
+      if (inbox?.deliverer) inbox.deliverer.ride = ride
+      for (const wake of [...(inbox?.waits ?? [])]) wake()
+      return { text: JSON.stringify({ ride }) }
+    }
+    // A routine message the mod got as the lead's turn ended goes back with no try spent, to wait for the next one.
+    const back = (asked as Args | null)?.back
+    if (back !== undefined) {
+      if (!Number.isSafeInteger(back) || (back as number) < 1 || Object.keys(asked as object).length !== 1) return { refused: REFUSALS.input }
+      return { text: JSON.stringify({ back: delivered(caller, lead, back as number, 'deferred') }) }
+    }
     if (typeof took === 'number' && asked?.wait === undefined) {
-      if (!Number.isSafeInteger(took) || took < 1) return { refused: REFUSALS.input }
+      if (!Number.isSafeInteger(took) || took < 1 || ride !== undefined) return { refused: REFUSALS.input }
       return { text: JSON.stringify({ took: delivered(caller, lead, took, 'taken') }) }
     }
-    if (asked?.wait !== true || took !== undefined) return { refused: REFUSALS.input }
+    if (asked?.wait !== true || took !== undefined || Object.keys(asked).some(key => key !== 'wait' && key !== 'ride')) return { refused: REFUSALS.input }
+    const box = ride === undefined ? undefined : queueFor(caller, lead)
+    if (box?.deliverer) box.deliverer.ride = ride as boolean
     let going = deliverable(caller, lead, settings.maxHeld)
     if (going.length === 0 && !signal.aborted) {
       await new Promise<void>(resolve => {
@@ -1366,7 +1454,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       })
       going = signal.aborted ? [] : deliverable(caller, lead, settings.maxHeld)
     }
-    return { text: JSON.stringify({ entries: going.map(({ n, text }) => ({ n, text: `[brigade] ${text}` })) }) }
+    return { text: JSON.stringify({ entries: going.map(({ n, text, routine }) => ({ n, text: `[brigade] ${text}`, ...(routine ? { routine: true } : {}) })) }) }
   }
 
   /** A lead's wait on its own inbox: at once when a message may go by pull, else up to WAIT_MS for one (S5.4). */
