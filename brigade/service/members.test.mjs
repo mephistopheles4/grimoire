@@ -2021,3 +2021,30 @@ test('0038 claim 9: the start log holds ids and fixed words, and no typed input,
     assert.ok(!text.includes(SECRET), file);
   }
 });
+
+test('GRIM-425: a turn that ends on routine text marks its record with the turn end; real text, none, or a new turn clears it', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const { events } = harness.members.get('worker');
+  const ends = async (pieces, isNewLast = true) => {
+    events.state('working');
+    for (const [i, piece] of pieces.entries()) events.text(piece, i === pieces.length - 1 ? isNewLast : true);
+    events.state('idle');
+    await until(() => recordOf('worker').state === 'idle');
+    return recordOf('worker');
+  };
+  for (const pieces of [['Looked at it.', 'moving'], ['PROGRESS: tests pass']]) {
+    const record = await ends(pieces);
+    assert.equal(record.routineEnd, record.stateAt, pieces.join(' / '));
+  }
+  // A routine line, then real text in the same turn: the turn ended on real text.
+  assert.equal((await ends(['moving', 'Blocked: CI is red.'])).routineEnd, undefined);
+  assert.equal((await ends([])).routineEnd, undefined, 'nothing written');
+  // A piece that continues a message is part of it: "PROGRESS: x" then " and more" is still that line.
+  const cont = await ends(['PROGRESS: x', ' and more'], false);
+  assert.equal(cont.routineEnd, cont.stateAt);
+  events.state('working');
+  await until(() => recordOf('worker').state === 'working');
+  assert.equal(recordOf('worker').routineEnd, undefined, 'cleared once it works again');
+});

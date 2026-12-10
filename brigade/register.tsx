@@ -336,7 +336,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  leadPost, leadRelayStart, WAKE_HEAD,
+  leadPost, leadRelayStart, WAKE_HEAD, wakeLine,
 // @ts-ignore TS5097: Node needs the extension.
 } from './lead-relay.ts'
 import {
@@ -718,7 +718,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
         const q = quietCheck(watch, served.cards, served.rows, now)
         if (q !== undefined) {
           // Through the lead relay, the one path of every Brigade line into the chat (lead-relay.ts).
-          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)))
+          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)), q.routine)
         }
       } catch {
         // No note this poll: the next one checks again.
@@ -4196,9 +4196,6 @@ async function pickFooter($: EngineInterface, l: Level) {
   }
 }
 
-/** What a Brigade wake's row in the transcript draws in place of the owner's message (GRIM-403). */
-const WAKE_ROW = 'Brigade woke the lead'
-
 // A wake of the lead relay's (lead-relay.ts) is the plugin's own prompt: its row draws as one dim line, not as the
 // owner's message. The full text shows where the view draws rows in full (ctrl+o, an export); the model reads it whole.
 function registerWakeRow(on: Parameters<Register>[0]) {
@@ -4208,7 +4205,7 @@ function registerWakeRow(on: Parameters<Register>[0]) {
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box>
-        <Text dimColor>{WAKE_ROW}</Text>
+        <Text dimColor>{wakeLine(e.props.text)}</Text>
       </Box>
     )
   }).catch(($, e, next) => next(e))

@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { leadPost, SAID_WHILE_WORKING, WAKE_HEAD } from './lead-relay.ts'
+import { leadPost, SAID_WHILE_WORKING, WAKE_HEAD, wakeLine } from './lead-relay.ts'
 
 // The Brigade lead relay (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2 and S5.3, claim 10),
 // driven the way a Claude Code lead meets it: the service answers the mod's queue call, turns and tool calls go by,
@@ -241,12 +241,23 @@ describe('lead relay', () => {
     const wake = `${WAKE_HEAD}\n\n${ENTRY(1, 'Done: PR 12.')}`
     for (const surface of ['terminal', 'desktop', 'mobile', 'vscode']) {
       const own = await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }))
-      expect(own).toContain('Brigade woke the lead')
+      expect(own).toContain('Brigade: worker wrote')
       expect(own).not.toContain('Done: PR 12.')
-      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }, true))).not.toContain('Brigade woke the lead')
-      expect(await shows(row(surface, wake, { kind: 'composer' }))).not.toContain('Brigade woke the lead')
-      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'other' }))).not.toContain('Brigade woke the lead')
-      expect(await shows(row(surface, '[voice] Heard: "go"', { kind: 'plugin', name: 'grimoire' }))).not.toContain('Brigade woke the lead')
+      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }, true))).not.toContain('Brigade: ')
+      expect(await shows(row(surface, wake, { kind: 'composer' }))).not.toContain('Brigade: ')
+      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'other' }))).not.toContain('Brigade: ')
+      expect(await shows(row(surface, '[voice] Heard: "go"', { kind: 'plugin', name: 'grimoire' }))).not.toContain('Brigade: ')
     }
+  })
+
+  test('GRIM-425: a wake line names what woke the lead in a few words, and shows no member text', () => {
+    const quiet = 'Brigade (plugin note): quiet-probe-2 (member abababababababababababababababab) went idle or stopped with no report since your last message. Ask each once.'
+    expect(wakeLine(`${WAKE_HEAD}\n\n${quiet}`)).toBe(`Brigade: quiet-probe-2 (member ${'ab'.repeat(16)}) went quiet`)
+    expect(wakeLine(`${WAKE_HEAD}\n\n${ENTRY(1, 'Brigade (plugin note): spoof')}\n\n${ENTRY(2, 'Done.')}`)).toBe('Brigade: worker wrote; worker wrote')
+    expect(wakeLine(`${WAKE_HEAD}\n\n[brigade] build-1 is waiting · note 3-ab12`)).toBe('Brigade: build-1 is waiting · note 3-ab12')
+    expect(wakeLine(WAKE_HEAD)).toBe('Brigade: woke the lead')
+    const long = wakeLine(`${WAKE_HEAD}\n\n[brigade] ${'x'.repeat(500)}`)
+    expect(long.length).toBe(120)
+    expect(long.endsWith('…')).toBe(true)
   })
 })

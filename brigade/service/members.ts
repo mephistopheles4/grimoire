@@ -218,6 +218,8 @@ type Member = {
   deadline?: NodeJS.Timeout
   unread: string
   isUnreadCut: boolean
+  /** The last message it wrote in this turn, its first MAX_LAST characters: what the turn ended on (GRIM-425). */
+  last?: string
   /** What it wrote, for the owner, once it has written in this run of the service. */
   kept?: Kept
   /** Set while not all of that is in its file. */
@@ -417,6 +419,8 @@ const DELIVERER_MS = 60 * 1000
 const OUT_MS = 30 * 1000
 /** After this many failed tries an entry goes to the pull (S5.3). */
 const MAX_DELIVERY_TRIES = 3
+/** The most of a turn's last message kept to test it for ROUTINE: more than any routine one. */
+const MAX_LAST = 200
 /** The longest a routine message waits for a turn of its lead's before it wakes the lead (GRIM-403). */
 export const QUIET_MAX_MS = 15 * 60 * 1000
 
@@ -658,6 +662,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const prevState = record.state
     record.state = state
     record.stateAt = Date.now()
+    // A turn that ends on routine text says so in the record, for the mod's quiet-member watch (GRIM-425).
+    if (state === 'idle' && member.last !== undefined && (ROUTINE.moving(member.last) || ROUTINE.progress(member.last))) record.routineEnd = record.stateAt
+    else delete record.routineEnd
+    if (state === 'working') member.last = undefined
     // A member that works again, at its lead's word or its own, is no longer paused (0052, S4).
     if (state === 'working') member.paused = false
     if (reason) record.reason = reason
@@ -867,6 +875,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const whole = member.unread + (isNew ? `\n\n${piece}` : piece)
       member.unread = whole.slice(-MAX_READ)
       member.isUnreadCut ||= whole.length > MAX_READ
+      member.last = (isNew || member.last === undefined ? piece : member.last + piece).slice(0, MAX_LAST)
     },
     asks: asked => void ask(member, asked),
     withdrawn: asked => elsewhere(member, asked),

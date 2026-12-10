@@ -400,3 +400,19 @@ test('C14: an incomplete read of the records notes nothing for a card that had a
   assert.equal(pollRecords(w, cards, [], 40 * GRACE_MS), undefined, 'record gone');
   assert.equal(pollRecords(w, cards, [], 50 * GRACE_MS), undefined, 'still not gone');
 });
+
+test('GRIM-425: a note that names only turns that ended on routine text is routine; one naming any other turn is not', () => {
+  const now = 1000 + GRACE_MS;
+  const check = (members, cards) => {
+    const w = newWatch();
+    const { cards: all, rows } = recordRows(w, cards, new Map(), members, true, now);
+    return found(w, all, rows, now);
+  };
+  const one = [card('build-1', { since: 0 })];
+  const two = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
+  assert.equal(check([{ ...member('build-1', 'idle', 1000), routineEnd: true }], one)?.routine, true);
+  assert.equal(check([member('build-1', 'idle', 1000)], one)?.routine, false, 'ended on real text or nothing');
+  assert.equal(check([{ ...member('build-1', 'idle', 1000), routineEnd: true }, member('build-2', 'idle', 1000)], two)?.routine, false, 'mixed');
+  // A routine end is still noted, so the relay can hold it: it is not dropped.
+  assert.match(check([{ ...member('build-1', 'idle', 1000), routineEnd: true }], one)?.text ?? '', /build-1 went idle or stopped/);
+});

@@ -33,6 +33,34 @@ export const SAID_WHILE_WORKING = '(Brigade, while you worked)'
  * Brigade line, not as the owner's message, and it tells the lead when to speak.
  */
 export const WAKE_HEAD = 'Brigade woke you. Act on what follows. Tell the owner only what they need to know or decide; otherwise end your turn with no text.'
+/** The most a wake's one-line row shows. */
+const MAX_WAKE_LINE = 120
+
+/**
+ * The one dim line a wake's row draws (GRIM-425): `Brigade: ` and what woke the lead, each item of the prompt in a few
+ * words: who wrote, who went quiet, or a note's first line. The stored prompt is unchanged.
+ */
+export function wakeLine(text: string): string {
+  // The blocks after an inbox entry's head are the sender's own text, up to the next entry: none of it is shown.
+  let isBody = false
+  const said = text.slice(WAKE_HEAD.length).split(/\n\n/).flatMap(block => {
+    const first = block.trim().split('\n')[0] ?? ''
+    if (isBody && !first.startsWith('[brigade] ')) return []
+    isBody = false
+    const wrote = /^\[brigade\] Brigade inbox, message \d+\..*member\("([^"]{1,80})"/.exec(first)
+    if (wrote) {
+      isBody = true
+      return [`${wrote[1]} wrote`]
+    }
+    const quiet = /^Brigade \(plugin note\): (.{1,400}?) went idle or stopped/.exec(first)
+    if (quiet) return [`${quiet[1]} went quiet`]
+    if (first.startsWith('[brigade] ')) return [first.slice('[brigade] '.length)]
+    return first.startsWith('Brigade (plugin note): ') ? [first.slice('Brigade (plugin note): '.length)] : []
+  })
+  const line = `Brigade: ${said.length === 0 ? 'woke the lead' : said.join('; ')}`.replace(/[\x00-\x1f\x7f]/g, ' ')
+  return line.length > MAX_WAKE_LINE ? `${line.slice(0, MAX_WAKE_LINE - 1)}…` : line
+}
+
 /** The longest a routine note of the mod's own waits for a turn of the lead's before it wakes the lead, as the service's (GRIM-403). */
 export const QUIET_MAX_MS = 15 * 60 * 1000
 
