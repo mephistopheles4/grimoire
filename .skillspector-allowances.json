@@ -227,12 +227,12 @@
     },
     {
       "skill": "incantation",
-      "path": "scripts/engines/sherpa.mjs",
+      "path": "scripts/runtime/pins.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
         "static_patterns_tool_misuse"
       ],
-      "reason": "The speech engine: Parakeet or Cohere hears, Phonon speaks. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-09 (GRIM-345, spec 0054): the file holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string, and deletes no file; its one program start is the runtime's own Python with -I, an argument list of a worker script beside this file and a model folder or voice name, shell false, stdin and stdout pipes only and a named environment, for the Phonon worker and, when the settings name Cohere, the Cohere worker."
+      "reason": "The runtime's pinned table: each part's source, commit, files, sizes and SHA-256 hashes, and the hosts the plan names. The destructive-command parser stops partway through the long table of Phonon's English voice files and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-10 (GRIM-388): the file is data alone, frozen objects and arrays of strings and numbers; it imports nothing, starts no program, holds no rm, del or erase in any spelling, no eval and no Function constructor, and reads, writes and deletes no file."
     },
     {
       "skill": "incantation",
