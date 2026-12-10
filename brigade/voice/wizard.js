@@ -45,6 +45,8 @@ function createSetupWizard(given) {
   let allVoices = false; // Show all opens the voices past the first few (setup-design.md, step 5)
   let voice = 'everly';
   let playing;
+  let loading; // the voice whose Play was pressed, until its sound starts (GRIM-388)
+  let playTimer;
   const busy = new Set();
   let note; // a refusal, where it happened: { place, text, next }
   let progTimer;
@@ -232,13 +234,22 @@ function createSetupWizard(given) {
     render();
   }
 
-  // Play on a voice not on this computer brings its one file first (GRIM-388), so it is here once it played.
+  // One Play at a time (GRIM-388). Its button loads from the press until the sound starts, which covers a voice's
+  // one file, the model's warm-up and the line's synthesis, then plays for as long as the line lasts. Play on a
+  // voice not on this computer brings its file first, so it is here once it sounded.
   async function play(id) {
-    playing = id;
-    const played = (await ask(`play ${id}`, { act: 'play', voice: id }))?.played;
-    playing = undefined;
+    if (loading || playing) return;
+    loading = id;
+    render();
+    const got = await ask(`play ${id}`, { act: 'play', voice: id });
+    loading = undefined;
     const v = voices?.voices?.find(x => x.id === id);
-    if (played && v) v.here = true;
+    if ((got?.sounding || got?.played) && v) v.here = true;
+    if (got?.sounding) {
+      playing = id;
+      clearTimeout(playTimer);
+      playTimer = setTimeout(() => { playing = undefined; render(); }, Math.max(0, Number(got.ms) || 0));
+    }
     render();
   }
 
@@ -417,6 +428,18 @@ function createSetupWizard(given) {
     ], foot: [isLater ? backToSummary() : back('download'), next('Continue', () => go('voice'), !chosen)] });
   }
 
+  /** A voice's Play: a spinner while it loads, the playing look while it sounds, dashed while another plays or
+   *  before Phonon is here. Its label says which, for a screen reader. */
+  function playButton(v, here) {
+    const isLoading = loading === v.id;
+    const isPlaying = playing === v.id;
+    const off = !here || Boolean(loading || playing);
+    return h('button', { type: 'button', class: `play${isLoading ? ' loading' : ''}${isPlaying ? ' playing' : ''}`,
+      'aria-label': `${isLoading ? 'Loading' : isPlaying ? 'Playing' : 'Play'} ${v.name}`, 'aria-busy': isLoading ? 'true' : undefined,
+      'aria-disabled': off ? 'true' : undefined, onclick: () => !off && play(v.id) },
+    isLoading ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : sign(isPlaying ? 'stop' : 'play'));
+  }
+
   function VOICE() {
     const here = isHere('phonon');
     const offered = voices?.voices ?? [];
@@ -428,7 +451,7 @@ function createSetupWizard(given) {
       h('label', { class: `choice${voice === v.id ? ' on' : ''}` },
         h('input', { class: 'radio', type: 'radio', name: 'voice', checked: voice === v.id, onchange: () => { voice = v.id; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.id === 'everly' && h('span', { class: 'facts' }, h('span', {}, 'the default voice'))),
-        h('span', { class: 'end' }, h('button', { type: 'button', class: `play${playing === v.id ? ' playing' : ''}`, 'aria-label': `Play ${v.name}`, 'aria-disabled': here && !playing ? undefined : 'true', onclick: () => here && !playing && play(v.id) }, sign(playing === v.id ? 'stop' : 'play'))))));
+        h('span', { class: 'end' }, playButton(v, here)))));
     const ready = isDownloaded() || (plan?.ok && !missing().length);
     // A voice comes with Install or with its own Play; Finish keeps only one on this computer.
     const voiceHere = offered.find(v => v.id === voice)?.here !== false;

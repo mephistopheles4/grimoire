@@ -106,6 +106,8 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
   let idle: ReturnType<typeof setInterval> | undefined
   /** The mic list of the last `devices`, with its ids: kept here alone, in memory, never in a page's answer. */
   let listed: { stamp: string; listing: object; at: number } | undefined
+  /** The one Play under way: from the press until its line has played. */
+  let playing: ReturnType<StartSetup> | undefined
 
   function endLevel(): void {
     if (!level) return
@@ -197,6 +199,36 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     return { data: { digits: kept.digits, seq: kept.seq, live: kept.live } }
   }
 
+  /** Plays a voice's line, one at a time (GRIM-388). The answer comes when the sound starts, `{ sounding, ms }`,
+   *  after the voice's file, the model's warm-up and the line's synthesis, so the page's Play loads until then and
+   *  plays for `ms`; or as the run ends, with its refusal. The run goes on until the line has played. */
+  function playOf(voice: string): Promise<SetupAnswer> {
+    if (playing) return Promise.resolve({ refused: REFUSED.setupPlaying })
+    return new Promise(resolve => {
+      const lines: string[] = []
+      let told = false
+      const tell = (said: SetupAnswer) => {
+        if (told) return
+        told = true
+        resolve(said)
+      }
+      const run = start(['wizard', 'play', voice], text => {
+        lines.push(text)
+        try {
+          const value = JSON.parse(text)
+          if (value?.sounding === true) tell({ data: { sounding: true, ms: Number.isInteger(value.ms) && value.ms >= 0 && value.ms <= LIMIT_MS.play! ? value.ms : 0 } })
+        } catch {}
+      }, code => {
+        clearTimeout(timer)
+        if (playing === run) playing = undefined
+        tell(answerOf({ code, stdout: lines.join('\n') }))
+      })
+      playing = run
+      const timer = setTimeout(() => run.stop(), LIMIT_MS.play!)
+      timer.unref?.()
+    })
+  }
+
   function progress(): object {
     if (!install) return { running: false }
     const { hearing, done, ended, code, why } = install
@@ -251,7 +283,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
       case 'voices':
         return answerOf(await run(['wizard', 'voices'], LIMIT_MS.voices!))
       case 'play':
-        return answerOf(await run(['wizard', 'play', voice!], LIMIT_MS.play!))
+        return playOf(voice!)
       case 'choose': {
         const done = await run(['choose', mic!, stamp!, voice!, hearing!], LIMIT_MS.choose!)
         return done.code === 0 ? { data: { chosen: true } } : answerOf(done)
@@ -264,6 +296,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     close() {
       endLevel()
       install?.run.stop()
+      playing?.stop()
     },
   }
 }

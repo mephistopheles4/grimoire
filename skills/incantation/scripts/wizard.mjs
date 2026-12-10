@@ -19,10 +19,18 @@ import { frameBytes, levelDb } from './gate.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
 import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
-import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, runDir, settingsPath, voiceFile, voiceLanguage } from './lib.mjs';
+import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, readWispSettings, runDir, settingsPath, voiceFile, voiceLanguage } from './lib.mjs';
 
-// The line each voice says on Play: its own name, so the person knows which one they hear.
-export const playLine = id => `Hi, I'm ${VOICES[id]}. This is how I sound.`;
+// The line every voice says on Play (GRIM-388): Wisp, by the name the person gave it, says hello in that voice, and
+// asks one short, warm thing picked at random.
+export const PLAY_ASKS = Object.freeze(['Do you want to pair up?', 'Shall we build something together?', 'What are we making today?', 'Ready when you are.', 'Glad to meet you.']);
+export const playLine = (name, pick = Math.random) => `Hello there, I'm ${name}. ${PLAY_ASKS[Math.min(PLAY_ASKS.length - 1, Math.floor(pick() * PLAY_ASKS.length))]}`;
+
+/** How long a 16-bit mono WAV the engine made plays, in ms: its data after the 44-byte header, at its rate. */
+const wavMs = wav => {
+  const rate = wav.length >= 44 ? wav.readUInt32LE(24) : 0;
+  return rate ? Math.round(((wav.length - 44) / 2 / rate) * 1000) : 0;
+};
 
 // How long `level` runs at most, and how long `hear` records.
 export const LEVEL_MS = 60_000;
@@ -292,10 +300,12 @@ async function play(args, o, platform, arch) {
       if (!got) return refusal(WIZARD_LINES.play);
     }
     engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch, env: o.env ?? process.env, profile: args[0], ttsOnly: true });
-    const wav = await engine.synthesize(playLine(args[0]));
+    const wav = await engine.synthesize(playLine(readWispSettings(o.home).name, o.random));
     if (!wav) return refusal(WIZARD_LINES.play);
     const player = o.player ?? makePlayer({ platform, recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
     handle = player.play(wav);
+    // The page's Play turns from loading to playing on this line, for as long as the line plays.
+    o.emit?.({ sounding: true, ms: wavMs(wav) });
     return (await handle.done) ? answer({ played: true }) : refusal(WIZARD_LINES.play);
   } catch {
     return refusal(WIZARD_LINES.play);

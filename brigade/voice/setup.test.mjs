@@ -213,3 +213,30 @@ test('GRIM-386: the mic list devices made goes to the next level capture on its 
   assert.deepEqual([fake.starts[2].args, fake.starts[2].written], [['wizard', 'level', '0', STAMP], '']);
   setup.close();
 });
+
+test('0054 claim 31: play answers when the sound starts, with how long it plays, one Play at a time; a run that ends first gives its refusal', async () => {
+  const fake = fakeSetup();
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
+  const first = setup.answer({ act: 'play', voice: 'everly' });
+  assert.deepEqual(fake.starts.map(s => s.args), [['wizard', 'play', 'everly']]);
+  assert.deepEqual(await setup.answer({ act: 'play', voice: 'zoey' }), { refused: REFUSED.setupPlaying }, 'one Play at a time');
+  let answered = false;
+  void first.then(() => (answered = true));
+  await new Promise(setImmediate);
+  assert.equal(answered, false, 'no answer while the voice loads');
+  fake.starts[0].line('{"sounding":true,"ms":2400}');
+  assert.deepEqual(await first, { data: { sounding: true, ms: 2400 } });
+  assert.deepEqual(await setup.answer({ act: 'play', voice: 'zoey' }), { refused: REFUSED.setupPlaying }, 'still one while the line plays');
+  fake.starts[0].line('{"played":true}');
+  fake.starts[0].ended(0);
+  const failed = setup.answer({ act: 'play', voice: 'zoey' });
+  fake.starts[1].line('setup: that voice could not play.');
+  fake.starts[1].line('NEXT: Wait for the download to finish, then press Play again.');
+  fake.starts[1].ended(1);
+  assert.deepEqual(await failed, { refused: 'setup: that voice could not play.\nNEXT: Wait for the download to finish, then press Play again.' });
+  const third = setup.answer({ act: 'play', voice: 'zoey' });
+  fake.starts[2].line('{"sounding":true,"ms":"long"}');
+  assert.deepEqual(await third, { data: { sounding: true, ms: 0 } }, 'a length that is not a whole number of ms reads as none');
+  setup.close();
+  assert.equal(fake.starts[2].stopped, true, 'closing ends a Play under way');
+});

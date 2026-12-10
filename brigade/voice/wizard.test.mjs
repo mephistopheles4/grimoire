@@ -353,3 +353,35 @@ test('0054 claim 30: a voice not on this computer plays through its own Play, an
   await press(w, 'Finish');
   assert.equal(w.calls.find(c => c.act === 'choose').voice, 'voice-1');
 });
+
+test('0054 claim 31: Play shows a spinner, labelled Loading, from the press until the sound starts, then plays for the line\'s length; one Play at a time', async () => {
+  let sound;
+  const w = wizard({
+    state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
+    plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
+    progress: { data: { running: false } },
+    devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
+    voices: { data: { voices: VOICES_37.map(v => ({ ...v, here: true })), kept: 'everly' } },
+    play: () => new Promise(done => (sound = done)),
+  });
+  await w.it.openAt('voice');
+  await settle();
+  const button = label => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
+  button('Play Everly').props.onclick();
+  await settle();
+  const loading = button('Loading Everly');
+  assert.ok(loading, 'the label says it loads');
+  assert.equal(loading.props['aria-busy'], 'true');
+  assert.ok(nodes(loading).some(n => n.props?.class === 'spinner'), 'a spinner in place of the play sign');
+  assert.equal(button('Play Voice 1').props['aria-disabled'], 'true', 'one Play at a time');
+  button('Play Voice 1').props.onclick();
+  assert.equal(w.calls.filter(c => c.act === 'play').length, 1);
+  sound({ data: { sounding: true, ms: 2400 } });
+  await settle();
+  assert.ok(button('Playing Everly'), 'it plays once the sound starts');
+  assert.ok(!nodes(button('Playing Everly')).some(n => n.props?.class === 'spinner'));
+  await w.tick();
+  assert.deepEqual(w.delays.at(-1), 2400, 'for the line\'s length');
+  assert.ok(button('Play Everly') && button('Play Everly').props['aria-disabled'] === undefined, 'then Play again');
+  assert.equal(button('Play Voice 1').props['aria-disabled'], undefined);
+});
