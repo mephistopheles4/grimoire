@@ -814,6 +814,7 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
   assert.equal(root.querySelectorAll('.plan').filter(node => node.is('.of-antigravity')).length, 2);
   assert.match(root.querySelector('.plan-open').textContent, /Week32%resets in 4don pace for 80%5 hours0%starts on use$/);
   assert.equal(root.querySelectorAll('.ahead').length, 1);
+  assert.equal(root.querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
   assert.equal(app.posts.some(({ body }) => body.tool === 'panel_open_plan'), false);
 });
 
@@ -828,6 +829,7 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   assert.match(seen(), /Claudeweek 32%/);
   assert.doesNotMatch(seen(), /resets in/);
   assert.equal(root.querySelectorAll('.ahead').length, 0, 'the closed button has no pace');
+  assert.equal(root.querySelectorAll('.mark').length, 0, 'the closed button has no time mark');
   const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map(node => node.getAttribute('class'));
   app.tools.panel_open_plan = ({ isOpen }) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
   await press('Claudeweek 32%');
@@ -839,6 +841,12 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   // How far round each pace's arc runs: 32.4% in 68 of the week's 168 hours, and 18% in a quarter of the 5.
   const ahead = root.querySelectorAll('.ahead').map(arc => Number(arc.getAttribute('stroke-dasharray').split(' ')[0]).toFixed(1));
   assert.deepEqual(ahead, [(32.4 * 168 / 68).toFixed(1), '72.0']);
+  // How far round each time mark stands, clockwise from the top: 68 of the week's 168 hours, and a quarter of the 5.
+  const turned = root.querySelectorAll('.mark').map(mark => {
+    const [x, y] = /L(\S+) (\S+)$/.exec(mark.getAttribute('d')).slice(1).map(Number);
+    return (Math.atan2(x - 18, 18 - y) / (2 * Math.PI) + 1) % 1;
+  });
+  assert.deepEqual(turned.map(part => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
   await press('Claudeweek 32%');
   assert.equal(callsOf('panel_open_plan').at(-1).isOpen, false);
   assert.doesNotMatch(seen(), /resets in/);
