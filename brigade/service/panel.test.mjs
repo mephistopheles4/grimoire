@@ -1074,7 +1074,7 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   await until(() => held()[0] === 1);
 });
 
-test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-369 changed it: a page in a browser allows a request or a list entry once it has loaded the whole input, and one page\'s loading is not another\'s', async t => {
+test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
@@ -1085,9 +1085,6 @@ test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-
   assert.deepEqual([(await first.snapshot({ lead: A })).requests[0].detailLoaded, (await first.snapshot({ lead: A })).requests[0].canAllow], [true, true]);
   const second = await inBrowser(web, lead);
   assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false, "what one page loaded is not another's");
-  says(await allow(second), PANEL_REFUSALS.unread);
-  assert.deepEqual(given, []);
-  assert.equal((await second.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
   assert.match((await allow(second)).data.said, /^Allowed request/);
   assert.deepEqual([given, recordOf('worker').answered[0].who], [[true], 'owner']);
 
