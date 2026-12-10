@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, sep } from 'node:path';
+import { delimiter, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
@@ -1009,6 +1009,55 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
 });
 
+test('GRIM-406: after a relaunch a member whose program is gone fails at once, and the lead resumes one whose program still runs', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const first = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  await first.close();
+  const left = recordOf();
+  const gone = await idle();
+  strays.at(-1).kill('SIGKILL');
+  await untilEnded(gone.pid, 'the stand-in program has ended');
+
+  // Its heartbeat is fresh, as a service that ended a moment ago leaves it: only the program's end says it crashed.
+  keep({ ...left, state: 'idle', reason: undefined, heartbeat: Date.now(), child: gone });
+  const second = await serve();
+  await until('it is failed well before its heartbeat goes stale', () => recordOf()?.state === 'failed');
+  assert.equal(recordOf().reason, 'crash');
+  const again = await connect(at, { folder });
+  assert.match(await again.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  assert.match(await resumeOf(again), RESUMED);
+  await second.close();
+
+  // Its program still runs, and this run cannot reach it: send names resume, and resume ends that program and takes it.
+  const runs = await idle();
+  keep({ ...recordOf(), state: 'idle', reason: undefined, heartbeat: Date.now(), child: runs });
+  await serve();
+  const third = await connect(at, { folder });
+  assert.match(await third.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  assert.equal(await third.call('send', { member: 'worker', message: 'go on' }), refusedAs(REFUSALS_TEXT.notHeld));
+  assert.match(await resumeOf(third), RESUMED);
+  await untilEnded(runs.pid, 'the program it could not reach has ended');
+  assert.equal(recordOf().state, 'idle');
+  assert.notEqual(recordOf().child.pid, runs.pid);
+  assert.match(await third.call('send', { member: 'worker', message: 'say on again' }), /^(held|delivered)$/);
+  await readUntil(third, 'on again');
+  await open.at(-1).close();
+
+  // A resume refused for another reason, here a worktree that has gone, ends neither the member nor its program.
+  const stays = await idle();
+  keep({ ...recordOf(), state: 'idle', reason: undefined, heartbeat: Date.now(), child: stays });
+  rmSync(recordOf().worktree, { recursive: true, force: true });
+  await serve();
+  const fourth = await connect(at, { folder });
+  assert.match(await fourth.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  assert.equal(await resumeOf(fourth), refusedAs(REFUSALS_TEXT.resumeWorktree));
+  assert.deepEqual([recordOf().state, isRunning(stays.pid)], ['idle', true]);
+});
+
 test('GRIM-241: leading blank lines and blank chunks at a message start are dropped, while line breaks inside a message stay', LIMIT, async () => {
   plan({ first: ['\n\n', ' \t\r\nHello.', null, '\n\n', 'After ', '\n\n', 'gap.', null, '\n\n', '   ', null, '   ', '\r\nNext.'] });
   await serve();
@@ -1291,6 +1340,36 @@ test('0041 claim 4: a Codex member is resumed in the mode it starts in, and one 
   assert.match(await resumeOf(lead), RESUMED);
   const modes = got('session/set_mode');
   assert.deepEqual([modes.length, modes.at(-1).params.modeId, modes.at(-1).params.sessionId], [3, 'agent', 'session-1']);
+});
+
+test("GRIM-406: a Codex member's agent gets its worktree's own git folders to write, at the start and at a resume, and only where it offers them", LIMIT, async t => {
+  const { command } = codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES, capabilities: { ...RESUMES, sessionCapabilities: { resume: {}, additionalDirectories: {} } } });
+  await serve(harnessesOf({ codex: command, fake: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
+  await becomes('idle');
+  const { worktree } = recordOf();
+  const [gitDir, common] = git(worktree, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').trim().split('\n').map(path => resolve(path));
+  const writes = [gitDir, ...['objects', 'refs', 'logs'].map(name => join(common, name))];
+  const given = method => got(method).at(-1).params.additionalDirectories?.map(path => resolve(path));
+  assert.deepEqual(given('session/new'), writes);
+  await lead.call('read', { member: 'worker' });
+  await lead.call('stop', { member: 'worker' });
+  assert.match(await resumeOf(lead), RESUMED);
+  assert.deepEqual(given('session/resume'), writes);
+  await lead.call('stop', { member: 'worker' });
+
+  // An agent that does not offer them gets none, and so does a harness that is not Codex.
+  plan({ modes: CODEX_MODES });
+  assert.match(await run(lead, { harness: 'codex', name: 'plain' }), /^Started plain/);
+  await becomes('idle', 'plain');
+  assert.equal(given('session/new'), undefined);
+  plan({ capabilities: { sessionCapabilities: { additionalDirectories: {} } } });
+  assert.match(await run(lead, { harness: 'fake', name: 'other' }), /^Started other/);
+  await becomes('idle', 'other');
+  assert.equal(given('session/new'), undefined);
 });
 
 test('0041 claim 5: a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {

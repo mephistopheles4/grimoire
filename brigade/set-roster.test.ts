@@ -13707,10 +13707,18 @@ test("spec 0006 C15: the poll hands the check the service's records: a carded Co
   await call($, roster(card('cx-carded')))
   liveRows(w, [])
   await w.clock.advance(10000)
-  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: w.clock.now() })
-  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'done', stateAt: w.clock.now() })
-  await w.clock.advance(110000)
+  const idleAt = w.clock.now()
+  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: idleAt })
+  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'done', stateAt: idleAt })
+  // The service holding the idle member beats every 30 seconds; one that stopped would leave it unreached (GRIM-406).
+  const beat = () => putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: idleAt })
+  for (let t = 0; t < 3; t++) {
+    await w.clock.advance(30000)
+    beat()
+  }
+  await w.clock.advance(20000)
   expect(quietNotes(seen)).toEqual([])
+  beat()
   await w.clock.advance(20000)
   expect(quietNotes(seen).map(e => e.text)).toEqual([
     'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
