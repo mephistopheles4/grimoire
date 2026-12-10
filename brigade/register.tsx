@@ -30,6 +30,9 @@ import {
   ghViewRun,
   ownGhConfig,
   withGhConfig,
+  ghOneRun,
+  missingPrs,
+  MAX_ONE_READS,
   linearLabel,
   linearSlug,
   linearUrl,
@@ -105,7 +108,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import type { Inputs as StartInputs } from './start.ts'
-import type { GhPr, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
+import type { GhPr, GhRun, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
 import {
   FULL,
   LEVEL_NAMES,
@@ -300,7 +303,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
-  isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun,
+  isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -1303,9 +1306,13 @@ let ghLast: string | undefined
 // takes one run, and a second for the pull request watch when a shown card's
 // pull request is open: 12 runs a minute in all, the number README.md,
 // SECURITY.md, docs/brigade-pane.md and the threat model's detail page
-// brigade.md (R6 and the engine-calls table) give. Change them together.
+// brigade.md (R6 and the engine-calls table) give. Change them together. Past
+// those, each run may read up to MAX_ONE_READS pull requests by number (GRIM-419).
 const NAMED_RUNS = 5
 const MAX_NAMED_ROWS = 100
+// The pull requests read by number (GRIM-419) that were merged or closed, by
+// repository ('' for the base one), while a shown card carries them: read no more.
+const ghEnded = new Map<string, Map<number, GhPr>>()
 // The pull request watch (spec 0019): module memory, as above. The base
 // repository's reads are counted under the empty name.
 const prWatch = newPrWatch()
@@ -1384,9 +1391,33 @@ async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
 }
 
 // One run, built by `ghRun` with the owner's own folder: the rows it parsed, or
-// undefined for any failure, no folder and a failure to start included.
-async function runGh($: EngineInterface, repo?: string): Promise<ReadonlyMap<number, GhPr> | undefined> {
-  const run = withGhConfig(ghRun(repo), await ownGhConfigNow($))
+// undefined for any failure, no folder and a failure to start included. Then, for
+// each wanted number the list lacks (GRIM-419), one read by its number, built by
+// `ghOneRun`, at most `MAX_ONE_READS`: its row joins the answer when it names the
+// list's repository. One found merged or closed is kept, by repository, and read
+// no more. A failed read of one leaves it out, and the list still counts.
+async function runGh($: EngineInterface, repo?: string, wanted: readonly number[] = []): Promise<ReadonlyMap<number, GhPr> | undefined> {
+  const listed = await ghRows($, withGhConfig(ghRun(repo), await ownGhConfigNow($)))
+  if (listed === undefined) return undefined
+  const ended = ghEnded.get(repo ?? '') ?? new Map<number, GhPr>()
+  const out = new Map(listed)
+  const named = repo ?? [...listed.values()][0]?.repo ?? ghRepo
+  for (const n of named === undefined ? [] : missingPrs(wanted, listed, n => ended.has(n))) {
+    const one = await ghRows($, withGhConfig(ghOneRun(String(n), repo), await ownGhConfigNow($)))
+    const row = one?.get(n)
+    if (row === undefined || named === undefined || row.repo.toLowerCase() !== named.toLowerCase()) continue
+    out.set(n, row)
+    if (row.state === 'merged' || row.state === 'closed') ended.set(n, row)
+  }
+  for (const [n, row] of ended) if (wanted.includes(n) && !out.has(n)) out.set(n, row)
+  for (const n of [...ended.keys()]) if (!wanted.includes(n)) ended.delete(n)
+  if (ended.size > 0) ghEnded.set(repo ?? '', ended)
+  else ghEnded.delete(repo ?? '')
+  return out
+}
+
+// One built run's parsed rows, or undefined for any failure.
+async function ghRows($: EngineInterface, run: GhRun | undefined): Promise<ReadonlyMap<number, GhPr> | undefined> {
   if (run === undefined) return undefined
   try {
     const ran = await $.process.run([...run.argv], run.init)
@@ -1415,6 +1446,7 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
   }
   let found: readonly WatchedPr[] = []
   const want = repo === '' ? ghRepo : repo
+  let listed = false
   const run = withGhConfig(watchRun(want), await ownGhConfigNow($))
   if (run !== undefined && (await hostTold($))) {
     if (!open()) return []
@@ -1422,10 +1454,29 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
       const ran = await $.process.run([...run.argv], run.init)
       if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
         const parsed = parseWatch(ran.stdout)
-        if ('value' in parsed && parsed.value.every(p => p.repo === want?.toLowerCase())) found = parsed.value
+        if ('value' in parsed && parsed.value.every(p => p.repo === want?.toLowerCase())) {
+          found = parsed.value
+          listed = true
+        }
       }
     } catch {
       // A failed read.
+    }
+    // GRIM-419: a card's open pull request past the 100 newest open is read by its number,
+    // at most MAX_ONE_READS of them, each as the list's read is checked.
+    const lacking = !listed ? [] : [...new Set(wanted.filter(isOpen))].filter(n => !found.some(p => p.number === n)).slice(0, MAX_ONE_READS)
+    for (const n of lacking) {
+      const one = withGhConfig(watchOneRun(want, String(n)), await ownGhConfigNow($))
+      if (one === undefined || !open()) break
+      try {
+        const ran = await $.process.run([...one.argv], one.init)
+        if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
+          const parsed = parseWatch(ran.stdout)
+          if ('value' in parsed) found = [...found, ...parsed.value.filter(p => p.number === n && p.repo === want?.toLowerCase())]
+        }
+      } catch {
+        // A failed read.
+      }
     }
   }
   if (!open()) return []
@@ -1511,7 +1562,7 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
         stop(0)
         return
       }
-      const listed = await runGh($)
+      const listed = await runGh($, undefined, base)
       if (!open()) return
       takeBase(listed, base)
       found.push(...(await watchPrs($, open, '', base)))
@@ -1524,7 +1575,7 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
       }
       if (!open()) return
       ghLast = r
-      const listed = await runGh($, r)
+      const listed = await runGh($, r, named.get(r) ?? [])
       if (!open()) return
       takeNamed(r, listed, named.get(r) ?? [])
       found.push(...(await watchPrs($, open, r, named.get(r) ?? [])))

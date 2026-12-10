@@ -16,7 +16,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
-  MAX_GH_BYTES, REPO,
+  MAX_GH_BYTES, PR_NUMBER, REPO,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { Checked, GhRun } from './roster.ts'
@@ -37,27 +37,43 @@ const MOVE_WAIT = 3
 
 // A query, and not `gh pr list`, whose base commit is not where the target branch
 // is now. It is read-only, and asks for no title, body or review text.
-const QUERY =
-  'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){' +
-  'pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{' +
+const FIELDS =
   'number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus author{login} baseRefName baseRef{target{oid}} ' +
   'reviews(last:100){nodes{id state authorAssociation author{login}}} ' +
   'statusCheckRollup{contexts(first:100){nodes{' +
   '...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ' +
-  '...on StatusContext{context state createdAt}}}}}}}}'
+  '...on StatusContext{context state createdAt}}}}'
+const QUERY =
+  'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){' +
+  `pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{${FIELDS}}}}}`
+/** The same fields for one pull request by its number (GRIM-419), for a card's open
+ *  one past the 100 newest open. */
+const ONE_QUERY = `query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){state ${FIELDS}}}}`
 
 // GitHub also gives the owner their own review before they submit it, under the
 // same id: the filter drops it.
-const FILTER =
-  '[.data.repository.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,' +
+const ENTRY =
+  '{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,' +
   'author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,' +
   'checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],' +
-  'reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login}]}]'
+  'reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login}]}'
+const FILTER = `[.data.repository.pullRequests.nodes[]|${ENTRY}]`
+// One pull request that is still open, as a list of one; one that has ended, or none, is an empty list.
+const ONE_FILTER = `[.data.repository.pullRequest|select(. != null and .state == "OPEN")|${ENTRY}]`
 
 /** The watch's run: the open pull requests alone, since GitHub takes many
  *  seconds to work out the checks and reviews of the pane's hundred. `gh` fills
  *  the two placeholders from GH_REPO. */
 const WATCH_ARGV: readonly string[] = ['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${QUERY}`, '--jq', FILTER]
+
+/** The watch's read of one pull request (GRIM-419): its checked number is the one
+ *  variable argument, as a typed GraphQL variable; the repository is GH_REPO. */
+export function watchOneRun(repo: unknown, number: unknown): GhRun | undefined {
+  if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
+  if (typeof number !== 'string' || !PR_NUMBER.test(number)) return undefined
+  const argv = ['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', `pr=${number}`, '-f', `query=${ONE_QUERY}`, '--jq', ONE_FILTER]
+  return { argv, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
+}
 
 /** The watch's run for a checked owner/name, its GH_REPO. */
 export function watchRun(repo: unknown): GhRun | undefined {
