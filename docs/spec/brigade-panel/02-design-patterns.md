@@ -18,8 +18,10 @@ address. [Panel design](../../../brigade/panel/DESIGN.md)
 ## Allow and the level are the owner's presses
 
 A member's request, or an entry on the owner's list, is allowed only by the
-owner's press: in an app's panel through the page's own tools, and in the
-Claude Code pane with an HMAC from the pane's key.
+owner's press: in an app's panel through the page's own tools, in a browser
+page, and in the Claude Code pane with an HMAC from the pane's key. A model can
+drive a browser page; whether a lead presses Allow there is left to its
+judgment and the owner's auto mode, with no rule of the panel's.
 [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
 [Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md)
 

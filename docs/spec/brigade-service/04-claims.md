@@ -92,11 +92,11 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Rejoin
 
-**C33.** `rejoin` opens a request only for an ended member a lead started, and only an allow ties the session to it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1594), "rejoin opens a request only for an ended member a lead started, and nothing but…".
+**C33.** `rejoin` opens a request only for an ended member a lead started, and only an allow ties the session to it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1593), "rejoin opens a request only for an ended member a lead started, and nothing but…".
 
-**C34.** Only the steering lead sees a request, unverified, and `admit` is that lead's, never the asker's; it allows only a member it steered when it ended. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1677), "only the steering lead sees a request, unverified, with three facts and no text…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1731), "admit is the steering lead's, never the asker's, and allow only by the lead…".
+**C34.** Only the steering lead sees a request, unverified, and `admit` is that lead's, never the asker's; it allows only a member it steered when it ended. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1676), "only the steering lead sees a request, unverified, with three facts and no text…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1730), "admit is the steering lead's, never the asker's, and allow only by the lead…".
 
-**C35.** A tie ends with its connection, the lead's stop or refuse, a take-over or a restart. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1825), "a tie ends with its connection, the lead's stop or refuse, a take_over and a…".
+**C35.** A tie ends with its connection, the lead's stop or refuse, a take-over or a restart. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1824), "a tie ends with its connection, the lead's stop or refuse, a take_over and a…".
 
 ## Records and logs
 
@@ -104,7 +104,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C37.** An agent's or a harness's error text is in the service log and in nothing the service answers or keeps elsewhere. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L613), "an agent's error text is in the service log, and in no answer, record or start log" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1175), "error text of a harness is in the service log, and in nothing the service…".
 
-**C38.** The start log holds ids and fixed words, and no typed input, client name, report or message reaches a log. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1875), "the start log holds ids and fixed words, and no typed input, client name…".
+**C38.** The start log holds ids and fixed words, and no typed input, client name, report or message reaches a log. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1874), "the start log holds ids and fixed words, and no typed input, client name…".
 
 ## Code tools
 
