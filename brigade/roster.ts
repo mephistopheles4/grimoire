@@ -512,6 +512,37 @@ export const GH_ARGV: readonly string[] = [
   '[.[]|. as $p|{number,title,state,isDraft,additions,deletions,updatedAt,url,isCrossRepository,base:.baseRefName,head:.headRefName,reviews:[.latestReviews[]?|select(.author.login != $p.author.login)|{s:.state,as:.authorAssociation}]}]',
 ]
 
+/** The read of one pull request by its number (GRIM-419), for a card whose number
+ *  the list of the 100 newest lacks: `gh pr view <number>` with the list's own
+ *  fields and filter, over the one object, so it prints a list of one that
+ *  `parsePrList` reads as it reads the list. */
+export function ghOneArgv(number: string): readonly string[] {
+  const jq = GH_ARGV[GH_ARGV.length - 1] ?? ''
+  return ['gh', 'pr', 'view', number, '--json', GH_ARGV[GH_ARGV.length - 3] ?? '', '--jq', `[.${jq.slice('[.[]'.length)}`]
+}
+
+/** The read of one pull request (GRIM-419): `ghOneArgv`, with the same limit and
+ *  GH_REPO as the list's run. The number has passed `PR_NUMBER`; it is the only
+ *  variable argument. Either failing builds no run. */
+export function ghOneRun(number: unknown, repo?: unknown): GhRun | undefined {
+  if (typeof number !== 'string' || !PR_NUMBER.test(number)) return undefined
+  const list = ghRun(repo)
+  return list && { argv: ghOneArgv(number), init: list.init }
+}
+
+/** At most this many pull requests a repository's list lacks are read one by one in its turn (GRIM-419). */
+export const MAX_ONE_READS = 5
+
+/** The numbers to read one by one after a list (GRIM-419): those a card carries
+ *  that the list lacks and that are not known ended, at most `MAX_ONE_READS`,
+ *  lowest first. */
+export function missingPrs(wanted: Iterable<number>, listed: ReadonlyMap<number, GhPr>, ended: (n: number) => boolean): number[] {
+  return [...new Set(wanted)]
+    .filter(n => wholeBetween(n, 1, MAX_PR) && !listed.has(n) && !ended(n))
+    .sort((a, b) => a - b)
+    .slice(0, MAX_ONE_READS)
+}
+
 /** A `gh` run: the fixed argument list and its options, the 15-second limit
  *  and, for a card's repository, that owner/name as GH_REPO, the only
  *  variable set. The base run, with no repository, sets none. A repository

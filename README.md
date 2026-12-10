@@ -481,7 +481,10 @@ requests on its rows, and once a minute for each other repository a row names, t
 turns past five. While one of those pull requests is open, a second run in the same
 minute, a fixed read-only `gh api graphql` query, gets the open ones' checks, merge
 state, target branch, and their reviews' authors and states, so the pane can tell the
-lead when one needs something. That's at most 12 runs a minute.
+lead when one needs something. That's at most 12 runs a minute. A pull request on a row
+that is older than the 100 newest (or, for the second run, the 100 newest open) is read
+by its number with `gh pr view` or the same query for one pull request: at most five a
+repository a minute, and none again once it is merged or closed.
 
 They use your own `gh` login on purpose, whatever folder Claude Code's environment
 names for `gh` (an agent identity's, say). Each run sets `GH_CONFIG_DIR` back to the
