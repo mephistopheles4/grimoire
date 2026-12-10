@@ -762,7 +762,7 @@ test('the edge audit names exactly two provider hosts in its source, over https'
   assert.ok(urlsIn(`${text}\nconst x = "http://api.typesafe.ai/";\n`).some(u => u.scheme === 'http'));
 });
 
-// ---- the local Clef route (spec 0005) ----
+// ---- the local Clef route (eagle-eye C12, eagle-eye C13 and eagle-eye C14) ----
 //
 // Every Clef run here gets a home folder of its own, so the real
 // ~/.pact/tools/clef.mjs is never reached. The fake clef.mjs records its
