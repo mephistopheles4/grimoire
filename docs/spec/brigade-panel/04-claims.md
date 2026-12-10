@@ -14,6 +14,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [The shared view](#the-shared-view)
 - [The lead's queue](#the-leads-queue)
 - [Dismissing and movement](#dismissing-and-movement)
+- [Quiet traffic](#quiet-traffic)
 
 <!-- /toc -->
 

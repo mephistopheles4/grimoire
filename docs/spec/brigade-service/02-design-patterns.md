@@ -1,5 +1,19 @@
 # Brigade service design patterns
 
+<!-- toc -->
+
+- [One service, many shims](#one-service-many-shims)
+- [The hello settles who is calling](#the-hello-settles-who-is-calling)
+- [Every harness through one adapter shape](#every-harness-through-one-adapter-shape)
+- [A start is a fixed sequence](#a-start-is-a-fixed-sequence)
+- [A request is held, never allowed by a model](#a-request-is-held-never-allowed-by-a-model)
+- [Messages wait in an inbox](#messages-wait-in-an-inbox)
+- [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
+- [Code tools read local disks and run nothing of the worktree's](#code-tools-read-local-disks-and-run-nothing-of-the-worktrees)
+- [Refusals come from fixed tables](#refusals-come-from-fixed-tables)
+
+<!-- /toc -->
+
 ## One service, many shims
 
 Each harness starts a shim as its MCP server. The shim passes each message to
