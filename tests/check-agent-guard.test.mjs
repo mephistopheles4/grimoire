@@ -179,3 +179,67 @@ test('a settings file or guard script spelled in another case fails the check', 
   renameSync(guardIn(other), join(other, 'scripts', 'Agent-Check-Guard.mjs'));
   assertFails(other, /scripts\/Agent-Check-Guard\.mjs is scripts\/agent-check-guard\.mjs in another case/);
 });
+
+// Codex's and Antigravity's hooks files (GRIM-410), written here from the
+// spec and not read from the files: each runs the guard with its harness's
+// flag, found from the session's folder upward.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const findGuard = harness => `node -e "const f=require('node:fs'),p=require('node:path'),u=require('node:url');let d=process.cwd();for(;;){const s=p.join(d,'scripts','agent-check-guard.mjs');if(f.existsSync(s)){import(u.pathToFileURL(s).href).then(m=>m.main(['--harness=${harness}'])).catch(()=>{});break}const up=p.dirname(d);if(f.existsSync(p.join(d,'.git'))||up===d)break;d=up}"`;
+const HARNESS_HOOKS = {
+  '.codex/hooks.json': { hooks: { PreToolUse: [{ matcher: '^Bash$', hooks: [{ type: 'command', command: findGuard('codex'), timeout: 15 }] }] } },
+  '.agents/hooks.json': { 'agent-check-guard': { PreToolUse: [{ matcher: 'run_command|manage_task|send_command_input', hooks: [{ type: 'command', command: findGuard('antigravity'), timeout: 15 }] }] } },
+};
+
+test('a harness hooks file fails the check when it holds anything but its guard entry, or is not JSON', () => {
+  for (const [file, entry] of Object.entries(HARNESS_HOOKS)) {
+    const edits = [
+      JSON.stringify({ ...entry, extra: {} }),
+      JSON.stringify(entry).replace('agent-check-guard.mjs', 'other.mjs'),
+      JSON.stringify(entry, null, 2),
+    ];
+    for (const text of edits) {
+      const dir = tree();
+      writeFileSync(join(dir, file), text);
+      assertFails(dir, new RegExp(`${esc(file)} holds more or less than the one guard entry`));
+    }
+    const bad = tree();
+    writeFileSync(join(bad, file), '{ "hooks": ');
+    assertFails(bad, new RegExp(`${esc(file)} is not JSON`));
+  }
+});
+
+test('a root .agents folder with anything beside hooks.json is a place the engine loads', () => {
+  const dir = tree();
+  mkdirSync(join(dir, '.agents', 'plugins'));
+  writeFileSync(join(dir, '.agents', 'plugins', 'marketplace.json'), '{}\n');
+  assertFails(dir, /\.agents\/ at the root is a place the engine loads \(\.agents\)/);
+});
+
+test('a harness hooks file below the root fails the check', () => {
+  for (const file of ['docs/.codex/hooks.json', 'skills/eagle-eye/.agents/hooks.json', 'docs/.Codex/hooks.json']) {
+    const dir = tree();
+    mkdirSync(join(dir, file, '..'), { recursive: true });
+    writeFileSync(join(dir, file), '{}');
+    assertFails(dir, new RegExp(`${esc(file)} is a hooks file below the root`));
+  }
+});
+
+test('a hidden character in a harness hooks file fails the check', () => {
+  for (const file of Object.keys(HARNESS_HOOKS)) {
+    const dir = tree();
+    appendFileSync(join(dir, file), '\n​\n');
+    assertFails(dir, new RegExp(`${esc(file)}:\\d+ holds U\\+200B`));
+  }
+});
+
+test('a harness hooks file spelled in another case fails the check', () => {
+  for (const [file, twin] of [['.codex/hooks.json', '.CODEX/hooks.json'], ['.agents/hooks.json', '.agents/Hooks.json']]) {
+    const dir = tree();
+    const [folder] = file.split('/');
+    const content = readFileSync(join(dir, file), 'utf8');
+    rmSync(join(dir, folder), { recursive: true });
+    mkdirSync(join(dir, twin, '..'), { recursive: true });
+    writeFileSync(join(dir, twin), content);
+    assertFails(dir, new RegExp(`${esc(twin)} is ${esc(file)} in another case`));
+  }
+});

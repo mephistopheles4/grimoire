@@ -31,9 +31,10 @@
 //    6c. Nothing else the engine loads: no default component folder or file at
 //    the root, and no manifest or marketplace key outside an allow-list.
 //    6d. .claude/settings.json holds the one entry that registers
-//    scripts/agent-check-guard.mjs and nothing else, neither it nor the
-//    script has a twin spelled in another case, and there is no settings file
-//    below the root.
+//    scripts/agent-check-guard.mjs and nothing else, and so do Codex's
+//    .codex/hooks.json and Antigravity's .agents/hooks.json; none of them nor
+//    the script has a twin spelled in another case, and there is no settings
+//    file or hooks file of theirs below the root.
 //    6e. Every test a workflow runs has a route through an athanor command.
 // 7. The SkillSpector baselines agree, so a rule reasoned away at the
 //    repository root is reasoned away the same way inside a skill: the same
@@ -249,7 +250,7 @@ const isReadForPaths = src => isShipped(src) || isContainerConfig(src);
 // write, so rule 2c holds them to the hidden-character rule too. The match
 // ignores letter case, as the container config's does: a checkout that folds
 // case keeps one of two twins.
-const GUARD_FILES = ['.claude/settings.json', 'scripts/agent-check-guard.mjs'];
+const GUARD_FILES = ['.claude/settings.json', 'scripts/agent-check-guard.mjs', '.codex/hooks.json', '.agents/hooks.json'];
 const isGuardFile = src => GUARD_FILES.includes(src.toLowerCase());
 for (const shipped of files.filter(f => isReadForPaths(rel(f)))) {
   // The block-quote exemption is markdown only. `>` opens a quotation in prose
@@ -1290,7 +1291,12 @@ if (!existsSync(join(root, CODEX_DIR, 'mcp.json')) || readFileSync(join(root, CO
 for (const f of files.map(f => relRaw(f))) {
   if (/^(plugins\/[^/]+\/)?skills\/(.*\/)?agents\/openai\.yaml$/i.test(f)) fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it.`);
 }
+// Antigravity reads a repository's hooks from .agents/hooks.json (GRIM-410). A
+// root .agents folder that holds that one file and nothing else is rule 6d's,
+// which pins the file; anything else in it is a place the engine loads.
+const isGuardHooksDir = e => e.name === '.agents' && e.isDirectory() && readdirSync(join(root, '.agents')).join('/') === 'hooks.json';
 for (const e of readdirSync(root, { withFileTypes: true })) {
+  if (isGuardHooksDir(e)) continue;
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));
   if (hit) fail(`${shown(e.name)}${e.isDirectory() ? '/' : ''} at the root is a place the engine loads (${hit}) — it would load what no rule here reads. Remove it, or take it off LOAD_ROOTS in rule 6c of scripts/check.mjs and hold it to the rules the mod's folders are held to (isShipped and rule 5).`);
 }
@@ -1374,6 +1380,36 @@ if (existsSync(join(root, '.claude', 'settings.json'))) {
   if (settings !== undefined && (!isDeepStrictEqual(settings, GUARD_ENTRY) || text.trim() !== JSON.stringify(GUARD_ENTRY))) {
     fail('.claude/settings.json holds more or less than the one guard entry, in the one line rule 6d of scripts/check.mjs writes — Claude Code runs what it registers when a session opens on the branch, hooks, permissions, environment variables and status line commands included, and no rule here reads those. Remove the rest, and keep your own settings in .claude/settings.local.json, which git ignores. Or change GUARD_ENTRY in rule 6d and say in the pull request what Claude Code does with it.');
   }
+}
+
+// Codex and Antigravity run a repository's hooks too (GRIM-410): Codex from
+// .codex/hooks.json in a project its user trusts, once the user approves each
+// new or changed hook, and Antigravity from .agents/hooks.json. Each is held,
+// as the settings file is, to the one entry that registers the guard, written
+// here, compared parsed and as its one line. The command finds the guard from
+// the session's folder upward, so a session opened in a subfolder is covered.
+const findGuard = harness => `node -e "const f=require('node:fs'),p=require('node:path'),u=require('node:url');let d=process.cwd();for(;;){const s=p.join(d,'scripts','agent-check-guard.mjs');if(f.existsSync(s)){import(u.pathToFileURL(s).href).then(m=>m.main(['--harness=${harness}'])).catch(()=>{});break}const up=p.dirname(d);if(f.existsSync(p.join(d,'.git'))||up===d)break;d=up}"`;
+const HARNESS_HOOKS = [
+  ['.codex/hooks.json', { hooks: { PreToolUse: [{ matcher: '^Bash$', hooks: [{ type: 'command', command: findGuard('codex'), timeout: 15 }] }] } }],
+  ['.agents/hooks.json', { 'agent-check-guard': { PreToolUse: [{ matcher: 'run_command|manage_task|send_command_input', hooks: [{ type: 'command', command: findGuard('antigravity'), timeout: 15 }] }] } }],
+];
+for (const [file, entry] of HARNESS_HOOKS) {
+  if (!existsSync(join(root, file))) continue;
+  const text = readFileSync(join(root, file), 'utf8').replace(/^\u{FEFF}/u, '');
+  let hooks;
+  try {
+    hooks = JSON.parse(text);
+  } catch {
+    fail(`${file} is not JSON — its harness would read it as it can, and no rule here could say what it runs. Fix it, or remove it.`);
+    continue;
+  }
+  if (!isDeepStrictEqual(hooks, entry) || text.trim() !== JSON.stringify(entry)) {
+    fail(`${file} holds more or less than the one guard entry, in the one line rule 6d of scripts/check.mjs writes — its harness runs what it registers when a session opens on the branch, and no rule here reads anything else. Remove the rest, or change HARNESS_HOOKS in rule 6d and say in the pull request what the harness does with it.`);
+  }
+}
+const NESTED_HOOKS = /(?:^|\/)\.(?:codex|agents)\/hooks\.json$/i;
+for (const f of files.filter(f => NESTED_HOOKS.test(relRaw(f)) && !HARNESS_HOOKS.some(([h]) => h === relRaw(f).toLowerCase()))) {
+  fail(`${rel(f)} is a hooks file below the root — Codex or Antigravity may run what it registers for a session in that folder, and no rule here reads it. Remove it; the hooks files this repository keeps are .codex/hooks.json and .agents/hooks.json at the root, held to rule 6d.`);
 }
 
 // Claude Code reads a settings file from the folder a session starts in, and a
