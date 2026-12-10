@@ -72,7 +72,7 @@ export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): Q
   const isWhole = named === prs.length
   // Merge: exactly one not ended, in the base repository, and every other known ended.
   if (c.status === 'done' && isWhole && live.length === 1 && live[0]?.p.repo === undefined) {
-    const answer = live[0].answer
+    const answer = live[0]?.answer
     if (answer?.state === 'open' && answers.pinned !== undefined && answer.repo === answers.pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
       return { action: 'merge', label: 'Merge', line: `Merge PR #${answer.number} in ${answer.repo}.` }
     }
