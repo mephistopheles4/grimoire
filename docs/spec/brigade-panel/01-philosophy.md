@@ -35,3 +35,10 @@ worktree is the owner's yes in chat, not a press the panel runs.
 The pane and the panel draw the same groups, words and levels from one shared
 file, so the owner reads one product in every app, and each surface keeps its
 own drawing. [Shared view](../../adr/0048-the-pane-and-the-panel-share-one-view.md)
+
+Neither gathers its own data. Both draw the one snapshot the Brigade service
+gathers for a lead, the lead reads that same snapshot through `view`, and each
+learns of a change by one held call, never a timer. What the pane shows, the
+lead can read, but for outside text that no lead tool gave before.
+[One snapshot](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
+[Held call](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)

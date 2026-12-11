@@ -60,7 +60,6 @@ None yet.
 
 ## All specs
 
-- [0056-brigade-view-snapshot](0056-brigade-view-snapshot.md) — a draft: the Brigade service gathers a lead's view once, into one snapshot of a written, versioned shape (`brigade.view/1`) with a header naming what it left out; the pane, the panels and the lead's `view` tool only read it, each learns of a change by a held call, and every act still goes through the service's tools
 - [0055-brigade-lead-in-the-brigade](0055-brigade-lead-in-the-brigade.md) — a draft: a lead is in the brigade with position `lead` and a Brigade id that lasts, members reach it with `send` on every harness, its messages come into its chat the way Incantation brings a heard line, with a pull at its next call as the fallback, and the start prompt names it by id; several leads are an experiment
 - [0054-incantation-setup-in-the-voice-page](0054-incantation-setup-in-the-voice-page.md) — a draft, revision 1: Incantation is set up in the voice page by a wizard (hearing, download, mic, voice) whose Install press is the yes; Cohere Transcribe 2.0 nano hears 14 languages from a pinned, ungated ONNX build and finds each turn's language, and Wisp answers in its voice's language; no sign-in, token or hosts on screen
 - [0052-brigade-message-mid-work](0052-brigade-message-mid-work.md) — a draft: a working Claude Code or Codex member takes a message at its next tool call through ACP steering, and the lead can `interrupt` or `pause` a member it steers, ending its turn and keeping its session
