@@ -3,6 +3,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { Move } from './roster.ts'
+import {
+  isRoutineEnd,
+// @ts-ignore TS5097: Node needs the extension.
+} from './routine.ts'
 
 // The members the Brigade service started, as the pane draws them: one for each
 // dispatch record in the service's data folder (docs/spec/0017-brigade-service.md,
@@ -125,7 +129,7 @@ function memberIn(text: string, id: string): Member | undefined {
     ...(chat === undefined ? {} : { chat }),
     ...(transcript === undefined ? {} : { transcript }),
     ...(r.leadGone === true ? { leadGone: true as const } : {}),
-    ...(r.routineEnd === r.stateAt ? { isRoutineEnd: true as const } : {}),
+    ...(isRoutineEnd(r) ? { isRoutineEnd: true as const } : {}),
   }
 }
 

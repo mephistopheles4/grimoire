@@ -968,3 +968,59 @@ test('0055 claim 9: the Codex page delivers with the code its sentence names, an
   assert.deepEqual(ENTRY.exec((await newer.nextWake(A)).structuredContent.wake.text)?.[2], 'To the newer chat.');
   await codex.close();
 });
+
+test("GRIM-425: an app lead's wake for a member whose turn ended on a routine word waits for a wake that is not routine, or its time; any other wakes at once", async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
+  const tickMs = async ms => {
+    for (let left = ms; left > 0; ) {
+      const step = Math.min(500, left);
+      left -= step;
+      t.mock.timers.tick(step);
+      for (let k = 0; k < 12; k++) await Promise.resolve();
+    }
+  };
+  const leads = openLeads({ folder: at.folder, prune: () => {} });
+  const membersStub = { of: () => [] };
+  const pulls = openPullRequests({ folder: at.folder, leads, members: membersStub, runs: async () => ({ exitCode: 0, stdout: '[]', isStdoutTruncated: false }) });
+  const wakes = openWakes({
+    folder: at.folder,
+    leads,
+    pulls,
+    options: { idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, prPollMs: 600_000, quietMaxMs: 10_000, runs: async () => ({ exitCode: 0, stdout: '[]', isStdoutTruncated: false }) },
+  });
+  const L = '0a1b2c3d-0000-4000-8000-0000000000f1';
+  const ends = (name, letter, isRoutine) => {
+    const now = Date.now();
+    const rec = { id: letter.repeat(32), name, harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c9:${L}`, lead: `c9:${L}`, depth: 1, state: 'working', stateAt: now, heartbeat: now, answered: [] };
+    wakes.onMemberMove(rec, undefined, 'working', `c9:${L}`, 'antigravity');
+    Object.assign(rec, { state: 'idle', stateAt: now + 1 }, isRoutine ? { routineEnd: now + 1 } : {});
+    wakes.onMemberMove(rec, 'working', 'idle', `c9:${L}`, 'antigravity');
+  };
+  const next = () => wakes.next('c9', L, new AbortController().signal);
+
+  // A routine end alone waits: nothing before its time, then it wakes.
+  let poll = next();
+  ends('calm-1', 'a', true);
+  await tickMs(9_000);
+  let woke;
+  void poll.then(w => (woke = w));
+  await tickMs(0);
+  assert.equal(woke, undefined, 'held');
+  await tickMs(1_500);
+  assert.match(woke?.wake?.text ?? '', /calm-1 \(member a{32}\) went idle/, 'due');
+  wakes.sent('c9', L, woke.wake.id, 'taken');
+
+  // A routine end goes with one that is not routine, at once.
+  poll = next();
+  ends('calm-2', 'b', true);
+  await tickMs(1_000);
+  ends('loud-1', 'c', false);
+  let got;
+  void poll.then(w => (got = w));
+  await tickMs(500);
+  const both = got?.wake?.text ?? '';
+  assert.match(both, /calm-2/);
+  assert.match(both, /loud-1/);
+  wakes.close();
+  pulls.close();
+});

@@ -5,7 +5,8 @@
 import { randomInt } from 'node:crypto'
 import { memberOf } from '../dispatch.ts'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
-import { newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
+import { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
+import { isRoutineEnd, routineLeft } from '../routine.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
 import { TITLE } from '../quick.ts'
 import type { Card } from '../types'
@@ -27,6 +28,8 @@ export type WakeOptions = {
   retryMs?: number
   maxTries?: number
   prPollMs?: number
+  /** For the tests: how long a routine wake waits (routine.ts's QUIET_MAX_MS). */
+  quietMaxMs?: number
   runs?: typeof run
 }
 
@@ -75,7 +78,8 @@ const STATE_WORD: Record<'idle' | 'done' | 'failed', string> = {
 }
 
 type EndedState = 'idle' | 'done' | 'failed'
-type MemberItem = { memberId: string; name: string; state: EndedState; stateAt: number; settledAt: number }
+/** `routine`: when it came, for a member whose turn ended on a routine word (GRIM-425), which waits as routine.ts says. */
+type MemberItem = { memberId: string; name: string; state: EndedState; stateAt: number; settledAt: number; routine?: number }
 type Issued = { id: string; n: number; summary: string; verifiedAt?: number }
 type Waiter = { connection: string; resolve: (answer: { wake?: Wake }) => void; timer: NodeJS.Timeout; cleanup: () => void }
 type CurrentWake = {
@@ -107,6 +111,8 @@ type LeadWake = {
   armed: Set<string>
   pendingMembers: Map<string, MemberItem>
   pendingPr?: PrNote
+  /** When the pending PR note first waited, for the routine rule. */
+  pendingPrAt?: number
   recheckPrsOnIdle: boolean
   pollingPrs: boolean
   watch: PrWatch
@@ -172,6 +178,7 @@ export function openWakes({
   const files = openFiles(folder)
   const idleDebounceMs = options.idleDebounceMs ?? IDLE_DEBOUNCE_MS
   const memberSettleMs = options.memberSettleMs ?? MEMBER_SETTLE_MS
+  const quietMaxMs = options.quietMaxMs
   const nextMs = options.nextMs ?? NEXT_MS
   const silentMs = options.silentMs ?? SILENT_MS
   const pageGoneMs = options.pageGoneMs ?? PAGE_GONE_MS
@@ -399,10 +406,21 @@ export function openWakes({
     }
     const now = Date.now()
     const readyMembers = [...entry.pendingMembers.values()].filter(m => m.settledAt <= now)
-    for (const m of readyMembers) entry.pendingMembers.delete(m.memberId)
     const pr = entry.pendingPr
-    entry.pendingPr = undefined
     if (readyMembers.length === 0 && !pr) return
+    // Routine lines alone wait, as in the mod's relay and the lead inbox (routine.ts; GRIM-403, GRIM-425): a page sees no
+    // turn of its lead's to ride, so they go with the next line that wakes it, or once the first has waited its time.
+    const waiting = [...readyMembers.map(m => m.routine), ...(pr ? [isRoutineNote(pr) ? (entry.pendingPrAt ?? now) : undefined] : [])]
+    const left = routineLeft(waiting, now, quietMaxMs)
+    if (left > 0) {
+      // Look again when the first is due, or sooner when a member still settling may bring a line that wakes.
+      const settling = [...entry.pendingMembers.values()].reduce((min, m) => (m.settledAt > now ? Math.min(min, m.settledAt - now) : min), Infinity)
+      entry.debounceTimer = setTimeout(() => schedule(entry), Math.min(left, settling)).unref()
+      return
+    }
+    for (const m of readyMembers) entry.pendingMembers.delete(m.memberId)
+    entry.pendingPr = undefined
+    entry.pendingPrAt = undefined
     dispatchWake(entry, readyMembers, pr)
   }
 
@@ -531,6 +549,7 @@ export function openWakes({
       entry.recheckPrsOnIdle = false
       if (note) {
         if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
+        else entry.pendingPrAt = Date.now()
         entry.pendingPr = note
         schedule(entry)
       }
@@ -563,6 +582,7 @@ export function openWakes({
     entry.isAttached = false
     if (entry.pendingPr) prReleased(entry.watch, entry.pendingPr)
     entry.pendingPr = undefined
+    entry.pendingPrAt = undefined
     if (entry.connection) pulls.drop(entry.connection, entry.uuid)
     if (entry.current) {
       const cur = entry.current
@@ -640,6 +660,7 @@ export function openWakes({
       state: nextState,
       stateAt,
       settledAt: Date.now() + memberSettleMs,
+      ...(nextState === 'idle' && isRoutineEnd(record) ? { routine: Date.now() } : {}),
     })
     schedule(entry)
   }

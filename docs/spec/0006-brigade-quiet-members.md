@@ -521,6 +521,28 @@ prompt and the lead one turn for each such end.
    sender's own word, as a wrapper's name is: a session that gives another's
    folder can close that card's window, as one that gives another's name can.
 
+5. **One rule for every app.** The routine rule lives once, in
+   `brigade/routine.ts`: the routine kinds (`ROUTINE`), a routine last word,
+   the record's mark (`isRoutineEnd`), and when what waits may wake the lead
+   (`routineLeft`, with `QUIET_MAX_MS`). The mod's lead relay, the
+   service's lead inbox and the service's wake notes import it.
+6. **Codex and Antigravity leads.** Their idle notices come from the
+   service's wake notes (`brigade/service/wakes.ts`, spec 0055), which keep
+   their own meaning: a member the lead sent to went idle, done or failed.
+   Only the hold is shared. A member's idle whose record has the routine
+   mark, and a pull request note `isRoutineNote` calls routine (GRIM-403),
+   waits: it goes with the next wake note that is not routine, or once the
+   first routine one has waited `QUIET_MAX_MS`. A page sees no turn of its
+   lead's to ride, so nothing goes mid-turn. A member's message through
+   `send` already waits by the same rule in the lead inbox, which the page
+   reads first; a routine wake note does not yet go along with a waking inbox
+   message, only with a waking wake note.
+7. **How a wake shows.** In Claude Code a wake is a plugin's prompt, drawn
+   as one dim `Brigade: …` line (`wakeLine` in `lead-relay.ts`). In
+   Codex and Antigravity the Brigade page puts the wake note's text into the
+   chat as the app draws any such message, with its `[brigade]` tag; no
+   plugin draws it shorter there.
+
 **Rollback.** An older service writes no `routineEnd`, and the mod notes as
 before. An older service that loads a record holding `routineEnd` refuses it
 as it does any unknown key. Only a live member's idle record holds it: an
@@ -539,6 +561,9 @@ ended member's record never does, since its move to an end deletes it.
   entry's folder once; the card whose row has that folder is heard and not
   noted, and another card still is. Tests: `brigade/service/members.test.mjs`,
   `brigade/lead-relay.test.ts`, `tests/brigade-quiet.test.mjs`.
+- **C22.** An app lead's wake note for a routine end alone waits its time,
+  then goes; one that comes with a wake that is not routine goes with it at
+  once. Test: `brigade/service/wakes.test.mjs`.
 - **C20.** Live: with a lead, a member's turn that ends on `PROGRESS:` text
   brings no prompt until the lead's next turn or 15 minutes; one that ends on
   a real report wakes the lead. The lead's and the owner's check.

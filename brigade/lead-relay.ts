@@ -1,6 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
 import {
+  routineLeft,
+// @ts-ignore TS5097: Node needs the extension.
+} from './routine.ts'
+
+import {
   SESSION_ID, dataPlace,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
@@ -61,8 +66,9 @@ export function wakeLine(text: string): string {
   return line.length > MAX_WAKE_LINE ? `${line.slice(0, MAX_WAKE_LINE - 1)}…` : line
 }
 
-/** The longest a routine note of the mod's own waits for a turn of the lead's before it wakes the lead, as the service's (GRIM-403). */
-export const QUIET_MAX_MS = 15 * 60 * 1000
+// The routine rule is shared with the service (routine.ts).
+// @ts-ignore TS5097: Node needs the extension.
+export { QUIET_MAX_MS } from './routine.ts'
 
 /** One line for the chat: a queue entry with its number, or a note of the mod's own with what follows its outcome. */
 type Item = { text: string; n?: number; outcome?: (landed: boolean) => void; routine?: number }
@@ -167,9 +173,8 @@ async function mayWake($: EngineInterface): Promise<boolean> {
   const now = await $.clock.now()
   // Read again after the wait: an entry that came meanwhile and wakes the lead goes now.
   if (wakes()) return true
-  const waiting = pending.flatMap(item => (item.routine === undefined ? [] : [item.routine]))
-  if (waiting.length === 0) return false
-  const left = Math.min(...waiting) + QUIET_MAX_MS - now
+  const left = routineLeft(pending.map(item => item.routine), now)
+  if (left === Infinity) return false
   if (left <= 0) return true
   dueTimer?.cancel()
   dueTimer = $.clock.after(left, () => void drain($).catch(() => undefined))

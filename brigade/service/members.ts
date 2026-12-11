@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { keepPiece } from '../messages.ts'
+import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 import type { Kept } from '../messages.ts'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
@@ -427,20 +428,7 @@ const MAX_DELIVERY_TRIES = 3
 const MAX_LAST = 200
 /** The longest launch folder an entry carries to its lead's chat. */
 const MAX_FOLDER = 1000
-/** The longest a routine message waits for a turn of its lead's before it wakes the lead (GRIM-403). */
-export const QUIET_MAX_MS = 15 * 60 * 1000
-
-/**
- * The routine kinds of a member's message to its lead (GRIM-403), a closed list: a message of one waits for the lead's
- * next turn, or QUIET_MAX_MS, and any other message wakes the lead. A message the same as one the member sent this lead
- * in the last hour that went out is a repeat, routine too. A lead's message is never routine.
- */
-export const ROUTINE = {
-  /** The whole answer head-chef's check asks a waiting member for. */
-  moving: (text: string) => /^moving\.?$/i.test(text.trim()),
-  /** A progress line: its first line begins so. */
-  progress: (text: string) => text.startsWith('PROGRESS:'),
-} as const
+export { QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 const MAX_ANSWERED = 1000
 const SHOWN_ANSWERED = 10
 
@@ -670,7 +658,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     record.stateAt = Date.now()
     // A turn whose last word was routine text, or a message to its lead, says so in the record, for the mod's
     // quiet-member watch (GRIM-425): the lead heard from it, or will at its next turn.
-    if (state === 'idle' && member.last !== undefined && (member.isLastSent || ROUTINE.moving(member.last) || ROUTINE.progress(member.last))) record.routineEnd = record.stateAt
+    if (state === 'idle' && member.last !== undefined && isRoutineWord(member.last, member.isLastSent === true)) record.routineEnd = record.stateAt
     else delete record.routineEnd
     if (state === 'working') {
       member.last = undefined

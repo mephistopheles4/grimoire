@@ -29,6 +29,10 @@ import {
 } from './reminder.ts'
 import type { Card } from './types'
 import type { SessionRow } from './roster.ts'
+import {
+  foldsCase, pathKey,
+// @ts-ignore TS5097: Node needs the extension.
+} from './roster.ts'
 
 /** How long a member stays idle or gone with no report before it is noted. */
 export const GRACE_MS = 120000
@@ -140,18 +144,13 @@ export function heardFrom(w: Watch, cards: readonly Card[], matched: ReadonlyMap
   for (const title of titles) w.heard.set(title, now)
 }
 
-/** A path as the watch compares it: separators one way, no trailing one, and in one case on Windows. */
-const pathKey = (path: string): string => {
-  const slashed = path.replaceAll('\\', '/').replace(/\/+$/, '')
-  return /^[A-Za-z]:\//.test(slashed) || path.includes('\\') ? slashed.toLowerCase() : slashed
-}
-
 /** A message to the lead through the Brigade service from a session it runs no member for: a report from each card
  *  whose one row was launched in that folder (GRIM-425). The folder is the sender's own word, as a wrapper's name is. */
 export function heardIn(w: Watch, cards: readonly Card[], matched: ReadonlyMap<string, readonly SessionRow[]>, folder: string, now: number): void {
   if (folder === '') return
-  const key = pathKey(folder)
-  for (const title of cardsWhere(cards, matched, r => r.cwd !== undefined && pathKey(r.cwd) === key)) w.heard.set(title, now)
+  const fold = foldsCase(folder)
+  const key = pathKey(folder, fold)
+  for (const title of cardsWhere(cards, matched, r => r.cwd !== undefined && pathKey(r.cwd, fold) === key)) w.heard.set(title, now)
 }
 
 /** The note's text for these titles: those that pass the title check, at
