@@ -2,7 +2,8 @@
 
 Status: Draft, revision 1. In force when the owner merges it.
 Request: GRIM-426. It builds on [spec 0032](0032-brigade-shared-view.md) (the shared view rules) and changes how the Brigade pane ([spec 0021](0021-brigade-panel-browser.md) for the browser seat) and the Brigade panel ([spec 0020](0020-brigade-panel-antigravity.md), [spec 0022](0022-brigade-panel-codex.md)) get their data. Anything this spec does not name stays as those specs say.
-Tier: Thorough, the owner's pick, relayed by the lead. It is cut into seven tickets (S10). T3 matches the sensitive label "auth" (S4.3) and takes the sensitive route.
+Tier: Thorough, the owner's pick, relayed by the lead. It is cut into eight tickets (S10). T3 matches the sensitive label "auth" (S4.3) and takes the sensitive route.
+It settles findings 4, 5 and 18 of the lead's read-only architecture review at `c94c48c2` for the snapshot's path, and answers finding 15 by leaving the mic out (S2.1).
 
 <!-- toc -->
 
@@ -51,6 +52,15 @@ and, relayed by the lead with this session's start: adapters should always work 
 
 The snapshot has no shape name, no version and no change counter. Each list has its own cap (50 cards, 50 to-dos, title 80 characters, text 300, three pull requests a card, a request's shown input 2,000 characters), and only the decisions' `hasMoreHistory` and the pull requests' `unavailable` say that something is missing. `gh` runs twice for the same repository when the pane and a panel both look at it.
 
+**S2.1 What the architecture review found, and what this spec does with it.**
+
+| Finding | Today | Here |
+| --- | --- | --- |
+| 4. A card's word and group are decided in six places | `view-model.mjs` `lookOf` (the page alone), `view.ts` `movedLook` and `shownLook`, `dispatch.ts` `DRAWN_AS` and `liveOf`, `roster.ts` `rowMove`, `panel-view.ts` `movesOf`, and colours in `register.tsx`. A failed member with no roster card shows under Done and stopped in the pane and as failed under Working in the panel. | Settled: the snapshot carries each card's final word and group, decided once (S4.4). GRIM-195 is folded into T1 and T5a. |
+| 5. A lead has three ids, a hand-built key and several "who steers" rules | The lead key `connection[:conversation]` is built by hand in five places and parsed in five; members of a lead are scoped by `of`, `ofConnection`, `seats.ts` `membersOf` and `dispatch.ts` `scopedMembers`, with different case handling. | Settled for the snapshot: it is keyed by the Brigade lead id and takes a lead's members from one query (S4.5, T0). The other callers are the finding's own follow-up. |
+| 15. Run-folder files are read with different meanings | The mic band and the service read `run/voice` and `run/mic` themselves. | Not taken: the mic stays out of the snapshot (S12). Its parser half is the finding's own fix. |
+| 18. Five mod-side callers of the service, five failure mappings | Each caller connects and maps a failure its own way. | Settled for the snapshot: the mod's snapshot read and lead report go through one client (S8.1, T3). The other five callers are the finding's own follow-up. |
+
 ## S3. The snapshot
 
 **S3.1 The header.** Every snapshot starts with:
@@ -68,7 +78,7 @@ The snapshot has no shape name, no version and no change counter. Each list has 
 
 **S3.2 The sections.** What `viewOf` returns today, named and typed:
 
-- `cards`: each card with its title, work, settings, status, word, group and `since`; its member's harness, state, figures (context, burn) and `acts` (S8.5); up to three `pulls`; and its quick action with its digest.
+- `cards`: each card with its title, work, settings, `since`, and its final `word` and `group` (S4.4); its member's harness, state, figures (context, burn) and `acts` (S8.5); up to three `pulls`; and its quick action with its digest.
 - `todos`: each to-do with whether it is done and when it was ticked.
 - `pullRequests`: open, draft, merged and closed rows, stacks as one entry, each with number, state, review mark and link; `unavailable` when `gh` is down.
 - `decisions`: to review, flagged, one page of history, counts and the Mark all digest.
@@ -89,6 +99,10 @@ A section the service cannot fill for a lead is absent, with an `errors` entry w
 This replaces the data half of the browser seat. The seat keeps carrying presses to the mod and back (spec 0021), and opens only on an owner's act, as today.
 
 **S4.3 Who may report (sensitive: auth).** A report is accepted only from the lead's host, proven by the pane key the service gave that host ([ADR 0045](../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md)), which the lead's model has not. A report from the lead's model, a member, another lead or a stranger is refused in fixed words with a `NEXT:` line, and changes nothing. Without this, whoever names a lead's id (ADR 0051) could make every adapter show the owner a level, goal or log that the host never wrote. This is direct work on who may write what the owner sees, so T3 takes the sensitive route: the security pair reviews S4.2 to S4.3 and T3's diff.
+
+**S4.4 One look for a card.** `view-model.mjs` gains `cardLook(card, member, now)`, which gives a card's final word and group from its roster card and its member record. The service runs it for every card while it builds the snapshot, and the snapshot carries its answer. No adapter works out a word or a group from a raw state: the pane's `movedLook` and `shownLook`, `dispatch.ts`'s `DRAWN_AS` and the move part of `liveOf`, `roster.ts`'s `rowMove`, `panel-view.ts`'s `movesOf` and the page's call of `lookOf` go through `cardLook` or are deleted. Where they disagree today, spec 0032's pick 3 holds: `failed` and `not answering` are grouped as the panel groups them, so a failed member with no roster card is "failed", under Working, everywhere. Colours stay each adapter's, keyed by the word.
+
+**S4.5 One query for a lead's members.** The snapshot is keyed by the Brigade lead id alone. The service takes a lead's members, its own and those it left, from one query in one module that also owns the lead key (make, parse and compare, in one case rule). `viewOf` and the seat use it; `of`, `seats.ts`'s `membersOf` and `dispatch.ts`'s `scopedMembers` are not used on the snapshot's path, and `scopedMembers` goes with the pane's own gathering in T5a.
 
 ## S5. How an adapter learns of a change
 
@@ -133,7 +147,7 @@ Each field keeps its own cap from today. Over the whole cap, the service cuts in
 
 ## S8. The adapters, and the acts
 
-**S8.1 The pane.** The mod asks the service for its lead's snapshot (`page`) with a held call over its connection, checks it, and draws it through `view-model.mjs`. It stops reading the roster file, records, messages, transcripts and `gh` for the pane, and its five timers for lead data go. It keeps what is its own: the lead report (S4.2), its presses, the slider and footer, the warning and mic bands, toasts, the composer fill, opening a chat, the lead relay, and which cards are dismissed (spec 0032, Q3).
+**S8.1 The pane.** The mod asks the service for its lead's snapshot (`page`) with a held call over its connection, checks it, and draws it through `view-model.mjs`. The read and the lead report go through one engine-call client in the mod, which maps a service that is not connected, a refusal and an answer that does not parse to one fixed outcome each. It stops reading the roster file, records, messages, transcripts and `gh` for the pane, and its five timers for lead data go. It keeps what is its own: the lead report (S4.2), its presses, the slider and footer, the warning and mic bands, toasts, the composer fill, opening a chat, the lead relay, and which cards are dismissed (spec 0032, Q3).
 
 **S8.2 The panel in an app.** `panel_snapshot` gains `since` and `accept` and answers as S5.2 says, through the app as today. The page's 2.5-second poll goes. `panel_snapshot`'s other fields (`fallbackMode`, `leads`, `canWake`, `sentence`, `canOpenBrowser`, `mic`) are the page's own and stay outside the snapshot.
 
@@ -158,11 +172,12 @@ Each ticket is its own session and its own pull request, stacked where it depend
 
 | Ticket | Builds | Depends on | Route |
 | --- | --- | --- | --- |
-| T1 | `view-shape.mjs` and its types; the header, `omitted`, caps and cut order on what `viewOf` builds today; `checkView` in the service and the panel page; `acts`; the measurement of S6.2 and the 50 ms bound; an ADR, "adapters read one snapshot" | none | Thorough |
+| T0 | The lead key and the one query for a lead's members (S4.5), used by `viewOf` and the seat | none | Thorough |
+| T1 | `view-shape.mjs` and its types; the header, `omitted`, caps and cut order on what `viewOf` builds today; `cardLook` (S4.4), run by the service and by the page in place of `lookOf`; `checkView` in the service and the panel page; `acts`; the measurement of S6.2 and the 50 ms bound; an ADR, "adapters read one snapshot" | T0 | Thorough |
 | T2 | The epoch, the per-lead `version` and the held call (S5) in `panel_snapshot` and over `/call`; the page's poll goes; held calls left out of `answering()` | T1 | Thorough |
-| T3 | The lead report (S4.2, S4.3) from a Claude Code lead's mod, proven by its pane key; the browser seat carries presses alone | T1 | Sensitive (auth) |
+| T3 | The mod's one engine-call client (S8.1); the lead report (S4.2, S4.3) from a Claude Code lead's mod through it, proven by its pane key; the browser seat carries presses alone | T1 | Sensitive (auth) |
 | T4 | The lead's `view` tool (S8.4), the head-chef contract and `SKILL.md`, the `brigade.md` row | T1 | Thorough |
-| T5a | The pane draws Sessions (cards, to-dos, waiting) from the snapshot and drops that gathering; first an inventory of each pane field with no service source, for the owner (Q4) | T2, T3 | Thorough |
+| T5a | The pane draws Sessions (cards, to-dos, waiting) from the snapshot, its word and group from `cardLook` alone, which closes GRIM-195; the pane's own look rules and `scopedMembers` go; first an inventory of each pane field with no service source, for the owner (Q4) | T2, T3 | Thorough |
 | T5b | The pane draws Pull requests from the snapshot; the mod's own `gh` runs for the pane go | T5a | Thorough |
 | T5c | The pane draws Decisions, the level line and usage from the snapshot | T5a | Thorough |
 
@@ -183,12 +198,16 @@ T2, T3 and T4 can run at once after T1. T5b and T5c can run at once after T5a.
 - **C11.** A lead report from anything but the lead's host with its pane key is refused in fixed words with a `NEXT:` line and changes no snapshot; the snapshot shows the last accepted report and its `reportedAt`. Test: a service test, and the security pair on T3's diff.
 - **C12.** `view` answers only the caller's own lead, at most 24 KiB, with pull request titles left out and listed in `omitted` with `why: "audience"`. Test: a service test.
 - **C13.** No snapshot call takes an act; each button an adapter draws for a member is named in its `acts`, and its press goes through the tool that took it before this change. Test: a source check and the panel and pane press tests.
-- **C14.** The pane and a browser page given the same snapshot show the same Sessions groups, titles and status words (brigade-panel C41). Test: the shared view test; and by hand after T5a, one lead with a working, a waiting and a done member seen in the pane and in the browser, what was seen in the pull request.
+- **C14.** The pane and a browser page given the same snapshot show the same Sessions groups, titles and status words (brigade-panel C41). Test: the shared view test; and by hand after T5a, one lead with a working, a waiting, a failed and a done member seen in the pane and in the browser, what was seen in the pull request.
+- **C15.** A card's word and group come from `cardLook` alone: a failed member with no roster card is "failed", under Working, in the snapshot, the pane and the page. A source check finds no `movedLook`, `shownLook`, `rowMove`, `DRAWN_AS` or `movesOf` deciding a word or a group, and no adapter calling `lookOf` itself. Test: a Node test of `cardLook` with the cases the six places handle today, and the source check.
+- **C16.** The snapshot's members come from the one query, and the lead key is made and parsed in one module with one case rule: a lead id in another case finds the same members. Test: a service test, and a source check that `viewOf` and the seat call no other scoping.
+- **C17.** The mod's snapshot read and lead report go through one client, which answers a service that is not connected, a refusal and an answer that does not parse with one fixed outcome each. Test: a mod test of the three cases.
 
 ## S12. Left out
 
 - Differences or patches between snapshots, and any push channel (server-sent events, a socket).
-- Incantation's mic band and voice state: they keep their own channel.
+- Incantation's mic band and voice state: they keep their own channel. They change several times a second, so a counter would wake every adapter as often, and they belong to Incantation's part (finding 15's parser fix stands apart).
+- The rest of findings 5 and 18: the other callers of the lead key, the acting-lead constructor, and the mod's five other service callers.
 - Moving a Claude Code lead's level, log or roster into the service's store.
 - Sharing which cards are dismissed (spec 0032, Q3).
 - The MCP App board itself, a new adapter that this makes cheap.
@@ -206,3 +225,4 @@ T2, T3 and T4 can run at once after T1. T5b and T5c can run at once after T5a.
 - **Q3. Pull request titles in the lead's `view`.** **A (recommended):** left out, listed as omitted. A title is GitHub's text, and no lead tool gives it today, so adding it would be a new route for outside text into the lead's session, which no accepted class covers. **B:** included; then it is the owner's call under the threat model, as a checkpoint.
 - **Q4. A pane field with no service source** (found in T5a's inventory, such as a link only one harness writes). **A (recommended):** each comes to the owner, to move to the service in a neutral field or to drop. **B:** the pane keeps it as its own, outside the snapshot.
 - **Q5. The sensitive route for T3.** **A (recommended):** yes, the security pair on S4.2 to S4.3 and on T3's diff. **B:** no.
+- **Q6. Review findings 4 and 5 inside this work.** **A (recommended):** as cut, with T0 first and GRIM-195 closed by T5a. **B:** the Leadership module and the one look land first as their own items, and this work waits for them.
