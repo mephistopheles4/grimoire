@@ -1,6 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
 import {
+  routineLeft,
+// @ts-ignore TS5097: Node needs the extension.
+} from './routine.ts'
+
+import {
   SESSION_ID, dataPlace,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
@@ -33,8 +38,37 @@ export const SAID_WHILE_WORKING = '(Brigade, while you worked)'
  * Brigade line, not as the owner's message, and it tells the lead when to speak.
  */
 export const WAKE_HEAD = 'Brigade woke you. Act on what follows. Tell the owner only what they need to know or decide; otherwise end your turn with no text.'
-/** The longest a routine note of the mod's own waits for a turn of the lead's before it wakes the lead, as the service's (GRIM-403). */
-export const QUIET_MAX_MS = 15 * 60 * 1000
+/** The most a wake's one-line row shows. */
+const MAX_WAKE_LINE = 120
+
+/**
+ * The one dim line a wake's row draws (GRIM-425): `Brigade: ` and what woke the lead, each item of the prompt in a few
+ * words: who wrote, who went quiet, or a note's first line. The stored prompt is unchanged.
+ */
+export function wakeLine(text: string): string {
+  // The blocks after an inbox entry's head are the sender's own text, up to the next entry: none of it is shown.
+  let isBody = false
+  const said = text.slice(WAKE_HEAD.length).split(/\n\n/).flatMap(block => {
+    const first = block.trim().split('\n')[0] ?? ''
+    if (isBody && !first.startsWith('[brigade] ')) return []
+    isBody = false
+    const wrote = /^\[brigade\] Brigade inbox, message \d+\..*member\("([^"]{1,80})"/.exec(first)
+    if (wrote) {
+      isBody = true
+      return [`${wrote[1]} wrote`]
+    }
+    const quiet = /^Brigade \(plugin note\): (.{1,400}?) went idle or stopped/.exec(first)
+    if (quiet) return [`${quiet[1]} went quiet`]
+    if (first.startsWith('[brigade] ')) return [first.slice('[brigade] '.length)]
+    return first.startsWith('Brigade (plugin note): ') ? [first.slice('Brigade (plugin note): '.length)] : []
+  })
+  const line = `Brigade: ${said.length === 0 ? 'woke the lead' : said.join('; ')}`.replace(/[\x00-\x1f\x7f]/g, ' ')
+  return line.length > MAX_WAKE_LINE ? `${line.slice(0, MAX_WAKE_LINE - 1)}…` : line
+}
+
+// The routine rule is shared with the service (routine.ts).
+// @ts-ignore TS5097: Node needs the extension.
+export { QUIET_MAX_MS } from './routine.ts'
 
 /** One line for the chat: a queue entry with its number, or a note of the mod's own with what follows its outcome. */
 type Item = { text: string; n?: number; outcome?: (landed: boolean) => void; routine?: number }
@@ -53,6 +87,29 @@ export function serial<T>(act: () => Promise<T>): Promise<T> {
   const done = outlet.then(act, act)
   outlet = done.catch(() => undefined)
   return done
+}
+
+/** Told the launch folder of each entry's sender that is no member of the service, once per entry (GRIM-425). */
+let onHeard: ((folder: string) => void) | undefined
+/** The entries whose folder was told. */
+const heardOf = new Set<number>()
+const MAX_HEARD = 1000
+
+/**
+ * Tells `heard` the launch folder of each entry's sender that is no member of the service, once per entry number in
+ * `told`, for the quiet-member watch (GRIM-425). Its trouble stops no entry.
+ */
+export function tellFolders(entries: readonly { n: number; folder?: unknown }[], told: Set<number>, heard: (folder: string) => void): void {
+  for (const entry of entries) {
+    if (typeof entry.folder !== 'string' || told.has(entry.n)) continue
+    if (told.size >= MAX_HEARD) told.clear()
+    told.add(entry.n)
+    try {
+      heard(entry.folder)
+    } catch {
+      // As above.
+    }
+  }
 }
 
 /** The timer that wakes the lead for a routine note that waited QUIET_MAX_MS. */
@@ -83,7 +140,7 @@ async function askQueue($: EngineInterface, queue: { wait: true; ride: boolean }
   }
 }
 
-const isEntry = (v: unknown): v is { n: number; text: string; routine?: true } =>
+const isEntry = (v: unknown): v is { n: number; text: string; routine?: true; folder?: unknown } =>
   Number.isSafeInteger((v as { n?: unknown } | null)?.n) && typeof (v as { text?: unknown }).text === 'string' && ((v as { text: string }).text).startsWith('[brigade] ')
 
 // The engine took these: each entry is told to the service, each note learns it landed.
@@ -116,9 +173,8 @@ async function mayWake($: EngineInterface): Promise<boolean> {
   const now = await $.clock.now()
   // Read again after the wait: an entry that came meanwhile and wakes the lead goes now.
   if (wakes()) return true
-  const waiting = pending.flatMap(item => (item.routine === undefined ? [] : [item.routine]))
-  if (waiting.length === 0) return false
-  const left = Math.min(...waiting) + QUIET_MAX_MS - now
+  const left = routineLeft(pending.map(item => item.routine), now)
+  if (left === Infinity) return false
   if (left <= 0) return true
   dueTimer?.cancel()
   dueTimer = $.clock.after(left, () => void drain($).catch(() => undefined))
@@ -193,6 +249,7 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
     }
     backoff = BACKOFF_MS
     const entries = answer.entries.filter(isEntry)
+    if (onHeard) tellFolders(entries, heardOf, onHeard)
     // Routine messages alone that came as the lead's turn ended go back to the service, to wait for its next turn
     // (GRIM-403): they would wake the lead on their own.
     if (!busy && entries.length > 0 && entries.every(entry => entry.routine === true)) {
@@ -210,8 +267,10 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
 }
 
 /** The plugin's load in a session (register.tsx's session.start calls it): one loop on the queue. */
-export async function leadRelayStart($: EngineInterface): Promise<void> {
+export async function leadRelayStart($: EngineInterface, heard?: (folder: string) => void): Promise<void> {
   const mine = ++generation
+  onHeard = heard
+  heardOf.clear()
   pending = []
   holding.clear()
   busy = false

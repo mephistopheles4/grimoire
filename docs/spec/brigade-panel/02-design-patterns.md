@@ -1,5 +1,20 @@
 # Brigade panel design patterns
 
+<!-- toc -->
+
+- [One snapshot, one view, each its own drawing](#one-snapshot-one-view-each-its-own-drawing)
+- [The lead reads what the pane shows](#the-lead-reads-what-the-pane-shows)
+- [The page loads only itself](#the-page-loads-only-itself)
+- [Allow and the level are the owner's presses](#allow-and-the-level-are-the-owners-presses)
+- [A raise of the level must be logged](#a-raise-of-the-level-must-be-logged)
+- [A lead's records are its own](#a-leads-records-are-its-own)
+- [Watches note once and keep memory only](#watches-note-once-and-keep-memory-only)
+- [The page and the mod deliver the lead's queue](#the-page-and-the-mod-deliver-the-leads-queue)
+- [Reads are checked, capped and drawn as text](#reads-are-checked-capped-and-drawn-as-text)
+- [Refusals name their next step](#refusals-name-their-next-step)
+
+<!-- /toc -->
+
 ## One snapshot, one view, each its own drawing
 
 The rules for which cards show, their groups, their words and the level's
@@ -66,6 +81,14 @@ The quiet watch, the pull request watch and the roster reminder are plain
 TypeScript modules with no engine import, so `node --test` runs them. They
 keep their state in module memory, hand the lead one note when something
 changes, tell nothing while the lead works, and only what still stands after.
+The quiet watch holds the service's routine rule
+([`routine.ts`](../../../brigade/routine.ts); GRIM-425): a note that names only
+members whose record says their turn ended on a routine word goes to the lead
+relay as routine, and waits as a routine message does. A member the watch
+follows by its session file counts as heard when it messages its lead through
+the service: the relay hands the watch the launch folder its queue entry
+carries, once an entry, and the card whose one session row ran there is heard.
+That folder is the sender's own word, as a cross-session message's name is.
 [No idle rule](../../adr/0019-the-brigade-mod-holds-no-idle-rule.md)
 
 ## The page and the mod deliver the lead's queue
@@ -79,6 +102,15 @@ code, and the page asks again. In Claude Code the mod's lead relay holds the
 queue call and puts each entry in as a prompt between turns, or on the next
 tool result while the lead works, one prompt after another with Incantation's
 voice relay. The mod's own notes take the same path.
+
+How a wake shows differs by app. In Claude Code a wake is the mod's prompt, and
+its row draws as one dim line naming what woke the lead, such as `Brigade:
+worker wrote` or `Brigade: build-1 went quiet`, in every view: the engine puts a
+plugin's prompt under a speaker label and calls a short one expanded, so the
+full text shows in no view of the chat, while the stored prompt and what the
+lead reads keep it. A member's own words never reach that line. In Codex and
+Antigravity the page puts the wake note's text into the chat as the app draws
+any such message, with its `[brigade]` tag, and no plugin draws it shorter.
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
 ## Reads are checked, capped and drawn as text

@@ -83,6 +83,8 @@ export type DispatchRecord = {
   inbox?: true
   request?: Request
   answered: Answered[]
+  /** The `stateAt` of an ended turn whose last message was routine (ROUTINE in members.ts), for the mod's quiet-member watch to hold its note (GRIM-425). */
+  routineEnd?: number
 }
 
 export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(record.state)
@@ -131,6 +133,7 @@ const isRecord = shape({
   'config?': v => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
   'session?': isSession,
   'inbox?': v => v === true,
+  'routineEnd?': count,
   // A record saved before spec 0033 has none of the last four (S3.5).
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),

@@ -142,11 +142,17 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Quiet traffic
 
-**C51.** A wake of the relay's opens with its fixed first line, and its row draws as one dim Brigade line on every surface; the owner's prompt, another plugin's, a heard line and the full view keep theirs. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L216), "a wake's row draws as one dim Brigade line on every surface; the owner's prompt, another plugin's and the full view keep theirs".
+**C51.** A wake of the relay's opens with its fixed first line, and its row draws as one dim Brigade line on every surface, in the expanded view too; the owner's prompt, another plugin's and a heard line keep theirs. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L232), "a wake's row draws as one dim Brigade line on every surface; expanded too (GRIM-425); the owner's prompt and another plugin's keep theirs".
 
 **C52.** The lead's turn start and end tell the service whether routine messages may ride. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L206), "the lead's turn start and end tell the service whether routine messages may ride".
 
 **C53.** A pull request note that names only target branches that moved, none in conflict, is routine: it wakes no idle lead until 15 minutes pass, and goes with the next prompt that wakes it. Test: [`tests/brigade-prs.test.mjs`](../../../tests/brigade-prs.test.mjs#L307), "GRIM-403: a reminder of moves alone, none in conflict, is routine; one with a conflict, a ready line or a failed read wakes" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13535), "GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13545), "GRIM-403: a reminder that a target branch moved goes with the next prompt that wakes the lead".
+
+**C65.** A wake's line names what woke the lead in a few words, who wrote, who went quiet or a note's first line, and none of a member's own text. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L253), "GRIM-425: a wake line names what woke the lead in a few words, and shows no member text".
+
+**C66.** A quiet note that names only members whose turn ended on a routine word is routine; one that names any other is not, and the routine one is still made. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L404), "GRIM-425: a note that names only turns that ended on routine text is routine; one naming any other turn is not".
+
+**C67.** A message through the service from a session's launch folder is a report from the card whose one row ran there, and the relay tells the watch each entry's folder once. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L420), "GRIM-425: a send through the service from a session's launch folder is a report from the card whose one row has that folder" · [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L264), "GRIM-425: an entry's sender folder is told to the watch once per entry, an entry with none tells nothing, and a throw stops none".
 
 ## Several pull requests on a card
 

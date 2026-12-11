@@ -299,7 +299,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
-  heardFrom, landed as quietLanded, newWatch, quietCheck, recordRows, released as quietReleased, sentTo,
+  heardFrom, heardIn, landed as quietLanded, newWatch, quietCheck, recordRows, released as quietReleased, sentTo,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
@@ -336,7 +336,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  leadPost, leadRelayStart, WAKE_HEAD,
+  leadPost, leadRelayStart, WAKE_HEAD, wakeLine,
 // @ts-ignore TS5097: Node needs the extension.
 } from './lead-relay.ts'
 import {
@@ -718,7 +718,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
         const q = quietCheck(watch, served.cards, served.rows, now)
         if (q !== undefined) {
           // Through the lead relay, the one path of every Brigade line into the chat (lead-relay.ts).
-          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)))
+          leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)), q.routine)
         }
       } catch {
         // No note this poll: the next one checks again.
@@ -4196,19 +4196,18 @@ async function pickFooter($: EngineInterface, l: Level) {
   }
 }
 
-/** What a Brigade wake's row in the transcript draws in place of the owner's message (GRIM-403). */
-const WAKE_ROW = 'Brigade woke the lead'
-
 // A wake of the lead relay's (lead-relay.ts) is the plugin's own prompt: its row draws as one dim line, not as the
-// owner's message. The full text shows where the view draws rows in full (ctrl+o, an export); the model reads it whole.
+// owner's message, the model reading it whole. The line draws in every view (GRIM-425): the engine puts a plugin's
+// prompt under a speaker label and calls such a row expanded whenever its body fits the label's cap, so a row that
+// passed when expanded drew the whole prompt in the chat. The stored prompt keeps the full text.
 function registerWakeRow(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'UserMessage', props: { origin: { kind: 'plugin' } } }, async ($, e, next) => {
     const origin = e.props.origin as { kind: string; name?: string }
-    if (origin.name !== $.plugin.name || e.props.isExpanded || !e.props.text.startsWith(WAKE_HEAD)) return next(e)
+    if (origin.name !== $.plugin.name || !e.props.text.startsWith(WAKE_HEAD)) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box>
-        <Text dimColor>{WAKE_ROW}</Text>
+        <Text dimColor>{wakeLine(e.props.text)}</Text>
       </Box>
     )
   }).catch(($, e, next) => next(e))
@@ -4321,7 +4320,7 @@ export const register: Register = on => {
     // After a reload Incantation's relay goes on with the listener this session started.
     void relayStart($).catch(() => undefined)
     // And the Brigade lead's queue comes into this chat (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
-    void leadRelayStart($).catch(() => undefined)
+    void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
     // The pane's key, asked for first, so that no turn of a model runs before it (spec 0033,
     // S5.2). A service that does not answer within 10 s leaves the pane with no Allow.
     let keyTimer: Timer | undefined

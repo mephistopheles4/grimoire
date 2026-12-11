@@ -400,3 +400,35 @@ test('C14: an incomplete read of the records notes nothing for a card that had a
   assert.equal(pollRecords(w, cards, [], 40 * GRACE_MS), undefined, 'record gone');
   assert.equal(pollRecords(w, cards, [], 50 * GRACE_MS), undefined, 'still not gone');
 });
+
+test('GRIM-425: a note that names only turns that ended on routine text is routine; one naming any other turn is not', () => {
+  const now = 1000 + GRACE_MS;
+  const check = (members, cards) => {
+    const w = newWatch();
+    const { cards: all, rows } = recordRows(w, cards, new Map(), members, true, now);
+    return found(w, all, rows, now);
+  };
+  const one = [card('build-1', { since: 0 })];
+  const two = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
+  assert.equal(check([{ ...member('build-1', 'idle', 1000), isRoutineEnd: true }], one)?.routine, true);
+  assert.equal(check([member('build-1', 'idle', 1000)], one)?.routine, false, 'ended on real text or nothing');
+  assert.equal(check([{ ...member('build-1', 'idle', 1000), isRoutineEnd: true }, member('build-2', 'idle', 1000)], two)?.routine, false, 'mixed');
+  // A routine end is still noted, so the relay can hold it: it is not dropped.
+  assert.match(check([{ ...member('build-1', 'idle', 1000), isRoutineEnd: true }], one)?.text ?? '', /build-1 went idle or stopped/);
+});
+
+test("GRIM-425: a send through the service from a session's launch folder is a report from the card whose one row has that folder", async () => {
+  const { heardIn } = await import('../brigade/quiet.ts');
+  for (const [said, cwd] of [['H:\\src\\a', 'h:/src/a/'], ['/home/o/a', '/home/o/a']]) {
+    const w = newWatch();
+    const cards = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
+    const matched = new Map([['build-1', [{ name: 'build-1', status: 'idle', cwd, updatedAt: 0 }]], ['build-2', [{ name: 'build-2', status: 'idle', cwd: '/elsewhere', updatedAt: 0 }]]]);
+    heardIn(w, cards, matched, said, 5);
+    assert.deepEqual([...w.heard], [['build-1', 5]], said);
+    // The card heard from is not noted; the other still is.
+    assert.match(quietCheck(w, cards, matched, GRACE_MS + 10) ?? '', /^Brigade \(plugin note\): build-2 went idle/);
+  }
+  const w = newWatch();
+  heardIn(w, [card('build-1')], new Map([['build-1', [{ name: 'build-1', status: 'idle', cwd: '/home/o/A' }]]]), '/home/o/a', 5);
+  assert.equal(w.heard.size, 0, 'case counts off Windows');
+});

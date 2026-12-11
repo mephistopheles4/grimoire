@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { keepPiece } from '../messages.ts'
+import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 import type { Kept } from '../messages.ts'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
@@ -218,6 +219,10 @@ type Member = {
   deadline?: NodeJS.Timeout
   unread: string
   isUnreadCut: boolean
+  /** The last message it wrote in this turn, its first MAX_LAST characters: what the turn ended on (GRIM-425). */
+  last?: string
+  /** Its last word was a message to its lead, so the next text it writes starts a new last message. */
+  isLastSent?: boolean
   /** What it wrote, for the owner, once it has written in this run of the service. */
   kept?: Kept
   /** Set while not all of that is in its file. */
@@ -295,13 +300,15 @@ type LeadHeld = Held & {
   from?: string
   /** A routine kind's message (ROUTINE), with when it came and the timer that lets it wake the lead at QUIET_MAX_MS. */
   routine?: { at: number; timer: NodeJS.Timeout }
+  /** The folder a sender that is no member of the service says it was launched in, for the lead's quiet-member watch to match to a session (GRIM-425). */
+  folder?: string
 }
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (0055, S5.2). */
 type Deliverer = { connection: string; at: number; waiting: number; leave?: () => void; ride?: boolean }
 
 /** One entry a deliverer takes out to its chat, by its number. */
-export type Delivery = { n: number; text: string; routine?: true }
+export type Delivery = { n: number; text: string; routine?: true; folder?: string }
 /** What a deliverer says of an entry: the chat took it, refused it, never answered, or it waited for the owner's own message. */
 export type DeliveryOutcome = 'taken' | 'refused' | 'silent' | 'deferred'
 
@@ -417,20 +424,11 @@ const DELIVERER_MS = 60 * 1000
 const OUT_MS = 30 * 1000
 /** After this many failed tries an entry goes to the pull (S5.3). */
 const MAX_DELIVERY_TRIES = 3
-/** The longest a routine message waits for a turn of its lead's before it wakes the lead (GRIM-403). */
-export const QUIET_MAX_MS = 15 * 60 * 1000
-
-/**
- * The routine kinds of a member's message to its lead (GRIM-403), a closed list: a message of one waits for the lead's
- * next turn, or QUIET_MAX_MS, and any other message wakes the lead. A message the same as one the member sent this lead
- * in the last hour that went out is a repeat, routine too. A lead's message is never routine.
- */
-export const ROUTINE = {
-  /** The whole answer head-chef's check asks a waiting member for. */
-  moving: (text: string) => /^moving\.?$/i.test(text.trim()),
-  /** A progress line: its first line begins so. */
-  progress: (text: string) => text.startsWith('PROGRESS:'),
-} as const
+/** The most of a turn's last message kept to test it for ROUTINE: more than any routine one. */
+const MAX_LAST = 200
+/** The longest launch folder an entry carries to its lead's chat. */
+const MAX_FOLDER = 1000
+export { QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 const MAX_ANSWERED = 1000
 const SHOWN_ANSWERED = 10
 
@@ -658,6 +656,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const prevState = record.state
     record.state = state
     record.stateAt = Date.now()
+    // A turn whose last word was routine text, or a message to its lead, says so in the record, for the mod's
+    // quiet-member watch (GRIM-425): the lead heard from it, or will at its next turn.
+    if (state === 'idle' && member.last !== undefined && isRoutineWord(member.last, member.isLastSent === true)) record.routineEnd = record.stateAt
+    else delete record.routineEnd
+    if (state === 'working') {
+      member.last = undefined
+      member.isLastSent = false
+    }
     // A member that works again, at its lead's word or its own, is no longer paused (0052, S4).
     if (state === 'working') member.paused = false
     if (reason) record.reason = reason
@@ -867,6 +873,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const whole = member.unread + (isNew ? `\n\n${piece}` : piece)
       member.unread = whole.slice(-MAX_READ)
       member.isUnreadCut ||= whole.length > MAX_READ
+      member.last = (isNew || member.last === undefined || member.isLastSent ? piece : member.last + piece).slice(0, MAX_LAST)
+      member.isLastSent = false
     },
     asks: asked => void ask(member, asked),
     withdrawn: asked => elsewhere(member, asked),
@@ -1264,8 +1272,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
     const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
+    // A session the service runs no member for may be one the lead tracks by its session file (GRIM-425).
+    if (who.member === undefined && typeof who.folder === 'string' && who.folder !== '' && who.folder.length <= MAX_FOLDER) held.folder = who.folder
     if (who.member !== undefined) {
       held.from = who.member.record.id
+      // A message to its lead is its last word until it writes more, for the quiet-member watch (GRIM-425).
+      who.member.last = String(message).slice(0, MAX_LAST)
+      who.member.isLastSent = true
       if (isRoutine(inbox, held.from, message)) {
         const timer = setTimeout(() => {
           if (held.routine?.timer !== timer) return
@@ -1375,7 +1388,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       timer.unref()
       held.out = { connection: caller.connection, timer }
     }
-    return going.map(held => ({ n: held.n, text: INBOX_SAYS.entry(held.n, held.firstLine, held.text), ...(held.routine ? { routine: true } : {}) }))
+    return going.map(held => ({ n: held.n, text: INBOX_SAYS.entry(held.n, held.firstLine, held.text), ...(held.routine ? { routine: true } : {}), ...(held.folder === undefined ? {} : { folder: held.folder }) }))
   }
 
   function onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void {
@@ -1454,7 +1467,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       })
       going = signal.aborted ? [] : deliverable(caller, lead, settings.maxHeld)
     }
-    return { text: JSON.stringify({ entries: going.map(({ n, text, routine }) => ({ n, text: `[brigade] ${text}`, ...(routine ? { routine: true } : {}) })) }) }
+    return { text: JSON.stringify({ entries: going.map(({ n, text, routine, folder }) => ({ n, text: `[brigade] ${text}`, ...(routine ? { routine: true } : {}), ...(folder === undefined ? {} : { folder }) })) }) }
   }
 
   /** A lead's wait on its own inbox: at once when a message may go by pull, else up to WAIT_MS for one (S5.4). */
