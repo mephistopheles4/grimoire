@@ -46,6 +46,13 @@ harness and every system.
 [Lead id decision](../../adr/0051-a-lead-is-whoever-names-its-brigade-id.md) ·
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
+The service gathers what a lead's view needs once, into one snapshot of a
+written, versioned shape, and every adapter only reads it and draws: the
+Brigade pane, the Brigade panel in an app or a browser, and the lead's own
+`view` tool. Rules stay in the service and acts stay its tools, so the
+surfaces cannot disagree about the data, and a new surface needs no gathering
+of its own. [One snapshot decision](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md)
+
 Claude Code members run over the same protocol as the others, through an
 adapter the plugin installs from its lockfile, on the owner's own Claude Code.
 One route serves every harness, at the cost of an extra pinned dependency.

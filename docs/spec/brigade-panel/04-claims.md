@@ -16,6 +16,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Dismissing and movement](#dismissing-and-movement)
 - [Quiet traffic](#quiet-traffic)
 - [Several pull requests on a card](#several-pull-requests-on-a-card)
+- [The view snapshot](#the-view-snapshot)
 
 <!-- /toc -->
 
@@ -147,6 +148,12 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C53.** A pull request note that names only target branches that moved, none in conflict, is routine: it wakes no idle lead until 15 minutes pass, and goes with the next prompt that wakes it. Test: [`tests/brigade-prs.test.mjs`](../../../tests/brigade-prs.test.mjs#L307), "GRIM-403: a reminder of moves alone, none in conflict, is routine; one with a conflict, a ready line or a failed read wakes" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13535), "GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13545), "GRIM-403: a reminder that a target branch moved goes with the next prompt that wakes the lead".
 
+**C65.** A wake's line names what woke the lead in a few words, who wrote, who went quiet or a note's first line, and none of a member's own text. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L253), "GRIM-425: a wake line names what woke the lead in a few words, and shows no member text".
+
+**C66.** A quiet note that names only members whose turn ended on a routine word is routine; one that names any other is not, and the routine one is still made. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L404), "GRIM-425: a note that names only turns that ended on routine text is routine; one naming any other turn is not".
+
+**C67.** A message through the service from a session's launch folder is a report from the card whose one row ran there, and the relay tells the watch each entry's folder once. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L420), "GRIM-425: a send through the service from a session's launch folder is a report from the card whose one row has that folder" · [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L264), "GRIM-425: an entry's sender folder is told to the watch once per entry, an entry with none tells nothing, and a throw stops none".
+
 ## Several pull requests on a card
 
 **C54.** A card carries up to three pull requests, each one shows in Pull requests, and the lead gets a note for each of them. Test: [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L624), "GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with its…" · [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L4550), "GRIM-415: the PR rows hold one row for each pull request a card carries, each…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L247), "GRIM-415 C2: a card with several pull requests gets a note for each of them…".
@@ -161,9 +168,14 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C59.** Open and draft pull requests that stack on one another show in Pull requests as one entry, `Stack of N`, with each layer listed from the top down with its mark, each opening its own; the gh run's base and head names link the layers and are not kept. Test: [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L762), "GRIM-415 C59: a pull request stacks on the listed one…" · [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L4559), "GRIM-415 C59: open and draft pull requests that stack…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13558), "GRIM-415 C59: on the Pull requests tab a stack is one entry…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L832), "GRIM-415 C59: in Pull requests a stack is one entry…" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L597), "GRIM-415 C59: a stack reaches the panel…".
 
+## The view snapshot
 
-**C60.** A wake's line names what woke the lead in a few words, who wrote, who went quiet or a note's first line, and none of a member's own text. Test: [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L253), "GRIM-425: a wake line names what woke the lead in a few words, and shows no member text".
+**C60.** No surface keeps a timer for lead data: the page, its app and browser adapters and the mod's pane each hold one call for the snapshot at a time. No test yet: GRIM-426 adds a source check and a count of calls.
 
-**C61.** A quiet note that names only members whose turn ended on a routine word is routine; one that names any other is not, and the routine one is still made. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L404), "GRIM-425: a note that names only turns that ended on routine text is routine; one naming any other turn is not".
+**C61.** A card's word and group come from `cardLook` alone: a failed member with no roster card is "failed", under Working, in the snapshot, the pane and the page, and no surface works out a look from a raw state. No test yet: GRIM-426 adds it.
 
-**C62.** A message through the service from a session's launch folder is a report from the card whose one row ran there, and the relay tells the watch each entry's folder once. Test: [`tests/brigade-quiet.test.mjs`](../../../tests/brigade-quiet.test.mjs#L420), "GRIM-425: a send through the service from a session's launch folder is a report from the card whose one row has that folder" · [`brigade/lead-relay.test.ts`](../../../brigade/lead-relay.test.ts#L264), "GRIM-425: an entry's sender folder is told to the watch once per entry, an entry with none tells nothing, and a throw stops none".
+**C62.** A surface keeps the snapshot fields it knows and ignores the rest; a snapshot of a shape version it does not read draws one fixed line with its next step and no lead data. No test yet: GRIM-426 adds it.
+
+**C63.** The mod's snapshot read and its report of the lead's state go through one client, which meets a missing service, a refusal and an answer that does not parse with one fixed outcome each. No test yet: GRIM-426 adds it.
+
+**C64.** The pane and a browser page given the same snapshot show the same Sessions groups, titles and status words. No test yet: GRIM-426 adds it, and checks it by hand with a working, a waiting, a failed and a done member.

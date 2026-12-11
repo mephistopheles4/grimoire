@@ -14,6 +14,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Code tools](#code-tools)
 - [Leads](#leads)
 - [Quiet traffic](#quiet-traffic)
+- [The view snapshot](#the-view-snapshot)
 
 <!-- /toc -->
 
@@ -155,10 +156,26 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C59.** A routine message no turn takes wakes the lead after 15 minutes; the lead's turn end stops the ride, and a ride call takes a boolean alone. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L805), "GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L819), "GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone".
 
-**C60.** A member's turn that ends idle on a bare moving or a `PROGRESS:` line marks its record with `routineEnd` equal to its `stateAt`; one that ends on other text, or none, does not, and working again clears it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2025), "GRIM-425: a turn that ends on routine text marks its record with the turn end; real text, none, or a new turn clears it".
+**C67.** A member's turn that ends idle on a bare moving or a `PROGRESS:` line marks its record with `routineEnd` equal to its `stateAt`; one that ends on other text, or none, does not, and working again clears it. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2025), "GRIM-425: a turn that ends on routine text marks its record with the turn end; real text, none, or a new turn clears it".
 
-**C61.** A turn whose last word was a message to its lead marks its record too, routine or not; text written after the message counts instead. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2052), "GRIM-425: a turn whose last word was a send to its lead marks its record; text written after the send counts instead".
+**C68.** A turn whose last word was a message to its lead marks its record too, routine or not; text written after the message counts instead. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2052), "GRIM-425: a turn whose last word was a send to its lead marks its record; text written after the send counts instead".
 
-**C62.** A message to a lead from a session the service runs no member for carries that session's launch folder on its queue entry; a member's carries none. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2078), "GRIM-425: a message to a lead from a session the service runs no member for carries that session's launch folder; a member's carries none".
+**C69.** A message to a lead from a session the service runs no member for carries that session's launch folder on its queue entry; a member's carries none. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2078), "GRIM-425: a message to a lead from a session the service runs no member for carries that session's launch folder; a member's carries none".
 
-**C63.** An app lead's wake note for a routine turn end alone waits its time, then goes; one that comes with a wake note that wakes the lead goes with it, and one held when a waking inbox line goes to the page goes next. Test: [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L972), "GRIM-425: an app lead's wake for a member whose turn ended on a routine word waits for a wake note or inbox line that is not routine, or its time; any other wakes at once".
+**C70.** An app lead's wake note for a routine turn end alone waits its time, then goes; one that comes with a wake note that wakes the lead goes with it, and one held when a waking inbox line goes to the page goes next. Test: [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs#L972), "GRIM-425: an app lead's wake for a member whose turn ended on a routine word waits for a wake note or inbox line that is not routine, or its time; any other wakes at once".
+
+## The view snapshot
+
+**C60.** Every snapshot the service builds, for each audience, passes `checkView` and carries the header; its keys are the same for a lead on every harness, and none names a harness or an operating system. No test yet: GRIM-426 adds it.
+
+**C61.** A held call with the current version answers within a second of a change to the built snapshot, answers "unchanged" after 20 seconds with none, and answers at once for another epoch; it holds up no restart. No test yet: GRIM-426 adds it.
+
+**C62.** `gh` runs at most once a minute for a repository, however many adapters look at its lead. No test yet: GRIM-426 adds it.
+
+**C63.** A snapshot's members come from the one query, and a lead id in another case finds the same members. No test yet: GRIM-426 adds it.
+
+**C64.** A report of a lead's kept state from anything but that lead's host with its pane key is refused in fixed words with a `NEXT:` line and changes no snapshot. No test yet: GRIM-426 adds it.
+
+**C65.** For a full lead (50 cards with three pull requests each, 50 to-dos, a full decision log, every usage source, 20 waiting entries), the page snapshot is at most 256 KiB and the lead's at most 24 KiB, and each cut has one `omitted` entry whose total matches what was gathered. No test yet: GRIM-426 adds it.
+
+**C66.** `view` answers the caller's own lead alone, with each pull request's title left out and listed as omitted for that audience. No test yet: GRIM-426 adds it.
