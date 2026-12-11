@@ -4197,11 +4197,13 @@ async function pickFooter($: EngineInterface, l: Level) {
 }
 
 // A wake of the lead relay's (lead-relay.ts) is the plugin's own prompt: its row draws as one dim line, not as the
-// owner's message. The full text shows where the view draws rows in full (ctrl+o, an export); the model reads it whole.
+// owner's message, the model reading it whole. The line draws in every view (GRIM-425): the engine puts a plugin's
+// prompt under a speaker label and calls such a row expanded whenever its body fits the label's cap, so a row that
+// passed when expanded drew the whole prompt in the chat. The stored prompt keeps the full text.
 function registerWakeRow(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'UserMessage', props: { origin: { kind: 'plugin' } } }, async ($, e, next) => {
     const origin = e.props.origin as { kind: string; name?: string }
-    if (origin.name !== $.plugin.name || e.props.isExpanded || !e.props.text.startsWith(WAKE_HEAD)) return next(e)
+    if (origin.name !== $.plugin.name || !e.props.text.startsWith(WAKE_HEAD)) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box>

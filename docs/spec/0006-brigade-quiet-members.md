@@ -496,10 +496,12 @@ prompt and the lead one turn for each such end.
 
 **What changes.**
 
-1. The service keeps, in memory, the first 200 characters of the last
-   message a member wrote in its current turn; a new turn clears it. When the
-   member's state moves to `idle` and that message passes `ROUTINE`, the
-   record gains `routineEnd`, equal to its `stateAt`; any other move, a new
+1. The service keeps, in memory, the first 200 characters of the member's
+   last word in its current turn: the last message it wrote, or a message it
+   sent its lead with `send`, whichever came last; a new turn clears it. When
+   the member's state moves to `idle` and that last word passes `ROUTINE`, or
+   was a message to its lead (which reached the lead, or waits for its next
+   turn as a routine one), the record gains `routineEnd`, equal to its `stateAt`; any other move, a new
    turn included, deletes it. The record holds a time, never the text.
 2. The mod reads `routineEnd` only when it equals the record's `stateAt`, so
    a stale mark marks nothing.
@@ -519,7 +521,8 @@ ended member's record never does, since its move to an end deletes it.
 **Claims.**
 
 - **C18.** A turn ending on "moving" or a `PROGRESS:` line, a continued piece
-  included, sets `routineEnd` to `stateAt`; one ending on other text, or
+  included, or on a `send` to its lead, sets `routineEnd` to `stateAt`; text
+  written after the send counts instead; one ending on other text, or
   none, does not; working again clears it. Test: `brigade/service/members.test.mjs`.
 - **C19.** A note naming only such cards is routine; one naming any other is
   not, and the routine one is still made. Test: `tests/brigade-quiet.test.mjs`.

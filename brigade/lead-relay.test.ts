@@ -229,7 +229,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
-  test("a wake's row draws as one dim Brigade line on every surface; the owner's prompt, another plugin's and the full view keep theirs", async $ => {
+  test("a wake's row draws as one dim Brigade line on every surface; expanded too (GRIM-425); the owner's prompt and another plugin's keep theirs", async $ => {
     const row = (surface: string, text: string, origin: object, isExpanded = false) =>
       ({ plugin: 'grimoire', surface, component: 'UserMessage', props: { text, origin, isExpanded } }) as never
     const shows = async (r: never) => {
@@ -243,7 +243,7 @@ describe('lead relay', () => {
       const own = await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }))
       expect(own).toContain('Brigade: worker wrote')
       expect(own).not.toContain('Done: PR 12.')
-      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }, true))).not.toContain('Brigade: ')
+      expect(await shows(row(surface, wake, { kind: 'plugin', name: 'grimoire' }, true))).toContain('Brigade: worker wrote')
       expect(await shows(row(surface, wake, { kind: 'composer' }))).not.toContain('Brigade: ')
       expect(await shows(row(surface, wake, { kind: 'plugin', name: 'other' }))).not.toContain('Brigade: ')
       expect(await shows(row(surface, '[voice] Heard: "go"', { kind: 'plugin', name: 'grimoire' }))).not.toContain('Brigade: ')

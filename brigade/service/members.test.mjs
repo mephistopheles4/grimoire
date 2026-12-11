@@ -2048,3 +2048,29 @@ test('GRIM-425: a turn that ends on routine text marks its record with the turn 
   await until(() => recordOf('worker').state === 'working');
   assert.equal(recordOf('worker').routineEnd, undefined, 'cleared once it works again');
 });
+
+test('GRIM-425: a turn whose last word was a send to its lead marks its record; text written after the send counts instead', { timeout: 20000 }, async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const id = idOf(await lead.call('status'));
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  const { events } = harness.members.get('worker');
+  const turn = async (act) => {
+    events.state('working');
+    await until(() => recordOf('worker').state === 'working');
+    await act();
+    events.state('idle');
+    await until(() => recordOf('worker').state === 'idle');
+    return recordOf('worker');
+  };
+  for (const message of ['PROGRESS: step 2', 'Blocked: CI is red.']) {
+    const record = await turn(() => (events.text('Sending it.', true), member.call('send', { member: id, message })));
+    assert.equal(record.routineEnd, record.stateAt, message);
+  }
+  const after = await turn(async () => {
+    await member.call('send', { member: id, message: 'PROGRESS: x' });
+    events.text('Found a bug I have not told you of.', false);
+  });
+  assert.equal(after.routineEnd, undefined, 'real text after the send');
+});

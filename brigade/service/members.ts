@@ -220,6 +220,8 @@ type Member = {
   isUnreadCut: boolean
   /** The last message it wrote in this turn, its first MAX_LAST characters: what the turn ended on (GRIM-425). */
   last?: string
+  /** Its last word was a message to its lead, so the next text it writes starts a new last message. */
+  isLastSent?: boolean
   /** What it wrote, for the owner, once it has written in this run of the service. */
   kept?: Kept
   /** Set while not all of that is in its file. */
@@ -662,10 +664,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const prevState = record.state
     record.state = state
     record.stateAt = Date.now()
-    // A turn that ends on routine text says so in the record, for the mod's quiet-member watch (GRIM-425).
-    if (state === 'idle' && member.last !== undefined && (ROUTINE.moving(member.last) || ROUTINE.progress(member.last))) record.routineEnd = record.stateAt
+    // A turn whose last word was routine text, or a message to its lead, says so in the record, for the mod's
+    // quiet-member watch (GRIM-425): the lead heard from it, or will at its next turn.
+    if (state === 'idle' && member.last !== undefined && (member.isLastSent || ROUTINE.moving(member.last) || ROUTINE.progress(member.last))) record.routineEnd = record.stateAt
     else delete record.routineEnd
-    if (state === 'working') member.last = undefined
+    if (state === 'working') {
+      member.last = undefined
+      member.isLastSent = false
+    }
     // A member that works again, at its lead's word or its own, is no longer paused (0052, S4).
     if (state === 'working') member.paused = false
     if (reason) record.reason = reason
@@ -875,7 +881,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const whole = member.unread + (isNew ? `\n\n${piece}` : piece)
       member.unread = whole.slice(-MAX_READ)
       member.isUnreadCut ||= whole.length > MAX_READ
-      member.last = (isNew || member.last === undefined ? piece : member.last + piece).slice(0, MAX_LAST)
+      member.last = (isNew || member.last === undefined || member.isLastSent ? piece : member.last + piece).slice(0, MAX_LAST)
+      member.isLastSent = false
     },
     asks: asked => void ask(member, asked),
     withdrawn: asked => elsewhere(member, asked),
@@ -1275,6 +1282,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
     if (who.member !== undefined) {
       held.from = who.member.record.id
+      // A message to its lead is its last word until it writes more, for the quiet-member watch (GRIM-425).
+      who.member.last = String(message).slice(0, MAX_LAST)
+      who.member.isLastSent = true
       if (isRoutine(inbox, held.from, message)) {
         const timer = setTimeout(() => {
           if (held.routine?.timer !== timer) return
