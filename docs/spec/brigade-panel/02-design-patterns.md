@@ -1,12 +1,32 @@
 # Brigade panel design patterns
 
-## One view, two drawings
+## One snapshot, one view, each its own drawing
 
 The rules for which cards show, their groups, their words and the level's
 words live in one shared file that imports nothing. The mod loads it in Claude
 Code, the service loads it to build a lead's snapshot, and the panel's page
 gets the same file wrapped as a script. Each surface keeps its own drawing.
 [Shared view](../../adr/0048-the-pane-and-the-panel-share-one-view.md)
+
+The service runs the shared `cardLook` for each card and puts the final word
+and group in the snapshot. The pane and the page draw what they are given and
+work out no look from a raw state; colours stay each surface's, keyed by the
+word. The pane and the page each hold one call for the snapshot, which the
+service answers on a change. The pane's mod makes that call, and its report of
+the lead's state, through one client that meets a missing service, a refusal
+and a bad answer the same way each time. Which cards are dismissed stays each
+surface's own.
+[One snapshot](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
+[Held call](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)
+
+## The lead reads what the pane shows
+
+The lead's `view` tool answers the same snapshot as the pane, built for the
+lead: capped at 24 KiB, by section on request, with outside text that no lead
+tool gave before (a pull request's title) left out and named as omitted.
+Every cut is named in the snapshot's header. A request's whole input and a
+member's messages stay reads of their own.
+[Caps decision](../../adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md)
 
 ## The page loads only itself
 
@@ -63,9 +83,12 @@ voice relay. The mod's own notes take the same path.
 
 ## Reads are checked, capped and drawn as text
 
-The mod reads what the service, the roster tool and the transcript wrote with
-a strict shape check and a size cap. A file that fails is told of in its own
-tab, and the rest still draws. Control sequences and hidden characters do not
+The mod reads the files it keeps for the lead, before it reports them, with a
+strict shape check and a size cap. Every surface checks the snapshot with the
+shared `checkView`, and a section
+that fails is told of in its own tab while the rest still draws. A snapshot of
+a shape version the surface does not read draws one fixed line and no lead
+data. [Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md) Control sequences and hidden characters do not
 reach the pane, and the page draws each hidden character visibly.
 
 ## Refusals name their next step

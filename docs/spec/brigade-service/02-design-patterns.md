@@ -9,6 +9,8 @@
 - [A request is held, never allowed by a model](#a-request-is-held-never-allowed-by-a-model)
 - [Messages wait in an inbox](#messages-wait-in-an-inbox)
 - [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
+- [A lead's view is gathered once](#a-leads-view-is-gathered-once)
+- [A change is told by a held call](#a-change-is-told-by-a-held-call)
 - [Code tools read local disks and run nothing of the worktree's](#code-tools-read-local-disks-and-run-nothing-of-the-worktrees)
 - [Refusals come from fixed tables](#refusals-come-from-fixed-tables)
 
@@ -99,6 +101,40 @@ wakes the lead goes with it, the Brigade mod says the lead's turn runs, or 15
 minutes pass. The routine kinds are a closed list in `members.ts`: every other
 message wakes the lead, and needs no tuning.
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
+
+## A lead's view is gathered once
+
+The service builds each lead's snapshot, `brigade.view/1`, from what it holds
+or reads: member records and figures, requests and the owner's list, an app
+lead's roster, ticks, log, marks and level, its `gh` results and its usage
+sources. No adapter reads a file, runs `gh` or asks a host for lead data on its
+own. A lead's members come from one query, keyed by the Brigade lead id, and
+each card's final word and group from the shared `cardLook`.
+
+Some of a lead's state is kept by its own host: a Claude Code lead's mod keeps
+its roster, log, marks, ticks and level. That host reports them whenever they
+change, proven by its pane key, and stays their writer. The service keeps the
+last report in memory while the host is connected, and shows its time. A
+harness that alone can give a figure gives it in the same neutral field, and
+where a harness has none the field is absent.
+
+A snapshot carries a header (schema, epoch, version, lead, audience, build
+time, what was left out and which sections failed). It holds no path, session
+id, token, key or link with a code in it, and names no harness or operating
+system as a key. Each member lists the acts the service would take now; the act
+itself still goes through its tool.
+[One snapshot decision](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
+[Caps decision](../../adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md) ·
+[Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md)
+
+## A change is told by a held call
+
+Each lead has a version that grows with any change to its snapshot's sources,
+and the service has an epoch for each start. An adapter asks with what it last
+drew, and the service answers once the snapshot differs, or after 20 seconds
+with no change. A held call holds up no restart. Only the service's own reads
+of `gh` and usage keep a timer, and they run once for all adapters.
+[Held call decision](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)
 
 ## Code tools read local disks and run nothing of the worktree's
 

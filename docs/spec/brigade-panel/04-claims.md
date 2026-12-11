@@ -16,6 +16,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Dismissing and movement](#dismissing-and-movement)
 - [Quiet traffic](#quiet-traffic)
 - [Several pull requests on a card](#several-pull-requests-on-a-card)
+- [The view snapshot](#the-view-snapshot)
 
 <!-- /toc -->
 
@@ -160,3 +161,15 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C58.** Each row in Pull requests carries its review mark: changes asked, then approved by the owner, then approved, then commented, from reviews by anyone but the author; the run keeps no review text, login or branch name. Test: [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L746), "GRIM-415 C6: each pull request takes one review mark…" · [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L780), "GRIM-415 C9: the run asks for the latest reviews…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13546), "GRIM-415 C58: the Pull requests tab marks each row with its review" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L810), "GRIM-415 C56, C57 and C58: several pull requests draw one chip…" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L583), "GRIM-415 C56 and C58: a card with several pull requests has each in pulls…".
 
 **C59.** Open and draft pull requests that stack on one another show in Pull requests as one entry, `Stack of N`, with each layer listed from the top down with its mark, each opening its own; the gh run's base and head names link the layers and are not kept. Test: [`tests/brigade-roster-rules.test.mjs`](../../../tests/brigade-roster-rules.test.mjs#L762), "GRIM-415 C59: a pull request stacks on the listed one…" · [`tests/brigade-view.test.mjs`](../../../tests/brigade-view.test.mjs#L4559), "GRIM-415 C59: open and draft pull requests that stack…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L13558), "GRIM-415 C59: on the Pull requests tab a stack is one entry…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L832), "GRIM-415 C59: in Pull requests a stack is one entry…" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L597), "GRIM-415 C59: a stack reaches the panel…".
+
+## The view snapshot
+
+**C60.** No surface keeps a timer for lead data: the page, its app and browser adapters and the mod's pane each hold one call for the snapshot at a time. No test yet: GRIM-426 adds a source check and a count of calls.
+
+**C61.** A card's word and group come from `cardLook` alone: a failed member with no roster card is "failed", under Working, in the snapshot, the pane and the page, and no surface works out a look from a raw state. No test yet: GRIM-426 adds it.
+
+**C62.** A surface keeps the snapshot fields it knows and ignores the rest; a snapshot of a shape version it does not read draws one fixed line with its next step and no lead data. No test yet: GRIM-426 adds it.
+
+**C63.** The mod's snapshot read and its report of the lead's state go through one client, which meets a missing service, a refusal and an answer that does not parse with one fixed outcome each. No test yet: GRIM-426 adds it.
+
+**C64.** The pane and a browser page given the same snapshot show the same Sessions groups, titles and status words. No test yet: GRIM-426 adds it, and checks it by hand with a working, a waiting, a failed and a done member.
