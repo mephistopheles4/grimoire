@@ -416,3 +416,19 @@ test('GRIM-425: a note that names only turns that ended on routine text is routi
   // A routine end is still noted, so the relay can hold it: it is not dropped.
   assert.match(check([{ ...member('build-1', 'idle', 1000), isRoutineEnd: true }], one)?.text ?? '', /build-1 went idle or stopped/);
 });
+
+test("GRIM-425: a send through the service from a session's launch folder is a report from the card whose one row has that folder", async () => {
+  const { heardIn } = await import('../brigade/quiet.ts');
+  for (const [said, cwd] of [['H:\\src\\a', 'h:/src/a/'], ['/home/o/a', '/home/o/a']]) {
+    const w = newWatch();
+    const cards = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
+    const matched = new Map([['build-1', [{ name: 'build-1', status: 'idle', cwd, updatedAt: 0 }]], ['build-2', [{ name: 'build-2', status: 'idle', cwd: '/elsewhere', updatedAt: 0 }]]]);
+    heardIn(w, cards, matched, said, 5);
+    assert.deepEqual([...w.heard], [['build-1', 5]], said);
+    // The card heard from is not noted; the other still is.
+    assert.match(quietCheck(w, cards, matched, GRACE_MS + 10) ?? '', /^Brigade \(plugin note\): build-2 went idle/);
+  }
+  const w = newWatch();
+  heardIn(w, [card('build-1')], new Map([['build-1', [{ name: 'build-1', status: 'idle', cwd: '/home/o/A' }]]]), '/home/o/a', 5);
+  assert.equal(w.heard.size, 0, 'case counts off Windows');
+});

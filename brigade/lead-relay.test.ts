@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { leadPost, SAID_WHILE_WORKING, WAKE_HEAD, wakeLine } from './lead-relay.ts'
+import { leadPost, SAID_WHILE_WORKING, tellFolders, WAKE_HEAD, wakeLine } from './lead-relay.ts'
 
 // The Brigade lead relay (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2 and S5.3, claim 10),
 // driven the way a Claude Code lead meets it: the service answers the mod's queue call, turns and tool calls go by,
@@ -75,7 +75,7 @@ function world(on: On) {
 
 type World = ReturnType<typeof world>
 const tick = () => new Promise<void>(res => setTimeout(res, 40))
-const offer = (w: World, ...entries: { n: number; text: string }[]) => {
+const offer = (w: World, ...entries: { n: number; text: string; folder?: string }[]) => {
   w.queue.push(entries)
   w.wake?.()
 }
@@ -259,5 +259,18 @@ describe('lead relay', () => {
     const long = wakeLine(`${WAKE_HEAD}\n\n[brigade] ${'x'.repeat(500)}`)
     expect(long.length).toBe(120)
     expect(long.endsWith('…')).toBe(true)
+  })
+
+  test("GRIM-425: an entry's sender folder is told to the watch once per entry, an entry with none tells nothing, and a throw stops none", () => {
+    const heard: string[] = []
+    const told = new Set<number>()
+    tellFolders([{ n: 1, folder: 'H:/src/a' }, { n: 2 }, { n: 3, folder: 7 }], told, folder => heard.push(folder))
+    tellFolders([{ n: 1, folder: 'H:/src/a' }, { n: 4, folder: '/b' }], told, folder => heard.push(folder))
+    expect(heard).toEqual(['H:/src/a', '/b'])
+    tellFolders([{ n: 5, folder: '/c' }, { n: 6, folder: '/d' }], told, folder => {
+      heard.push(folder)
+      throw new Error('watch')
+    })
+    expect(heard).toEqual(['H:/src/a', '/b', '/c', '/d'])
   })
 })

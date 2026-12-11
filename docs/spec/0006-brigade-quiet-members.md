@@ -510,8 +510,16 @@ prompt and the lead one turn for each such end.
    lead's next turn, a note that wakes the lead, or 15 minutes, as a routine
    message does. A note naming any other card goes as before. A turn that
    ends with no text, or with other text, is noted as before.
-4. A member seen only through a session file has no record mark and is noted
-   as before.
+4. A member seen only through a session file has no record. Its message to
+   the lead through the service's `send` is a report, as a cross-session
+   message is (S3.2): the service puts the launch folder the sender's
+   connection gave on the queue entry (`folder`, beside its text, never in
+   it), and only for a sender it runs no member for. The mod's lead relay
+   tells the watch each entry's folder once, and the watch marks heard each
+   card whose one session row has that `cwd`, compared with its separators one
+   way, no trailing one, and in one case for a Windows path. The folder is the
+   sender's own word, as a wrapper's name is: a session that gives another's
+   folder can close that card's window, as one that gives another's name can.
 
 **Rollback.** An older service writes no `routineEnd`, and the mod notes as
 before. An older service that loads a record holding `routineEnd` refuses it
@@ -526,6 +534,11 @@ ended member's record never does, since its move to an end deletes it.
   none, does not; working again clears it. Test: `brigade/service/members.test.mjs`.
 - **C19.** A note naming only such cards is routine; one naming any other is
   not, and the routine one is still made. Test: `tests/brigade-quiet.test.mjs`.
+- **C21.** A message to a lead from a session the service runs no member for
+  carries its launch folder; a member's carries none; the relay tells each
+  entry's folder once; the card whose row has that folder is heard and not
+  noted, and another card still is. Tests: `brigade/service/members.test.mjs`,
+  `brigade/lead-relay.test.ts`, `tests/brigade-quiet.test.mjs`.
 - **C20.** Live: with a lead, a member's turn that ends on `PROGRESS:` text
   brings no prompt until the lead's next turn or 15 minutes; one that ends on
   a real report wakes the lead. The lead's and the owner's check.

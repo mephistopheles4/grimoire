@@ -299,7 +299,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
-  heardFrom, landed as quietLanded, newWatch, quietCheck, recordRows, released as quietReleased, sentTo,
+  heardFrom, heardIn, landed as quietLanded, newWatch, quietCheck, recordRows, released as quietReleased, sentTo,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
@@ -4320,7 +4320,7 @@ export const register: Register = on => {
     // After a reload Incantation's relay goes on with the listener this session started.
     void relayStart($).catch(() => undefined)
     // And the Brigade lead's queue comes into this chat (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
-    void leadRelayStart($).catch(() => undefined)
+    void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
     // The pane's key, asked for first, so that no turn of a model runs before it (spec 0033,
     // S5.2). A service that does not answer within 10 s leaves the pane with no Allow.
     let keyTimer: Timer | undefined

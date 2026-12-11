@@ -83,6 +83,29 @@ export function serial<T>(act: () => Promise<T>): Promise<T> {
   return done
 }
 
+/** Told the launch folder of each entry's sender that is no member of the service, once per entry (GRIM-425). */
+let onHeard: ((folder: string) => void) | undefined
+/** The entries whose folder was told. */
+const heardOf = new Set<number>()
+const MAX_HEARD = 1000
+
+/**
+ * Tells `heard` the launch folder of each entry's sender that is no member of the service, once per entry number in
+ * `told`, for the quiet-member watch (GRIM-425). Its trouble stops no entry.
+ */
+export function tellFolders(entries: readonly { n: number; folder?: unknown }[], told: Set<number>, heard: (folder: string) => void): void {
+  for (const entry of entries) {
+    if (typeof entry.folder !== 'string' || told.has(entry.n)) continue
+    if (told.size >= MAX_HEARD) told.clear()
+    told.add(entry.n)
+    try {
+      heard(entry.folder)
+    } catch {
+      // As above.
+    }
+  }
+}
+
 /** The timer that wakes the lead for a routine note that waited QUIET_MAX_MS. */
 let dueTimer: { cancel(): void } | undefined
 
@@ -111,7 +134,7 @@ async function askQueue($: EngineInterface, queue: { wait: true; ride: boolean }
   }
 }
 
-const isEntry = (v: unknown): v is { n: number; text: string; routine?: true } =>
+const isEntry = (v: unknown): v is { n: number; text: string; routine?: true; folder?: unknown } =>
   Number.isSafeInteger((v as { n?: unknown } | null)?.n) && typeof (v as { text?: unknown }).text === 'string' && ((v as { text: string }).text).startsWith('[brigade] ')
 
 // The engine took these: each entry is told to the service, each note learns it landed.
@@ -221,6 +244,7 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
     }
     backoff = BACKOFF_MS
     const entries = answer.entries.filter(isEntry)
+    if (onHeard) tellFolders(entries, heardOf, onHeard)
     // Routine messages alone that came as the lead's turn ended go back to the service, to wait for its next turn
     // (GRIM-403): they would wake the lead on their own.
     if (!busy && entries.length > 0 && entries.every(entry => entry.routine === true)) {
@@ -238,8 +262,10 @@ async function loop($: EngineInterface, mine: number): Promise<void> {
 }
 
 /** The plugin's load in a session (register.tsx's session.start calls it): one loop on the queue. */
-export async function leadRelayStart($: EngineInterface): Promise<void> {
+export async function leadRelayStart($: EngineInterface, heard?: (folder: string) => void): Promise<void> {
   const mine = ++generation
+  onHeard = heard
+  heardOf.clear()
   pending = []
   holding.clear()
   busy = false

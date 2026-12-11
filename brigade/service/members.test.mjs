@@ -2074,3 +2074,19 @@ test('GRIM-425: a turn whose last word was a send to its lead marks its record; 
   });
   assert.equal(after.routineEnd, undefined, 'real text after the send');
 });
+
+test("GRIM-425: a message to a lead from a session the service runs no member for carries that session's launch folder; a member's carries none", { timeout: 20000 }, async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const id = idOf(await lead.call('status'));
+  const elsewhere = checkout(join(work, 'other'));
+  const session = await connect(at, { folder: elsewhere });
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  await session.call('send', { member: id, message: 'Blocked: from a session file.' });
+  await member.call('send', { member: id, message: 'Blocked: from a member.' });
+  const { entries } = await queueOf(lead, { wait: true });
+  const byText = text => entries.find(entry => entry.text.endsWith(text));
+  assert.equal(byText('from a session file.').folder, elsewhere);
+  assert.equal(byText('from a member.').folder, undefined);
+});
