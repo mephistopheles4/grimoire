@@ -131,6 +131,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   async function nextForChat(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
     const entry = (): { wake: Wake } | undefined => {
       const [first] = members.deliverable(who, lead, 1)
+      // A line that wakes the lead lets the routine wake notes held for it go next (routine.ts; GRIM-425).
+      if (first && first.routine === undefined) wakes?.waking(lead)
       return first && { wake: { id: `m${first.n}`, text: `${tagOf(who)} ${first.text}` } }
     }
     const now = entry()

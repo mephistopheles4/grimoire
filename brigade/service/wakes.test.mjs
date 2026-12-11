@@ -969,7 +969,7 @@ test('0055 claim 9: the Codex page delivers with the code its sentence names, an
   await codex.close();
 });
 
-test("GRIM-425: an app lead's wake for a member whose turn ended on a routine word waits for a wake that is not routine, or its time; any other wakes at once", async t => {
+test("GRIM-425: an app lead's wake for a member whose turn ended on a routine word waits for a wake note or inbox line that is not routine, or its time; any other wakes at once", async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
   const tickMs = async ms => {
     for (let left = ms; left > 0; ) {
@@ -1021,6 +1021,18 @@ test("GRIM-425: an app lead's wake for a member whose turn ended on a routine wo
   const both = got?.wake?.text ?? '';
   assert.match(both, /calm-2/);
   assert.match(both, /loud-1/);
+  wakes.sent('c9', L, got.wake.id, 'taken');
+
+  // A waking line from the lead inbox lets a held one go next.
+  poll = next();
+  ends('calm-3', 'd', true);
+  let third;
+  void poll.then(w => (third = w));
+  await tickMs(1_000);
+  assert.equal(third, undefined, 'held before the inbox line');
+  wakes.waking(L);
+  await tickMs(200);
+  assert.match(third?.wake?.text ?? '', /calm-3/, 'goes with the inbox line');
   wakes.close();
   pulls.close();
 });

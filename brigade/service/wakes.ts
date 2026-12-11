@@ -44,6 +44,8 @@ export type Wakes = {
   onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string, leadHost?: string): void
   onMemberAck(kind: 'send' | 'stop' | 'read' | 'wait' | 'take_over', leadUuid: string, memberId: string, state: State, stateAt: number, leadHost?: string): void
   next(connection: string, leadUuid: string, signal: AbortSignal): Promise<{ wake?: Wake }>
+  /** A line that wakes the lead went to its page from the lead inbox: routine wake notes held for it go next (GRIM-425). */
+  waking(leadUuid: string): void
   sent(connection: string, leadUuid: string, id: string, how: WakeOutcome): void
   verifyNote(leadUuid: string | undefined, host: string | undefined, isStranger: boolean, note: string): string
   pauseLine(leadUuid: string | undefined, host: string | undefined, isStranger: boolean): string | undefined
@@ -113,6 +115,8 @@ type LeadWake = {
   pendingPr?: PrNote
   /** When the pending PR note first waited, for the routine rule. */
   pendingPrAt?: number
+  /** A waking inbox line went to the page, so the routine wake notes held go with it (GRIM-425). */
+  isWoken?: boolean
   recheckPrsOnIdle: boolean
   pollingPrs: boolean
   watch: PrWatch
@@ -411,7 +415,8 @@ export function openWakes({
     // Routine lines alone wait, as in the mod's relay and the lead inbox (routine.ts; GRIM-403, GRIM-425): a page sees no
     // turn of its lead's to ride, so they go with the next line that wakes it, or once the first has waited its time.
     const waiting = [...readyMembers.map(m => m.routine), ...(pr ? [isRoutineNote(pr) ? (entry.pendingPrAt ?? now) : undefined] : [])]
-    const left = routineLeft(waiting, now, quietMaxMs)
+    const left = entry.isWoken ? 0 : routineLeft(waiting, now, quietMaxMs)
+    entry.isWoken = false
     if (left > 0) {
       // Look again when the first is due, or sooner when a member still settling may bring a line that wakes.
       const settling = [...entry.pendingMembers.values()].reduce((min, m) => (m.settledAt > now ? Math.min(min, m.settledAt - now) : min), Infinity)
@@ -618,6 +623,13 @@ export function openWakes({
     if (entry.inFlight === 0 && entry.isAttached) {
       schedule(entry)
     }
+  }
+
+  function waking(leadUuid: string): void {
+    const entry = leadMap.get(leadUuid.toLowerCase())
+    if (!entry || entry.pendingMembers.size === 0 && !entry.pendingPr) return
+    entry.isWoken = true
+    schedule(entry)
   }
 
   function ping(session: string): void {
@@ -841,6 +853,7 @@ export function openWakes({
     onMemberMove,
     onMemberAck,
     next,
+    waking,
     sent,
     verifyNote,
     pauseLine,

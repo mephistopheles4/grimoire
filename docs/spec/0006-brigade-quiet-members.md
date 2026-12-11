@@ -531,12 +531,12 @@ prompt and the lead one turn for each such end.
    their own meaning: a member the lead sent to went idle, done or failed.
    Only the hold is shared. A member's idle whose record has the routine
    mark, and a pull request note `isRoutineNote` calls routine (GRIM-403),
-   waits: it goes with the next wake note that is not routine, or once the
-   first routine one has waited `QUIET_MAX_MS`. A page sees no turn of its
+   waits: it goes with the next wake note that is not routine, right after
+   an inbox line that is not routine goes to the page (`waking`), or once
+   the first routine one has waited `QUIET_MAX_MS`. A page sees no turn of its
    lead's to ride, so nothing goes mid-turn. A member's message through
    `send` already waits by the same rule in the lead inbox, which the page
-   reads first; a routine wake note does not yet go along with a waking inbox
-   message, only with a waking wake note.
+   reads first.
 7. **How a wake shows.** In Claude Code a wake is a plugin's prompt, drawn
    as one dim `Brigade: …` line (`wakeLine` in `lead-relay.ts`). In
    Codex and Antigravity the Brigade page puts the wake note's text into the
@@ -562,8 +562,9 @@ ended member's record never does, since its move to an end deletes it.
   noted, and another card still is. Tests: `brigade/service/members.test.mjs`,
   `brigade/lead-relay.test.ts`, `tests/brigade-quiet.test.mjs`.
 - **C22.** An app lead's wake note for a routine end alone waits its time,
-  then goes; one that comes with a wake that is not routine goes with it at
-  once. Test: `brigade/service/wakes.test.mjs`.
+  then goes; one that comes with a wake note that is not routine goes with
+  it at once, and one held when a waking inbox line goes to the page goes
+  next. Test: `brigade/service/wakes.test.mjs`.
 - **C20.** Live: with a lead, a member's turn that ends on `PROGRESS:` text
   brings no prompt until the lead's next turn or 15 minutes; one that ends on
   a real report wakes the lead. The lead's and the owner's check.
