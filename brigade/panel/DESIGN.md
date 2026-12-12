@@ -241,9 +241,9 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 | The session | Act |
 | --- | --- |
 | has a `quickAction` in the data | **Ask**, **Merge** or **Clean up** (Q1) |
-| has a member with `canOpen` in the data | **Open in Codex** (C9a) |
-| has a live member, and the member has a lead | **Stop** |
-| has a live member with `leadGone` | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
+| has a member with `open` in its `acts` | **Open in Codex** (C9a) |
+| has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
+| has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
 
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
@@ -351,7 +351,7 @@ D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just
 
 D8. **Mark all as read** stands beside the heading `To review`. It asks in place: `Mark all 4 as read without opening them? They stay in History.` with **Mark as read** and **Cancel**. The number is `markAllCount`. While a search is on, it adds `This includes those the search hides.` If `markAllDigest` changes while the question is open, the question closes and says `The list changed, so nothing was marked.`
 
-D9. **History** shows 50 rows and **Show 50 more**. A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**.
+D9. **History** shows 50 rows and **Show 50 more**. When the snapshot cut older rows for room, `Older decisions are left out. Search to find them.` stands in the button's place. A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**.
 
 D10. **Search** filters all three parts. It asks the service 300 ms after the last key. The box has a cross that clears it. With no match: `No unread decision matches. Without the search, 4 are unread.` and `Nothing matches.` under the other two.
 
@@ -489,7 +489,7 @@ E2. **The service does not answer.** The last data stays, with an amber line abo
 
 E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.` When the service refused, its own words stand there, as for a call that names no chat.
 
-E4. **A damaged file.** The view that needs it shows a red box with the service's words. The other views work. With both `errors.sessions` and `errors.pullRequests` the roster is damaged: the box in Sessions starts `To-dos and cards can't be shown: ` and ends `Sessions that the service runs are still listed.`, and `Waiting on you` shows requests only. With `errors.sessions` alone only the ticks are damaged: cards and to-dos are drawn, the boxes of the to-dos are off, and the red box starts `Ticks can't be read, so done to-dos may show again: `. With `errors.decisions` it starts `Decisions can't be shown: `. With `errors.pullRequests` it starts `Pull requests can't be shown: `.
+E4. **A damaged file.** The view that needs it shows a red box with the service's words. The other views work. The words are in the snapshot's `header.errors`, by tab. With both `errors.sessions` and `errors.pullRequests` the roster is damaged: the box in Sessions starts `To-dos and cards can't be shown: ` and ends `Sessions that the service runs are still listed.`, and `Waiting on you` shows requests only. With `errors.sessions` alone only the ticks are damaged: cards and to-dos are drawn, the boxes of the to-dos are off, and the red box starts `Ticks can't be read, so done to-dos may show again: `. When cards, to-dos or what waits came in a form that is not known here, the box in Sessions starts `Part of this tab can't be shown: ` and the rest is drawn. With `errors.decisions` it starts `Decisions can't be shown: `. With `errors.pullRequests` it starts `Pull requests can't be shown: `. With `errors.usage` the box stands in the foot, where the plan usage would, and starts `Plan usage can't be shown: `. A snapshot of another major version draws the one line `OTHER_VERSION` of `brigade/view-shape.mjs` and nothing of the lead.
 
 E5. **A refused press.** The service's words stand beside the control that was pressed, until the next press there or for 10 seconds, whichever is later. The panel never shows a message that floats over the page.
 
@@ -513,7 +513,7 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row ends with what the session wrote**, under its buttons, when the data says `hasMessages`: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
+C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
 
 ## Do's and Don'ts
 

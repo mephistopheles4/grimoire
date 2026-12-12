@@ -14,10 +14,18 @@ missing.
 - `lead`, for the lead's `view` tool, capped at 24 KiB, about 6,000 tokens.
 
 Over its cap, the service cuts in a fixed order: history entries oldest first,
-then merged and closed pull requests, then done cards' member figures, then done
+then closed and then merged pull requests, then done cards' member figures, then done
 to-dos, then whole sections, `usage`, `decisions` and `pullRequests` in turn.
 Cards, waiting requests and the level are never cut, because they answer
 whether anything waits for the owner.
+
+When that is not enough, the last cuts take from what is said of them, and
+leave each card, request and open to-do in its place: the other cards' member
+figures, the cards' settings, their members' repositories, the labels of
+to-dos whose link has an address, and last a card's work, the title of a request
+or of an entry on the owner's list, and a to-do's text, each past 60 characters. Measured on 50 cards with three pull requests each, 50 to-dos and
+20 waiting requests, the lead's snapshot needs all of them to stay under its
+cap (GRIM-437).
 
 Each cut adds one entry to the header's `omitted`: where (`at`), how many were
 kept and how many there were, and why (`cap`, `page`, `audience` or
@@ -25,8 +33,9 @@ kept and how many there were, and why (`cap`, `page`, `audience` or
 
 The `lead` audience also leaves out outside text that no lead tool gave
 before, which today is each pull request's title from GitHub, and lists it as
-omitted for that audience. A request's whole input and a member's messages
-stay reads of their own.
+omitted for that audience. So are the input of what waits, the burn of each
+session and a card's quick action, which only a drawing needs. A request's
+whole input and a member's messages stay reads of their own.
 
 **What it costs.** The lead sees less of a long log than the page does, and
 asks by section for more.

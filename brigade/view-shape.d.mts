@@ -1,0 +1,88 @@
+// The types of view-shape.mjs, for the mod's TypeScript and the plugin's
+// strict validation, which reads no JavaScript (docs/adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md).
+
+export type Audience = 'page' | 'lead'
+export type Section = 'cards' | 'todos' | 'requests' | 'ownerList' | 'pullRequests' | 'decisions' | 'usage'
+export type Tab = 'sessions' | 'pullRequests' | 'decisions' | 'usage'
+export type Omitted = { at: string; kept: number; total: number; why: 'cap' | 'page' | 'audience' | 'unavailable' }
+export type ViewHeader = {
+  schema: string
+  epoch: string
+  version: number
+  lead: string
+  audience: Audience
+  builtAt: number
+  omitted: Omitted[]
+  errors: { [tab in Tab]?: string }
+}
+export type MemberAct = 'stop' | 'take_over' | 'open'
+export type ViewMember = { id: string; name: string; harness: string; repository?: string; issue?: string; state: string; isLive: boolean; leadGone?: boolean; acts: MemberAct[] }
+export type ViewGraph = { used: number; full: number; warmUntil?: number; burn?: number[]; burnByTurn?: boolean }
+export type ViewPull = { number: string; state: string; repo?: string }
+export type ViewRow = { number: string; state: string; title?: string; url?: string; review?: string; cardTitle: string; counts?: string; repo?: string; age?: string }
+export type ViewRows = { [state in 'open' | 'draft' | 'merged' | 'closed']: (ViewRow & { stack?: ViewRow[] })[] } & { unavailable?: boolean }
+export type ViewCard = {
+  title: string
+  work: string
+  settings?: string
+  word?: string
+  group?: string
+  since?: number
+  waitsOnLead?: boolean
+  pulls?: ViewPull[]
+  quickAction?: { action: string; label: string; line: string; quickDigest: string }
+  member?: ViewMember
+  graph?: ViewGraph
+}
+export type ViewTodo = { id: string; text: string; session?: string; label?: string; url?: string; isDone: boolean; tickedAt?: number }
+export type ViewAsked = { id: string; member: string; name: string; kind: string; title: string; input?: string; fullLength: number; detailLoaded?: boolean; firstSeenAt?: number; canAllow: boolean }
+export type ViewRequest = ViewAsked & { options: string[] }
+export type ViewOwnerEntry = ViewAsked & { lines: number; why: string; at: number; note?: string; isCut: boolean; isKept: boolean }
+export type ViewEntry = {
+  key: string
+  id: string
+  at: number
+  level: number
+  levelName?: string
+  mark?: string
+  source: string
+  waiting: boolean
+  work: string
+  question: string
+  options: string[]
+  pick: string
+  why: string
+  undo: string
+  revisit: string
+  answers: string
+  flag?: string
+}
+export type ViewDecisions = {
+  toReview: { entry: ViewEntry; answer?: ViewEntry; place: number } | null
+  flagged: ViewEntry[]
+  history: ViewEntry[]
+  hasMoreHistory: boolean
+  counts: { toReview: number; toReviewInAll: number; history: number }
+  markAllDigest: string
+  markAllCount: number
+}
+export type ViewLimit = { percent: number; resetsAt?: number }
+export type ViewPlan = { key?: string; harness: string; name: string; isOpen: boolean; readAt: number; hours?: ViewLimit; week?: ViewLimit }
+export type ViewSections = {
+  autonomy: { level: 1 | 2 | 3; setAt: number; goal?: string }
+  cards: ViewCard[]
+  todos: ViewTodo[]
+  requests: ViewRequest[]
+  ownerList: ViewOwnerEntry[]
+  pullRequests: ViewRows
+  decisions: ViewDecisions | null
+  usage: ViewPlan[]
+}
+export type View = { header: ViewHeader } & ViewSections
+
+export const VIEW_SCHEMA: string
+export const VIEW_CAPS: Readonly<Record<Audience, number>>
+export const OTHER_VERSION: string
+export const SECTION_TABS: Readonly<Record<Section, Tab>>
+export function emptySection<S extends Section>(section: S): ViewSections[S]
+export function checkView(value: unknown): { view: View; failed: string[]; field?: undefined } | { view?: undefined; failed?: undefined; field: string }

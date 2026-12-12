@@ -1006,7 +1006,7 @@ export function sessionRow(text: string): SessionRow | undefined {
 /** What the poll does to a working card: `waiting` moves it to Waiting on you;
  *  `idle` keeps it under Working with the idle look. A working or idle card
  *  whose member ended moves to `done` or `stopped`, under Done and stopped, as
- *  the panel's `lookOf` groups it (spec 0032, S3.3 pick 3; GRIM-292). */
+ *  `cardLook` in ./view-model.mjs groups it (spec 0032, S3.3 pick 3; GRIM-292). */
 export type Move = 'waiting' | 'idle' | 'done' | 'stopped'
 
 /** Each card's rows at one poll, by card title: a card with a Desktop id takes
