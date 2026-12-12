@@ -101,7 +101,7 @@ This repository's threat model is [`docs/security/threat-model.md`](docs/securit
 
 Issues are on Linear (team `GRIM`, project `grimoire`); pull requests stay on GitHub, `mephistopheles4/grimoire`. A bare "issue N" in this repo is an older GitHub issue there. Before you read or post to the tracker, read `docs/agents/issue-tracker.md`.
 
-Before you post on GitHub or Linear, a pull request's body and review reports included, check that the text describes no security problem that is still open on `main`. That part goes to the owner in private. A finding about the change itself, fixed in it, is posted as usual.
+Before you post on GitHub, a pull request's body and review reports included, check that the text describes no security problem that is still open on `main`. Put that part on the Linear issue instead. A finding about the change itself, fixed in it, is posted as usual.
 
 Before your first edit, claim the item you take and move its workflow state to `In Progress`, as that file says; move it to `In Review` when its PR is ready, or back if you stop with a comment on where you got to.
 
