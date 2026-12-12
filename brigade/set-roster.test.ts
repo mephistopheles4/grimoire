@@ -11230,7 +11230,7 @@ test('543 C8: each guard refuses in fixed words with nothing run, in the stop to
   expect(ruled.ok).toBe(false)
   expect(ruled.text).toBe(refusedStart("the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool"))
   w.verdict = { decision: 'allow' }
-  const keys = 'input: exactly name, repository, model, effort and folder, and optionally issue and note'
+  const keys = 'input: exactly name, repository and folder, and optionally model, effort, stage, tier, issue and note'
   expect((await toolAnswer($, START_TOOL_NAME, { ...startArgs(), extra: 'x' })).text).toBe(refusedStart(keys))
   // brigade-service C75: a lead input is refused, whatever it holds: the lead's id comes from the service.
   expect((await startTool($, { lead: LEAD_NAME })).text).toBe(refusedStart(keys))
@@ -11451,8 +11451,10 @@ test('543 C11: the tool is offered with the others, with the spec\'s description
   expect(schema.properties.note).toEqual({ type: 'string', maxLength: 200 })
   // brigade-service C75: the issue is optional and fits a 300-character link; there is no lead input.
   expect(schema.properties.issue).toEqual({ type: 'string', maxLength: 300 })
+  expect(schema.properties.stage).toEqual({ type: 'string', maxLength: 8 })
+  expect(schema.properties.tier).toEqual({ type: 'string', maxLength: 32 })
   expect(schema.properties.lead).toBeUndefined()
-  expect(schema.required).toEqual(['name', 'repository', 'model', 'effort', 'folder'])
+  expect(schema.required).toEqual(['name', 'repository', 'folder'])
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await $.classic.SessionStart({ source: 'resume', session_id: SID, transcript_path: TRANSCRIPT })
   await brigade($)
