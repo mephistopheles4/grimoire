@@ -136,7 +136,7 @@ export type Asker = {
   isModel?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of'>; wakes?: Wakes }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
 
 export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
   const page = assemblePage()

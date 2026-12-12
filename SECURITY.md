@@ -198,7 +198,8 @@ and tokens included. On Windows the engine was measured to run the real `gh`
 from the system path, not a stub in the working folder. On macOS and Linux an
 empty or relative entry on the inherited PATH is not refused, so one can let a
 file in the project folder run in `gh`'s place. For the details of
-the cards that name none, the service takes the `origin` of the lead's folder, and the pane's query uses the same.
+the cards that name none, the service takes the `origin` of the lead's folder, and the pane's query uses the first
+one it was told, for the session.
 With no service the environment and the working folder's git remotes choose it, and the pane pins the first
 answer's repository for the session. A repository's answer counts only when every pull request
 in it names that repository. A named card's Pull requests row names the
@@ -689,7 +690,7 @@ edge audit sends to a provider: see
 installer downloads files: see
 [What Incantation's runtime installer contacts](#what-incantations-runtime-installer-contacts).
 The Brigade service also sends requests, to the npm registry, when a session asks it to
-install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity or the Codex app or in a browser: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
+install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity or the Codex app or in a browser, or a Claude Code lead's Brigade pane is: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
 
 No script in the tree rewrites a file a person hands it. The contract skill
 validates what it builds with `claude plugin validate --strict`, the standard
