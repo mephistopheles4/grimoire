@@ -4,7 +4,6 @@ import {
 } from './start.ts'
 import type { InstallPorts, Known, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
-import type { GhPr } from './roster.ts'
 import type { ServiceAnswer } from './service-client.ts'
 import type { Pair, Roster } from './types'
 import {
@@ -83,8 +82,6 @@ export type LeadState = {
   marks: MarksFile
   /** Where the pane moved a working card, by its title. */
   moves: Pair[]
-  /** What `gh` answered for the roster's cards: `named` for those that name a repository, `pinned` the one of the others. */
-  pulls: { base: GhPr[]; named: GhPr[]; pinned?: string; isDown: boolean }
 }
 
 /** The whole state in JSON, in UTF-8 bytes. */

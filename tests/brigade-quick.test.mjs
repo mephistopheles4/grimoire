@@ -142,7 +142,7 @@ test('claim 7: quickPress returns undefined when the place, slug, action or dige
   assert.match(d, /^[0-9a-f]{16}$/);
   const press = (over = {}) => {
     const p = { cards, place: 0, slugged: 'alpha', action: 'merge', digest: d, answers: a, ...over };
-    return quickPress(p.cards, p.place, p.slugged, p.action, p.digest, p.answers, new Map());
+    return quickPress(p.cards, p.place, p.slugged, p.action, p.digest, c => quickAction(c, p.answers, new Map()));
   };
   assert.equal(press(), 'Merge PR #18 in o/r.');
   assert.equal(press({ place: 1 }), undefined);
@@ -159,10 +159,10 @@ test('claim 7: quickPress returns undefined when the place, slug, action or dige
 
 test('claim 7: a rename from ab-c to abc keeps the slug, and the digest still refuses the press, even for Merge, whose line holds no title', () => {
   assert.equal(slug('ab-c'), slug('abc'));
-  const a = answers([gh(18)]);
+  const actionOf = c => quickAction(c, answers([gh(18)]), new Map());
   const d = quickDigest('merge', 'ab-c', 'Merge PR #18 in o/r.');
-  assert.equal(quickPress([card('ab-c', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, a, new Map()), 'Merge PR #18 in o/r.');
-  assert.equal(quickPress([card('abc', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, a, new Map()), undefined);
+  assert.equal(quickPress([card('ab-c', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, actionOf), 'Merge PR #18 in o/r.');
+  assert.equal(quickPress([card('abc', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, actionOf), undefined);
 });
 
 // The engine's stand-in fixes the text a `prompt.fill` answers with, so no engine test can hand the

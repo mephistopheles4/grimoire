@@ -7,7 +7,8 @@ import {
   sha256Hex,
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
-import type { Meter, Pair, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
+import type { Meter, Pair, PrState, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
+import type { View as LeadView, ViewRow } from './view-shape.mjs'
 // The rules both the pane and the panel draw by (docs/spec/0032-brigade-shared-view.md, S3).
 import { SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
 
@@ -1091,14 +1092,65 @@ export function prRepo(c: unknown, answer: GhPr | undefined, pinned: string | un
   return cardRepo(c) === undefined ? undefined : String(c.repo)
 }
 
-/** The dim line under the Pull requests view when some repositories had no
- *  answer: the base repository alone keeps the words it had; once a named one
- *  failed, the line counts them all. */
-export function unavailableLine(base: boolean, named: number): string | undefined {
-  const n = (base ? 1 : 0) + named
-  if (n === 0) return undefined
-  return named === 0 ? 'PR details unavailable' : `PR details unavailable for ${n} ${n === 1 ? 'repository' : 'repositories'}`
+/** The rows as a snapshot holds them. GRIM-415: a stack's entry holds its layers, bottom first. */
+export function shownRows(groups: ReturnType<typeof prRows>) {
+  const one = ({ number, state, title, detail, href, review }: PrRow) => ({ number, state, title, ...detail, url: href, review })
+  const shown = (r: PrRow) => (r.stack === undefined ? one(r) : { ...one(r), stack: r.stack.map(one) })
+  return { open: groups.open.map(shown), draft: groups.draft.map(shown), merged: groups.merged.map(shown), closed: groups.closed.map(shown) }
 }
+
+/** The pull requests of the card at place `i`, as a snapshot's card holds them, out of every row. */
+export function shownPulls(rows: readonly PrRow[], card: unknown, i: number) {
+  const mine = rows.filter(r => r.i === i).sort((a, b) => a.k - b.k)
+  const isTwice = (number: string) => mine.filter(r => r.number === number).length > 1
+  return mine.map(({ number, state, k, detail }) => ({ number, state, repo: cardPrs(card)[k]?.repo ?? (isTwice(number) ? detail.repo : undefined) }))
+}
+
+/** What is known of one pull request of a card beyond the card's own words. Without a `title` only its
+ *  repository is known: `gh` has not answered for it. */
+export type PullSaid = { number: number; repo?: string; title?: string; state?: PrState; review?: ReviewMark; counts?: string; age?: string; below?: string }
+/** That, for the card's pull request at place `k`. */
+export type PullsSaid = (c: unknown, p: CardPr, k: number) => PullSaid | undefined
+
+/** The repository that a card naming none means, as the rows of such cards give it. */
+export function leadRepoOf({ cards, pullRequests: { open, draft, merged, closed } }: Pick<LeadView, 'cards' | 'pullRequests'>): string | undefined {
+  const rows = [...open, ...draft, ...merged, ...closed].flatMap(entry => entry.stack ?? [entry])
+  const unnamed = new Set(cards.flatMap(card => (card.pulls ?? []).flatMap(({ number, repo }) => (repo === undefined ? [`${number} ${card.title}`] : []))))
+  return rows.find(row => row.repo !== undefined && unnamed.has(`${row.number} ${row.cardTitle}`))?.repo
+}
+
+/** What the lead's snapshot says of each pull request of its cards (docs/spec/brigade-panel/04-claims.md, C70), for a
+ *  surface that draws its own roster: a row is found by its card's title, its number and its repository, which the
+ *  snapshot's card gives when the number alone does not tell. */
+export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | undefined): PullsSaid {
+  if (view === undefined) return () => undefined
+  const ownRepo = leadRepoOf(view)
+  const { open, draft, merged, closed } = view.pullRequests
+  const byTitle = new Map<string, { row: ViewRow; below?: string }[]>()
+  for (const entry of [...open, ...draft, ...merged, ...closed]) {
+    // A stack's layers come bottom first, each on the one before.
+    for (const [n, row] of (entry.stack ?? [entry]).entries()) byTitle.set(row.cardTitle, [...(byTitle.get(row.cardTitle) ?? []), { row, below: entry.stack?.[n - 1]?.number }])
+  }
+  const cards = new Map(view.cards.map(card => [card.title, card]))
+  return (c, p, k) => {
+    if (!isRecord(c) || (p.repo !== undefined && cardRepo(p) === undefined)) return undefined
+    const title = String(c.title)
+    const own = cards.get(title)?.pulls?.[k]
+    const repo = cardRepo(p) ?? (own?.number === p.pr ? own.repo : undefined)?.toLowerCase() ?? ownRepo?.toLowerCase()
+    const found = byTitle.get(drawnTitle(title))?.find(({ row }) => row.number === p.pr && (repo === undefined || row.repo?.toLowerCase() === repo))
+    // One set since the snapshot was built: the repository it means is known all the same.
+    if (found === undefined) return p.repo === undefined ? { number: Number(p.pr), repo: ownRepo } : undefined
+    const { row, below } = found
+    // Only a row that `gh` answered for has counts.
+    if (row.counts === undefined || !(PR_STATES as readonly string[]).includes(row.state)) return { number: Number(p.pr), repo: row.repo }
+    const review = REVIEW_LOOKS.has(row.review ?? '') ? (row.review as ReviewMark) : undefined
+    return { number: Number(p.pr), repo: row.repo, title: row.title, state: row.state as PrState, review, counts: row.counts, age: row.age, below }
+  }
+}
+
+/** The repository of a card's pull request as it is known, spelled as `gh` spells it once it answered. */
+export const pullRepo = (p: CardPr, said: PullSaid | undefined): string | undefined =>
+  said?.title !== undefined || p.repo === undefined ? said?.repo : cardRepo(p) === undefined ? undefined : p.repo
 
 /** The pull requests the shown cards carry, grouped Open, Merged and Closed:
  *  one row per pull request a card carries (`cardPrs`), `gh`'s state when it answered for the number in the
@@ -1107,27 +1159,34 @@ export function unavailableLine(base: boolean, named: number): string | undefine
  *  card's title and the repository `prRepo` gives, if any. A row with a
  *  repository links to the PR's page, answered or not. */
 export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: ReadonlyMap<number, GhPr>, now: number, moves?: Moves, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, waitHidden?: ReadonlySet<unknown>, pinned?: string): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
+  return prRowsOf(cards, hidden, moves, waitHidden, (c, p) => {
+    const answer = prAnswer(p, answers, named)
+    if (answer === undefined) return { number: Number(p.pr), repo: prRepo(p, undefined, pinned) }
+    const { number, repo, title, state, review, below, additions, deletions, updatedAt } = answer
+    return { number, repo, title, state, review, counts: `+${num(additions)} −${num(deletions)}`, age: ageText(updatedAt, now), below: below === undefined ? undefined : String(below) }
+  })
+}
+
+/** The same rows, from what `saidOf` says of each pull request. */
+export function prRowsOf(cards: unknown, hidden: ReadonlySet<unknown>, moves: Moves | undefined, waitHidden: ReadonlySet<unknown> | undefined, saidOf: PullsSaid): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
   const out = { open: [] as PrRow[], draft: [] as PrRow[], merged: [] as PrRow[], closed: [] as PrRow[] }
   if (!Array.isArray(cards)) return out
   cards.forEach((c, i) => {
     if (!isRecord(c) || shownLook(c, hidden, moves, waitHidden) === undefined) return
     cardPrs(c).forEach((p, k) => {
       const number = p.pr
-      const answer = prAnswer(p, answers, named)
+      const said = saidOf(c, p, k)
       const own = typeof p.prState === 'string' && (PR_STATES as readonly string[]).includes(p.prState) ? p.prState : 'open'
-      const state = answer?.state ?? own
+      const state = said?.state ?? own
       const cardTitle = drawnTitle(String(c.title))
       const detail: PrRow['detail'] = { cardTitle }
-      const repo = prRepo(p, answer, pinned)
+      const repo = pullRepo(p, said)
       if (repo !== undefined) detail.repo = repo
-      if (answer !== undefined) {
-        detail.counts = `+${num(answer.additions)} −${num(answer.deletions)}`
-        const age = ageText(answer.updatedAt, now)
-        if (age !== undefined) detail.age = age
-      }
-      const row: PrRow = { c, i, k, number, state, title: answer?.title ?? cardTitle, detail }
-      if (answer?.review !== undefined) row.review = answer.review
-      if (answer?.below !== undefined) row.below = String(answer.below)
+      if (said?.counts !== undefined) detail.counts = said.counts
+      if (said?.age !== undefined) detail.age = said.age
+      const row: PrRow = { c, i, k, number, state, title: said?.title ?? cardTitle, detail }
+      if (said?.review !== undefined) row.review = said.review
+      if (said?.below !== undefined) row.below = said.below
       const href = repo === undefined ? undefined : prUrl(repo, number)
       if (href !== undefined) row.href = href
       if (state === 'draft') out.draft.push(row)

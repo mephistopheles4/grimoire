@@ -319,7 +319,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
-  const reports = openReports({ members })
+  const reports = openReports({ members, pullRequests })
   seats = openSeats({ folder: place.folder, leads, reports, web })
   paneKeys = openPaneKeys({
     folder: place.folder,

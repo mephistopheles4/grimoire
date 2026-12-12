@@ -9,8 +9,8 @@ import { chatLink, harnessName, liveOf, MAX_CARDS, memberCards, memberOf, member
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
-import { burnEnd, cardPrs, movesFrom, prRows, shiftBurn, waitingCount } from '../view.ts'
-import type { Moves, PrRow } from '../view.ts'
+import { burnEnd, movesFrom, prRows, shiftBurn, shownPulls, shownRows, waitingCount } from '../view.ts'
+import type { Moves } from '../view.ts'
 import { cardLook } from '../view-model.mjs'
 import type { MemberAct, Omitted, ViewCard } from '../view-shape.mjs'
 import { isLive } from './files.ts'
@@ -100,11 +100,6 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
   // layers are their own cards' rows here. The rest of each is in its row alone, so nothing is in the snapshot twice:
   // its repository says which row, when the card names one or has the same number in two.
   const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
-  const pullsOf = (i: number) => {
-    const mine = rows.filter(r => r.i === i).sort((a, b) => a.k - b.k)
-    const isTwice = (number: string) => mine.filter(r => r.number === number).length > 1
-    return mine.map(({ number, state, k, detail }) => ({ number, state, repo: cardPrs(cards[i])[k]?.repo ?? (isTwice(number) ? detail.repo : undefined) }))
-  }
   // Only the rows that `gh` answered for have counts.
   const answered = rows.filter(({ detail }) => detail.counts !== undefined).length
   const others = memberCards(cards, own, now, Infinity)
@@ -117,7 +112,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
     cards: [
       ...cards.map((card, i): ViewCard => {
         const quick = quickAction(card, looked.answers, moves)
-        const pulls = pullsOf(i)
+        const pulls = shownPulls(rows, card, i)
         const member = memberOf(card, own, now)
         const look = cardLook({ status: card.status, state: member && memberWord(member, now), move: moves.get(card.title), isCard: true })
         return { ...shownCard(card), ...look, ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
@@ -172,13 +167,6 @@ function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonl
 
 /** The owner's Linear workspace, for the links to its items. */
 export const ownSlug = () => linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)
-
-const shownRows = (groups: ReturnType<typeof prRows>) => {
-  const one = ({ number, state, title, detail, href, review }: PrRow) => ({ number, state, title, ...detail, url: href, review })
-  // GRIM-415: a stack's entry holds its layers, bottom first.
-  const shown = (r: PrRow) => (r.stack === undefined ? one(r) : { ...one(r), stack: r.stack.map(one) })
-  return { open: groups.open.map(shown), draft: groups.draft.map(shown), merged: groups.merged.map(shown), closed: groups.closed.map(shown) }
-}
 
 function decisionsOf(leads: Sources['leads'], lead: string, { historyPages, search, skipped }: Wanted) {
   const read = leads.review(lead)

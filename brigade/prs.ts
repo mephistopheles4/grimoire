@@ -81,6 +81,9 @@ export function watchRun(repo: unknown): GhRun | undefined {
   return { argv: WATCH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
 }
 
+/** The same run for the repository `gh` finds in its own folder and environment: no card named one, and no answer has yet. */
+export const watchHereRun = (): GhRun => ({ argv: WATCH_ARGV, init: { timeoutMs: 15000 } })
+
 const CONFLICT = 'has a conflict'
 const BEHIND = 'is green but behind its base'
 const READY = 'is ready to merge'

@@ -14,7 +14,9 @@ import { prRows } from '../view.ts';
 import { openLeads } from './leads.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
+import { viewOf } from './panel-view.ts';
 import { openPullRequests } from './pulls.ts';
+import { openReports } from './reports.ts';
 import { startService } from './service.ts';
 import { checkout, request, standIn } from './stand-in.mjs';
 
@@ -260,6 +262,32 @@ test('claim 10: a lead is told of the pull requests on its own roster alone', as
   assert.deepEqual([...answers.named].map(([repo, rows]) => [repo, [...rows.keys()]]), [['owner/repo', [1]]]);
   assert.equal(answers.base.size, 0);
   assert.equal(pulls.look(APP, B).answers.named.size, 2);
+});
+
+test("GRIM-443: a Claude Code lead's pull requests are those of its reported cards, and a card that names no repository means the origin of the lead's folder", async t => {
+  const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 7)], 'owner/other': [pull('owner/other', 7, { title: 'The other 7' })] });
+  const asked = [];
+  const reports = openReports({ members: { of: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: async folder => (asked.push(folder), 'owner/repo') });
+  const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
+  const tell = cards => assert.ok(reports.keep(who, JSON.stringify({
+    session: A, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [],
+  })));
+  const view = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false);
+  const drawn = () => view().pullRequests.open.map(({ cardTitle, title, repo }) => [cardTitle, title, repo]);
+  // The roster that the service keeps for an app's chat of the same id is not this lead's.
+  plant(A, [card('not mine', { pr: '1', repo: 'owner/third' })]);
+  tell([card('one', { status: 'done', pr: '7' }), card('two', { prs: [{ pr: '7', repo: 'owner/other' }] })]);
+  await settled();
+  // Nothing is asked of gh before the snapshot is looked at.
+  assert.deepEqual([repos(), asked], [[], ['/srv/harbour']]);
+  view();
+  await settled();
+  assert.deepEqual(repos().sort(), ['owner/other', 'owner/repo']);
+  assert.deepEqual(drawn(), [['one', 'PR 7', 'Owner/Repo'], ['two', 'The other 7', 'owner/other']]);
+  // Merge is offered for the folder's own repository alone, by the name GitHub gives it.
+  assert.deepEqual(view().cards.map(({ quickAction: quick }) => quick?.line), ['Merge PR #7 in Owner/Repo.', undefined]);
+  tell([card('one', { pr: '7' })]);
+  assert.deepEqual([drawn(), asked.length], [[['one', 'PR 7', 'Owner/Repo']], 1]);
 });
 
 test('claim 10: a fork\'s pull request and another repository\'s are never shown', async t => {

@@ -10,6 +10,8 @@
 
 // @ts-ignore TS5097: Node needs the extension.
 import { hmacSha256Hex, inputDigest, keyOf, lookMessage, pressMessage, renewMessage, reportMessage, viewMessage } from './pane-key.ts'
+import { checkView } from './view-shape.mjs'
+import type { View } from './view-shape.mjs'
 
 /** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service's own words, as ./service/owner-list.ts has them. */
 const ELSEWHERE = 'answered elsewhere or cancelled'
@@ -77,6 +79,21 @@ export function shownOf(answer: string, at: number): Shown | undefined {
     const { input, nonce, isCut, isKept } = JSON.parse(answer)
     if (!text(input, 200000) || typeof isCut !== 'boolean' || typeof isKept !== 'boolean' || (nonce !== undefined && !(text(nonce, 64) && ID.test(nonce)))) return undefined
     return { input, ...(nonce === undefined ? {} : { nonce }), isCut, isKept, at }
+  } catch {
+    return undefined
+  }
+}
+
+/** The service's answer to an ask for the lead's snapshot: the snapshot in the shape this pane knows, or why it draws none.
+ *  Undefined for an answer of no known form. */
+export function lookOf(answer: string): View | 'unchanged' | 'other version' | undefined {
+  try {
+    const given = JSON.parse(answer)
+    if (typeof given !== 'object' || given === null) return undefined
+    if (given.unchanged === true) return 'unchanged'
+    // The list, which a service from before the snapshot answers.
+    if (given.header === undefined) return undefined
+    return checkView(given).view ?? 'other version'
   } catch {
     return undefined
   }

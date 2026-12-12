@@ -478,18 +478,19 @@ page keeps your answers in the browser's storage until you press Reset.
 <details>
 <summary><strong>The Brigade pane reads GitHub through your own <code>gh</code>, and keeps plain-text files</strong></summary>
 
-**GitHub.** While the pane is open it runs `gh pr list` once a minute for the pull
-requests on its rows, and once a minute for each other repository a row names, taking
-turns past five. While one of those pull requests is open, a second run in the same
-minute, a fixed read-only `gh api graphql` query, gets the open ones' checks, merge
-state, target branch, and their reviews' authors and states, so the pane can tell the
-lead when one needs something. That's at most 12 runs a minute. A pull request on a row
-that is older than the 100 newest (or, for the second run, the 100 newest open) is read
-by its number with `gh pr view` or the same query for one pull request: at most five a
-repository a minute, and none again once it is merged or closed.
+**GitHub.** While the pane is open, the Brigade service runs `gh pr list` for the pull
+requests on its rows: once a minute for each repository, at most six runs a minute for
+all leads together, taking turns. The pane draws what the service tells it. While one of
+those pull requests is open, the pane itself runs a fixed read-only `gh api graphql`
+query once a minute for its repository, at most six runs a minute. It gets the open ones'
+checks, merge state, target branch, and their reviews' authors and states, so the pane
+can tell the lead when one needs something. A pull request on a row that is older than
+the 100 newest (or, for the query, the 100 newest open) is read by its number with
+`gh pr view` or the same query for one pull request: at most five a repository a minute,
+and none again once it is merged or closed.
 
 They use your own `gh` login on purpose, whatever folder Claude Code's environment
-names for `gh` (an agent identity's, say). Each run sets `GH_CONFIG_DIR` back to the
+names for `gh` (an agent identity's, say). Each run goes to the
 folder `gh` picks for you, so a lead's roster can name any repository you can read.
 
 **Links.** A to-do's pull request link runs `gh pr view <number> --web`. A pull request

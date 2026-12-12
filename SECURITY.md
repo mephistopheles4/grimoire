@@ -157,17 +157,19 @@ on Windows, as before, `/usr/bin/open` on macOS and `/usr/bin/xdg-open` on
 Linux, the last two by absolute path. The absolute path pins only the opener:
 on Linux it then starts its desktop helper, or a fallback browser, by name on
 the inherited PATH. On a host it cannot identify it runs nothing.
-**Since 0.64.0 the pane runs `gh`.** While its pane is open and a shown card
-carries a pull request number, it runs `gh pr list` with one fixed argument
-list, with at most one checked owner/name from a card's field passed as
+**Since 0.64.0 the pane runs `gh`.** Since GRIM-443 the details it draws of a
+pull request come from the Brigade service, which runs `gh pr list` for the cards the pane
+reports to it ([detail](docs/security/brigade.md#the-brigade-service)), and the pane
+runs one `gh` query of its own, for the lead's note. While its pane is open and a shown card
+carries a pull request not known to have ended, it runs
+`gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
+merge state, target branch and reviews, without the reviews' text. At most one checked
+owner/name from a card's field is passed as
 `GH_REPO` in the run's environment, whose characters keep any host form out
 (no host part such as `example.com/` can pass): once a minute per repository,
 the named repositories taking turns past five, with a
-15-second limit and one run at a time. Since 0.218.0 a second run
-follows for a repository where a shown card's pull request is open, since 0.231.0
-`gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
-merge state, target branch and reviews, without the reviews' text. Together that is at most 12 runs a
-minute. Since GRIM-419 a card's pull request that the list's 100 newest (or the query's 100
+15-second limit and one run at a time, so at most 6 runs a
+minute, beside the service's 6 for all leads. Since GRIM-419 a card's pull request that the service's list of the 100 newest (or the query's 100
 newest open) lacks is read by its number, the one variable argument, checked as 1 to 7
 digits: `gh pr view <number>` with the list's fixed fields and filter, or the query for one
 pull request. At most five such reads follow a repository's run, and one found merged or
@@ -178,7 +180,7 @@ start a lead turn, at most one every 15 reads on each pull request, with none of
 their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. A press of a pull request
 pill runs no `gh` (since GRIM-204; from 0.122.0 it ran `gh pr view <number> --web`): it gives the page's address,
 `https://github.com/<owner>/<name>/pull/<number>`, built from the card's checked pull request number and the
-repository `gh` answered with, else the card's own, else the pane's own, to the host opener Open in app uses, as one argument with no
+repository `gh` answered with, else the card's own, else that of the lead's folder as the service knows it, to the host opener Open in app uses, as one argument with no
 shell. It has the 15-second limit and no rate limit, and the program the host's opener starts inherits the
 session's environment, as the `claude://` opener does (an open issue of the threat model). Since 0.136.0 a press of a to-do's pull request link button on Desktop runs `gh pr view <number> --web`, a second fixed list: the number and the owner/name come from a link in one closed github.com pattern that the lead writes in the roster, so the lookup can be in any github.com repository, under your GitHub sign-in (widened, waiting on the owner's confirmed merge). A to-do's link may also be an issue, or one comment or review on such an issue or pull request, with a numeric `#` fragment; the pane draws it as the engine's link on every surface, Desktop included, runs no process for it, and the Desktop app's own opener, not `gh`, picks the browser (widened by issue 567, accepted by the lead at level 3 in decision 487 and flagged big). A to-do's link may be a Linear identifier; with `GRIMOIRE_LINEAR_SLUG` set, a press on Desktop gives the built `https://linear.app/<slug>/issue/<identifier>` address, as one argument, to the host opener Open in app uses, and with none set it is plain text. Since 0.85.0 a card may carry `repo`,
 the owner/name of its pull request's repository when that is not the lead's
@@ -193,12 +195,11 @@ GitHub credential to GitHub, and it inherits the session's environment, keys
 and tokens included. On Windows the engine was measured to run the real `gh`
 from the system path, not a stub in the working folder. On macOS and Linux an
 empty or relative entry on the inherited PATH is not refused, so one can let a
-file in the project folder run in `gh`'s place. The
-environment and the working folder's git remotes choose the repository for
-the cards that name none, and the pane pins the first answer's repository for
-the session. A named repository's answer counts only when every pull request
-in it names that repository, and its rows, up to 100, stay in module memory
-and go once no card names it. A named card's Pull requests row names the
+file in the project folder run in `gh`'s place. For the details of
+the cards that name none, the service takes the `origin` of the lead's folder. For the pane's query the
+environment and the working folder's git remotes choose it, and the pane pins the first answer's repository for
+the session. A repository's answer counts only when every pull request
+in it names that repository. A named card's Pull requests row names the
 repository the card names, and link to its pull request only once `gh` has
 answered for it. The titles and
 repository names it gets, private ones included, are drawn on every surface;
