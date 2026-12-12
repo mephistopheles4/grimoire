@@ -38,6 +38,7 @@ const WINDOWS = process.platform === 'win32';
 const TOOLS = [
   'start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume',
   'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart',
+  'skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close',
 ];
 
 // For the tests that wait for a service to end: one that never does fails them.

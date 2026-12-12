@@ -370,6 +370,8 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
 .refused { padding: var(--vl-s4); max-width: 60rem; }
 .refused h1 { font-family: var(--vl-font-heading); font-size: var(--vl-t-h3); }
 .refused li { font-size: var(--vl-t-annot); }
+.gt-send-wrap { display: inline-flex; align-items: center; gap: var(--vl-s1); flex-wrap: wrap; }
+.gt-send-note { max-width: 14rem; height: var(--vl-control-h); padding: 0 var(--vl-s2); font-size: var(--vl-t-micro); }
 
 /* A narrow window: one column that the page scrolls, as Vellum's panels do at
    this width. The drawing and the cutaway keep a height of their own, and there
@@ -586,9 +588,21 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
    which the tests run too. It evaluates nothing, and this page contains no
    dynamic code evaluation at all. */
 const PROG = Groundtrack.hardenKeys(/*DATA*/);
+let __currentProg = PROG;
 const G = Groundtrack;
 const esc = G.esc;
 const $ = id => document.getElementById(id);
+const ttMarkup = (() => {
+  if (window.__grimoireSkillMarkupPolicy) return window.__grimoireSkillMarkupPolicy;
+  try {
+    if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
+      window.__grimoireSkillMarkupPolicy = window.trustedTypes.createPolicy('grimoire-skill-markup', { createHTML: s => s });
+      return window.__grimoireSkillMarkupPolicy;
+    }
+  } catch (e) {}
+  return null;
+})();
+const setHtml = (el, html) => { el.innerHTML = ttMarkup ? ttMarkup.createHTML(html) : html; };
 
 /* The zone border's labels, counted from the frame: about 240px a zone, as
    the system asks. Letters skip I and O, as drawing sheets do. Under 560px
@@ -659,30 +673,37 @@ function holdToGraph(prog) {
 
 const refusals = holdToGraph(PROG);
 if (refusals.length) {
-  document.body.innerHTML =
+  setHtml(document.body,
     '<div class="refused"><h1>This file does not hold together, so nothing is drawn.</h1><ul>' +
     refusals.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') +
-    '</ul></div>';
+    '</ul></div>');
 } else {
   start();
 }
 
 function start() {
-  const layerNames = Object.keys(PROG.layers || {});
-  const CUTS = G.cutEdges(PROG);
+  let PROG = __currentProg;
+  let bootDone = false;
+  let hydrating = false;
+  let layerNames = Object.keys(PROG.layers || {});
+  let CUTS = G.cutEdges(PROG);
   /* The cuts under each layer, indexed once: the call steps cut, the edges
      cut, and the nodes a cut call leads into. Every question the drawing asks
      about a cut is then one lookup, not a scan of every cut in the file for
      every call step it draws. Keyed by a Map, so a layer name is never an
      object key; ids hold no '#' or '>', so a joined key names one thing. */
   const CUT_INDEX = new Map();
-  for (const c of CUTS) {
-    if (!CUT_INDEX.has(c.layer)) CUT_INDEX.set(c.layer, { steps: new Set(), edges: new Set(), into: new Set() });
-    const ix = CUT_INDEX.get(c.layer);
-    ix.steps.add(c.from + '#' + c.at);
-    ix.edges.add(c.from + '>' + c.to);
-    ix.into.add(c.to);
+  function rebuildCutIndex() {
+    CUT_INDEX.clear();
+    for (const c of CUTS) {
+      if (!CUT_INDEX.has(c.layer)) CUT_INDEX.set(c.layer, { steps: new Set(), edges: new Set(), into: new Set() });
+      const ix = CUT_INDEX.get(c.layer);
+      ix.steps.add(c.from + '#' + c.at);
+      ix.edges.add(c.from + '>' + c.to);
+      ix.into.add(c.to);
+    }
   }
+  rebuildCutIndex();
   const cutsNow = () => CUT_INDEX.get(S.layer);
   const isCutStep = (from, at) => { const ix = cutsNow(); return !!ix && ix.steps.has(from + '#' + at); };
   const isCutEdge = (from, to) => { const ix = cutsNow(); return !!ix && ix.edges.has(from + '>' + to); };
@@ -691,7 +712,7 @@ function start() {
      which is the list of the three kinds themselves. The contract tab asks
      this about one node's declared tags; a tree row is handed the same
      derivation by treeRows. One function, so the two cannot disagree. */
-  const TAG_KINDS = G.failureKinds(PROG);
+  let TAG_KINDS = G.failureKinds(PROG);
 
   /* The file states a change and lists its graphs; a sheet draws one of them.
      Everything below reads the current graph through this one view rather than
@@ -705,7 +726,7 @@ function start() {
      is reading, and never rebuilds one that exists. Made lazily because a
      ten-graph file would otherwise fold every trace of every graph before
      drawing the first. */
-  const SHEETS = PROG.graphs.map(function () { return null; });
+  let SHEETS = PROG.graphs.map(function () { return null; });
   let sheetAt = 0;
   let S = null, SHEET = null, LAYOUT = null;
   function useSheet(i) {
@@ -1225,19 +1246,19 @@ function start() {
     const reach = reachable();
     $('title').textContent = PROG.title;
     $('runBlurb').textContent = SHEET.presets[S.run].blurb;
-    $('canvas').innerHTML = drawWires(st, reach) + LAYOUT.order.map(id => nodeBox(id, st, reach)).join('');
+    setHtml($('canvas'), drawWires(st, reach) + LAYOUT.order.map(id => nodeBox(id, st, reach)).join(''));
     applyTransform();
-    $('tree').innerHTML = drawTree();
-    $('stack').innerHTML = drawStack(st);
-    $('inputs').innerHTML = drawInputs();
-    $('errpath').innerHTML = drawErrPath(st);
-    $('ledger').innerHTML = drawLedger(st);
+    setHtml($('tree'), drawTree());
+    setHtml($('stack'), drawStack(st));
+    setHtml($('inputs'), drawInputs());
+    setHtml($('errpath'), drawErrPath(st));
+    setHtml($('ledger'), drawLedger(st));
     $('cutName').textContent = PROG.nodes[S.open].name;
     $('cutLoc').textContent = PROG.nodes[S.open].loc;
-    $('cutBody').innerHTML = S.tab === 'source' ? drawSource(st) : S.tab === 'files' ? drawFiles() : drawContract();
+    setHtml($('cutBody'), S.tab === 'source' ? drawSource(st) : S.tab === 'files' ? drawFiles() : drawContract());
     $('cutBody').classList.toggle('tape--code', S.tab === 'source');
-    $('titleblock').innerHTML = drawTitleBlock();
-    $('sheetfacts').innerHTML = drawSheetFacts();
+    setHtml($('titleblock'), drawTitleBlock());
+    setHtml($('sheetfacts'), drawSheetFacts());
 
     const n = S.states.length - 1;
     $('stepnow').textContent = S.at + ' / ' + n;
@@ -1259,6 +1280,9 @@ function start() {
     if (S.tree) {
       const sel = $('tree').querySelector('.tr--sel');
       if (sel) keepInView($('tree'), sel);
+    }
+    if (bootDone && !hydrating && window.pageLink?.on && typeof window.pageLink.saveState === 'function') {
+      window.pageLink.saveState(getHostState());
     }
   }
 
@@ -1352,7 +1376,7 @@ function start() {
      open dropdown. */
   function fillRunPicker() {
     const sel = $('run');
-    sel.innerHTML = '';
+    sel.textContent = '';
     SHEET.presets.forEach(function (p, i) {
       const o = document.createElement('option');
       o.value = String(i);
@@ -1457,28 +1481,32 @@ function start() {
      says why. Layers belong to the change, so the same buttons serve every
      sheet — what changes with the sheet is only which one is lit, and
      syncControls reads that off S. */
-  if (!layerNames.length) {
-    /* Named for the layer a reader expects, and switched off with the reason
-       held as its help note. aria-disabled rather than disabled, because a
-       disabled button gets no pointer events and the note could never show. */
-    const b = document.createElement('button');
-    b.textContent = 'tests';
-    b.className = 'vl-tool-chip vl-tool-chip--disabled';
-    b.setAttribute('aria-disabled', 'true');
-    b.setAttribute('data-vl-help', 'This file declares no layer map, so there is no second set of dependencies to redraw under.');
-    layerGrp.appendChild(b);
-  } else {
-    layerNames.forEach(function (name) {
+  function rebuildLayers() {
+    layerGrp.textContent = '';
+    if (!layerNames.length) {
+      /* Named for the layer a reader expects, and switched off with the reason
+         held as its help note. aria-disabled rather than disabled, because a
+         disabled button gets no pointer events and the note could never show. */
       const b = document.createElement('button');
-      b.textContent = name;
-      b.addEventListener('click', function () {
-        S.layer = name;
-        syncControls();
-        render();
-      });
+      b.textContent = 'tests';
+      b.className = 'vl-tool-chip vl-tool-chip--disabled';
+      b.setAttribute('aria-disabled', 'true');
+      b.setAttribute('data-vl-help', 'This file declares no layer map, so there is no second set of dependencies to redraw under.');
       layerGrp.appendChild(b);
-    });
+    } else {
+      layerNames.forEach(function (name) {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.addEventListener('click', function () {
+          S.layer = name;
+          syncControls();
+          render();
+        });
+        layerGrp.appendChild(b);
+      });
+    }
   }
+  rebuildLayers();
 
   $('viewPlan').addEventListener('click', function () {
     S.tree = false;
@@ -1650,7 +1678,7 @@ function start() {
      frames the region and hangs the card beside it. Where a stop resolves to is
      the module's reading of the file; which element a region is, is the
      page's. The card's text is set as text: `now` is the file's. */
-  const TOUR = G.tourStops(PROG);
+  let TOUR = G.tourStops(PROG);
   const REGION_EL = {
     sheet: () => sheetPicker,
     run: () => $('run'),
@@ -1674,12 +1702,12 @@ function start() {
   tourCard.setAttribute('role', 'dialog');
   tourCard.setAttribute('aria-label', 'Tour of this page');
   tourCard.hidden = true;
-  tourCard.innerHTML =
+  setHtml(tourCard,
     '<div class="tour-head"><span class="vl-label" id="tourRegion"></span><span class="vl-annot" id="tourCount"></span></div>' +
     '<p class="vl-tour-text" id="tourWhat"></p><p class="tour-now" id="tourNow" aria-live="polite"></p>' +
     '<div class="vl-tour-nav"><button class="vl-tool-chip" id="tourPrev" type="button">back</button>' +
     '<button class="vl-tool-chip" id="tourNext" type="button">next</button>' +
-    '<button class="vl-tool-chip vl-tour-end" id="tourEnd" type="button">end</button></div>';
+    '<button class="vl-tool-chip vl-tour-end" id="tourEnd" type="button">end</button></div>');
   document.body.appendChild(tourFrame);
   document.body.appendChild(tourCard);
   let tourAt = -1;
@@ -1740,15 +1768,20 @@ function start() {
     tourAt = -1;
     tourFrame.hidden = true;
     tourCard.hidden = true;
-    tourBtn.setAttribute('aria-pressed', 'false');
-    tourBtn.className = chip(false);
-    tourBtn.focus();
+    if (tourBtn) {
+      tourBtn.setAttribute('aria-pressed', 'false');
+      tourBtn.className = chip(false);
+      tourBtn.focus();
+    }
   }
   function nextStop() {
     if (tourAt === TOUR.length - 1) endTour();
     else showStop(tourAt + 1);
   }
-  if (TOUR.length) {
+  let tourWired = false;
+  function wireTour() {
+    if (!TOUR.length || !tourBtn || tourWired) return;
+    tourWired = true;
     tourBtn.setAttribute('aria-pressed', 'false');
     tourBtn.addEventListener('click', function () {
       if (tourAt >= 0) return endTour();
@@ -1767,6 +1800,7 @@ function start() {
     window.addEventListener('scroll', placeTour, true);
     new ResizeObserver(placeTour).observe($('root'));
   }
+  wireTour();
 
   window.addEventListener('keydown', function (e) {
     /* Spent already: Vellum's tabs take the arrow keys when one has focus. */
@@ -1789,10 +1823,188 @@ function start() {
     if (e.key === 'ArrowLeft') step(-1);
   });
 
+  function getHostState() {
+    const maxMove = Math.max(0, S.states.length - 1);
+    const runObj = SHEET.presets[S.run];
+    return {
+      graphId: SHEET.id,
+      runIndex: S.run,
+      runName: runObj ? runObj.name : '',
+      move: S.at,
+      maxMove,
+      tab: S.tab,
+      view: S.tree ? 'tree' : 'plan',
+      layer: S.layer ?? null,
+      tourAt,
+      tourLength: TOUR.length,
+    };
+  }
+
+  function setHostState(next) {
+    if (!next || typeof next !== 'object') return;
+    hydrating = true;
+    try {
+      stopPlaying();
+      let graphChanged = false;
+      if (typeof next.graphId === 'string') {
+        const gi = PROG.graphs.findIndex(g => g.id === next.graphId);
+        if (gi >= 0 && gi !== sheetAt) {
+          useSheet(gi);
+          fillRunPicker();
+          graphChanged = true;
+        }
+      }
+      if (typeof next.runName === 'string') {
+        const ri = SHEET.presets.findIndex(p => p.name === next.runName);
+        if (ri >= 0 && ri !== S.run) {
+          S.run = ri;
+          S.states = G.fold(SHEET, SHEET.presets[S.run].trace);
+        }
+      } else if (Number.isInteger(next.runIndex) && next.runIndex >= 0 && next.runIndex < SHEET.presets.length && next.runIndex !== S.run) {
+        S.run = next.runIndex;
+        S.states = G.fold(SHEET, SHEET.presets[S.run].trace);
+      }
+      if (Number.isInteger(next.move)) {
+        const clamped = Math.max(0, Math.min(S.states.length - 1, next.move));
+        jumpTo(clamped);
+      }
+      if (next.tab === 'source' || next.tab === 'files' || next.tab === 'contract') {
+        S.tab = next.tab;
+      }
+      if (next.view === 'plan' || next.view === 'tree') {
+        S.tree = next.view === 'tree';
+      }
+      if (next.layer === null || next.layer === '') {
+        S.layer = '';
+      } else if (typeof next.layer === 'string' && layerNames.includes(next.layer)) {
+        S.layer = next.layer;
+      }
+      if (Number.isInteger(next.tourAt)) {
+        if (next.tourAt < 0) {
+          endTour();
+        } else if (TOUR.length) {
+          if (!tourFrom) tourFrom = { tab: S.tab, tree: S.tree, layer: S.layer };
+          if (tourBtn) {
+            tourBtn.setAttribute('aria-pressed', 'true');
+            tourBtn.className = chip(true);
+          }
+          showStop(next.tourAt);
+        }
+      }
+      syncControls();
+      render();
+      if (graphChanged) $('zoomFit').click();
+    } finally {
+      hydrating = false;
+    }
+  }
+
+  function applyReload(arg) {
+    const nextRaw = arg && arg.data && Array.isArray(arg.data.graphs) ? arg.data : arg;
+    if (!nextRaw || typeof nextRaw !== 'object') return;
+    const nextProg = G.hardenKeys(nextRaw);
+    const nextRefusals = holdToGraph(nextProg);
+    if (nextRefusals.length) return;
+    const prev = getHostState();
+    hydrating = true;
+    try {
+      stopPlaying();
+      endTour();
+      __currentProg = nextProg;
+      PROG = nextProg;
+      layerNames = Object.keys(PROG.layers || {});
+      CUTS = G.cutEdges(PROG);
+      rebuildCutIndex();
+      TAG_KINDS = G.failureKinds(PROG);
+      SHEETS = PROG.graphs.map(function () { return null; });
+      TOUR = G.tourStops(PROG);
+      if (sheetPicker) {
+        sheetPicker.textContent = '';
+        PROG.graphs.forEach(function (g, idx) {
+          const o = document.createElement('option');
+          o.value = String(idx);
+          o.textContent = g.title;
+          sheetPicker.appendChild(o);
+        });
+      }
+      const gi = PROG.graphs.findIndex(g => g.id === prev.graphId);
+      useSheet(gi >= 0 ? gi : 0);
+      let ri = SHEET.presets.findIndex(p => p.name === prev.runName);
+      if (ri < 0 && Number.isInteger(prev.runIndex) && prev.runIndex >= 0 && prev.runIndex < SHEET.presets.length) {
+        ri = prev.runIndex;
+      }
+      if (ri >= 0 && ri !== S.run) {
+        S.run = ri;
+        S.states = G.fold(SHEET, SHEET.presets[S.run].trace);
+      }
+      if (Number.isInteger(prev.move)) {
+        jumpTo(Math.max(0, Math.min(S.states.length - 1, prev.move)));
+      }
+      if (prev.tab === 'source' || prev.tab === 'files' || prev.tab === 'contract') S.tab = prev.tab;
+      if (prev.view === 'tree') S.tree = true;
+      if (prev.layer && layerNames.includes(prev.layer)) S.layer = prev.layer;
+      rebuildLayers();
+      fillRunPicker();
+      wireTour();
+      syncControls();
+      render();
+      $('zoomFit').click();
+    } finally {
+      hydrating = false;
+    }
+  }
+
+  function mountHostedSend() {
+    if (!window.pageLink?.on) return;
+    const headEnd = document.querySelector('.head-end');
+    if (!headEnd || headEnd.querySelector('[data-send]')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'gt-send-wrap';
+    const noteEl = document.createElement('input');
+    noteEl.type = 'text';
+    noteEl.className = 'vl-input gt-send-note';
+    noteEl.placeholder = 'Note for agent (optional)';
+    noteEl.setAttribute('aria-label', 'Note for agent');
+    noteEl.setAttribute('data-send-note', '');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vl-tool-chip vl-tool-chip--on';
+    btn.setAttribute('data-send', '');
+    btn.textContent = 'Send view to agent';
+    const statusEl = document.createElement('span');
+    statusEl.className = 'vl-field-note';
+    statusEl.setAttribute('aria-live', 'polite');
+    btn.addEventListener('click', async function () {
+      const st = getHostState();
+      const note = noteEl.value.trim();
+      const summary = `Groundtrack view: ${PROG.title} — graph "${st.graphId}", run "${st.runName}" (${st.runIndex}), move ${st.move}/${st.maxMove}, view ${st.view}, tab ${st.tab}${st.layer ? `, layer ${st.layer}` : ''}${note ? `\nNote: ${note}` : ''}`;
+      const payload = { kind: 'groundtrack', state: st, note };
+      const res = await window.pageLink.send(summary, payload);
+      if (res === true || (res && typeof res === 'object' && res.ok)) {
+        statusEl.textContent = 'Sent.';
+      } else {
+        statusEl.textContent = 'Could not send right now.';
+      }
+    });
+    wrap.appendChild(noteEl);
+    wrap.appendChild(btn);
+    wrap.appendChild(statusEl);
+    headEnd.insertBefore(wrap, tourBtn || $('schemeToggle'));
+  }
+
+  window.__skillPageHost = {
+    getState: getHostState,
+    setState: setHostState,
+    onReload: applyReload,
+    onHydrateState: setHostState,
+  };
+
+  mountHostedSend();
   fillRunPicker();
   syncControls();
   render();
   $('zoomFit').click();
+  bootDone = true;
 }
 </script>
 </body>

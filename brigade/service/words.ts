@@ -813,6 +813,53 @@ export const SOUND_REFUSAL_NEXTS = {
   busy: 'Close the socket that is open, then open this one.',
 } as const satisfies Nexts<typeof SOUND_REFUSALS>
 
+/** Why a skill-page call or browser page socket was refused (GRIM-465). */
+export const SKILL_PAGE_REFUSALS = {
+  missingSkill: 'Unknown skill page kind.',
+  missingSource: 'No input source or data was given.',
+  builderUnavailable: 'The skill page builder could not be loaded.',
+  noPage: 'No skill page with that id is open.',
+  closed: 'That skill page is already closed.',
+  notForLead: 'That skill page belongs to another chat.',
+  modelForbidden: 'The model may not call skill_page_sync directly.',
+  surfaceForbidden: 'The page may not call that tool.',
+  sendProtected: 'That control sends to the agent and cannot be triggered by the model.',
+  resetProtected: 'Reset controls cannot be triggered by the model.',
+  controlNotFound: 'No matching control was found on the page.',
+  pageDisconnected: 'The skill page is not connected.',
+  actTimeout: 'The skill page did not acknowledge the action in time.',
+  invalidOp: 'Unknown skill_page_sync operation.',
+  submissionTooLarge: 'The submitted payload is too large.',
+  validationFailed: 'The submitted contract answers did not pass validation.',
+  hostRejected: 'The skill page request used an unexpected Host header.',
+  originRejected: 'The skill page request came from an untrusted Origin.',
+  authFailed: 'The skill page socket secret is missing or invalid.',
+  tooManyPages: 'Too many skill pages are open at once.',
+} as const
+
+export const SKILL_PAGE_REFUSAL_NEXTS = {
+  missingSkill: 'Call skill_page_open with skill set to eagle-eye, contract, or groundtrack.',
+  missingSource: 'Pass path, data, or box, draft, or flightpath input to skill_page_open.',
+  builderUnavailable: 'Check that the skill plugin files are installed and up to date.',
+  noPage: 'Call skill_page_open to open a new skill page, or pass an open pageId.',
+  closed: 'Call skill_page_open to open a new skill page.',
+  notForLead: 'Call skill_page_open from this chat to open your own skill page.',
+  modelForbidden: 'Use skill_page_open, skill_page_read, skill_page_act, skill_page_wait, or skill_page_close instead.',
+  surfaceForbidden: 'Wait for the person in the page or use skill_page_sync from the hosted app.',
+  sendProtected: 'Ask the person to press that button themselves.',
+  resetProtected: 'Ask the person to press that button themselves.',
+  controlNotFound: 'Call skill_page_read to see the current control labels and indices.',
+  pageDisconnected: 'Ask the person to open or reload the page, or wait with skill_page_wait.',
+  actTimeout: 'Call skill_page_read to check the page state before trying again.',
+  invalidOp: 'Call skill_page_sync with op set to init, poll, ack, state, submit, or popout.',
+  submissionTooLarge: 'Ask the person to shorten their answers or submit a smaller selection.',
+  validationFailed: 'Ask the person to fix the answers shown on the page and send again.',
+  hostRejected: 'Open the page from the exact loopback link returned by skill_page_open.',
+  originRejected: 'Open the page directly from the link returned by skill_page_open.',
+  authFailed: 'Reopen the link from skill_page_open so the fragment secret is present.',
+  tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
+} as const satisfies Nexts<typeof SKILL_PAGE_REFUSALS>
+
 /** Every table of refusals with its next steps, for refusalText and for the test that holds each to one. */
 export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string, string>>, Readonly<Record<string, string>>])[] = [
   ['REFUSALS', REFUSALS, REFUSAL_NEXTS],
@@ -826,6 +873,7 @@ export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string,
   ['START_REFUSALS', START_REFUSALS, START_REFUSAL_NEXTS],
   ['DECISION_REFUSALS', DECISION_REFUSALS, DECISION_REFUSAL_NEXTS],
   ['SOUND_REFUSALS', SOUND_REFUSALS, SOUND_REFUSAL_NEXTS],
+  ['SKILL_PAGE_REFUSALS', SKILL_PAGE_REFUSALS, SKILL_PAGE_REFUSAL_NEXTS],
 ]
 
 const NEXTS = new Map<string, string>()

@@ -39,6 +39,9 @@ import type { PaneKeys } from './pane-keys.ts'
 import { openReports } from './reports.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
+import { openSkillPageTools, type SkillPageToolsExtension } from './skill-page-tools.ts'
+import type { SkillPagesOptions } from './skill-pages.ts'
+import { openSkillWeb, type SkillWeb } from './skill-web.ts'
 import { openUsage } from './usage.ts'
 import type { ReadAgyUsage, ReadCodexUsage } from './usage.ts'
 import { openWeb } from './web.ts'
@@ -102,6 +105,8 @@ export type ServiceOptions = {
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
   deps?: BrigadeDeps
   extensions?: readonly ToolRegistryExtension[]
+  /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
+  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs'>
 }
 
 /** The folder of the code this service runs. */
@@ -135,7 +140,7 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [] }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -170,6 +175,8 @@ export async function startService({ place, version, settings, harnesses = new M
   let sessions: Sessions
   let wakes: Wakes
   let panel: Panel
+  let skillWeb: SkillWeb
+  let skillPageExt: SkillPageToolsExtension
   let web: Web
   let seats: Seats
   let paneKeys: PaneKeys
@@ -238,7 +245,7 @@ export async function startService({ place, version, settings, harnesses = new M
       phone: phoneCalls,
       wakes,
       newerCopy: v => (installed ? newerCopyIsInstalled(v, installed.home) : undefined),
-      extensions,
+      extensions: [skillPageExt, ...extensions],
     })
     const handleLine = async (line: string) => {
       if (ending) return
@@ -285,6 +292,7 @@ export async function startService({ place, version, settings, harnesses = new M
         seats.letGo()
         wakes.letGo()
         panel.letGo()
+        skillPageExt.letGo()
         if (isWaiting) send(socket, { brigade: 'waits' })
         endOrWait()
       } else if (message && message.method === undefined && typeof message.id === 'string' && asked.has(message.id)) {
@@ -312,7 +320,7 @@ export async function startService({ place, version, settings, harnesses = new M
   }
 
   /** The calls over the pipe that wait for a press, a wake or a change of the view. Each is answered as the service ends, so none is cut off and none holds a restart up. */
-  const waiting = () => seats.held() + wakes.held() + panel.held('app')
+  const waiting = () => seats.held() + wakes.held() + panel.held('app') + skillPageExt.held('app')
   /** What a restart waits for. */
   const isBusy = () => answering > waiting() || web.answering() > panel.held('browser') || voice.answering() > 0 || members.held() > 0
 
@@ -337,13 +345,15 @@ export async function startService({ place, version, settings, harnesses = new M
     depsAbort.abort()
     clearTimeout(idle)
     clearInterval(copyLooks)
-    for (const ext of extensions) ext.close?.()
+    for (const ext of [skillPageExt, ...extensions]) ext.close?.()
     code.close()
     wakes.close()
     pullRequests.close()
     sessions.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
     panel.letGo()
+    skillPageExt.letGo()
+    void skillWeb.close()
     web.close()
     voice.close()
     phone.close()
@@ -455,6 +465,20 @@ export async function startService({ place, version, settings, harnesses = new M
   })
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
+  skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })
+  skillPageExt = openSkillPageTools({
+    dataDir: place.folder,
+    skillWeb,
+    members,
+    isRestarting: () => restartWanted,
+    opener: skillPagesOptions?.opener ?? (async url => {
+      if (opener.canOpen()) await opener.open(url)
+    }),
+    ...(skillPagesOptions?.skillLoaders ? { skillLoaders: skillPagesOptions.skillLoaders } : {}),
+    ...(skillPagesOptions?.holdMs !== undefined ? { holdMs: skillPagesOptions.holdMs } : {}),
+    ...(skillPagesOptions?.ackTimeoutMs !== undefined ? { ackTimeoutMs: skillPagesOptions.ackTimeoutMs } : {}),
+    ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
+  })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
@@ -479,6 +503,7 @@ export async function startService({ place, version, settings, harnesses = new M
       seats.letGo()
       wakes.letGo()
       panel.letGo()
+      skillPageExt.letGo()
       endOrWait()
     }
     lastPrint = print

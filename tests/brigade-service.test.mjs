@@ -24,4 +24,5 @@ import '../brigade/service/panel.test.mjs';
 import '../brigade/service/pane-keys.test.mjs';
 import '../brigade/service/web.test.mjs';
 import '../brigade/service/phone.test.mjs';
+import '../brigade/service/skill-pages.test.mjs';
 import '../brigade/voice/qr.test.mjs';

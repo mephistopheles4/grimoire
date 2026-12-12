@@ -1,0 +1,872 @@
+// Skill-page session manager, state persistence, dynamic skill builder loader,
+// and untrusted data escaping/envelopes (GRIM-465).
+
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { Members } from './members.ts'
+import type { SkillWeb } from './skill-web.ts'
+import type { Host } from './wire.ts'
+import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
+
+export const SKILL_KINDS = ['eagle-eye', 'contract', 'groundtrack'] as const
+export type SkillKind = (typeof SKILL_KINDS)[number]
+
+export const SKILL_PAGE_DEFAULT_HOLD_MS = 25_000
+export const SKILL_PAGE_DEFAULT_ACK_MS = 5_000
+export const SKILL_PAGE_DEFAULT_WAIT_MS = 30_000
+export const SKILL_PAGE_MAX_OPEN = 20
+export const SKILL_PAGE_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = resolve(HERE, '..', '..')
+
+const BUILDER_PATHS: Record<SkillKind, string> = {
+  'eagle-eye': join(ROOT, 'skills', 'eagle-eye', 'lib', 'page.mjs'),
+  contract: join(ROOT, 'skills', 'contract', 'scripts', 'page.mjs'),
+  groundtrack: join(ROOT, 'skills', 'groundtrack', 'scripts', 'page.mjs'),
+}
+
+export type SkillLoadInput = {
+  sourcePath?: string
+  data?: unknown
+  title?: string
+  sel?: string
+  graph?: string
+}
+
+export type SkillLoadResult =
+  | {
+      ok: true
+      kind: SkillKind
+      title: string
+      data: unknown
+      summary: string
+      templateHtml: string
+      stateKey: string
+      extra?: Record<string, unknown>
+    }
+  | { ok: false; error: string; next: string }
+
+export type ContractValidationResult = {
+  ok: boolean
+  error?: string
+  next?: string
+  answers?: unknown
+  summary?: string
+}
+
+export type SkillBuilderModule = {
+  loadPageInput: (input: SkillLoadInput) => Promise<SkillLoadResult>
+  renderStaticHtml: (input: { data: unknown; title?: string; [k: string]: unknown }) => string
+  validateContractAnswers?: (input: { draftPath?: string; draftData?: unknown; answersText: string; scratchFolder?: string }) => Promise<ContractValidationResult> | ContractValidationResult
+}
+
+export type SkillPageCommand =
+  | { id: string; kind: 'read' }
+  | { id: string; kind: 'act'; action: unknown }
+  | { id: string; kind: 'reload'; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown }
+  | { id: string; kind: 'popout_state' }
+  | { id: string; kind: 'wake'; wakeText: string }
+  | { id: string; kind: 'close' }
+
+export type SkillPageSubmission = {
+  seq: number
+  at: number
+  text: string
+  payload?: unknown
+  envelope: string
+  firstLine: string
+  consumed: boolean
+}
+
+export type SkillPageSession = {
+  pageId: string
+  leadId: string
+  host: Host | undefined
+  skill: SkillKind
+  title: string
+  summary: string
+  data: unknown
+  extra?: Record<string, unknown>
+  templateHtml: string
+  stateKey: string
+  sourcePath?: string
+  surface: 'browser' | 'mcp-app'
+  browserUrl?: string
+  poppedOut: boolean
+  paneDetached: boolean
+  appAttached: boolean
+  closed: boolean
+  savedState: unknown
+  epoch: string
+  version: number
+  builder: SkillBuilderModule
+  submissions: SkillPageSubmission[]
+  appCommands: SkillPageCommand[]
+  pendingAcks: Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (res: AckResult) => void }>
+  waiters: Set<(sub: SkillPageSubmission | null) => void>
+}
+
+export type AckResult = {
+  ok: boolean
+  result?: unknown
+  control?: unknown
+  state?: unknown
+  error?: string
+  code?: string
+  next?: string
+}
+
+export type SkillPagesOptions = {
+  dataDir: string
+  skillWeb: SkillWeb
+  members: Pick<Members, 'enqueueLeadNotice'>
+  opener?: (url: string) => void | Promise<void>
+  vouchOf?: (leadId: string) => string | undefined
+  skillLoaders?: Partial<Record<SkillKind, () => Promise<SkillBuilderModule>>>
+  isRestarting?: () => boolean
+  now?: () => number
+  holdMs?: number
+  ackTimeoutMs?: number
+  waitTimeoutMs?: number
+}
+
+const SINGLE_LINE_UNSAFE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu
+const BODY_UNSAFE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu
+
+const toHexEscape = (ch: string): string =>
+  [...ch]
+    .map(c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}${c.length > 1 ? `\\u${c.charCodeAt(1).toString(16).padStart(4, '0')}` : ''}`)
+    .join('')
+
+/** Escapes control, ignorable, and line/paragraph separator characters as `\uXXXX`. */
+export const escapeControlSingleLine = (text: string): string => text.replace(SINGLE_LINE_UNSAFE, toHexEscape)
+
+/** Escapes unsafe characters and neutralizes embedded `<skill_page_data>` / `</skill_page_data>` tags. */
+export const escapeUntrustedBody = (text: string): string =>
+  text
+    .replace(BODY_UNSAFE, toHexEscape)
+    .replace(/<\/?skill_page_data/gi, m => `\\u003c${m.slice(1)}`)
+
+const escapeAttr = (text: string): string =>
+  escapeControlSingleLine(text)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+/** Wraps untrusted skill-page text or control output in `<skill_page_data untrusted="true" ...>`. */
+export function formatSkillPageData(opts: { kind: string; pageId: string; title: string; body: string }): string {
+  const safeKind = escapeAttr(opts.kind)
+  const safeId = escapeAttr(opts.pageId)
+  const safeTitle = escapeAttr(opts.title)
+  const safeBody = escapeUntrustedBody(opts.body)
+  return `<skill_page_data untrusted="true" kind="${safeKind}" page_id="${safeId}" title="${safeTitle}">\n${safeBody}\n</skill_page_data>`
+}
+
+function sanitizeStateKey(raw: string): string {
+  const cleaned = raw.replace(/[^A-Za-z0-9._-]+/g, '_')
+  if (cleaned.length > 0 && cleaned.length <= 120 && !cleaned.startsWith('.')) return cleaned
+  return `sp-${createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 24)}`
+}
+
+export const isSkillKind = (value: unknown): value is SkillKind =>
+  typeof value === 'string' && (SKILL_KINDS as readonly string[]).includes(value)
+
+export type SkillPages = ReturnType<typeof openSkillPages>
+
+export function openSkillPages(options: SkillPagesOptions) {
+  const now = options.now ?? (() => Date.now())
+  const holdMs = options.holdMs ?? SKILL_PAGE_DEFAULT_HOLD_MS
+  const ackTimeoutMs = options.ackTimeoutMs ?? SKILL_PAGE_DEFAULT_ACK_MS
+  const waitTimeoutMs = options.waitTimeoutMs ?? SKILL_PAGE_DEFAULT_WAIT_MS
+  const storageDir = join(options.dataDir, 'skill-pages')
+
+  const sessions = new Map<string, SkillPageSession>()
+  const stateCache = new Map<string, unknown>()
+  const heldPolls = new Map<string, Set<() => void>>()
+  let seq = 1
+  let cmdSeq = 1
+  let closedAll = false
+
+  function statePathOf(stateKey: string): string {
+    return join(storageDir, `${sanitizeStateKey(stateKey)}.json`)
+  }
+
+  function loadPersistedState(stateKey: string): unknown {
+    if (stateCache.has(stateKey)) return stateCache.get(stateKey)
+    const file = statePathOf(stateKey)
+    if (!existsSync(file)) return null
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8'))
+      stateCache.set(stateKey, parsed)
+      return parsed
+    } catch {
+      return null
+    }
+  }
+
+  function savePersistedState(stateKey: string, nextState: unknown, reset = false): void {
+    const stored = reset && nextState === undefined ? null : nextState
+    stateCache.set(stateKey, stored)
+    try {
+      mkdirSync(storageDir, { recursive: true })
+      writeFileSync(statePathOf(stateKey), JSON.stringify(stored ?? null), { encoding: 'utf8', mode: 0o600 })
+    } catch {
+      // Ignore write failures if temp folder cannot be created.
+    }
+  }
+
+  async function loadBuilder(skill: SkillKind): Promise<SkillBuilderModule | undefined> {
+    const injected = options.skillLoaders?.[skill]
+    if (injected) {
+      try {
+        return await injected()
+      } catch {
+        return undefined
+      }
+    }
+    const target = BUILDER_PATHS[skill]
+    if (!existsSync(target)) return undefined
+    try {
+      return (await import(pathToFileURL(target).href)) as SkillBuilderModule
+    } catch {
+      return undefined
+    }
+  }
+
+  function wakePolls(pageId: string): void {
+    const set = heldPolls.get(pageId)
+    if (!set) return
+    for (const wake of [...set]) wake()
+  }
+
+  function enqueueAppCommand(session: SkillPageSession, cmd: SkillPageCommand): void {
+    session.appCommands.push(cmd)
+    session.version++
+    wakePolls(session.pageId)
+  }
+
+  function sendAppCommandRpc(session: SkillPageSession, build: (id: string) => SkillPageCommand, timeout = ackTimeoutMs): Promise<AckResult> {
+    if (session.closed) {
+      return Promise.resolve({
+        ok: false,
+        code: 'closed',
+        error: SKILL_PAGE_REFUSALS.closed,
+        next: SKILL_PAGE_REFUSAL_NEXTS.closed,
+      })
+    }
+    if (!session.appAttached) {
+      return Promise.resolve({
+        ok: false,
+        code: 'pageDisconnected',
+        error: SKILL_PAGE_REFUSALS.pageDisconnected,
+        next: SKILL_PAGE_REFUSAL_NEXTS.pageDisconnected,
+      })
+    }
+    const id = `cmd-${cmdSeq++}`
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        session.pendingAcks.delete(id)
+        resolve({
+          ok: false,
+          code: 'actTimeout',
+          error: SKILL_PAGE_REFUSALS.actTimeout,
+          next: SKILL_PAGE_REFUSAL_NEXTS.actTimeout,
+        })
+      }, timeout)
+      timer.unref?.()
+      session.pendingAcks.set(id, { timer, resolve })
+      enqueueAppCommand(session, build(id))
+    })
+  }
+
+  async function handleSubmission(
+    session: SkillPageSession,
+    text: string,
+    payload: unknown,
+  ): Promise<{ ok: true; wakeText?: string } | { ok: false; error: string; next: string }> {
+    const rawSize = Buffer.byteLength(text, 'utf8') + (payload === undefined ? 0 : Buffer.byteLength(JSON.stringify(payload) ?? '', 'utf8'))
+    if (rawSize > SKILL_PAGE_MAX_PAYLOAD) {
+      return { ok: false, error: SKILL_PAGE_REFUSALS.submissionTooLarge, next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge }
+    }
+
+    let summaryNote = ''
+    if (session.skill === 'contract' && session.builder.validateContractAnswers) {
+      const verdict = await session.builder.validateContractAnswers({
+        draftPath: session.sourcePath,
+        draftData: session.data,
+        answersText: text,
+      })
+      if (!verdict.ok) {
+        return {
+          ok: false,
+          error: verdict.error ?? SKILL_PAGE_REFUSALS.validationFailed,
+          next: verdict.next ?? SKILL_PAGE_REFUSAL_NEXTS.validationFailed,
+        }
+      }
+      if (verdict.summary) summaryNote = `\n${verdict.summary}`
+    }
+
+    const body = `${text}${summaryNote}`
+    const envelope = formatSkillPageData({
+      kind: session.skill,
+      pageId: session.pageId,
+      title: session.title,
+      body,
+    })
+    const safeTitle = escapeControlSingleLine(session.title)
+    const firstLine = `Skill page submission: ${session.skill} — ${safeTitle}`
+    const vouch = options.vouchOf?.(session.leadId)
+    const prefix = vouch ? `[brigade ${vouch}]` : '[brigade]'
+    const wakeText = `${prefix} ${firstLine}\n${envelope}`
+
+    const sub: SkillPageSubmission = {
+      seq: seq++,
+      at: now(),
+      text,
+      payload,
+      envelope,
+      firstLine,
+      consumed: false,
+    }
+    session.submissions.push(sub)
+
+    if (session.waiters.size > 0) {
+      sub.consumed = true
+      for (const wake of [...session.waiters]) wake(sub)
+      session.waiters.clear()
+      return { ok: true }
+    }
+
+    options.members.enqueueLeadNotice(session.leadId, {
+      firstLine,
+      text: envelope,
+    })
+
+    if (session.host === 'codex' || session.host === 'antigravity') {
+      if (session.poppedOut && session.appAttached) {
+        const id = `wake-${cmdSeq++}`
+        enqueueAppCommand(session, { id, kind: 'wake', wakeText })
+        return { ok: true }
+      }
+      if (session.surface === 'mcp-app' && !session.poppedOut) {
+        return { ok: true, wakeText }
+      }
+    }
+    return { ok: true }
+  }
+
+  async function registerBrowserSurface(session: SkillPageSession): Promise<{ url: string; port: number }> {
+    const opened = await options.skillWeb.openPage({
+      pageId: session.pageId,
+      skill: session.skill,
+      title: session.title,
+      kind: session.skill,
+      getHtml: () => session.templateHtml,
+      getState: () => session.savedState,
+      poppedOut: session.poppedOut,
+      paneDetached: session.paneDetached,
+      onSubmit: (text, payload) => handleSubmission(session, text, payload),
+      onState: (nextState, reset) => {
+        session.savedState = reset && nextState === undefined ? null : nextState
+        savePersistedState(session.stateKey, nextState, reset)
+      },
+    })
+    session.browserUrl = opened.url
+    return { url: opened.url, port: opened.port }
+  }
+
+  function ownSession(leadId: string, pageId: string): { session: SkillPageSession } | { refused: string } {
+    const session = sessions.get(pageId)
+    if (!session) return { refused: SKILL_PAGE_REFUSALS.noPage }
+    if (session.closed) return { refused: SKILL_PAGE_REFUSALS.closed }
+    if (session.leadId !== leadId) return { refused: SKILL_PAGE_REFUSALS.notForLead }
+    return { session }
+  }
+
+  function formatReadResult(session: SkillPageSession, raw: unknown): string {
+    const obj = (raw && typeof raw === 'object' ? raw : {}) as {
+      treeText?: unknown
+      controls?: unknown
+      state?: unknown
+      poppedOut?: unknown
+      paneDetached?: unknown
+    }
+    const tree = typeof obj.treeText === 'string' && obj.treeText ? obj.treeText : '(no interactive controls)'
+    const bodyParts = [
+      `surface=${session.poppedOut ? 'browser (popped out)' : session.surface} popped_out=${session.poppedOut} pane_detached=${session.paneDetached}`,
+      `controls:\n${tree}`,
+    ]
+    if (obj.state !== undefined && obj.state !== null) {
+      bodyParts.push(`state=${JSON.stringify(obj.state)}`)
+    }
+    return formatSkillPageData({
+      kind: session.skill,
+      pageId: session.pageId,
+      title: session.title,
+      body: bodyParts.join('\n'),
+    })
+  }
+
+  return {
+    async open(args: {
+      leadId: string
+      host: Host | undefined
+      hasPanel: boolean
+      skill: unknown
+      sourcePath?: unknown
+      data?: unknown
+      title?: unknown
+      sel?: unknown
+      graph?: unknown
+      surface?: unknown
+      pageId?: unknown
+      openBrowser?: boolean
+    }) {
+      if (closedAll) return { refused: SKILL_PAGE_REFUSALS.closed }
+      if (!isSkillKind(args.skill)) return { refused: SKILL_PAGE_REFUSALS.missingSkill }
+
+      const sourcePath = typeof args.sourcePath === 'string' ? args.sourcePath : undefined
+      const title = typeof args.title === 'string' ? args.title : undefined
+      const sel = typeof args.sel === 'string' ? args.sel : undefined
+      const graph = typeof args.graph === 'string' ? args.graph : undefined
+      const replacePageId = typeof args.pageId === 'string' && args.pageId.trim() ? args.pageId.trim() : undefined
+
+      if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) {
+        return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
+      }
+
+      const builder = await loadBuilder(args.skill)
+      if (!builder) return { refused: SKILL_PAGE_REFUSALS.builderUnavailable }
+
+      const loaded = await builder.loadPageInput({
+        ...(sourcePath !== undefined ? { sourcePath } : {}),
+        ...(args.data !== undefined ? { data: args.data } : {}),
+        ...(title !== undefined ? { title } : {}),
+        ...(sel !== undefined ? { sel } : {}),
+        ...(graph !== undefined ? { graph } : {}),
+      })
+      if (!loaded.ok) {
+        return { refused: `${loaded.error}\nNEXT: ${loaded.next}` }
+      }
+
+      if (replacePageId) {
+        const check = ownSession(args.leadId, replacePageId)
+        if ('refused' in check) return check
+        const existing = check.session
+        existing.skill = args.skill
+        existing.title = loaded.title
+        existing.summary = loaded.summary
+        existing.data = loaded.data
+        existing.extra = loaded.extra
+        existing.templateHtml = loaded.templateHtml
+        existing.stateKey = loaded.stateKey
+        existing.sourcePath = sourcePath
+        existing.savedState = loadPersistedState(loaded.stateKey)
+        existing.builder = builder
+        if (existing.surface === 'browser' || existing.poppedOut) {
+          options.skillWeb.updatePage(existing.pageId, { title: existing.title })
+          options.skillWeb.sendReload(existing.pageId, {
+            title: existing.title,
+            kind: existing.skill,
+            data: existing.data,
+            extra: existing.extra,
+            savedState: existing.savedState,
+          })
+        }
+        if (existing.appAttached) {
+          enqueueAppCommand(existing, {
+            id: `reload-${cmdSeq++}`,
+            kind: 'reload',
+            title: existing.title,
+            kindName: existing.skill,
+            data: existing.data,
+            extra: existing.extra,
+            savedState: existing.savedState,
+          })
+        }
+        return {
+          ok: true as const,
+          reloaded: true,
+          pageId: existing.pageId,
+          skill: existing.skill,
+          title: existing.title,
+          summary: existing.summary,
+          surface: existing.poppedOut ? ('browser' as const) : existing.surface,
+          url: existing.browserUrl,
+          structuredContent: {
+            pageId: existing.pageId,
+            skill: existing.skill,
+            kind: existing.skill,
+            title: existing.title,
+            summary: existing.summary,
+            data: existing.data,
+            extra: existing.extra,
+            savedState: existing.savedState,
+            poppedOut: existing.poppedOut,
+          },
+        }
+      }
+
+      const surface: 'browser' | 'mcp-app' = args.surface === 'browser' || !args.hasPanel ? 'browser' : 'mcp-app'
+      const pageId = randomUUID()
+      const savedState = loadPersistedState(loaded.stateKey)
+      const session: SkillPageSession = {
+        pageId,
+        leadId: args.leadId,
+        host: args.host,
+        skill: args.skill,
+        title: loaded.title,
+        summary: loaded.summary,
+        data: loaded.data,
+        extra: loaded.extra,
+        templateHtml: loaded.templateHtml,
+        stateKey: loaded.stateKey,
+        sourcePath,
+        surface,
+        poppedOut: false,
+        paneDetached: false,
+        appAttached: false,
+        closed: false,
+        savedState,
+        epoch: randomUUID().slice(0, 8),
+        version: 1,
+        builder,
+        submissions: [],
+        appCommands: [],
+        pendingAcks: new Map(),
+        waiters: new Set(),
+      }
+      sessions.set(pageId, session)
+
+      if (surface === 'browser') {
+        const { url } = await registerBrowserSurface(session)
+        if (args.openBrowser !== false && options.opener) {
+          await options.opener(url)
+        }
+      }
+
+      return {
+        ok: true as const,
+        reloaded: false,
+        pageId: session.pageId,
+        skill: session.skill,
+        title: session.title,
+        summary: session.summary,
+        surface: session.surface,
+        url: session.browserUrl,
+        structuredContent: {
+          pageId: session.pageId,
+          skill: session.skill,
+          kind: session.skill,
+          title: session.title,
+          summary: session.summary,
+          data: session.data,
+          extra: session.extra,
+          savedState: session.savedState,
+          poppedOut: session.poppedOut,
+        },
+      }
+    },
+
+    async read(args: { leadId: string; pageId: unknown }) {
+      if (typeof args.pageId !== 'string' || !args.pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      const check = ownSession(args.leadId, args.pageId)
+      if ('refused' in check) return check
+      const { session } = check
+
+      const res: AckResult =
+        session.surface === 'browser' || session.poppedOut
+          ? await options.skillWeb.requestRead(session.pageId, ackTimeoutMs)
+          : await sendAppCommandRpc(session, id => ({ id, kind: 'read' }), ackTimeoutMs)
+
+      if (!res.ok) {
+        return { refused: `${res.error ?? SKILL_PAGE_REFUSALS.pageDisconnected}\nNEXT: ${res.next ?? SKILL_PAGE_REFUSAL_NEXTS.pageDisconnected}` }
+      }
+      return {
+        ok: true as const,
+        envelope: formatReadResult(session, res.result),
+        raw: res.result,
+      }
+    },
+
+    async act(args: { leadId: string; pageId: unknown; action: unknown }) {
+      if (typeof args.pageId !== 'string' || !args.pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      const check = ownSession(args.leadId, args.pageId)
+      if ('refused' in check) return check
+      const { session } = check
+
+      const res: AckResult =
+        session.surface === 'browser' || session.poppedOut
+          ? await options.skillWeb.requestAct(session.pageId, args.action, ackTimeoutMs)
+          : await sendAppCommandRpc(session, id => ({ id, kind: 'act', action: args.action }), ackTimeoutMs)
+
+      if (!res.ok) {
+        const mappedRefusal =
+          res.code === 'sendProtected'
+            ? SKILL_PAGE_REFUSALS.sendProtected
+            : res.code === 'resetProtected'
+              ? SKILL_PAGE_REFUSALS.resetProtected
+              : (res.error ?? SKILL_PAGE_REFUSALS.controlNotFound)
+        const next = res.next ?? (res.code === 'sendProtected' || res.code === 'resetProtected' ? SKILL_PAGE_REFUSAL_NEXTS.sendProtected : SKILL_PAGE_REFUSAL_NEXTS.controlNotFound)
+        return { refused: `${mappedRefusal}\nNEXT: ${next}` }
+      }
+      const summary = formatSkillPageData({
+        kind: session.skill,
+        pageId: session.pageId,
+        title: session.title,
+        body: JSON.stringify({ ok: true, control: res.control ?? null, state: res.state ?? null }),
+      })
+      return { ok: true as const, envelope: summary, raw: res }
+    },
+
+    async wait(args: { leadId: string; pageId: unknown; timeoutMs?: number; signal: AbortSignal }) {
+      if (typeof args.pageId !== 'string' || !args.pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      const check = ownSession(args.leadId, args.pageId)
+      if ('refused' in check) return check
+      const { session } = check
+
+      const pending = session.submissions.find(s => !s.consumed)
+      if (pending) {
+        pending.consumed = true
+        return { ok: true as const, status: 'submitted' as const, submission: pending }
+      }
+      if (args.signal.aborted) {
+        return { ok: true as const, status: 'timeout' as const }
+      }
+
+      const limit = typeof args.timeoutMs === 'number' && args.timeoutMs > 0 ? Math.min(args.timeoutMs, waitTimeoutMs) : waitTimeoutMs
+      const sub = await new Promise<SkillPageSubmission | null>(resolve => {
+        let done = false
+        const finish = (value: SkillPageSubmission | null) => {
+          if (done) return
+          done = true
+          clearTimeout(timer)
+          args.signal.removeEventListener('abort', onAbort)
+          session.waiters.delete(finish)
+          resolve(value)
+        }
+        const onAbort = () => finish(null)
+        const timer = setTimeout(() => finish(null), limit)
+        timer.unref?.()
+        args.signal.addEventListener('abort', onAbort, { once: true })
+        session.waiters.add(finish)
+      })
+
+      if (sub) return { ok: true as const, status: 'submitted' as const, submission: sub }
+      if (session.closed) return { ok: true as const, status: 'closed' as const }
+      return { ok: true as const, status: 'timeout' as const }
+    },
+
+    async closePage(args: { leadId: string; pageId: unknown }) {
+      if (typeof args.pageId !== 'string' || !args.pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      const check = ownSession(args.leadId, args.pageId)
+      if ('refused' in check) return check
+      const { session } = check
+
+      session.closed = true
+      for (const [, ack] of session.pendingAcks) {
+        clearTimeout(ack.timer)
+        ack.resolve({ ok: false, code: 'closed', error: SKILL_PAGE_REFUSALS.closed, next: SKILL_PAGE_REFUSAL_NEXTS.closed })
+      }
+      session.pendingAcks.clear()
+      for (const wake of [...session.waiters]) wake(null)
+      session.waiters.clear()
+      if (session.appAttached) {
+        enqueueAppCommand(session, { id: `close-${cmdSeq++}`, kind: 'close' })
+      }
+      wakePolls(session.pageId)
+      await options.skillWeb.closePage(session.pageId)
+      sessions.delete(session.pageId)
+      return { ok: true as const, pageId: session.pageId }
+    },
+
+    async syncApp(args: {
+      leadId: string
+      op: unknown
+      pageId: unknown
+      epoch?: unknown
+      version?: unknown
+      requestId?: unknown
+      ok?: unknown
+      result?: unknown
+      control?: unknown
+      state?: unknown
+      reset?: unknown
+      error?: unknown
+      code?: unknown
+      next?: unknown
+      text?: unknown
+      payload?: unknown
+      signal: AbortSignal
+    }) {
+      if (typeof args.pageId !== 'string' || !args.pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      const session = sessions.get(args.pageId)
+      if (!session) return { refused: SKILL_PAGE_REFUSALS.noPage }
+      if (session.leadId !== args.leadId) return { refused: SKILL_PAGE_REFUSALS.notForLead }
+
+      const op = args.op
+      if (op === 'init') {
+        if (session.closed) return { closed: true, pageId: session.pageId }
+        session.appAttached = true
+        session.paneDetached = false
+        options.skillWeb.updatePage(session.pageId, { paneDetached: false })
+        return {
+          ok: true,
+          pageId: session.pageId,
+          skill: session.skill,
+          kind: session.skill,
+          title: session.title,
+          summary: session.summary,
+          data: session.data,
+          extra: session.extra,
+          savedState: session.savedState,
+          poppedOut: session.poppedOut,
+          epoch: session.epoch,
+          version: session.version,
+        }
+      }
+
+      if (op === 'poll') {
+        session.appAttached = true
+        if (!session.closed && !options.isRestarting?.() && session.appCommands.length === 0 && !args.signal.aborted) {
+          await new Promise<void>(resolve => {
+            let set = heldPolls.get(session.pageId)
+            if (!set) {
+              set = new Set()
+              heldPolls.set(session.pageId, set)
+            }
+            let done = false
+            const wake = () => {
+              if (done) return
+              done = true
+              clearTimeout(timer)
+              args.signal.removeEventListener('abort', onAbort)
+              set?.delete(wake)
+              if (set?.size === 0) heldPolls.delete(session.pageId)
+              resolve()
+            }
+            const onAbort = () => {
+              if (!closedAll && session.poppedOut && !session.closed) {
+                session.appAttached = false
+                session.paneDetached = true
+                options.skillWeb.sendDetached(session.pageId)
+              }
+              wake()
+            }
+            const timer = setTimeout(wake, holdMs)
+            timer.unref?.()
+            args.signal.addEventListener('abort', onAbort, { once: true })
+            set.add(wake)
+          })
+        }
+        const commands = session.appCommands.splice(0)
+        return {
+          ok: true,
+          epoch: session.epoch,
+          version: session.version,
+          closed: session.closed,
+          poppedOut: session.poppedOut,
+          commands,
+        }
+      }
+
+      if (op === 'ack') {
+        const reqId = typeof args.requestId === 'string' ? args.requestId : ''
+        const pending = session.pendingAcks.get(reqId)
+        if (pending) {
+          clearTimeout(pending.timer)
+          session.pendingAcks.delete(reqId)
+          pending.resolve({
+            ok: args.ok !== false,
+            ...(args.result !== undefined ? { result: args.result } : {}),
+            ...(args.control !== undefined ? { control: args.control } : {}),
+            ...(args.state !== undefined ? { state: args.state } : {}),
+            ...(typeof args.error === 'string' ? { error: args.error } : {}),
+            ...(typeof args.code === 'string' ? { code: args.code } : {}),
+            ...(typeof args.next === 'string' ? { next: args.next } : {}),
+          })
+        }
+        return { ok: true }
+      }
+
+      if (op === 'state') {
+        const reset = args.reset === true
+        session.savedState = reset && args.state === undefined ? null : args.state
+        savePersistedState(session.stateKey, args.state, reset)
+        return { ok: true }
+      }
+
+      if (op === 'submit') {
+        const submitText = typeof args.text === 'string' ? args.text : ''
+        return await handleSubmission(session, submitText, args.payload)
+      }
+
+      if (op === 'popout') {
+        if (args.state !== undefined) {
+          session.savedState = args.state
+          savePersistedState(session.stateKey, args.state, false)
+        }
+        session.poppedOut = true
+        const opened = session.browserUrl ? { url: session.browserUrl, port: options.skillWeb.port() ?? 0 } : await registerBrowserSurface(session)
+        let openedByHost = false
+        if (options.opener) {
+          await options.opener(opened.url)
+          openedByHost = true
+        }
+        return { ok: true, poppedOut: true, url: opened.url, openedByHost }
+      }
+
+      if (op === 'detach') {
+        session.appAttached = false
+        if (session.poppedOut && !session.closed) {
+          session.paneDetached = true
+          options.skillWeb.sendDetached(session.pageId)
+        }
+        wakePolls(session.pageId)
+        return { ok: true }
+      }
+
+      return { refused: SKILL_PAGE_REFUSALS.invalidOp }
+    },
+
+    /** Exposes held app-poll count for `service.ts` `waiting()` (so held polls never block restart). */
+    held(kind: 'app' | 'all' = 'all'): number {
+      let total = 0
+      for (const set of heldPolls.values()) total += set.size
+      if (kind === 'app') return total
+      return total
+    },
+
+    letGo(): void {
+      for (const set of heldPolls.values()) {
+        for (const wake of [...set]) wake()
+      }
+      heldPolls.clear()
+    },
+
+    getSession(pageId: string): SkillPageSession | undefined {
+      return sessions.get(pageId)
+    },
+
+    async close(): Promise<void> {
+      closedAll = true
+      this.letGo()
+      for (const session of [...sessions.values()]) {
+        session.closed = true
+        for (const [, ack] of session.pendingAcks) {
+          clearTimeout(ack.timer)
+          ack.resolve({ ok: false, code: 'closed', error: SKILL_PAGE_REFUSALS.closed, next: SKILL_PAGE_REFUSAL_NEXTS.closed })
+        }
+        session.pendingAcks.clear()
+        for (const wake of [...session.waiters]) wake(null)
+        session.waiters.clear()
+      }
+      sessions.clear()
+      await options.skillWeb.close()
+    },
+  }
+}
