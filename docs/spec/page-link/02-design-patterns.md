@@ -1,44 +1,64 @@
-# Page-link design patterns
+# Skill-page channel design patterns
 
-## One file, copied, never forked
+## One shared MCP host, per-skill pure builders
 
-The commands, the server and the script the server adds to a page are one file
-of Node built-ins. Each skill ships its own copy, because an installed skill
-can count on nothing beside it, and a test keeps the copies the same bytes.
-Edit one and copy it over the others.
+Each skill keeps its unconditional CLI `render.mjs` entrypoint and extracts pure
+validation, static rendering, and answer validation into a non-CLI `page.mjs`
+module (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`,
+`skills/groundtrack/scripts/page.mjs`). The Brigade service dynamically loads
+those builders in `skill-pages.ts` so validation and rendering stay identical
+between CLI and MCP hosting.
 
-The file holds no template literal, and a quote mark in a pattern is written
-as `\x22` or `\x27`. The skill scanner's shell parser stops at a quote that it
-finds no end of, and would then read the file only in part.
+## Host-adaptive surface and delivery
 
-## Every command finds the link by the page's path
+- **Antigravity and Codex UI Apps (`hasPanel`):** `skill_page_open` attaches
+  `_meta.ui.resourceUri = 'ui://brigade/pages/skill-page.html'` and opens inside
+  the host's MCP App pane. `page-bridge.js` communicates with the service via
+  app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `ack`,
+  `state`, `submit`, `popout`, `detach`) and delivers submissions via
+  `ui/message` (with `[brigade <code>]` vouching on Codex).
+- **Pop-out and browser hosts (`claude-code`, CLI hosts):** `skill-web.ts`
+  serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
+  (`maxPayload: 1 MiB`), keeping the port in `<data>/skill-pages-port.json`
+  (falling back to port `0` on `EADDRINUSE`) so `contract`'s `localStorage`
+  origin persists across reloads and restarts. Unlike `web.ts`, `skill-web.ts`
+  allows multiple concurrent skill pages without closing one another.
+- **No polling in Claude Code:** Browser submissions enqueue via
+  `members.enqueueLeadNotice` (`[brigade]`) and wake the session immediately
+  through `brigade/lead-relay.ts`. CLI hosts without a pane or relay fall back
+  to `skill_page_wait`.
 
-The link's folder and its usual port come from the page's real path alone. So
-`wait`, `read` or `close` finds the link that `open` started with no id to
-carry, and a page that is opened again keeps its address and so what the
-browser saved for it.
+## Strict CSP intersection and Trusted Types
 
-## A send outlives the moment
+Browsers enforce the intersection of `<meta http-equiv="Content-Security-Policy">`
+and the HTTP `Content-Security-Policy` response header. `assemble.ts` strips
+template `<meta>` CSP tags and emits a matching `<meta>` + HTTP header
+(`frame-ancestors 'none'`, `require-trusted-types-for 'script'`, `'sha256-...'`
+script hashes, and `connect-src 'self' ws://127.0.0.1:<port>` for browser mode;
+`connect-src 'none'` for `ui://brigade/pages/skill-page.html`).
 
-A send is written to the link's folder before anyone reads it, and leaves it
-only once a `wait` has printed it. A `wait` that ended early, or a server that
-stopped, loses nothing, and `close` refuses to drop a send nobody took unless
-it is told to.
+## State persistence across opaque and browser origins
 
-## The agent works what the person sees
+In a browser tab, `contract` uses synchronous `window.localStorage`. Inside an
+opaque sandboxed MCP App iframe where `window.localStorage` throws,
+`page-bridge.js` hydrates an in-memory `Storage`-compatible shim from
+`skill_page_sync({ op: 'init' })` and persists changes immediately via
+`skill_page_sync({ op: 'state' })` to `<data>/skill-pages/<stateKey>.json`
+(`0600`), clearing immediately on `Reset` and restoring immediately on `Undo`.
 
-`read` prints each control's kind, name and state, and the other commands take
-those names. None of them runs script in the page. Invisible characters are
-printed as escapes, and a name is matched as it was printed.
+## The address secret and strict isolation
 
-## The address is the key
+Browser URLs carry a 256-bit secret in `#<secret>` (never in query parameters
+or HTML). `page-bridge.js` scrubs `location.hash` via `history.replaceState` on
+load and presents the secret over WebSocket `hello` within `2000ms`, verified
+by `timingSafeEqual` on SHA-256 digests alongside strict `Host` and `Origin`
+checks ([the page link](../../security/rendering.md#the-page-link)).
 
-The server listens on loopback. The page's address holds a secret made new at
-each start, and no command prints it. Pages and the agent use separate routes
-with separate checks, so a browser cannot use the agent's.
-[The page link](../../security/rendering.md#the-page-link)
+## Untrusted data envelopes and refusals
 
-## A refusal names the next step
-
-A command that fails says what failed and then, on a `NEXT:` line, what to do.
-When no browser can be reached, that step is to give the person the file.
+All `skill_page_read` and submission outputs are wrapped in
+`<skill_page_data untrusted="true" ...>` with control/ignorable characters and
+embedded `</skill_page_data>` escaped. `[data-send]` controls are tagged
+`[only for the person]`, and `skill_page_act` refuses `[data-send]` and `Reset`.
+Every refusal comes from `SKILL_PAGE_REFUSALS` (or the skill builder) with a
+`NEXT:` line.

@@ -1,21 +1,22 @@
-# Page-link modules
+# Skill-page channel modules
 
 ## Ownership
 
 | Module | Files | Owns and leaves to others |
 | --- | --- | --- |
-| Page link | [`skills/eagle-eye/lib/page-link.mjs`](../../../skills/eagle-eye/lib/page-link.mjs), [`skills/contract/scripts/page-link.mjs`](../../../skills/contract/scripts/page-link.mjs) | The commands, the server that `open` starts, and the script added to the served page. Copies of one file. |
-| A page that joins | [eagle-eye's template](../../../skills/eagle-eye/lib/template.html), [the contract skill's](../../../skills/contract/assets/template.html) | The button marked `data-send`, what a send holds, and the copy the same button makes with no link. |
-| What the agent does | [Eagle-eye](../../../skills/eagle-eye/SKILL.md#the-page-link), [contract](../../../skills/contract/references/hiring.md#the-page-link) | When to open, wait and close, how a send is said back, and when to give the file instead. |
-
-Groundtrack's page does not use the link.
+| Skill-page sessions | [`brigade/service/skill-pages.ts`](../../../brigade/service/skill-pages.ts), [`brigade/service/skill-page-tools.ts`](../../../brigade/service/skill-page-tools.ts), [`brigade/service/words.ts`](../../../brigade/service/words.ts) | Session lifecycle, `skill_page_*` tool definitions and `ui://brigade/pages/skill-page.html` resource, Codex vouching, `<data>/skill-pages/` state backup, `<skill_page_data>` escaping, `openHolds` app sync, and `SKILL_PAGE_REFUSALS`. |
+| Multi-page web host | [`brigade/service/skill-web.ts`](../../../brigade/service/skill-web.ts), [`brigade/service/opener.ts`](../../../brigade/service/opener.ts) | Lazy loopback HTTP + `ws` (`1 MiB` maxPayload) server on `127.0.0.1:<keptPort>`, `Host`/`Origin`/CSP/`#secret` gates, and browser launch without a shell. |
+| Hosted page assembly and bridge | [`brigade/pages/assemble.ts`](../../../brigade/pages/assemble.ts), [`brigade/pages/page-bridge.js`](../../../brigade/pages/page-bridge.js) | `<meta>` + HTTP CSP intersection, unified MCP App HTML shell, `#secret` hash scrub, accessible control tree `read`/`act`, hosted bar, `popout` / `pane_detached` banner, and `memStore` state sync. |
+| Skill builders and templates | [`skills/eagle-eye/lib/page.mjs`](../../../skills/eagle-eye/lib/page.mjs), [`skills/eagle-eye/lib/template.html`](../../../skills/eagle-eye/lib/template.html), [`skills/contract/scripts/page.mjs`](../../../skills/contract/scripts/page.mjs), [`skills/contract/assets/template.html`](../../../skills/contract/assets/template.html), [`skills/groundtrack/scripts/page.mjs`](../../../skills/groundtrack/scripts/page.mjs), [`skills/groundtrack/assets/template.html`](../../../skills/groundtrack/assets/template.html) | Pure input loading, static `.html` rendering, `contract` `--answers` validation, `[data-send]` markup, and hosted state hooks (`window.__skillPageHost`). |
+| Queue relay | [`brigade/service/members.ts`](../../../brigade/service/members.ts), [`brigade/lead-relay.ts`](../../../brigade/lead-relay.ts), [`brigade/register.tsx`](../../../brigade/register.tsx) | `enqueueLeadNotice` delivery into Claude Code lead sessions with `[brigade]` prefix and collapsed `wakeLine` UI row. |
 
 ## Boundaries
 
 | Boundary | What crosses and who can use it | Security record |
 | --- | --- | --- |
-| Page to agent | What the person sends, and what the agent reads, unsent text included. It reaches the transcript and the model's provider. | [What crosses](../../security/rendering.md#the-page-link) · [Text into a session](../../security/threat-model.md#text-into-a-session) |
-| Agent to page | Press, pick, fill and scroll by name. | [The page link](../../security/rendering.md#the-page-link) |
-| Browser and server | One page over loopback, with its own content policy plus the link's script by hash. | [What holds it, and what nothing holds](../../security/rendering.md#the-page-link) |
-| The link's folder | Unread sends and the secret, in the person's own cache folder, until `close`. | [The page link](../../security/rendering.md#the-page-link) |
-| The browser's storage | What a page saves there is the page's to say. | [The hiring interview's data](../../security/hiring-interview.md) |
+| Page to agent | Submissions (`[data-send]`) and `skill_page_read` snapshots (unsent text included), wrapped in `<skill_page_data untrusted="true">` with `[brigade <code>]` vouch prefix on Codex. Reaches the transcript and model provider. | [The page link](../../security/rendering.md#the-page-link) · [Text into a session](../../security/threat-model.md#text-into-a-session) |
+| Agent to page | Typed actions (`press`, `pick`, `fill`, `scroll`, `set_state`) via `skill_page_act`. `[data-send]` and `Reset` are refused; no arbitrary JS executes. | [The page link](../../security/rendering.md#the-page-link) |
+| Model vs app (`hosts.ts`) | Members and strangers see no `skill_page_*` tools or `ui://` resource. Model calls (`isOfModel`) cannot call `skill_page_sync`; Codex `form === 'page'` cannot call model tools. | [The Brigade service](../../security/brigade.md#the-brigade-service) |
+| Browser and `skill-web.ts` | Multiple concurrent pages on `127.0.0.1:<keptPort>` (`/p/<pageId>#<secret>`, `/ws`), gated by `Host`, `Origin`, `256`-bit `#secret`, `1 MiB` frame cap, and `<meta>` ∩ HTTP CSP. | [The page link](../../security/rendering.md#the-page-link) · [A request to the local web server](../../security/threat-model.md#a-request-to-the-local-web-server) |
+| MCP App iframe | `ui://brigade/pages/skill-page.html` with `connect-src 'none'`; talks to the service only through host `postMessage` (`skill_page_sync`). | [The page link](../../security/rendering.md#the-page-link) |
+| Persisted port and state | `<data>/skill-pages-port.json` and `<data>/skill-pages/<stateKey>.json` (`0600`), keeping the browser origin and MCP App state across reloads until `Reset`. | [The hiring interview's data](../../security/hiring-interview.md) |

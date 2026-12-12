@@ -82,24 +82,23 @@ page. The agent says it back, and changes the box only after your yes in chat.
 You can also tell the agent in chat, or by voice, what to change on the page, and
 it does it in the tab you look at. A line in the corner says what it did.
 
-While a page is linked, it has an address on your own computer, at `127.0.0.1`,
-and a small server there gives it. Know who can read such a page:
+While a page is hosted, it runs either inside your app's MCP App pane or on your
+own computer at `127.0.0.1` via the Brigade MCP service (`skill-web.ts`). Know
+who can read such a page:
 
 - **Your agent can read all of it, before you press Send,** what you typed and did
   not send too. What it reads goes to its model's provider, as your chat does.
-- **A browser extension that may read every site can read it and press the
-  button,** and so can a model that drives your browser. For a page opened as a
-  file, Chrome keeps extensions out until you allow it.
+- **In a browser, an extension that may read every site can read it and press the
+  button,** and so can a model that drives your browser. For a static `--out` file
+  opened from disk, Chrome keeps extensions out until you allow it.
 - **A program that runs as you can too,** and a sandbox that reads your files and
-  can reach `127.0.0.1`. The sends wait in a folder of your own account,
-  not encrypted, until the agent closes the link. If it never does, they go when
-  a page is opened more than 7 days later.
-- The browser keeps the page's title and address in its history, and may sync
-  them. Your picks are not in that address.
+  can reach `127.0.0.1`. Persisted hosted state sits in the Brigade service's
+  data folder (`skill-pages/`, mode `0600`) until Reset or cleanup.
+- In browser mode, the browser keeps the page's title and address in its history,
+  and may sync them. Your picks are not in that address.
 
-**Ask for the file when a box is private.** It is the same page. The button then
-copies, and you paste in the chat. The link also ends by itself after 30 minutes
-with no tab and no waiting agent, and after 12 hours with no use.
+**Ask for the static `--out` file when a box is private.** It is the same page
+with zero network requests. The button then copies, and you paste in the chat.
 
 ## Run the renderer by hand
 
@@ -124,7 +123,7 @@ node skills/eagle-eye/render.mjs <box.json> --out page.html
 | [`render.mjs`](render.mjs) | The renderer and the validator. |
 | [`audit.mjs`](audit.mjs) | An optional audit of the argued edges. It ranks them, so you know which to reread first. It sends the box's text to the model provider, and only when you run it with a key. The provider charges each request to that key. |
 | [`box.schema.json`](box.schema.json) | The shape of a box file. |
-| [`lib/`](lib) | The page's template, the one module the page and the tests both run, and `page-link.mjs`, which links the page to an agent. |
+| [`lib/`](lib) | The page's template, `eagle-eye.js` (the module the page and tests run), and `page.mjs` (the non-CLI builder shared with `render.mjs` and Brigade MCP skill pages). |
 | [`reference/`](reference) | How to write an edge, the edge audit, and the box file in detail. |
 | [`examples/`](examples) | A complete box: the skill's own design, boxed. |
 

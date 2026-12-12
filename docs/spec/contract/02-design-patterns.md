@@ -30,11 +30,12 @@ the file cannot enforce. See [ADR
 ## Use one block for the page hand-back
 
 The interview script builds a self-contained page. Pasting from the file
-and sending through the linked page hand back the same answer-block
-format, covered by the [send and paste browser test](../../../tests/page-link.test.mjs#L580).
+and sending through the hosted skill page hand back the same answer-block
+format, covered by the [contract browser test](../../../tests/skill-pages-browser.test.mjs#L438) and [MCP App iframe test](../../../tests/skill-pages-browser.test.mjs#L524).
 The script checks the block against the draft and clause kinds,
 then lists the changes and what goes back to the person in chat. Hashes
 catch a mismatch with the draft or clause kinds. The person's authority
 comes from the conversation. See [ADR
 0009](../../adr/0009-the-hiring-page-is-a-local-file.md) and [ADR
-0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md).
+0081](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) (superseding [ADR
+0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md)).

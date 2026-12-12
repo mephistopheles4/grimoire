@@ -127,31 +127,32 @@ apart. It is on the page before you press **Send**, and in the changes that the
 skill shows you after. The skill still asks you in chat about each term that can
 do damage.
 
-While a page is linked, it has an address on your own computer, at `127.0.0.1`,
-and a small server there gives it. Know who can read such a page:
+While a page is hosted, it runs either inside your app's MCP App pane or on your
+own computer at `127.0.0.1` via the Brigade MCP service (`skill-web.ts`). Know
+who can read such a page:
 
 - **Your agent can read all of it, before you press Send,** what you typed and
   did not send too. What it reads goes to its model's provider, as your chat
   does, and to your other devices if Remote Control is on.
-- **A browser extension that may read every site can read it and press the
-  button,** and so can a model that drives your browser. For a page opened as a
-  file, Chrome keeps extensions out until you allow it.
+- **In a browser, an extension that may read every site can read it and press
+  the button,** and so can a model that drives your browser. For a static `--out`
+  file opened from disk, Chrome keeps extensions out until you allow it.
 - **A program that runs as you can too,** and a sandbox that reads your files and
-  can reach `127.0.0.1`. The answers you sent wait in a folder of your own
-  account, not encrypted, until the agent closes the link. If it never does, they
-  go when another page is opened more than 7 days later.
-- **The browser keeps your answers for that address.** A half-done interview is
-  there again when the skill opens the page again. Press **Reset** before the link
-  is closed to clear them. The skill asks you to, and never presses it for you.
-  Without Reset, a program on your computer that takes the address after the link
-  has ended can read them, once your browser loads that address. Another web page
-  can make it do that.
-- The browser keeps the page's title and address in its history, and may sync
-  them. Your answers are not in that address.
+  can reach `127.0.0.1`. Hosted interview state is persisted in the Brigade
+  service's data folder (`skill-pages/`, mode `0600`) until Reset.
+- **The browser (and MCP App state backup) keeps your answers for that origin
+  or state key.** A half-done interview is there again when the skill opens the
+  page again. Press **Reset** before closing to clear them. The skill asks you
+  to, and never presses it for you. Without Reset, a program on your computer
+  that takes the `127.0.0.1` port after the service closes can read browser
+  storage once your browser loads that address. Another web page can make it do
+  that.
+- In browser mode, the browser keeps the page's title and address in its
+  history, and may sync them. Your answers are not in that address.
 
-**Ask for the file when an interview is private.** It is the same page. The button
-then copies your answers, and you paste them in chat. The link also ends by itself
-after 30 minutes with no tab and no waiting agent, and after 12 hours with no use.
+**Ask for the static `--out` file when an interview is private.** It is the same
+page with zero network requests. The button then copies your answers, and you
+paste them in chat.
 
 [An example page](https://grimoire.aymandiab.com/gallery/skills-contract-examples-release-notes.html)
 shows a made-up skill's interview; it keeps nothing.
@@ -293,7 +294,7 @@ old question to its part and keeps each answer's words and mark.
 | [`references/binding-codex.md`](references/binding-codex.md) | How the skill builds an agent for Codex. |
 | [`references/hiring.md`](references/hiring.md) | The hiring page: how the skill drafts, renders and reads back. |
 | [`scripts/render.mjs`](scripts/render.mjs) | The interview script: the scratch folder, the page, the block check, and the deletes. Node.js 24, no dependencies. |
-| [`scripts/page-link.mjs`](scripts/page-link.mjs) | The page link: the small server on your computer that gives the page to your browser, and the commands by which the agent reads and works it. eagle-eye carries the same file. |
+| [`scripts/page.mjs`](scripts/page.mjs) | The non-CLI builder and `--answers` validator shared between `render.mjs` and the Brigade MCP skill-page host (`skill_page_*` and MCP Apps). `eagle-eye` and `groundtrack` each have one too. |
 | [`scripts/interview.js`](scripts/interview.js) | The one module the page and the script share: the checks, the marks, the block, restore and Reset. |
 | [`scripts/kinds.json`](scripts/kinds.json) | The kinds of clause, with their parts, fields and stakes. The only copy of that table. |
 | [`assets/template.html`](assets/template.html) | The page the script fills in. |

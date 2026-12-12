@@ -1,5 +1,11 @@
 # A skill's page may be linked to its agent, through a server on this machine
 
+> Superseded by [ADR 0081](0081-skill-pages-on-brigade-mcp-and-mcp-apps.md):
+> interactive skill pages are now hosted by the Brigade MCP service and MCP Apps
+> (`skill_page_*`, `ui://brigade/pages/skill-page.html`, and `skill-web.ts`),
+> and the per-skill `page-link.mjs` scripts have been retired. What follows is
+> the record of the original per-skill bridge.
+
 Accepted when the owner merges GRIM-150, from
 [spec 0024](https://github.com/mephistopheles4/grimoire/blob/7b4db86e/docs/spec/0024-page-channel.md). The skills had no server, and their
 pages made no network request. Both stay true of the file that a renderer writes.

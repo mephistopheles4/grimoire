@@ -15,6 +15,8 @@
 - [Code tools read local disks and run nothing of the worktree's](#code-tools-read-local-disks-and-run-nothing-of-the-worktrees)
 - [An edit's errors are found by comparison](#an-edits-errors-are-found-by-comparison)
 - [Refusals come from fixed tables](#refusals-come-from-fixed-tables)
+- [Pinned runtime packages load without bare specifiers](#pinned-runtime-packages-load-without-bare-specifiers)
+- [Skill pages share the service without needing a brigade](#skill-pages-share-the-service-without-needing-a-brigade)
 
 <!-- /toc -->
 
@@ -328,3 +330,27 @@ service's word tables, followed by a `NEXT:` line. An agent's or a program's
 own error text goes to the service log, never into an answer, a record or a
 start log.
 [Refusals rule](../../../AGENTS.md#refusals)
+
+## Pinned runtime packages load without bare specifiers
+
+The service uses `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`,
+and `ws` from a pinned non-manifest lockfile pair in `brigade/deps/` (mirrored
+in `tests/container/` for offline container builds). `deps.ts` checks
+`GRIMOIRE_DEPS_DIR`, else installs atomically with `--ignore-scripts
+--omit=optional` into `<data>/deps/<lockSha256_16>/`, and loads modules by
+resolved path so the repository keeps zero root `package.json` and zero bare
+specifiers. `BrigadeTransport` (`wire.ts`) and the pre-dispatch shim in
+`tools.ts` delegate MCP JSON-RPC handling to the SDK `Server` while preserving
+`brigade:` control lines, `C51` socket flush commits, pre-`initialize` calls,
+repeated `initialize`, raw `params._meta`, and exact JSON-RPC error codes.
+
+## Skill pages share the service without needing a brigade
+
+`skill-pages.ts`, `skill-page-tools.ts`, and `skill-web.ts` let any lead or
+standalone session open, read, drive, and close interactive `eagle-eye`,
+`contract`, and `groundtrack` pages without a Brigade roster or spawned
+members, while isolating members and strangers. Submissions in Claude Code enqueue
+through `members.enqueueLeadNotice` (`[brigade]` non-routine notice) for
+immediate `lead-relay` delivery, and held MCP App `poll` calls release
+immediately on restart. [Skill-page decision](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) ·
+[Page-link modules](../page-link/03-modules.md)
