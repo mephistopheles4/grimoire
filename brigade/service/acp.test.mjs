@@ -20,7 +20,7 @@ import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
-import { isRunning, untilEnded, until as wait } from './wait.mjs';
+import { endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -81,7 +81,7 @@ after(async () => {
   await Promise.all(open.map(service => service.close()));
   for (const child of strays) child.kill('SIGKILL');
   // A test that failed may have left its agents.
-  for (const pid of agents) if (isRunning(pid)) process.kill(pid, 'SIGKILL');
+  endLeft([...agents]);
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -2048,7 +2048,7 @@ test('0043 claim 8: stop cancels a Claude Code member, ends its program and thos
   await untilEnded(agent, 'the stopped agent has ended');
   // Windows has no process group, so there a program the agent left outlives it (as in claim 28).
   if (!WINDOWS) await until('the program under it has ended', () => !isRunning(helper));
-  else if (isRunning(helper)) process.kill(helper, 'SIGKILL');
+  else endLeft(helper);
 });
 
 test('0043 claim 9: an old record with a job id loads as ended with the fixed note, its worktree is unlocked, and no claude run is made for it', LIMIT, async t => {

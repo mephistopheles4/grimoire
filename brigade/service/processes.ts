@@ -39,18 +39,26 @@ export function errorsOf({ stderr }: ChildProcess): <T>(problem: T) => T {
 /** A running program, by what the system says of it. `startedAt` is in milliseconds. */
 export type Running = { pid: number; startedAt: number; program: string }
 
-/** What runs under this id: `none` when nothing does, `unknown` when the system did not say. */
-export async function runningAs(pid: number): Promise<Running | 'none' | 'unknown'> {
+/** Whether the system says that nothing runs under this id. */
+function isGone(pid: number): boolean {
   try {
     process.kill(pid, 0)
   } catch (problem) {
-    if ((problem as NodeJS.ErrnoException).code === 'ESRCH') return 'none'
+    return (problem as NodeJS.ErrnoException).code === 'ESRCH'
   }
+  return false
+}
+
+/** What runs under this id: `none` when nothing does, `unknown` when the system did not say. */
+export async function runningAs(pid: number): Promise<Running | 'none' | 'unknown'> {
+  if (isGone(pid)) return 'none'
+  // Without facts it may have ended while the system was asked about it, which takes Windows up to a second (GRIM-454).
+  const factless = () => (isGone(pid) ? 'none' : 'unknown')
   try {
     const facts = WINDOWS ? await onWindows(pid) : process.platform === 'linux' ? onLinux(pid) : await elsewhere(pid)
-    return facts && Number.isSafeInteger(facts.startedAt) && facts.program !== '' ? { pid, ...facts } : 'unknown'
+    return facts && Number.isSafeInteger(facts.startedAt) && facts.program !== '' ? { pid, ...facts } : factless()
   } catch {
-    return 'unknown'
+    return factless()
   }
 }
 

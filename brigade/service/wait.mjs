@@ -38,6 +38,17 @@ export const isRunning = pid => {
   }
 };
 
+/** Ends what still runs of `pids`. Windows refuses the call, with EPERM, for a program that is already ending (GRIM-454). */
+export const endLeft = pids => {
+  for (const pid of [pids].flat()) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (err) {
+      if (err.code !== 'ESRCH' && err.code !== 'EPERM') throw err;
+    }
+  }
+};
+
 /**
  * Waits until none of `pids` is running. Check this with a wait, never once right after the act: Windows reports a
  * child's exit late, so a process that is ending can still answer for a moment (GRIM-261).
