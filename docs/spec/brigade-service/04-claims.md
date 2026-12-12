@@ -60,6 +60,12 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C17.** An agent the settings file names starts by its name, and its command appears in no answer. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L593), "an agent the settings file names starts by its name, and its command is nowhere".
 
+**C71.** A start that fails after its worktree was made and before its first prompt, such as on a model its harness does not offer, leaves no worktree and no branch once its agent has ended. Its answer says the name is free, a start under the same name passes, and `status` does not mark the failed member `resumable`. No test yet: GRIM-358 adds it.
+
+**C72.** Such a start keeps both its worktree and its branch, unlocked, and its answer asks for another name, when the branch has moved, the folder holds a changed or untracked file or a link, another lock holds it, or, on Windows, a program still works in it. No test yet: GRIM-358 adds it.
+
+**C73.** A start that a stop, a restart or a crash cut short, or whose agent could not be ended, removes nothing, and neither does any end of a member that got its first prompt. No test yet: GRIM-358 adds it.
+
 ## Steering and messages
 
 **C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L906), "any session sends to any live member, whose first line names the sender…".

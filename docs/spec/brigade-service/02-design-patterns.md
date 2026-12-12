@@ -59,8 +59,30 @@ from its lockfile, sets the model, the effort and then the mode, and sends a
 fixed first turn. A worktree that cannot be made, or an agent that does not
 open, ends the start in fixed words and leaves no lock. A failed fetch or
 install is told in the answer, and the start goes on.
+
+What an agent offers is known only once its session is open in the worktree,
+so a model or an effort can be refused only after the worktree is made. When a
+start fails there, after its worktree was made and before its first prompt,
+the service takes back what it made. It does so only when all of this holds:
+
+- the agent's program has ended, and neither a stop, a restart nor a crash cut
+  the start short;
+- the worktree is a real folder, on its own branch, and the branch is still at
+  the commit the start made it from;
+- the folder holds no link, the install's included;
+- nothing holds the folder within 3 seconds. Windows refuses to move a folder
+  that a program still works in, so there the service moves it aside and back.
+
+It then runs `git worktree remove` with no force, which git refuses for a
+changed or untracked file or another's lock, and deletes the branch only if it
+is still at that commit when git deletes it. Ignored files, such as installed
+packages, go with the folder. If anything does not fit, both stay, unlocked,
+and the service log says why in fixed words. The refusal's `NEXT:` line says
+which happened: the name is free again, or the start needs another name. The
+service removes no other worktree.
 [Start decision](../../adr/0043-a-start-fetches-origin-and-installs-from-the-lockfile.md) ·
-[Harness trust](../../adr/0037-a-member-starts-only-where-its-harness-trusts.md)
+[Harness trust](../../adr/0037-a-member-starts-only-where-its-harness-trusts.md) ·
+[Failed start decision](../../adr/0078-a-start-that-fails-before-its-first-prompt-takes-its-worktree-back.md)
 
 ## A request is held, never allowed by a model
 
