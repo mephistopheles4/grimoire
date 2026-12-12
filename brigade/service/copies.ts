@@ -3,9 +3,9 @@
 // updates its own copy. Nothing here asks the network for the newest version.
 
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { CLAUDE_CODE } from './names.ts'
+import { CLAUDE_CODE, installedRoots, versionAt } from './names.ts'
 
 /**
  * A print of what one copy's folder says: its files' paths and words, tests and installed packages left out. An app
@@ -40,6 +40,20 @@ export function isNewer(a: unknown, b: unknown): boolean {
   if (!left || !right) return false
   const i = left.findIndex((part, at) => part !== right[at])
   return i >= 0 && left[i] > right[i]
+}
+
+/** An installed copy of the plugin: its version and the entry file of its service. */
+export type InstalledCopy = { version: string; main: string }
+
+/** The newest installed copy that is newer than `version`, or than any when that is undefined: a copy an app has removed has none (GRIM-227). */
+export function newerCopy(version: string | undefined, home?: string): InstalledCopy | undefined {
+  let newest: InstalledCopy | undefined
+  for (const root of installedRoots(home)) {
+    const found = versionAt(root)
+    const main = join(root, 'brigade', 'service', 'main.ts')
+    if (found !== undefined && isNewer(found, newest?.version ?? version ?? '0.0.0') && existsSync(main)) newest = { version: found, main }
+  }
+  return newest
 }
 
 /** A copy older than the service's: its version and the service's, each three numbers with dots. */

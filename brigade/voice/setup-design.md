@@ -1,6 +1,6 @@
-# Setup in the voice page: design for sign-off
+# Setup in the voice page: the design
 
-This is the design of Incantation's setup wizard on the voice page (GRIM-345). It has not been built. The owner signs off on this design and its UX first, and then a spec carries it. [`setup.html`](setup.html) beside this file draws every step in light and dark, at the width of the page beside a chat. `setup.html?walk` is the same flow as one clickable page. Product facts are in [PRODUCT.md](PRODUCT.md), and the page's look and rules are in [DESIGN.md](DESIGN.md).
+This is the design of Incantation's setup wizard on the voice page (GRIM-345), as signed off before the build. The wizard is built, and what holds today is in [incantation C57 to C67](../../docs/spec/incantation/04-claims.md). [`setup.html`](setup.html) beside this file draws every step in light and dark, at the width of the page beside a chat. `setup.html?walk` is the same flow as one clickable page. Product facts are in [PRODUCT.md](PRODUCT.md), and the page's look and rules are in [DESIGN.md](DESIGN.md).
 
 Revision 4, after the owner's rule on PR 956: no sign-in, no token, no gated model and no redistribution. Hearing takes no choice of language, and the voice sets the language of the answer.
 
@@ -25,7 +25,7 @@ The voices offered are Phonon's English voices, so the kept voice is the main on
 0. **In the chat.** `/incantation install` checks Node and uv and opens the page. In Codex and Antigravity the page is the MCP app, so the same wizard is there too. A missing uv stops in the chat, with the README's line and its next step.
 1. **Welcome.** One sentence on the promise (nothing but the written-out words leaves the computer), then the steps with what each needs, and **Begin**. It says that nothing downloads before Install, and that the mic and the voice are set up while it runs.
 2. **Hearing.** Two rows and no language to choose: Parakeet (English only, 662 MB, today's model) and Cohere Transcribe 2.0 nano (14 languages, about 520 MB, Apache-2.0), which hears every language it knows and finds which one was spoken. Cohere is chosen by default, because the proof of concept found its English as good as Parakeet's.
-3. **Download.** Before the press: six parts with their sizes. Beside **Install**, in the sticky foot, the total and the time (`833 MB · about 2 minutes`) and `Pressing Install is your yes. Nothing downloads before it.` The hosts are not on screen (owner, in chat): they are listed under Open, for the spec. A disk without room is a refusal before the press, with its next step, and not a line on every install. Nothing needs a sign-in. After the press: one bar, and a row per part with its own state, the voice before the hearing model. A failed part has **Try again**, which carries on from where it broke off, while the other parts carry on. **Set up the mic** goes on without waiting.
+3. **Download.** Before the press: six parts with their sizes. Beside **Install**, in the sticky foot, the total and the time (`833 MB · about 2 minutes`) and `Pressing Install is your yes. Nothing downloads before it.` The hosts are not on screen (owner, in chat): they are listed under Answers. A disk without room is a refusal before the press, with its next step, and not a line on every install. Nothing needs a sign-in. After the press: one bar, and a row per part with its own state, the voice before the hearing model. A failed part has **Try again**, which carries on from where it broke off, while the other parts carry on. **Set up the mic** goes on without waiting.
 4. **Mic.** The mics by name, never by number, and a live level under the chosen one (`Silent`, `Good`, `Too loud`). **Say a line** waits for the hearing model, says how far it has to go, and then writes out what it heard, labelled as the chat will label it (`You · <mic>`). A strip at the top shows the download, with **Details**.
 5. **Voice.** Phonon's English voices, each with **Play**, and one kept: Everly by default. Until Phonon is on disk, Play is dashed and a line says how far it has to go. **Show all 37** opens the rest. **Finish** leads to Done.
 6. **Done.** A summary of every choice, each with **Change**, what is on disk, and **Start listening**. Wisp greets first.
@@ -34,9 +34,9 @@ The voices offered are Phonon's English voices, so the kept voice is the main on
 
 **Ready for more voice languages, with nothing on screen about it.** The Voice step draws one list when the catalog holds one language. When it holds more, the same step draws a heading and a list per language, and the rule of a turn above already says which voice answers. Download would then hold that language's model as a part, before Install. No screen mentions any of this. Gradium told the owner that its other models are gated because they are in beta, and the owner keeps English voices alone until they are ungated (owner, in chat, through the lead).
 
-## Rule change the spec must carry
+## The yes to a download
 
-**A press of Install on the page replaces the typed yes.** Today `SKILL.md`'s Install section has the person type a yes before the download, because on a first install no mic is open. With the wizard, the page shows the same plan (the parts, their sizes, the total and the time) and the press of **Install** is that yes. A later part gets its own plan and its own press. A heard turn still never starts a download. The spec states this, and `SKILL.md`'s Install section shrinks to checking Node and uv and opening the page.
+**A press of Install on the page is the yes to the download** ([ADR 0049](../../docs/adr/0049-incantation-installs-on-the-owners-press-in-the-page.md)). The page shows the same plan (the parts, their sizes, the total and the time) and the press of **Install** is that yes. A later part gets its own plan and its own press. **Play** on a voice not on this computer is the yes for that one file. A heard turn never starts a download.
 
 ## Decisions
 
@@ -53,19 +53,19 @@ The lead's picks, flagged:
 6. Everything happens on the page. The chat keeps only the check of Node and uv.
 7. Every step can be visited again, and nothing on disk downloads twice.
 
-This design's picks, for the owner to confirm:
+This design's picks:
 
 8. **Cohere is the default** hearing model on a first install. Parakeet stays one press away.
 9. **The order is Hearing, Download, Mic, Voice.** Only Hearing changes what downloads. The mic and the voice are chosen while the files arrive, and the voice part downloads before the hearing model so that Play works early. No sample ships with the plugin, so nothing is redistributed.
 10. **The step trail is words, not numbers.** Below about 380 px it becomes `Setup · Mic · 3 of 4`.
 11. **Codex's small form** says `Voice is not set up` and `Press Expand to set it up.`
 
-## Open, for the spec
+## Answers
 
-- **The hosts.** Today's runtime plan contacts huggingface.co, us.aws.cdn.hf.co, registry.npmjs.org, github.com, release-assets.githubusercontent.com, objects.githubusercontent.com, pypi.org and files.pythonhosted.org. The spec keeps that list and checks it, and the page shows none of it.
+What the design left open, as built:
 
-- **Phonon's English catalog.** The real voice names (only Everly is real in the comp) and the line each voice says on Play.
-- **Where `phonon-31m-en` downloads from,** and whether its size differs from today's 104 MB Phonon part.
-- **Cohere's languages** come from its model card at build time.
-- **The mic level before the runtime is on disk.** The browser page can read it from the browser. Codex and Antigravity hold no mic (I42), so there the level comes from the voice server's meter, which needs the addon part first. That part downloads second, in seconds.
-- **Whether a line said in the mic test is kept.** The design keeps none.
+- **The hosts.** The install contacts huggingface.co, us.aws.cdn.hf.co, registry.npmjs.org, github.com, release-assets.githubusercontent.com, objects.githubusercontent.com, pypi.org and files.pythonhosted.org. The page shows none of them.
+- **The voices.** Phonon's English catalog is 37 voices from `gradium/phonon-voices`, pinned, Apache-2.0 and ungated. The list draws the first six, Everly first, and **Show all 37** for the rest. On Play each greets by the name the person gave Wisp and asks one short thing, both picked at random.
+- **`phonon-31m-en`** is the Phonon part that was there before the wizard, unchanged.
+- **The mic level** comes from the voice server's own capture in every app, since no app frame holds the mic.
+- **A line said in the mic test** is kept nowhere.

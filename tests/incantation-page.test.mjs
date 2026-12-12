@@ -560,7 +560,7 @@ async function openInBrowser(view, options = {}) {
   const server = { view, status: 200, waiting: [], hear: isOn => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
   const answers = {
     voice_view: () => ({ data: server.view }),
-    // Setup is done, unless a test says otherwise (docs/spec/0054, S12).
+    // Setup is done, unless a test says otherwise (incantation C57).
     voice_setup: () => ({ data: { set: true, runtime: true } }),
     voice_next: () => new Promise(done => server.waiting.push(done)),
     voice_mute: () => ({ data: {} }),
@@ -2005,7 +2005,7 @@ const pressAgain = async (button, pop) => {
   await settle();
 };
 
-/** A setup that is done, as voice_setup answers it, with what each act was asked (docs/spec/0054, S13). */
+/** A setup that is done, as voice_setup answers it, with what each act was asked (incantation C63). */
 function doneSetup() {
   const acts = [];
   const PARTS = ['addon', 'detector', 'python', 'phonon', 'turn', 'hearing'];
@@ -2023,7 +2023,7 @@ function doneSetup() {
   return { acts, tool: inputs => (acts.push(inputs), { data: answers[inputs.act](inputs) }) };
 }
 
-test('0054 claims 20 to 22: Wisp settings shows the kept hearing, voice and mic, and each Change opens that step of the wizard, held while voice is on', async () => {
+test('incantation C63: Wisp settings shows the kept hearing, voice and mic, and each Change opens that step of the wizard, held while voice is on', async () => {
   const setup = doneSetup();
   const { page, app, press, seen } = await openInBrowser({ state: 'ready' });
   app.tools.voice_setup = setup.tool;
@@ -2111,7 +2111,7 @@ test('0054 claims 20 to 22: Wisp settings shows the kept hearing, voice and mic,
   assert.deepEqual(held.acts.map(a => a.act).filter(act => act !== 'state'), [], 'no step opened');
 });
 
-test('0054 claim 25: a page opened by /incantation install opens on the setup summary, or on Welcome when setup is not done', async () => {
+test('incantation C64: a page opened by /incantation install opens on the setup summary, or on Welcome when setup is not done', async () => {
   const done = doneSetup();
   const later = await openInBrowser({ state: 'ready', setup: true }, { tools: { voice_setup: done.tool } });
   await settle();

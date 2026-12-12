@@ -85,6 +85,8 @@ export type DispatchRecord = {
   answered: Answered[]
   /** The `stateAt` of an ended turn whose last message was routine (ROUTINE in members.ts), for the mod's quiet-member watch to hold its note (GRIM-425). */
   routineEnd?: number
+  /** The service removed its worktree when its start failed (docs/adr/0078). A folder of that name made later is another's. */
+  isTakenBack?: true
 }
 
 export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(record.state)
@@ -134,6 +136,7 @@ const isRecord = shape({
   'session?': isSession,
   'inbox?': v => v === true,
   'routineEnd?': count,
+  'isTakenBack?': v => v === true,
   // A record saved before spec 0033 has none of the last four (S3.5).
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),

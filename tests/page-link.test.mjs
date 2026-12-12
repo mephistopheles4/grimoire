@@ -1,4 +1,4 @@
-// The page link (spec 0024). The first half plays the page over HTTP and runs the real commands against
+// The page link (page-link C1 to C14, by the same numbers). The first half plays the page over HTTP and runs the real commands against
 // the real server process. The second half is a headless Chrome on the real pages.
 //
 // Only the start of the browser is brought from here, so no test opens a window.

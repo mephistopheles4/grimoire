@@ -89,7 +89,7 @@ test('claim 15: the check fails on each thing it forbids', () => {
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime verify <engine>`').length, 1, 'verify takes no engine');
 });
 
-test('setup.mjs is run in the Install section, and elsewhere only for the name (incantation C45); Install stops the listener before the plan (0054 claim 23)', () => {
+test('setup.mjs is run in the Install section, and elsewhere only for the name (incantation C45); Install stops the listener before the plan (incantation C57)', () => {
   const install = section('## Install', '## Start');
   const start = section('## Start', '## Speaking');
   const runs = body => [...body.matchAll(/`node <skill base>\/scripts\/(setup\.mjs[^`]*)`/g)].map(m => m[1]);

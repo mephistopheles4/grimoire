@@ -2,7 +2,7 @@
 // data folder, its pipe and its version, and its settings (S3.11). Node runs this
 // file as it is, so it keeps to erasable syntax, as the whole folder does.
 
-import { readFileSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { folderId, serviceFolder } from '../dispatch.ts'
@@ -19,8 +19,10 @@ export const MEMBER_VARIABLE = 'GRIMOIRE_BRIGADE_MEMBER'
 /** The root of the copy of the plugin this code lies in. */
 const ROOT = join(import.meta.dirname, '..', '..')
 
+const manifestOf = (root: string) => JSON.parse(readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8'))
+
 /** The version of the plugin this code ships in. */
-export const VERSION: string = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version
+export const VERSION: string = manifestOf(ROOT).version
 
 /** The folder is in the name on Windows too, where the pipes of every data folder lie in one place. */
 export function pipeAddress(folder: string, account: string, platform: string): string {
@@ -34,6 +36,50 @@ export function pipeAddress(folder: string, account: string, platform: string): 
 export function isTestCopy(root = ROOT, home = homedir()): boolean {
   const isInstalled = [['.gemini', 'config', 'plugins'], ['.codex', 'plugins', 'cache']].some(path => isInside(root, join(home, ...path)))
   return hasGit(root) && !isInstalled
+}
+
+/** The version a copy of the plugin has on disk now, or undefined for a folder that holds none. */
+export function versionAt(root = ROOT): string | undefined {
+  try {
+    const { name, version } = manifestOf(root)
+    return name === 'grimoire' && typeof version === 'string' ? version : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const namesIn = (folder: string): string[] => {
+  try {
+    return readdirSync(folder)
+  } catch {
+    return []
+  }
+}
+
+/** The folders that Claude Code's own list names for this plugin, test copies left out. Its cache keeps older copies, and after a step back newer ones, for days. */
+function listedByClaudeCode(config: string, home: string): string[] {
+  try {
+    const entries = JSON.parse(readFileSync(join(config, 'plugins', 'installed_plugins.json'), 'utf8')).plugins['grimoire@mephistopheles4']
+    return entries.map((entry: { installPath?: unknown }) => entry.installPath).filter((path: unknown) => typeof path === 'string' && isAbsolute(path) && !isTestCopy(path, home))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The roots where the apps on this machine keep an installed copy of the plugin (GRIM-227): Claude Code, Codex,
+ * Antigravity and the Claude desktop app. It reads the disk alone. A place an app has moved yields nothing.
+ */
+export function installedRoots(home = homedir()): string[] {
+  const codex = join(process.env.CODEX_HOME || join(home, '.codex'), 'plugins', 'cache', 'mephistopheles4', 'grimoire')
+  const desktop = [['AppData', 'Roaming'], ['Library', 'Application Support'], ['.config']].map(path => join(home, ...path, 'Claude', 'rpm'))
+  const inside = (folder: string) => namesIn(folder).map(name => join(folder, name))
+  return [
+    ...listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), home),
+    ...inside(codex),
+    join(home, '.gemini', 'config', 'plugins', 'grimoire'),
+    ...desktop.flatMap(inside).flatMap(inside).flatMap(inside),
+  ]
 }
 
 /**

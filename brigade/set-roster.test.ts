@@ -8893,7 +8893,7 @@ test("618 C5: each of the skill's own wait forms, logged at level 3, is accepted
 })
 
 // --- GRIM-25: log_decision says what it changed, driven as the model calls it ----------
-// Each test names the claim of spec 0011 (S8) it backs.
+// Each test's number is its claim in GRIM-25's own spec; brigade-panel C7, C68 and C69 say what holds.
 
 const CHANGED_END = "If the entry does not say what you decided, log it again before you act, naming this entry's id in its question."
 const FIELDS = 'This tool takes source, waiting, work, question, options, pick, why, undo, revisit, answers, flag, ask and stop.'

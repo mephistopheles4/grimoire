@@ -1382,7 +1382,7 @@ test('GRIM-326: a page outside the pane has no pop-out button, and its press is 
   assert.equal(links.length, 1);
 });
 
-test('0054 claim 24: a page the mod opens for /incantation install says so in its view, and the next plain open does not', async () => {
+test('incantation C64: a page the mod opens for /incantation install says so in its view, and the next plain open does not', async () => {
   const { mod, signIn } = await serve();
   await mod({ open: { session: CHAT, setup: true } });
   const first = await signIn();
@@ -1392,7 +1392,7 @@ test('0054 claim 24: a page the mod opens for /incantation install says so in it
   assert.equal((await second.call('voice_view')).data.setup, undefined);
 });
 
-test('0054 claim 13: the Brigade page answers voice_setup, in the Browser pane too, and never to a phone', async () => {
+test('incantation C62: the Brigade page answers voice_setup, in the Browser pane too, and never to a phone', async () => {
   const { mod, service } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
   const { origin, hash } = new URL(link);

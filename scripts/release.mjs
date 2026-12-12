@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Releases through release-please (spec 0040, revision 3). Zero dependencies,
+// Releases through release-please (docs/adr/0023-releases-come-from-conventional-titles.md). Zero dependencies,
 // like the check.
 //
-//   node scripts/release.mjs title      the pull request title check (S4, S5)
+//   node scripts/release.mjs title      the pull request title check
 //
 // release-please reads the squashed commit subjects on main, which are the
 // pull request titles, and keeps one release pull request open. This script
@@ -24,16 +24,16 @@ export const LEVELS = ['patch', 'minor', 'major'];
 export const ROOT_MANIFESTS = ['.claude-plugin/plugin.json', '.antigravity-plugin/plugin.json', '.codex-plugin/plugin.json'];
 export const RELEASE_MANIFEST = '.release-please-manifest.json';
 
-// release-please's branch for the root package into main (S6), and the name
+// release-please's branch for the root package into main, and the name
 // some of its versions give it with the package's component after it. Only
 // these two names count: any other branch is an ordinary pull request.
 export const RELEASE_BRANCH_PREFIX = 'release-please--branches--main';
 export const RELEASE_BRANCHES = [RELEASE_BRANCH_PREFIX, `${RELEASE_BRANCH_PREFIX}--components--grimoire`];
 // release-please's config: what it releases, and how. A change to it can set
-// the next version, so only the owner's account makes one (S5).
+// the next version, so only the owner's account makes one (checks-and-release C15).
 export const RELEASE_CONFIG = 'release-please-config.json';
 
-// The workflows whose jobs the ruleset requires (S3). Each can also be
+// The workflows whose jobs the ruleset requires. Each can also be
 // started by hand (workflow_dispatch).
 export const RELEASE_CHECKS = ['check.yml', 'skillspector.yml', 'zizmor.yml', 'pr-title.yml'];
 
@@ -155,26 +155,26 @@ const isReleaseRef = ref => RELEASE_BRANCHES.includes(ref);
 const isReleasePull = (pull, repo) => isReleaseRef(pull.head?.ref) && pull.head?.repo?.full_name === repo;
 
 // Every reason one pull request's title, commits or version move is refused
-// (S4, S5). `read` reads the base's checkout.
+// (checks-and-release C14 to C16). `read` reads the base's checkout.
 export async function judge({ api, repo, number, ownerId, read }) {
   const problems = [];
   const pull = await api.pull(number);
   const t = parseTitle(pull.title);
   if (!t) {
-    problems.push(`the title is no Conventional Commit subject: <type>(<scope>)!: <subject>, type one of ${TYPES.join(', ')}, scope the issue key such as GRIM-295 (spec 0040, S4)`);
+    problems.push(`the title is no Conventional Commit subject: <type>(<scope>)!: <subject>, type one of ${TYPES.join(', ')}, scope the issue key such as GRIM-295 (checks-and-release C14)`);
   } else if (t.major && titleSetBy(pull, (await api.events(number)) ?? []) !== ownerId) {
-    problems.push('the title marks a major with "!", and only the repository owner\'s account sets that (spec 0040, S5)');
+    problems.push('the title marks a major with "!", and only the repository owner\'s account sets that (checks-and-release C15)');
   }
   // The squash message may take the body or the commits, by the repository's
   // setting, so both are read.
   const inBody = forcingMarker(pull.body);
-  if (inBody) problems.push(`the body carries ${inBody}, which release-please would read past the title when the squash message takes the body (spec 0040, S5)`);
+  if (inBody) problems.push(`the body carries ${inBody}, which release-please would read past the title when the squash message takes the body (checks-and-release C15)`);
   for (const c of (await api.commits(number)) ?? []) {
     const m = forcingMarker(String(c.commit?.message ?? '').split('\n').slice(1).join('\n'));
-    if (m) problems.push(`commit ${String(c.sha).slice(0, 12)} carries ${m} in its body, which release-please would read past the title (spec 0040, S5)`);
+    if (m) problems.push(`commit ${String(c.sha).slice(0, 12)} carries ${m} in its body, which release-please would read past the title (checks-and-release C15)`);
   }
   const files = ((await api.files(number)) ?? []).map(f => f.filename);
-  if (files.includes(RELEASE_CONFIG) && pull.user?.id !== ownerId) problems.push(`it changes ${RELEASE_CONFIG}, which can set the next version, and only a pull request the repository owner's account opened changes it (spec 0040, S5)`);
+  if (files.includes(RELEASE_CONFIG) && pull.user?.id !== ownerId) problems.push(`it changes ${RELEASE_CONFIG}, which can set the next version, and only a pull request the repository owner's account opened changes it (checks-and-release C15)`);
   const moved = await versionMoveProblem({ api, repo, pull, read });
   if (moved) problems.push(moved);
   return { pull, title: t, problems };
@@ -195,11 +195,11 @@ export async function versionMoveProblem({ api, repo, pull, read }) {
     const was = versionIn(file, base);
     const at = await api.fileAt(file, pull.head.sha);
     const now = at === null ? was : versionIn(file, at);
-    if (now === undefined) return `${file} at the pull request's head is not JSON (spec 0040, S4)`;
+    if (now === undefined) return `${file} at the pull request's head is not JSON (checks-and-release C16)`;
     if (was === now) continue;
     const move = `it moves the version in ${file} from ${shownVersion(was)} to ${shownVersion(now)}`;
-    if (!isReleasePull(pull, repo)) return `${move}, and only release-please's pull request, from ${RELEASE_BRANCH_PREFIX} in ${repo}, moves it (spec 0040, S4)`;
-    if (!LEVELS.map(l => bumpVersion(was, l)).includes(now)) return `${move}, which is no one patch, minor or major step (spec 0040, S4)`;
+    if (!isReleasePull(pull, repo)) return `${move}, and only release-please's pull request, from ${RELEASE_BRANCH_PREFIX} in ${repo}, moves it (checks-and-release C16)`;
+    if (!LEVELS.map(l => bumpVersion(was, l)).includes(now)) return `${move}, which is no one patch, minor or major step (checks-and-release C16)`;
   }
   return null;
 }
@@ -237,7 +237,7 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
     let numbers;
     if (env.PR_NUMBER) numbers = [Number(env.PR_NUMBER)];
     else {
-      // Started by hand, as the release job starts it: judge each open pull
+      // Started by hand: judge each open pull
       // request whose head is this commit, and only those.
       const sha = need('DISPATCH_SHA');
       numbers = ((await api.pullsOf(sha)) ?? []).filter(p => p.state === 'open' && p.head?.sha === sha).map(p => p.number);

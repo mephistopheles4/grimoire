@@ -26,10 +26,10 @@ const PINS = Object.freeze({ ARCHIVES, FILES, LOCKS, PYTHON_FLOOR, GAPS });
 
 export const PARTS = Object.freeze(['addon', 'hearing', 'detector', 'python', 'turn', 'phonon']);
 // The order the install fetches them: the voice before the hearing model, so the wizard's Play works
-// early (docs/spec/0054, S12). The plan keeps PARTS' order.
+// early (incantation C58). The plan keeps PARTS' order.
 export const INSTALL_ORDER = Object.freeze(['addon', 'detector', 'python', 'phonon', 'turn', 'hearing']);
 
-// The hearing part's models (docs/spec/0054, S4). The first is the one a setup
+// The hearing part's models (incantation C59). The first is the one a setup
 // that names none hears with.
 export const HEARING = Object.freeze(['parakeet', 'cohere']);
 const modelOf = hearing => {

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <!-- The setup wizard's comps (GRIM-345): every step of setup on the voice page, with made-up data.
-     setup-design.md beside this file gives the walkthrough and the open decisions. Open this file in a
+     setup-design.md beside this file gives the walkthrough and the decisions. Open this file in a
      browser: it needs no server and no mic. It is a design comp, no part of the page that ships.
      ?walk opens one clickable page that steps through setup as a person would. -->
 <head>
@@ -362,7 +362,7 @@ function gallery() {
   const root = document.getElementById('root');
   const parts = [`<div class="gallery"><h1>Incantation setup: the wizard in the voice page</h1>
     <p>Design comps for GRIM-345, for the owner to sign off before anything is built. No step needs a sign-in, and no model is gated. Every frame is 400 px wide, the size of the page beside a chat, in light and in dark. The data is made up. <a href="?walk">Walk through it</a> as one page.</p>
-    <p>The walkthrough and the open decisions are in setup-design.md beside this file.</p>`];
+    <p>The walkthrough and the decisions are in setup-design.md beside this file.</p>`];
   for (const [title, note, frames] of GROUPS) {
     parts.push(`<h2 class="group-title">${title}</h2><p class="group-note">${note}</p><div class="frames">`);
     if (!frames) parts.push(`<figure><figcaption>Node and uv found</figcaption>${CHAT}</figure><figure><figcaption>uv missing</figcaption>${CHAT_MISSING}</figure>`);

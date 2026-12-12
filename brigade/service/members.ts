@@ -34,8 +34,8 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded, isEnded } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { FAILED, FIRST_LINES, INBOX_SAYS, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed } from './words.ts'
-import type { FailedReason } from './words.ts'
+import { FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
+import type { FailedReason, KeptReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
 
@@ -75,6 +75,8 @@ export type Events = {
   remote(isOn: boolean): void
   /** Something of its harness's failed that ends nothing: the service log keeps the text of `problem`, and nothing else does. */
   logged(what: string, problem: unknown): void
+  /** Its start has failed: what it left of its worktree and branch, which is nothing, or why something stayed (docs/adr/0078). */
+  leftover(kept: KeptReason | undefined): void
   /** The member failed, and unless the reason is `stop` its program has ended. The service log keeps the text of `problem`. */
   failed(reason: FailedReason, problem?: unknown): void
 }
@@ -181,6 +183,8 @@ type Member = {
   starting?: Promise<Running | undefined>
   /** That `start` is still under way. */
   isStarting?: boolean
+  /** What its failed start left of its worktree and branch, once that is known: nothing, or why. */
+  leftover?: { kept: KeptReason | undefined }
   /** Gives up a start that is under way. */
   givenUp: AbortController
   /** Set while the service ends it, and after. From then on what its adapter reports changes no state. */
@@ -322,8 +326,8 @@ export type Reach = {
   app?: App
 }
 
-/** A tool's answer: text, or a refusal in fixed words. `more` goes to the caller after them, and into no record or log. */
-export type Answer = { text: string } | { refused: string; more?: string }
+/** A tool's answer: text, or a refusal in fixed words. `more` goes to the caller after them, and into no record or log. `next` is its next step, where its words' own is not enough. */
+export type Answer = { text: string } | { refused: string; more?: string; next?: string }
 
 export type Args = { [key: string]: unknown }
 
@@ -873,6 +877,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       wake(member)
     },
     logged: (what, problem) => files.error(what, problem, member.record.id),
+    leftover: kept => {
+      member.leftover = { kept }
+      // The move to failed, which comes next, saves it.
+      if (kept === undefined) member.record.isTakenBack = true
+      else files.error('worktree kept', new Error(KEPT[kept]), member.record.id)
+    },
     failed: (reason, problem) => {
       if (reason !== 'stop') member.running = undefined
       if (member.stopping) files.error(reason, problem, member.record.id)
@@ -1046,7 +1056,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       }
     })()
     const running = await member.starting
-    if (!running) return { refused: FAILED[record.reason ?? 'start'], more }
+    if (!running) {
+      const reason = record.reason ?? 'start'
+      return { refused: FAILED[reason], more, ...(member.leftover ? { next: startNext(reason, member.leftover.kept) } : {}) }
+    }
     const copy = copyNote(member)
     const text = [`Started ${record.name}: member ${record.id}. Folder: ${record.worktree}.`, running.said, copy].filter(Boolean).join(' ')
     return isMods ? toMod({ result: text }) : { text }
@@ -1961,7 +1974,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** A member whose own session its harness can open again, once it has ended: what status marks `resumable` (S4.5). */
   const canResume = (member: Member) =>
-    !isBeforeAcp(member.record) && member.record.state !== 'done' && member.record.session !== undefined && harnesses.get(member.record.harness)?.resume !== undefined
+    !isBeforeAcp(member.record) && member.record.state !== 'done' && member.record.session !== undefined && !member.record.isTakenBack && harnesses.get(member.record.harness)?.resume !== undefined
 
   /** Why this member cannot be resumed now, in fixed words, or undefined when it can (S4.2). */
   function resumeRefusal(member: Member, isLiveAllowed = false): string | undefined {
@@ -1972,7 +1985,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member.tie || openRejoins(member).length > 0) return REFUSALS.resumeRejoin
     if (!harnesses.get(record.harness)?.resume) return REFUSALS.resumeNone
     if (record.session === undefined) return REFUSALS.resumeNoSession
-    if (lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
+    if (record.isTakenBack || lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
     if (isClosing) return REFUSALS.closing
     const names = [...members.values()].filter(m => m !== member && isLive(m.record)).map(m => m.record.name)
     if (names.length >= settings.maxMembers) return REFUSALS.full
@@ -2109,7 +2122,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // Claude Code would run under another account.
       if (!isOwnConfig(engine.config)) return { refused: REFUSALS.config }
       const given = await start(who, args, signal)
-      return 'refused' in given ? toMod({ refused: given.refused, next: nextOf(given.refused) }) : given
+      return 'refused' in given ? toMod({ refused: given.refused, next: given.next ?? nextOf(given.refused) }) : given
     }
     // The mod learns its lead's id, which its start sends back (spec 0055, S5.2 and S6.2). A member has none.
     if (engine && tool === 'status' && engine.lead === true) return { text: JSON.stringify(who.member || who.leadId === undefined ? {} : { leadId: who.leadId }) }
