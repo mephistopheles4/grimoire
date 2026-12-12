@@ -114,7 +114,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 24);
+  assert.equal((await lead.tools()).length, 25);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
     assert.equal(tools.length, 19);
@@ -137,7 +137,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   assert.equal((await inside.tools()).length, 19);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 24);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 25);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 19);

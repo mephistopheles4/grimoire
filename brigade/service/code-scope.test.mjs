@@ -419,7 +419,7 @@ test("claim 9: any call of a Codex chat gets the code tools, and a helper agent 
   assert.equal(await rename(lead, repo, helper), untrusted(repo));
   codexList([repo]);
   assert.equal(await rename(lead, repo, helper), DONE(repo));
-  for (const tool of ['install_language_server', 'start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume']) assert.equal(await lead.call(tool, { language: 'cobol' }, helper), `Refused: ${REFUSALS.subagent}.`, tool);
+  for (const tool of ['install_language_server', 'start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume']) assert.equal(await lead.call(tool, { language: 'cobol' }, helper), `Refused: ${REFUSALS.subagent}.`, tool);
   assert.equal(await lead.call('install_language_server', { language: 'cobol' }, ofChat(A)), `Refused: ${CODE_REFUSALS.installLanguage}.`);
   // A form that nobody knows.
   assert.match(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }), /\na\.ts has 1 problem/);

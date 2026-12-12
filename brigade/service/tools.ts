@@ -83,6 +83,12 @@ const STEERING: Tool[] = [
     {},
     { request: "A waiting permission request's id.", note: 'The <number>-<mark> at the end of a [brigade] wake note, to verify that this server sent it.' },
   ),
+  tool(
+    'view',
+    "Answers what your Brigade pane or panel shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, pull requests, decisions, usage and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead it has no roster, to-dos, pull requests, decisions or level yet, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
+    {},
+    { section: 'One part alone: cards, todos, requests, ownerList, pullRequests, decisions or usage.' },
+  ),
   tool('stop', 'Ends one member you steer.', MEMBER),
   tool(
     'answer',
@@ -146,7 +152,7 @@ export type Restart = {
 }
 
 // Codex asks the owner before a call of a tool that says nothing of itself. These change nothing, or what is the lead's alone.
-const CODEX_HINTS = new Map<string, object>([['status', READS_ONLY], ['wait', READS_ONLY], ['read', OWN_STATE]])
+const CODEX_HINTS = new Map<string, object>([['status', READS_ONLY], ['view', READS_ONLY], ['wait', READS_ONLY], ['read', OWN_STATE]])
 const steeringOf = (who: Caller): Tool[] => (isCodexLead(who) ? STEERING.map(one => (CODEX_HINTS.has(one.name) ? { ...one, annotations: CODEX_HINTS.get(one.name) } : one)) : STEERING)
 
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
@@ -263,7 +269,7 @@ export async function answer(
       if (name === 'status' && engine?.queue !== undefined) return result(toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)))
       // And its question for the pane: what the owner reads of this chat's copy.
       if (name === 'status' && engine?.copy !== undefined) return result(said(JSON.stringify(who.olderCopy ? { said: chatCopyIsOld(who.olderCopy) } : {})))
-      const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))
+      const given = toResult(await (isCode ? service.code.call(name, who, args) : name === 'view' ? service.panel.view(who, from, args) : service.members.call(name, who, args, signal, params._meta)))
       // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
       if (who.olderCopy && !who.isGreeted && !args.engine) {
         who.isGreeted = true

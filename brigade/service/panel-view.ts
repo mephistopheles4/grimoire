@@ -17,6 +17,7 @@ import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
+import type { Entry } from './owner-list.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Gathered } from './snapshot.ts'
 import type { Graph, Usage } from './usage.ts'
@@ -27,6 +28,31 @@ export const MAX_SHOWN_INPUT = 2000
 /** The permission requests that wait on this lead. Those of a member it left behind wait until it takes that one over. */
 export const requestsOf = (members: readonly DispatchRecord[]): { member: DispatchRecord; request: Request }[] =>
   members.flatMap(member => (member.request && isLive(member) && !member.leadGone ? [{ member, request: member.request }] : []))
+
+/** What is said of each waiting request. A page adds what it did with it. */
+export const requestFields = (own: readonly DispatchRecord[]) =>
+  requestsOf(own).map(({ member, request: { id, kind, title, input, inputLength, options } }) => ({
+    id, member: member.id, name: member.name, kind, title, options,
+    input: input.slice(0, MAX_SHOWN_INPUT),
+    fullLength: inputLength,
+    // Nothing allows an input cut when held (spec 0033, S5.2).
+    canAllow: inputLength <= input.length,
+  }))
+
+/** The entries on the owner's list of these members (spec 0033, S5.1). */
+export const entriesOf = (entries: readonly Entry[], own: readonly DispatchRecord[]) => entries.filter(entry => own.some(({ id }) => id === entry.member))
+
+/** What is said of each entry on the owner's list, in the form `requestFields` gives a request. */
+export const entryFields = (entries: readonly Entry[], own: readonly DispatchRecord[]) =>
+  entriesOf(entries, own).map(({ id, member, name, kind, title, lines, isCut, input, note, why, at }) => ({
+    id, member, name, kind, title, lines, why, at, ...(note ? { note } : {}),
+    // An entry from before a restart has no input: the service keeps none on disk.
+    input: (input ?? '').slice(0, MAX_SHOWN_INPUT),
+    fullLength: (input ?? '').length,
+    isCut,
+    isKept: input !== undefined,
+    canAllow: !isCut && input !== undefined,
+  }))
 
 /** What the owner chose in the panel of what there is to see. */
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }

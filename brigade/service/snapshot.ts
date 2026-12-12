@@ -5,8 +5,8 @@
 // (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md, 0076, 0077).
 
 import { createHash } from 'node:crypto'
-import { checkView, emptySection, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
-import type { Audience, Omitted, View, ViewRow, ViewSections } from '../view-shape.mjs'
+import { checkView, emptySection, SECTION_TABS, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
+import type { Audience, Omitted, Section, View, ViewRow, ViewSections } from '../view-shape.mjs'
 import { randomMark } from './wakes.ts'
 
 /** What was gathered of a lead, and what its gathering left out or could not read. */
@@ -15,12 +15,17 @@ export type Gathered = ViewSections & { errors: View['header']['errors']; omitte
 export type Snapshots = {
   /**
    * The snapshot of the lead with this Brigade id, for one audience. `beside` is what its answer holds beside it, which its
-   * number names too. Throws when it has no header or level to go by.
+   * number names too, and `room` how many bytes of the cap that takes. Throws when it has no header or level to go by.
    */
-  seal(lead: string, audience: Audience, gathered: Gathered, beside?: object): View
+  seal(lead: string, audience: Audience, gathered: Gathered, beside?: object, room?: number): View
+  /** One section of the lead's own snapshot, with the whole cap to itself. Its header tells of that section and the level alone. */
+  part(lead: string, section: Section, gathered: Gathered, room?: number): ViewPart
   /** What names an answer with no lead in it. */
   mark(content: object): { epoch: string; version: number }
 }
+
+/** What the lead gets when it asks for one section. */
+export type ViewPart = Pick<View, 'header' | 'autonomy'> & Partial<ViewSections>
 
 /** A text of a card or a request this long stays whole when all else is cut and the snapshot is still over its cap. */
 const SHORT_TEXT = 60
@@ -54,15 +59,20 @@ function strip<T extends object>(omitted: Omitted[], at: string, why: Omitted['w
  */
 function forLead(view: View): void {
   const { omitted } = view.header
-  strip(omitted, 'pullRequests.title', 'audience', layersOf(view.pullRequests), 'title')
+  const rows = layersOf(view.pullRequests)
+  // A stack's entry repeats its top layer, which counts once.
+  for (const row of rows) if ('stack' in row) delete row.title
+  strip(omitted, 'pullRequests.title', 'audience', rows, 'title')
   strip(omitted, 'requests.input', 'audience', view.requests, 'input')
   strip(omitted, 'ownerList.input', 'audience', view.ownerList, 'input')
   strip(omitted, 'cards.graph.burn', 'audience', view.cards.flatMap(({ graph }) => (graph ? [graph] : [])), 'burn')
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
 }
 
-/** The cuts, in their order (0076). Cards, what waits and the level are never left out; the last cuts take from what is said of them. */
-const CUTS: readonly ((view: View, over: number) => void)[] = [
+type Cut = (view: View, over: number) => void
+
+/** The cuts, in their order (0076): first the rows that matter least. */
+const ROW_CUTS: readonly Cut[] = [
   ({ header, decisions }, over) => {
     if (decisions && trim(header.omitted, 'decisions.history', decisions.history, over, decisions.counts.history)) decisions.hasMoreHistory = true
   },
@@ -74,6 +84,10 @@ const CUTS: readonly ((view: View, over: number) => void)[] = [
     if (open.length < view.todos.length) note(view.header.omitted, { at: 'todos', kept: open.length, total: view.todos.length, why: 'cap' })
     view.todos = open
   },
+]
+
+/** Then whole sections, when the snapshot has every section. */
+const SECTION_CUTS: readonly Cut[] = [
   view => {
     if (view.usage.length > 0) note(view.header.omitted, { at: 'usage', kept: 0, total: view.usage.length, why: 'cap' })
     view.usage = []
@@ -97,6 +111,19 @@ const CUTS: readonly ((view: View, over: number) => void)[] = [
     view.pullRequests = emptySection('pullRequests')
     strip(view.header.omitted, 'cards.pulls', 'cap', view.cards, 'pulls')
   },
+]
+
+/** In place of those, when the lead asked for one section: cuts of more rows, so it is never left out whole. */
+const MORE_ROW_CUTS: readonly Cut[] = [
+  ({ header, decisions }, over) => {
+    if (decisions) trimOldest(header.omitted, 'decisions.flagged', decisions.flagged, over)
+  },
+  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.draft', pullRequests.draft, over),
+  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.open', pullRequests.open, over),
+]
+
+/** Then from what is said of the cards, what waits and the to-dos, with each still in its place. */
+const WORD_CUTS: readonly Cut[] = [
   ({ header, cards }) => strip(header.omitted, 'cards.graph', 'cap', cards, 'graph'),
   ({ header, cards }) => strip(header.omitted, 'cards.settings', 'cap', cards, 'settings'),
   ({ header, cards }) => strip(header.omitted, 'cards.member.repository', 'cap', cards.flatMap(({ member }) => (member ? [member] : [])), 'repository'),
@@ -108,6 +135,36 @@ const CUTS: readonly ((view: View, over: number) => void)[] = [
     shorten(view.header.omitted, 'todos.text', view.todos, 'text')
   },
 ]
+
+/** Takes rows off whichever of these lists is the longest, the ones that matter least first. */
+const cutLongest: Cut = ({ header, cards, todos, requests, ownerList }, over) => {
+  const [longest] = [cards, todos, requests, ownerList].sort((a, b) => bytesOf(b) - bytesOf(a))
+  if (longest === todos) trim(header.omitted, 'todos', todos, over)
+  else if (longest === requests) trim(header.omitted, 'requests', requests, over)
+  else if (longest === ownerList) trimOldest(header.omitted, 'ownerList', ownerList, over)
+  else {
+    const isFinished = ({ group }: View['cards'][number]) => group === 'finished'
+    const kept = [...cards.filter(one => !isFinished(one)), ...cards.filter(isFinished)]
+    if (trim(header.omitted, 'cards', kept, over)) cards.splice(0, cards.length, ...cards.filter(one => kept.includes(one)))
+  }
+}
+
+/**
+ * Last, for the lead alone, so that its cap holds whatever its lists hold. A page is never cut here, as the owner
+ * answers from it. The longest list goes once for each of the four there are.
+ */
+const LEAD_CUTS: readonly Cut[] = [
+  ({ header, cards }) => strip(header.omitted, 'cards.pulls', 'cap', cards, 'pulls'),
+  ({ header, ownerList }) => shorten(header.omitted, 'ownerList.note', ownerList.filter((one): one is typeof one & { note: string } => one.note !== undefined), 'note'),
+  ...Array<Cut>(4).fill(cutLongest),
+]
+
+/** `trim`, for a list that has its oldest first. */
+function trimOldest(omitted: Omitted[], at: string, rows: unknown[], over: number): void {
+  rows.reverse()
+  trim(omitted, at, rows, over)
+  rows.reverse()
+}
 
 /** Takes rows off a list's end until `over` bytes are gone: the oldest of the history, and the last cards' pull requests. */
 function trim(omitted: Omitted[], at: string, rows: unknown[], over: number, total = rows.length): boolean {
@@ -127,18 +184,34 @@ function shorten<K extends string>(omitted: Omitted[], at: string, all: { [key i
 /** A cut's own line in the header takes room too. */
 const LINE_BYTES = 120
 
-function cut(view: View): void {
-  const cap = VIEW_CAPS[view.header.audience]
-  for (const step of CUTS) {
+/** The snapshot's number is written after the cuts, and takes room as it grows. */
+const NUMBER_BYTES = 16
+
+function cut(view: View, room: number, between: readonly Cut[]): void {
+  const cap = VIEW_CAPS[view.header.audience] - room - NUMBER_BYTES
+  for (const step of [...ROW_CUTS, ...between, ...WORD_CUTS, ...(view.header.audience === 'lead' ? LEAD_CUTS : [])]) {
     const over = bytesOf(view) - cap
     if (over <= 0) return
     step(view, over + LINE_BYTES)
   }
 }
 
+/** What was gathered of one section, with every other one empty and untold of. */
+function only(section: Section, { autonomy, errors, omitted, ...sections }: Gathered): Gathered {
+  const tab = SECTION_TABS[section]
+  const empty = Object.fromEntries((Object.keys(SECTION_TABS) as Section[]).map(one => [one, one === section ? sections[one] : emptySection(one)]))
+  return {
+    ...(empty as Omit<ViewSections, 'autonomy'>),
+    autonomy,
+    // What waits comes from the members, so a roster that is not there leaves nothing out of it.
+    errors: errors[tab] === undefined || section === 'requests' || section === 'ownerList' ? {} : { [tab]: errors[tab] },
+    omitted: omitted.filter(({ at }) => at === 'autonomy' || at === section || at.startsWith(`${section}.`)),
+  }
+}
+
 export function openSnapshots(failed: (what: string, problem: unknown) => void): Snapshots {
   const epoch = randomMark(12)
-  /** By lead and audience, the number of each content it had lately, the last used last, and the next one. */
+  /** By audience, section and lead, the number of each content it had lately, the last used last, and the next one. */
   const known = new Map<string, { next: number; numbers: Map<string, number> }>()
 
   /**
@@ -156,20 +229,26 @@ export function openSnapshots(failed: (what: string, problem: unknown) => void):
     return version
   }
 
+  function made(lead: string, audience: Audience, { errors, omitted, ...sections }: Gathered, beside: object, room: number, section?: Section): View {
+    const header = { schema: VIEW_SCHEMA, epoch, version: 0, lead, audience, builtAt: Date.now(), omitted: [...omitted], errors: { ...errors } }
+    // The check hands back a copy, so nothing gathered is changed by a cut.
+    const checked = checkView({ header, ...sections })
+    if (!checked.view) throw new Error(`the snapshot has no ${checked.field}`)
+    const { view } = checked
+    if (checked.failed.length > 0) failed('view snapshot', new Error(`not of the shape: ${checked.failed.join(', ')}`))
+    if (audience === 'lead') forLead(view)
+    cut(view, room, section ? MORE_ROW_CUTS : SECTION_CUTS)
+    const { builtAt, ...rest } = view.header
+    view.header.version = numberOf(`${audience} ${section ?? ''} ${lead}`, { ...view, header: rest, beside })
+    return view
+  }
+
   return {
     mark: content => ({ epoch, version: numberOf('', content) }),
-    seal(lead, audience, { errors, omitted, ...sections }, beside = {}) {
-      const header = { schema: VIEW_SCHEMA, epoch, version: 0, lead, audience, builtAt: Date.now(), omitted: [...omitted], errors: { ...errors } }
-      // The check hands back a copy, so nothing gathered is changed by a cut.
-      const checked = checkView({ header, ...sections })
-      if (!checked.view) throw new Error(`the snapshot has no ${checked.field}`)
-      const { view } = checked
-      if (checked.failed.length > 0) failed('view snapshot', new Error(`not of the shape: ${checked.failed.join(', ')}`))
-      if (audience === 'lead') forLead(view)
-      cut(view)
-      const { builtAt, ...rest } = view.header
-      view.header.version = numberOf(`${audience} ${lead}`, { ...view, header: rest, beside })
-      return view
+    seal: (lead, audience, gathered, beside = {}, room = 0) => made(lead, audience, gathered, beside, room),
+    part(lead, section, gathered, room = 0) {
+      const view = made(lead, 'lead', only(section, gathered), {}, room, section)
+      return { header: view.header, autonomy: view.autonomy, [section]: view[section] }
     },
   }
 }
