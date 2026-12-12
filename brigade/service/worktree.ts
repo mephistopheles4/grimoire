@@ -60,7 +60,7 @@ export async function makeWorktree(input: Inputs, id: string, signal: AbortSigna
 
 /**
  * Removes the worktree and the branch of a start that failed before any prompt, once its agent has ended and its lock
- * is off (brigade-service C71 and C72, docs/adr/0078). `base` is the commit it was made from. It forces nothing and
+ * is off (brigade-service C72 and C73, docs/adr/0078). `base` is the commit it was made from. It forces nothing and
  * runs each git command once. Undefined when both are gone, else why something stayed.
  */
 export async function takeBack({ folder, name }: Inputs, base: string): Promise<KeptReason | undefined> {

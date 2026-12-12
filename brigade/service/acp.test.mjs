@@ -377,7 +377,7 @@ for (const [what, fails, sent] of [
   });
 }
 
-// --- GRIM-358: a start that fails before any prompt takes its worktree back (brigade-service C71 to C73) ---
+// --- GRIM-358: a start that fails before any prompt takes its worktree back (brigade-service C72 to C74) ---
 
 const OFFERS_FIRST = { offers: { efforts: { first: ['low'] } } };
 /** A start's whole answer, its next step included, which `run` cuts off. */
@@ -389,7 +389,7 @@ const left = (name = 'worker') => [existsSync(join(folder, '.claude', 'worktrees
 const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is free\.$/;
 const TAKEN = /\nNEXT: .*so give it another name\.$/;
 
-test('C71: a start refused for its model leaves no worktree and no branch, its name is free, and its member cannot be resumed, even once the name is used again', LIMIT, async () => {
+test('C72: a start refused for its model leaves no worktree and no branch, its name is free, and its member cannot be resumed, even once the name is used again', LIMIT, async () => {
   const lead = await ready({ ...OFFERS_FIRST, capabilities: { loadSession: true } });
   const refused = await told(lead, { model: 'gone' });
   assert.match(refused, /^Refused: its harness does not offer that model\. It offers: first\.\nNEXT: Start it again with a model it offers\. /);
@@ -413,7 +413,7 @@ test('C71: a start refused for its model leaves no worktree and no branch, its n
   assert.equal(await later.call('resume', { member: id }), refusedAs(REFUSALS_TEXT.resumeWorktree), 'after a restart too');
 });
 
-test('C71: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
+test('C72: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
   const lead = await ready({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
   const refused = await told(lead);
   assert.match(refused, /\nNEXT: Ask the owner to sign in to the harness, then start it again\. /);
@@ -429,7 +429,7 @@ for (const [what, leaves, why] of [
   ['a head that is off the branch, at the same commit', 'detach', KEPT.changed],
   ["another's lock", 'lock', KEPT.git],
 ]) {
-  test(`C72: a refused start whose worktree holds ${what} keeps it and its branch, and asks for another name`, LIMIT, async () => {
+  test(`C73: a refused start whose worktree holds ${what} keeps it and its branch, and asks for another name`, LIMIT, async () => {
     git(folder, 'config', 'status.showUntrackedFiles', 'no');
     const lead = await ready({ ...OFFERS_FIRST, leaves });
     const refused = await told(lead, { model: 'gone' });
@@ -441,7 +441,7 @@ for (const [what, leaves, why] of [
   });
 }
 
-test('C72: a refused start keeps its worktree whole while a program still works in it', { ...LIMIT, skip: !WINDOWS && 'only Windows refuses to move a folder in use' }, async () => {
+test('C73: a refused start keeps its worktree whole while a program still works in it', { ...LIMIT, skip: !WINDOWS && 'only Windows refuses to move a folder in use' }, async () => {
   const lead = await ready({ ...OFFERS_FIRST, leaves: 'program' });
   const refused = await told(lead, { model: 'gone' });
   process.kill(seen().flatMap(({ pid }) => pid ?? []).at(-1), 'SIGKILL');
@@ -451,7 +451,7 @@ test('C72: a refused start keeps its worktree whole while a program still works 
   assert.deepEqual(readdirSync(join(folder, '.claude', 'worktrees')), ['worker'], 'nothing is left beside it');
 });
 
-test('C73: a start that fails once the Remote Control prompt was sent removes nothing', LIMIT, async t => {
+test('C74: a start that fails once the Remote Control prompt was sent removes nothing', LIMIT, async t => {
   const { lead } = await claudeReady(t, { remote: { exits: true } });
   const refused = await told(lead, { harness: 'claude-code' });
   assert.match(refused, TAKEN);
@@ -459,7 +459,7 @@ test('C73: a start that fails once the Remote Control prompt was sent removes no
   assert.deepEqual(left(), [true, true]);
 });
 
-test('C73: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
+test('C74: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
   const lead = await ready({ hangs: 'session/new' });
   const starting = told(lead);
   await until('it is opening', () => got('session/new').length === 1);
@@ -1103,7 +1103,7 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   assert.ok(isRunning(bystander.pid), 'the bystander is left alone');
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
-  // Brigade-service C73: a start that a crash cut short keeps what it made.
+  // Brigade-service C74: a start that a crash cut short keeps what it made.
   assert.deepEqual(left('opening'), [true, true]);
 });
 
@@ -1757,7 +1757,7 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   await until('the start prompt is sent', async () => prompts().some(p => p.endsWith(viaModLine)));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
 
-  // Brigade-service C71: the mod's answer says what became of the name too.
+  // Brigade-service C72: the mod's answer says what became of the name too.
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
   const refused = JSON.parse(await lead.call('start', { ...request({ harness: 'claude-code', name: 'again', folder }), engine: engine(config) }));
   assert.match(refused.next, /^Ask the owner to sign in .* so its name is free\.$/);
