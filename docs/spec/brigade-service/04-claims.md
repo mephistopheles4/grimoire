@@ -60,11 +60,11 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C17.** An agent the settings file names starts by its name, and its command appears in no answer. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L593), "an agent the settings file names starts by its name, and its command is nowhere".
 
-**C71.** A start that fails after its worktree was made and before its first prompt, such as on a model its harness does not offer, leaves no worktree and no branch once its agent has ended. Its answer says the name is free, a start under the same name passes, and `status` does not mark the failed member `resumable`. No test yet: GRIM-358 adds it.
+**C71.** A start that fails after its worktree was made and before the service sent any prompt, such as on a model its harness does not offer, leaves no worktree and no branch once its agent has ended, unless C72 keeps them. Its answer says the name is free, and a start under the same name passes. The failed member cannot be resumed, then or after the name is used again. No test yet: GRIM-358 adds it.
 
-**C72.** Such a start keeps both its worktree and its branch, unlocked, and its answer asks for another name, when the branch has moved, the folder holds a changed or untracked file or a link, another lock holds it, or, on Windows, a program still works in it. No test yet: GRIM-358 adds it.
+**C72.** Such a start keeps its worktree and its branch, unlocked, and its answer asks for another name, when the branch has moved, the folder holds a link or a changed or untracked file, even where git is set to hide untracked files, another lock holds it, or, on Windows, a program still works in it. No test yet: GRIM-358 adds it.
 
-**C73.** A start that a stop, a restart or a crash cut short, or whose agent could not be ended, removes nothing, and neither does any end of a member that got its first prompt. No test yet: GRIM-358 adds it.
+**C73.** A start that a stop, a restart or a crash cut short, whose agent could not be ended, or that failed once any prompt was sent, the one for Remote Control included, removes nothing, and neither does any later end of a member. No test yet: GRIM-358 adds it.
 
 ## Steering and messages
 

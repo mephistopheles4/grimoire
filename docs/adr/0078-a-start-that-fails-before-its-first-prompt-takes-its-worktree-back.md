@@ -7,17 +7,25 @@ agent's session is open, and the session opens in the member's worktree. So a
 start refused for its model had already made a worktree and a branch, and left
 both. The name was taken, and someone had to clean up work that never began.
 
-**Decision.** When a start fails after its worktree was made and before its
-first prompt, and its agent has ended, the service removes the worktree and the
-branch it made. It uses no force, and deletes the branch only while it is at the
-commit the start made it from. Anything that does not fit keeps both, as before.
-The service removes no other worktree: one whose member got a prompt is cleaned
-up outside the service, as before.
+**Decision.** When a start fails after its worktree was made and before the
+service sent any prompt, and its agent has ended, the service removes the
+worktree and the branch it made. The prompt that turns Remote Control on counts:
+a repository's own command can answer it, and a person can type once it is on.
+The service uses no force, and deletes the branch only while it is at the commit
+the start made it from. Anything that does not fit keeps both, as before. The
+service removes no other worktree: one whose member got a prompt is cleaned up
+outside the service, as before.
 
-**What it costs.** The service now deletes a folder, which it never did. The
-bound is that no agent was ever asked to work there, so nothing of anyone's work
-is in it. A repository whose install leaves links, as npm does for programs on
-Linux and macOS, keeps its worktree after such a failure.
+**What it costs.** The service now deletes a folder with files in it. It still
+deletes nothing in a member's temp folder, because a program that outlived the
+member could swap a folder there for a link and lead the deletion outside. The
+same race exists here. It is accepted because no prompt was sent, so no command
+of a model ran. What can be left is a program that the repository's install, its
+hooks or its servers started, and those already run with the owner's rights.
+
+A worktree that holds a link stays. npm leaves links for programs on Linux and
+macOS, and pnpm and workspaces leave them on Windows too. So in many repositories
+there, a refused start still leaves its worktree and needs another name.
 
 **Alternatives.** Asking for the models before the worktree is made would take a
 second agent session, in another folder, at every start, and the project's own

@@ -62,24 +62,32 @@ install is told in the answer, and the start goes on.
 
 What an agent offers is known only once its session is open in the worktree,
 so a model or an effort can be refused only after the worktree is made. When a
-start fails there, after its worktree was made and before its first prompt,
-the service takes back what it made. It does so only when all of this holds:
+start fails there, after its worktree was made and before the service sent any
+prompt, the one that turns Remote Control on included, the service takes back
+what it made. It does so only when all of this holds:
 
 - the agent's program has ended, and neither a stop, a restart nor a crash cut
   the start short;
 - the worktree is a real folder, on its own branch, and the branch is still at
   the commit the start made it from;
 - the folder holds no link, the install's included;
-- nothing holds the folder within 3 seconds. Windows refuses to move a folder
-  that a program still works in, so there the service moves it aside and back.
+- on Windows, no program still works in the folder after 3 seconds. Windows
+  refuses to move such a folder, so the service moves it to a name beside it
+  and back at once. Linux and macOS have no such check.
 
-It then runs `git worktree remove` with no force, which git refuses for a
-changed or untracked file or another's lock, and deletes the branch only if it
-is still at that commit when git deletes it. Ignored files, such as installed
-packages, go with the folder. If anything does not fit, both stay, unlocked,
-and the service log says why in fixed words. The refusal's `NEXT:` line says
-which happened: the name is free again, or the start needs another name. The
-service removes no other worktree.
+It then runs `git worktree remove` with no force, for at most 2 minutes. Git
+refuses for a changed or untracked file, whatever the owner's settings say of
+untracked files, and for another's lock. The branch goes only if it is still at
+that commit when git deletes it. Ignored files, such as installed packages, go
+with the folder.
+
+If anything does not fit, both stay, unlocked. If git stops partway, the
+service tries nothing again and leaves what is left. The name is called free
+only once the folder and the branch are both gone. The refusal's `NEXT:` line
+keeps the reason's own next step and says whether the name is free or the start
+needs another, and the service log says why something stayed, in fixed words.
+A worktree that could not be made is left as git left it, for the service
+cannot tell how far git came. The service removes no other worktree.
 [Start decision](../../adr/0043-a-start-fetches-origin-and-installs-from-the-lockfile.md) ·
 [Harness trust](../../adr/0037-a-member-starts-only-where-its-harness-trusts.md) ·
 [Failed start decision](../../adr/0078-a-start-that-fails-before-its-first-prompt-takes-its-worktree-back.md)
