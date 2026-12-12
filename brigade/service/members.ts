@@ -15,6 +15,7 @@ import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNam
 import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
+import type { Card } from '../types'
 import { burnEnd, shiftBurn } from '../view.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
@@ -24,6 +25,7 @@ import type { Answered, DispatchRecord, Request, State } from './files.ts'
 import { conversationOf, isCodexLead, leadOfTool } from './hosts.ts'
 import { openLeadIds } from './lead-ids.ts'
 import type { LeadIdRecord } from './lead-ids.ts'
+import { isOnConnection, isSameLead, leadKeyOf, membersOfLead, parseLeadKey } from './leadership.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { ELSEWHERE, openOwnerList } from './owner-list.ts'
@@ -348,13 +350,9 @@ export type Members = {
   ownerEntries(): Entry[]
   /** What a member wrote, for the owner's eyes. Throws when it cannot be read. */
   messages(id: string): Kept
-  /** The members whose lead was this conversation, on a connection that has ended. */
-  leftBy(lead: string): DispatchRecord[]
-  /** The members this conversation leads on this connection, and those it left behind. */
-  of(connection: string, lead: string): DispatchRecord[]
+  /** A lead's members, its own and those it left behind (./leadership.ts). With no conversation, the connection itself leads, and `cards` say which of those left behind are its. */
+  of(connection: string, conversation?: string, cards?: readonly Card[]): DispatchRecord[]
   figures(id: string): Readonly<CardFigures> | undefined
-  /** The members that this connection leads by itself, with no conversation, and those that any lead left behind. */
-  ofConnection(connection: string): { own: DispatchRecord[]; left: DispatchRecord[] }
   /**
    * The live members whose lead was a connection with no conversation and has gone, that this caller was not
    * told of yet; each is told once. A helper among them is left out: it comes back with its member.
@@ -562,7 +560,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     reset(gone, true)
     for (const member of members.values()) {
       const { lead, leadGone } = member.record
-      if (leadGone || (lead !== gone.connection && !lead.startsWith(`${gone.connection}:`))) continue
+      if (leadGone || !isOnConnection(lead, gone.connection)) continue
       member.record.leadGone = true
       save(member)
     }
@@ -570,25 +568,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   const leadOf = (who: Caller, meta: unknown, tool?: string) => (isCodexLead(who) ? leadOfTool(tool, meta) : conversationOf(meta))
 
-  function leftBy(lead: string): DispatchRecord[] {
-    const ending = `:${lead.toLowerCase()}`
-    return [...members.values()].map(({ record }) => record).filter(record => record.leadGone && record.lead.toLowerCase().endsWith(ending))
-  }
-
-  const of = (connection: string, lead: string) => [
-    ...[...members.values()].map(({ record }) => record).filter(record => !record.leadGone && record.lead === `${connection}:${lead}`),
-    ...leftBy(lead),
-  ]
-
-  function ofConnection(connection: string) {
-    const records = [...members.values()].map(({ record }) => record)
-    return { own: records.filter(({ lead, leadGone }) => !leadGone && lead === connection), left: records.filter(({ leadGone }) => leadGone) }
-  }
+  const of: Members['of'] = (connection, conversation, cards) =>
+    membersOfLead([...members.values()].map(({ record }) => record), { connection, conversation, cards, now: Date.now() })
 
   function untold(who: Caller): DispatchRecord[] {
     const told = (who.toldOfLeft ??= new Set())
     // A lead key with a `:` names a conversation as well, and that lead keeps its members by it, so they are never another lead's to take.
-    const left = [...members.values()].map(({ record }) => record).filter(record => record.leadGone && isLive(record) && !record.lead.includes(':') && !told.has(record.id))
+    const left = [...members.values()].map(({ record }) => record).filter(record => record.leadGone && isLive(record) && parseLeadKey(record.lead).conversation === undefined && !told.has(record.id))
     for (const { id } of left) told.add(id)
     return left.filter(record => !left.some(({ id }) => id === record.starter))
   }
@@ -605,7 +591,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return { own, app: who.client === CLAUDE_CODE ? CLAUDE_CODE : undefined }
   }
 
-  const leads = (who: Acting, { record }: Member) => record.lead === who.leadKey
+  const leads = (who: Acting, { record }: Member) => isSameLead(record.lead, who.leadKey)
 
   /** The active lead key of a member's steering chain, or undefined if abandoned (`leadGone`). */
   function ownerLeadKey(member: Member): string | undefined {
@@ -1351,7 +1337,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** The caller as the lead it is in a call with `lead`'s `_meta`, with its Brigade id (S3.1). */
   function actingLead(caller: Caller, lead: string | undefined): Acting {
-    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}`, leadUuid: lead })
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: leadKeyOf(caller.connection, lead), leadUuid: lead })
     asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
     return who
   }
@@ -1361,7 +1347,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * follows the chat, and does not move the lead to it (S3.4). A lead that has no record yet gets one, as at any first call.
    */
   function deliverersLead(caller: Caller, lead: string | undefined): { record: LeadIdRecord; key: string } | undefined {
-    const key = lead === undefined ? caller.connection : `${caller.connection}:${lead}`
+    const key = leadKeyOf(caller.connection, lead)
     const found = leadIds.all().find(r => r.keys.includes(key)) ?? (lead === undefined ? undefined : leadIds.all().find(r => r.conversation === lead))
     const record = found ?? leadIds.byId(actingLead(caller, lead).leadId as string)
     return record && { record, key }
@@ -1961,7 +1947,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   function rejoinNotes(caller: Caller, lead: string | undefined): string[] {
-    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}` })
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: leadKeyOf(caller.connection, lead) })
     const asked = new Set(openRejoins().map(request => request.member))
     return [...asked]
       .filter(member => steers(who, member) && Date.now() - (member.rejoinToldAt ?? 0) >= REJOIN_MS)
@@ -2082,7 +2068,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   function resumeNotes(caller: Caller, lead: string | undefined): string[] {
-    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}` })
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: leadKeyOf(caller.connection, lead) })
     return [...members.values()]
       .filter(member => member.resumeNote !== undefined && steers(who, member))
       .map(member => {
@@ -2109,7 +2095,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if ('refused' in from) return from
     // It inherits, so a call under way sees its connection end.
     const who: Acting = Object.assign(Object.create(caller), {
-      leadKey: from.lead === undefined ? caller.connection : `${caller.connection}:${from.lead}`,
+      leadKey: leadKeyOf(caller.connection, from.lead),
       leadUuid: from.lead,
     })
     if (who.isStranger) return { refused: REFUSALS.stranger }
@@ -2184,7 +2170,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const member of members.values()) {
       const { record } = member
       const isEarlier = earlier.has(record.lead)
-      if (!isEarlier && !(record.lead === who.leadKey && record.leadGone)) continue
+      if (!isEarlier && !(isSameLead(record.lead, who.leadKey) && record.leadGone)) continue
       if (isEarlier) {
         if (record.starter === record.lead) record.starter = who.leadKey
         record.lead = who.leadKey
@@ -2276,10 +2262,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     resumeNotes,
     messages: id => members.get(id)?.kept ?? files.messages(id),
     ownerEntries: () => ownerList.entries(),
-    leftBy,
     of,
     figures: id => members.get(id)?.figures,
-    ofConnection,
     untold,
     prune,
     async call(tool, who, args, signal, meta, whoOverride) {

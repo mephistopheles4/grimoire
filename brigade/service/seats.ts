@@ -5,7 +5,6 @@
 
 import { randomBytes } from 'node:crypto'
 import { checkLog, checkMarks, GOAL_MAX, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withLeadFlags } from '../decisions.ts'
-import { memberOf } from '../dispatch.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, SESSION_ID } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
@@ -13,7 +12,6 @@ import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../
 import { movesFrom } from '../view.ts'
 import { chatCopyIsOld } from './copies.ts'
 import { count, openFiles } from './files.ts'
-import type { DispatchRecord } from './files.ts'
 import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
 import type { Autonomy, Checked, Leads, Listed, Ticks } from './leads.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
@@ -143,7 +141,7 @@ export function refusalOf(who: Caller, engine: Args, meta: unknown): string | un
   return isOwnConfig(engine.config) ? undefined : REFUSALS.config
 }
 
-export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection' | 'figures'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
+export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'of' | 'figures'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
   /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
@@ -294,14 +292,6 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     })
   }
 
-  // Its own members, and one left behind that a card of its roster is about. Both are read at each look.
-  function membersOf({ who, shown }: Seat): DispatchRecord[] {
-    const { own, left } = members.ofConnection(who.connection)
-    const cards = shown && 'value' in shown.roster ? (shown.roster.value?.cards ?? []) : []
-    const about = new Set(cards.map(card => memberOf(card, [...own, ...left], Date.now())?.id))
-    return [...own, ...left.filter(({ id }) => about.has(id))]
-  }
-
   function of(lead: string): SeatLead | undefined {
     const seat = seats.get(lead)
     const shown = seat?.shown
@@ -314,7 +304,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       who: seat.who,
       sources: {
         leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
-        members: { of: () => membersOf(seat), figures: members.figures },
+        members: { of: () => members.of(seat.who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined), figures: members.figures },
         pullRequests: { look: () => ({ cards: 'value' in roster ? (roster.value?.cards ?? []) : [], answers, isDown: pulls.isDown }) },
         moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as 'waiting' | 'idle' }))),
       },

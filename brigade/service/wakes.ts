@@ -14,6 +14,7 @@ import { isMemberId, oneLine, REPO, SESSION_ID } from '../roster.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord, State } from './files.ts'
+import { parseLeadKey } from './leadership.ts'
 import type { Leads } from './leads.ts'
 import { programPath } from './ports.ts'
 import { run } from './processes.ts'
@@ -133,12 +134,6 @@ const isPageHost = (host: string | undefined): boolean => host === 'antigravity'
 const isTerminalWake = (state: State): state is EndedState => state === 'idle' || state === 'done' || state === 'failed'
 const isRunning = (state: State | undefined): boolean => state === 'starting' || state === 'working' || state === 'waiting'
 const isPrEnded = (state: Card['prState'] | string | undefined): boolean => state === 'merged' || state === 'closed'
-const uuidOfKey = (key: string | undefined): string | undefined => {
-  if (!key) return undefined
-  const idx = key.indexOf(':')
-  return idx === -1 ? undefined : key.slice(idx + 1).toLowerCase()
-}
-
 /** A short random mark of lower-case letters and digits. */
 export function randomMark(length: number): string {
   let out = ''
@@ -652,7 +647,7 @@ export function openWakes({
 
   function onMemberMove(record: DispatchRecord, prevState: State | undefined, nextState: State, ownerLeadKey?: string, leadHost?: string): void {
     if (leadHost !== undefined && !isPageHost(leadHost)) return
-    const uuid = uuidOfKey(ownerLeadKey ?? record.lead)
+    const uuid = parseLeadKey(ownerLeadKey ?? record.lead).conversation
     if (!uuid || record.leadGone) return
     if (!isPageHost(leadHost) && !leadMap.has(uuid.toLowerCase())) return
     const entry = ensureLead(uuid)
