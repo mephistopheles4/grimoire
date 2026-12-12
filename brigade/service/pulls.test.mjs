@@ -146,13 +146,44 @@ test('claim 10: the polls go on for 2 minutes after the last look, and start aga
 
 test('claim 10: at most 6 runs a minute, and more repositories than that take turns', async t => {
   const names = Array.from({ length: 8 }, (_, i) => `owner/r${i}`);
-  plant(A, names.slice(0, 5).map((repo, i) => card(`a${i}`, { pr: '1', repo })));
-  plant(B, names.slice(5).map((repo, i) => card(`b${i}`, { pr: '1', repo })));
+  plant(A, names.map((repo, i) => card(`a${i}`, { pr: '1', repo })));
   const { pulls, asked, repos } = opened(t, Object.fromEntries(names.map(repo => [repo, [pull(repo, 1)]])));
-  await pass(t, 240, () => (pulls.look(APP, A), pulls.look(APP, B)));
+  await pass(t, 240, () => pulls.look(APP, A));
   for (const { at } of asked) assert.ok(asked.filter(other => other.at >= at && other.at < at + MINUTE).length <= 6);
   assert.equal(asked.length, 24);
   for (const name of names) assert.equal(repos().filter(repo => repo === name).length, 3, name);
+});
+
+test('GRIM-451: leads take turns before repositories, so each gets an even share of the runs', async t => {
+  const named = (by, size) => Array.from({ length: size }, (_, i) => `owner/${by}${i}`);
+  const [many, few] = [named('a', 20), named('b', 2)];
+  plant(A, many.map((repo, i) => card(`a${i}`, { pr: '1', repo })));
+  plant(B, few.map((repo, i) => card(`b${i}`, { pr: '1', repo })));
+  const { pulls, asked, repos } = opened(t, Object.fromEntries([...many, ...few].map(repo => [repo, [pull(repo, 1)]])));
+  await pass(t, 240, () => (pulls.look(APP, A), pulls.look(APP, B)));
+  // The lead with two has each of them asked every minute, and the other has the runs that are left, its repositories in turn.
+  assert.equal(asked.length, 24);
+  for (const name of few) assert.equal(repos().filter(repo => repo === name).length, 4, name);
+  assert.equal(new Set(repos().filter(repo => many.includes(repo))).size, 16);
+  // A lead that looks through two connections still has one turn: half the runs, with both leads at 20 repositories.
+  plant(B, many.map((_, i) => card(`b${i}`, { pr: '1', repo: `owner/c${i}` })));
+  const before = asked.length;
+  await pass(t, 240, () => (pulls.look(APP, A), pulls.look('c-9', A), pulls.look(APP, B)));
+  const runs = repos().slice(before);
+  assert.ok(Math.abs(runs.filter(repo => many.includes(repo)).length * 2 - runs.length) <= 2, runs.join());
+});
+
+test('GRIM-451: a lead whose roster names other repositories each minute leaves the others their turns', async t => {
+  const github = { 'owner/mine': [pull('owner/mine', 1)] };
+  plant(B, [card('b', { pr: '1', repo: 'owner/mine' })]);
+  const { pulls, repos } = opened(t, github);
+  for (let minute = 0; minute < 4; minute++) {
+    const names = Array.from({ length: 8 }, (_, i) => `owner/n${minute}-${i}`);
+    for (const name of names) github[name] = [pull(name, 1)];
+    plant(A, names.map((repo, i) => card(`a${i}`, { pr: '1', repo })));
+    await pass(t, 60, () => (pulls.look(APP, A), pulls.look(APP, B)));
+  }
+  assert.equal(repos().filter(repo => repo === 'owner/mine').length, 4);
 });
 
 test('claim 10: a repository is left alone once each of its pull requests has ended', async t => {

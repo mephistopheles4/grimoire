@@ -62,6 +62,8 @@ const MAX_NAMED = 10
 const MAX_SUMMARY = 300
 const MAX_GH_RUNS = 6
 const GH_WINDOW_MS = 60 * 1000
+/** How soon a lead looks for a run again when the last was kept for another lead, or every one was taken. */
+const TURN_RETRY_MS = 10 * 1000
 const IDLE_DEBOUNCE_MS = 15 * 1000
 const MEMBER_SETTLE_MS = 5 * 1000
 const NEXT_MS = 20 * 1000
@@ -122,6 +124,11 @@ type LeadWake = {
   pollingPrs: boolean
   watch: PrWatch
   repoAskedAt: Map<string, number>
+  /** How many repositories its cards had an open pull request in at its last pass, and the number of its last `gh` run. */
+  repoCount: number
+  lastRun: number
+  /** Its last pass ended with a repository due and no run for it. */
+  isRunOwed: boolean
   seenOpenPrs: Map<string, Set<number>>
   nextSeq: number
   issued: Map<string, Issued>
@@ -189,7 +196,31 @@ export function openWakes({
 
   const closing = new AbortController()
   const leadMap = new Map<string, LeadWake>()
-  let ghWatchTimes: number[] = []
+  /** The `gh` runs of the last minute, each with the lead it was for. */
+  let ghRuns: { at: number; uuid: string }[] = []
+  let runCount = 0
+
+  /**
+   * Takes a `gh` run for a lead, when the allowance has one for it. Each lead has its turn before any has its next one, so
+   * the runs that the others have not had yet in this round are kept for them, as many as they have repositories.
+   */
+  function takesRun(entry: LeadWake): boolean {
+    const cut = Date.now() - GH_WINDOW_MS
+    ghRuns = ghRuns.filter(({ at }) => at > cut)
+    const runsOf = (uuid: string) => ghRuns.filter(one => one.uuid === uuid).length
+    const round = runsOf(entry.uuid) + 1
+    let kept = 0
+    for (const other of leadMap.values()) {
+      if (other === entry || !other.isAttached) continue
+      // One whose last run was longer ago goes first in this round too.
+      const due = other.lastRun < entry.lastRun ? round : round - 1
+      kept += Math.max(0, Math.min(other.repoCount, due) - runsOf(other.uuid))
+    }
+    if (ghRuns.length + kept >= MAX_GH_RUNS) return false
+    ghRuns.push({ at: Date.now(), uuid: entry.uuid })
+    entry.lastRun = ++runCount
+    return true
+  }
 
   function evictIfNeeded(): void {
     while (leadMap.size > MAX_LEADS) {
@@ -238,6 +269,9 @@ export function openWakes({
       pollingPrs: false,
       watch: newPrWatch(),
       repoAskedAt: new Map(),
+      repoCount: 0,
+      lastRun: 0,
+      isRunOwed: false,
       seenOpenPrs: new Map(),
       nextSeq: 0,
       issued: new Map(),
@@ -450,6 +484,7 @@ export function openWakes({
   async function runPrPass(entry: LeadWake): Promise<void> {
     if (closing.signal.aborted || !entry.isAttached || !entry.connection || entry.pollingPrs) return
     entry.pollingPrs = true
+    entry.isRunOwed = false
     try {
       const looked = pulls.peek(entry.connection, entry.uuid)
       const { pinnedRepo } = leads.meta(entry.uuid) ?? {}
@@ -476,6 +511,8 @@ export function openWakes({
         }
       }
 
+      entry.repoCount = cardsOf.size
+
       if (dueRepos.size === 0) {
         // Still prune removed PR cards from PrWatch and any retrying wake cleanly.
         const pruned = prNote(entry.watch, membersMap, [], cardsOf, false)
@@ -490,12 +527,12 @@ export function openWakes({
       const orderedRepos = [...dueRepos].sort((a, b) => (entry.repoAskedAt.get(a) ?? 0) - (entry.repoAskedAt.get(b) ?? 0))
       for (const repo of orderedRepos) {
         if (abortSignal.aborted || !entry.isAttached || !entry.connection) return
-        const windowCut = Date.now() - GH_WINDOW_MS
-        ghWatchTimes = ghWatchTimes.filter(t => t > windowCut)
-        if (ghWatchTimes.length >= MAX_GH_RUNS) break
+        if (!takesRun(entry)) {
+          entry.isRunOwed = true
+          break
+        }
 
         entry.repoAskedAt.set(repo, Date.now())
-        ghWatchTimes.push(Date.now())
 
         const built = watchRun(repo)
         if (!built) continue
@@ -572,7 +609,7 @@ export function openWakes({
       tick()
       return
     }
-    entry.prTimer = setTimeout(tick, prPollMs).unref()
+    entry.prTimer = setTimeout(tick, entry.isRunOwed ? Math.min(TURN_RETRY_MS, prPollMs) : prPollMs).unref()
   }
 
   function detach(entry: LeadWake): void {
