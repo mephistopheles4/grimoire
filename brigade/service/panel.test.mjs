@@ -708,10 +708,10 @@ test('claim 8: the owner reviews a question with its answer in one press, flags,
 
   const first = await decisions();
   const pair = [first.toReview.entry.key, first.toReview.answer.key];
-  assert.deepEqual([first.toReview.entry.id, first.toReview.answer.id, first.counts], ['1', '3', { toReview: 2, toReviewInAll: 2, history: 3 }]);
+  assert.deepEqual([first.toReview.entry.id, first.toReview.answer.id, first.counts], ['1', '3', { toReview: 2, toReviewInAll: 2, history: 3, unread: 3, flagged: 0, flaggedInAll: 0, inAll: 3 }]);
   assert.equal((await decisions({ skipped: [pair[0]] })).toReview.entry.question, 'Other one');
   const found = await decisions({ search: 'other' });
-  assert.deepEqual([found.counts, found.history.length], [{ toReview: 1, toReviewInAll: 2, history: 1 }, 1]);
+  assert.deepEqual([found.counts, found.history.length], [{ toReview: 1, toReviewInAll: 2, history: 1, unread: 3, flagged: 0, flaggedInAll: 0, inAll: 3 }, 1]);
 
   const [other] = found.history;
   const refused = [{}, { action: 'read' }, { action: 'read', ids: [] }, { action: 'read', ids: [...pair, other.key] }, { action: 'constructor', ids: pair }, { action: 'read', ids: pair, digest: 'x' }, { action: 'mark_all_read' }, { action: 'mark_all_read', digest: 'x', ids: pair }];

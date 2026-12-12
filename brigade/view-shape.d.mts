@@ -67,13 +67,14 @@ export type ViewEntry = {
   revisit: string
   answers: string
   flag?: string
+  answeredBy?: { id: string; pick: string }
 }
 export type ViewDecisions = {
   toReview: { entry: ViewEntry; answer?: ViewEntry; place: number } | null
   flagged: ViewEntry[]
   history: ViewEntry[]
   hasMoreHistory: boolean
-  counts: { toReview: number; toReviewInAll: number; history: number }
+  counts: { toReview: number; toReviewInAll: number; history: number; unread?: number; flagged?: number; flaggedInAll?: number; inAll?: number }
   markAllDigest: string
   markAllCount: number
 }

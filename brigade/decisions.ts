@@ -680,6 +680,34 @@ export function withArchive(
   return out
 }
 
+/** The most of the archive that a report of the lead holds, so that the whole of it stays under the service's cap. */
+export const MAX_REPORTED_ARCHIVE_BYTES = 192 * 1024
+
+/** The logs with no more of the archive than a report holds, as one part: its oldest entries, which To review shows
+ *  first. Reading one takes it out of the archive and makes room for a newer one. `left` counts those left out. */
+export function reportedLogs(logs: readonly ReadLog[], max = MAX_REPORTED_ARCHIVE_BYTES): { logs: ReadLog[]; left: number } {
+  const parts = logs.filter(l => l.part !== undefined)
+  const [first] = parts
+  if (first === undefined) return { logs: [...logs], left: 0 }
+  // By id, as the service's check takes a log: after a part that could not be read, a later one can hold older entries.
+  const all = parts.flatMap(l => l.log.entries).sort((a, b) => Number(a.id) - Number(b.id))
+  const answers = new Map(all.filter(e => e.answers !== '').map(e => [e.answers, e]))
+  const taken = new Set<DecisionEntry>()
+  let size = 0
+  for (const e of all) {
+    if (taken.has(e)) continue
+    // A question goes with its answer, or it would be drawn as one that still waits.
+    const answer = answers.get(e.id)
+    const both = answer === undefined ? [e] : [e, answer]
+    for (const one of both) size += bytes(JSON.stringify(one)) + 1
+    if (size > max) break
+    for (const one of both) taken.add(one)
+  }
+  const entries = all.filter(e => taken.has(e))
+  const next = Math.max(...parts.map(l => l.log.next))
+  return { logs: [...logs.filter(l => l.part === undefined), { ...first, log: { ...first.log, next, entries } }], left: all.length - entries.length }
+}
+
 /** The ids missing below `next` that the cap rule does not explain: none when
  *  the log sits at a cap, where drops happen; else every gap. */
 export function missingIds(log: DecisionLog): number {
@@ -955,6 +983,40 @@ export function historyRows(logs: readonly ReadLog[], words: readonly string[], 
     .sort((a, b) => oldestFirst(b, a))
   const rows = all.slice(0, Math.max(1, pages) * HISTORY_PAGE)
   return { rows, total: all.length, more: rows.length < all.length }
+}
+
+/** An entry's name in a view and in a page's press: its number and its time, without the lead's session, which a mark's own key has. */
+export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}`
+
+/** What a page or the pane chose of what there is to see. `skipped` holds entry keys. */
+export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
+
+/** The decisions of a lead's view, out of its own log and archive and the states of their entries. */
+export function shownDecisions({ logs, states }: { logs: readonly ReadLog[]; states: ReadonlyMap<string, MarkState> }, lead: string, { historyPages, search, skipped }: Wanted) {
+  const words = searchWords(typeof search === 'string' ? search : '')
+  const skips = new Set(Array.isArray(skipped) ? skipped.slice(0, MAX_ENTRIES).map(key => `${lead} ${key}`) : [])
+  const pages = Number.isInteger(historyPages) ? Math.min(Math.max(historyPages as number, 1), (MAX_ENTRIES + MAX_ARCHIVE_ENTRIES) / HISTORY_PAGE) : 1
+  const answers = new Map(rowsOf(logs).flatMap(({ entry }) => (entry.answers === '' ? [] : [[entry.answers, entry] as const])))
+  const shown = ({ entry }: Row) => {
+    const answer = entry.waiting ? answers.get(entry.id) : undefined
+    return { key: entryKey(entry), ...entry, levelName: LEVEL_NAMES[entry.level], mark: states.get(markKey(lead, entry.id, entry.at)), ...(answer ? { answeredBy: { id: answer.id, pick: answer.pick } } : {}) }
+  }
+  const queue = reviewCards(logs, lead, states, skips, words)
+  const all = markAllSet(reviewCards(logs, lead, states, new Set(), []).cards)
+  const history = historyRows(logs, words, pages)
+  const flagged = flaggedRows(logs, states, words)
+  return {
+    toReview: queue.head ? { entry: shown(queue.head), ...(queue.answer ? { answer: shown(queue.answer) } : {}), place: queue.n } : null,
+    flagged: flagged.map(shown),
+    history: history.rows.map(shown),
+    hasMoreHistory: history.more,
+    counts: {
+      toReview: queue.total, toReviewInAll: all.total, history: history.total, unread: reviewQueue(logs, states, new Set(), []).total,
+      flagged: flagged.length, flaggedInAll: flaggedRows(logs, states, []).length, inAll: rowsOf(logs).length,
+    },
+    markAllDigest: all.hash,
+    markAllCount: all.n,
+  }
 }
 
 // --- the logs the tab draws (issue 509, ADR 0017) -------------------------------------
