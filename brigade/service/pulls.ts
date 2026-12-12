@@ -11,7 +11,7 @@ import { cardPrs, cardRepo, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
-import { leadKeyOf } from './leadership.ts'
+import { leadKeyOf, parseLeadKey } from './leadership.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import { programPath } from './ports.ts'
@@ -68,6 +68,8 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   /** The one asked longest ago comes first. */
   const known = new Map<string, Known>()
   const looks = new Map<string, Look>()
+  /** The conversations that had a run. The one whose run was longest ago comes first. */
+  const turns = new Set<string>()
   const closing = new AbortController()
   /** When the last runs started, at most `MAX_RUNS` of them. */
   const asking = new Map<string, Promise<void>>()
@@ -155,6 +157,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
         }
         const waitMs = startedAt.length < MAX_RUNS ? 0 : EVERY_MS + startedAt[0] - Date.now()
         if (waitMs <= 0) {
+          tookTurn(key)
           await ask(target)
           break
         }
@@ -170,45 +173,71 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     const key = leadKeyOf(connection, lead)
     looks.delete(key)
     wakeWaits(key)
-    if (!nextRepo()) {
+    if (!nextTurn()) {
       clearTimeout(timer)
       timer = undefined
     }
   }
 
-  // One run at a time, each for the repository that has waited longest, so that they take turns.
+  /** Whose turn a look is: the conversation's, so one that looks through two connections has one turn. */
+  const turnOf = (key: string): string => parseLeadKey(key).conversation ?? key
+
+  function tookTurn(key: string): void {
+    const turn = turnOf(key)
+    turns.delete(turn)
+    turns.add(turn)
+  }
+
+  // One run at a time. The conversations take turns, and in its turn each has the repository of its own that has
+  // waited longest, so one with many repositories gets no more runs than another that waits.
   async function poll(): Promise<void> {
     if (isPolling) return
     isPolling = true
     clearTimeout(timer)
     while (!closing.signal.aborted) {
-      const repo = nextRepo()
-      if (repo === undefined) break
-      const mayStartAt = EVERY_MS + Math.max(known.get(repo)?.askedAt ?? 0, startedAt.length < MAX_RUNS ? 0 : startedAt[0])
+      const next = nextTurn()
+      if (next === undefined) break
+      const mayStartAt = Math.max(next.dueAt, startedAt.length < MAX_RUNS ? 0 : EVERY_MS + startedAt[0])
       if (mayStartAt > Date.now()) {
         timer = setTimeout(poll, mayStartAt - Date.now()).unref()
         break
       }
-      await ask(repo)
+      tookTurn(next.key)
+      await ask(next.repo)
     }
     isPolling = false
   }
 
-  // Of the repositories looked at that have a pull request not known to have ended, the one asked longest ago.
-  function nextRepo(): string | undefined {
-    const open = new Set<string>()
+  /** Of the conversations with a repository that is due, the one that had a run longest ago. With none due, the one that is due first. */
+  function nextTurn(): { key: string; repo: string; dueAt: number } | undefined {
     // One that `gh` does not list, a fork's or an old one, has ended when its card says so. After a
     // failure the repository is asked until `gh` answers, or `isDown` would stay true.
     const isOpen = (repo: string, number: number, said: Card['prState']) => {
       const { rows, isDown } = known.get(repo) ?? {}
       return !rows || isDown || !hasEnded(rows.get(number)?.state ?? said)
     }
-    for (const [key, { at, wanted }] of looks) {
-      if (Date.now() - at >= LOOK_LASTS_MS) looks.delete(key)
-      else for (const [repo, numbers] of wanted) if ([...numbers].some(([number, said]) => isOpen(repo, number, said))) open.add(repo)
-    }
+    const now = Date.now()
     const asked = [...known.keys()]
-    return [...open].sort((a, b) => asked.indexOf(a) - asked.indexOf(b))[0]
+    const waiting: { key: string; repo: string; dueAt: number }[] = []
+    for (const [key, { at, wanted }] of looks) {
+      if (now - at >= LOOK_LASTS_MS) {
+        looks.delete(key)
+        continue
+      }
+      // Of the repositories that have a pull request not known to have ended, the one asked longest ago.
+      const [repo] = [...wanted]
+        .filter(([name, numbers]) => [...numbers].some(([number, said]) => isOpen(name, number, said)))
+        .map(([name]) => name)
+        .sort((a, b) => asked.indexOf(a) - asked.indexOf(b))
+      if (repo === undefined) continue
+      const before = known.get(repo)
+      waiting.push({ key, repo, dueAt: before ? before.askedAt + EVERY_MS : 0 })
+    }
+    const looking = new Set([...looks.keys()].map(turnOf))
+    for (const turn of turns) if (!looking.has(turn)) turns.delete(turn)
+    const taken = [...turns]
+    const due = waiting.filter(({ dueAt }) => dueAt <= now)
+    return due.length > 0 ? due.sort((a, b) => taken.indexOf(turnOf(a.key)) - taken.indexOf(turnOf(b.key)))[0] : waiting.sort((a, b) => a.dueAt - b.dueAt)[0]
   }
 
   async function ask(repo: string): Promise<void> {

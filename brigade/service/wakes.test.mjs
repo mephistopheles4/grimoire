@@ -676,6 +676,77 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.ok(!lead.told.includes('waits'));
 });
 
+/** Leads whose Brigade page is open, each with cards in repositories of its own, and the `gh` runs of their watch. */
+function watchedLeads(t) {
+  withGhPath(t);
+  const leads = openLeads({ folder: at.folder, prune: () => {} });
+  const members = { of: () => [] };
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
+  const tickMs = async ms => {
+    for (let left = ms; left > 0; left -= 500) {
+      t.mock.timers.tick(Math.min(500, left));
+      for (let k = 0; k < 40; k++) await Promise.resolve();
+    }
+  };
+  const asked = [];
+  const none = { exitCode: 0, stdout: '[]', isStdoutTruncated: false };
+  const pulls = openPullRequests({ folder: at.folder, leads, members, runs: async () => none });
+  const wakes = openWakes({
+    folder: at.folder, leads, pulls,
+    options: { nextMs: 20_000, pageGoneMs: 120_000, prPollMs: 60_000, runs: async (_argv, { env }) => (asked.push({ at: Date.now(), repo: env.GH_REPO.replace('github.com/', '') }), none) },
+  });
+  t.after(() => (wakes.close(), pulls.close()));
+  const idOf = n => `0a1b2c3d-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`;
+  const open = (n, size) => {
+    plant(idOf(n), 'roster', { cards: Array.from({ length: size }, (_, i) => card({ title: `l${n}-${i}`, repo: `owner/l${n}-${i}`, pr: '1' })), todos: [] });
+    void wakes.next(`c${n}`, idOf(n), new AbortController().signal);
+  };
+  const minutes = async (count, last) => {
+    const from = Date.now();
+    for (let i = 0; i < count * 4; i++) {
+      await tickMs(15_000);
+      for (let n = 1; n <= last; n++) void wakes.next(`c${n}`, idOf(n), new AbortController().signal);
+    }
+    return asked.filter(one => one.at > from).map(({ repo }) => repo);
+  };
+  return { asked, tickMs, open, minutes };
+}
+
+test('GRIM-451: the watch runs of leads take turns before repositories, so each lead gets an even share', async t => {
+  const { asked, tickMs, open, minutes } = watchedLeads(t);
+  // The first lead takes all there is while it is alone.
+  open(1, 20);
+  await tickMs(500);
+  assert.equal(asked.length, 6);
+  open(2, 2);
+  await minutes(2, 2);
+  const shared = await minutes(4, 2);
+  const runsOf = n => shared.filter(repo => repo.startsWith(`owner/l${n}-`)).length;
+  assert.deepEqual([runsOf(2), runsOf(1)], [8, 16], 'the lead with two repositories has each asked every minute, and the other has the rest');
+  for (const { at } of asked) assert.ok(asked.filter(other => other.at >= at && other.at < at + 60_000).length <= 6);
+});
+
+test('GRIM-451: with more leads than runs, the ones that had none go first at the next turn', async t => {
+  const { tickMs, open, minutes } = watchedLeads(t);
+  // The last two look half a minute after the others, when every run is taken: without turns they would never get one.
+  for (let n = 1; n <= 6; n++) open(n, 1);
+  await tickMs(30_000);
+  for (let n = 7; n <= 8; n++) open(n, 1);
+  const asked = await minutes(8, 8);
+  for (let n = 1; n <= 8; n++) assert.ok(asked.filter(repo => repo === `owner/l${n}-0`).length >= 4, `lead ${n} of 8`);
+});
+
+test('GRIM-451: a lead that was passed over looks again soon, so a run kept for another is not lost', async t => {
+  const { tickMs, open, minutes } = watchedLeads(t);
+  for (let n = 1; n <= 7; n++) {
+    open(n, 1);
+    await tickMs(7_000);
+  }
+  await minutes(2, 7);
+  const asked = await minutes(8, 7);
+  assert.ok(asked.length >= 44, `${asked.length} of 48 runs`);
+});
+
 test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/maxTries, 7-repo fairness, >10 member coalescing, TITLE fallback, and direct openPanel notInApp for a caller with no app', async t => {
   withGhPath(t);
   const leads = openLeads({ folder: at.folder, prune: () => {} });
