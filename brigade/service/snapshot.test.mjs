@@ -224,6 +224,18 @@ test('C65: a repository that gives no answer is told of, with how many rows had 
 const SECTIONS = ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage', 'leftovers'];
 const partOf = (state, section, wanted) => openSnapshots(assert.fail).part(ID, section, gathered(state, wanted), 100);
 
+test('C65: more flagged decisions than the cap holds lose their oldest, and leave what waits for a review and the rest of their section', () => {
+  const entries = Array.from({ length: 400 }, (_, n) => decision(n + 1, { why: words(1000, n), question: words(1000, n), ...(n > 0 && { flag: 'Unsure.' }) }));
+  for (const audience of ['page', 'lead']) {
+    const view = sealed({ entries }, audience);
+    const cut = cutOf(view, 'decisions.flagged');
+    assert.ok(bytes(view) <= VIEW_CAPS[audience], `${audience}: ${bytes(view)} bytes`);
+    assert.deepEqual([view.header.errors, view.decisions.toReview.entry.id, view.decisions.counts.flagged, cut.kept, cut.total], [{}, '1', 399, view.decisions.flagged.length, 399]);
+    assert.ok(cut.kept > 0 && cut.kept < 399);
+    assert.equal(view.decisions.flagged.at(-1).id, '400', 'the oldest go first');
+  }
+});
+
 test('C66: one section alone has the header, the level and itself, under the cap, and names its own cuts alone', () => {
   for (const section of SECTIONS) {
     const { header, autonomy, ...rest } = partOf(fullLead(), section, { historyPages: 10 });

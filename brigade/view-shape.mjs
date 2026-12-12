@@ -94,6 +94,8 @@ const ASKED = { id: TEXT, member: TEXT, name: TEXT, kind: TEXT, title: TEXT, inp
 const ENTRY = {
   key: TEXT, id: TEXT, at: NUMBER, level: NUMBER, levelName: maybe(TEXT), mark: maybe(TEXT), source: TEXT, waiting: FLAG,
   work: TEXT, question: TEXT, options: list(TEXT), pick: TEXT, why: TEXT, undo: TEXT, revisit: TEXT, answers: TEXT, flag: maybe(TEXT),
+  // Of a waiting entry: the entry that answers it, which may be in no list here.
+  answeredBy: maybe(shape({ id: TEXT, pick: TEXT })),
 }
 /** A worktree that a member of this lead left when it ended. `branch` is the one its start made. */
 const LEFTOVER = { member: TEXT, name: TEXT, repository: TEXT, branch: TEXT, state: TEXT, endedAt: NUMBER }
@@ -108,7 +110,8 @@ const SECTIONS = {
   decisions: orNull(shape({
     toReview: orNull(shape({ entry: shape(ENTRY), answer: maybe(shape(ENTRY)), place: NUMBER })),
     flagged: list(shape(ENTRY)), history: list(shape(ENTRY)), hasMoreHistory: FLAG,
-    counts: shape({ toReview: NUMBER, toReviewInAll: NUMBER, history: NUMBER }), markAllDigest: TEXT, markAllCount: NUMBER,
+    // `history` and `flagged` count what matches the search, and `flaggedInAll` and `inAll` every one. `unread` counts entries, where `toReview` counts cards.
+    counts: shape({ toReview: NUMBER, toReviewInAll: NUMBER, history: NUMBER, unread: maybe(NUMBER), flagged: maybe(NUMBER), flaggedInAll: maybe(NUMBER), inAll: maybe(NUMBER) }), markAllDigest: TEXT, markAllCount: NUMBER,
   })),
   usage: list(shape({ key: maybe(TEXT), harness: TEXT, name: TEXT, isOpen: FLAG, readAt: NUMBER, hours: maybe(shape(LIMIT)), week: maybe(shape(LIMIT)) })),
   // Added within the major, so a snapshot may have none (GRIM-441).

@@ -4,7 +4,7 @@
 // connection is in memory alone, for as long as the connection lasts, and a lead's snapshot is built
 // from it whether or not a page is open.
 
-import { checkLog, checkMarks, GOAL_MAX, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withLeadFlags } from '../decisions.ts'
+import { checkArchive, checkLog, checkMarks, GOAL_MAX, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withArchive, withLeadFlags } from '../decisions.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, SESSION_ID } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { LeadState } from '../start-run.ts'
@@ -76,22 +76,24 @@ function parsed(text: string): unknown {
 /** What a snapshot draws of a state's text, or undefined for one that `keep` takes not. */
 function shownOf(text: string): Shown | undefined {
   if (Buffer.byteLength(text) > MAX_STATE_BYTES) return undefined
-  const { session, name, roster, ticks, level, log, marks, reports } = object(parsed(text))
+  const { session, name, roster, ticks, level, log, archive, marks, reports } = object(parsed(text))
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return undefined
   const { level: number, setAt, goal } = object(level)
   const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
   if (!isAutonomy(autonomy)) return undefined
+  const writer = typeof name === 'string' ? name : ''
   const { ticking, done } = object(ticks)
   const kept = { kind: 'ticks', v: 1, ticking, done }
   const read = log === null ? { value: undefined } : part(log, MAX_LOG_BYTES, checkLog, LEAD_REFUSALS.decisions)
+  const archived = archive === undefined ? { value: undefined } : part(archive, MAX_ARCHIVE_BYTES, checkArchive, LEAD_REFUSALS.decisions)
   const marked = part(marks, MAX_MARKS_BYTES, checkMarks, LEAD_REFUSALS.marks)
   return {
     session,
-    name: typeof name === 'string' ? name : '',
+    name: writer,
     reports: only<Said>(reports, isSaid).slice(-MAX_SAID).map(({ from, line, at }) => ({ from, line: oneLine(line, MAX_LINE), at })),
     roster: part(roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
     ticks: isTicks(kept) ? { value: kept as Ticks } : { error: LEAD_REFUSALS.ticks },
-    review: 'error' in read ? read : 'error' in marked ? marked : { value: reviewOf(session, read.value, marked.value) },
+    review: 'error' in read ? read : 'error' in archived ? archived : 'error' in marked ? marked : { value: reviewOf(session, writer, read.value, archived.value, marked.value) },
     level: autonomy as Autonomy,
   }
 }
@@ -102,8 +104,9 @@ async function repositoryAt(folder: string): Promise<string | undefined> {
   return worktree === undefined ? undefined : originRepository(worktree)
 }
 
-function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadState['marks']) {
-  const logs = log ? [{ sid: lead, writer: '', log }] : []
+/** A search finds an entry by the lead's own name too, as the pane's always did. */
+function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefined, archive: LeadState['archive'], marks: LeadState['marks']) {
+  const logs = withArchive(lead, writer, log ?? undefined, archive ? [{ n: 1, part: archive }] : [])
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 

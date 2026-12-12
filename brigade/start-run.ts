@@ -3,7 +3,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
 import type { InstallPorts, Known, Platform } from './start.ts'
-import type { DecisionLog, MarksFile } from './decisions.ts'
+import type { ArchivePart, DecisionLog, MarksFile } from './decisions.ts'
 import type { ServiceAnswer } from './service-client.ts'
 import type { Pair, Report, Roster } from './types'
 import {
@@ -79,6 +79,8 @@ export type LeadState = {
   level: { level: 1 | 2 | 3; setAt: number; goal?: string }
   /** The entries the pane draws, and null when there is no log. */
   log?: DecisionLog | null
+  /** The entries of its archive that the pane draws, none when it has none. A mod from before GRIM-444 sends none. */
+  archive?: ArchivePart
   marks: MarksFile
   /** The last reports that came into the lead's chat, the newest last: who sent each, its line and its time. A mod from before GRIM-442 sends none. */
   reports?: Report[]

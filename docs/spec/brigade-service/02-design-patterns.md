@@ -180,12 +180,10 @@ itself still goes through its tool.
 [Caps decision](../../adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md) ·
 [Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md)
 
-**Built so far.** The service builds the snapshot, and the panel's page draws
-it, in an app and in a browser. The rest of this section and the next one is
-the decided design, and each part comes with its ticket:
+**What each adapter reads.** The service builds the snapshot, and every adapter
+reads it:
 
-- The page holds one call at a time, in an app and in a browser. The other
-  adapters hold one once they read the snapshot.
+- The page holds one call at a time, in an app and in a browser.
 - A Claude Code lead's mod reports its state, signed with its pane key, when it
   changed, with or without a page. The panel in a browser, the lead's own `view` and the
   pane read it.
@@ -193,21 +191,22 @@ the decided design, and each part comes with its ticket:
   that the roster, log and level are not there for a lead that names no
   conversation and whose mod has reported nothing.
 - The Claude Code pane asks for its lead's snapshot, signed with its pane key,
-  holding one call at a time, and its Pull requests tab draws from it: the pane
-  keeps its own roster and finds each pull request's row in the snapshot. Its
-  Sessions and Decisions tabs still read its own files and the dispatch records:
-  GRIM-442 and GRIM-444.
+  holding one call at a time, and its three tabs draw from it. The pane keeps its
+  own roster and finds in the snapshot each card's session and each pull
+  request's row. The decisions, with the search, the skipped ones and History's
+  pages that the pane names in its ask, are the service's work on the log,
+  archive and marks in the mod's report. The level, which `read_autonomy`
+  answers, and this session's own usage stay the mod's.
 - The service gathers what the Sessions tab draws of a Claude Code lead's cards:
   each session's live word and name, its model, its cache, its context and burn,
   and its last report. They are in the snapshot of a page and of the pane, and the
-  lead's own `view` leaves them out and says so. Nothing draws them yet:
-  GRIM-442.
+  lead's own `view` leaves them out and says so.
 - The pull request watch, which writes the lead's notes, keeps its own `gh`
   query in the mod: it asks for other fields, draws nothing, and goes on with no
   service.
 - After a plugin reload the mod holds no pane key, so it can neither report nor
-  ask. The Pull requests tab then draws the roster's own words and one line that
-  says to restart Claude.
+  ask. The Sessions and Pull requests tabs then draw the roster's own words, the
+  Decisions tab draws none, and each has one line that says to restart Claude.
 
 ## A change is told by a held call
 

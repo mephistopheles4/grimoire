@@ -1560,6 +1560,31 @@ test('0036 C3, C4: archiveMove adds to the newest part, keeps ids and marks, pru
   assert.deepEqual(archiveMove(partOf([e2], 3), [e2], o), {});
 });
 
+test('brigade-panel C100: a report holds the oldest of an archive over its room, as one part with the log beside it, and counts the rest', () => {
+  const [e1, e2, e3, e4] = [1, 2, 3, 4].map(n => ({ ...logOf(1).entries[0], id: String(n), at: NOW + n }));
+  const logs = withArchive(SID, 'lead', { ...d.emptyLog(null), next: 5, entries: [e4] }, [{ n: 1, part: partOf([e1, e2]) }, { n: 2, part: partOf([e3]) }]);
+  const size = e => Buffer.byteLength(JSON.stringify(e)) + 1;
+  const held = max => {
+    const { logs: kept, left } = d.reportedLogs(logs, max);
+    return [kept.map(l => [l.part, l.log.entries.map(e => e.id)]), left];
+  };
+  assert.deepEqual(held(), [[[undefined, ['4']], [1, ['1', '2', '3']]], 0]);
+  assert.deepEqual(held(size(e1) + size(e2)), [[[undefined, ['4']], [1, ['1', '2']]], 1]);
+  assert.deepEqual(held(size(e1) + size(e2) - 1), [[[undefined, ['4']], [1, ['1']]], 2]);
+  assert.deepEqual(d.reportedLogs(logs.slice(0, 1)), { logs: logs.slice(0, 1), left: 0 });
+  // A question whose answer has no room stays out with it, and does not seem to wait.
+  const asked = { ...e1, waiting: true, pick: '' };
+  const answer = { ...e4, source: 'relayed', answers: '1' };
+  const pair = withArchive(SID, 'lead', undefined, [{ n: 1, part: partOf([asked, e2, e3, answer]) }]);
+  const idsIn = max => d.reportedLogs(pair, max).logs[0].log.entries.map(e => e.id);
+  assert.deepEqual([idsIn(size(asked) + size(answer) + size(e2)), idsIn(size(asked) + size(e2))], [['1', '2', '4'], []]);
+  // A later part can hold older entries, and the service takes them by id alone.
+  const crossed = d.reportedLogs(withArchive(SID, 'lead', undefined, [{ n: 1, part: partOf([e3]) }, { n: 2, part: partOf([e1, e2]) }]));
+  const [{ log: joined }] = crossed.logs;
+  assert.deepEqual(joined.entries.map(e => e.id), ['1', '2', '3']);
+  assert.ok('value' in d.checkArchive(JSON.stringify({ ...joined, kind: 'archive' })));
+});
+
 test('0036 C5: pruneArchive drops archived entries read and not flagged, and gives back the same part when none drop', () => {
   const entries = logOf(4).entries;
   const part = partOf(entries);

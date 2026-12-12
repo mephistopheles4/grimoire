@@ -82,6 +82,11 @@ type Cut = (view: View, over: number) => void
 /** The worktrees left behind, the first to end first. */
 const cutLeftovers: Cut = ({ header, leftovers = [] }, over) => void trim(header.omitted, 'leftovers', leftovers, over)
 
+/** The flagged decisions, the oldest first. */
+const cutFlagged: Cut = ({ header, decisions }, over) => {
+  if (decisions) trimOldest(header.omitted, 'decisions.flagged', decisions.flagged, over)
+}
+
 /** The cuts, in their order (0076): first the rows that matter least. */
 const ROW_CUTS: readonly Cut[] = [
   ({ header, decisions }, over) => {
@@ -103,13 +108,14 @@ const ROW_CUTS: readonly Cut[] = [
   },
 ]
 
-/** Then whole sections, when the snapshot has every section. */
+/** Then whole sections, when the snapshot has every section: the flagged decisions go before the rest of theirs. */
 const SECTION_CUTS: readonly Cut[] = [
   cutLeftovers,
   view => {
     if (view.usage.length > 0) note(view.header.omitted, { at: 'usage', kept: 0, total: view.usage.length, why: 'cap' })
     view.usage = []
   },
+  cutFlagged,
   view => {
     if (!view.decisions) return
     const { counts } = view.decisions
@@ -134,9 +140,7 @@ const SECTION_CUTS: readonly Cut[] = [
 /** In place of those, when the lead asked for one section: cuts of more rows, so it is never left out whole. */
 const MORE_ROW_CUTS: readonly Cut[] = [
   cutLeftovers,
-  ({ header, decisions }, over) => {
-    if (decisions) trimOldest(header.omitted, 'decisions.flagged', decisions.flagged, over)
-  },
+  cutFlagged,
   ({ header, decisions }) => strip(header.omitted, 'decisions.toReview.answer', 'cap', decisions?.toReview ? [decisions.toReview] : [], 'answer'),
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.draft', pullRequests.draft, over),
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.open', pullRequests.open, over),

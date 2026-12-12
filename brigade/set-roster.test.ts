@@ -37,7 +37,7 @@ import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, viewMessage } from './pane-key.ts'
-import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
+import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, mergeMarks, SHAPE_TAIL, shownDecisions, STOP_KINDS, sha256Hex, withArchive, withLeadFlags } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
 const TOOL = 'mcp__grimoire__set_roster'
@@ -291,6 +291,8 @@ type World = ReturnType<typeof makeFs> & {
   copy: Record<string, unknown>
   /** The service's answer to a call for Waiting on you by the pane's key: an object said as JSON, a string refused. With none, every such call is refused. */
   pane?: (given: any, config: unknown) => unknown
+  /** The stand-in for what the service answers the pane, which a test's own `pane` can pass a call on to. */
+  serve: (given: any) => Promise<unknown>
   paneCalls: any[]
   procs: string[][]
   env: Record<string, string>
@@ -353,6 +355,7 @@ type World = ReturnType<typeof makeFs> & {
   /** The shape the stand-in service names in its snapshot, and what it answers in place of one. */
   viewSchema: string
   lookSays: unknown
+  lastView: unknown
   /** The repository of the lead's folder, as the stand-in service reads it; whether it has not asked `gh` yet; and while `holdLook`, an ask waits for `releaseLook`. */
   leadRepo: string
   isCold: boolean
@@ -485,6 +488,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     ghDeny: '',
     viewSchema: VIEW_SCHEMA,
     lookSays: undefined as unknown,
+    serve: async () => undefined,
+    lastView: undefined as unknown,
     leadRepo: 'o/r',
     isCold: false,
     holdLook: false,
@@ -740,7 +745,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       if (e.args.engine?.pane !== undefined) {
         w.paneCalls.push(e.args.engine.pane)
         // With no service of the test's own, the mod gets its key as it loads, its reports are kept, and it is given its snapshot.
-        const given = (await w.pane?.(e.args.engine.pane, e.args.engine.config)) ?? (await paneAnswer(e.args.engine.pane)) ?? 'Refused: no key here.'
+        const given = (await w.pane?.(e.args.engine.pane, e.args.engine.config)) ?? (w.pane === undefined ? await w.serve(e.args.engine.pane) : undefined) ?? 'Refused: no key here.'
         // A call that never reached the service: no text comes back.
         if (given === UNREACHED) return { value: { content: [], isError: false } }
         return { value: { content: [{ type: 'text', text: typeof given === 'string' ? given : JSON.stringify(given) }], isError: typeof given === 'string' } }
@@ -784,7 +789,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     return { value: { exitCode: e.argv[0] === 'explorer.exe' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   }
   on('process.run', run as any)
-  const paneAnswer = snapshotStandIn(w, { stat, read, list, run })
+  w.serve = snapshotStandIn(w, { stat, read, list, run })
   const service = serviceStandIn(w, stat, run)
   return w
 }
@@ -872,7 +877,13 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
     known.set(repo, new Map([...listed, ...numbers.filter(n => !listed.has(n)).flatMap(n => [...(read(w.ghOneBy[n] ?? '[]') ?? [])])]))
     return true
   }
-  const sectionsOf = (now: number) => {
+  /** The entries as the service takes them out of the report, and the view's own rules on them. */
+  const decisionsOf = (wanted: any, now: number) => {
+    if (state.log === undefined) return undefined
+    const logs = withArchive(state.session, state.name, state.log ?? undefined, state.archive ? [{ n: 1, part: state.archive }] : [])
+    return shownDecisions({ logs, states: withLeadFlags(mergeMarks([state.marks], now), logs, state.session) }, state.session, wanted)
+  }
+  const sectionsOf = (now: number, chosen: any) => {
     const cards: any[] = state.roster?.cards ?? []
     const wanted = new Map<string, number[]>()
     for (const p of cards.flatMap(c => cardPrs(c))) {
@@ -891,26 +902,27 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
         return { title: c.title, work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
       }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, work: member.issue ?? '', ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, ...shownMember(member, now) }))],
       pullRequests: { ...shownRows(groups), ...(isDown ? { unavailable: true } : {}) },
+      decisions: decisionsOf(chosen, now) ?? null,
     }
   }
   /** The snapshot, numbered by what it holds. */
-  const snapshot = () => {
+  const snapshot = ({ epoch, version: _, ...wanted }: any) => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
-    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema, [...memory.found], [...memory.links], own])
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema, wanted, [...memory.found], [...memory.links], own])
     if (from === madeFrom) return made
     madeFrom = from
-    made = newSnapshot()
+    made = newSnapshot(wanted)
     return made
   }
-  const newSnapshot = () => {
-    const sections = sectionsOf(w.clock.now())
-    const text = JSON.stringify(sections)
+  const newSnapshot = (wanted: any) => {
+    const sections = sectionsOf(w.clock.now(), wanted)
+    // As the service numbers it: another session's report is another snapshot, also when it draws the same.
+    const text = JSON.stringify([state?.session, sections])
     if (text !== before) [version, before] = [version + 1, text]
-    const header = { schema: w.viewSchema, epoch: 'e1', version, lead: LEAD_ID, audience: 'page', builtAt: w.clock.now(), omitted: [], errors: {} }
-    return { header, autonomy: { level: 1, setAt: 0 }, todos: [], requests: [], ownerList: [], decisions: null, usage: [], ...sections }
+    const header = { schema: w.viewSchema, epoch: 'e1', version, lead: LEAD_ID, audience: 'page', builtAt: w.clock.now(), omitted: [], errors: sections.decisions ? {} : { decisions: LOG_DAMAGED } }
+    return { header, autonomy: { level: 1, setAt: 0 }, todos: [], requests: [], ownerList: [], usage: [], ...sections }
   }
   return async (asked: any): Promise<unknown> => {
-    if (w.pane !== undefined) return undefined
     if (asked.key === true) return { key: PANE_KEY }
     if (asked.report !== undefined) {
       stateText = asked.report.state
@@ -931,12 +943,16 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
     if (w.holdLook) await new Promise<void>(res => { const before = w.releaseLook; w.releaseLook = () => { before(); res() } })
     const wanted = JSON.parse(asked.look.asked)
     await readSessionsNow()
-    const view = snapshot()
+    const view = snapshot(wanted)
+    if (w.lookSays !== undefined) return w.lookSays
+    w.lastView = view
     // The service holds this one until something changes. A held call slows the mock clock's every step, so it is answered here.
     return wanted.epoch === 'e1' && wanted.version === version ? { unchanged: true } : view
   }
 }
 
+/** The service's words for a log it cannot read. */
+const LOG_DAMAGED = 'the decision log on disk failed its check, so it was neither used nor changed'
 const BRIGADE_SERVER = 'plugin:grimoire:brigade'
 /** What a test's pane service gives for a call that never reached the service. */
 const UNREACHED = 'unreached: no answer'
@@ -7621,6 +7637,196 @@ test('spec 0036 C5: an archived entry marked read leaves its part; a flagged one
   expect((await textOf(mounted)).includes('Flagged to revisit 1')).toBe(true)
 })
 
+test('C100: the report has the archive with the log, its oldest entries while it is over its room, and reading those makes room for the rest', async ($, on) => {
+  const why = 'y'.repeat(900)
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText([kept(241, 24100)], 242))
+    w.dirs(ARCHIVE)
+    seed(w, ARCHIVE_1, JSON.stringify({ kind: 'archive', v: 1, next: 241, project: null, entries: Array.from({ length: 240 }, (_, i) => kept(i + 1, (i + 1) * 100, { why })) }))
+  })
+  const left = async () => Number(/([0-9]+) archived decision\(s\) left out until you review older ones/.exec(await textOf(mounted))?.[1] ?? 0)
+  const before = await left()
+  expect(before).toBeGreaterThan(0)
+  expect(await shows(new RegExp(`^1 of ${241 - before}$`))).toBe(true)
+  // The card shown is one the mod finds by its own files, so the press counts.
+  await press($, 'dnext-1-100')
+  await w.clock.settle()
+  expect(await left()).toBe(before - 1)
+  expect(await shows(new RegExp(`^1 of ${241 - before}$`))).toBe(true)
+  const [key] = await markAllKeys()
+  await press($, String(key))
+  await w.clock.settle()
+  expect(await left()).toBe(0)
+  expect(await shows(new RegExp(`^1 of ${before - 1}$`))).toBe(true)
+})
+
+for (const [label, says, line] of [
+  ['a service that is not there', UNREACHED, 'Decisions unavailable'],
+  ['a snapshot of another version', { header: { schema: 'brigade.view/2' } }, OTHER_VERSION],
+] as const) {
+  test(`C99: with ${label} from the start, Decisions says one line, draws no decision and no count, and keeps the level`, async ($, on) => {
+    const w = await decisionsPane(on, $, 'desktop', w => {
+      w.lookSays = says
+      seed(w, LOG, logText([kept(1, 100)]))
+    })
+    const text = await textOf(mounted)
+    expect(text).toContain(line)
+    for (const none of ['Question 1?', 'unread', 'All caught up', 'No decisions logged yet.', 'History']) expect(text.includes(none)).toBe(false)
+    expect(await mounted.find({ key: 'level-2' })).toBeDefined()
+    w.lookSays = undefined
+    await w.clock.advance(6000)
+    const back = await textOf(mounted)
+    expect([back.includes('Question 1?'), back.includes('1 decision · 1 unread'), back.includes(line)]).toEqual([true, true, false])
+  })
+}
+
+test('C99: after a plugin reload Decisions says to restart Claude, and draws no decision', async ($, on) => {
+  await decisionsPane(on, $, 'desktop', w => {
+    w.pane = () => undefined
+    seed(w, LOG, logText([kept(1, 100)]))
+  })
+  const text = await textOf(mounted)
+  expect(text).toContain('Decisions unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.')
+  expect(text.includes('Question 1?')).toBe(false)
+})
+
+test('C99: a press made while the service is gone is written, and the decisions drawn stay until it answers', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200)])))
+  w.lookSays = UNREACHED
+  await press($, 'dnext-1-100')
+  expect(parsed(w, OWN_MARKS).marks.map((m: any) => [m.id, m.state])).toEqual([['1', 'read']])
+  expect([await shows(/^1 of 2$/), await shows(/^Decisions unavailable$/)]).toEqual([true, true])
+  // The card is still drawn, and a second press on it writes nothing.
+  const writes = writesTo(w, OWN_MARKS)
+  await press($, 'dnext-1-100')
+  expect(writesTo(w, OWN_MARKS)).toBe(writes)
+  w.lookSays = undefined
+  await w.clock.advance(6000)
+  expect([await shows(/^1 of 1$/), await shows(/^Decisions unavailable$/)]).toEqual([true, false])
+})
+
+test('C99: the answer of an ask from before a press, come late, does not undo what the press drew', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200)])))
+  const asks = () => w.paneCalls.filter(c => c.look !== undefined).length
+  const before = asks()
+  w.holdLook = true
+  await w.clock.advance(1500)
+  expect(asks()).toBeGreaterThan(before)
+  const releaseOld = w.releaseLook
+  w.holdLook = false
+  const answered = w.lookSays
+  await press($, 'dnext-1-100')
+  expect(await shows(/^1 of 1$/)).toBe(true)
+  w.lookSays = { ...(w.lastView as any), decisions: null }
+  releaseOld()
+  await w.clock.settle()
+  w.lookSays = answered
+  expect(await shows(/^1 of 1$/)).toBe(true)
+})
+
+test("C99: a press acts on the entry its key names, also when that is no longer the first card or its row has moved", async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200), kept(3, 300, { flag: 'Unsure.' }), kept(4, 400, { flag: 'Unsure.' })])))
+  await press($, 'grp-d-flagged')
+  await press($, 'dfopen-0-3-300')
+  await press($, 'dfopen-1-4-400')
+  // The service gives nothing new, so what is drawn falls behind what the mod holds.
+  w.lookSays = UNREACHED
+  await press($, 'dskip-1-100')
+  await press($, 'dnext-1-100')
+  await press($, 'dunflag-0-3-300')
+  await press($, 'dunflag-1-4-400')
+  expect(parsed(w, OWN_MARKS).marks.map((m: any) => [m.id, m.state])).toEqual([['1', 'read'], ['3', 'unflagged'], ['4', 'unflagged']])
+})
+
+test('C99: a snapshot of a service from before the counts is drawn with what it has', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w =>
+    seed(w, LOG, logText([kept(1, 100), kept(2, 200, { flag: 'Unsure.' }), kept(3, 300, { waiting: true, pick: '' }), kept(4, 400, { source: 'relayed', answers: '3', pick: 'No' })])),
+  )
+  const old = JSON.parse(JSON.stringify(w.lastView))
+  for (const count of ['unread', 'flagged', 'flaggedInAll', 'inAll']) {
+    expect(old.decisions.counts[count]).toBeDefined()
+    delete old.decisions.counts[count]
+  }
+  const { counts, history } = old.decisions
+  expect(history.some((e: any) => e.answeredBy !== undefined)).toBe(true)
+  for (const e of history) delete e.answeredBy
+  w.lookSays = old
+  await w.clock.advance(6000)
+  const text = await textOf(mounted)
+  expect(text).toContain(`4 decisions · ${counts.toReviewInAll} unread`)
+  expect(text).toContain('Flagged to revisit 1')
+  await press($, 'grp-d-history')
+  expect(await shows(/^Waits for you$/)).toBe(true)
+})
+
+test('C99: decisions that the size left out are told of, in their fold or for the whole section', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200, { flag: 'Unsure.' })])))
+  await press($, 'grp-d-flagged')
+  await press($, 'grp-d-history')
+  const lines = async () => {
+    await w.clock.advance(6000)
+    const text = await textOf(mounted)
+    return ['Older flagged decisions are left out until you unflag some.', 'Older decisions are left out. Search to find them.', "Decisions can't be shown: too long."].map(line => text.includes(line))
+  }
+  expect(await lines()).toEqual([false, false, false])
+  const { header, decisions } = w.lastView as any
+  const omitted = ['decisions.flagged', 'decisions.history'].map(at => ({ at, kept: 0, total: 2, why: 'cap' }))
+  w.lookSays = { ...(w.lastView as any), header: { ...header, omitted }, decisions: { ...decisions, flagged: [], history: [], hasMoreHistory: true } }
+  expect(await lines()).toEqual([true, true, false])
+  // Asking for more pages would give the same.
+  expect(await mounted.find({ key: 'dmore' })).toBeUndefined()
+  w.lookSays = { ...(w.lastView as any), header: { ...header, errors: { decisions: 'too long' } }, decisions: null }
+  expect(await lines()).toEqual([false, false, true])
+})
+
+test('C99: after a clear with the service gone, the decisions of the session before are not drawn, and they are the new one\'s once it answers', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
+  expect(await shows(/^Question 1\?$/)).toBe(true)
+  w.pane = asked => (asked.report !== undefined ? UNREACHED : w.serve(asked))
+  // First the new session's report alone does not arrive, so a snapshot still comes, and it is of the session before.
+  w.lookSays = { ...(w.lastView as any) }
+  await switchTo($, w, NEW_SID, 'clear')
+  for (const says of [w.lookSays, UNREACHED]) {
+    w.lookSays = says
+    await w.clock.advance(15000)
+    expect([await shows(/^Question 1\?$/), await shows(/^1 decision/), await shows(/^Decisions unavailable$/)]).toEqual([false, false, true])
+  }
+  w.lookSays = undefined
+  w.pane = undefined
+  seed(w, `${DECISIONS}${SEP}${NEW_SID}.json`, logText([kept(1, 900, { question: 'Question of the new one?' })]))
+  await w.clock.advance(15000)
+  expect([await shows(/^Question of the new one\?$/), await shows(/^Decisions unavailable$/)]).toEqual([true, false])
+})
+
+test('C99: after a clear between two sessions with no decisions, a service that sees no change has the line that they are unavailable gone within two seconds', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  expect(await shows(/^No decisions logged yet\.$/)).toBe(true)
+  w.lookSays = { unchanged: true }
+  await switchTo($, w, NEW_SID, 'clear')
+  let told = 0
+  for (let i = 0; i < 30; i++) {
+    await w.clock.advance(500)
+    if (await shows(/^Decisions unavailable$/)) told++
+  }
+  // From the read of the new session to the first answer after its report, and not until something else draws.
+  expect(told).toBeLessThan(4)
+  expect(await shows(/^No decisions logged yet\.$/)).toBe(true)
+})
+
+test('C99: a search, a skip and more of History go with the ask, and no session id does', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText(Array.from({ length: 60 }, (_, i) => kept(i + 1, (i + 1) * 100)))))
+  const asked = () => JSON.parse((w.paneCalls.filter(c => c.look !== undefined).at(-1) as any).look.asked)
+  await press($, 'dskip-1-100')
+  expect(asked()).toEqual({ page: 'pane', skipped: ['1 100'] })
+  await press($, 'grp-d-history')
+  await press($, 'dmore')
+  expect(asked()).toEqual({ page: 'pane', skipped: ['1 100'], historyPages: 2 })
+  await mounted.input({ key: 'dsearch', text: 'Question 7?', kind: 'change' })
+  await w.clock.settle()
+  expect(asked()).toEqual({ page: 'pane', skipped: ['1 100'], historyPages: 2, search: 'Question 7?' })
+  expect(await shows(/^6 of 60 match$/)).toBe(true)
+})
+
 test('spec 0036 C5: a prune whose write fails leaves the mark written and the part as it was', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText([kept(3, 300)], 4))
@@ -11734,12 +11940,13 @@ function browserService(w: World, $: any) {
   w.pane = given => {
     if (given.key === true) return { key: PANE_KEY }
     if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), ...(s.reported === undefined ? {} : { reported: s.reported }) }
+    if (given.look !== undefined && !s.isOld) return w.serve(given)
     const { state, mac } = given.report ?? {}
     if (s.isOld || typeof state !== 'string' || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, reportMessage(sha256Hex(state)))) return 'Refused: input: not what the Brigade mod sends.'
     s.reported = sha256Hex(state)
     s.states.push(JSON.parse(state))
     s.order.push('state')
-    return {}
+    return w.serve(given)
   }
   const s = { calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })

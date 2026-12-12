@@ -18,7 +18,9 @@ then closed and then merged pull requests, then done cards' member figures, then
 inputs of what waits past 200 characters, which the page reads whole before it
 offers an Allow (GRIM-441), then done
 to-dos, then the worktrees left behind, the first to end first (GRIM-441), then
-whole sections, `usage`, `decisions` and `pullRequests` in turn.
+whole sections, `usage`, `decisions` and `pullRequests` in turn. Just before
+`decisions`, its flagged ones go, the oldest first, so that many of them do not
+take the rest of it along (GRIM-444).
 Cards, waiting requests and the level are never cut, because they answer
 whether anything waits for the owner, but for the last step below.
 

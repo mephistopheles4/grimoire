@@ -137,7 +137,6 @@ import {
   emptyLog,
   drawnLogs,
   flaggedRows,
-  historyRows,
   inFixedShape,
   levelInForce,
   clockTime,
@@ -154,12 +153,11 @@ import {
   paneEntry,
   projectDigest,
   markAllSet,
-  matchesSearch,
   parseMarkAllKey,
   parsePairKey,
   dropsLiveMark,
+  reportedLogs,
   reviewCards,
-  reviewQueue,
   searchWords,
   serializeLog,
   serializeMarks,
@@ -182,7 +180,7 @@ import {
   messagesFile, newest, readKept,
 // @ts-ignore TS5097: Node needs the extension.
 } from './messages.ts'
-import type { ArchivePart, DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
+import type { ArchivePart, DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired, Wanted } from './decisions.ts'
 import {
   CACHE_CELLS,
   EMPTY_USAGE,
@@ -266,7 +264,7 @@ import {
 } from './view.ts'
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import { OTHER_VERSION } from './view-shape.mjs'
-import type { View as LeadView, ViewCard, ViewMember } from './view-shape.mjs'
+import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signView, waitKey, waitsOf } from './owner-waits.ts'
@@ -987,7 +985,7 @@ async function writeMarksNow($: EngineInterface, rows: readonly Row[], state: 'r
     // 0036, S5), in the log's queue; the mark stands whatever the prune does.
     const keys = new Set(rows.map(r => markKey(r.sid, r.entry.id, r.entry.at)))
     const touched = tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined && l.log.entries.some(e => keys.has(markKey(l.sid, e.id, e.at))))
-    if (touched.length > 0) void logTurn(() => pruneParts($, at, touched.map(l => l.part!))).catch(() => undefined)
+    if (touched.length > 0) void logTurn(() => pruneParts($, at, touched.map(l => l.part!))).then(() => drawAnew($)).catch(() => undefined)
     return true
   } catch {
     return false
@@ -1017,39 +1015,50 @@ async function pruneParts($: EngineInterface, at: Where, numbers: readonly numbe
   }
 }
 
+let heldOf: { of: TabRead['logs'] } & ReturnType<typeof reportedLogs> = { of: [], logs: [], left: 0 }
+/** What was read with no more of the archive than a report holds, worked out once for each read. */
+function heldLogs() {
+  if (heldOf.of !== tabRead.logs) heldOf = { of: tabRead.logs, ...reportedLogs(tabRead.logs) }
+  return heldOf
+}
 // The logs as the tab draws them: each writer named from the session files,
 // and an Owner, Pane or alarm entry out of its fixed shape left out.
 const tabLogs = (): ReadLog[] =>
-  tabRead.logs.map(l => ({ ...l, writer: writerName(sessionRows, l.sid), log: { ...l.log, entries: l.log.entries.filter(inFixedShape) } }))
+  heldLogs().logs.map(l => ({ ...l, writer: writerName(sessionRows, l.sid), log: { ...l.log, entries: l.log.entries.filter(inFixedShape) } }))
 // What each view of the Decisions tab draws (issue 509, ADR 0017): this
 // session's own log alone, so no card, row or count comes from another log.
 // The render and every press work from this one set, so a row's place in a key
 // matches its place on screen. A lead's own flag reads as a flagged mark until
 // the owner marks the entry (issue 459).
+// The service draws from a report of it, so it has no more of the archive than
+// a report holds (GRIM-444).
 function tabView(now: number) {
   const logs = drawnLogs(tabLogs(), tabRead.sid)
   const states = withLeadFlags(mergeMarks(tabRead.marks.map(m => m.file), now), logs, tabRead.sid)
   return { states, logs }
 }
+/** One entry as the tab draws it, from the service's view. */
+type Drawn = Omit<Row, 'entry'> & { entry: DecisionEntry & Pick<ViewEntry, 'mark' | 'answeredBy'> }
+
 const queryFrom = (stored: unknown): string => (typeof stored === 'string' ? [...stored].slice(0, 200).join('') : '')
 
-// A press on To review's Read, next, Flag or Skip: it acts only when the
-// card its key names is still the one shown. A lone card's key names its
+// A press on To review's Read, next, Flag or Skip: it acts only while the
+// card its key names is under To review by the mod's own files, which can be
+// newer than what the service gave to draw. A lone card's key names its
 // entry by id and time, and acts only while that entry still draws alone; a
 // pair card's key names the waiting entry and its answer (spec 448 S4), and
 // acts only while that same answer still pairs with it, so an answer that
 // arrived after the draw is never marked. Flag marks flagged, which counts as
-// read, so the card leaves To review for Flagged. Since spec 448 the head is
+// read, so the card leaves To review for Flagged. Since spec 448 the card is
 // worked out in the marks queue's turn, after every earlier write has landed,
 // and a pair's two marks are one write.
 async function pressReview($: EngineInterface, verb: string, id: string, entryAt: number, answer?: { id: string; at: number }) {
   await marksTurn(async () => {
     const now = await $.clock.now()
     const v = tabView(now)
-    const q = reviewCards(v.logs, tabRead.sid, v.states, skipped, searchWords(queryFrom(await read($, query))))
-    const head = q.head
-    if (head === undefined || head.entry.id !== id || head.entry.at !== entryAt) return
-    const paired = q.answer
+    const card = reviewCards(v.logs, tabRead.sid, v.states, new Set(), []).cards.find(c => c.row.entry.id === id && c.row.entry.at === entryAt)
+    if (card === undefined) return
+    const { row: head, answer: paired } = card
     if (answer === undefined ? paired !== undefined : paired === undefined || paired.entry.id !== answer.id || paired.entry.at !== answer.at) return
     const rows = paired === undefined ? [head] : [head, paired]
     const keys = rows.map(r => markKey(r.sid, r.entry.id, r.entry.at))
@@ -1059,10 +1068,11 @@ async function pressReview($: EngineInterface, verb: string, id: string, entryAt
       if (saved) for (const k of keys) skipped.delete(k)
     } else {
       for (const k of keys) skipped.add(k)
+      const q = reviewCards(v.logs, tabRead.sid, v.states, skipped, searchWords(queryFrom(await read($, query))))
       if (q.cards.every(c => skipped.has(markKey(c.row.sid, c.row.entry.id, c.row.entry.at)))) skipped.clear()
     }
   })
-  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  await drawAnew($)
 }
 
 // Mark all as read's label (issue 509): the same whatever the count.
@@ -1088,7 +1098,7 @@ async function pressMarkAll($: EngineInterface, n: number, hash: string) {
     markFailed = !saved
     if (saved) for (const r of set.rows) skipped.delete(markKey(r.sid, r.entry.id, r.entry.at))
   })
-  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  await drawAnew($)
 }
 
 // Flagged to revisit as the tab draws it now: the logs read, the merged marks
@@ -1099,12 +1109,12 @@ async function flaggedNow($: EngineInterface): Promise<Row[]> {
   return flaggedRows(v.logs, v.states, searchWords(queryFrom(await read($, query))))
 }
 
-// A press on a Flagged row's fold, pick box or Unflag: it acts only when the
-// row at the place its key names still holds the entry, by id and time.
+// A press on a Flagged row's fold, pick box or Unflag: it acts only while the
+// entry its key names, by id and time, is still flagged.
 // Unflag marks the entry unflagged, which counts as read.
-async function pressFlagged($: EngineInterface, verb: string, place: number, id: string, entryAt: number) {
-  const r = (await flaggedNow($))[place]
-  if (r === undefined || r.entry.id !== id || r.entry.at !== entryAt) return
+async function pressFlagged($: EngineInterface, verb: string, id: string, entryAt: number) {
+  const r = (await flaggedNow($)).find(({ entry }) => entry.id === id && entry.at === entryAt)
+  if (r === undefined) return
   const k = markKey(r.sid, r.entry.id, r.entry.at)
   if (verb === 'dfopen') {
     if (openedFlagged.has(k)) openedFlagged.delete(k)
@@ -1119,8 +1129,9 @@ async function pressFlagged($: EngineInterface, verb: string, place: number, id:
       pickedRows.delete(k)
       openedFlagged.delete(k)
     }
+    return drawAnew($)
   }
-  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  await redraw($)
 }
 
 // The Dismiss island on the Decisions tab: every picked row still shown in
@@ -1138,7 +1149,7 @@ async function dismissFlagged($: EngineInterface) {
       }
     }
   }
-  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  await drawAnew($)
 }
 
 // --- the PR details --------------------------------------------------------
@@ -1150,6 +1161,11 @@ async function dismissFlagged($: EngineInterface) {
 
 /** The last snapshot of this lead, kept while the service does not answer. */
 let leadView: LeadView | undefined
+/** The session whose report the service last kept, and the one whose report that snapshot is of: a clear or a resume moves to another. */
+let keptSid: string | undefined
+let viewSid: string | undefined
+/** The decisions it has of the session being read, and not of one before a clear or a resume. */
+const viewDecisions = () => (viewSid === tabRead.sid ? (leadView?.decisions ?? undefined) : undefined)
 /** What it says of each pull request of a card. */
 let saidOf: PullsSaid = pullsSaidBy(undefined)
 /** Why there is none newer. A pane that holds no key is told by `keyLack`. */
@@ -1160,6 +1176,7 @@ const LOOK_AGAIN_MS = 5000
 
 function takeView(view: LeadView | undefined, lack: typeof viewLack) {
   leadView = view
+  viewSid = keptSid
   const repo = view && leadRepoOf(view)
   // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
   if (repo !== undefined && !isRepoGiven) [watchedRepo, isRepoGiven] = [repo, true]
@@ -1167,21 +1184,37 @@ function takeView(view: LeadView | undefined, lack: typeof viewLack) {
   viewLack = lack
 }
 
-/** One ask for the snapshot, held until it is another than the one drawn. Whether something came of it. */
-async function lookOnce($: EngineInterface, live: () => boolean): Promise<boolean> {
+/** What the owner chose of the decisions: the search, the pages of History and the entries skipped, by their keys. */
+async function wantedNow($: EngineInterface): Promise<Wanted> {
+  const search = queryFrom(await read($, query))
+  const own = `${tabRead.sid} `
+  const keys = [...skipped].filter(k => k.startsWith(own)).map(k => k.slice(own.length))
+  return { ...(search === '' ? {} : { search }), ...(historyPages === 1 ? {} : { historyPages }), ...(keys.length === 0 ? {} : { skipped: keys }) }
+}
+
+/** The asks for the snapshot by their number, and the newest one whose answer was taken: one that comes after a newer one's says nothing. */
+let asks = 0
+let takenAsk = 0
+
+/** One ask for the snapshot, held until it is another than the one drawn, or answered at once with `isNow`. Whether something came of it. */
+async function lookOnce($: EngineInterface, live: () => boolean, isNow = false): Promise<boolean> {
   const key = paneKey
   if (key === undefined) {
     // What was drawn before the key was lost gets no newer.
     if (leadView !== undefined && (keyLack === 'lost' || keyLack === 'refused')) takeView(undefined, viewLack)
     return false
   }
-  const asked = JSON.stringify({ page: 'pane', ...(leadView === undefined ? {} : { epoch: leadView.header.epoch, version: leadView.header.version }) })
+  const wanted = await wantedNow($)
+  const mine = ++asks
+  const asked = JSON.stringify({ page: 'pane', ...wanted, ...(leadView === undefined || isNow ? {} : { epoch: leadView.header.epoch, version: leadView.header.version }) })
   const got = await askPane($, { look: { asked, mac: signLook(key, asked) } })
   if (!live()) return false
+  if (mine < takenAsk) return true
+  takenAsk = mine
   if (typeof got === 'string') {
     const answer = lookOf(got)
     if (answer === undefined) viewLack = 'no answer'
-    else if (answer === 'unchanged') viewLack = undefined
+    else if (answer === 'unchanged') [viewLack, viewSid] = [undefined, keptSid]
     else if (answer === 'other version') takeView(undefined, answer)
     else takeView(answer, undefined)
     return answer !== undefined && answer !== 'other version'
@@ -1195,9 +1228,28 @@ async function lookOnce($: EngineInterface, live: () => boolean): Promise<boolea
   return false
 }
 
+/** The last ask that does not wait, and the one behind it, which every caller meanwhile shares. */
+let looking: Promise<unknown> = Promise.resolve()
+let nextLook: Promise<unknown> | undefined
+
+/** Draws again after a change of the owner's: what the mod itself keeps at once, and then the decisions as the service
+ *  gives them, with the change in the report and in what is asked. */
+async function drawAnew($: EngineInterface) {
+  await redraw($)
+  if (timers.length === 0) return
+  const mine = generation
+  nextLook ??= looking = looking.then(async () => {
+    nextLook = undefined
+    await reportLead($)
+    await lookOnce($, () => generation === mine, true).catch(() => false)
+  })
+  await nextLook
+  await redraw($)
+}
+
 /** Asks for the snapshot, one call after another, while the reads go on (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md). */
 async function followLead($: EngineInterface, live: () => boolean) {
-  const [view, lack] = [leadView, viewLack]
+  const [view, lack, sid] = [leadView, viewLack, viewSid]
   const isHeard = await lookOnce($, live).catch(() => false)
   if (!live()) return
   if (view !== leadView || lack !== viewLack) {
@@ -1207,7 +1259,7 @@ async function followLead($: EngineInterface, live: () => boolean) {
       await prunePutAway($, loadedCards).catch(() => undefined)
     }
     await redraw($).catch(() => undefined)
-  }
+  } else if (sid !== viewSid) await redraw($).catch(() => undefined)
   $.clock.after(isHeard ? LOOK_GAP_MS : LOOK_AGAIN_MS, () => void (live() && followLead($, live)))
 }
 
@@ -2044,6 +2096,7 @@ async function openPane($: EngineInterface, wait: boolean, reached: { open: bool
   flaggedPages = 1
   markFailed = false
   marksFull = false
+  void drawAnew($).catch(() => undefined)
   const opened = await $.ui.open({ id: PANE, title: TITLE })
   reached.open = true
   raiseFailed = false
@@ -2498,7 +2551,7 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   held.delete(`decisions ${at.id}`)
   const kept = [...parts.values()].map(l => ({ n: l.part!, part: { ...l.log, kind: 'archive' as const } }))
   tabRead = { ...tabRead, logs: [...tabRead.logs.filter(l => l.sid !== at.id), ...withArchive(at.id, '', r.value.log, kept)] }
-  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  void drawAnew($).catch(() => undefined)
   const { log: _, ...appended } = r.value
   return appended
 }
@@ -3482,7 +3535,9 @@ function leaveBrowser($: EngineInterface) {
 async function paneNow($: EngineInterface, sid: string) {
   const [list, failed, ticked, done, said] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), read($, reports)])
   const { level, at, command } = await levelTurn(() => levelState($, sid))
-  const log = tabView(await $.clock.now()).logs.find(l => l.sid === sid)?.log
+  const own = tabView(await $.clock.now()).logs.filter(l => l.sid === sid)
+  const log = own.find(l => l.part === undefined)?.log
+  const archive = own.find(l => l.part !== undefined)?.log
   // The reads are another session's until the first tick after a clear or a resume.
   const isOwn = tabRead.sid === sid
   return {
@@ -3494,6 +3549,7 @@ async function paneNow($: EngineInterface, sid: string) {
     done: idsFrom(done),
     level: { level, at: at ?? command?.at, goal: command?.goal },
     log: log ?? (isOwn && tabRead.skipped > 0 ? undefined : null),
+    archive,
     marks: isOwn ? tabRead.marks.map(m => m.file) : [],
     reports: said,
   }
@@ -3528,6 +3584,7 @@ async function reportOnce($: EngineInterface) {
     // One that no service answered goes out again at the next tick, and a refused one once something changed.
     if (got === undefined) return
     reported = { text, key, ...(typeof got === 'string' ? { digest } : {}) }
+    if (typeof got === 'string') keptSid = at.id
     if (typeof got === 'string' || !isKeyRefusal(got.refused)) return
     if (paneKey === key) await keyGone($)
   }
@@ -3617,7 +3674,7 @@ async function applyPress($: EngineInterface, press: Press | undefined): Promise
     for (const row of rows) for (const set of [skipped, pickedRows, openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
     return 'done' as const
   })
-  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  void drawAnew($).catch(() => undefined)
   return result
 }
 
@@ -4426,6 +4483,7 @@ export const register: Register = on => {
   // search. The text is shown back only in the box.
   on('ui.input', { plugin: 'grimoire', requestId: PANE, element: 'dsearch' }, async ($, e, next) => {
     await update($, query, () => queryFrom(e.value))
+    void drawAnew($).catch(() => undefined)
     return next(e)
   })
 
@@ -4646,9 +4704,9 @@ export const register: Register = on => {
     }
     const row = /^dopen-([0-9]{1,5})-([1-9][0-9]{0,15})-([0-9]{1,16})$/.exec(e.element)
     if (row !== null) {
-      const r = historyRows(tabView(await $.clock.now()).logs, searchWords(queryFrom(await read($, query))), historyPages).rows[Number(row[1])]
-      if (r !== undefined && r.entry.id === row[2] && r.entry.at === Number(row[3])) {
-        const k = markKey(r.sid, r.entry.id, r.entry.at)
+      const r = viewDecisions()?.history[Number(row[1])]
+      if (r !== undefined && r.id === row[2] && r.at === Number(row[3])) {
+        const k = markKey(tabRead.sid, r.id, r.at)
         if (openedRows.has(k)) openedRows.delete(k)
         else openedRows.add(k)
         await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
@@ -4657,7 +4715,7 @@ export const register: Register = on => {
     }
     const flagged = /^(dfopen|dfpick|dunflag)-([0-9]{1,5})-([1-9][0-9]{0,15})-([0-9]{1,16})$/.exec(e.element)
     if (flagged !== null) {
-      await pressFlagged($, flagged[1] ?? '', Number(flagged[2]), flagged[3] ?? '', Number(flagged[4]))
+      await pressFlagged($, flagged[1] ?? '', flagged[3] ?? '', Number(flagged[4]))
       return { element: e.element }
     }
     if (e.element === 'dbardismiss') {
@@ -4676,11 +4734,12 @@ export const register: Register = on => {
     }
     if (e.element === 'dmore') {
       historyPages = Math.min(historyPages + 1, 1000)
-      await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+      await drawAnew($)
       return { element: e.element }
     }
     if (e.element === 'dsearch-clear') {
       await update($, query, () => '')
+      await drawAnew($)
       return { element: e.element }
     }
     const written = /^messages-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/.exec(e.element)?.[1]
@@ -4916,24 +4975,31 @@ export const register: Register = on => {
     const Input = 'Input' in table ? table.Input : undefined
     const queryText = queryFrom(await read($, query))
     const words = searchWords(queryText)
-    const dView = tabView(now)
-    const dStates = dView.states
+    // As the service gives them (GRIM-444), and none while it gives none.
+    const shownD = viewDecisions()
+    const dWriter = writerName(sessionRows, tabRead.sid)
+    const drawn = (entry: ViewEntry): Drawn => ({ sid: tabRead.sid, writer: dWriter, entry: entry as Drawn['entry'] })
     // To review's cards (spec 448): an own answered pair is one card, so its
     // count and "n of N" count cards; the top line's unread count counts entries.
-    const dQueue = reviewCards(dView.logs, tabRead.sid, dStates, skipped, words)
-    const dUnread = reviewQueue(dView.logs, dStates, skipped, []).total
-    const dHistory = historyRows(dView.logs, words, historyPages)
-    const dFlagged = flaggedRows(dView.logs, dStates, words)
-    const dFlaggedAll = words.length > 0 ? flaggedRows(dView.logs, dStates, []).length : dFlagged.length
+    const dQueue = {
+      head: shownD?.toReview ? drawn(shownD.toReview.entry) : undefined,
+      answer: shownD?.toReview?.answer && drawn(shownD.toReview.answer),
+      n: shownD?.toReview?.place ?? 1,
+      total: shownD?.counts.toReview ?? 0,
+    }
+    const dUnread = shownD?.counts.unread ?? shownD?.counts.toReviewInAll ?? 0
+    const dHistory = { rows: (shownD?.history ?? []).map(drawn), total: shownD?.counts.history ?? 0, more: shownD?.hasMoreHistory === true }
+    const dFlagged = (shownD?.flagged ?? []).map(drawn)
+    const dFlaggedCount = shownD?.counts.flagged ?? dFlagged.length
+    const dFlaggedAll = shownD?.counts.flaggedInAll ?? dFlaggedCount
+    // Rows that the snapshot's size left out.
+    const isCut = (at: string) => leadView?.header.omitted.some(cut => cut.at === at && cut.why === 'cap') === true
     // The set ignores the search (issue 509).
-    const dMarkAll = markAllSet(words.length > 0 ? reviewCards(dView.logs, tabRead.sid, dStates, skipped, []).cards : dQueue.cards)
+    const dMarkAll = { n: shownD?.markAllCount ?? 0, hash: shownD?.markAllDigest ?? '' }
     // The island on this tab counts only the picks Flagged shows.
     const dPicked = dFlagged.filter(r => pickedRows.has(markKey(r.sid, r.entry.id, r.entry.at))).length
-    // What the tab draws, each entry once: this session's log.
-    const dDrawn = new Map<string, Row>()
-    for (const l of dView.logs) for (const entry of l.log.entries) dDrawn.set(markKey(l.sid, entry.id, entry.at), { sid: l.sid, writer: l.writer, entry })
-    const dTotal = dDrawn.size
-    const dMatching = [...dDrawn.values()].filter(r => matchesSearch(r.entry, r.writer, words)).length
+    const dMatching = dHistory.total
+    const dTotal = shownD?.counts.inAll ?? dMatching
     // Counted on the logs as read, before the entries out of shape are left out.
     const dMissing = tabRead.logs.reduce((n, l) => n + (l.part === undefined ? missingIds(l.log) : 0), 0)
     const dOdd = tabRead.logs.reduce((n, l) => n + l.log.entries.filter(x => !inFixedShape(x)).length, 0)
@@ -6043,11 +6109,9 @@ export const register: Register = on => {
     // An Owner entry draws plain Owner only when this pane wrote it.
     const labelOf = (r: Row) => sourceLabel(r.entry, r.writer, r.entry.source === 'owner' && ownerWrote.has(ownerKey(r.sid, r.entry)))
     // A waiting entry's headline names its answer, as the lead records it.
-    const answerOf = (r: Row): DecisionEntry | undefined =>
-      r.entry.waiting ? tabRead.logs.filter(l => l.sid === r.sid).flatMap(l => l.log.entries).find(x => x.answers === r.entry.id) : undefined
-    const headline = (r: Row) => {
+    const headline = (r: Drawn) => {
       if (!r.entry.waiting) return oneLine(r.entry.pick, 300)
-      const a = answerOf(r)
+      const a = r.entry.answeredBy
       return a === undefined ? 'Waits for you' : `Answered, as the lead records it: decision ${a.id}`
     }
     // A card's fields, in order: the headline, the writer, the source, time and
@@ -6056,14 +6120,14 @@ export const register: Register = on => {
     // question and options once, the answer's pick marked, and the answering
     // Relayed entry's writer, label, time, level, why, undo and revisit, which
     // are the owner's words and who relayed them.
-    const cardFields = (r: Row, top: JSX.Element | undefined, answer?: Row): JSX.Element[] => {
+    const cardFields = (r: Drawn, top: JSX.Element | undefined, answer?: Drawn): JSX.Element[] => {
       const d = r.entry
       const a = answer?.entry
       // The entry that speaks on the card: the answer for a pair, else the entry itself. Its writer, label, time, level, why, undo and revisit are drawn.
       const src = answer ?? r
       const alarm = d.source === 'alarm'
       // The option the pick names: the answer's for a pair, its own for an entry, and for a lone waiting entry the answer's the log holds (issue 545, row 10).
-      const chosen = a !== undefined ? a.pick : d.waiting ? answerOf(r)?.pick : d.pick
+      const chosen = a !== undefined ? a.pick : d.waiting ? d.answeredBy?.pick : d.pick
       // A pair's headline is the answer's pick, as the lead relayed the owner's words (the lead's pick on issue 552, decision 224).
       const title = a !== undefined ? oneLine(a.pick, 300) : headline(r)
       return [
@@ -6112,7 +6176,7 @@ export const register: Register = on => {
     }
     // A card in To review, Flagged or History: its fields, then its presses.
     // Since spec 448 a pair card is one card, and since issue 552 its fields are drawn once.
-    const entryCard = (r: Row, top: JSX.Element | undefined, buttons: JSX.Element[], answer?: Row) => (
+    const entryCard = (r: Drawn, top: JSX.Element | undefined, buttons: JSX.Element[], answer?: Drawn) => (
       <Box flexDirection="column" paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'} rowGap={terminal ? 0 : 'sm'} {...(terminal ? {} : { borderStyle: 'round' as const, borderColor: r.entry.source === 'alarm' ? 'warning' : DARK_FILLS.bar, backgroundColor: DARK_FILLS.hover })}>
         {cardFields(r, top, answer)}
         {buttons.length > 0 && (
@@ -6132,10 +6196,10 @@ export const register: Register = on => {
     // A History row: one press holding the fold arrow and the headline, which
     // draws at most two rows (GRIM-73), a dim line under it cut to one, and the
     // source over the time on the right.
-    const historyRow = (r: Row, i: number) => {
+    const historyRow = (r: Drawn, i: number) => {
       const k = markKey(r.sid, r.entry.id, r.entry.at)
       const isOpen = openedRows.has(k)
-      const isRead = r.entry.source === 'owner' || r.entry.source === 'pane' || dStates.get(k) !== undefined
+      const isRead = r.entry.source === 'owner' || r.entry.source === 'pane' || r.entry.mark !== undefined
       return (
         <Box flexDirection="column" paddingX={terminal ? 0 : 'sm'} {...hoverFill(`drow-${i}`)}>
           <Box flexDirection="row" columnGap={1} alignItems="flex-start">
@@ -6161,7 +6225,7 @@ export const register: Register = on => {
     }
     // A Flagged row: as a History row, with a pick box first, drawn as a
     // card's checkbox is; an opened row's card has Unflag in place of Flag.
-    const flaggedRow = (r: Row, i: number) => {
+    const flaggedRow = (r: Drawn, i: number) => {
       const k = markKey(r.sid, r.entry.id, r.entry.at)
       const isOpen = openedFlagged.has(k)
       const isPicked = pickedRows.has(k)
@@ -6222,6 +6286,7 @@ export const register: Register = on => {
     const dimLine = [
       tabRead.skipped > 0 ? `${tabRead.skipped} file(s) skipped` : undefined,
       dMissing > 0 ? `${dMissing} id(s) missing` : undefined,
+      heldLogs().left > 0 ? `${heldLogs().left} archived decision(s) left out until you review older ones` : undefined,
       dOdd > 0 ? `${dOdd} Owner, Pane or alarm entry(s) not in their fixed shape` : undefined,
     ].filter(x => x !== undefined)
     // The autonomy slider: the level in force, the track, a stop for each
@@ -6279,7 +6344,22 @@ export const register: Register = on => {
     // A lone card's presses name its entry; a pair card's name both entries (spec 448 S4).
     const headAnswer = dQueue.answer
     const headKey = head === undefined ? '' : `${head.entry.id}-${head.entry.at}${headAnswer === undefined ? '' : `-${headAnswer.entry.id}-${headAnswer.entry.at}`}`
-    const decisionsBody = (
+    const dLack =
+      viewLacks('Decisions') ??
+      (leadView === undefined || shownD !== undefined ? undefined : viewSid !== tabRead.sid ? 'Decisions unavailable' : `Decisions can't be shown: ${leadView.header.errors.decisions ?? 'no reason was given'}.`)
+    const dimRow = dimLine.length > 0 && (
+      <Box marginTop={1}>
+        <Text dimColor wrap="wrap">
+          {dimLine.join(' · ')}
+        </Text>
+      </Box>
+    )
+    const decisionsBody = shownD === undefined ? (
+      <Box flexDirection="column">
+        {dimRow}
+        {slider}
+      </Box>
+    ) : (
       <Box flexDirection="column">
         {/* To review is a heading, not a fold: the spec folds only Flagged
             and History. */}
@@ -6331,9 +6411,9 @@ export const register: Register = on => {
               ? quiet('No unread decision matches the search.')
               : hint('d-review'))}
         {markFailed && <Text color="error">{marksFull ? 'Not saved: your marks file is full of entries you read' : 'Not saved: the mark could not be written'}</Text>}
-        {groupHead('d-flagged', dFlagged.length)}
+        {groupHead('d-flagged', dFlaggedCount)}
         {!folds.has('d-flagged') &&
-          (dFlagged.length === 0 ? (
+          (dFlagged.length === 0 && !isCut('decisions.flagged') ? (
             words.length > 0 && dFlaggedAll > 0 ? quiet('No flagged decision matches the search.') : hint('d-flagged')
           ) : (
             <Box flexDirection="column">
@@ -6345,16 +6425,18 @@ export const register: Register = on => {
                   </Button>
                 </Box>
               )}
+              {isCut('decisions.flagged') && quiet('Older flagged decisions are left out until you unflag some.')}
             </Box>
           ))}
         {groupHead('d-history', dHistory.total)}
         {!folds.has('d-history') &&
-          (dHistory.rows.length === 0 ? (
+          (dHistory.rows.length === 0 && !isCut('decisions.history') ? (
             words.length > 0 && dTotal > 0 ? quiet('No decision matches the search.') : hint('d-history')
           ) : (
             <Box flexDirection="column">
               {dHistory.rows.map((r, i) => historyRow(r, i))}
-              {dHistory.more && (
+              {isCut('decisions.history') && quiet('Older decisions are left out. Search to find them.')}
+              {dHistory.more && !isCut('decisions.history') && (
                 <Box marginTop={1}>
                   <Button key="dmore" dimColor onPress={noop}>
                     Show more
@@ -6363,13 +6445,7 @@ export const register: Register = on => {
               )}
             </Box>
           ))}
-        {dimLine.length > 0 && (
-          <Box marginTop={1}>
-            <Text dimColor wrap="wrap">
-              {dimLine.join(' · ')}
-            </Text>
-          </Box>
-        )}
+        {dimRow}
         {slider}
       </Box>
     )
@@ -6439,7 +6515,9 @@ export const register: Register = on => {
               {view === 'prs'
                 ? `${prCount} ${prCount === 1 ? 'pull request' : 'pull requests'}`
                 : view === 'decisions'
-                  ? dTotal === 0
+                  ? shownD === undefined
+                    ? 'Decisions'
+                    : dTotal === 0
                     ? 'No decisions logged yet.'
                     : words.length > 0
                       ? `${dMatching} of ${dTotal} match`
@@ -6451,11 +6529,12 @@ export const register: Register = on => {
           {!pointer && levelLabel}
           {switchButton('sessions', '◫', 'Sessions', 'Sessions')}
           {switchButton('prs', '⎇', 'Pull requests', `Pull requests ${prCount}`)}
-          {switchButton('decisions', '⚖', 'Decisions', `Decisions ${dUnread} unread`)}
+          {switchButton('decisions', '⚖', 'Decisions', shownD === undefined ? 'Decisions' : `Decisions ${dUnread} unread`)}
         </Box>
         {resetLate && <Text color="warning">Autonomy reset to 1 and the reset could not be logged</Text>}
         {error !== '' && <Text color="error">{error}</Text>}
         {view === 'sessions' && lacked !== undefined && <Text dimColor>{lacked}</Text>}
+        {view === 'decisions' && dLack !== undefined && <Text dimColor>{dLack}</Text>}
         {/* The search box, on Desktop and the terminal: the mobile app draws
             no field. It filters as the owner types; ⌕ is its own button and
             ✕ clears it. */}
