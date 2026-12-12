@@ -184,10 +184,11 @@ the decided design, and each part comes with its ticket:
 
 - The page holds one call at a time, in an app and in a browser. The other
   adapters hold one once they read the snapshot.
-- A Claude Code lead's state reaches the service only while a browser page is
-  open on that lead. The mod's own report is GRIM-439.
-- The lead's `view` answers for a lead on every harness. Until GRIM-439 it
-  says that a Claude Code lead's roster, log and level are not there.
+- A Claude Code lead's mod reports its state, signed with its pane key, when it
+  changed, with or without a page. Today only the panel in a browser draws it.
+- The lead's `view` answers for a lead on every harness. It does not use the
+  mod's report yet, and says that a Claude Code lead's roster, log and level
+  are not there.
 - The Claude Code pane still reads its own files and the dispatch records, and
   runs `gh` itself: GRIM-442, GRIM-443 and GRIM-444, one for each tab.
 

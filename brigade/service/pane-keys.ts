@@ -14,6 +14,11 @@
 // SHA-256 of the input it holds at the press, and each nonce counts once. Keys and nonces live in
 // memory alone, for as long as the connection lasts.
 //
+// The key also signs the report of the lead's state that the mod sends whenever it changed, over
+// the SHA-256 of its text. Only a signed one is kept (./reports.ts), so the state a snapshot shows
+// is the mod's and none the model sent. The list says which report the service holds, so a mod
+// whose service started again, or whose connection was contested, sends its state once more.
+//
 // After a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md), a shim's
 // reconnect gets a key only by a renewal: the mod signs a nonce the list gave with the renewal secret,
 // an HMAC under its old key, and the lead's shim, which was told that secret with the old key, checks
@@ -21,7 +26,7 @@
 // key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, keyTagOf, pressMessage, renewSecretOf, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, keyTagOf, pressMessage, renewSecretOf, reportMessage, viewMessage } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { digestOf, OWNER_ENTRY } from './members.ts'
@@ -29,6 +34,7 @@ import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Entry } from './owner-list.ts'
 import type { Control } from './wire.ts'
 import { requestsOf } from './panel-view.ts'
+import type { Reports } from './reports.ts'
 import { refusalOf } from './seats.ts'
 import { PANE_KEY_REFUSALS, REFUSALS } from './words.ts'
 
@@ -52,6 +58,8 @@ type Held = {
   isRenewTried?: boolean
   isContested?: boolean
   renewNonce?: string
+  /** The SHA-256 of the last report kept. */
+  reported?: string
   checking?: (ok: boolean) => void
 }
 
@@ -66,7 +74,7 @@ const HEX = /^[0-9a-f]+$/
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'call'>; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, reports, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'call'>; reports: Reports; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false, nonces: new Map(), views: new Map() }).get(who) as Held)
@@ -108,6 +116,7 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
       // So the pane can tell whether the key it holds is this connection's (spec 0048, S4.2).
       ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
+      ...(own.reported ? { reported: own.reported } : {}),
     }
   }
 
@@ -148,6 +157,25 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
     return item.is === 'request'
       ? members.call('answer', who, { request: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
       : members.call(OWNER_ENTRY, who, { entry: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
+  }
+
+  /** Keeps what the mod reports of its lead. A refused one leaves the last one kept as it is. */
+  function report(who: Caller, { state, mac }: Args): Answer {
+    const own = of(who)
+    if (!own.key) return { refused: PANE_KEY_REFUSALS.noKey }
+    if (typeof state !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
+    const digest = digestOf(state)
+    if (!holds(own.key, reportMessage(digest), mac)) return { refused: PANE_KEY_REFUSALS.report }
+    if (!reports.keep(who, state)) return { refused: PANE_KEY_REFUSALS.input }
+    own.reported = digest
+    return { text: '{}' }
+  }
+
+  /** A second ask mostly is of a mod that loaded again and lost its key, so it can report no change: what it reported goes, and is
+   *  not shown as if it still held. A mod that has the key reads in the list that its report is gone, and sends it again. */
+  function forget(who: Caller, own: Held): void {
+    own.reported = undefined
+    reports.release(who)
   }
 
   // A contested connection holds a key, so `!own.key` covers it; the try is spent once a renewal is asked.
@@ -201,6 +229,7 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
         if (!own.isContested && who.takesRenew) tell(who, { brigade: 'renew', secret: null })
         own.isContested = true
         own.renewNonce = undefined
+        forget(who, own)
         return { refused: PANE_KEY_REFUSALS.given }
       }
       if (pane.renew !== undefined) return renew(who, own, object(pane.renew) ?? {})
@@ -208,6 +237,8 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
       return give(who, own)
     }
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
+    const reported = object(pane.report)
+    if (reported) return report(who, reported)
     const viewed = object(pane.show)
     if (viewed) return show(who, viewed)
     const pressed = object(pane.press)
@@ -230,6 +261,7 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
     release(who) {
       held.get(who)?.checking?.(false)
       held.delete(who)
+      reports.release(who)
     },
     checked(who, ok) {
       held.get(who)?.checking?.(ok)

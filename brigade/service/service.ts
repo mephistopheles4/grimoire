@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { assembleBrowserPage } from '../panel/assemble.ts'
 import { openCode } from './code.ts'
-import { copyPrint, isNewer } from './copies.ts'
+import { copyPrint, isNewer, newerCopyIsInstalled } from './copies.ts'
 import type { Code } from './code.ts'
 import { openEditsCheck } from './edits-check.ts'
 import type { EditsCheck } from './edits-check.ts'
@@ -19,6 +19,7 @@ import { openLeads } from './leads.ts'
 import type { Leads } from './leads.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
+import { isTestCopy } from './names.ts'
 import type { Place, Settings } from './names.ts'
 import { openPanel } from './panel.ts'
 import type { Panel } from './panel.ts'
@@ -30,6 +31,7 @@ import type { WakeOptions, Wakes } from './wakes.ts'
 import { answer } from './tools.ts'
 import { openPaneKeys } from './pane-keys.ts'
 import type { PaneKeys } from './pane-keys.ts'
+import { openReports } from './reports.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
 import { openUsage } from './usage.ts'
@@ -86,6 +88,8 @@ export type ServiceOptions = {
   rejoinSends?: boolean
   /** Here for the tests: the print of the service's own copy, and how often it is looked at. The service's own `brigade` folder, once a minute, when not given. */
   copy?: { print(): string; lookMs?: number }
+  /** Where the apps' installed copies are looked for, for the line on a newer one. False for a test copy, which no app updates. */
+  installed?: { home: string } | false
   /** Here for the tests: timing and `gh` runner overrides for Antigravity wake notes. */
   wake?: WakeOptions
   /** Here for the tests: overrides `gh` runs across pull requests and wake polling. */
@@ -123,7 +127,7 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, wake, runs }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -236,7 +240,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes }, who, cancel.signal)
+          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes, newerCopy: version => (installed ? newerCopyIsInstalled(version, installed.home) : undefined) }, who, cancel.signal)
           // The lead's inbox entries an answer carries leave only once it is written (spec 0055, S5.4).
           writeAnswer(socket, reply, isWritten => members.written(cancel.signal, isWritten))
         } finally {
@@ -315,10 +319,12 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
-  seats = openSeats({ folder: place.folder, leads, members, web })
+  const reports = openReports({ members })
+  seats = openSeats({ folder: place.folder, leads, reports, web })
   paneKeys = openPaneKeys({
     folder: place.folder,
     members,
+    reports,
     // A control line to a caller's own shim, written at once, so it goes before any answer written after it (spec 0048, S3.2).
     tell: (who, line) => {
       const socket = callers.get(who)

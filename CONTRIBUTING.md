@@ -370,9 +370,10 @@ The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
 members get a card and what it says. What the pane shows of a member's messages is `brigade/messages.ts`, the tenth:
 `tests/brigade-messages.test.mjs` reads files that the same `files.ts` wrote. What the prompt box shows after `/brigade` is `brigade/command-hint.ts`, the eleventh:
 `tests/brigade-command-hint.test.mjs` holds its hint and its rows to the words that the command reads.
-What the mod tells the panel in a browser and takes from it is
-`brigade/browser-panel.ts`, which `brigade/set-roster.test.ts` reaches through the mod, with a stand-in for the service's seat;
-the service's half is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
+What the mod reports of its lead and takes from the panel in a browser is
+`brigade/browser-panel.ts`, which `brigade/set-roster.test.ts` reaches through the mod, with a stand-in for the service's seat.
+Its calls go through `brigade/service-client.ts`, whose outcomes `tests/brigade-service-client.test.mjs` reads with a stand-in for the engine.
+The service's half of the reports and the seat is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
@@ -431,7 +432,7 @@ tests run the page in headless Chrome, and are skipped or fail where the one abo
 `brigade/service/pane-keys.test.mjs` drives the pane's key (spec 0033, S5.2) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (spec 0048) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mjs`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/set-roster.test.ts`.
 `tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
-mod's nine modules above, `brigade/browser-panel.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, to erasable syntax (no enums, namespaces or parameter properties), so
+mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
 brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
 tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are

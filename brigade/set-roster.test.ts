@@ -28,7 +28,7 @@ import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
-import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -710,7 +710,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       }
       if (e.args.engine?.pane !== undefined) {
         w.paneCalls.push(e.args.engine.pane)
-        const given = w.pane?.(e.args.engine.pane, e.args.engine.config) ?? 'Refused: no key here.'
+        // With no service of the test's own, the mod gets its key as it loads, and nothing else.
+        const given = (await w.pane?.(e.args.engine.pane, e.args.engine.config)) ?? (w.pane === undefined && e.args.engine.pane.key === true ? { key: PANE_KEY } : 'Refused: no key here.')
         // A call that never reached the service: no text comes back.
         if (given === UNREACHED) return { value: { content: [], isError: false } }
         return { value: { content: [{ type: 'text', text: typeof given === 'string' ? given : JSON.stringify(given) }], isError: typeof given === 'string' } }
@@ -11594,11 +11595,21 @@ const BROWSER_OPENED = 'Opened the Brigade panel in your browser.'
 const pressIdOf = (n: number) => String(n).repeat(32)
 const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($, 'browser', kind)
 
-// A service with one seat: it keeps what the mod sent, and answers each `listen`
+// A service with one seat: it keeps what the mod reported under its key, and answers each `listen`
 // with the presses the test put in.
 function browserService(w: World, $: any) {
   w.top = $
-  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
+  w.pane = given => {
+    if (given.key === true) return { key: PANE_KEY }
+    if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), ...(s.reported === undefined ? {} : { reported: s.reported }) }
+    const { state, mac } = given.report ?? {}
+    if (s.isOld || typeof state !== 'string' || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, reportMessage(sha256Hex(state)))) return 'Refused: input: not what the Brigade mod sends.'
+    s.reported = sha256Hex(state)
+    s.states.push(JSON.parse(state))
+    s.order.push('state')
+    return {}
+  }
+  const s = { calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
@@ -11607,7 +11618,6 @@ function browserService(w: World, $: any) {
     if ('open' in b) return s.opens.push(b), says((b.open.isInPane && s.inPane) || s.opened)
     if (b.seat !== 'seat-key') return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
-    if ('state' in b) return s.states.push(b.state), s.order.push('state'), says({})
     if ('move' in b) return s.moves.push(b.move), says({})
     if ('leave' in b) return s.leaves++, says({})
     s.listens++
@@ -11704,6 +11714,7 @@ test('0021 claim 12: it says what the service says when it opens none', async ($
 
 test('GRIM-162: when the call never left, the owner reads why, and when the service failed on it, that it may have run', async ($, on) => {
   const w = world(on)
+  browserService(w, $)
   await start($)
   w.service = () => ({ deny: 'refused: not now' })
   expect((await typedBrowser($)).text).toMatch(/^Claude Code did not pass the call on to the Brigade service: .*not now\.$/)
@@ -11825,7 +11836,7 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
   await w.clock.advance(10000)
   await w.clock.settle()
   await typedBrowser($)
-  const [first] = s.states
+  const first = s.states.at(-1)
   expect(first.name).toBe('lead-a')
   expect(first.roster).toEqual(parsed(w, FILE))
   expect(first.level).toEqual({ level: 1, setAt: 0 })
@@ -12041,12 +12052,96 @@ test('0021 claim 17: after a clear the seat moves to the new session id with the
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
   const s = browserService(w, $)
   await typedBrowser($)
-  expect(s.states[0].log.entries.length).toBe(1)
+  expect(s.states.at(-1).log.entries.length).toBe(1)
   await switchTo($, w, NEW_SID, 'clear')
   await w.clock.advance(10)
   await w.clock.settle()
   expect(s.moves).toEqual([{ session: NEW_SID }])
-  expect(s.states.at(-1).log).toBe(null)
+  expect([s.states.at(-1).session, s.states.at(-1).log]).toEqual([NEW_SID, null])
+})
+
+test("GRIM-439: a lead's mod reports its state with no page open, again only when it changed or the service lost it, and after its key was renewed", async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  const pass = async () => {
+    await w.clock.advance(15000)
+    await w.clock.settle()
+  }
+  await pass()
+  // A session that does not lead reads nothing, and reports nothing.
+  expect(s.states).toEqual([])
+  await call($, GOOD)
+  await pass()
+  expect([s.states.at(-1).session, s.states.at(-1).roster.cards.map((c: any) => c.title)]).toEqual([SID, ['alpha', 'beta']])
+  const told = s.states.length
+  await pass()
+  expect(s.states.length).toBe(told)
+  await call($, { cards: [card('beta')], todos: [] })
+  await pass()
+  expect(s.states.length).toBe(told + 1)
+  expect(s.states.at(-1).roster.cards.map((c: any) => c.title)).toEqual(['beta'])
+  // One that no service answered goes out again at the next tick.
+  const served = w.pane as NonNullable<World['pane']>
+  let unanswered = 0
+  w.pane = (asked, config) => (asked.report !== undefined && unanswered++ === 0 ? UNREACHED : served(asked, config))
+  await call($, GOOD)
+  await pass()
+  expect([unanswered, s.states.length]).toEqual([2, told + 2])
+  await call($, { cards: [card('beta')], todos: [] })
+  await pass()
+  w.pane = served
+  // The service dropped it, as when the connection's key was asked for twice.
+  s.reported = undefined
+  await pass()
+  expect(s.states.length).toBe(told + 4)
+  expect(s.opens).toEqual([])
+  // The service started again: it holds no key and no report. The mod renews the one and sends the other.
+  const keys = keyService(w, { keyAsks: 1 })
+  keys.renewNonce = RENEW_NONCE
+  const given = w.pane as NonNullable<World['pane']>
+  const macs: string[] = []
+  w.pane = (asked, config) => (asked.report === undefined ? given(asked, config) : keys.hasKey ? (macs.push(asked.report.mac), s.states.push(JSON.parse(asked.report.state)), {}) : 'Refused: this connection holds no key.')
+  await w.clock.advance(6000)
+  await w.clock.settle()
+  expect(keys.key).toBe(RENEWED_KEY)
+  expect(s.states.at(-1).roster.cards.map((c: any) => c.title)).toEqual(['beta'])
+  expect(macs[0]).toBe(hmacSha256Hex(keyOf(RENEWED_KEY) as Uint8Array, reportMessage(sha256Hex(JSON.stringify(s.states.at(-1))))))
+  // It started once more, and the owner opens a page before the next list: the report's own refusal renews the key.
+  Object.assign(keys, { hasKey: false, renewNonce: 'b'.repeat(32) })
+  const before = s.states.length
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect([keys.key, s.states.length]).toEqual([RENEWED_AGAIN, before + 1])
+})
+
+test('GRIM-439: /brigade browser opens nothing where the page could not show this lead, and says why', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  const given = w.pane as NonNullable<World['pane']>
+  // A mod that loaded again: the service gave this connection its one key already.
+  w.pane = (asked, config) => (asked.key === true ? 'Refused: this connection was given its key already.' : given(asked, config))
+  await start($)
+  expect((await typedBrowser($)).text).toBe("No browser was opened: this session can't show itself in the panel, as happens once the plugin was reloaded.\nNEXT: Restart Claude, then try again.")
+  expect(s.opens).toEqual([])
+})
+
+test("GRIM-439: /brigade browser gives the service's own reason when it refuses this session for anything but its key", async ($, on) => {
+  const w = world(on)
+  browserService(w, $)
+  const why = "service: the Brigade service runs with another Claude Code config folder than this session's"
+  w.pane = () => `Refused: ${why}.`
+  w.service = () => ({ value: { content: [{ type: 'text', text: `Refused: ${why}.` }], isError: true } })
+  await start($)
+  expect((await typedBrowser($)).text).toBe(`${why}.`)
+})
+
+test('GRIM-439: /brigade browser on a service from before the report says it is being updated, and opens nothing', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  s.isOld = true
+  await start($)
+  expect((await typedBrowser($)).text).toBe('The Brigade service is being updated. Try again when no member is running.')
+  expect(s.opens).toEqual([])
 })
 
 // --- read_context (issue 492, spec v3 S2.1) ------------------------------------
@@ -14198,6 +14293,36 @@ test('0048 S6.3: a list that does not reach the service while the key is checked
   await w.clock.settle()
   expect(s.renewals.length).toBe(1)
   expect(s.key).toBe(RENEWED_KEY)
+})
+
+test('GRIM-315: a poll of the list while the key is renewed leaves the renewal its nonce, so the first try after a restart gives the key', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  s.hasKey = false
+  // As the service does: each list gives a fresh nonce, and only the last one counts.
+  const given = w.pane as NonNullable<World['pane']>
+  let lists = 0
+  let answerFirst = () => {}
+  const held = new Promise<void>(done => (answerFirst = done))
+  w.pane = async (asked, config) => {
+    if (asked.waiting !== true) return given(asked, config)
+    const n = ++lists
+    s.renewNonce = String(n).padStart(32, '0')
+    const answer = given(asked, config)
+    // The answer to the renewal's own list takes a while, and the next poll comes meanwhile.
+    if (n === 1) await held
+    return answer
+  }
+  const shown = press($, `wait-show-${WAIT_ID}`)
+  await w.clock.settle()
+  expect(lists).toBe(1)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  answerFirst()
+  await shown
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(1)
+  expect(s.key).toBe(RENEWED_KEY)
+  expect(await textOf(mounted)).not.toContain('its key no longer counts')
 })
 
 test('0048 S6.2: two refusals that find the key gone together renew once between them', async ($, on) => {

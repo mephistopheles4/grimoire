@@ -286,9 +286,10 @@ export const SEAT_REFUSALS = {
 export const PANE_KEY_REFUSALS = {
   given: 'this connection was given its key already, and gets none again',
   renew: 'the key was not renewed: this connection may renew it once, with a proof the lead\'s shim checks',
-  noKey: 'this connection holds no key, so its presses count for nothing',
+  noKey: 'this connection holds no key, so its presses and reports count for nothing',
   nonce: 'nonce: not one the service gave this connection, or one used already',
   mac: 'the press is not signed with this connection\'s key over what the service holds',
+  report: 'the report is not signed with this connection\'s key over the state in it',
   decision: 'decision: allow or deny for a held request, allow or leave for an entry',
   item: 'that request or entry is not waiting on the owner among your members',
   input: 'input: not what the Brigade mod sends',
@@ -629,9 +630,10 @@ export const SEAT_REFUSAL_NEXTS = {
 export const PANE_KEY_REFUSAL_NEXTS = {
   given: 'Use the key this connection was given; if it is lost, start the session again for Allow in its pane.',
   renew: 'Start the session again for Allow in its pane.',
-  noKey: 'Ask for the key first, then press.',
+  noKey: 'Ask for the key first, then send this again.',
   nonce: 'Ask for a new nonce, then press again.',
   mac: "Sign the press with this connection's key over what the service holds, then press again.",
+  report: "Leave the report to the Brigade mod, which signs it with this connection's key.",
   decision: 'Press allow or deny for a held request, allow or leave for an entry.',
   item: 'Read the list again, and press on an item it shows.',
   input: 'Send what the Brigade mod sends.',

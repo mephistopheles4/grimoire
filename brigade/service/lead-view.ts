@@ -14,7 +14,7 @@ import { REFUSALS, VIEW_SAYS } from './words.ts'
 
 type Parts = { sources: Sources; members: Pick<Members, 'of' | 'ownerEntries' | 'leadIdOfCall'>; snapshots: Snapshots; canOpenChats(): boolean; failed(what: string, problem: unknown): void }
 
-/** The sources of a lead whose roster, log and level the service does not hold: a Claude Code lead's mod keeps them. The report it will make is GRIM-439. */
+/** The sources of a lead whose roster, log and level the service does not hold: a Claude Code lead's mod keeps them. It does not read the mod's report yet. */
 const UNHELD: Pick<Sources, 'leads' | 'pullRequests'> = {
   leads: {
     roster: () => ({ error: VIEW_SAYS.unheld }),

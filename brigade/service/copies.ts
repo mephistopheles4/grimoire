@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { CLAUDE_CODE, installedRoots, versionAt } from './names.ts'
+import { claudeRoots, CLAUDE_CODE, installedRoots, versionAt } from './names.ts'
 
 /**
  * A print of what one copy's folder says: its files' paths and words, tests and installed packages left out. An app
@@ -46,9 +46,9 @@ export function isNewer(a: unknown, b: unknown): boolean {
 export type InstalledCopy = { version: string; main: string }
 
 /** The newest installed copy that is newer than `version`, or than any when that is undefined: a copy an app has removed has none (GRIM-227). */
-export function newerCopy(version: string | undefined, home?: string): InstalledCopy | undefined {
+export function newerCopy(version: string | undefined, home?: string, roots = installedRoots(home)): InstalledCopy | undefined {
   let newest: InstalledCopy | undefined
-  for (const root of installedRoots(home)) {
+  for (const root of roots) {
     const found = versionAt(root)
     const main = join(root, 'brigade', 'service', 'main.ts')
     if (found !== undefined && isNewer(found, newest?.version ?? version ?? '0.0.0') && existsSync(main)) newest = { version: found, main }
@@ -89,3 +89,10 @@ export const memberCopyIsOld = (copy: OlderCopy, harness: string): string => tol
 /** What the owner reads of a Claude Code chat on an older copy. A reload of its plugins replaces the mod, and not the connection, so the fix is a restart; an update only when the restart is not enough, as the service may come from another app's newer copy. */
 export const chatCopyIsOld = ({ version, service }: OlderCopy): string =>
   `This chat runs Brigade ${version}, older than the service's ${service}: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.`
+
+/** What the owner reads of a Claude Code chat when its app has installed a newer copy since (GRIM-316), or undefined with none. A chat can't
+ *  tell whether it loaded Claude Code's copy or the desktop app's, so either counts; another app's never does, as no restart of Claude loads it. */
+export function newerCopyIsInstalled(version: string, home?: string): string | undefined {
+  const newer = newerCopy(version, home, claudeRoots(home))
+  return newer && `This chat runs Brigade ${version}, and ${newer.version} is installed: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.`
+}

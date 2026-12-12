@@ -1,30 +1,26 @@
 // The Claude Code leads in the browser panel (docs/spec/0021-brigade-panel-browser.md, S5).
-// Such a lead's mod keeps its state and its level. Once the owner typed `/brigade browser`, the
-// mod tells the service what its pane shows and fetches the owner's presses, through `status`
-// calls with an `engine` input. All of it is in memory alone, for as long as the seat lasts.
+// Such a lead's mod keeps its state and its level, and reports them signed with its pane key
+// (./reports.ts). A seat carries none of it: once the owner typed `/brigade browser`, the mod has
+// one here to open the page and to fetch the owner's presses, through `status` calls with an
+// `engine` input. It is in memory alone, for as long as it lasts.
 
 import { randomBytes } from 'node:crypto'
-import { checkLog, checkMarks, GOAL_MAX, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withLeadFlags } from '../decisions.ts'
-import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, SESSION_ID } from '../roster.ts'
-import type { GhPr } from '../roster.ts'
-import { MAX_STATE_BYTES } from '../start-run.ts'
-import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../start-run.ts'
-import { movesFrom } from '../view.ts'
-import type { Move } from '../roster.ts'
+import { oneLine, SESSION_ID } from '../roster.ts'
+import type { BrowserAnswer, Press, PressAct, PressResult } from '../start-run.ts'
 import { chatCopyIsOld } from './copies.ts'
-import { count, openFiles } from './files.ts'
-import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
-import type { Autonomy, Checked, Leads, Listed, Ticks } from './leads.ts'
-import type { Answer, Args, Caller, Members } from './members.ts'
-import type { Sources } from './panel-view.ts'
+import { openFiles } from './files.ts'
+import { conversationOf } from './leads.ts'
+import type { Checked, Leads, Listed } from './leads.ts'
+import type { Answer, Args, Caller } from './members.ts'
 import { isOwnConfig } from './ports.ts'
+import type { Report, Reports } from './reports.ts'
 import type { Web } from './web.ts'
 import { LEAD_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 
 /** One lead as the panel draws it. A press that asks something of the mod goes through `press`. */
 export type SeatLead = {
   who: Caller
-  sources: Pick<Sources, 'leads' | 'members' | 'pullRequests' | 'moves'>
+  sources: Report['sources']
   /** Undefined when nobody can tell whether the press did anything. */
   press(act: PressAct): Promise<Checked<true> | undefined>
 }
@@ -32,7 +28,7 @@ export type SeatLead = {
 export type Seats = {
   /** Answers one call of a mod, with what its `engine` input holds. */
   call(who: Caller, engine: Args, signal: AbortSignal, meta: unknown): Promise<Answer>
-  /** The leads with a seat that have said what they show. */
+  /** The leads with a seat whose mod has reported its state. */
   live(): Listed[]
   of(lead: string): SeatLead | undefined
   /** The connection ended or starts over. */
@@ -62,68 +58,14 @@ type Seat = {
   key: string
   who: Caller
   lead: string
-  /** Missing until the mod's first `state`. */
-  shown?: Shown
   presses: Map<string, Waiting>
   /** Answers the call that waits for a press. */
   answerHeld?: (given: BrowserAnswer) => void
   timer?: NodeJS.Timeout
 }
 
-type Shown = Pick<LeadState, 'name' | 'pulls' | 'moves'> & {
-  at: number
-  roster: ReturnType<Leads['roster']>
-  ticks: Checked<Ticks>
-  review: ReturnType<Leads['review']>
-  level: Autonomy
-}
-
-// The mod can be of another version than the service. So each takes the fields it knows and leaves the rest.
 const object = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as Args
-/** The items of a list that the panel can draw. */
-const only = <T>(v: unknown, fits: (one: Args) => boolean) => (Array.isArray(v) ? v.filter(one => fits(object(one))) : []) as T[]
-const isRow = ({ number, title, state, additions, deletions, updatedAt, repo, review, below }: Args) =>
-  [number, additions, deletions, updatedAt].every(count) && typeof title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(state as string) && typeof repo === 'string' && REPO.test(repo) &&
-  (review === undefined || ['changes', 'owner', 'other', 'commented'].includes(review as string)) &&
-  (below === undefined || (count(below) && (below as number) >= 1 && below !== number))
-const isMove = ({ name, value }: Args) => typeof name === 'string' && ['waiting', 'idle', 'done', 'stopped'].includes(value as string)
 const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
-
-/** One list as its file is checked, or the words of a file that failed. */
-function part<T>(value: unknown, max: number, check: (body: string) => Checked<T>, words: string): Checked<T> {
-  const body = JSON.stringify(value)
-  const checked = body === undefined || Buffer.byteLength(body) > max ? undefined : check(body)
-  return checked && 'value' in checked ? checked : { error: words }
-}
-
-/** What the panel draws of a state, or undefined for one that is too long or names no level. */
-function shownOf(lead: string, given: unknown): Shown | undefined {
-  if (Buffer.byteLength(JSON.stringify(given)) > MAX_STATE_BYTES) return undefined
-  const { name, roster, ticks, level, log, marks, moves, pulls } = object(given)
-  const { level: number, setAt, goal } = object(level)
-  const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
-  if (!isAutonomy(autonomy)) return undefined
-  const { ticking, done } = object(ticks)
-  const kept = { kind: 'ticks', v: 1, ticking, done }
-  const { base, named, pinned, isDown } = object(pulls)
-  const read = log === null ? { value: undefined } : part(log, MAX_LOG_BYTES, checkLog, LEAD_REFUSALS.decisions)
-  const marked = part(marks, MAX_MARKS_BYTES, checkMarks, LEAD_REFUSALS.marks)
-  return {
-    name: typeof name === 'string' ? name : '',
-    moves: only(moves, isMove),
-    pulls: { base: only(base, isRow), named: only(named, isRow), ...(typeof pinned === 'string' && REPO.test(pinned) ? { pinned } : {}), isDown: isDown === true },
-    at: Date.now(),
-    roster: part(roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
-    ticks: isTicks(kept) ? { value: kept as Ticks } : { error: LEAD_REFUSALS.ticks },
-    review: 'error' in read ? read : 'error' in marked ? marked : { value: reviewOf(lead, read.value, marked.value) },
-    level: autonomy as Autonomy,
-  }
-}
-
-function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadState['marks']) {
-  const logs = log ? [{ sid: lead, writer: '', log }] : []
-  return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
-}
 
 /** Why a press changed nothing, as the panel says it of any lead. */
 function wordsFor({ act }: PressAct, result: Came): string {
@@ -142,7 +84,7 @@ export function refusalOf(who: Caller, engine: Args, meta: unknown): string | un
   return isOwnConfig(engine.config) ? undefined : REFUSALS.config
 }
 
-export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'of' | 'figures'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
+export function openSeats({ folder, leads, reports, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; reports: Pick<Reports, 'of'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
   /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
@@ -177,7 +119,6 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     clear(lead)
     seats.delete(seat.lead)
     seat.lead = lead
-    seat.shown = undefined
     seats.set(lead, seat)
     // What was pressed was meant for the session before.
     giveUp(seat)
@@ -265,11 +206,11 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
       move(own, lead)
     } else if (given.state) {
-      const shown = shownOf(own.lead, given.state)
-      if (!shown) return { refused: SEAT_REFUSALS.state }
-      own.shown = shown
+      // An older copy's mod told its state here, with no signature.
+      return { refused: SEAT_REFUSALS.state }
     } else {
-      settle(own, only<PressResult>(object(given.listen).results, isResult))
+      const { results } = object(given.listen)
+      settle(own, Array.isArray(results) ? results.filter(one => isResult(object(one))) : [])
       const heard = await listen(own, signal)
       if (!heard.isOver) keep(own)
       return heard
@@ -293,24 +234,17 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     })
   }
 
+  /** What the seat's own connection reported of the session the seat is for. */
+  function reportOf({ who, lead }: Seat): Report | undefined {
+    const report = reports.of(who)
+    return report?.session === lead ? report : undefined
+  }
+
   function of(lead: string): SeatLead | undefined {
     const seat = seats.get(lead)
-    const shown = seat?.shown
-    if (!seat || !shown) return undefined
-    const { pulls, roster, ticks, review, level, moves } = shown
-    const named = new Map<string, Map<number, GhPr>>()
-    for (const row of pulls.named) named.set(row.repo.toLowerCase(), (named.get(row.repo.toLowerCase()) ?? new Map()).set(row.number, row))
-    const answers = { base: new Map(pulls.base.map(row => [row.number, row])), named, pinned: pulls.pinned }
-    return {
-      who: seat.who,
-      sources: {
-        leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
-        members: { of: () => members.of(seat.who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined), figures: members.figures },
-        pullRequests: { look: () => ({ cards: 'value' in roster ? (roster.value?.cards ?? []) : [], answers, isDown: pulls.isDown }) },
-        moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as Move }))),
-      },
-      press: act => press(seat, act),
-    }
+    const report = seat && reportOf(seat)
+    if (!report) return undefined
+    return { who: seat.who, sources: report.sources, press: act => press(seat, act) }
   }
 
   return {
@@ -323,10 +257,12 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       }
     },
     live: () =>
-      [...seats.values()].flatMap(({ lead, shown }) => {
-        if (!shown) return []
-        const name = oneLine(shown.name, 80)
-        return [{ lead, label: name ? `${name} (${lead.slice(0, 8)})` : lead.slice(0, 8), updatedAt: shown.at }]
+      [...seats.values()].flatMap(seat => {
+        const report = reportOf(seat)
+        if (!report) return []
+        const name = oneLine(report.name, 80)
+        const id = seat.lead.slice(0, 8)
+        return [{ lead: seat.lead, label: name ? `${name} (${id})` : id, updatedAt: report.at }]
       }),
     of,
     release(caller) {

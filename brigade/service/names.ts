@@ -56,6 +56,8 @@ const namesIn = (folder: string): string[] => {
   }
 }
 
+const inside = (folder: string): string[] => namesIn(folder).map(name => join(folder, name))
+
 /** The folders that Claude Code's own list names for this plugin, test copies left out. Its cache keeps older copies, and after a step back newer ones, for days. */
 function listedByClaudeCode(config: string, home: string): string[] {
   try {
@@ -66,20 +68,19 @@ function listedByClaudeCode(config: string, home: string): string[] {
   }
 }
 
+/** The roots that Claude Code and the Claude desktop app load their copies from. It reads the disk alone. */
+export function claudeRoots(home = homedir()): string[] {
+  const desktop = [['AppData', 'Roaming'], ['Library', 'Application Support'], ['.config']].map(path => join(home, ...path, 'Claude', 'rpm'))
+  return [...listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), home), ...desktop.flatMap(inside).flatMap(inside).flatMap(inside)]
+}
+
 /**
  * The roots where the apps on this machine keep an installed copy of the plugin (GRIM-227): Claude Code, Codex,
  * Antigravity and the Claude desktop app. It reads the disk alone. A place an app has moved yields nothing.
  */
 export function installedRoots(home = homedir()): string[] {
   const codex = join(process.env.CODEX_HOME || join(home, '.codex'), 'plugins', 'cache', 'mephistopheles4', 'grimoire')
-  const desktop = [['AppData', 'Roaming'], ['Library', 'Application Support'], ['.config']].map(path => join(home, ...path, 'Claude', 'rpm'))
-  const inside = (folder: string) => namesIn(folder).map(name => join(folder, name))
-  return [
-    ...listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), home),
-    ...inside(codex),
-    join(home, '.gemini', 'config', 'plugins', 'grimoire'),
-    ...desktop.flatMap(inside).flatMap(inside).flatMap(inside),
-  ]
+  return [...claudeRoots(home), ...inside(codex), join(home, '.gemini', 'config', 'plugins', 'grimoire')]
 }
 
 /**

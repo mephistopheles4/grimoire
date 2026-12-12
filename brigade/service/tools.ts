@@ -160,7 +160,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restart: Restart; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser; phone: PhoneCalls; wakes: Wakes },
+  service: { version: string; restart: Restart; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser; phone: PhoneCalls; wakes: Wakes; newerCopy: (version: string) => string | undefined },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -268,7 +268,10 @@ export async function answer(
       // And for its Claude Code lead's queue, which it takes into the chat (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
       if (name === 'status' && engine?.queue !== undefined) return result(toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)))
       // And its question for the pane: what the owner reads of this chat's copy.
-      if (name === 'status' && engine?.copy !== undefined) return result(said(JSON.stringify(who.olderCopy ? { said: chatCopyIsOld(who.olderCopy) } : {})))
+      if (name === 'status' && engine?.copy !== undefined) {
+        const words = who.olderCopy ? chatCopyIsOld(who.olderCopy) : who.version !== undefined ? service.newerCopy(who.version) : undefined
+        return result(said(JSON.stringify(words === undefined ? {} : { said: words })))
+      }
       const given = toResult(await (isCode ? service.code.call(name, who, args) : name === 'view' ? service.panel.view(who, from, args) : service.members.call(name, who, args, signal, params._meta)))
       // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
       if (who.olderCopy && !who.isGreeted && !args.engine) {
