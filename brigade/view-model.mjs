@@ -79,10 +79,11 @@ export const STATUS = new Map([
 export const statusOf = status => (typeof status === 'string' ? STATUS.get(status) : undefined)
 
 /** A card's final word and group, for every surface (ADR 0074; S3.3, 3). A
- *  failed member with no roster card, or one behind a working or idle card, is
- *  failed, under Working, and so is one not answering; a member done or stopped
- *  moves a working or idle card to the third group, and one waiting or idle
- *  makes a working card idle.
+ *  failed member with no roster card is failed, under Working. Behind a working
+ *  or idle card, a member that failed or is not answering gives that word, under
+ *  Working, and one done or stopped gives that word, in the third group. A
+ *  `move` to done or stopped does the same and comes first, and a `move` to
+ *  waiting or idle makes a working card idle, which the `state` alone never does.
  *  @param {LookInput} input
  *  @returns {Look} */
 export function cardLook({ status, state, move, isCard }) {

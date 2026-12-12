@@ -14,16 +14,16 @@ missing.
 - `lead`, for the lead's `view` tool, capped at 24 KiB, about 6,000 tokens.
 
 Over its cap, the service cuts in a fixed order: history entries oldest first,
-then merged and closed pull requests, then done cards' member figures, then done
+then closed and then merged pull requests, then done cards' member figures, then done
 to-dos, then whole sections, `usage`, `decisions` and `pullRequests` in turn.
 Cards, waiting requests and the level are never cut, because they answer
 whether anything waits for the owner.
 
 When that is not enough, the last cuts take from what is said of them, and
 leave each card, request and open to-do in its place: the other cards' member
-figures, the cards' settings, their members' repositories, the to-dos' link
-labels, and last a card's work, a request's title and a to-do's text past 60
-characters. Measured on 50 cards with three pull requests each, 50 to-dos and
+figures, the cards' settings, their members' repositories, the labels of
+to-dos whose link has an address, and last a card's work, the title of a request
+or of an entry on the owner's list, and a to-do's text, each past 60 characters. Measured on 50 cards with three pull requests each, 50 to-dos and
 20 waiting requests, the lead's snapshot needs all of them to stay under its
 cap (GRIM-437).
 

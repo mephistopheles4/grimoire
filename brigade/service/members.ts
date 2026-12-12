@@ -348,7 +348,7 @@ export type Members = {
   call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
   /** The owner's list, every lead's: a caller shows only the entries of its own lead's members. */
   ownerEntries(): Entry[]
-  /** The Brigade id of the lead that this caller is in a conversation. */
+  /** The Brigade id of the lead that this caller is, in this conversation when one is given, or '' when there is no such lead. */
   leadIdOf(caller: Caller, conversation?: string): string
   /** What a member wrote, for the owner's eyes. Throws when it cannot be read. */
   messages(id: string): Kept

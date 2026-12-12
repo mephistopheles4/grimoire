@@ -1,7 +1,9 @@
 // What the Claude Code pane works out today from its own reads, beside what the view snapshot says
 // of the same lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md;
 // docs/spec/brigade-panel/04-claims.md, C70). The pane switches to the snapshot one tab at a time
-// (GRIM-442, GRIM-443, GRIM-444), each only while its test here passes, and its half here goes then.
+// (GRIM-442, GRIM-443, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
+// Not compared here, so that the switch of their tab compares them: what waits on the owner beside to-dos,
+// a member's context and burn, the pane's own drawing in brigade/register.tsx, and usage.
 //
 // Each state is given to both the way it reaches them: the members as the service's records on disk,
 // and the rest as the mod holds it, which the service gets through `stateOf` and the seat.
@@ -15,8 +17,9 @@ import { after, test } from 'node:test';
 
 const { liveOf, memberCards, memberOf, memberWord, readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
 const { flaggedRows, historyRows, markAllSet, markKey, mergeMarks, reviewCards, searchWords, withLeadFlags } = await import('../brigade/decisions.ts');
-const { groupCards, movedLook, movesFrom, prRows, statusOf, waitingCount } = await import('../brigade/view.ts');
-const { linearLabel, linkLabel, oneLine, parseLinear, parseLink, parsePlainLink } = await import('../brigade/roster.ts');
+const { groupCards, cardPrs, movedLook, movesFrom, prAnswer, prRepo, prRows, statusOf, waitingCount } = await import('../brigade/view.ts');
+const { quickAction } = await import('../brigade/quick.ts');
+const { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } = await import('../brigade/roster.ts');
 const { stateOf } = await import('../brigade/browser-panel.ts');
 const { sessionsView } = await import('../brigade/view-model.mjs');
 const { openFiles } = await import('../brigade/service/files.ts');
@@ -55,14 +58,14 @@ const STATES = {
   'a lead at work': {
     records: [record(1), record(2, { state: 'idle' }), record(3, { state: 'waiting' }), record(4, { state: 'done' }), record(5, { state: 'stopped' }), record(6, { harness: 'antigravity', state: 'idle' })],
     cards: [
-      card(1, { prs: [{ pr: '11' }, { pr: '12' }] }), card(2, { pr: '13', prState: 'draft' }), card(3), card(4, { status: 'idle' }), card(5),
+      card(1, { prs: [{ pr: '11' }, { pr: '12' }, { pr: '11', repo: 'acme/tide' }] }), card(2, { pr: '13', prState: 'draft' }), card(3), card(4, { status: 'idle' }), card(5),
       card(7, { status: 'done', pr: '14', prState: 'merged' }), card(8, { status: 'stopped', pr: '9', repo: 'acme/tide', prState: 'closed' }), card(9, { status: 'idle', pr: '15' }),
     ],
     todos: [{ id: 't1', text: 'Read the pull request', link: 'https://github.com/acme/harbour/pull/11' }, { id: 't2', text: 'Answer', link: 'HAR-2', session: 'session-2' }, { id: 't3', text: 'Book it', link: 'https://example.com/berth' }, { id: 't4', text: 'Done already' }, { id: 't5', text: 'Going' }],
     done: ['t4'],
     ticking: [{ name: 't5', value: String(NOW) }],
     base: by([pull(11, { review: 'owner' }), pull(12, { review: 'changes', below: 11 }), pull(13, { state: 'draft' }), pull(14, { state: 'merged' })]),
-    named: new Map([['acme/tide', by([pull(9, { state: 'closed', repo: 'acme/tide' })])]]),
+    named: new Map([['acme/tide', by([pull(9, { state: 'closed', repo: 'acme/tide' }), pull(11, { review: 'changes', repo: 'acme/tide' })])]]),
     entries,
     marks: [mark(entries[0], 'read'), mark(entries[5], 'flagged')],
     level: { level: 2, at: NOW - DAY, goal: 'The snapshot.' },
@@ -139,6 +142,10 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
     const [github, linear] = [parseLink(link), parseLinear(link)];
     return github ? linkLabel(github) : linear ? linearLabel(linear) : parsePlainLink(link)?.label;
   };
+  const url = link => {
+    const [github, linear] = [parseLink(link), parseLinear(link)];
+    return github ? linkUrl(github) : linear ? linearUrl(linear, linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)) : parsePlainLink(link)?.url;
+  };
   return {
     sessions: {
       waiting: view.groups[0].count,
@@ -147,11 +154,13 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
         return {
           title: 'member' in item ? item.member.name : item.title, work: 'member' in item ? (item.member.issue ?? '') : oneLine(item.work, 300), word,
           settings: item.settings, since: 'member' in item ? item.member.stateAt : item.since, member: member?.id, state: member && memberWord(member, NOW), isLeft: member?.leadGone === true,
+          quick: 'member' in item ? undefined : quickAction(item, { base, named, pinned: 'acme/harbour' }, moves),
         };
       })]),
-      todos: todos.filter(({ id }) => !done.includes(id)).map(({ id, text, session, link }) => ({ id, text, session, label: label(link), isTicking: ticking.some(({ name }) => name === id) })),
+      todos: todos.filter(({ id }) => !done.includes(id)).map(({ id, text, session, link }) => ({ id, text, session, label: label(link), url: url(link), isTicking: ticking.some(({ name }) => name === id) })),
     },
-    pulls: { ...Object.fromEntries(Object.entries(prRows(cards, new Set(), base, NOW, moves, named, new Set(), 'acme/harbour')).map(([group, rows]) => [group, rows.map(one => ({ ...pr(one), stack: one.stack?.map(pr) }))])), isDown: state.isDown },
+    pulls: { ...Object.fromEntries(Object.entries(prRows(cards, new Set(), base, NOW, moves, named, new Set(), 'acme/harbour')).map(([group, rows]) => [group, rows.map(one => ({ ...pr(one), stack: one.stack?.map(pr) }))])), isDown: state.isDown,
+      ofCards: cards.map(one => [one.title, cardPrs(one).map(p => { const answer = prAnswer(p, base, named); return [p.pr, prRepo(p, answer, 'acme/harbour'), answer?.title ?? one.title, answer?.review]; })]) },
     decisions: {
       toReview: queue.head && [row(queue.head), queue.answer && row(queue.answer), queue.n, queue.total], flagged: flaggedRows(logs, states, words).map(row),
       history: history.rows.map(row), more: history.more, total: history.total, markAll: [markAll.n, markAll.hash],
@@ -180,17 +189,21 @@ async function snapshotOf(state, { folder, moves }, { search, pages } = {}) {
 }
 
 /** What a surface draws of a snapshot, in the form of `paneOf`. */
-function drawnFrom({ cards, todos, requests, ownerList, pullRequests: { unavailable, ...pulls }, decisions, autonomy, header }) {
+function drawnFrom(state, { cards, todos, requests, ownerList, pullRequests: { unavailable, ...pulls }, decisions, autonomy, header }) {
   assert.deepEqual(header.errors, {});
   const view = sessionsView({ surface: 'desktop', rows: cards.filter(({ word }) => word).map(item => ({ item, word: item.word, group: item.group })), todos: todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined })), requests: requests.length + ownerList.length });
   const row = ({ key, levelName, ...entry }) => ({ ...entry, mark: entry.mark });
   return {
     sessions: {
       waiting: view.groups[0].count,
-      groups: view.groups.slice(1).map(({ key, rows }) => [key, rows.map(({ item: { title, work, settings, since, member }, word }) => ({ title, work, word, settings, since, member: member?.id, state: member?.state, isLeft: member?.leadGone === true }))]),
-      todos: todos.filter(({ isDone }) => !isDone).map(({ id, text, session, label, tickedAt }) => ({ id, text, session, label, isTicking: tickedAt !== undefined })),
+      groups: view.groups.slice(1).map(({ key, rows }) => [key, rows.map(({ item: { title, work, settings, since, member, quickAction: quick }, word }) => ({ title, work, word, settings, since, member: member?.id, state: member?.state, isLeft: member?.leadGone === true, quick: quick && { action: quick.action, label: quick.label, line: quick.line } }))]),
+      todos: todos.filter(({ isDone }) => !isDone).map(({ id, text, session, label, url, tickedAt }) => ({ id, text, session, label, url, isTicking: tickedAt !== undefined })),
     },
-    pulls: { ...pulls, isDown: unavailable === true },
+    pulls: { ...pulls, isDown: unavailable === true,
+      ofCards: cards.filter(one => state.cards.some(({ title }) => title === one.title)).map(one => [one.title, (one.pulls ?? []).map(({ number, repo }) => {
+        const row = Object.values(pulls).flat().flatMap(entry => entry.stack ?? [entry]).find(entry => entry.cardTitle === one.title && entry.number === number && (repo === undefined || entry.repo === repo));
+        return [number, row?.repo, row?.title, row?.review];
+      })]) },
     decisions: {
       toReview: decisions.toReview ? [row(decisions.toReview.entry), decisions.toReview.answer && row(decisions.toReview.answer), decisions.toReview.place, decisions.counts.toReview] : undefined, flagged: decisions.flagged.map(row),
       history: decisions.history.map(row), more: decisions.hasMoreHistory, total: decisions.counts.history, markAll: [decisions.markAllCount, decisions.markAllDigest],
@@ -208,7 +221,7 @@ for (const [name, given] of Object.entries(STATES)) {
       const state = whole(given);
       const read = await polled(state);
       for (const wanted of [{}, ...(tab.startsWith('Decisions') ? [{ search: 'har-3' }, { pages: 2 }] : [])]) {
-        const [own, snapshot] = [paneOf(state, read, wanted), drawnFrom(await snapshotOf(state, read, wanted))];
+        const [own, snapshot] = [paneOf(state, read, wanted), drawnFrom(state, await snapshotOf(state, read, wanted))];
         for (const part of parts) assert.deepEqual(plain(snapshot[part]), plain(own[part]), part);
       }
     });
@@ -222,7 +235,7 @@ test('C70: what the pane draws of a failed member or one not answering changes w
   });
   const read = await polled(state);
   const rows = ({ sessions }) => sessions.groups.flatMap(([group, list]) => list.map(({ word, ...rest }) => [`${rest.title}: ${word}, ${group}`, rest]));
-  const [own, snapshot] = [rows(paneOf(state, read)), rows(drawnFrom(await snapshotOf(state, read)))];
+  const [own, snapshot] = [rows(paneOf(state, read)), rows(drawnFrom(state, await snapshotOf(state, read)))];
   assert.deepEqual(own.map(([look]) => look), ['session-1: working, working', 'session-2: working, working', 'session-3: done, finished', 'session-4: stopped, finished']);
   assert.deepEqual(snapshot.map(([look]) => look), ['session-1: failed, working', 'session-2: not answering, working', 'session-4: failed, working', 'session-3: done, finished']);
   const inOrder = list => plain(list.map(([, rest]) => rest).sort((a, b) => a.title.localeCompare(b.title)));

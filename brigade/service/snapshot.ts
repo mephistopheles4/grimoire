@@ -1,6 +1,7 @@
 // One lead's view snapshot, `brigade.view/1` (../view-shape.mjs), made from what ./panel-view.ts
-// gathered: it leaves out what is not for this audience, cuts the rest to the audience's cap in a
-// fixed order, names each cut in the header, and checks the whole against the shape
+// gathered: it checks that against the shape, leaves out what is not for this audience, and cuts the
+// rest to the audience's cap in a fixed order, with each cut named in the header. Nothing checks the
+// result of the cuts but ./snapshot.test.mjs
 // (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md, 0076, 0077).
 
 import { createHash } from 'node:crypto'
@@ -101,7 +102,7 @@ const CUTS: readonly ((view: View, over: number) => void)[] = [
   },
 ]
 
-/** Takes rows off a list's end until `over` bytes are gone. A list here has its newest first. */
+/** Takes rows off a list's end until `over` bytes are gone: the oldest of the history, and the last cards' pull requests. */
 function trim(omitted: Omitted[], at: string, rows: unknown[], over: number, total = rows.length): boolean {
   const before = rows.length
   for (let gone = 0; rows.length > 0 && gone < over; ) gone += bytesOf(rows.pop()) + 1

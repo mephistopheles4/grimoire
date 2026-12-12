@@ -920,7 +920,7 @@
   const layersOf = groups => (groups ? pullRows(groups).flatMap(row => row.stack ?? [row]) : []);
   /** The row of a card's pull request, which has its title, address and review. */
   const rowOf = (rows, title, { number, repo }) =>
-    rows.find(row => row.cardTitle === title && row.number === number && (repo === undefined || row.repo === undefined || row.repo.toLowerCase() === repo.toLowerCase()));
+    rows.find(row => row.cardTitle === title && row.number === number && (repo === undefined || row.repo?.toLowerCase() === repo.toLowerCase()));
 
   /** GRIM-415 (design B): one chip for a card's pull requests, their count and a count of each review
    *  mark. A press opens the row, which lists each of them. */
@@ -1007,13 +1007,13 @@
           pulls.length === 1 && h('span', { class: 'pill side' }, link(place, pulls[0].url, 'pull', pullIcon(pulls[0].state), `#${pulls[0].number}`), reviewMark(pulls[0].review)),
           pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`)),
         isOpen && h('div', { key: 'open' },
-          pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },
+          pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: `${pull.repo}#${pull.number}`, class: 'card-pull' },
             pullIcon(pull.state),
             // As a Pull requests row: the title on its own line, then its mark and number under it.
             h('div', { class: 'grow' },
-              link(`${place} ${pull.number}`, pull.url, 'any', pull.title ?? `#${pull.number}`),
+              link(`${place} ${pull.repo}#${pull.number}`, pull.url, 'any', pull.title ?? `#${pull.number}`),
               h('div', { class: 'small pull-facts' }, reviewMark(pull.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${pull.number}`)),
-              noteAt(`${place} ${pull.number}`))))),
+              noteAt(`${place} ${pull.repo}#${pull.number}`))))),
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
@@ -1107,7 +1107,8 @@
   function sessions() {
     const { header: { errors }, requests } = snap;
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
-    const isUnread = snap.failed.some(field => /^(cards|todos|requests|ownerList)\b/.test(field));
+    // A section of another form, whether the page's own check found it or the service's, whose words begin with the field.
+    const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList)\b/.test(field));
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     // The groups, their counts and hints, decided as the pane decides them (spec 0032, S4).
@@ -1318,6 +1319,7 @@
     if (!snap.decisions) return [damaged(`Decisions can't be shown: ${snap.header.errors.decisions}.`)];
     const { flagged, history, counts, hasMoreHistory } = snap.decisions;
     const isSearching = ui.search.trim() !== '';
+    const isCut = snap.header.omitted.some(({ at, why }) => at === 'decisions.history' && why === 'cap');
     if (counts.history === 0 && !isSearching) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const loaded = [...history, ...flagged];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
@@ -1346,7 +1348,8 @@
         flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : none),
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
-        hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
+        // Older rows that were cut for room come with no press: asking for more pages gives the same.
+        isCut ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
     ];
   }
 
@@ -1628,7 +1631,7 @@
         return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
           isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
       })),
-      h('footer', { key: 'footer' }, mic && micLine(), snap.usage.length > 0 && planUsage(), autonomy()),
+      h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && planUsage(), autonomy()),
     ];
   }
 

@@ -23,8 +23,8 @@ under `brigade/service/` unless they say otherwise.
 | Errors after an edit | [`edits-check.ts`](../../../brigade/service/edits-check.ts), [`edited.ts`](../../../brigade/service/edited.ts) | Answer an app's hooks before and after an edit with the errors that edit brought. Hold no edit up and start no service. |
 | Web transport | [`web.ts`](../../../brigade/service/web.ts), [`opener.ts`](../../../brigade/service/opener.ts) | Serves one page at a time on `127.0.0.1` behind a one-time link, and opens a link in its app with no shell. Knows nothing of what the page is for, and writes no file or log. |
 
-The Brigade panel's modules that run in this process (`panel*.ts`, `leads.ts`,
-`seats.ts`, `pulls.ts`, `wakes.ts`, `usage.ts`) belong to
+The Brigade panel's modules that run in this process (`panel*.ts`,
+`snapshot.ts`, `leads.ts`, `seats.ts`, `pulls.ts`, `wakes.ts`, `usage.ts`) belong to
 [`brigade-panel`](../brigade-panel/03-modules.md). Incantation's
 (`mic.ts`, `phone*.ts`, `sound-socket.ts` and the voice parts of `opener.ts`
 and `words.ts`) belong to [`incantation`](../incantation/03-modules.md).

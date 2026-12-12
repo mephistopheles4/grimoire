@@ -361,6 +361,10 @@ test('C63: a snapshot has the members the one query finds, and the lead id in an
   await lead.close();
   await until(() => recordOf('ofa').leadGone);
   assert.deepEqual([await names(next, A), await names(next, A.toUpperCase())], [['ofa'], ['ofa']]);
+  // The header names the lead by its Brigade id, never by its conversation's.
+  const ids = new Map(JSON.parse(readFileSync(join(at.folder, 'lead-ids.json'), 'utf8')).map(one => [one.conversation?.toLowerCase(), one.id]));
+  assert.match(ids.get(B) ?? '', /^[0-9a-f]{32}$/);
+  for (const id of [B, B.toUpperCase()]) assert.equal((await (await app()).snapshot({}, id)).header.lead, ids.get(B));
 });
 
 // --- what the owner presses ---

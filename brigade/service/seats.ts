@@ -10,6 +10,7 @@ import type { GhPr } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../start-run.ts'
 import { movesFrom } from '../view.ts'
+import type { Move } from '../roster.ts'
 import { chatCopyIsOld } from './copies.ts'
 import { count, openFiles } from './files.ts'
 import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
@@ -85,7 +86,7 @@ const isRow = ({ number, title, state, additions, deletions, updatedAt, repo, re
   [number, additions, deletions, updatedAt].every(count) && typeof title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(state as string) && typeof repo === 'string' && REPO.test(repo) &&
   (review === undefined || ['changes', 'owner', 'other', 'commented'].includes(review as string)) &&
   (below === undefined || (count(below) && (below as number) >= 1 && below !== number))
-const isMove = ({ name, value }: Args) => typeof name === 'string' && (value === 'waiting' || value === 'idle')
+const isMove = ({ name, value }: Args) => typeof name === 'string' && ['waiting', 'idle', 'done', 'stopped'].includes(value as string)
 const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
 
 /** One list as its file is checked, or the words of a file that failed. */
@@ -306,7 +307,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
         leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
         members: { of: () => members.of(seat.who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined), figures: members.figures },
         pullRequests: { look: () => ({ cards: 'value' in roster ? (roster.value?.cards ?? []) : [], answers, isDown: pulls.isDown }) },
-        moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as 'waiting' | 'idle' }))),
+        moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as Move }))),
       },
       press: act => press(seat, act),
     }

@@ -5,11 +5,11 @@
 
 import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_ENTRIES, markKey, reviewCards, searchWords } from '../decisions.ts'
 import type { Row } from '../decisions.ts'
-import { chatLink, harnessName, MAX_CARDS, memberCards, memberOf, memberWord } from '../dispatch.ts'
+import { chatLink, harnessName, liveOf, MAX_CARDS, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
-import { burnEnd, cardPrs, prRows, shiftBurn, waitingCount } from '../view.ts'
+import { burnEnd, cardPrs, movesFrom, prRows, shiftBurn, waitingCount } from '../view.ts'
 import type { Moves, PrRow } from '../view.ts'
 import { cardLook } from '../view-model.mjs'
 import type { MemberAct, Omitted, ViewCard } from '../view-shape.mjs'
@@ -71,9 +71,14 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
   }
   const groups = prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned)
   // GRIM-415: each card's own pull requests, in the card's order, for its chip and its opened list. A stack's
-  // layers are their own cards' rows here. The rest of each is in its row alone, so nothing is in the snapshot twice.
+  // layers are their own cards' rows here. The rest of each is in its row alone, so nothing is in the snapshot twice:
+  // its repository says which row, when the card names one or has the same number in two.
   const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
-  const pullsOf = (i: number) => rows.filter(r => r.i === i).sort((a, b) => a.k - b.k).map(({ number, state, k }) => ({ number, state, repo: cardPrs(cards[i])[k]?.repo }))
+  const pullsOf = (i: number) => {
+    const mine = rows.filter(r => r.i === i).sort((a, b) => a.k - b.k)
+    const isTwice = (number: string) => mine.filter(r => r.number === number).length > 1
+    return mine.map(({ number, state, k, detail }) => ({ number, state, repo: cardPrs(cards[i])[k]?.repo ?? (isTwice(number) ? detail.repo : undefined) }))
+  }
   // Only the rows that `gh` answered for have counts.
   const answered = rows.filter(({ detail }) => detail.counts !== undefined).length
   const others = memberCards(cards, own, now, Infinity)
@@ -106,14 +111,12 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
   }
 }
 
-// The mod takes a Claude Code member's moves from its session file. The service has its record alone.
+// The mod reads a Claude Code member's moves from its record, by the same rule.
 const movesOf = (cards: readonly Card[], own: readonly DispatchRecord[], now: number): Moves =>
-  new Map(
-    cards.flatMap(card => {
-      const state = memberOf(card, own, now)?.state
-      return state === 'waiting' || state === 'idle' ? [[card.title, state] as const] : []
-    }),
-  )
+  movesFrom(cards.flatMap(card => {
+    const said = liveOf(card, own, now)
+    return said ? [{ name: card.title, ...said }] : []
+  }))
 
 function shownCard(card: Card) {
   const { title, work, settings, since, waitsOnLead } = card

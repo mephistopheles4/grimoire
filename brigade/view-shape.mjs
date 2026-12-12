@@ -100,7 +100,7 @@ const SECTIONS = {
 const FRAME = shape({
   header: shape({
     schema: is(value => value === VIEW_SCHEMA),
-    // The service's start, and the number of this lead's snapshot since then.
+    // The service's start, and a number that grows only when this lead's snapshot for this audience differs from the last one.
     epoch: TEXT, version: NUMBER,
     // The lead's Brigade id, never its session's.
     lead: TEXT,

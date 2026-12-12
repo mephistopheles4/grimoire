@@ -104,8 +104,13 @@ test('C62: a section of another form is told of in its tab, and the rest still d
   const { seen, press } = await openPage({ cards: [card('tide-tables')], todos: [{ id: 7 }], usage: 'none' });
   assert.match(seen(), /Part of this tab can't be shown: todos\[0\]\.id came in a form that is not known here\./);
   assert.match(seen(), /tide-tables/);
+  assert.match(seen(), /Plan usage can't be shown: usage came in a form that is not known here\./);
   await press('tab-pulls');
-  assert.doesNotMatch(seen(), /can't be shown/);
+  assert.doesNotMatch(seen(), /Part of this tab/);
+  // The service's own check says it so, and hands over an empty section.
+  const { seen: ofService } = await openPage({ header: headerOf({ sessions: 'cards[0].title came in a form that is not known here' }) });
+  assert.match(ofService(), /Part of this tab can't be shown: cards\[0\]\.title came in a form that is not known here\./);
+  assert.doesNotMatch(ofService(), /Ticks can't be read/);
 });
 
 test('each button of a card\'s member is one of its acts, and no look at the snapshot takes one', async () => {
@@ -902,14 +907,18 @@ test('GRIM-417: a card keeps its title above, its work and facts at the left, an
 test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
   const layer = (number, review) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
   const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
-  const { root, press } = await openPage({ cards: [card('relaunch', { pulls: pullsOf(1, 2, 3) })], pullRequests: { open: [top, layer('9')], draft: [], merged: [], closed: [] } });
+  // Its 3 in another repository has a title and an address of its own.
+  const elsewhere = { number: '3', state: 'open', title: 'Tide 3', cardTitle: 'relaunch', repo: 'acme/tide', url: 'https://github.com/acme/tide/pull/3' };
+  const { root, press } = await openPage({ cards: [card('relaunch', { pulls: [...pullsOf(1, 2).map(one => ({ ...one, repo: 'acme/harbour' })), { number: '3', state: 'open', repo: 'acme/harbour' }, { number: '3', state: 'open', repo: 'Acme/Tide' }] })], pullRequests: { open: [top, layer('9'), elsewhere], draft: [], merged: [], closed: [] } });
+  await press(root.querySelector('.pull-chip').getAttribute('id'));
+  assert.deepEqual(root.querySelectorAll('.card-pull').map(row => [row.querySelector('a')?.getAttribute('href'), /Pull \d|Tide \d/.exec(row.textContent)?.[0]]), [...['1', '2', '3'].map(n => [`https://github.com/acme/harbour/pull/${n}`, `Pull ${n}`]), ['https://github.com/acme/tide/pull/3', 'Tide 3']], 'the card finds each, a layer of a stack included');
   await press('tab-pulls');
-  assert.equal(root.querySelectorAll('.pull-row').length, 2);
+  assert.equal(root.querySelectorAll('.pull-row').length, 3);
   assert.equal(root.querySelectorAll('.stack').length, 1);
   assert.deepEqual(root.querySelectorAll('.stack-layer').map(row => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
   assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
-  assert.match(root.textContent, /Open4/);
+  assert.match(root.textContent, /Open5/);
 });
 
 test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
@@ -1070,6 +1079,20 @@ const full = () => ({
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
   autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
 });
+test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', async () => {
+  const given = full();
+  const decisions = { ...given.decisions, hasMoreHistory: true };
+  const { seen, press } = await openPage({ ...given, decisions });
+  await press('tab-decisions');
+  await press('History1');
+  assert.match(seen(), /Show 50 more/);
+  const cut = await openPage({ ...given, decisions, header: { ...headerOf(), omitted: [{ at: 'decisions.history', kept: 1, total: 2, why: 'cap' }] } });
+  await cut.press('tab-decisions');
+  await cut.press('History1');
+  assert.match(cut.seen(), /Older decisions are left out\. Search to find them\./);
+  assert.doesNotMatch(cut.seen(), /Show 50 more/);
+});
+
 test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {
   const { press, passed, root, isOff, seen } = await openPage(full(), DOCKED);
   await passed(HALF);
