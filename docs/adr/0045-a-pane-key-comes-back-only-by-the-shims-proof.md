@@ -19,3 +19,9 @@ session starts again.
 
 **Alternatives.** Re-issuing on ask made the key a model's to take. Asking the
 owner to reopen the pane after every restart added upkeep for every update.
+
+Handing the keys from the old service to the new one would put a live key on
+disk. A digest of the secret in the data folder would have the new service trust
+a file that a lead's model with a shell can write. Sending the secret itself,
+from the mod or in the shim's hello, would show it to the owner's telemetry or to
+a program that answers on the pipe while the service restarts.

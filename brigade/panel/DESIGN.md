@@ -515,7 +515,7 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
+C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. A live member with no message has `It has written nothing yet.` One that ended with none has `No messages are kept of it.` Under the last message, where older text went, stands `Older text is no longer kept.` After a failed call with nothing to show: `The messages can't be read now. The panel keeps trying.`
 
 ## Do's and Don'ts
 

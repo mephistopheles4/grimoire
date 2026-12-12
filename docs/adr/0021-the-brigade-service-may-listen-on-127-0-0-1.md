@@ -1,9 +1,9 @@
 # The Brigade service may listen on 127.0.0.1 for one page that the owner opens
 
 Accepted when the owner merges it, from GRIM-120 and
-[spec 0021](../spec/0021-brigade-panel-browser.md), S9. The owner approved that
+[spec 0021](https://github.com/mephistopheles4/grimoire/blob/e43976a9/docs/spec/0021-brigade-panel-browser.md), S9. The owner approved that
 spec with its answers as drafted. It narrows the line "Never: open a localhost
-HTTP port" in [spec 0020](../spec/0020-brigade-panel-antigravity.md), S9, which
+HTTP port" in [spec 0020](https://github.com/mephistopheles4/grimoire/blob/e43976a9/docs/spec/0020-brigade-panel-antigravity.md), S9, which
 now stands for the panel inside the Antigravity app only.
 
 **What held before.** The service answered on a local pipe and never on a

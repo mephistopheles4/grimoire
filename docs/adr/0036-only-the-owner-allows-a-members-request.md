@@ -23,6 +23,12 @@ until the owner looks at the list. The lead cannot unblock it.
 judge of its own reach. A Claude Code permission hook routed requests on one
 harness only, and went with Claude Code's move to the Agent Client Protocol.
 
+Holding a passed request until its time runs out, in case the owner is there,
+kept the member waiting on them. A denial that ends the member's turn would bring
+the reason at once, and cost it the rest of its turn. Standing allow rules were
+not built: a process on the machine can get a pane's key, and a rule would give it
+more than one pass.
+
 ## Changed since
 
 GRIM-369 (pull request 973) lets a page of the panel in a browser allow, as the

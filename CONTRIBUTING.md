@@ -403,7 +403,7 @@ runs an app: when you change a hooks file or what a hook gets back, make an edit
 command line, with the real language servers.
 `brigade/service/local-files.test.mjs` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
-install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
+install typescript-language-server 6.1.0, typescript 6.0.3 and pyright 1.1.414, the versions tried so on Windows and Linux, into the `tools` folder of a throwaway data folder, call
 the seven tools, `code_symbol` with each kind and `code_move` with a change of capital letters alone too, through a service started as `code.test.mjs` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
@@ -433,7 +433,7 @@ Its Chrome test has the page in a sandboxed frame, with a stand-in app round it,
 `tests/incantation-creature.test.mjs` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`brigade/service/pane-keys.test.mjs` drives the pane's key (spec 0033, S5.2) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (spec 0048) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mjs`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/set-roster.test.ts`.
+`brigade/service/pane-keys.test.mjs` drives the pane's key (brigade-service C29) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mjs`. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/set-roster.test.ts`.
 `tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, to erasable syntax (no enums, namespaces or parameter properties), so
@@ -824,8 +824,11 @@ hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
 `.codex-plugin/`. That line registers the same two servers as Antigravity's. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
 `.agents/`, where Codex would find another marketplace before ours. A skill's
 `agents/openai.yaml` fails too, because it can name a server for Codex to install.
-Never delete the manifest. To take Codex support back, follow
-[spec 0022, S14](docs/spec/0022-brigade-panel-codex.md#s14-build-versions-and-rollback).
+Never delete the manifest. To take Codex support back, keep it with
+`"mcpServers": {}`, `"hooks": {}` and no registration file, which a person who has the
+plugin gets as an update. A copy that is not updated still says it is Codex and can show
+pages, so the service must then offer no panel to that host, and keep its rules for
+whose call a Codex call is (brigade-service C11).
 
 **Changing the export format touches three places.** The page writes it,
 `SKILL.md` specifies it, and the agent reads it back. All three in one commit,
