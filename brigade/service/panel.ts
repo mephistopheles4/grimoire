@@ -30,6 +30,7 @@ import type { Tool } from './panel-tools.ts'
 import { countsOf, entriesOf, entryFields, entryKey, ownSlug, requestFields, requestsOf, viewOf } from './panel-view.ts'
 import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
+import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
 import { openSnapshots } from './snapshot.ts'
 import { PLAN_KEYS } from './usage.ts'
@@ -130,9 +131,9 @@ export type Asker = {
   isModel?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of'>; wakes?: Wakes }
 
-export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, wakes }: Parts): Panel {
+export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
   const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
@@ -559,7 +560,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     read,
     held: holds.count,
     letGo: holds.letGo,
-    view: openLeadView({ sources, members, snapshots, canOpenChats: () => opener.canOpenApp(), failed: files.error }),
+    view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),
     call: (tool, who, args, signal, meta) => {
       if (!isDeliveringHost(who) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
       return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {

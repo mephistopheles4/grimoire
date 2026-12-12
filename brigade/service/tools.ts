@@ -85,7 +85,7 @@ const STEERING: Tool[] = [
   ),
   tool(
     'view',
-    "Answers what your Brigade pane or panel shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, pull requests, decisions, usage and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead it has no roster, to-dos, pull requests, decisions or level yet, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
+    "Answers what your Brigade pane or panel shows of your own brigade, as one JSON snapshot: cards with each member's state and context, to-dos, waiting requests, the owner's list, pull requests, decisions, usage and the level. It is at most 24 KiB. header.omitted names each thing left out and header.errors each part that could not be read. Use section for one part with more of its rows. For a Claude Code lead whose Brigade mod has reported nothing yet it has no roster, to-dos, pull requests, decisions or level, and says so there. It never has a pull request's title or a request's input. Take the level to act by from read_autonomy, not from here.",
     {},
     { section: 'One part alone: cards, todos, requests, ownerList, pullRequests, decisions or usage.' },
   ),

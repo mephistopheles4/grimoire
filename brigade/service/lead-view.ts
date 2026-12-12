@@ -9,12 +9,13 @@ import type { Leads } from './leads.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { entryFields, requestFields, viewOf } from './panel-view.ts'
 import type { Sources } from './panel-view.ts'
+import type { Reports } from './reports.ts'
 import type { Snapshots } from './snapshot.ts'
 import { REFUSALS, VIEW_SAYS } from './words.ts'
 
-type Parts = { sources: Sources; members: Pick<Members, 'of' | 'ownerEntries' | 'leadIdOfCall'>; snapshots: Snapshots; canOpenChats(): boolean; failed(what: string, problem: unknown): void }
+type Parts = { sources: Sources; members: Pick<Members, 'of' | 'ownerEntries' | 'leadIdOfCall'>; snapshots: Snapshots; reports: Pick<Reports, 'of'>; canOpenChats(): boolean; failed(what: string, problem: unknown): void }
 
-/** The sources of a lead whose roster, log and level the service does not hold: a Claude Code lead's mod keeps them. It does not read the mod's report yet. */
+/** The sources of a lead that names no conversation, so the service keeps nothing by it, and whose mod has reported nothing. */
 const UNHELD: Pick<Sources, 'leads' | 'pullRequests'> = {
   leads: {
     roster: () => ({ error: VIEW_SAYS.unheld }),
@@ -35,7 +36,7 @@ function holdsStateOf(leads: Pick<Leads, 'roster' | 'review'>, lead: string): bo
 }
 
 /** Answers one call of `view`. `from` is whose call it is, as the service sorted it. */
-export function openLeadView({ sources, members, snapshots, canOpenChats, failed }: Parts): (who: Caller, from: { lead?: string } | { refused: string }, args: Args) => Answer {
+export function openLeadView({ sources, members, snapshots, reports, canOpenChats, failed }: Parts): (who: Caller, from: { lead?: string } | { refused: string }, args: Args) => Answer {
   return (who, from, args) => {
     if ('refused' in from) return from
     if (who.isStranger) return { refused: REFUSALS.stranger }
@@ -44,15 +45,18 @@ export function openLeadView({ sources, members, snapshots, canOpenChats, failed
     if (Object.keys(others).length > 0 || (section !== undefined && !isSection(section))) return { refused: REFUSALS.view }
     try {
       const { lead } = from
-      const own = members.of(who.connection, lead)
-      if (own.length === 0 && (lead === undefined || !holdsStateOf(sources.leads, lead))) return { refused: REFUSALS.viewNothing }
-      const held: Sources = lead === undefined ? { ...sources, ...UNHELD, members: { ...sources.members, of: () => own } } : sources
+      // What a Claude Code lead's own mod reported on this connection, signed with its pane key.
+      const report = lead === undefined ? reports.of(who) : undefined
+      const held: Sources = lead !== undefined ? sources : report ? { ...sources, ...report.sources } : { ...sources, ...UNHELD }
+      const key = lead ?? report?.session
+      const own = held.members.of(who.connection, lead)
+      if (own.length === 0 && (key === undefined || !holdsStateOf(held.leads, key))) return { refused: REFUSALS.viewNothing }
       // A section asked for alone may have more of the log than a page shows first.
       const wanted = section === 'decisions' ? { historyPages: MAX_ENTRIES / HISTORY_PAGE } : {}
-      const view = viewOf(held, who.connection, lead ?? '', wanted, canOpenChats())
+      const view = viewOf({ ...held, members: { ...held.members, of: () => own } }, who.connection, key ?? '', wanted, canOpenChats())
       const gathered = {
         ...view,
-        omitted: lead === undefined ? [...view.omitted, { at: 'autonomy', kept: 0, total: 1, why: 'unavailable' as const }] : view.omitted,
+        omitted: key === undefined ? [...view.omitted, { at: 'autonomy', kept: 0, total: 1, why: 'unavailable' as const }] : view.omitted,
         requests: requestFields(own),
         ownerList: entryFields(members.ownerEntries(), own),
       }
