@@ -29,6 +29,8 @@ export type ViewPart = Pick<View, 'header' | 'autonomy'> & Partial<ViewSections>
 
 /** A text of a card or a request this long stays whole when all else is cut and the snapshot is still over its cap. */
 const SHORT_TEXT = 60
+/** As much of the input of what waits stays when the page is over its cap, and SHORT_TEXT of it when that is not enough. The page reads a whole one by its id. */
+const SHORT_INPUT = 200
 /** How many contents of one lead's view keep their number. */
 const MAX_KNOWN = 64
 const OVER_CAP = 'left out, as the whole view is over its size'
@@ -71,6 +73,9 @@ function forLead(view: View): void {
 
 type Cut = (view: View, over: number) => void
 
+/** The worktrees left behind, the first to end first. */
+const cutLeftovers: Cut = ({ header, leftovers = [] }, over) => void trim(header.omitted, 'leftovers', leftovers, over)
+
 /** The cuts, in their order (0076): first the rows that matter least. */
 const ROW_CUTS: readonly Cut[] = [
   ({ header, decisions }, over) => {
@@ -79,6 +84,10 @@ const ROW_CUTS: readonly Cut[] = [
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.closed', pullRequests.closed, over),
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.merged', pullRequests.merged, over),
   ({ header, cards }) => strip(header.omitted, 'cards.graph', 'cap', cards, 'graph', ({ group }) => group === 'finished'),
+  ({ header, ownerList, requests }) => {
+    shortenInputs(header.omitted, 'ownerList.input', ownerList)
+    shortenInputs(header.omitted, 'requests.input', requests)
+  },
   view => {
     const open = view.todos.filter(({ isDone }) => !isDone)
     if (open.length < view.todos.length) note(view.header.omitted, { at: 'todos', kept: open.length, total: view.todos.length, why: 'cap' })
@@ -88,6 +97,7 @@ const ROW_CUTS: readonly Cut[] = [
 
 /** Then whole sections, when the snapshot has every section. */
 const SECTION_CUTS: readonly Cut[] = [
+  cutLeftovers,
   view => {
     if (view.usage.length > 0) note(view.header.omitted, { at: 'usage', kept: 0, total: view.usage.length, why: 'cap' })
     view.usage = []
@@ -115,6 +125,7 @@ const SECTION_CUTS: readonly Cut[] = [
 
 /** In place of those, when the lead asked for one section: cuts of more rows, so it is never left out whole. */
 const MORE_ROW_CUTS: readonly Cut[] = [
+  cutLeftovers,
   ({ header, decisions }, over) => {
     if (decisions) trimOldest(header.omitted, 'decisions.flagged', decisions.flagged, over)
   },
@@ -134,6 +145,11 @@ const WORD_CUTS: readonly Cut[] = [
     shorten(view.header.omitted, 'requests.title', view.requests, 'title')
     shorten(view.header.omitted, 'ownerList.title', view.ownerList, 'title')
     shorten(view.header.omitted, 'todos.text', view.todos, 'text')
+  },
+  ({ header, ownerList }) => shorten(header.omitted, 'ownerList.note', ownerList.filter((one): one is typeof one & { note: string } => one.note !== undefined), 'note'),
+  ({ header, ownerList, requests }) => {
+    shortenInputs(header.omitted, 'ownerList.input', ownerList, SHORT_TEXT)
+    shortenInputs(header.omitted, 'requests.input', requests, SHORT_TEXT)
   },
 ]
 
@@ -156,7 +172,6 @@ const cutLongest: Cut = ({ header, cards, todos, requests, ownerList }, over) =>
  */
 const LEAD_CUTS: readonly Cut[] = [
   ({ header, cards }) => strip(header.omitted, 'cards.pulls', 'cap', cards, 'pulls'),
-  ({ header, ownerList }) => shorten(header.omitted, 'ownerList.note', ownerList.filter((one): one is typeof one & { note: string } => one.note !== undefined), 'note'),
   ...Array<Cut>(4).fill(cutLongest),
 ]
 
@@ -167,7 +182,7 @@ function trimOldest(omitted: Omitted[], at: string, rows: unknown[], over: numbe
   rows.reverse()
 }
 
-/** Takes rows off a list's end until `over` bytes are gone: the oldest of the history, and the last cards' pull requests. */
+/** Takes rows off a list's end until `over` bytes are gone: the oldest of the history and of what was left behind, and the last cards' pull requests. */
 function trim(omitted: Omitted[], at: string, rows: unknown[], over: number, total = rows.length): boolean {
   const before = rows.length
   for (let gone = 0; rows.length > 0 && gone < over; ) gone += bytesOf(rows.pop()) + 1
@@ -179,6 +194,13 @@ function trim(omitted: Omitted[], at: string, rows: unknown[], over: number, tot
 function shorten<K extends string>(omitted: Omitted[], at: string, all: { [key in K]: string }[], field: K): void {
   const long = all.filter(one => one[field].length > SHORT_TEXT)
   for (const one of long) one[field] = `${Array.from(one[field]).slice(0, SHORT_TEXT - 1).join('')}…`
+  if (long.length > 0) note(omitted, { at, kept: all.length - long.length, total: all.length, why: 'cap' })
+}
+
+/** The page offers no Allow on one of these before it has read it whole. */
+function shortenInputs(omitted: Omitted[], at: string, all: { input?: string }[], length = SHORT_INPUT): void {
+  const long = all.filter(({ input }) => input !== undefined && input.length > length)
+  for (const one of long) one.input = one.input!.slice(0, length)
   if (long.length > 0) note(omitted, { at, kept: all.length - long.length, total: all.length, why: 'cap' })
 }
 
@@ -204,8 +226,8 @@ function only(section: Section, { autonomy, errors, omitted, ...sections }: Gath
   return {
     ...(empty as Omit<ViewSections, 'autonomy'>),
     autonomy,
-    // What waits comes from the members, so a roster that is not there leaves nothing out of it.
-    errors: errors[tab] === undefined || section === 'requests' || section === 'ownerList' ? {} : { [tab]: errors[tab] },
+    // These come from the members, so a roster that is not there leaves nothing out of them.
+    errors: errors[tab] === undefined || ['requests', 'ownerList', 'leftovers'].includes(section) ? {} : { [tab]: errors[tab] },
     omitted: omitted.filter(({ at }) => at === 'autonomy' || at === section || at.startsWith(`${section}.`)),
   }
 }

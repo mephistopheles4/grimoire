@@ -469,7 +469,7 @@ test('C66: a lead whose roster, log and level the service does not hold gets its
   assert.deepEqual(view.header.errors, { sessions: VIEW_SAYS.unheld, pullRequests: VIEW_SAYS.unheld, decisions: VIEW_SAYS.unheld });
   const noLevel = { at: 'autonomy', kept: 0, total: 1, why: 'unavailable' };
   assert.deepEqual(view.header.omitted.find(({ at }) => at === 'autonomy'), noLevel);
-  for (const [section, errors] of [['cards', { sessions: VIEW_SAYS.unheld }], ['requests', {}], ['ownerList', {}], ['decisions', { decisions: VIEW_SAYS.unheld }]]) {
+  for (const [section, errors] of [['cards', { sessions: VIEW_SAYS.unheld }], ['requests', {}], ['ownerList', {}], ['leftovers', {}], ['decisions', { decisions: VIEW_SAYS.unheld }]]) {
     const { header } = await seen(lead, { section });
     assert.deepEqual([header.errors, header.omitted.find(({ at }) => at === 'autonomy')], [errors, noLevel], section);
   }
