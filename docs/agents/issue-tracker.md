@@ -1,7 +1,7 @@
 # Issue tracker: Linear
 
 Issues live on Linear, in team `Grimoire` (key `GRIM`), project `grimoire`
-(`P-GRIM-3`). Specs in force live in `docs/spec/`. Pull requests stay on GitHub,
+(`P-GRIM-3`). Pull requests stay on GitHub,
 `mephistopheles4/grimoire`; pass `-R mephistopheles4/grimoire` to every `gh`
 command that takes it.
 
@@ -18,7 +18,7 @@ command that takes it.
 - [Pull requests as a triage surface](#pull-requests-as-a-triage-surface)
 - [When a skill says "publish to the issue tracker"](#when-a-skill-says-publish-to-the-issue-tracker)
 - [When a skill says "fetch the relevant ticket"](#when-a-skill-says-fetch-the-relevant-ticket)
-- [Cut a spec into tickets: one item each, under the parent](#cut-a-spec-into-tickets-one-item-each-under-the-parent)
+- [Tickets: one item each, under the parent](#tickets-one-item-each-under-the-parent)
 - [Wayfinding operations](#wayfinding-operations)
 - [Older GitHub issues](#older-github-issues)
 - [Whose text counts](#whose-text-counts)
@@ -65,7 +65,7 @@ boundaries first.
   `Canceled`).
 - **Names:** an item is `GRIM-<n>`. Its PR is titled as a Conventional Commit with the id as its scope, such as
   `fix(GRIM-<n>): ...` or `feat(GRIM-<n>): ...`; `pr-title` fails any other
-  title, and only the owner adds `!` (spec 0040). Public
+  title, and only the owner adds `!` (checks-and-release C15). Public
   text cites the id with no link.
 - **Sign what you post** with your session's short label, such as `build-12`,
   never a path, a session id or a link.
@@ -210,9 +210,8 @@ Create a Linear item in team `GRIM`, project `grimoire`.
 
 `get_issue` with its `GRIM-<n>`, then `list_comments`.
 
-## Cut a spec into tickets: one item each, under the parent
+## Tickets: one item each, under the parent
 
-The parent item keeps the spec until its edit to the part's documents merges.
 A ticket never lives only as a section of the parent's description or a
 comment on it.
 

@@ -71,7 +71,7 @@ export type VoiceBrowserOptions = {
   pageMicDefaults?: Readonly<Record<string, readonly string[]>>
   /** Hears of one counted event: a refused socket, by its reason. Nothing else. */
   counted?(what: string): void
-  /** Here for the tests: what runs setup.mjs for the setup wizard (docs/spec/0054, S12). */
+  /** Here for the tests: what runs setup.mjs for the setup wizard (incantation C57). */
   setupRun?: RunSetup
   setupStart?: StartSetup
 }
@@ -212,10 +212,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (incantation C28). */
   let isInPaneNow = false
-  /** Whether the page open now was opened by `/incantation install`, so it opens on the setup's summary (docs/spec/0054, S14). */
+  /** Whether the page open now was opened by `/incantation install`, so it opens on the setup's summary (incantation C64). */
   let isSetupAsked = false
 
-  /** The setup wizard's acts (docs/spec/0054, S12). A listener of any chat or app holds the mic. */
+  /** The setup wizard's acts (incantation C57). A listener of any chat or app holds the mic. */
   const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
   const pageSound = openPageSound({ ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
   const web = openWeb({
@@ -367,7 +367,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         return { data: { said: POP_OUT_SAYS } }
       }
       case 'voice_setup':
-        // Never a phone's (S12).
+        // Never a phone's (incantation C62).
         if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
         return wizard.answer((inputs ?? {}) as Args)
       case 'voice_settings': {

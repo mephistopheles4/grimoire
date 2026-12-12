@@ -131,7 +131,7 @@ in the test rather than exempted by a wildcard.
 `skills/eagle-eye/lib/page-link.mjs`, and the same file in `skills/contract/scripts/`,
 gives a page to the browser from a server on
 `127.0.0.1`, for as long as the agent works on it. One server serves one page. The
-file on disk is not changed. [Spec 0024](../spec/0024-page-channel.md) is the design,
+file on disk is not changed. Its [part documents](../spec/page-link/01-philosophy.md) have the design,
 and `tests/page-link.test.mjs` holds what this section says.
 
 **What crosses.** Text from the page goes to a session, as data: what the person

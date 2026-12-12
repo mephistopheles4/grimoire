@@ -1,5 +1,5 @@
-// Tests of scripts/release.mjs (spec 0040, revision 3): the pull request title
-// check and the start of the required checks on release-please's pull request.
+// Tests of scripts/release.mjs (checks-and-release C14 to C18): the pull request title
+// check, the version move, and the shape of the release workflow.
 // The GitHub client is a fake, so nothing here reaches the network.
 
 import { test } from 'node:test';
@@ -28,9 +28,9 @@ function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {}
   };
 }
 
-// ---- the title (S4) ----
+// ---- the title ----
 
-test('C4: a Conventional Commit title is read for its type, scope and major', () => {
+test('a Conventional Commit title is read for its type, scope and major', () => {
   assert.deepEqual(parseTitle('fix(GRIM-295): the release job'), { type: 'fix', scope: 'GRIM-295', major: false });
   assert.deepEqual(parseTitle('feat: no scope'), { type: 'feat', scope: null, major: false });
   assert.deepEqual(parseTitle('feat(GRIM-1)!: a break'), { type: 'feat', scope: 'GRIM-1', major: true });
@@ -38,7 +38,7 @@ test('C4: a Conventional Commit title is read for its type, scope and major', ()
   for (const t of TYPES) assert.ok(parseTitle(`${t}: x`), t);
 });
 
-test('C4: a title that is no Conventional Commit subject is refused', async () => {
+test('a title that is no Conventional Commit subject is refused', async () => {
   for (const title of ['GRIM-285: npm-installed claude works', 'Fix: capital type', 'feat(GRIM-1):no space', 'feature: not a type', 'fix(): empty scope', '']) {
     assert.equal(parseTitle(title), null, title);
     const r = await judge({ api: fakeApi({ pull: { title } }), repo: 'o/r', number: 5, ownerId: OWNER, read: base });
@@ -46,30 +46,30 @@ test('C4: a title that is no Conventional Commit subject is refused', async () =
   }
 });
 
-// ---- the major (S5) ----
+// ---- the major ----
 
 const renamed = (to, actor) => ({ event: 'renamed', rename: { from: 'x', to }, actor: { id: actor } });
 
-test('C5: a "!" the owner set stands, as author or by a rename', async () => {
+test('a "!" the owner set stands, as author or by a rename', async () => {
   const title = 'feat(GRIM-1)!: a break';
   assert.deepEqual((await judge({ api: fakeApi({ pull: { title, user: { id: OWNER } } }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems, []);
   assert.deepEqual((await judge({ api: fakeApi({ pull: { title }, events: [renamed(title, OWNER)] }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems, []);
 });
 
-test('C5: a "!" another account set is refused, the last rename to this title counting', async () => {
+test('a "!" another account set is refused, the last rename to this title counting', async () => {
   const title = 'feat(GRIM-1)!: a break';
   const r = await judge({ api: fakeApi({ pull: { title } }), repo: 'o/r', number: 5, ownerId: OWNER, read: base });
   assert.equal(r.problems.length, 1);
-  assert.match(r.problems[0], /\(spec 0040, S5\)/);
+  assert.match(r.problems[0], /\(checks-and-release C15\)/);
   // The owner renamed it, an agent renamed it away and back.
   const events = [renamed(title, OWNER), renamed('feat(GRIM-1): no break', AGENT), renamed(title, AGENT)];
   assert.equal(titleSetBy({ title, user: { id: OWNER } }, events), AGENT);
   const byRename = (await judge({ api: fakeApi({ pull: { title, user: { id: OWNER } }, events }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems;
   assert.equal(byRename.length, 1);
-  assert.match(byRename[0], /\(spec 0040, S5\)/);
+  assert.match(byRename[0], /\(checks-and-release C15\)/);
 });
 
-test('C5: what release-please reads past the title, in a commit\'s body or the pull request\'s, is refused', async () => {
+test('what release-please reads past the title, in a commit\'s body or the pull request\'s, is refused', async () => {
   const markers = [
     ['BREAKING CHANGE: gone', /a BREAKING CHANGE note/],
     ['BREAKING-CHANGE: gone', /a BREAKING CHANGE note/],
@@ -90,18 +90,18 @@ test('C5: what release-please reads past the title, in a commit\'s body or the p
   assert.deepEqual(prose.problems, []);
 });
 
-test('C5: only a pull request the owner\'s account opened changes release-please\'s config', async () => {
+test('only a pull request the owner\'s account opened changes release-please\'s config', async () => {
   const files = ['release-please-config.json'];
   assert.match((await judge({ api: fakeApi({ files }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems[0], /changes release-please-config\.json/);
   assert.deepEqual((await judge({ api: fakeApi({ files, pull: { user: { id: OWNER } } }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems, []);
 });
 
-// ---- only release-please's pull request moves the version (C21) ----
+// ---- only release-please's pull request moves the version (checks-and-release C16) ----
 
 const at = v => ({ [`${H}:${ROOT_MANIFESTS[0]}`]: manifestText(v) });
 const pr = (ref, full = 'o/r') => ({ number: 9, head: { ref, sha: H, repo: { full_name: full } } });
 
-test('C21: a pull request that moves the version from any branch but release-please\'s is refused', async () => {
+test('a pull request that moves the version from any branch but release-please\'s is refused', async () => {
   const api = fakeApi({ files: ROOT_MANIFESTS, fileAt: at('9.0.0') });
   assert.match(await versionMoveProblem({ api, repo: 'o/r', pull: pr('fix/1-x'), read: base }), /moves the version in \.claude-plugin\/plugin\.json from 0\.305\.0 to 9\.0\.0, and only release-please's pull request/);
   assert.match(await versionMoveProblem({ api, repo: 'o/r', pull: pr(RP, 'fork/r'), read: base }), /only release-please's pull request/);
@@ -109,7 +109,7 @@ test('C21: a pull request that moves the version from any branch but release-ple
   assert.equal(await versionMoveProblem({ api: fakeApi({ files: ROOT_MANIFESTS, fileAt: at('0.305.1') }), repo: 'o/r', pull: pr(`${RP}--components--grimoire`), read: base }), null);
 });
 
-test('C21: release-please\'s record, or one other root manifest, moved alone is a move too', async () => {
+test('release-please\'s record, or one other root manifest, moved alone is a move too', async () => {
   const rec = '.release-please-manifest.json';
   const readAll = rel => (rel === rec ? '{ ".": "0.305.0" }\n' : rel.endsWith('plugin.json') ? manifestText('0.305.0') : null);
   // Only the record moves; every manifest stays at the base's version.
@@ -121,22 +121,22 @@ test('C21: release-please\'s record, or one other root manifest, moved alone is 
   assert.match(said, /to a version that is no MAJOR\.MINOR\.PATCH/);
   assert.doesNotMatch(said, /spoofed/);
   const broken = fakeApi({ files: [rec], fileAt: { [`${H}:${rec}`]: '{ "spoofed' } });
-  assert.equal(await versionMoveProblem({ api: broken, repo: 'o/r', pull: pr('fix/1-x'), read: readAll }), ".release-please-manifest.json at the pull request's head is not JSON (spec 0040, S4)");
+  assert.equal(await versionMoveProblem({ api: broken, repo: 'o/r', pull: pr('fix/1-x'), read: readAll }), ".release-please-manifest.json at the pull request's head is not JSON (checks-and-release C16)");
   const codex = fakeApi({ files: [ROOT_MANIFESTS[2]], fileAt: { [`${H}:${ROOT_MANIFESTS[2]}`]: manifestText('9.0.0') } });
   assert.match(await versionMoveProblem({ api: codex, repo: 'o/r', pull: pr('fix/1-x'), read: readAll }), /in \.codex-plugin\/plugin\.json from 0\.305\.0 to 9\.0\.0/);
 });
 
-test('C21: release-please\'s pull request moves the version by one step, and no more', async () => {
+test('release-please\'s pull request moves the version by one step, and no more', async () => {
   assert.equal(await versionMoveProblem({ api: fakeApi({ files: ROOT_MANIFESTS, fileAt: at('0.305.1') }), repo: 'o/r', pull: pr(RP), read: base }), null);
   assert.match(await versionMoveProblem({ api: fakeApi({ files: ROOT_MANIFESTS, fileAt: at('0.305.7') }), repo: 'o/r', pull: pr(RP), read: base }), /no one patch, minor or major step/);
 });
 
-test('C21: a pull request that leaves the version alone is not judged by it', async () => {
+test('a pull request that leaves the version alone is not judged by it', async () => {
   assert.equal(await versionMoveProblem({ api: fakeApi({ files: ['skills/a.md'] }), repo: 'o/r', pull: pr('fix/1-x'), read: base }), null);
   assert.equal(await versionMoveProblem({ api: fakeApi({ files: [ROOT_MANIFESTS[0]], fileAt: at('0.305.0') }), repo: 'o/r', pull: pr('fix/1-x'), read: base }), null);
 });
 
-test('C5: release-please\'s own pull request passes with its title, and gets no pass for a "!"', async () => {
+test('release-please\'s own pull request passes with its title, and gets no pass for a "!"', async () => {
   const head = { ref: RP, sha: H, repo: { full_name: 'o/r' } };
   assert.deepEqual((await judge({ api: fakeApi({ pull: { title: 'chore(main): release 1.0.0', head }, files: ROOT_MANIFESTS, fileAt: at('1.0.0') }), repo: 'o/r', number: 9, ownerId: OWNER, read: base })).problems, []);
   assert.match((await judge({ api: fakeApi({ pull: { title: 'feat(GRIM-9)!: x', head } }), repo: 'o/r', number: 9, ownerId: OWNER, read: base })).problems[0], /only the repository owner/);
@@ -152,13 +152,13 @@ function envFor(t, extra) {
   return { env: { GITHUB_REPOSITORY: 'o/r', OWNER_ID: String(OWNER), ...extra }, dir };
 }
 
-test('C4: the title command fails a bad title and passes a good one', async t => {
+test('the title command fails a bad title and passes a good one', async t => {
   const { env, dir } = envFor(t, { PR_NUMBER: '5' });
   assert.equal(await main('title', { env, api: () => fakeApi({ pull: { title: 'GRIM-5: old form' } }), root: dir }), 1);
   assert.equal(await main('title', { env, api: () => fakeApi({ pull: { title: 'fix(GRIM-5): new form' } }), root: dir }), 0);
 });
 
-test('C19: started by hand, the title command judges each open pull request whose head is the commit, and only those', async t => {
+test('started by hand, the title command judges each open pull request whose head is the commit, and only those', async t => {
   const sha = 'b'.repeat(40);
   const { env, dir } = envFor(t, { DISPATCH_SHA: sha });
   const api = fakeApi({ pull: { title: 'not conventional' } });
@@ -168,14 +168,14 @@ test('C19: started by hand, the title command judges each open pull request whos
   assert.equal(await main('title', { env, api: () => api, root: dir }), 0, 'one at another head, or closed, is not');
 });
 
-test('C5: through the command, the owner\'s "!" stands and another account\'s fails', async t => {
+test('through the command, the owner\'s "!" stands and another account\'s fails', async t => {
   const title = 'feat(GRIM-5)!: a break';
   const { env, dir } = envFor(t, { PR_NUMBER: '5' });
   assert.equal(await main('title', { env, api: () => fakeApi({ pull: { title, user: { id: OWNER } } }), root: dir }), 0);
   assert.equal(await main('title', { env, api: () => fakeApi({ pull: { title } }), root: dir }), 1);
 });
 
-test('C7: each level bumps its part and resets the ones below', () => {
+test('each level bumps its part and resets the ones below', () => {
   assert.equal(bumpVersion('0.305.4', 'patch'), '0.305.5');
   assert.equal(bumpVersion('0.305.4', 'minor'), '0.306.0');
   assert.equal(bumpVersion('0.305.4', 'major'), '1.0.0');
@@ -209,16 +209,16 @@ test('a manifest that is a link is refused', t => {
   assert.throws(() => readManifest(dir)(ROOT_MANIFESTS[0]), /is not a plain file/);
 });
 
-// ---- the workflows (C3, C12, C19) ----
+// ---- the workflows (checks-and-release C17 and C18) ----
 
 const workflow = name => readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', name), 'utf8');
 
-test('C3: the required workflows can be started by hand', () => {
+test('the required workflows can be started by hand', () => {
   for (const name of RELEASE_CHECKS) assert.match(workflow(name), /^on:\n(?:.*\n)*?  workflow_dispatch:\n/m, name);
   assert.match(workflow('pr-title.yml'), /types: \[opened, edited, synchronize, reopened\]/, 'a title edit runs the check again');
 });
 
-test('C12: the release workflow holds no secret, variable, environment or app token, and pins release-please', () => {
+test('the release workflow holds no secret, variable, environment or app token, and pins release-please', () => {
   const w = workflow('release.yml');
   assert.doesNotMatch(w, /\bsecrets\b/);
   assert.doesNotMatch(w, /\bvars\b/);
@@ -228,7 +228,7 @@ test('C12: the release workflow holds no secret, variable, environment or app to
   assert.match(w, /token: \$\{\{ github\.token \}\}/);
 });
 
-test('C19: the release workflow starts no other workflow: the release pull request\'s own pull_request runs are its checks', () => {
+test('the release workflow starts no other workflow: the release pull request\'s own pull_request runs are its checks', () => {
   const w = workflow('release.yml');
   // One job, release, whose only step is the pinned release-please action.
   const jobs = w.slice(w.search(/^jobs:\n/m));
@@ -241,7 +241,7 @@ test('C19: the release workflow starts no other workflow: the release pull reque
   for (const name of RELEASE_CHECKS) assert.match(workflow(name), /^on:\n(?:.*\n)*?  pull_request:\n/m, name);
 });
 
-test('C18: release-please bumps the three root manifests from one record of the version', () => {
+test('release-please bumps the three root manifests from one record of the version', () => {
   const root = join(import.meta.dirname, '..');
   const config = JSON.parse(readFileSync(join(root, 'release-please-config.json'), 'utf8'));
   const pkg = config.packages['.'];

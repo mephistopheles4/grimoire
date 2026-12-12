@@ -1,4 +1,4 @@
-// Tests of the setup wizard's page tool, `voice_setup` (docs/spec/0054, S12, claims 13 to 15 and 17), on the
+// Tests of the setup wizard's page tool, `voice_setup` (incantation C57, C62, C66 and C67), on the
 // voice server, with setup.mjs replaced by a fake that records each run and answers as the real one does.
 
 import { test } from 'node:test';
@@ -30,7 +30,7 @@ function fakeSetup(answers = {}) {
   return { runs, starts, run, start };
 }
 
-test('0054 claim 13: voice_setup is the page\'s alone, and no answer\'s text holds a mic\'s name', async () => {
+test('incantation C62: voice_setup is the page\'s alone, and no answer\'s text holds a mic\'s name', async () => {
   const fake = fakeSetup({ 'wizard devices': { code: 0, stdout: `${JSON.stringify(MICS)}\n` } });
   for (const app of ['antigravity', 'codex']) {
     const it = await connection({ app, setupRun: fake.run, setupStart: fake.start });
@@ -49,7 +49,7 @@ test('0054 claim 13: voice_setup is the page\'s alone, and no answer\'s text hol
   assert.ok(fake.runs.every(args => args.every(a => !a.includes('Desk'))), 'no name on a command line');
 });
 
-test('0054 claim 13: a refusal comes with setup.mjs\'s own next step', async () => {
+test('incantation C62: a refusal comes with setup.mjs\'s own next step', async () => {
   const fake = fakeSetup({
     'wizard state': { code: 0, stdout: '{"set":false,"hearing":"parakeet","runtime":false}\n' },
     'wizard hear': { code: 1, stdout: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.\n' },
@@ -62,7 +62,7 @@ test('0054 claim 13: a refusal comes with setup.mjs\'s own next step', async () 
   setup.close();
 });
 
-test('0054 claim 14: install starts one runtime install with the model named, and progress follows its own lines to the end', async () => {
+test('incantation C67: install starts one runtime install with the model named, and progress follows its own lines to the end', async () => {
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false } });
@@ -85,7 +85,7 @@ test('0054 claim 14: install starts one runtime install with the model named, an
   assert.ok(fake.starts[1].stopped, 'the server ending ends the install');
 });
 
-test('0054 claim 15: level keeps one capture of the mic named while the page asks, answers digits alone, and ends it when the page stops asking', async () => {
+test('incantation C62: level keeps one capture of the mic named while the page asks, answers digits alone, and ends it when the page stops asking', async () => {
   const fake = fakeSetup();
   let clock = 0;
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start, now: () => clock });
@@ -111,7 +111,7 @@ test('0054 claim 15: level keeps one capture of the mic named while the page ask
   setup.close();
 });
 
-test('0054 claim 15: while voice is on, level, hear and play are refused, and nothing opens the mic or the speaker', async () => {
+test('incantation C62: while voice is on, level, hear and play are refused, and nothing opens the mic or the speaker', async () => {
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => true, run: fake.run, start: fake.start });
   for (const args of [{ act: 'level', mic: '0', stamp: STAMP }, { act: 'hear', mic: '0', stamp: STAMP, hearing: 'cohere' }, { act: 'play', voice: 'everly' }]) {
@@ -132,7 +132,7 @@ test('0054 claim 15: while voice is on, level, hear and play are refused, and no
   assert.deepEqual(served.starts, [], 'no capture started');
 });
 
-test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and the model', async () => {
+test('incantation C57: choose runs setup.mjs choose with the mic, the voice and the model', async () => {
   const fake = fakeSetup({ 'choose 1': { code: 0, stdout: 'setup: saved. Run /incantation in a session.\n' } });
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   assert.deepEqual(await setup.answer({ act: 'choose', mic: '1', stamp: STAMP, voice: 'everly', hearing: 'cohere' }), { data: { chosen: true } });
@@ -143,7 +143,7 @@ test('0054 claim 17: choose runs setup.mjs choose with the mic, the voice and th
   setup.close();
 });
 
-test('0054 claim 24: open_voice with setup opens the page on the setup, until an open without it; held while voice is on', async () => {
+test('incantation C64: open_voice with setup opens the page on the setup, until an open without it; held while voice is on', async () => {
   for (const app of ['antigravity', 'codex']) {
     let mic = null;
     const it = await connection({ app, readMic: () => mic });
@@ -225,7 +225,7 @@ test('GRIM-386: the mic list devices made goes to the next level capture on its 
   setup.close();
 });
 
-test('0054 claim 31: play answers when the sound starts, with how long it plays, one Play at a time; a run that ends first gives its refusal', async () => {
+test('incantation C66: play answers when the sound starts, with how long it plays, one Play at a time; a run that ends first gives its refusal', async () => {
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   const first = setup.answer({ act: 'play', voice: 'everly' });
@@ -252,7 +252,7 @@ test('0054 claim 31: play answers when the sound starts, with how long it plays,
   assert.equal(fake.starts[2].stopped, true, 'closing ends a Play under way');
 });
 
-test('0054 claim 32: stop ends the Play under way through its stdin, and stops the run if it has not ended a second later', async t => {
+test('incantation C66: stop ends the Play under way through its stdin, and stops the run if it has not ended a second later', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });

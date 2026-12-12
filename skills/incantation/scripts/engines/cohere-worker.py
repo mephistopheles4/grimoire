@@ -1,4 +1,4 @@
-# Cohere Transcribe 2.0 nano worker (docs/spec/0054, S4 and S5). Loads the q4 ONNX encoder and
+# Cohere Transcribe 2.0 nano worker (incantation C60 and C61). Loads the q4 ONNX encoder and
 # decoder once and keeps them warm. One JSON line in per turn ({"pcm": base64 16-bit mono 16 kHz}),
 # one JSON line out ({"ok": true, "text": ..., "lang": ...} or {"ok": false}); {"ready": true} after
 # its warm-up. The language of each turn is read from the decoder's scores at the prompt's language

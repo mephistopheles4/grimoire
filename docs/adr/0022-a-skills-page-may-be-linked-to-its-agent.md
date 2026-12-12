@@ -1,7 +1,7 @@
 # A skill's page may be linked to its agent, through a server on this machine
 
 Accepted when the owner merges GRIM-150, from
-[spec 0024](../spec/0024-page-channel.md). The skills had no server, and their
+[spec 0024](https://github.com/mephistopheles4/grimoire/blob/7b4db86e/docs/spec/0024-page-channel.md). The skills had no server, and their
 pages made no network request. Both stay true of the file that a renderer writes.
 
 **The need.** The owner's words, 2026-12-04:

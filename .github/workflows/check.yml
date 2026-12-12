@@ -50,7 +50,7 @@
 # FULL: github.event_name != 'pull_request' || !github.event.pull_request.draft
 #
 # **Not on the publishing path.** `contents: read` and no secret. The one
-# workflow that writes to main is release.yml (spec 0040); the help site deploys
+# workflow that writes to main is release.yml (checks-and-release C17); the help site deploys
 # from the site branch.
 
 name: check
@@ -221,7 +221,7 @@ jobs:
           pactl load-module module-null-sink sink_name=dip
           pactl set-default-sink dip
           "$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py
-      # Cohere, the hearing a person may choose in place of Parakeet (docs/spec/0054):
+      # Cohere, the hearing a person may choose in place of Parakeet (incantation C59):
       # installed beside the rest, then its worker hears one English and one French
       # line, spoken by the runner's own speech synthesis, and must name each language.
       # Nothing caches the runtime here, so the 546 MB come down each time.
@@ -431,7 +431,7 @@ jobs:
       - name: Other sound goes down and comes back, through CoreAudio
         if: steps.runtime.outputs.run == 'true'
         run: '"$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py'
-      # Cohere, the hearing a person may choose in place of Parakeet (docs/spec/0054):
+      # Cohere, the hearing a person may choose in place of Parakeet (incantation C59):
       # installed beside the rest, then its worker hears one English and one French
       # line, spoken by the runner's own speech synthesis, and must name each language.
       # Nothing caches the runtime here, so the 546 MB come down each time.

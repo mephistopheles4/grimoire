@@ -102,7 +102,7 @@ export function writeWhole(path, text) {
   }
 }
 
-// Phonon's English voices (docs/spec/0054, S12): every voice of the pinned catalog whose language is `en`,
+// Phonon's English voices (incantation C65): every voice of the pinned catalog whose language is `en`,
 // as [profile id, name, catalog voice_id], Everly first as the default and the rest in the catalog's order.
 // Kept in lib.mjs so settings validation and setup never create a cycle with engines/ or runtime/; the pins
 // in runtime/pins.mjs fetch each one's file, and brigade/voice/settings.ts keeps the same ids.
@@ -152,11 +152,11 @@ export const phononVoiceId = profile => (isProfile(profile) ? PHONON_ENGLISH.fin
 /** A voice's file in the Phonon part, as runtime/pins.mjs names it: Everly's is required, every other optional. */
 export const voiceFile = profile => (isProfile(profile) ? `voices/${phononVoiceId(profile)}.safetensors` : undefined);
 
-// The language each voice speaks (docs/spec/0054, S5). Every Phonon voice offered is English.
+// The language each voice speaks (incantation C61). Every Phonon voice offered is English.
 const VOICE_LANGUAGES = Object.freeze(Object.fromEntries(PHONON_ENGLISH.map(([id]) => [id, 'en'])));
 export const voiceLanguage = profile => (isProfile(profile) ? VOICE_LANGUAGES[profile] ?? null : null);
 
-/** The rule of a turn (docs/spec/0054, S5): Wisp answers in the language just spoken when a kept
+/** The rule of a turn (incantation C61): Wisp answers in the language just spoken when a kept
  *  voice speaks it, and otherwise in the main voice's language. */
 export const answerLanguage = (spoken, voiceLanguages, mainLanguage) => (voiceLanguages.includes(spoken) ? spoken : mainLanguage);
 
@@ -285,7 +285,7 @@ export const SETTINGS_KEYS = {
   customCues: isCustomCues,
   nameGatedCues: v => typeof v === 'boolean',
   proactiveGroup: v => typeof v === 'boolean',
-  // The hearing model (docs/spec/0054, S4). Written only when it is Cohere: no key is Parakeet,
+  // The hearing model (incantation C59). Written only when it is Cohere: no key is Parakeet,
   // so a settings file without it reads the same on an older grimoire.
   hearing: v => v === 'cohere',
 };

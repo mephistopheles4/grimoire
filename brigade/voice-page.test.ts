@@ -271,7 +271,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0054 claim 24: `/incantation install` typed here opens the page on the setup and goes on to the skill; from elsewhere it opens none', async ($, on) => {
+  test('incantation C64: `/incantation install` typed here opens the page on the setup and goes on to the skill; from elsewhere it opens none', async ($, on) => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)
     await typed($, ' Install ')
@@ -285,7 +285,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0054 claim 24: with no Browser pane, `/incantation install` opens the default browser on the setup', async ($, on) => {
+  test('incantation C64: with no Browser pane, `/incantation install` opens the default browser on the setup', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await typed($, 'install')

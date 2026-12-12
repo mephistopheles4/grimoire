@@ -1,63 +1,42 @@
-// The spec index check (claims C8a to C8c of the spec on issue 581 of the-pact,
-// from its parent 574): docs/spec/README.md names every spec file in its folder
-// under "## All specs", once, and holds both its sections. Whose text counts is
-// not this check's job: it reads the working tree.
+// Each part's folder under docs/spec/ holds its four documents, and the index
+// links each one (docs/spec/README.md, "A part's four documents").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'spec');
-const READ_FIRST = '## Read these first';
-const ALL = '## All specs';
-// A counted index line: a bullet whose text is a link; group 1 is the target.
-const FILE_LINE = /^- \[[^\]]*\]\(([^)]+)\)/;
+const DOCS = ['01-philosophy.md', '02-design-patterns.md', '03-modules.md', '04-claims.md'];
 
-// The spec files of a folder listing: top-level `*.md` but README.md.
-const specFiles = names => names.filter(n => n.endsWith('.md') && n !== 'README.md');
-
-// One problem line per fault in the index, none when it is whole. `readme` is null when the file is missing.
-function indexProblems(files, readme) {
-  if (readme === null) return ['docs/spec/README.md: missing'];
-  const lines = readme.split(/\r?\n/);
-  const problems = [READ_FIRST, ALL].filter(h => !lines.includes(h)).map(h => `docs/spec/README.md: missing section "${h}"`);
-  const start = lines.indexOf(ALL);
-  const section = start < 0 ? [] : lines.slice(start + 1);
-  const end = section.findIndex(l => l.startsWith('## '));
-  const counted = (end < 0 ? section : section.slice(0, end)).map(l => FILE_LINE.exec(l)?.[1]).filter(Boolean);
-  for (const f of files) {
-    const n = counted.filter(t => t === f).length;
-    if (n === 0) problems.push(`${f}: no line under "${ALL}"`);
-    if (n > 1) problems.push(`${f}: ${n} lines under "${ALL}", want one`);
+// One problem for each fault: `parts` is each folder's file names by its name.
+function problems({ parts, readme }) {
+  const out = [];
+  for (const [part, names] of Object.entries(parts)) {
+    for (const d of DOCS) {
+      if (!names.includes(d)) out.push(`docs/spec/${part}/${d}: missing\nNEXT: Write it, or remove the part's folder.`);
+      else if (!readme.includes(`(${part}/${d})`)) out.push(`docs/spec/${part}/${d}: no link in docs/spec/README.md\nNEXT: Link it from the part's line under "## Parts".`);
+    }
   }
-  return problems;
+  return out;
 }
 
-const README = ['# Specs', '', READ_FIRST, '', 'None yet.', '', ALL, '', '- [0002-b](0002-b.md) — second', '- history: [#9](https://example.test/9) — old', '- [0001-a](0001-a.md) — first', ''].join('\n');
-
-test('C8a the real docs/spec folder is whole', () => {
-  assert.ok(existsSync(dir), 'docs/spec/ is missing');
-  const readme = existsSync(join(dir, 'README.md')) ? readFileSync(join(dir, 'README.md'), 'utf8') : null;
-  assert.deepEqual(indexProblems(specFiles(readdirSync(dir)), readme), []);
+test('each part under docs/spec has its four documents, linked from the README', () => {
+  const parts = Object.fromEntries(readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isDirectory()).map(e => [e.name, readdirSync(join(dir, e.name))]));
+  assert.ok(Object.keys(parts).length, 'docs/spec has no part folder');
+  assert.deepEqual(problems({ parts, readme: readFileSync(join(dir, 'README.md'), 'utf8') }), []);
 });
 
-test('C8b a spec file with no line, a spec file with two lines, a missing section and a missing README are each a problem', () => {
-  assert.deepEqual(specFiles(['README.md', '0001-a.md', 'notes.txt', 'sub']), ['0001-a.md']);
-  assert.deepEqual(indexProblems(['0001-a.md', '0002-b.md', '0003-c.md'], README), ['0003-c.md: no line under "## All specs"']);
-  const twice = README.replace('- [0001-a](0001-a.md) — first', '- [0001-a](0001-a.md) — first\n- [0001-a](0001-a.md) — again');
-  assert.deepEqual(indexProblems(['0001-a.md', '0002-b.md'], twice), ['0001-a.md: 2 lines under "## All specs", want one']);
-  assert.deepEqual(indexProblems([], README.replace(READ_FIRST, `${READ_FIRST} (old)`)), ['docs/spec/README.md: missing section "## Read these first"']);
-  assert.deepEqual(indexProblems([], README.replace(ALL, `${ALL} (old)`)), ['docs/spec/README.md: missing section "## All specs"']);
-  assert.deepEqual(indexProblems(['0001-a.md'], README.replace('(0001-a.md)', '(old/0001-a.md)')), ['0001-a.md: no line under "## All specs"']);
-  assert.deepEqual(indexProblems([], null), ['docs/spec/README.md: missing']);
-});
-
-test('C8c a well-formed index passes: a history line, CRLF, a link under both sections, no specs', () => {
-  assert.deepEqual(indexProblems(['0001-a.md', '0002-b.md'], README), []);
-  assert.deepEqual(indexProblems(['0001-a.md', '0002-b.md'], README.replace(/\n/g, '\r\n')), []);
-  const both = README.replace('None yet.', '- [0001-a](0001-a.md) — read first');
-  assert.deepEqual(indexProblems(['0001-a.md', '0002-b.md'], both), []);
-  assert.deepEqual(indexProblems(['0001-a.md', '0002-b.md'], `${README}\n## Later\n\n- [0001-a](0001-a.md) — beyond the section\n`), []);
-  assert.deepEqual(indexProblems([], ['# Specs', READ_FIRST, 'None yet.', ALL, 'None yet.'].join('\n')), []);
+test('a missing document and one with no link are each a problem with its next step', () => {
+  const whole = { parts: { one: DOCS }, readme: DOCS.map(d => `[x](one/${d})`).join(' ') };
+  assert.deepEqual(problems(whole), []);
+  for (const [change, what] of [
+    [{ parts: { one: DOCS.slice(1) } }, 'docs/spec/one/01-philosophy.md: missing'],
+    [{ readme: whole.readme.replace('one/04', 'two/04') }, 'docs/spec/one/04-claims.md: no link in docs/spec/README.md'],
+  ]) {
+    const found = problems({ ...whole, ...change }).map(p => p.split('\nNEXT: '));
+    assert.deepEqual(found.map(p => p[0]), [what]);
+    assert.ok(found[0][1], `${what}: no NEXT: line`);
+  }
 });
