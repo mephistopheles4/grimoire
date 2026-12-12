@@ -112,8 +112,9 @@ export const APP_TOOLS: Tool[] = [
     search: text,
     skipped: { type: 'array', maxItems: MAX_ENTRIES, items: text },
     includeMic: { type: 'boolean' },
-    // The members whose messages the page shows, and what it drew last, by its own id, for a held call (docs/adr/0075).
+    // The members whose messages the page shows.
     reading: { type: 'array', maxItems: MAX_ENTRIES, items: text },
+    // For a held call (docs/adr/0075): the page's own id, and the `epoch` and `version` of the answer it drew last.
     page: text,
     epoch: text,
     version: { type: 'integer', minimum: 1 },

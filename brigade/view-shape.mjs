@@ -101,7 +101,8 @@ const SECTIONS = {
 const FRAME = shape({
   header: shape({
     schema: is(value => value === VIEW_SCHEMA),
-    // The service's start, and a number that names what this lead's snapshot for this audience holds: the same content has the same number.
+    // The service's start, and a number that names what its answer holds, what stands beside the snapshot
+    // included. Content that this lead's snapshots had lately keeps its number.
     epoch: TEXT, version: NUMBER,
     // The lead's Brigade id, never its session's.
     lead: TEXT,

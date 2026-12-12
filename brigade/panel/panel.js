@@ -115,7 +115,7 @@
 
   /** Tells this page's held question from that of another page on the same connection. It is no secret. */
   const PAGE = `p${Math.random().toString(36).slice(2)}`;
-  /** The least time between two questions, and the time before the next one when one got no answer. */
+  /** The least time between two questions, and the time before the next one when one failed. */
   const LEAST = 500;
   const AGAIN = 2500;
   let loops = 0; // the newest run of the loop in `refresh`, which ends the one before
@@ -137,7 +137,7 @@
     nextLook = setTimeout(refresh, next === undefined ? AGAIN : Math.max(0, began + LEAST - Date.now()), next);
   }
 
-  /** One question. Answers what names the answer, or undefined when there is nothing to go on from. */
+  /** One question. Hands back the `epoch` and `version` to ask with next, or undefined when there are none. */
   async function look(drawn) {
     const mine = ++turn;
     const of = ui;
@@ -161,6 +161,7 @@
     misses = 0;
     if (data.unchanged) {
       snapAt = Date.now();
+      render(); // The ages and the times that are left go on.
       return drawn;
     }
     if (mine < drawnTurn) return undefined; // A newer answer is drawn already.
@@ -185,14 +186,17 @@
       its.isAsking = true;
       const from = its.messages.at(-1)?.n;
       host.call('panel_member_messages', { ...(lead === undefined ? {} : { lead }), member: id, ...(from === undefined ? {} : { from }) }, true).then(({ data, hasEnded: isOver }) => {
-        its.isAsking = false;
+        its.isAsking = !data; // After a failure nothing asks for it before the time below.
         if (of !== ui || hasEnded) return;
         if (isOver) return end();
         its.isLost = !data;
         if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, wrote });
         render();
         if (data) readWritten(); // It can have written more meanwhile.
-        else setTimeout(() => of === ui && readWritten(), AGAIN);
+        else setTimeout(() => {
+          its.isAsking = false;
+          if (of === ui && !document.hidden) readWritten();
+        }, AGAIN);
       });
     }
   }

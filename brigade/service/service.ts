@@ -236,7 +236,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - wakes.held()) + web.answering() + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes }, who, cancel.signal)
+          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes }, who, cancel.signal)
           // The lead's inbox entries an answer carries leave only once it is written (spec 0055, S5.4).
           writeAnswer(socket, reply, isWritten => members.written(cancel.signal, isWritten))
         } finally {
@@ -255,13 +255,17 @@ export async function startService({ place, version, settings, harnesses = new M
     restartNow = true
   }
 
-  /** What a restart waits for. A call that waits for a press, a wake or a change of the view is not answered yet either, and holds up nothing. */
-  const isBusy = () => answering > seats.held() + wakes.held() + panel.held('app') || web.answering() > panel.held('browser') || voice.answering() > 0 || members.held() > 0
+  /** The calls over the pipe that wait for a press, a wake or a change of the view. Each is answered as the service ends, so none is cut off and none holds a restart up. */
+  const waiting = () => seats.held() + wakes.held() + panel.held('app')
+  /** What a restart waits for. */
+  const isBusy = () => answering > waiting() || web.answering() > panel.held('browser') || voice.answering() > 0 || members.held() > 0
 
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
+    // The web server's close cuts off what it has not answered, so a held page call is answered first, which looks here again.
+    if (restartWanted && !restartNow && !isBusy() && panel.held('browser') > 0) return panel.letGo()
     if (restartWanted && (restartNow || !isBusy())) return end(isCopyChanged && newer === undefined ? 'copy' : 'restart')
     if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
@@ -279,7 +283,7 @@ export async function startService({ place, version, settings, harnesses = new M
     code.close()
     wakes.close()
     pullRequests.close()
-    // Before the web server closes, so that a page in a browser gets its answer.
+    // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
     panel.letGo()
     web.close()
     voice.close()

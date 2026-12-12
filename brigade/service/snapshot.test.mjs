@@ -74,6 +74,8 @@ test('C60: a snapshot has its whole header, passes its own check for each audien
   }
   const numbers = [1, 2, 1, 2].map(n => snapshots.seal('e'.repeat(32), 'page', gathered(state), { leads: n }).header.version);
   assert.deepEqual(numbers, [1, 2, 1, 2], 'what stands beside it counts, and what comes back has the number it had');
+  const more = Array.from({ length: 70 }, (_, n) => snapshots.seal('e'.repeat(32), 'page', gathered(state), { leads: 10 + n }).header.version);
+  assert.equal(new Set([...numbers, ...more]).size, 72, 'new content has a new number, also past the 64 that are kept');
   assert.notEqual(openSnapshots(assert.fail).seal(ID, 'page', gathered(state)).header.epoch, snapshots.seal(ID, 'page', gathered(state)).header.epoch);
 });
 

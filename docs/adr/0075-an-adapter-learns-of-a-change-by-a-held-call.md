@@ -8,8 +8,8 @@ timer costs work while nothing changes, and is late when something does.
 
 **Decision.** The service gives each answer a `version`, a number that names
 its content for that lead. New content gets the next number, and content that
-comes back has the number it had. It also keeps an `epoch`, a random id made
-at each start. An adapter asks with the `epoch` and `version` it last drew.
+comes back has the number it had, while it is among the last 64. It also keeps
+an `epoch`, a random id made at each start. An adapter asks with the `epoch` and `version` it last drew.
 The service answers at once when the epoch differs or the snapshot built now
 differs. Otherwise it holds the call until one does, or for 20 seconds, and
 then answers that nothing changed. The adapter draws and asks again. One held

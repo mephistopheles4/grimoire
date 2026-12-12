@@ -395,6 +395,15 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return micSeen && Date.now() - micSeen.at < MIC_GAP_MS ? { isMuted: micSeen.isMuted } : null
   }
 
+  /** What names the newest message of a member. One whose messages cannot be read has a name of its own, so the page asks for them and says so in its row. */
+  function wroteOf(id: string): string {
+    try {
+      return wroteMark(members.messages(id))
+    } catch {
+      return 'unread'
+    }
+  }
+
   /** What the page shows of the asker's lead, or of none, with what stands `beside` it in the answer. */
   function snapshot(asker: Asker | undefined, args: Args, beside: object): PanelAnswer {
     const linearSlug = ownSlug() ?? null
@@ -405,7 +414,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const { lead, who, sources, press } = asker
     const gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
-    for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteMark(members.messages(member.id))
+    for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
     const view = snapshots.seal(members.leadIdOf(who, press ? undefined : lead), 'page', gathered, { ...beside, linearSlug })
     // A page that was open before the snapshot had a header reads `errors` here.

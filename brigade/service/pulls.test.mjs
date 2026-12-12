@@ -120,7 +120,7 @@ test('claim 10: nothing runs before a panel looks, and a repository is asked onc
   assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE, 3 * MINUTE]);
 });
 
-test('C62: a repository is asked once a minute, however many leads, connections and held questions look', async t => {
+test('C62: a repository is asked once a minute, however many leads and connections look, and however often', async t => {
   for (const lead of [A, B]) plant(lead, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
   await pass(t, 181, () => {

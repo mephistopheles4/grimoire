@@ -12,6 +12,7 @@ import '../brigade/service/codex.test.mjs';
 import '../brigade/service/edits-check.test.mjs';
 import '../brigade/service/leadership.test.mjs';
 import '../brigade/service/snapshot.test.mjs';
+import '../brigade/service/holds.test.mjs';
 import '../brigade/service/leads.test.mjs';
 import '../brigade/service/local-files.test.mjs';
 import '../brigade/service/mic.test.mjs';

@@ -25,6 +25,13 @@ const browserScript = scriptOf(assembleBrowserPage().html);
 
 const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
 
+/** A snapshot as the service gives it to a page that reads these members' messages: `wrote` stands on them alone. */
+const asRead = ({ ...view }, reading = []) => ({ ...view, cards: view.cards.map(one => {
+  if (one.member?.wrote === undefined || reading.includes(one.member.id)) return one;
+  const { wrote, ...rest } = one.member;
+  return { ...one, member: rest };
+}) });
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
@@ -58,7 +65,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
   };
   const opened = await openDocument({
     script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
-    tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools }, ...options,
+    tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
   });
   return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
 }
@@ -237,7 +244,7 @@ for (const [where, more] of [['an app', {}], ['a browser', { answers: () => unde
   test(`C60: in ${where} the page holds one question at a time, draws what comes of it, and keeps no timer of its own`, async () => {
     const held = [];
     const { snapshot, asked, callsOf, passed, seen, press, app } = await openPage({ cards: [card('a')] }, more);
-    const isDrawn = ({ epoch, version }) => epoch === snapshot.header.epoch && version === snapshot.header.version;
+    const isDrawn = ({ page, epoch, version }) => typeof page === 'string' && page !== '' && epoch === snapshot.header.epoch && version === snapshot.header.version;
     app.tools.panel_snapshot = inputs => (isDrawn(inputs) ? new Promise(done => held.push(done)) : snapshot);
     const change = (version, cards) => Object.assign(snapshot, { header: { ...headerOf(), version }, cards });
     const answer = async given => {
@@ -275,8 +282,32 @@ for (const [where, more] of [['an app', {}], ['a browser', { answers: () => unde
     await answer({ unchanged: true }); // The service ends the older one.
     await passed(19_000);
     assert.equal(asked(), before, 'the one that ended brings no second loop');
+
+    // An answer with no lead names itself beside the leads, as it has no header.
+    await answer({ activeLead: null, leads: [], linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {}, epoch: 'e1', version: 4 });
+    assert.deepEqual((({ epoch, version }) => [epoch, version])(callsOf('panel_snapshot').at(-1)), ['e1', 4]);
+    assert.deepEqual([asked(), held.length], [before + 1, 1], 'and it is held too');
   });
 }
+
+test('C60: the times on the page go on while nothing changes, and when two questions in a row fail it says when it last heard from the service', async () => {
+  let given;
+  const { app, passed, seen } = await openPage({ cards: [card('a', { since: Date.parse('2026-12-03T14:20:00Z') })] });
+  app.tools.panel_snapshot = () => given;
+  given = { unchanged: true };
+  await passed(5 * 60_000);
+  assert.match(seen(), /5m/, 'its age');
+  given = 'no';
+  await passed(2000);
+  assert.doesNotMatch(seen(), /Last updated/);
+  await passed(60_000);
+  const [, hours, minutes] = /Last updated at (\d\d):(\d\d)\. The service does not answer\. The panel keeps trying\./.exec(seen());
+  const heard = new Date(Date.parse('2026-12-03T14:20:00Z') + 5 * 60_000);
+  assert.deepEqual([Number(hours), Number(minutes)], [heard.getHours(), heard.getMinutes()]);
+  given = { unchanged: true };
+  await passed(2500);
+  assert.doesNotMatch(seen(), /Last updated/);
+});
 
 test('claim 12: a hidden page asks nothing, and asks at once when it is seen again', async () => {
   const { asked, passed, turnTo, app } = await openPage();
@@ -864,10 +895,16 @@ test('GRIM-333: a member that failed and goes on shows what it writes then, on a
 
 test('0026 S4: the words when there is no message, when none are kept and when they cannot be read', async () => {
   const { kept, asked, tools } = writer([]);
-  const { snapshot, press, passed, seen } = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
+  const { snapshot, press, passed, seen, turnTo } = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   kept.refusal = 'it could not be read';
   await press('tide-tables');
   assert.match(seen(), /MessagesThe messages can't be read now\. The panel keeps trying\./);
+  await passed(10_000);
+  assert.equal(asked.length, 5, 'one try every 2.5 seconds, however often the view comes');
+  await turnTo(true);
+  await passed(10_000);
+  assert.equal(asked.length, 5, 'and none while nobody can see the page');
+  await turnTo(false);
   kept.refusal = undefined;
   await passed(2500);
   assert.match(seen(), /MessagesIt has written nothing yet\./);

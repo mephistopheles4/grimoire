@@ -404,6 +404,9 @@ test('claim 9: the owner answers a request once, and allows a long one with no l
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
 });
 
+/** Nothing outside the service says that a call is held, so this gives two calls on this computer the time to arrive, some ms each. */
+const areHeld = () => new Promise(done => setTimeout(done, 300));
+
 /** What a held call came to, and after how long. */
 const timed = async call => {
   const began = Date.now();
@@ -425,15 +428,19 @@ test("C61: the page's question is held until its lead's view changes, whoever ch
     ['a roster', () => lead.call('set_roster', { cards: [card({ title: 'worker' })], todos: [] }, ofModel(A))],
     ['a request', () => waitsOn('worker')],
     ['a message', () => events.text('Done.')],
+    ['a message that grew', () => events.text(' More.')],
     ['a file that another program wrote', () => plant(A, 'roster', { cards: [card({ title: 'worker', work: 'GRIM-2' })], todos: [] })],
   ];
   for (const [what, change] of changes) {
     const calls = [lead.snapshot({ ...held(now[0]), ...reading }), page.snapshot({ lead: A, ...held(now[1]), ...reading })].map(timed);
+    // The time is the claim: nothing has changed, so nothing comes before the service has looked again.
     await new Promise(done => setTimeout(done, 700));
     await change();
     const changedAt = Date.now();
     const came = await Promise.all(calls);
-    assert.ok(Date.now() - changedAt < 1000, `${what}: ${Date.now() - changedAt} ms`);
+    // That it came by a look, and not at the end of the 20 seconds. The second itself is held by holds.test.mjs, on a
+    // stand-in clock. A look comes every 500 ms, so ten times the slowest pass is 5 seconds.
+    assert.ok(Date.now() - changedAt < 5000, `${what}: ${Date.now() - changedAt} ms`);
     came.forEach((one, i) => {
       assert.ok(one.ms >= 650, `${what}: it was held`);
       assert.notEqual(one.header.version, now[i].header.version, what);
@@ -444,6 +451,20 @@ test("C61: the page's question is held until its lead's view changes, whoever ch
   assert.ok(marks[0] && marks[0] === marks[1]);
   assert.equal((await lead.snapshot()).cards[0].member.wrote, undefined, 'only for a member the page names');
   assert.equal((await lead.snapshot({ ...held(now[0], { epoch: 'another' }), ...reading })).header.version, now[0].header.version, 'another start is answered at once');
+
+  // The member is live, so a restart waits for the lead's word. What it would cut off is none of the held calls.
+  const ask = () => [lead.snapshot(held(now[0])), page.snapshot({ lead: A, ...held(now[1]) })];
+  now.splice(0, 2, await lead.snapshot(), await page.snapshot({ lead: A }));
+  const newer = await connect(at, { folder });
+  newer.restart();
+  await until(() => newer.told.includes('waits'));
+  const calls = ask();
+  await areHeld();
+  const said = await lead.call('restart', {}, ofModel(A));
+  assert.match(said, /worker/);
+  assert.doesNotMatch(said, /not answered yet/);
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  await Promise.all(calls);
 });
 
 test('C61: a page with no lead is told when one comes, and a held question holds up no restart', async t => {
@@ -453,18 +474,19 @@ test('C61: a page with no lead is told when one comes, and a held question holds
   await lead.call('set_roster', { cards: [card()], todos: [] }, ofModel(A));
   const none = await page.snapshot();
   const waits = timed(page.snapshot(held(none)));
-  await new Promise(done => setTimeout(done, 600));
+  await new Promise(done => setTimeout(done, 600)); // The time is the claim: it is held while no lead comes.
   await lead.call('read_autonomy', {}, ofModel(B));
   const came = await waits;
   assert.ok(came.ms >= 550);
   assert.deepEqual(came.leads.map(one => one.lead).sort(), [A, B]);
 
   const calls = [lead.snapshot(held(await lead.snapshot())), page.snapshot({ lead: A, ...held(await page.snapshot({ lead: A })) })];
-  await new Promise(done => setTimeout(done, 300));
+  await areHeld();
   const newer = await connect(at, { folder });
   newer.restart();
   assert.deepEqual(await Promise.all(calls), [{ unchanged: true }, { unchanged: true }]);
   assert.equal(await web.service.done, 'restart');
+  assert.ok(!newer.told.includes('waits'), 'it waited for neither');
 });
 
 test("0026 claim 5: the page gets its own lead's members' messages, from the one it names on, also after the member and the service ended", async () => {
@@ -494,6 +516,11 @@ test("0026 claim 5: the page gets its own lead's members' messages, from the one
   // One of before this version has no file.
   rmSync(join(at.folder, 'messages', `${member}.json`));
   assert.deepEqual(await asked({}, next), { messages: [], isCut: false, isUntrusted: true });
+  // One that cannot be read is told of in its own row, and the rest of the view is there.
+  mkdirSync(join(at.folder, 'messages', `${member}.json`));
+  const { cards } = await next.snapshot({ reading: [member] });
+  assert.equal(cards.find(one => one.member.id === member).member.wrote, 'unread');
+  assert.ok((await next.press('panel_member_messages', { member })).isError);
 });
 
 test('claim 9: a connection that took a member over allows its request without loading it', async () => {

@@ -28,9 +28,10 @@ and draw it through `view-model.mjs`. The rules behind the snapshot stay in the 
 The snapshot holds no path, session id, token or key. Nothing in its shape or
 its gathering names one harness or one operating system.
 
-**What it costs.** The whole snapshot is built again when any part of it
-changes. A Claude Code lead's reported state stays in the service's memory
-while its host is connected, not only while a browser page is open.
+**What it costs.** The whole snapshot is built again for a change in any part
+of it, and [ADR 0075](0075-an-adapter-learns-of-a-change-by-a-held-call.md) says
+when. A Claude Code lead's reported state stays in the service's memory while its
+host is connected, not only while a browser page is open.
 
 **Alternatives.** Each surface gathering its own data drifted. Moving a
 Claude Code lead's level, log and roster into the service's store was

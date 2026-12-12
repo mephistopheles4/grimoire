@@ -485,7 +485,7 @@ N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a ca
 
 E1. **The service restarted.** The page goes on with the new one by itself. The level is 1 then (A8), and sessions other than Claude Code's have ended.
 
-E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two questions in a row got no answer, and goes after one that did. The time is when the page last heard from the service, also when nothing had changed. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
+E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two questions in a row failed, with no answer or a refusal, and goes after one that did not. The time is that of the last answer that was no refusal, also when nothing had changed. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
 
 E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.` When the service refused, its own words stand there, as for a call that names no chat.
 
