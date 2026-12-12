@@ -1,5 +1,5 @@
-// What keeps a language server's file calls on this machine (docs/spec/0025-code-tools-in-every-chat.md,
-// S3.4 and its claim 6), in a process of its own. A module loaded before the service's own notes each
+// What keeps a language server's file calls on this machine
+// (brigade-service C40), in a process of its own. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md). A module loaded before the service's own notes each
 // path that is not local and still gets through, and stops it.
 
 import { test } from 'node:test';
@@ -128,7 +128,7 @@ fs.realpath.native(path, (_, late) => fs.promises.realpath(path).then(soon => co
   assert.deepEqual(run(onLocalFiles({ NODE_OPTIONS: onDrive }).NODE_OPTIONS), Array(3).fill(drive));
 });
 
-test('S3.2: a local path is told by its spelling', () => {
+test('a local path is told by its spelling', () => {
   const local = WINDOWS ? ['C:\\a', 'c:/a', 'C:\\'] : ['/a', '/'];
   const neither = WINDOWS ? ['a', 'C:', 'C:a', '\\a', '/a', '\\\\?\\C:\\a', 'C:\\a\0'] : ['a', 'C:\\a', '\\\\server\\a', '/a\0'];
   const network = WINDOWS ? ['\\\\server\\a', '//server/a', '\\/server\\a', '\\\\?\\UNC\\server\\a', '\\\\?\\GLOBALROOT\\Device\\Mup\\a', '\\\\.\\UNC\\server\\a', '\\??\\UNC\\server\\a'] : ['//server/a', '///a'];

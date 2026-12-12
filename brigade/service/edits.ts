@@ -1,5 +1,5 @@
 // What the code tools write (docs/spec/0017-brigade-service.md, S6.3, and
-// docs/spec/0025-code-tools-in-every-chat.md, S7): the edits that a language server asks
+// brigade-service C42): the edits that a language server asks
 // for, and a file that moves. Every file is opened and checked before the first is written.
 
 import { closeSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeSync } from 'node:fs'

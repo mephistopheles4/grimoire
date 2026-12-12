@@ -1,4 +1,4 @@
-// Which TypeScript answers for a project (docs/spec/0025-code-tools-in-every-chat.md, S5):
+// Which TypeScript answers for a project (brigade-service C43):
 // what the project has, whether a caller's question may run it, and what runs. Nothing of
 // the project's runs here: its files are read as data.
 
@@ -27,7 +27,7 @@ const fileAt = (path: string) => {
   return at?.isFile() ? at : undefined
 }
 
-/** Whether an older one works with the language server was not tried (S12). */
+/** Whether an older one works with the language server was not tried. */
 const OLDEST = 5
 
 /** The TypeScript in a package's folder, by the folder's real path. */
@@ -77,7 +77,7 @@ export function modulesOf(root: string, worktree: string): string[] {
   }
 }
 
-/** The project's own TypeScript (S5.1): the nearest one. */
+/** The project's own TypeScript: the nearest one. */
 export function typescriptOf(root: string, worktree: string): Typescript | undefined {
   for (const modules of modulesOf(root, worktree)) {
     const found = typescriptAt(join(modules, 'typescript'))
@@ -103,10 +103,10 @@ export function installsOf(folders: string[]): string {
     .join('\0')
 }
 
-/** What S5.2 asks of a caller: whether its client is Claude Code, its launch folder, and the top of its own worktree. */
+/** What `mayRun` asks of a caller: whether its client is Claude Code, its launch folder, and the top of its own worktree. */
 export type Asker = { isClaudeCode: boolean; folder?: string; own?: string }
 
-/** Whether a call may run the project's own TypeScript (S5.2). */
+/** Whether a call may run the project's own TypeScript (brigade-service C43). */
 export const mayRun = (worktree: string, { isClaudeCode, folder, own }: Asker, home: string) => isClaudeCode && isTrusted(worktree, 'claude-code', home) && !hasSandbox([folder, own, own && mainOf(own)?.folder], home)
 
 /**

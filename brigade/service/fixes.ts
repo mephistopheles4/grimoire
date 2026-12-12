@@ -1,5 +1,5 @@
-// The quick fixes that a language server offers in a file (docs/spec/0025-code-tools-in-every-chat.md,
-// S7.1). Only those that are edits: a fix that is a command is neither listed nor run.
+// The quick fixes that a language server offers in a file (ADR 0079).
+// Only those that are edits: a fix that is a command is neither listed nor run.
 
 import { pathToFileURL } from 'node:url'
 import { editsOf } from './edits.ts'

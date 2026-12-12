@@ -4,7 +4,7 @@ A draft, revision 2. Thorough tier, approved by the lead (pick d777, flagged as
 the owner's call), with the lead's defaults for the five open questions and no
 adversarial-lens: each guard this spec keeps names the threat-model entry it
 answers. Revision 1 was approved by the lead (pick d779), with the spec pair
-skipped. Revision 2 takes [spec 0046](0046-start-for-any-lead-and-tracker.md)'s
+skipped. Revision 2 takes spec 0046's
 repository rule (GRIM-280, PR 894) as the one rule (S3). It cuts S7 to what
 0046 leaves, and reorders the tickets so T2 goes first (lead's pick d783).
 

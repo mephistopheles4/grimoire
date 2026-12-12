@@ -395,7 +395,7 @@ home folder of its own, and watches that the service's file calls take local pat
 TypeScript answers, and for Node's types, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
 `brigade/service/edits-check.test.mjs` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
-command line, with the real language servers, as S10 of [spec 0027](docs/spec/0027-errors-after-an-edit.md) says.
+command line, with the real language servers.
 `brigade/service/local-files.test.mjs` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
@@ -779,7 +779,7 @@ folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `.codex-plugin/`, 
 `.claude-plugin/`, may be spelled in another case; and a hooks file may
 hold nothing but `modules`, because a settings hook there would run a command
 no rule reads. The one exception is `hooks/hooks.json` with the two hooks around an
-edit, which rule 6b holds to one text ([spec 0027](docs/spec/0027-errors-after-an-edit.md), S7). A mod kept in any other folder is outside those rules until
+edit, which rule 6b holds to one text ([brigade-service C46](docs/spec/brigade-service/04-claims.md#code-tools)). A mod kept in any other folder is outside those rules until
 `MOD_DIRS` in `scripts/check.mjs` names it. The engine writes its own type declarations into
 `.claude-plugin/types/` at every load; `.gitignore` excludes them, so never
 commit them and the check never reads them.

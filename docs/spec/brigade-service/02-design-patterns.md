@@ -12,6 +12,7 @@
 - [A lead's view is gathered once](#a-leads-view-is-gathered-once)
 - [A change is told by a held call](#a-change-is-told-by-a-held-call)
 - [Code tools read local disks and run nothing of the worktree's](#code-tools-read-local-disks-and-run-nothing-of-the-worktrees)
+- [An edit's errors are found by comparison](#an-edits-errors-are-found-by-comparison)
 - [Refusals come from fixed tables](#refusals-come-from-fixed-tables)
 
 <!-- /toc -->
@@ -205,11 +206,21 @@ adapters.
 
 The code tools take a file's full path from any chat, open only local paths,
 and run language servers the service installed. A project's own TypeScript
-runs only for Claude Code, in a checkout Claude Code's list trusts. A member or
-a Claude Code lead changes its own worktree; any other change needs the
-caller's own app to trust that checkout. A change that would touch a file
+runs only for Claude Code, in a checkout Claude Code's list trusts. A member changes
+only its own worktree. A Claude Code lead changes its own, and any other change
+needs the caller's own app to trust that checkout. A change that would touch a file
 outside, through a link, or changed meanwhile changes nothing.
 [Code tools](../../security/brigade.md#the-brigade-service)
+
+## An edit's errors are found by comparison
+
+After an edit, the service asks the language server about the file's old text
+and its new text in one use, and tells the agent the difference. So an error
+that another file's change brought, or whose line only moved, is not told as
+this edit's. No edit is held up: a late answer is silent, and its errors come
+with the chat's next edit.
+[Why](../../adr/0080-an-edits-errors-come-unasked-and-hold-nothing-up.md) ·
+[The hooks and what an app runs](../../security/brigade.md#the-brigade-service)
 
 ## Refusals come from fixed tables
 
