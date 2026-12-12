@@ -14,7 +14,7 @@
 // (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
 // `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
-// folder, a `commit`, a `lock` that is not the service's, or a `program` that outlives it there.
+// folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension, and `cancels` ends a turn under way at `session/cancel`.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -51,6 +51,7 @@ const LEAVES = {
   change: () => writeFileSync('file.txt', 'changed'),
   link: () => (mkdirSync(join('node_modules', 'inner'), { recursive: true }), symlinkSync(folder, join('node_modules', 'inner', 'linked'), 'junction')),
   commit: () => git('commit', '--quiet', '--allow-empty', '-m', 'its own'),
+  detach: () => git('checkout', '--quiet', '--detach'),
   program: () => {
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true });
     child.unref();

@@ -73,8 +73,8 @@ export type Events = {
   remote(isOn: boolean): void
   /** Something of its harness's failed that ends nothing: the service log keeps the text of `problem`, and nothing else does. */
   logged(what: string, problem: unknown): void
-  /** Its start has failed, and what became of its worktree and branch: both are gone, or why something stayed (docs/adr/0078). */
-  tookBack(kept: KeptReason | undefined): void
+  /** Its start has failed: what it left of its worktree and branch, which is nothing, or why something stayed (docs/adr/0078). */
+  leftover(kept: KeptReason | undefined): void
   /** The member failed, and unless the reason is `stop` its program has ended. The service log keeps the text of `problem`. */
   failed(reason: FailedReason, problem?: unknown): void
 }
@@ -891,10 +891,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       wake(member)
     },
     logged: (what, problem) => files.error(what, problem, member.record.id),
-    tookBack: kept => {
+    leftover: kept => {
       member.leftover = { kept }
-      // Its folder is gone, and one that a later member gets under its name is not its own: nothing resumes it there.
-      if (kept === undefined) delete member.record.session
+      // The move to failed, which comes next, saves it.
+      if (kept === undefined) member.record.isTakenBack = true
       else files.error('worktree kept', new Error(KEPT[kept]), member.record.id)
     },
     failed: (reason, problem) => {
@@ -1988,7 +1988,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** A member whose own session its harness can open again, once it has ended: what status marks `resumable` (S4.5). */
   const canResume = (member: Member) =>
-    !isBeforeAcp(member.record) && member.record.state !== 'done' && member.record.session !== undefined && harnesses.get(member.record.harness)?.resume !== undefined
+    !isBeforeAcp(member.record) && member.record.state !== 'done' && member.record.session !== undefined && !member.record.isTakenBack && harnesses.get(member.record.harness)?.resume !== undefined
 
   /** Why this member cannot be resumed now, in fixed words, or undefined when it can (S4.2). */
   function resumeRefusal(member: Member, isLiveAllowed = false): string | undefined {
@@ -1999,7 +1999,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member.tie || openRejoins(member).length > 0) return REFUSALS.resumeRejoin
     if (!harnesses.get(record.harness)?.resume) return REFUSALS.resumeNone
     if (record.session === undefined) return REFUSALS.resumeNoSession
-    if (lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
+    if (record.isTakenBack || lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
     if (isClosing) return REFUSALS.closing
     const names = [...members.values()].filter(m => m !== member && isLive(m.record)).map(m => m.record.name)
     if (names.length >= settings.maxMembers) return REFUSALS.full

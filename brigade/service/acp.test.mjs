@@ -21,7 +21,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
 import { isRunning, untilEnded, until as wait } from './wait.mjs';
-import { FIRST_LINES, INBOX_SAYS, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
@@ -382,6 +382,8 @@ for (const [what, fails, sent] of [
 const OFFERS_FIRST = { offers: { efforts: { first: ['low'] } } };
 /** A start's whole answer, its next step included, which `run` cuts off. */
 const told = async (lead, fields) => (await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'fake', name: 'worker', folder, ...fields }) })).content[0].text;
+/** The reason the service log gives for what a failed start left. */
+const keptFor = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(line => line.what === 'worktree kept').map(line => line.message);
 /** Whether the folder and the branch of a member's start are there. */
 const left = (name = 'worker') => [existsSync(join(folder, '.claude', 'worktrees', name)), git(folder, 'branch', '--list', `worktree-${name}`) !== ''];
 const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is free\.$/;
@@ -395,7 +397,6 @@ test('C71: a start refused for its model leaves no worktree and no branch, its n
   assert.deepEqual(left(), [false, false]);
   assert.doesNotMatch(git(folder, 'worktree', 'list'), /worker/);
   const { id } = recordOf();
-  assert.match(await lead.call('resume', { member: id }), /^Refused: /);
 
   assert.match(await run(lead, { model: 'first', effort: 'low' }), /^Started worker/);
   const second = records().find(record => record.id !== id).id;
@@ -403,7 +404,13 @@ test('C71: a start refused for its model leaves no worktree and no branch, its n
   await lead.call('read', { member: second });
   await lead.call('stop', { member: second });
   assert.deepEqual(left(), [true, true], 'a member that got its prompt keeps its worktree');
-  assert.match(await lead.call('resume', { member: id }), /^Refused: /);
+  assert.equal(await lead.call('resume', { member: id }), refusedAs(REFUSALS_TEXT.resumeWorktree));
+
+  await open.at(-1).close();
+  await serve();
+  const later = await connect(at, { folder });
+  assert.match(await later.call('take_over', { member: id }), /^You are now the lead of worker/);
+  assert.equal(await later.call('resume', { member: id }), refusedAs(REFUSALS_TEXT.resumeWorktree), 'after a restart too');
 });
 
 test('C71: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
@@ -415,20 +422,21 @@ test('C71: a start whose agent nobody is signed in to keeps its own next step, a
 });
 
 for (const [what, leaves, why] of [
-  ['an untracked file, even where git is set to hide them', 'file', /git would not remove it, or stopped partway/],
-  ['a changed file', 'change', /git would not remove it, or stopped partway/],
-  ['a link, in an ignored folder', 'link', /it holds a link/],
-  ['a commit of its own on the branch', 'commit', /its folder or branch is not as the start made it/],
-  ["another's lock", 'lock', /git would not remove it, or stopped partway/],
+  ['an untracked file, even where git is set to hide them', 'file', KEPT.git],
+  ['a changed file', 'change', KEPT.git],
+  ['a link, in an ignored folder', 'link', KEPT.link],
+  ['a commit of its own on the branch', 'commit', KEPT.changed],
+  ['a head that is off the branch, at the same commit', 'detach', KEPT.changed],
+  ["another's lock", 'lock', KEPT.git],
 ]) {
   test(`C72: a refused start whose worktree holds ${what} keeps it and its branch, and asks for another name`, LIMIT, async () => {
     git(folder, 'config', 'status.showUntrackedFiles', 'no');
     const lead = await ready({ ...OFFERS_FIRST, leaves });
     const refused = await told(lead, { model: 'gone' });
     assert.match(refused, TAKEN);
-    assert.match(refused, why);
+    assert.ok(refused.includes(why), refused);
     assert.deepEqual([...left(), isLocked()], [true, true, leaves === 'lock']);
-    assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"worktree kept"/);
+    assert.deepEqual(keptFor(), [why]);
     assert.match(await run(lead, { model: 'first', effort: 'low' }), /^Refused: name: a worktree folder with this name exists/);
   });
 }
@@ -438,7 +446,7 @@ test('C72: a refused start keeps its worktree whole while a program still works 
   const refused = await told(lead, { model: 'gone' });
   process.kill(seen().flatMap(({ pid }) => pid ?? []).at(-1), 'SIGKILL');
   assert.match(refused, TAKEN);
-  assert.match(refused, /a program still works in its folder/);
+  assert.ok(refused.includes(KEPT.held), refused);
   assert.deepEqual([...left(), git(recordOf().worktree, 'status', '--porcelain')], [true, true, '']);
   assert.deepEqual(readdirSync(join(folder, '.claude', 'worktrees')), ['worker'], 'nothing is left beside it');
 });
@@ -451,13 +459,18 @@ test('C73: a start that fails once the Remote Control prompt was sent removes no
   assert.deepEqual(left(), [true, true]);
 });
 
-test('C73: a start that a stop cut short removes nothing', LIMIT, async () => {
+test('C73: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
   const lead = await ready({ hangs: 'session/new' });
-  const starting = run(lead);
+  const starting = told(lead);
   await until('it is opening', () => got('session/new').length === 1);
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
-  await starting;
+  assert.match(await starting, TAKEN);
   assert.deepEqual([...left(), isLocked()], [true, true, false]);
+
+  void run(lead, { name: 'late' }).catch(() => {});
+  await until('the other is opening', () => got('session/new').length === 2);
+  await open.at(-1).close();
+  assert.deepEqual([...left('late'), isLocked('late')], [true, true, false]);
 });
 
 const NO_EFFORT = 'Effort was not passed: this harness offers none for it.';
@@ -1090,6 +1103,8 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   assert.ok(isRunning(bystander.pid), 'the bystander is left alone');
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
+  // Brigade-service C73: a start that a crash cut short keeps what it made.
+  assert.deepEqual(left('opening'), [true, true]);
 });
 
 test('GRIM-406: after a relaunch a member whose program is gone fails at once, and the lead resumes one whose program still runs', LIMIT, async () => {
@@ -1741,6 +1756,11 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   const viaModLine = `Your lead is Brigade lead ${leadId}, named "head-chef": send your questions and reports to it with the Brigade service's send tool.`;
   await until('the start prompt is sent', async () => prompts().some(p => p.endsWith(viaModLine)));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
+
+  // Brigade-service C71: the mod's answer says what became of the name too.
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
+  const refused = JSON.parse(await lead.call('start', { ...request({ harness: 'claude-code', name: 'again', folder }), engine: engine(config) }));
+  assert.match(refused.next, /^Ask the owner to sign in .* so its name is free\.$/);
 });
 
 test('0043 claim 4: a start declares notices, sets the model and the effort, starts Remote Control before the start prompt, and keeps its answer out of every file', LIMIT, async t => {

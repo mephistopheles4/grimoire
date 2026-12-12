@@ -455,10 +455,11 @@ export class StartFailed extends Error {
 
 /** Why a start that failed left something of its worktree or branch (docs/adr/0078): for the service log and the caller. */
 export const KEPT = {
+  cut: 'a stop cut its start short',
   prompted: 'a prompt was already sent to it',
   changed: 'its folder or branch is not as the start made it',
   link: 'it holds a link, or a folder that could not be read',
-  held: 'a program still works in its folder',
+  held: 'a program still works in its folder, or a folder with .moving after its name is in the way',
   aside: 'its folder could not be moved back, and has .moving after its name',
   git: 'git would not remove it, or stopped partway',
   branch: 'its folder is gone, but git would not delete its branch',

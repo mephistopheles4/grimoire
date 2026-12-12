@@ -501,7 +501,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         if (problem instanceof StartFailed && problem.reason === 'stop') throw problem
         await release()
         // A start that a stop or the service's end cut short keeps what it made.
-        if (base !== undefined && !signal.aborted) events.tookBack(isPrompted ? 'prompted' : await takeBack(input, base))
+        if (base !== undefined) events.leftover(signal.aborted ? 'cut' : isPrompted ? 'prompted' : await takeBack(input, base))
         throw problem
       }
     },

@@ -18,7 +18,7 @@ import type { KeptReason } from './words.ts'
 const GIT_MS = 15000
 /** Making the worktree writes every file of the repository, and removing it deletes them. */
 const FILES_MS = 120000
-/** How long a program that its agent started gets to leave the folder. */
+/** How long a program that its agent started gets to leave the folder, and how long the move back may take. */
 const HELD_MS = 3000
 /** Git asks nothing, as in the fetch. */
 const QUIET = FETCH_INIT.env
@@ -61,7 +61,7 @@ export async function makeWorktree(input: Inputs, id: string, signal: AbortSigna
 /**
  * Removes the worktree and the branch of a start that failed before any prompt, once its agent has ended and its lock
  * is off (brigade-service C71 and C72, docs/adr/0078). `base` is the commit it was made from. It forces nothing and
- * tries nothing twice. Undefined when both are gone, else why something stayed.
+ * runs each git command once. Undefined when both are gone, else why something stayed.
  */
 export async function takeBack({ folder, name }: Inputs, base: string): Promise<KeptReason | undefined> {
   const worktree = worktreeFolder(folder, name, PLATFORM)
