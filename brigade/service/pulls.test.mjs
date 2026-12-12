@@ -120,6 +120,15 @@ test('claim 10: nothing runs before a panel looks, and a repository is asked onc
   assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE, 3 * MINUTE]);
 });
 
+test('C62: a repository is asked once a minute, however many leads and connections look, and however often', async t => {
+  for (const lead of [A, B]) plant(lead, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
+  await pass(t, 181, () => {
+    for (const connection of [APP, 'c-9']) for (const lead of [A, B]) for (let i = 0; i < 2; i++) pulls.look(connection, lead);
+  });
+  assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE, 3 * MINUTE]);
+});
+
 test('claim 10: the polls go on for 2 minutes after the last look, and start again with the next', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });

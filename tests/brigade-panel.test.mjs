@@ -25,6 +25,13 @@ const browserScript = scriptOf(assembleBrowserPage().html);
 
 const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
 
+/** A snapshot as the service gives it to a page that reads these members' messages: `wrote` stands on them alone. */
+const asRead = ({ ...view }, reading = []) => ({ ...view, cards: view.cards.map(one => {
+  if (one.member?.wrote === undefined || reading.includes(one.member.id)) return one;
+  const { wrote, ...rest } = one.member;
+  return { ...one, member: rest };
+}) });
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
@@ -38,9 +45,9 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
     autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
   };
   const around = (window, app) => {
-    const call = ({ tool, inputs }) => {
+    const call = async ({ tool, inputs }) => {
       app.calls.push({ tool, ...inputs });
-      const given = app.tools[tool](inputs);
+      const given = await app.tools[tool](inputs);
       return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
     };
     Object.assign(app, { posts: [], addresses: [] });
@@ -51,14 +58,14 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
-        const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : call(JSON.parse(body)) };
+        const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
         return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
       },
     });
   };
   const opened = await openDocument({
     script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
-    tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools }, ...options,
+    tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly, reading }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : asRead(snapshot, reading)), ...tools }, ...options,
   });
   return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
 }
@@ -233,10 +240,79 @@ test('claim 12: a call that the app never answers gives its place back after 30 
   assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
 });
 
+for (const [where, more] of [['an app', {}], ['a browser', { answers: () => undefined }]]) {
+  test(`C60: in ${where} the page holds one question at a time, draws what comes of it, and keeps no timer of its own`, async () => {
+    const held = [];
+    const { snapshot, asked, callsOf, passed, seen, press, app } = await openPage({ cards: [card('a')] }, more);
+    const isDrawn = ({ page, epoch, version }) => typeof page === 'string' && page !== '' && epoch === snapshot.header.epoch && version === snapshot.header.version;
+    app.tools.panel_snapshot = inputs => (isDrawn(inputs) ? new Promise(done => held.push(done)) : snapshot);
+    const change = (version, cards) => Object.assign(snapshot, { header: { ...headerOf(), version }, cards });
+    const answer = async given => {
+      held.shift()(given);
+      await settle();
+      await passed(500); // The least time between two questions.
+    };
+    await passed(500);
+    assert.deepEqual([asked(), held.length], [2, 1]);
+    const [first, second] = callsOf('panel_snapshot');
+    assert.deepEqual([first.epoch, first.version, second.epoch, second.version, second.page], [undefined, undefined, 'e1', 1, first.page]);
+    await passed(19_000);
+    assert.equal(asked(), 2, 'nothing more is asked while one is held');
+
+    await answer({ unchanged: true });
+    assert.deepEqual([asked(), held.length], [3, 1], 'held again');
+
+    change(2, [card('b')]);
+    await answer(snapshot);
+    assert.match(seen(), /b does its work/);
+    assert.deepEqual([asked(), held.length, callsOf('panel_snapshot').at(-1).version], [4, 1, 2]);
+
+    // A press asks at once, and the question after that is the one that is held.
+    snapshot.todos = [{ id: 't1', text: 'one', isDone: false }];
+    change(3, [card('b')]);
+    await answer(snapshot);
+    app.tools.panel_toggle_todo = () => ({ isTicked: true, isDone: true });
+    change(4, [card('c')]);
+    await press('Done: one');
+    assert.match(seen(), /c does its work/);
+    assert.equal(callsOf('panel_snapshot').at(-1).version, undefined);
+    await passed(500);
+    const before = asked();
+    assert.equal(callsOf('panel_snapshot').at(-1).version, 4);
+    await answer({ unchanged: true }); // The service ends the older one.
+    await passed(19_000);
+    assert.equal(asked(), before, 'the one that ended brings no second loop');
+
+    // An answer with no lead names itself beside the leads, as it has no header.
+    await answer({ activeLead: null, leads: [], linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {}, epoch: 'e1', version: 4 });
+    assert.deepEqual((({ epoch, version }) => [epoch, version])(callsOf('panel_snapshot').at(-1)), ['e1', 4]);
+    assert.deepEqual([asked(), held.length], [before + 1, 1], 'and it is held too');
+  });
+}
+
+test('C60: the times on the page go on while nothing changes, and when two questions in a row fail it says when it last heard from the service', async () => {
+  let given;
+  const { app, passed, seen } = await openPage({ cards: [card('a', { since: Date.parse('2026-12-03T14:20:00Z') })] });
+  app.tools.panel_snapshot = () => given;
+  given = { unchanged: true };
+  await passed(5 * 60_000);
+  assert.match(seen(), /5m/, 'its age');
+  given = 'no';
+  await passed(2000);
+  assert.doesNotMatch(seen(), /Last updated/);
+  await passed(60_000);
+  const [, hours, minutes] = /Last updated at (\d\d):(\d\d)\. The service does not answer\. The panel keeps trying\./.exec(seen());
+  const heard = new Date(Date.parse('2026-12-03T14:20:00Z') + 5 * 60_000);
+  assert.deepEqual([Number(hours), Number(minutes)], [heard.getHours(), heard.getMinutes()]);
+  given = { unchanged: true };
+  await passed(2500);
+  assert.doesNotMatch(seen(), /Last updated/);
+});
+
 test('claim 12: a hidden page asks nothing, and asks at once when it is seen again', async () => {
   const { asked, passed, turnTo, app } = await openPage();
   assert.equal(app.calls[0].includeMic, true);
-  await passed(2500);
+  await passed(500);
   assert.equal(asked(), 2);
   await turnTo(true);
   await passed(60_000);
@@ -247,7 +323,7 @@ test('claim 12: a hidden page asks nothing, and asks at once when it is seen aga
   assert.equal(unseen.asked(), 0);
 });
 
-test('claim 11: the mic\'s line shows while voice is on, with a poll each half second, and one gap keeps it', async () => {
+test('claim 11: the mic\'s line shows while voice is on, and goes with the first answer that has none', async () => {
   const { snapshot, root, seen, passed, asked, press, callsOf, app } = await openPage({ mic: { isMuted: false } });
   const line = () => root.querySelector('.mic')?.textContent;
   assert.equal(line(), 'The mic is openMuteStop');
@@ -264,8 +340,6 @@ test('claim 11: the mic\'s line shows while voice is on, with a poll each half s
   await press('Unmute');
   assert.equal(callsOf('panel_mic_command').at(-1).command, 'unmute');
   snapshot.mic = null;
-  await passed(500);
-  assert.equal(line(), 'The mic is mutedUnmuteStop');
   await passed(500);
   assert.equal(line(), undefined);
   assert.doesNotMatch(seen(), /\bmic\b|voice/i);
@@ -321,7 +395,7 @@ test('claim 12: a new request\'s buttons are off for half a second, and again wh
   const { app, snapshot, press, passed, isOff, turnTo, callsOf } = await openPage();
   app.tools.panel_answer_request = () => ({ said: 'ok' });
   snapshot.requests = [request()];
-  await passed(2500);
+  await passed(500);
   assert.equal(isOff('Allow once'), true);
   for (const label of ['Allow once', 'Deny']) await press(label);
   assert.equal(callsOf('panel_answer_request').length, 0);
@@ -331,7 +405,7 @@ test('claim 12: a new request\'s buttons are off for half a second, and again wh
   assert.deepEqual([isOff('Allow once'), isOff('Deny')], [false, false]);
 
   snapshot.requests = [request('rm -r build', { id: 'r0', name: 'fog-signal' }), request()];
-  await passed(2000);
+  await passed(500);
   await press('Deny'); // The first request's, which is new.
   assert.equal(callsOf('panel_answer_request').length, 0);
   snapshot.requests = [request()];
@@ -761,11 +835,12 @@ function writer(messages, isCut = false) {
 }
 const AT = Date.parse('2026-12-03T14:00:00Z');
 const wrote = (...texts) => texts.map((text, index) => ({ n: index + 1, at: AT, text }));
-const writes = (name, more = {}) => card(name, { member: member(name, more) });
+/** A card whose member says when there is more to read, as the service says it of a member the page names. */
+const writes = (name, kept, more = {}) => card(name, { member: { ...member(name, more), get wrote() { return JSON.stringify(kept.messages.at(-1) ?? 0); } } });
 
 test('0026 claim 6: an opened row shows the newest three messages first, adds older ones at a press, and shows one that grew', async () => {
   const { kept, asked, tools } = writer(wrote(...Array.from({ length: 15 }, (_, i) => `m${i + 1}.`)), true);
-  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   const shown = () => root.querySelectorAll('.written').map(node => node.textContent);
   await passed(5000);
   assert.deepEqual(asked, [], 'a closed row asks for nothing');
@@ -790,30 +865,50 @@ test('0026 claim 6: an opened row shows the newest three messages first, adds ol
   assert.equal(root.querySelectorAll('h4').length, 0);
 });
 
-test('0026 S4: while voice is on the messages are still asked for every 2.5 seconds at most, and not while another view is open', async () => {
-  const { asked, tools } = writer(wrote('Hello.'));
-  const { press, passed } = await openPage({ cards: [writes('tide-tables')], mic: { isMuted: false } }, { tools });
-  await passed(2500);
+test('0026 S4: the messages are asked for again once there is more to read, and not while another view is open', async () => {
+  const { kept, asked, tools } = writer(wrote('Hello.'));
+  const { press, passed, root } = await openPage({ cards: [writes('tide-tables', kept)], mic: { isMuted: false } }, { tools });
   await press('tide-tables');
-  const before = asked.length;
   await passed(10_000);
-  assert.ok(asked.length - before >= 3 && asked.length - before <= 4, String(asked.length - before));
+  assert.equal(asked.length, 1, 'it wrote nothing more');
   await press('tab-pulls');
-  const left = asked.length;
+  kept.messages = wrote('Hello.', 'Again.');
   await passed(10_000);
-  assert.equal(asked.length, left);
+  assert.equal(asked.length, 1);
+  await press('tab-sessions');
+  await passed(0);
+  assert.equal(asked.length, 2, 'and at once when the view is back');
+  assert.deepEqual(root.querySelectorAll('.written').map(node => node.textContent), ['Again.', 'Hello.']);
+});
+
+test('GRIM-333: a member that failed and goes on shows what it writes then, on a page that had read its messages', async () => {
+  const { kept, asked, tools } = writer(wrote('It broke.'));
+  const { snapshot, root, press, passed } = await openPage({ cards: [writes('tide-tables', kept, { state: 'failed', isLive: false })] }, { tools });
+  await press('tide-tables');
+  await passed(10_000);
+  assert.equal(asked.length, 1);
+  snapshot.cards = [writes('tide-tables', kept, { state: 'working' })];
+  kept.messages = wrote('It broke.', 'I go on.');
+  await passed(500);
+  assert.deepEqual(root.querySelectorAll('.written').map(node => node.textContent), ['I go on.', 'It broke.']);
 });
 
 test('0026 S4: the words when there is no message, when none are kept and when they cannot be read', async () => {
   const { kept, asked, tools } = writer([]);
-  const { snapshot, press, passed, seen } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  const { snapshot, press, passed, seen, turnTo } = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   kept.refusal = 'it could not be read';
   await press('tide-tables');
   assert.match(seen(), /MessagesThe messages can't be read now\. The panel keeps trying\./);
+  await passed(10_000);
+  assert.equal(asked.length, 5, 'one try every 2.5 seconds, however often the view comes');
+  await turnTo(true);
+  await passed(10_000);
+  assert.equal(asked.length, 5, 'and none while nobody can see the page');
+  await turnTo(false);
   kept.refusal = undefined;
   await passed(2500);
   assert.match(seen(), /MessagesIt has written nothing yet\./);
-  snapshot.cards = [writes('tide-tables', { state: 'done', isLive: false })];
+  snapshot.cards = [writes('tide-tables', kept, { state: 'done', isLive: false })];
   await passed(2500);
   await press('Done and stopped1');
   await passed(2500);
@@ -825,8 +920,8 @@ test('0026 S4: the words when there is no message, when none are kept and when t
 
 test('0026 claim 7: markup, Markdown and an address in a message are drawn as letters, with its line breaks', async () => {
   const hostile = '<img src=x onerror=alert(1)><script>alert(1)</script>\n[Allow](https://evil.example) https://github.com/acme/harbour/pull/1\n# **Bold**';
-  const { tools } = writer(wrote(hostile));
-  const { root, press } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  const { kept, tools } = writer(wrote(hostile));
+  const { root, press } = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   const links = root.querySelectorAll('a').length;
   await press('tide-tables');
   assert.deepEqual(root.querySelectorAll('.written').map(node => [node.textContent, node.all().length]), [[hostile, 0]]);
@@ -835,7 +930,7 @@ test('0026 claim 7: markup, Markdown and an address in a message are drawn as le
 
 test('GRIM-241: leading and trailing blank lines are trimmed and blank entries are hidden without losing poll progress', async () => {
   const { kept, asked, tools } = writer(wrote('\n\n', '  \t '));
-  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   const shown = () => root.querySelectorAll('.written').map(node => node.textContent);
   await press('tide-tables');
   assert.deepEqual([shown(), root.querySelector('.messages').querySelectorAll('li').length], [[], 0]);
@@ -1485,7 +1580,6 @@ test('0049 S5 & C7: wake loop starts only with canWake, survives document.hidden
       panel_wake_sent: () => ({}),
     },
   });
-  const pollsWhileVisible = opened.asked();
   assert.equal(opened.callsOf('panel_next_wake').length, 1);
   // 1_000 ms empty-poll floor: at 900 ms still 1 call; at 1050 ms total, 2nd call starts.
   await opened.passed(900);
@@ -1495,6 +1589,7 @@ test('0049 S5 & C7: wake loop starts only with canWake, survives document.hidden
 
   // Switch tab (document.hidden = true): snapshot polls stop, wake loop keeps running and delivers wake.
   await opened.turnTo(true);
+  const pollsWhileVisible = opened.asked();
   const wakeText = '[brigade] tide-tables (member t1) went idle. · note 1-ab12';
   wakeQueue.push({ wake: { id: '1-ab12', text: wakeText } });
   await opened.passed(1000);

@@ -13,7 +13,8 @@
 //   onDocked(then)              calls `then` once that is known, and at each change of it.
 //   onOpened(then)              calls `then` when the tool that opens the page was answered.
 //   call(tool, inputs, isPoll)  one call to the page's server. Never rejects. Answers { data },
-//                               { refused: words }, or {} when no answer came.
+//                               { refused: words }, or {} when no answer came. `isPoll`
+//                               says that no press made it.
 //   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came. A later one goes to `late`.
 //   canSend()                   whether this page sends here. Without it there is no `send`.
@@ -131,7 +132,7 @@ function connectHost(page) {
 
   // --- the calls ---
 
-  // The app refuses a fifth call at once. A press goes ahead of every poll that waits.
+  // The app refuses a fifth call at once. A press goes ahead of every other call that waits.
   function next() {
     if (running >= MAX_CALLS || queue.length === 0) return;
     const press = queue.findIndex(({ isPoll }) => !isPoll);

@@ -182,7 +182,8 @@ itself still goes through its tool.
 it, in an app and in a browser. The rest of this section and the next one is
 the decided design, and each part comes with its ticket:
 
-- The page still asks every 2.5 seconds. The held call is GRIM-438.
+- The page holds one call at a time, in an app and in a browser. The other
+  adapters hold one once they read the snapshot.
 - A Claude Code lead's state reaches the service only while a browser page is
   open on that lead. The mod's own report is GRIM-439.
 - The lead has no `view` tool yet: GRIM-440. The snapshot's lead form and its
@@ -192,11 +193,13 @@ the decided design, and each part comes with its ticket:
 
 ## A change is told by a held call
 
-Each lead has a version that grows with any change to its snapshot's sources,
+Each snapshot has a version, a number that names its content for that lead,
 and the service has an epoch for each start. An adapter asks with what it last
 drew, and the service answers once the snapshot differs, or after 20 seconds
-with no change. A held call holds up no restart. Only the service's own reads
-of `gh` and usage keep a timer, and they run once for all adapters.
+with no change. While a call is held the service builds the snapshot again
+twice a second, because some changes come with no notice. A held call holds up
+no restart. The reads of `gh` and usage keep their own pace, once for all
+adapters.
 [Held call decision](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)
 
 ## Code tools read local disks and run nothing of the worktree's

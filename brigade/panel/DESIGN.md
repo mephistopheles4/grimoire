@@ -397,7 +397,7 @@ A8. The level falls to 1 by itself when the app or the service restarts. The ser
 
 M1. It shows only while `mic` holds a state, which is while Incantation's listener runs, whoever started it: `The mic is open` with **Mute** and **Stop**, or `The mic is muted` with **Unmute** and **Stop**. It shows no loudness and no button for the voice. The [page of voice itself](../voice/DESIGN.md) has those.
 
-M2. One poll with `mic: null` keeps the last state. After two in a row the line goes away. A refresh after a press does not ask for the mic, so its answer has no `mic` at all, and that changes nothing.
+M2. The line goes away with the first answer whose `mic` is null. The service counts a mic that is gone for less than a second as there still, as its listener writes its file anew.
 
 M3. **Stop** ends voice, with no question first: it closes the mic, and the owner can start voice again. The line goes away when the service says that the listener has ended, and the live region says `The mic is closed.` An older answer that comes after that does not bring the line back.
 
@@ -427,7 +427,7 @@ L3. After the choice a bar at the top shows the name, the short id and **Change*
 
 L4. **Change** forgets what was open, chosen, skipped, searched and typed, so nothing of one lead can act on another. The warning of A6 belongs to its lead. It is kept while the page is open, and shows only when that lead is chosen.
 
-L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` In Codex: `In a Codex chat, ask for the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the service refuses the next poll with `lead: none of the leads the panel shows, or not the conversation this call comes from`. In fallback mode the panel then does what **Change** does, asks again without a lead, and shows the picker, also when one lead is left.
+L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` In Codex: `In a Codex chat, ask for the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the service refuses the next question with `lead: none of the leads the panel shows, or not the conversation this call comes from`. In fallback mode the panel then does what **Change** does, asks again without a lead, and shows the picker, also when one lead is left.
 
 L6. Outside fallback mode the panel never names its lead. It stands beside that conversation.
 
@@ -485,7 +485,7 @@ N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a ca
 
 E1. **The service restarted.** The page goes on with the new one by itself. The level is 1 then (A8), and sessions other than Claude Code's have ended.
 
-E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two polls in a row failed, and goes after one that worked. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
+E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two questions in a row failed, with no answer or a refusal, and goes after one that did not. The time is that of the last answer that was no refusal, also when nothing had changed. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
 
 E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.` When the service refused, its own words stand there, as for a call that names no chat.
 
@@ -503,7 +503,7 @@ X2. Focus always shows as a 2 px ring, 2 px outside the control, or inside it wh
 
 X3. When the item with the focus leaves, the focus goes to the heading of its group. Escape closes the question that is open and puts the focus back on the button that opened it.
 
-X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, B3 and E2. Other polls say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
+X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, B3 and E2. Other answers say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 

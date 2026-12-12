@@ -47,7 +47,6 @@
   let counts; // all that it holds while it stands in the chat
   let refusal; // why the newest question to the service was refused
   let mic;
-  let micGaps = 0;
   let micEndedAt = 0; // the newest question when Stop was answered
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
@@ -105,8 +104,6 @@
   let turn = 0; // the number of the newest question to the service
   let drawnTurn = 0; // and of the one whose answer is drawn
   let misses = 0;
-  let isPolling = false;
-  let pollTimer;
   let manualSending = 0;
   let manualSeq = 0;
   let wakeRun = 0;
@@ -116,62 +113,90 @@
   let lastSilentWake;
   let askedAt = Date.now();
 
-  async function refresh(isPoll = false) {
-    if (!isDocked) return;
+  /** Tells this page's held question from that of another page on the same connection. It is no secret. */
+  const PAGE = `p${Math.random().toString(36).slice(2)}`;
+  /** The least time between two questions, and the time before the next one when one failed. */
+  const LEAST = 500;
+  const AGAIN = 2500;
+  let loops = 0; // the newest run of the loop in `refresh`, which ends the one before
+  let nextLook;
+
+  /**
+   * Asks what there is to draw, and goes on asking (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md).
+   * With `drawn`, what the last answer was named, the service holds the question until there is something else to
+   * draw. Without it, as after a press, it answers at once. One question is held at most, and none while nobody can
+   * see the page.
+   */
+  async function refresh(drawn) {
+    clearTimeout(nextLook);
+    if (document.hidden || hasEnded || !isDocked) return;
+    const loop = ++loops;
+    const began = Date.now();
+    const next = await look(drawn);
+    if (loop !== loops || document.hidden || hasEnded) return;
+    nextLook = setTimeout(refresh, next === undefined ? AGAIN : Math.max(0, began + LEAST - Date.now()), next);
+  }
+
+  /** One question. Hands back the `epoch` and `version` to ask with next, or undefined when there are none. */
+  async function look(drawn) {
     const mine = ++turn;
     const of = ui;
+    watched = new Set(reading.map(({ id }) => id));
     const { data, refused, hasEnded: isOver } = await host.call('panel_snapshot', {
       ...(lead === undefined ? {} : { lead }),
       ...(ui.pages > 1 ? { historyPages: ui.pages } : {}),
       ...(ui.search.trim() === '' ? {} : { search: ui.search }),
       ...(ui.skipped.length > 0 ? { skipped: ui.skipped } : {}),
-      ...(isPoll ? { includeMic: true } : {}),
-    }, isPoll);
-    if (of !== ui || hasEnded) return;
-    if (isOver) return end();
+      ...(watched.size > 0 ? { reading: [...watched] } : {}),
+      includeMic: true, page: PAGE, ...drawn,
+    }, drawn !== undefined);
+    if (of !== ui || hasEnded) return undefined;
+    if (isOver) return void end();
     refusal = refused;
-    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) return change();
+    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) return void change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
-      return render();
+      return void render();
     }
     misses = 0;
-    if (mine < drawnTurn) return; // A newer answer is drawn already.
+    if (data.unchanged) {
+      snapAt = Date.now();
+      render(); // The ages and the times that are left go on.
+      return drawn;
+    }
+    if (mine < drawnTurn) return undefined; // A newer answer is drawn already.
     drawnTurn = mine;
     take(data, mine);
-  }
-
-  // At most one poll is under way, and none while nobody can see the page.
-  async function poll() {
-    clearTimeout(pollTimer);
-    if (isPolling || document.hidden || hasEnded || !isDocked) return;
-    isPolling = true;
-    const mine = moves;
-    await refresh(true);
-    if (mine !== moves) return;
-    readWritten();
-    isPolling = false;
-    clearTimeout(pollTimer);
-    if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
+    const { epoch, version } = data.header ?? data;
+    return epoch === undefined ? undefined : { epoch, version };
   }
 
   let reading = []; // the members whose messages are drawn
-  /** Asks for what those members wrote since the last answer, and for the newest message again, because it may have grown (C17). */
+  let watched = new Set(); // and those the newest question named, so that the service says when they write
+  /**
+   * Asks for what those members wrote since the last answer, and for the newest message again, because it may have
+   * grown (C17). The snapshot says when there is more to read, also of a member that had ended and goes on.
+   */
   function readWritten() {
     const of = ui;
-    for (const { id, isLive } of hasEnded ? [] : reading) {
-      const its = of.written.get(id) ?? { messages: [], shown: 3, askedAt: 0 };
+    for (const { id, wrote } of hasEnded ? [] : reading) {
+      const its = of.written.get(id) ?? { messages: [], shown: 3 };
       of.written.set(id, its);
-      if (its.isAsking || its.isWhole || Date.now() - its.askedAt < 2500) continue;
-      Object.assign(its, { isAsking: true, askedAt: Date.now() });
+      if (wrote === undefined || its.isAsking || its.wrote === wrote) continue;
+      its.isAsking = true;
       const from = its.messages.at(-1)?.n;
       host.call('panel_member_messages', { ...(lead === undefined ? {} : { lead }), member: id, ...(from === undefined ? {} : { from }) }, true).then(({ data, hasEnded: isOver }) => {
-        its.isAsking = false;
+        its.isAsking = !data; // After a failure nothing asks for it before the time below.
         if (of !== ui || hasEnded) return;
         if (isOver) return end();
         its.isLost = !data;
-        if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, isWhole: !isLive });
+        if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, wrote });
         render();
+        if (data) readWritten(); // It can have written more meanwhile.
+        else setTimeout(() => {
+          its.isAsking = false;
+          if (of === ui && !document.hidden) readWritten();
+        }, AGAIN);
       });
     }
   }
@@ -199,9 +224,8 @@
   function dock() {
     moves++;
     isDocked = host.isDocked();
-    isPolling = false;
     stopWakes();
-    for (const timer of [pollTimer, searchTimer]) clearTimeout(timer);
+    for (const timer of [nextLook, searchTimer]) clearTimeout(timer);
     drop();
     counts = refusal = undefined;
     misses = 0;
@@ -209,7 +233,7 @@
     unsaid.length = 0;
     live.textContent = '';
     render();
-    if (isDocked) poll();
+    if (isDocked) refresh();
     else count();
   }
 
@@ -241,8 +265,7 @@
       ui = fresh();
     }
     if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
-    if (data.mic) [mic, micGaps] = [data.mic, 0];
-    else if (data.mic === null && ++micGaps >= 2) mic = undefined;
+    mic = data.mic ?? undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
     snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(data.pullRequests)) };
@@ -274,13 +297,14 @@
       if (snap.autonomy.level < last.level) tell(snap.activeLead, last.level, snap.autonomy.level);
     }
     render();
+    readWritten();
     if (!canWake()) stopWakes();
     else if (!wakeLoopOn) void runWakes();
   }
 
   function end() {
     hasEnded = true;
-    clearTimeout(pollTimer);
+    clearTimeout(nextLook);
     stopWakes();
     speak(host.words.end.title);
     render();
@@ -590,6 +614,7 @@
     draw();
     for (const [name, part] of [['--head', 'header'], ['--foot', 'footer']]) document.documentElement.style.setProperty(name, `${root.querySelector(part)?.offsetHeight ?? 0}px`);
     if (watch(before)) draw();
+    if (reading.some(({ id }) => !watched.has(id))) refresh();
 
     const target = wanted === undefined ? undefined : document.getElementById(wanted);
     wanted = undefined;
@@ -738,7 +763,7 @@
 
   // --- a permission request (P1 to P13) ---
 
-  const texts = new Map(); // by request, as a long one is drawn at every poll
+  const texts = new Map(); // by request, as a long one is drawn with every answer
   /** A member's own words, with each hidden character as a red box (P8). */
   function plainly(id, part, text, isCut = false) {
     const given = isCut ? text.replace(/[\uD800-\uDBFF]$/, '') : text;
@@ -973,7 +998,6 @@
     const open = opener => {
       if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
       show(typeof opener === 'string' ? opener : `card-${uid}`);
-      readWritten();
     };
     const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
     const askStop = () => ask({ kind: 'stop', uid, opener: `stop-${uid}`, member: member.id });
@@ -1638,10 +1662,10 @@
   // --- what starts it all ---
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return clearTimeout(pollTimer);
+    if (document.hidden) return clearTimeout(nextLook);
     still.clear();
     render();
-    poll();
+    refresh();
   });
   document.addEventListener('keydown', event => {
     // A key held down would press again what it has just opened.

@@ -79,7 +79,7 @@ function connectHost() {
     }
   }
 
-  // A press goes ahead of every poll that waits.
+  // A press goes ahead of every other call that waits.
   async function next() {
     if (running >= MAX_CALLS || queue.length === 0) return;
     const press = queue.findIndex(({ isPoll }) => !isPoll);
