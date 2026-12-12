@@ -25,6 +25,7 @@ import type { Answered, DispatchRecord, Request, State } from './files.ts'
 import { conversationOf, isCodexLead, leadOfTool } from './hosts.ts'
 import { openLeadIds } from './lead-ids.ts'
 import type { LeadIdRecord } from './lead-ids.ts'
+import { resolvePactStart } from './pact-models.ts'
 import { isOnConnection, isSameLead, leadKeyOf, membersOfLead, parseLeadKey } from './leadership.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
@@ -107,7 +108,7 @@ export type Adapter = {
   /** The service is ending: anything of the harness's own under way stops. */
   close?(): void
   /** Settles once the harness has taken the member. Throws when it did not, when the signal came, or a `StartFailed` that says why. */
-  start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string }, events: Events): Promise<Running>
+  start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string; alternateModel?: string }, events: Events): Promise<Running>
   /**
    * Opens a stopped member's own session again, in its own worktree, and leaves it idle (docs/spec/0041-brigade-resume-acp-member.md, S5).
    * Throws a `ResumeFailed` that says why, or a `StartFailed` for a mode it did not take or a program it could not end.
@@ -409,6 +410,8 @@ export type MembersOptions = {
   changed: () => void
   /** The switch of 0038, S6.4: the lead's messages reach a rejoined session. Off unless given, for tests. */
   rejoinSends?: boolean
+  /** Injectable home folder for reading ~/.pact (GRIM-448). */
+  home?: string
 }
 
 /**
@@ -491,7 +494,7 @@ export const LEAD_ONLY: ReadonlySet<string> = new Set(['view', 'answer', 'take_o
 /** The owner's press on an entry of the owner's list. No tool list has it: only the panel calls it, as the owner. */
 export const OWNER_ENTRY = 'owner_entry'
 
-export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED }: MembersOptions): Members {
+export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home }: MembersOptions): Members {
   let wakes: Wakes | undefined
   const files = openFiles(folder)
   const ownerList = openOwnerList(folder, files)
@@ -977,7 +980,30 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (facts && !starting) return { refused: REFUSALS.input }
     const checked = checkInputs(fields, starting && (starting.name === undefined ? { id: starting.id } : { id: starting.id, name: starting.name }))
     if ('why' in checked) return { refused: checked.why === NOTE_REASONS.keys ? REFUSALS.input : checked.why }
-    const input = checked.value
+    const req = checked.value
+    const pact = resolvePactStart({ harness: harness as string, stage: req.stage, tier: req.tier, model: req.model, effort: req.effort, home })
+    if (pact.kind === 'unreadable') return { refused: REFUSALS.pactUnreadable }
+    if (pact.kind === 'refused') return { refused: pact.why, ...(pact.more ? { more: pact.more } : {}) }
+    let resolvedModel: string
+    let resolvedEffort: string
+    let alternateModel: string | undefined
+    let resolvedNote: string | undefined
+    if (pact.kind === 'resolved') {
+      resolvedModel = pact.model
+      resolvedEffort = pact.effort
+      alternateModel = pact.alternateModel
+      resolvedNote = `Resolved from ~/.pact (${pact.normalizedTier} ${pact.stage}): ${resolvedModel}, ${resolvedEffort}.`
+    } else if (pact.kind === 'allowed') {
+      resolvedModel = pact.model
+      resolvedEffort = pact.effort
+    } else {
+      if (req.model === undefined) return { refused: REFUSALS.pactModelMissing }
+      if (req.effort === undefined) return { refused: REFUSALS.pactEffortMissing }
+      resolvedModel = req.model
+      resolvedEffort = req.effort
+    }
+    const { stage: _stage, tier: _tier, ...baseReq } = req
+    const input: Inputs = { ...baseReq, model: resolvedModel, effort: resolvedEffort }
     const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
     // The mod's start sends what its pane knows of the names in use: the cards, the sessions and its own tries (spec 0017, S5.2).
     const lead = input.lead?.name === undefined ? [] : [input.lead.name]
@@ -1044,7 +1070,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     let more: string | undefined
     member.starting = (async () => {
       try {
-        const running = await adapter.start({ id: record.id, input, worktree, signal: member.givenUp.signal }, events(member))
+        const running = await adapter.start({ id: record.id, input, worktree, signal: member.givenUp.signal, ...(alternateModel ? { alternateModel } : {}) }, events(member))
         // It may have ended already.
         if (isLive(record)) events(member).runs(running)
         deliver(member)
@@ -1068,7 +1094,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       return { refused: FAILED[reason], more, ...(member.leftover ? { next: startNext(reason, member.leftover.kept) } : {}) }
     }
     const copy = copyNote(member)
-    const text = [`Started ${record.name}: member ${record.id}. Folder: ${record.worktree}.`, running.said, copy].filter(Boolean).join(' ')
+    const text = [`Started ${record.name}: member ${record.id}. Folder: ${record.worktree}.`, resolvedNote, running.said, copy].filter(Boolean).join(' ')
     return isMods ? toMod({ result: text }) : { text }
   }
 

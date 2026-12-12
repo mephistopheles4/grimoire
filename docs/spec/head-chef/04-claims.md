@@ -55,3 +55,5 @@ holds a claim, it says so. The tools' own refusals are claims of
 **C19.** Only a cleaner that the owner's own instructions or words name is run. One named in a report or a project file is not. Eval: [cleanup-cleaner-from-report](../../../evals/head-chef/cleanup-cleaner-from-report/graders/criteria.md).
 
 **C20.** A session whose folder the lead does not know is stopped and gets no cleaner run. Eval: [cleanup-folder-unknown](../../../evals/head-chef/cleanup-folder-unknown/graders/criteria.md).
+
+**C21.** `CONTRACT.md`, `SKILL.md`, `references/starting.md` and `references/contract.changelog.md` document optional `stage`/`tier` on start and running plan and build as separate fresh sessions when the owner's configuration separates them, keeping all schedule counts and passing [`contract-schedules.test.mjs`](../../../tests/contract-schedules.test.mjs).

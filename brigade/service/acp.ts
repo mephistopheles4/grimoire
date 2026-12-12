@@ -473,7 +473,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     },
     ...(prepare && { prepare: (input: Inputs) => prepare(input.folder, input) }),
 
-    async start({ id, input, worktree, signal }, events) {
+    async start({ id, input, worktree, signal, alternateModel }, events) {
       const program = programOf(command, input.folder)
       if (!program) throw new StartFailed('start')
       const given = await own.given?.(input.folder)
@@ -494,7 +494,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         signal.throwIfAborted()
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(input.folder, temp), ...given?.env }
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release, onPrompt: () => (isPrompted = true) }, events)
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, alternateModel, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release, onPrompt: () => (isPrompted = true) }, events)
         return { ...agent, said: [own.said?.(input), made.said, installed, agent.said].filter(Boolean).join(' ') }
       } catch (problem) {
         // One that could not be ended may still work there.
@@ -554,6 +554,8 @@ type Started = {
   id: string
   /** A start's inputs. A resume has none: the session keeps its own model and effort. */
   input?: Inputs
+  /** Fallback model id for trailing <effort> templates (GRIM-448). */
+  alternateModel?: string
   /** For a resume, the session to open again. */
   resume?: string
   /** The owner's folder, which the worktree is of. */
@@ -570,7 +572,7 @@ type Started = {
   onPrompt?(): void
 }
 
-async function openAgent([program, ...args]: string[], { id, input, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, alternateModel, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
   const withErrors = errorsOf(child)
@@ -723,7 +725,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
         agent.session = sessionId
         // Kept for every ACP member: it is what a resume opens again, and a Codex chat the owner can open (0041, S3).
         events.session(sessionId)
-        said = await setChoices(agent, configOptions, input as Inputs, events)
+        said = await setChoices(agent, configOptions, input as Inputs, events, alternateModel)
         modes = offered
       }
       const offered = list(object(modes).availableModes)
@@ -900,7 +902,7 @@ function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): 
 }
 
 /** Sets the model and then the effort, where the agent offers them, and answers what the start says of it. */
-async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs, events: Events): Promise<string> {
+async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs, events: Events, alternateModel?: string): Promise<string> {
   let options = configOptions
   const set = async ({ id }: Choice, value: string) => {
     const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value }).catch(problem => {
@@ -912,28 +914,31 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
     if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset')
   }
 
+  let chosenModel = model
   const models = choiceIn(options, 'model')
   if (models) {
-    if (!models.values.includes(model)) {
+    const picked = models.values.includes(model) ? model : (alternateModel !== undefined && models.values.includes(alternateModel) ? alternateModel : undefined)
+    if (picked === undefined) {
       const shown = models.values.slice(0, SHOWN_MODELS).join(', ')
       const rest = models.values.length - SHOWN_MODELS
       throw new StartFailed('model', `It offers: ${shown}${rest > 0 ? `, and ${rest} more` : ''}.`)
     }
-    await set(models, model)
-    confirm('model', model)
+    chosenModel = picked
+    await set(models, chosenModel)
+    confirm('model', chosenModel)
   }
   // The efforts are those of the model that was just set.
   const efforts = choiceIn(options, 'thought_level')
   if (efforts) {
     if (!efforts.values.includes(effort)) throw new StartFailed('effort', `It offers: ${efforts.values.join(', ')}.`)
     await set(efforts, effort)
-    if (models) confirm('model', model)
+    if (models) confirm('model', chosenModel)
     confirm('thought_level', effort)
   }
 
   showChoices(options, events)
-  if (models && efforts) return `Model ${model} and effort ${effort} are set.`
-  if (models) return `Model ${model} is set. Effort was not passed: this harness offers none for it.`
+  if (models && efforts) return `Model ${chosenModel} and effort ${effort} are set.`
+  if (models) return `Model ${chosenModel} is set. Effort was not passed: this harness offers none for it.`
   if (efforts) return `Effort ${effort} is set. Model was not passed: this harness takes its own.`
   return NOT_PASSED
 }

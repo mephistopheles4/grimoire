@@ -86,7 +86,8 @@ A start whose route the owner's words did not name is a background session
 with Remote Control: a member the Brigade service starts and runs, on Claude
 Code as on every other harness. Start it with the Brigade mod's
 `start_background_session`, never with a typed command, at the model and
-effort the owner's words or process give, with no setter, approval card or
+effort the owner's words or process give (passing `stage` and `tier` when the
+owner's configuration uses them), with no setter, approval card or
 approval prompt. When
 neither gives a model or an effort, ask the owner once and start nothing until
 it answers. Start a Desktop session, with Desktop's start tool, only when the
@@ -356,7 +357,9 @@ and from a fresh read, so a minute or more after your turn.
 - **Plan and close.** A member's "spec ready" report asks you to approve:
   answer "approved", or "revise: ..." with what to change. Approve only a
   spec you have read on the issue, never on the report alone. The go-ahead
-  on a spec is as the owner's user-level instructions file says.
+  on a spec is as the owner's user-level instructions file says. When the
+  owner's configuration separates stages, a plan session ends at the approved
+  spec and build starts as a fresh session from the issue record.
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
@@ -877,7 +880,8 @@ holds there as written, with these differences.
   is not in the form of a Codex chat, tell the owner in plain words that Codex has
   changed or that this kind of chat can't lead, and to update grimoire.
 - **Starting and stopping.** Start a member with the server's `start`, in place of
-  `start_background_session`, with the fields `references/starting.md` names and a
+  `start_background_session`, with the fields `references/starting.md` names (including
+  optional `stage` and `tier` when the owner's configuration uses them) and a
   `harness`: `claude-code`, `codex`, `antigravity`, or an agent the service's
   settings file names. The harness comes from the owner's words or process, as the
   model and the effort do, and the model is that harness's own id. When neither

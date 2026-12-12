@@ -33,11 +33,15 @@ A start whose route the owner's words did not name is a background session with 
 4. **Start it** by calling the Brigade mod's `start_background_session`,
    loading it first if it is deferred, with `name`, `repository`
    (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
-   on any other git host), `model`, `effort` (one of `low`, `medium`,
-   `high`, `xhigh` or `max`) and `folder`, and optionally an `issue` (the
+   on any other git host) and `folder`, plus `model` and `effort` (one of
+   `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`
+   or `build`), `tier`, an `issue` (the
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
    such as `543` or `#543`, or a link; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
+   When the owner's configuration separates stages and tiers, pass `stage` and
+   `tier` (omitting `model` and `effort`, or matching what the configuration
+   resolves for that harness, stage and tier).
    Leave the note out unless the member needs one fact at the start. The tool
    takes no `lead`: it names you as the member's lead by your Brigade lead
    id, which the Brigade service gives it. The tool hands them to the Brigade service, which
@@ -77,14 +81,20 @@ letter or digit, never two alike. Never copy a name from an issue.
 
 Read this when the model for the next piece of work on an existing session
 differs from that session's own model, for example when the owner asks for
-the next piece of work on another model. Read it too when the member is cold:
+the next piece of work on another model, or when the owner's configuration
+gives different models or efforts for planning and building. Read it too when the member is cold:
 its last turn ended more than an hour ago, so its prompt cache has expired.
 By default, send a cold member no message: it would make it re-read its whole
 history at full price. The one exception, here and in the steps below, is a
 wake, as "Sending and idle notices" in `SKILL.md` says.
 
 Do not change the session's model with a setter. Start a fresh session from
-the record on the issue, with steps 1 to 7 above. The reason: a model switch drops the prompt cache, so the
+the record on the issue, with steps 1 to 7 above. When the owner's
+configuration separates planning and building, start a `plan` session with a
+`note` stating it plans only and ends at the approved spec; once the spec is
+approved on the issue, start a fresh `build` session from the record on the
+issue, name it as carrying the issue, send the plan session nothing more, and
+ask to stop or archive the plan session. The reason: a model switch drops the prompt cache, so the
 next turn re-reads the whole history uncached on the new model, and the new
 model carries the old session's whole context. A cold member's cache is gone
 too, so a fresh session costs no more than waking it.
