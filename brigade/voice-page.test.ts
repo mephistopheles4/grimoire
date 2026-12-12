@@ -1,6 +1,7 @@
-import { describe, expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { test } from './test-kit.ts'
 import { BROWSER_SAYS } from './browser-panel.ts'
 import { levelsFile, startFile } from './mic-view.ts'
 import { PAGE_MIC_SAYS, PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
@@ -171,7 +172,7 @@ async function hear(w: World, out: string) {
 }
 /** The listener goes on for `ms`, its levels line kept fresh a second at a time. One settle at the end
  *  is enough, as the band's reads and asks all run on the clock; one each second spent a real second
- *  of a test's 5 s (GRIM-237). */
+ *  of the 5 s a test had then (GRIM-237). */
 async function goOn(w: World, ms: number) {
   for (let i = 0; i < ms; i += 1000) {
     w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
@@ -192,9 +193,7 @@ async function finish($: any, w: World, band: any) {
 }
 
 describe('the Incantation page', () => {
-  // A Windows tail: median 2.72 s, slowest pass 4.04 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
-  // 2026-12-07). 40 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
-  test('claim 4: a voice start opens one page, and none where one is there', { timeoutMs: 40_000 }, async ($, on) => {
+  test('claim 4: a voice start opens one page, and none where one is there', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     expect(w.asked).toEqual([])
@@ -364,10 +363,8 @@ describe('the Incantation page', () => {
   })
 
   // Claim 10 is two tests (GRIM-237): each simulated second costs real time, as the band reads four
-  // times a second, and as one test the claim took nearly all of the 5 s a test has on Windows CI.
-  // A Windows tail, as claim 4's: median 3.33 s, slowest pass 4.17 s in 20 green Windows runs, and three timeouts at the
-  // engine's 5 s default (GRIM-331, the runs to 2026-12-08). 40 s bounds a hang and not the test's speed.
-  test('Hide takes the band away while a page is open, also through a reload', { timeoutMs: 40_000 }, async ($, on) => {
+  // times a second, and as one test the claim took nearly all of the 5 s a test had then on Windows CI.
+  test('Hide takes the band away while a page is open, also through a reload', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined

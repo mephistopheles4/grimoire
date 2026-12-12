@@ -322,7 +322,11 @@ sleep stays only where the time is the claim ("nothing arrives within 300 ms"),
 with a comment saying so. A bound on time, a `timeoutMs` or a deadline that is a
 claim, names in a comment what it guards and the slowest pass seen, and keeps
 about ten times that; raising one to pass a red test cites the measured times
-(GRIM-301).
+(GRIM-301). The mod's tests, `brigade/*.test.ts` and `*.test.tsx`, share one limit:
+they import `test` from `brigade/test-kit.ts`, never from `claude-code/testing`, and no
+test sets its own (GRIM-459); `tests/brigade-test-kit.test.mjs` holds the import. That
+limit is past the engine's budget for a hook, so a test that a hook never waits bounds
+the time itself.
 
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside

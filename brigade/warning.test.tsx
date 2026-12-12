@@ -1,6 +1,7 @@
-import { describe, expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { test } from './test-kit.ts'
 import { levelsFile } from './mic-view.ts'
 import { WORDING, versionOf } from './warning-text.ts'
 
