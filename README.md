@@ -655,7 +655,7 @@ A deny rule for a name stops that call.
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. At the end of a turn that called the model, it also asks Claude Code how much of your 5-hour and weekly limits is used, and writes those numbers to `brigade/plan.json` for the Brigade panel. It reads no text of the conversation and passes every step on unchanged. |
 | `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |
 | `session.measure`, `session.receive` | While the pane is open, refreshes the usage numbers and keeps the first line of each report another session sends. |
-| `ui.render`, `ui.press`, `ui.message`, `ui.input`, `ui.close` | Draws the pane, the warning band, the autonomy level's line above the warning, and on Desktop a level chip under the prompt with its popover. Handles their buttons and the popover's pick, and takes the Decisions tab's search text, which it keeps only to filter the tab, in plugin state, where other plugins can read it until the pane next opens. |
+| `ui.render`, `ui.press`, `ui.message`, `ui.input`, `ui.close` | Draws the pane, the warning band, the autonomy level's line above the warning, and on Desktop a level chip under the prompt with its popover. Handles their buttons and the popover's pick, and takes the Decisions tab's search text, which it keeps in plugin state, where other plugins can read it until the pane next opens, and gives to the Brigade service on this computer, only to filter the tab. |
 
 </details>
 

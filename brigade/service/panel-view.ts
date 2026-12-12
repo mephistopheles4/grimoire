@@ -3,8 +3,8 @@
 // and cuts the answer to what the panel draws. It carries no path, no connection and no
 // card's link to a session.
 
-import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_ENTRIES, markKey, reviewCards, searchWords } from '../decisions.ts'
-import type { Row } from '../decisions.ts'
+import { LEVEL_NAMES, shownDecisions } from '../decisions.ts'
+import type { Wanted } from '../decisions.ts'
 import { movesOf, namedMember, sessionOfCard } from '../card-sessions.ts'
 import type { Said } from '../card-sessions.ts'
 import { chatLink, MAX_CARDS, memberCards, memberOf, memberWord } from '../dispatch.ts'
@@ -59,17 +59,11 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
     canAllow: !isCut && input !== undefined,
   }))
 
-/** What the owner chose in the panel of what there is to see. */
-export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
-
 /** Where one lead's panel comes from. */
 export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>
   /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[] }
-
-/** A decision's name in the snapshot: its number and its time, without the lead's session, which a mark's own key has. */
-export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}`
 
 /** What the service would take now for a member, from its owner or its lead. */
 const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
@@ -96,7 +90,8 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   const ticks = leads.ticks(lead)
   const looked = pullRequests.look(connection, lead)
   const cards = roster?.cards ?? []
-  const decisions = decisionsOf(leads, lead, wanted)
+  const review = leads.review(lead)
+  const decisions = 'error' in review ? review : { value: shownDecisions(review.value, lead, wanted) }
   const { found: known, links } = sessions?.look() ?? {}
   const moves = movesOf(cards, own, known, now)
   const { level, setAt, goal } = leads.autonomy(lead)
@@ -174,29 +169,6 @@ function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonl
 /** The owner's Linear workspace, for the links to its items. */
 export const ownSlug = () => linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)
 
-function decisionsOf(leads: Sources['leads'], lead: string, { historyPages, search, skipped }: Wanted) {
-  const read = leads.review(lead)
-  if ('error' in read) return read
-  const { logs, states } = read.value
-  const words = searchWords(typeof search === 'string' ? search : '')
-  const skips = new Set(Array.isArray(skipped) ? skipped.slice(0, MAX_ENTRIES).map(key => `${lead} ${key}`) : [])
-  const pages = Number.isInteger(historyPages) ? Math.min(Math.max(historyPages as number, 1), MAX_ENTRIES / HISTORY_PAGE) : 1
-  const shown = ({ entry }: Row) => ({ key: entryKey(entry), ...entry, levelName: LEVEL_NAMES[entry.level], mark: states.get(markKey(lead, entry.id, entry.at)) })
-  const queue = reviewCards(logs, lead, states, skips, words)
-  const all = markAllSet(reviewCards(logs, lead, states, new Set(), []).cards)
-  const history = historyRows(logs, words, pages)
-  return {
-    value: {
-      toReview: queue.head ? { entry: shown(queue.head), ...(queue.answer ? { answer: shown(queue.answer) } : {}), place: queue.n } : null,
-      flagged: flaggedRows(logs, states, words).map(shown),
-      history: history.rows.map(shown),
-      hasMoreHistory: history.more,
-      counts: { toReview: queue.total, toReviewInAll: all.total, history: history.total },
-      markAllDigest: all.hash,
-      markAllCount: all.n,
-    },
-  }
-}
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 

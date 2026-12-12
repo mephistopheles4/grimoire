@@ -1,13 +1,13 @@
 // What the Claude Code pane works out today from its own reads, beside what the view snapshot says
 // of the same lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md;
 // docs/spec/brigade-panel/04-claims.md, C70). The pane switches to the snapshot one tab at a time
-// (GRIM-442, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
-// Pull requests and Sessions have switched, and their tests here hold what the pane finds in the snapshot to the snapshot itself.
-// Not compared here, so that the switch of its tab compares it: usage.
+// (GRIM-442, GRIM-443, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
+// Every tab has switched. The tests here hold what the pane finds in the snapshot to the snapshot itself, and the level,
+// which the pane draws from the mod's own state, to the level in the snapshot.
+// Not compared here: usage, which the pane draws from the engine's own reading of this session (GRIM-444).
 //
 // Each state is given to both the way it reaches them: the members as the service's records on disk,
 // and the rest as the mod holds it, which the service gets through `stateOf` and the mod's report.
-// `paneOf` makes the calls that brigade/register.tsx makes when it draws.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
@@ -16,11 +16,13 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 const { readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
-const { flaggedRows, historyRows, markAllSet, markKey, mergeMarks, reviewCards, searchWords, withLeadFlags } = await import('../brigade/decisions.ts');
 const { groupCards, cardPrs, drawnTitle, movedLook, prRows, prRowsOf, pullsSaidBy, sessionsSaidBy, statusOf } = await import('../brigade/view.ts');
 const { quickAction, quickActionOf } = await import('../brigade/quick.ts');
 const { movesOf } = await import('../brigade/card-sessions.ts');
 const { stateOf } = await import('../brigade/browser-panel.ts');
+const { MAX_LOG_BYTES, MAX_MARKS_BYTES, MAX_REPORTED_ARCHIVE_BYTES } = await import('../brigade/decisions.ts');
+const { MAX_ROSTER_BYTES } = await import('../brigade/roster.ts');
+const { MAX_STATE_BYTES } = await import('../brigade/start-run.ts');
 const { checkView } = await import('../brigade/view-shape.mjs');
 const { openFiles } = await import('../brigade/service/files.ts');
 const { membersOfLead } = await import('../brigade/service/leadership.ts');
@@ -119,25 +121,7 @@ async function polled({ records, cards }) {
   return { moves: movesOf(cards, scopedMembers(cards, read.members, own, NOW), undefined, NOW) };
 }
 
-const logOf = ({ entries }) => (entries === undefined ? null : { kind: 'decisions', v: 1, next: entries.length + 1, project: null, entries });
-
-function paneOf(state, { search = '', pages = 1 } = {}) {
-  const { level } = state;
-  const logs = logOf(state) ? [{ sid: LEAD, writer: '', log: logOf(state) }] : [];
-  const states = withLeadFlags(mergeMarks([{ kind: 'marks', v: 1, marks: state.marks }], NOW), logs, LEAD);
-  const words = searchWords(search);
-  const queue = reviewCards(logs, LEAD, states, new Set(), words);
-  const history = historyRows(logs, words, pages);
-  const markAll = markAllSet(reviewCards(logs, LEAD, states, new Set(), []).cards);
-  const row = ({ entry }) => ({ ...entry, mark: states.get(markKey(LEAD, entry.id, entry.at)) });
-  return {
-    decisions: {
-      toReview: queue.head && [row(queue.head), queue.answer && row(queue.answer), queue.n, queue.total], flagged: flaggedRows(logs, states, words).map(row),
-      history: history.rows.map(row), more: history.more, total: history.total, markAll: [markAll.n, markAll.hash],
-    },
-    level: { level: level.level, goal: level.goal },
-  };
-}
+const logOf = ({ entries }) => (entries === undefined ? null : { kind: 'decisions', v: 1, next: 1 + Math.max(0, ...entries.map(one => Number(one.id))), project: null, entries });
 
 // --- the same, out of the snapshot ---
 
@@ -149,7 +133,7 @@ async function snapshotOf(state, { search, pages } = {}) {
   const pullRequests = { look: (_connection, _lead, { cards }) => ({ cards, answers: { base, named, pinned: 'acme/harbour' }, isDown: isDown === true }) };
   const reports = openReports({ members, pullRequests });
   // As JSON, which is how it crosses to the service.
-  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }] }));
+  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), archive: state.archive, marks: [{ kind: 'marks', v: 1, marks: state.marks }] }));
   assert.equal(reports.keep(who, told), true);
   const { sources } = reports.of(who);
   const gathered = viewOf({ ...sources, usage: { plans: () => [] } }, CONNECTION, LEAD, { search, historyPages: pages }, false);
@@ -159,28 +143,32 @@ async function snapshotOf(state, { search, pages } = {}) {
   return snapshot;
 }
 
-/** What a surface draws of a snapshot, in the form of `paneOf`. */
-function drawnFrom({ decisions, autonomy, header }) {
-  assert.deepEqual(header.errors, {});
-  const row = ({ key, levelName, ...entry }) => ({ ...entry, mark: entry.mark });
-  return {
-    decisions: {
-      toReview: decisions.toReview ? [row(decisions.toReview.entry), decisions.toReview.answer && row(decisions.toReview.answer), decisions.toReview.place, decisions.counts.toReview] : undefined, flagged: decisions.flagged.map(row),
-      history: decisions.history.map(row), more: decisions.hasMoreHistory, total: decisions.counts.history, markAll: [decisions.markAllCount, decisions.markAllDigest],
-    },
-    level: { level: autonomy.level, goal: autonomy.goal },
-  };
-}
-
 /** The same value with no field that is undefined, as JSON has none. */
 const plain = value => JSON.parse(JSON.stringify(value));
 
 for (const [name, given] of Object.entries(STATES)) {
-  test(`C70: Decisions and the level have the same from the snapshot as from the pane's own reads: ${name}`, async () => {
+  test(`C70: the snapshot has the level and goal that the mod keeps: ${name}`, async () => {
     const state = whole(given);
-    for (const wanted of [{}, { search: 'har-3' }, { pages: 2 }]) assert.deepEqual(plain(drawnFrom(await snapshotOf(state, wanted))), plain(paneOf(state, wanted)));
+    const { autonomy, header } = await snapshotOf(state);
+    assert.deepEqual([header.errors, autonomy.level, autonomy.goal], [{}, state.level.level, state.level.goal]);
   });
 }
+
+test("C99: the snapshot has the decisions of the mod's report: the archive with the log, the owner's marks on both, a wait's answer and each count", async () => {
+  const archive = { kind: 'decisions', v: 1, next: 6, project: 'a'.repeat(64), entries: [entry(1), entry(2, { waiting: true, pick: '' }), entry(3)] };
+  const state = { ...whole({}), entries: [entry(6, { source: 'relayed', answers: '2', pick: 'West' }), entry(7, { flag: 'It costs a day.' }), entry(8, { source: 'owner', level: 1 })], archive, marks: [{ log: LEAD, id: '1', entryAt: entry(1).at, state: 'flagged', at: NOW }, { log: LEAD, id: '6', entryAt: entry(6).at, state: 'read', at: NOW }] };
+  const { decisions } = await snapshotOf(state);
+  const ids = list => list.map(one => one.id);
+  assert.deepEqual([ids(decisions.history), ids(decisions.flagged)], [['8', '7', '6', '3', '2', '1'], ['1', '7']]);
+  assert.deepEqual([decisions.toReview.entry.id, decisions.toReview.answer, decisions.toReview.place], ['2', undefined, 1]);
+  assert.deepEqual(decisions.toReview.entry.answeredBy, { id: '6', pick: 'West' });
+  assert.deepEqual(decisions.history.filter(one => one.answeredBy).length, 1);
+  assert.deepEqual(decisions.counts, { toReview: 2, toReviewInAll: 2, history: 6, unread: 2, flagged: 2, flaggedInAll: 2, inAll: 6 });
+  const found = (await snapshotOf(state, { search: 'har-7' })).decisions;
+  assert.deepEqual(found.counts, { toReview: 0, toReviewInAll: 2, history: 1, unread: 2, flagged: 1, flaggedInAll: 2, inAll: 6 });
+  // The lead's own name is in each of its entries, for a search.
+  assert.equal((await snapshotOf(state, { search: 'lead' })).decisions.counts.history, 6);
+});
 
 // The pane draws its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
 for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) => cards.some(one => one.pr || one.prs))) {
@@ -227,4 +215,18 @@ test('C64: a status that the head chef wrote after the snapshot was made holds o
   const view = checkView(plain(await snapshotOf(whole(FAILING)))).view;
   const { moves } = sessionsSaidBy(view, [card(1, { status: 'done' }), card(2)]);
   assert.deepEqual([moves.get('session-1'), moves.get('session-2')], [undefined, 'not answering']);
+});
+
+test('C100: a report whose roster, log, marks and archive are each at their cap is one the service keeps', () => {
+  // The room left is for the reports drawn on the Sessions tab: 50 of them, each a line of at most 300 characters.
+  const room = MAX_STATE_BYTES - MAX_ROSTER_BYTES - MAX_LOG_BYTES - MAX_MARKS_BYTES - MAX_REPORTED_ARCHIVE_BYTES;
+  assert.ok(room >= 50 * 1024, `${room} bytes are left`);
+});
+
+test("C60: the mod's timers are the six named here", () => {
+  const source = readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');
+  // The lead's own files and what it reports of them; its sessions, for the report and the watch of quiet members; the pull
+  // request watch, which writes the lead's notes; the copy check; what waits on the owner; and the level, which is the mod's.
+  assert.deepEqual([...source.matchAll(/\bclock\.every\((\w+)/g)].map(([, every]) => every).sort(), ['COPY_MS', 'GH_MS', 'LEVEL_MS', 'LIVE_MS', 'ROSTER_MS', 'WAITS_MS']);
+  assert.doesNotMatch(source, /\bsetInterval\b/);
 });

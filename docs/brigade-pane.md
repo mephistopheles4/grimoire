@@ -178,7 +178,9 @@ Past its cap of 500 entries or 256 KiB, entries you read and did not flag drop,
 and then the oldest unread or flagged ones move to the decision archive beside
 the log, `brigade/archive/`, in parts of at most 2,000 entries and 1 MiB. The
 tab draws archived entries as this log's own, in To review, Flagged to revisit
-and History, and an archived entry you mark read and do not flag leaves the archive. Open
+and History, and an archived entry you mark read and do not flag leaves the archive. Of an
+archive over 192 KiB the tab draws the oldest entries first, and a line at its
+foot says how many are left out until you review those (since GRIM-444). Open
 questions and their answers never move. Only a log full of open questions and
 the pane's own entries (Owner, Pane and alarm) still refuses, and then the lead acts at level 1 (spec
 0036).

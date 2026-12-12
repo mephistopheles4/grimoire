@@ -9,7 +9,7 @@ import {
   markKey,
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
-import type { DecisionLog, Level, MarksFile } from './decisions.ts'
+import type { ArchivePart, DecisionLog, Level, MarksFile } from './decisions.ts'
 import {
   oneLine,
 // @ts-ignore TS5097: Node needs the extension.
@@ -107,6 +107,8 @@ export type PaneNow = {
   level: { level: Level; at: number | undefined; goal: string | undefined }
   /** The entries the pane draws, null with no log, and undefined when the file could not be read. */
   log: DecisionLog | null | undefined
+  /** The archived entries it draws beside them. */
+  archive?: Omit<ArchivePart, 'kind'>
   marks: readonly MarksFile[]
   /** What came into the lead's chat from other sessions, the newest last. */
   reports: Report[]
@@ -114,9 +116,9 @@ export type PaneNow = {
 
 /** That, as the service gets it: only what is about a card, a to-do or an entry that the pane has now, and each report it keeps: a card's session can sign with a name of its own. */
 export function stateOf(pane: PaneNow): LeadState {
-  const { roster, log, level } = pane
+  const { roster, log, archive, level } = pane
   const todos = new Set(roster?.todos.map(({ id }) => id))
-  const entries = new Set(log?.entries.map(({ id, at }) => markKey(pane.sid, id, at)))
+  const entries = new Set([...(log?.entries ?? []), ...(archive?.entries ?? [])].map(({ id, at }) => markKey(pane.sid, id, at)))
   return {
     session: pane.sid,
     name: oneLine(pane.name ?? '', 80),
@@ -124,6 +126,7 @@ export function stateOf(pane: PaneNow): LeadState {
     ticks: { ticking: pane.ticking.filter(({ name }) => todos.has(name)), done: pane.done.filter(id => todos.has(id)) },
     level: { level: level.level, setAt: isWhole(level.at) && level.at >= 0 ? level.at : 0, ...(level.goal === undefined ? {} : { goal: level.goal }) },
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),
+    ...(archive === undefined ? {} : { archive: { kind: 'archive', v: 1, next: archive.next, project: null, entries: archive.entries } }),
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
     reports: pane.reports,
   }
