@@ -3684,6 +3684,8 @@ async function paneNow($: EngineInterface, sid: string) {
 
 /** The last report the service answered, and the key that signed it. The digest is missing for one it refused. */
 let reported: { text: string; key: Uint8Array; digest?: string } | undefined
+/** Read by a call: TypeScript does not see that `reportLead` sets `reported` again after a reset in the same function. */
+const lastReport = () => reported
 /** The reports go out one after another. */
 let reporting: Promise<unknown> = Promise.resolve()
 
@@ -3722,7 +3724,7 @@ async function reportForPage($: EngineInterface): Promise<string | undefined> {
   await reportLead($)
   // A refusal that is not of the key, as for another config folder, comes back from the open too, which gives the owner its words.
   if (paneKey === undefined && keyReached) return keyRefusal === '' || /\bkey\b/.test(keyRefusal) ? BROWSER_SAYS.noKey : undefined
-  const last = reported as typeof reported
+  const last = lastReport()
   if (last === undefined || last.digest !== undefined) return undefined
   // Signed with the service's own key, a report is refused for a state over the cap, or by a service from before the report.
   return new TextEncoder().encode(last.text).length > MAX_STATE_BYTES ? BROWSER_SAYS.tooLarge : BROWSER_SAYS.updating
