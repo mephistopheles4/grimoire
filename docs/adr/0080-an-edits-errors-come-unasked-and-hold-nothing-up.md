@@ -16,7 +16,8 @@ error comes with the chat's next edit. The service's own TypeScript answers in
 every app, the project's never.
 
 **What it costs.** A language server runs for each project an agent edits. An
-error that the edit causes in another file is not told.
+error that the edit causes in another file is not told. The errors reach the
+agent also where the owner would have refused a call of the code tools.
 
 **Alternatives.** A comparison with the errors last seen blames old errors on
 the edit. A check at the turn's end costs a turn and looped in Antigravity.

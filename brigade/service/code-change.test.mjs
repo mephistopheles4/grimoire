@@ -1,5 +1,5 @@
-// The code tools that write files but for the rename (brigade-service
-// C41 and C42), and the fixes that code_diagnostics lists, through the service's pipe against the fake
+// The code tools that write files but for the rename
+// (brigade-service C41 and C42), and the fixes that code_diagnostics lists, through the service's pipe against the fake
 // language servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md).
 
 import { after, test as nodeTest } from 'node:test';

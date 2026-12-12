@@ -729,7 +729,7 @@ test('brigade-service C76: a worktree that is a link, resolves elsewhere or is n
   }
 });
 
-test('brigade-service C14: a throw in any port gives reason install, in fixed words', async () => {
+test('brigade-service C76: a throw in any port gives reason install, in fixed words', async () => {
   // The reason install, with whatever the install part names, as notInstalled builds it.
   const [head, tail] = S.notInstalled({ install: '\u0000' }).split('\u0000');
   const isInstall = sentence => sentence.startsWith(head) && sentence.endsWith(tail);

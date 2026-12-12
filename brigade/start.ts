@@ -625,7 +625,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     const node = await ports.program('node')
     if ('why' in node) return answer(notInstalled({ program: 'node' }))
     const managerFile = found.value
-    // Abandoned meanwhile, or the install, through the wrapper.
+    // Stop when the start was abandoned meanwhile; else install, through the wrapper.
     if (ports.aborted()) return answer(notInstalled('abandoned'))
     // The wrapper starts in the node program's own folder, outside the repository (resolveProgram's rule), so a
     // version-manager shim for node reads nothing of the worktree; the wrapper runs the manager in the worktree.

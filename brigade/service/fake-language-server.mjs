@@ -12,11 +12,11 @@
 // It also stands in for a project's own TypeScript 7, whose program is the server.
 //
 // Once it is told in one notice that a source file went and another came, as after a move by hand,
-// TypeScript 6's rename leaves out the files whose nearest `tsconfig.json` is not the one at its root (measured with the real one).
+// TypeScript 6's rename leaves out the files whose nearest `tsconfig.json` is not the one at its root (spec 0025, S2, which Git keeps).
 //
 // A line that starts with `const`, `function`, `class`, `interface` or `def`, after an `export` or not,
 // declares the word after it, and is all of it. `foo(` is a call. Each kind of server differs from the
-// others as the real ones were measured to.
+// others as the real ones were measured to (spec 0025, S2, which Git keeps).
 //
 // Text in a file steers it:
 //

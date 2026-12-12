@@ -1,4 +1,4 @@
-// The quick fixes that a language server offers in a file (brigade-service C42).
+// The quick fixes that a language server offers in a file (ADR 0079).
 // Only those that are edits: a fix that is a command is neither listed nor run.
 
 import { pathToFileURL } from 'node:url'

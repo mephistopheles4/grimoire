@@ -1,5 +1,5 @@
-// What keeps a language server's file calls on this machine (brigade-service
-// C40), in a process of its own. A module loaded before the service's own notes each
+// What keeps a language server's file calls on this machine
+// (brigade-service C40), in a process of its own. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md). A module loaded before the service's own notes each
 // path that is not local and still gets through, and stops it.
 
 import { test } from 'node:test';

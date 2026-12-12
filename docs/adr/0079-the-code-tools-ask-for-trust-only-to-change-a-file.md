@@ -10,10 +10,11 @@ to trust each folder a second time would stop the agents from using the tools.
 asks for no trust, because the service's own programs run nothing of the
 project. A change outside the caller's own worktree needs the trust the owner
 already gave that checkout in the caller's own app. A member, and a client that
-is none of the three apps, change only their own worktree.
+is none of the three apps, change only their own worktree. A
+fix is applied only as edits: one that is a command is neither listed nor run.
 
-The project's own TypeScript runs for Claude Code alone, and only in a checkout
-Claude Code trusts. Every other chat gets the service's copy.
+The project's own TypeScript runs for Claude Code alone, only in a checkout
+Claude Code trusts, and on macOS and Linux only with Claude Code's sandbox off. Every other chat gets the service's copy.
 
 **What it costs.** A chat reads code from checkouts nobody opened in its app,
 and that text goes to its model's provider. A project on a version that

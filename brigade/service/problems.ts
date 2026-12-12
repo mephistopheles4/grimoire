@@ -1,5 +1,5 @@
 // What a language server finds wrong in a file, as data,
-// for the list and for the fixes.
+// for `code_diagnostics` to print and `code_fix` to ask with.
 
 import { pathToFileURL } from 'node:url'
 import type { Language, Ready } from './language-servers.ts'

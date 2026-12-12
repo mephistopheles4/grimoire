@@ -18,7 +18,8 @@ change in an adapter can turn it off until the rule follows.
 The eight tools also read any checkout on the machine, install the latest
 language server from npm with no version pinned, and, for a Claude Code member,
 run the TypeScript and plugins of any checkout Claude Code trusts, all with
-nobody asked. The owner accepted this: an editor reads a project's settings and
+nobody asked. That holds too for a member whose session loads a checkout as its
+plugin. The owner accepted this: an editor reads a project's settings and
 goes with them, and a guard would cost more friction than it saves.
 
 **Alternatives.** Each harness's own allow list does not reach calls made over
