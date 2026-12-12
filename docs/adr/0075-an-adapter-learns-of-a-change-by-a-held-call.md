@@ -6,22 +6,35 @@ Proposed in GRIM-426; in force when its code merges.
 seconds, and the pane ran five timers of its own. Each adapter asking on a
 timer costs work while nothing changes, and is late when something does.
 
-**Decision.** The service keeps a `version` for each lead, which grows when
-any source of that lead's snapshot changes. It also keeps an `epoch`, a random
-id made at each start. An adapter asks with the `epoch` and `version` it last
-drew. The service answers at once when the epoch differs or the snapshot
-built now differs. Otherwise it holds the call until one does, or for 20
-seconds, and then answers that nothing changed. The adapter draws and asks
-again. One held call is open per adapter, and a held call holds up no restart.
-The only timers left are the service's own reads of what changes outside it:
-`gh` every minute for a repository while a lead is looked at, and usage every
-five minutes. They run once for all adapters.
+**Decision.** The service gives each answer a `version`, a number that names
+its content for that lead. New content gets the next number, and content that
+comes back has the number it had. It also keeps an `epoch`, a random id made
+at each start. An adapter asks with the `epoch` and `version` it last drew.
+The service answers at once when the epoch differs or the snapshot built now
+differs. Otherwise it holds the call until one does, or for 20 seconds, and
+then answers that nothing changed. The adapter draws and asks again. One held
+call is open per adapter, and a held call holds up no restart.
 
-**What it costs.** Each open adapter keeps one call waiting. A lead whose
-members report often redraws often.
+While a call is held, and only then, the service builds the snapshot again
+twice a second and compares. It reads its own memory and files for that. Its
+reads of what changes outside it keep their own pace, once for all adapters:
+`gh` every minute for a repository while a lead is looked at, and usage every
+five minutes.
+
+**What it costs.** Each open adapter keeps one call waiting, and two builds a
+second with it. A build of a full lead, 50 cards and 500 decisions, took 8 ms on
+the machine this was written on. A lead whose members report often redraws often, at most twice
+a second.
 
 **Alternatives.**
 
+- **Waking a held call from a notice of each source:** some changes come with
+  no notice, such as a member that stops answering or a file that another
+  program wrote. A source that someone forgets to connect would go stale with
+  no sign of it. It stays open should the builds ever cost too much.
+- **A number that only grows:** two pages of one lead that search for different
+  things would change each other's number at every build, and no call of theirs
+  would be held.
 - **Server-sent events:** an `EventSource` cannot send the browser page's
   bearer token, so the token would move into an address.
 - **A socket:** it adds a second channel with its own sign-in.

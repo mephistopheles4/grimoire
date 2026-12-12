@@ -6,13 +6,17 @@
 // level stay the owner's (`isOwnersPress`). A page in a browser has signed in
 // (docs/spec/0021-brigade-panel-browser.md, S4).
 
+import { createHash } from 'node:crypto'
 import { LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry } from '../decisions.ts'
 import { assemblePage, HOST_MARK } from '../panel/assemble.ts'
 import { chatLink } from '../dispatch.ts'
+import type { Kept } from '../messages.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
+import { openHolds } from './holds.ts'
+import type { HeldFor } from './holds.ts'
 import { metaOfChat } from './hosts.ts'
 import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
@@ -45,6 +49,10 @@ export type Panel = {
   call(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer>
   /** Answers one call of a page in a browser, `{ tool, inputs }` as it came. With no data nobody can tell what it did. */
   callInBrowser(body: unknown, page: object): Promise<{ data?: object } | { refused: string }>
+  /** How many calls wait for a change of what they show. They hold up no restart. */
+  held(kind: HeldFor): number
+  /** Answers each of those now. */
+  letGo(): void
 }
 
 const MIME = 'text/html;profile=mcp-app'
@@ -73,6 +81,21 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
   tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || (tool === 'panel_answer_request' && args.decision === 'allow')
+
+/** For how long a mic that is not there counts as there: its listener writes its file anew. */
+const MIC_GAP_MS = 1000
+
+/** What names an answer with a view or the leads to pick from in it. */
+function markOf(answer: PanelAnswer): { epoch: string; version: number } | undefined {
+  const { header, epoch, version } = ('refused' in answer ? {} : (answer.data ?? {})) as { header?: { epoch: string; version: number }; epoch?: string; version?: number }
+  return header ?? (epoch === undefined || version === undefined ? undefined : { epoch, version })
+}
+
+/** Names the newest message as it stands: one that grows has another name, also once its start is let go. */
+const wroteMark = ({ messages }: Kept) => {
+  const last = messages.at(-1)
+  return last === undefined ? '0' : `${last.n}.${last.text.length}.${createHash('sha256').update(last.text.slice(-200)).digest('hex').slice(0, 12)}`
+}
 
 /** How long the page's wait for its next line lasts when no wake engine runs, as the engine's own does. */
 const NEXT_MS = 20 * 1000
@@ -111,6 +134,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
   const snapshots = openSnapshots(files.error)
+  const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
   /** What the pages of one connection were shown. */
   const askedInApp = new WeakMap<Caller, Asked>()
   /** What each page in a browser was shown. One page's loading allows nothing from another. */
@@ -205,6 +229,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     if ('refused' in ofModel) return ofModel
     if (tool === 'panel_mic_command') {
       const given = args.command === 'stop' ? await stopMic() : writeMicCommand(args.command)
+      if (args.command === 'stop') micSeen = undefined
       return 'refused' in given ? given : done(given)
     }
     if (tool === 'panel_open_plan') {
@@ -237,11 +262,15 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
     if (args.countsOnly === true && lead !== undefined) return done({ counts: countsOf(sources, who.connection, lead) })
     if (tool === 'panel_snapshot') {
-      return done({
-        fallbackMode,
-        ...(choice ? { leads: choice } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: sentenceOf(code) }),
-        ...(args.includeMic === true ? { mic: shownMic() } : {}),
-        ...snapshot(asker, args),
+      // Each look is a new one: the leads there are, the mic and what the lead's own state says can all have changed.
+      return holds.ask('app', who, args, signal, () => {
+        const there = fallbackMode ? leads.all() : undefined
+        if (there && lead !== undefined && !there.some(one => one.lead === lead)) return { refused: PANEL_REFUSALS.lead }
+        return snapshot(asker, args, {
+          fallbackMode,
+          ...(there ? { leads: there } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: sentenceOf(code) }),
+          ...(args.includeMic === true ? { mic: shownMic() } : {}),
+        })
       })
     }
     if (tool === 'panel_open_browser') {
@@ -258,18 +287,26 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   async function callOfBrowser(tool: string, args: Args, page: object): Promise<PanelAnswer> {
     const asked = askedInBrowser.get(page) ?? new Map()
     askedInBrowser.set(page, asked)
-    // Looked up at each call, so a lead that has gone is refused at once.
     const lead = args.lead as string
-    const who = leads.callerOf(lead)
-    const seat = who ? undefined : seats.of(lead)
-    // A page in a browser allows as the pane does, by the owner's word (GRIM-369; spec 0033, S5.2).
-    const asker: Asker | undefined = who
-      ? { lead, who, meta: metaFor(who, lead), asked, sources }
-      : // Its calls name no conversation, so its members have the connection alone as their lead.
-        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press }
-    if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
-    // The page in Claude Desktop's Browser pane shows its pop-out sign (spec 0021, S3.6).
-    if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...(web.isInPane() ? { inPane: true } : {}), ...snapshot(asker, args) })
+    // Looked up at each call, and at each look of a held one, so a lead that has gone is refused at once.
+    const askerNow = (): Asker | undefined => {
+      const who = leads.callerOf(lead)
+      const seat = who ? undefined : seats.of(lead)
+      // A page in a browser allows as the pane does, by the owner's word (GRIM-369; spec 0033, S5.2).
+      return who
+        ? { lead, who, meta: metaFor(who, lead), asked, sources }
+        : // Its calls name no conversation, so its members have the connection alone as their lead.
+          seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press }
+    }
+    if (tool === 'panel_snapshot') {
+      return holds.ask('browser', page, args, new AbortController().signal, () => {
+        const asker = askerNow()
+        if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
+        // The page in Claude Desktop's Browser pane shows its pop-out sign (spec 0021, S3.6).
+        return snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), ...(web.isInPane() ? { inPane: true } : {}) })
+      })
+    }
+    const asker = askerNow()
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
   }
 
@@ -348,22 +385,31 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
   }
 
-  /** The panel shows no loudness (docs/spec/incantation/03-modules.md), so it gets none. */
+  /** The mic as it was last there, and when. */
+  let micSeen: { at: number; isMuted: boolean } | undefined
+
+  /** The panel shows no loudness (docs/spec/incantation/03-modules.md), so it gets none. A mic that is away for a moment is there still. */
   function shownMic() {
     const mic = readMic()
-    return mic && { isMuted: mic.word === 'muted' }
+    if (mic) micSeen = { at: Date.now(), isMuted: mic.word === 'muted' }
+    return micSeen && Date.now() - micSeen.at < MIC_GAP_MS ? { isMuted: micSeen.isMuted } : null
   }
 
-  /** What the page shows of the asker's lead, or of none. */
-  function snapshot(asker: Asker | undefined, args: Args) {
+  /** What the page shows of the asker's lead, or of none, with what stands `beside` it in the answer. */
+  function snapshot(asker: Asker | undefined, args: Args, beside: object): PanelAnswer {
     const linearSlug = ownSlug() ?? null
-    if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
+    if (!asker) {
+      const none = { ...beside, activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
+      return done({ ...none, ...snapshots.mark(none) })
+    }
     const { lead, who, sources, press } = asker
     const gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
+    for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteMark(members.messages(member.id))
     // A Claude Code lead's calls name no conversation.
-    const view = snapshots.seal(members.leadIdOf(who, press ? undefined : lead), 'page', gathered)
+    const view = snapshots.seal(members.leadIdOf(who, press ? undefined : lead), 'page', gathered, { ...beside, linearSlug })
     // A page that was open before the snapshot had a header reads `errors` here.
-    return { activeLead: lead, linearSlug, errors: view.header.errors, ...view }
+    return done({ ...beside, activeLead: lead, linearSlug, errors: view.header.errors, ...view })
   }
 
   /** The entries on the owner's list of these members (spec 0033, S5.1). */
@@ -518,6 +564,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
 
   return {
     read,
+    held: holds.count,
+    letGo: holds.letGo,
     call: (tool, who, args, signal, meta) => {
       if (!isDeliveringHost(who) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
       return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {

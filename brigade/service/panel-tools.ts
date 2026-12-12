@@ -112,6 +112,11 @@ export const APP_TOOLS: Tool[] = [
     search: text,
     skipped: { type: 'array', maxItems: MAX_ENTRIES, items: text },
     includeMic: { type: 'boolean' },
+    // The members whose messages the page shows, and what it drew last, by its own id, for a held call (docs/adr/0075).
+    reading: { type: 'array', maxItems: MAX_ENTRIES, items: text },
+    page: text,
+    epoch: text,
+    version: { type: 'integer', minimum: 1 },
   }),
   appOnly('panel_request_detail', "The whole input of one waiting permission request, or of one entry on the owner's list, by its id.", { request: text }),
   appOnly('panel_member_messages', 'What one member wrote, the oldest first, from the message with the number `from` on.', { member: text }, { from: { type: 'integer', minimum: 1 } }),

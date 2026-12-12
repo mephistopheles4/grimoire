@@ -57,7 +57,7 @@ function fullLead() {
 
 // --- C60: the header and the check ---
 
-test('C60: a snapshot has its whole header, passes its own check for each audience, and its number grows only when it differs', t => {
+test('C60: a snapshot has its whole header, passes its own check for each audience, and its number names what is in it', t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const snapshots = openSnapshots(assert.fail);
   const state = { cards: [card(1)], records: [record(1)] };
@@ -72,6 +72,8 @@ test('C60: a snapshot has its whole header, passes its own check for each audien
     assert.equal(snapshots.seal(ID, audience, gathered({ ...state, cards: [card(1, { work: 'Other' })] })).header.version, 2);
     assert.equal(snapshots.seal('d'.repeat(32), audience, gathered(state)).header.version, 1, 'each lead has its own');
   }
+  const numbers = [1, 2, 1, 2].map(n => snapshots.seal('e'.repeat(32), 'page', gathered(state), { leads: n }).header.version);
+  assert.deepEqual(numbers, [1, 2, 1, 2], 'what stands beside it counts, and what comes back has the number it had');
   assert.notEqual(openSnapshots(assert.fail).seal(ID, 'page', gathered(state)).header.epoch, snapshots.seal(ID, 'page', gathered(state)).header.epoch);
 });
 

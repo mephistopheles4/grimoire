@@ -223,6 +223,7 @@ export async function startService({ place, version, settings, harnesses = new M
         const isWaiting = isBusy()
         seats.letGo()
         wakes.letGo()
+        panel.letGo()
         if (isWaiting) send(socket, { brigade: 'waits' })
         endOrWait()
       } else if (message && message.method === undefined && typeof message.id === 'string' && asked.has(message.id)) {
@@ -254,8 +255,8 @@ export async function startService({ place, version, settings, harnesses = new M
     restartNow = true
   }
 
-  /** What a restart waits for. A call that waits for a press or wake in the app is not answered yet either, and holds up nothing. */
-  const isBusy = () => answering > seats.held() + wakes.held() || web.answering() > 0 || voice.answering() > 0 || members.held() > 0
+  /** What a restart waits for. A call that waits for a press, a wake or a change of the view is not answered yet either, and holds up nothing. */
+  const isBusy = () => answering > seats.held() + wakes.held() + panel.held('app') || web.answering() > panel.held('browser') || voice.answering() > 0 || members.held() > 0
 
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, each restart asked for and each call answered.
@@ -278,6 +279,8 @@ export async function startService({ place, version, settings, harnesses = new M
     code.close()
     wakes.close()
     pullRequests.close()
+    // Before the web server closes, so that a page in a browser gets its answer.
+    panel.letGo()
     web.close()
     voice.close()
     phone.close()
@@ -400,6 +403,7 @@ export async function startService({ place, version, settings, harnesses = new M
       restartWanted = true
       seats.letGo()
       wakes.letGo()
+      panel.letGo()
       endOrWait()
     }
     lastPrint = print

@@ -13,12 +13,19 @@ import { randomMark } from './wakes.ts'
 export type Gathered = ViewSections & { errors: View['header']['errors']; omitted: Omitted[] }
 
 export type Snapshots = {
-  /** The snapshot of the lead with this Brigade id, for one audience. Throws when it has no header or level to go by. */
-  seal(lead: string, audience: Audience, gathered: Gathered): View
+  /**
+   * The snapshot of the lead with this Brigade id, for one audience. `beside` is what its answer holds beside it, which its
+   * number names too. Throws when it has no header or level to go by.
+   */
+  seal(lead: string, audience: Audience, gathered: Gathered, beside?: object): View
+  /** What names an answer with no lead in it. */
+  mark(content: object): { epoch: string; version: number }
 }
 
 /** A text of a card or a request this long stays whole when all else is cut and the snapshot is still over its cap. */
 const SHORT_TEXT = 60
+/** How many contents of one lead's view keep their number. */
+const MAX_KNOWN = 64
 const OVER_CAP = 'left out, as the whole view is over its size'
 
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '')
@@ -131,11 +138,27 @@ function cut(view: View): void {
 
 export function openSnapshots(failed: (what: string, problem: unknown) => void): Snapshots {
   const epoch = randomMark(12)
-  /** By lead and audience, the number of the last snapshot and what was in it. */
-  const last = new Map<string, { version: number; digest: string }>()
+  /** By lead and audience, the number of each content it had lately, the last used last, and the next one. */
+  const known = new Map<string, { next: number; numbers: Map<string, number> }>()
+
+  /**
+   * The number that names this content. One that comes back has the number it had: two pages of a lead that search for
+   * different things would else change each other's number at every look, and no call of theirs would be held.
+   */
+  function numberOf(key: string, content: object): number {
+    const digest = createHash('sha256').update(JSON.stringify(content)).digest('hex')
+    const of = known.get(key) ?? { next: 1, numbers: new Map<string, number>() }
+    known.set(key, of)
+    const version = of.numbers.get(digest) ?? of.next++
+    of.numbers.delete(digest)
+    of.numbers.set(digest, version)
+    if (of.numbers.size > MAX_KNOWN) of.numbers.delete(of.numbers.keys().next().value!)
+    return version
+  }
 
   return {
-    seal(lead, audience, { errors, omitted, ...sections }) {
+    mark: content => ({ epoch, version: numberOf('', content) }),
+    seal(lead, audience, { errors, omitted, ...sections }, beside = {}) {
       const header = { schema: VIEW_SCHEMA, epoch, version: 0, lead, audience, builtAt: Date.now(), omitted: [...omitted], errors: { ...errors } }
       // The check hands back a copy, so nothing gathered is changed by a cut.
       const checked = checkView({ header, ...sections })
@@ -145,11 +168,7 @@ export function openSnapshots(failed: (what: string, problem: unknown) => void):
       if (audience === 'lead') forLead(view)
       cut(view)
       const { builtAt, ...rest } = view.header
-      const digest = createHash('sha256').update(JSON.stringify({ ...view, header: rest })).digest('hex')
-      const key = `${audience} ${lead}`
-      const before = last.get(key)
-      view.header.version = before?.digest === digest ? before.version : (before?.version ?? 0) + 1
-      last.set(key, { version: view.header.version, digest })
+      view.header.version = numberOf(`${audience} ${lead}`, { ...view, header: rest, beside })
       return view
     },
   }

@@ -70,7 +70,8 @@ const CARD = {
   pulls: maybe(list(shape({ number: TEXT, state: TEXT, repo: maybe(TEXT) }))),
   quickAction: maybe(shape({ action: TEXT, label: TEXT, line: TEXT, quickDigest: TEXT })),
   // `acts` names what the service would take now for this member: `stop`, `take_over`, `open`.
-  member: maybe(shape({ id: TEXT, name: TEXT, harness: TEXT, repository: maybe(TEXT), issue: maybe(TEXT), state: TEXT, isLive: FLAG, leadGone: maybe(FLAG), acts: list(TEXT) })),
+  // `wrote` names its newest message as it stands, for a member whose messages the page shows: it differs once there is more to read.
+  member: maybe(shape({ id: TEXT, name: TEXT, harness: TEXT, repository: maybe(TEXT), issue: maybe(TEXT), state: TEXT, isLive: FLAG, leadGone: maybe(FLAG), acts: list(TEXT), wrote: maybe(TEXT) })),
   graph: maybe(shape({ used: NUMBER, full: NUMBER, warmUntil: maybe(NUMBER), burn: maybe(list(NUMBER)), burnByTurn: maybe(FLAG) })),
 }
 const TODO = { id: TEXT, text: TEXT, session: maybe(TEXT), label: maybe(TEXT), url: maybe(TEXT), isDone: FLAG, tickedAt: maybe(NUMBER) }
@@ -100,7 +101,7 @@ const SECTIONS = {
 const FRAME = shape({
   header: shape({
     schema: is(value => value === VIEW_SCHEMA),
-    // The service's start, and a number that grows only when this lead's snapshot for this audience differs from the last one.
+    // The service's start, and a number that names what this lead's snapshot for this audience holds: the same content has the same number.
     epoch: TEXT, version: NUMBER,
     // The lead's Brigade id, never its session's.
     lead: TEXT,

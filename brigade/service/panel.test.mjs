@@ -271,7 +271,9 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
 test('claim 6: a panel with no conversation chooses among the leads there are, and one with a conversation has its own', async () => {
   await serve();
   const lead = await app();
-  assert.deepEqual(await lead.snapshot({}, null), { fallbackMode: true, leads: [], activeLead: null, linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} });
+  const { epoch, version, ...none } = await lead.snapshot({}, null);
+  assert.deepEqual([typeof epoch, version], ['string', 1], 'it is named too, so that the page can wait for a lead');
+  assert.deepEqual(none, { fallbackMode: true, leads: [], activeLead: null, linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} });
   const C = B.replace(/b$/, 'c');
   const D = B.replace(/b$/, 'd');
   const meta = (id, updatedAt, more) => plant(id, 'meta', { id, createdAt: 1, updatedAt, ...more });
@@ -400,6 +402,69 @@ test('claim 9: the owner answers a request once, and allows a long one with no l
   await lead.press('panel_answer_request', { request: denied.request, decision: 'deny' });
   assert.deepEqual(denied.given, [false]);
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
+});
+
+/** What a held call came to, and after how long. */
+const timed = async call => {
+  const began = Date.now();
+  const given = await call;
+  return { ...given, ms: Date.now() - began };
+};
+const held = ({ header, epoch, version }, more = {}) => ({ page: 'p1', epoch: header?.epoch ?? epoch, version: header?.version ?? version, ...more });
+
+test("C61: the page's question is held until its lead's view changes, whoever changes it, and the messages it reads count", async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await run(lead, 'worker');
+  const { events } = harness.members.get('worker');
+  const { id } = recordOf('worker');
+  const page = await inBrowser(web, lead);
+  const reading = { reading: [id] };
+  const now = [await lead.snapshot(reading), await page.snapshot({ lead: A, ...reading })];
+  const changes = [
+    ['a roster', () => lead.call('set_roster', { cards: [card({ title: 'worker' })], todos: [] }, ofModel(A))],
+    ['a request', () => waitsOn('worker')],
+    ['a message', () => events.text('Done.')],
+    ['a file that another program wrote', () => plant(A, 'roster', { cards: [card({ title: 'worker', work: 'GRIM-2' })], todos: [] })],
+  ];
+  for (const [what, change] of changes) {
+    const calls = [lead.snapshot({ ...held(now[0]), ...reading }), page.snapshot({ lead: A, ...held(now[1]), ...reading })].map(timed);
+    await new Promise(done => setTimeout(done, 700));
+    await change();
+    const changedAt = Date.now();
+    const came = await Promise.all(calls);
+    assert.ok(Date.now() - changedAt < 1000, `${what}: ${Date.now() - changedAt} ms`);
+    came.forEach((one, i) => {
+      assert.ok(one.ms >= 650, `${what}: it was held`);
+      assert.notEqual(one.header.version, now[i].header.version, what);
+    });
+    now.splice(0, 2, ...came);
+  }
+  const marks = now.map(({ cards }) => cards[0].member.wrote);
+  assert.ok(marks[0] && marks[0] === marks[1]);
+  assert.equal((await lead.snapshot()).cards[0].member.wrote, undefined, 'only for a member the page names');
+  assert.equal((await lead.snapshot({ ...held(now[0], { epoch: 'another' }), ...reading })).header.version, now[0].header.version, 'another start is answered at once');
+});
+
+test('C61: a page with no lead is told when one comes, and a held question holds up no restart', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  const page = await inBrowser(web, lead);
+  await lead.call('set_roster', { cards: [card()], todos: [] }, ofModel(A));
+  const none = await page.snapshot();
+  const waits = timed(page.snapshot(held(none)));
+  await new Promise(done => setTimeout(done, 600));
+  await lead.call('read_autonomy', {}, ofModel(B));
+  const came = await waits;
+  assert.ok(came.ms >= 550);
+  assert.deepEqual(came.leads.map(one => one.lead).sort(), [A, B]);
+
+  const calls = [lead.snapshot(held(await lead.snapshot())), page.snapshot({ lead: A, ...held(await page.snapshot({ lead: A })) })];
+  await new Promise(done => setTimeout(done, 300));
+  const newer = await connect(at, { folder });
+  newer.restart();
+  assert.deepEqual(await Promise.all(calls), [{ unchanged: true }, { unchanged: true }]);
+  assert.equal(await web.service.done, 'restart');
 });
 
 test("0026 claim 5: the page gets its own lead's members' messages, from the one it names on, also after the member and the service ended", async () => {
@@ -670,6 +735,12 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: false });
     writeFileSync(join(listener, 'levels'), `${Date.now()} muted ${'0'.repeat(24)}\n`);
     assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
+    // Its listener writes its file anew, and a mic that is away for a moment is there still.
+    rmSync(join(listener, 'levels'));
+    assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
+    await until(async () => (await lead.snapshot({ includeMic: true })).mic === null);
+    writeFileSync(join(listener, 'levels'), `${Date.now()} muted ${'0'.repeat(24)}\n`);
+    assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
 
     assert.match(refusal(await lead.press('panel_mic_command', { command: 'stop' })), /may still be open/);
     const got = [];
@@ -683,6 +754,8 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     writeFileSync(join(listener, 'listen.json'), JSON.stringify({ port: channel.address().port, token }));
     assert.deepEqual((await lead.tool('panel_mic_command', { command: 'stop' }, ofModel(A))).structuredContent, { stopped: true });
     assert.deepEqual(got, [`stop ${token}\n`]);
+    rmSync(join(listener, 'levels'));
+    assert.equal((await lead.snapshot({ includeMic: true })).mic, null, 'and none is there still after a stop');
   } finally {
     for (const [name, value] of Object.entries(before)) {
       if (value === undefined) delete process.env[name];
