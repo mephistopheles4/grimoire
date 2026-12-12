@@ -305,7 +305,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
-  isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
+  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -1290,15 +1290,21 @@ const LOOK_AGAIN_MS = 5000
 
 function takeView(view: LeadView | undefined, lack: typeof viewLack) {
   leadView = view
-  watchedRepo = (view && leadRepoOf(view)) ?? watchedRepo
-  saidOf = pullsSaidBy(view)
+  const repo = view && leadRepoOf(view)
+  // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
+  if (repo !== undefined && !isRepoGiven) [watchedRepo, isRepoGiven] = [repo, true]
+  saidOf = pullsSaidBy(view, isRepoGiven ? watchedRepo : undefined)
   viewLack = lack
 }
 
 /** One ask for the snapshot, held until it is another than the one drawn. Whether something came of it. */
 async function lookOnce($: EngineInterface, live: () => boolean): Promise<boolean> {
   const key = paneKey
-  if (key === undefined) return false
+  if (key === undefined) {
+    // What was drawn before the key was lost gets no newer.
+    if (leadView !== undefined && (keyLack === 'lost' || keyLack === 'refused')) takeView(undefined, viewLack)
+    return false
+  }
   const asked = JSON.stringify({ page: 'pane', ...(leadView === undefined ? {} : { epoch: leadView.header.epoch, version: leadView.header.version }) })
   const got = await askPane($, { look: { asked, mac: signLook(key, asked) } })
   if (!live()) return false
@@ -1343,7 +1349,7 @@ async function startFollowing($: EngineInterface, live: () => boolean) {
 function pullsLack(): string | undefined {
   if (viewLack === 'other version') return OTHER_VERSION
   if (keyLack === 'refused' || keyLack === 'lost') return 'PR details unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.'
-  return viewLack !== undefined || leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined
+  return viewLack !== undefined || keyLack === 'unreached' || leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined
 }
 
 // What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
@@ -1354,16 +1360,20 @@ function pullsLack(): string | undefined {
 // (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
 // `gh`'s error text is never read, shown or stored.
 
-// The owner/name that a card naming none means: the snapshot's, the origin of the lead's folder. Before any snapshot,
+// The owner/name that a card naming none means: the first one a snapshot gave, the origin of the lead's folder, for the
+// whole session. Before any snapshot,
 // and after a reload, the one that the first good answer of a run with no GH_REPO named: `gh` then answers for the
 // repository the environment and the working folder's git config choose, which a member session can change; an answer
 // naming another repository counts as no answer.
 let watchedRepo: string | undefined
+let isRepoGiven = false
 // When the last reads started, on the engine clock.
 let watchedAt: number | undefined
 let watching = false
 // The named repository run last: the next minute's turn starts after it.
 let watchedLast: string | undefined
+// By repository and number, the ones it found to have ended: while no newer snapshot comes, this says so.
+const watchEnded = new Set<string>()
 // At most this many named repositories a minute, besides the base one: 6 runs a minute in all, the number README.md,
 // SECURITY.md, docs/brigade-pane.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
 // give. Change them together. Past those, each may read up to MAX_ONE_READS pull requests by number (GRIM-419).
@@ -1377,7 +1387,8 @@ const prWatch = newPrWatch()
 const leadTurns = { started: 0, running: false }
 
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
-// empty name for a card that names none, and the state `gh` gave it, when that is known. One whose
+// empty name for a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
+// merged one that the watch alone knows has ended. One whose
 // `repo` fails the check is left out.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
 const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
@@ -1386,7 +1397,9 @@ const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: M
   for (const { c } of [...g.working, ...g.finished]) {
     for (const [k, p] of cardPrs(c).entries()) {
       const repo = p.repo === undefined ? '' : cardRepo(p)
-      if (repo !== undefined) shown.push({ title: c.title, repo, n: Number(p.pr), state: saidOf(c, p, k)?.state })
+      if (repo === undefined) continue
+      const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : saidOf(c, p, k)?.state })
     }
   }
   return shown
@@ -1436,12 +1449,13 @@ async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
 // that the snapshot calls open: an entry of another shape is left out, and the lead would have neither a note nor a
 // timer for it. The base run names no repository until its first good answer has, and then asks for that one.
 async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly ShownPr[]): Promise<readonly WatchedPr[]> {
-  const read = async (run: GhRun | undefined): Promise<readonly WatchedPr[] | undefined> => {
+  const read = async (run: GhRun | undefined): Promise<readonly WatchedPr[] | 'none' | undefined> => {
     const own = withGhConfig(run, await ownGhConfigNow($))
     if (own === undefined || !open()) return undefined
     try {
       const ran = await $.process.run([...own.argv], own.init)
       if (ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
+      if (isNone(ran.stdout)) return 'none'
       const parsed = parseWatch(ran.stdout)
       if (!('value' in parsed)) return undefined
       const want = (repo === '' ? (watchedRepo ?? parsed.value[0]?.repo) : repo)?.toLowerCase()
@@ -1451,23 +1465,30 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
     }
   }
   const want = repo === '' ? watchedRepo : repo
-  const listed = await read(want === undefined ? watchHereRun() : watchRun(want))
+  const answer = await read(want === undefined ? watchHereRun() : watchRun(want))
   if (!open()) return []
-  if (listed === undefined) {
+  if (answer === undefined) {
     readDone(prWatch, repo, false)
     return []
   }
+  const listed = answer === 'none' ? [] : answer
   if (repo === '') watchedRepo ??= listed[0]?.repo
   const isOpen = [...new Set(wanted.filter(({ state }) => state === 'open' || state === 'draft').map(({ n }) => n))]
+  // With no snapshot nothing says which are open.
+  const unknown = leadView === undefined ? [...new Set(wanted.filter(({ state }) => state === undefined).map(({ n }) => n))] : []
   let found = listed
   // GRIM-419: a card's open pull request past the 100 newest open is read by its number,
-  // at most MAX_ONE_READS of them, each as the list's read is checked.
-  for (const n of isOpen.filter(n => !listed.some(p => p.number === n)).slice(0, MAX_ONE_READS)) {
+  // at most MAX_ONE_READS of them, each as the list's read is checked. One that is open no more has ended, and the
+  // service may not have said so yet, or may be gone.
+  const ended: number[] = []
+  for (const n of [...isOpen, ...unknown].filter(n => !listed.some(p => p.number === n)).slice(0, MAX_ONE_READS)) {
     const one = await read(watchOneRun(repo === '' ? watchedRepo : repo, String(n)))
     if (!open()) return []
-    found = [...found, ...(one ?? []).filter(p => p.number === n)]
+    if (one === 'none') ended.push(n)
+    else found = [...found, ...(one ?? []).filter(p => p.number === n)]
   }
-  readDone(prWatch, repo, isOpen.every(n => found.some(p => p.number === n)))
+  for (const n of ended) watchEnded.add(`${repo}#${n}`)
+  readDone(prWatch, repo, isOpen.every(n => ended.includes(n) || found.some(p => p.number === n)))
   return found
 }
 

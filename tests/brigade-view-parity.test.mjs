@@ -89,6 +89,10 @@ const STATES = {
     marks: numbers(1, 450).map(n => mark(entry(n), n % 9 === 0 ? 'flagged' : 'read')),
     level: { level: 3, at: NOW, goal: undefined },
   },
+  'a stack that forks, and a done card': {
+    cards: [card(1, { pr: '21' }), card(2, { pr: '22' }), card(3, { pr: '23' }), card(4, { status: 'done', pr: '24' })],
+    base: by([pull(21), pull(22, { below: 21 }), pull(23, { below: 21 }), pull(24)]),
+  },
   'no answer from gh': { cards: [card(1, { pr: '11', prState: 'open' }), card(2, { pr: '12', prState: 'merged' })], isDown: true },
 };
 
@@ -229,7 +233,7 @@ for (const [name, given] of Object.entries(STATES)) {
     const saidOf = pullsSaidBy(view);
     // A stack's entry is one of its own layers.
     const flat = groups => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
-    for (const hidden of [new Set(), new Set(cards.slice(0, 1).map(one => one.title))]) {
+    for (const hidden of [new Set(), new Set(cards.slice(0, 1).map(one => one.title)), new Set(cards.slice(1, 2).map(one => one.title))]) {
       const [found, answered] = [prRowsOf(cards, hidden, read.moves, new Set(), saidOf), prRows(cards, hidden, base, NOW, read.moves, named, new Set(), 'acme/harbour')];
       assert.deepEqual(flat(found), flat(answered));
     }

@@ -131,6 +131,9 @@ function checksState(checks: readonly unknown[]): 'none' | 'running' | 'failed' 
   return [...last.values()].some(c => FAILED.has(c.s)) ? 'failed' : 'passed'
 }
 
+/** Whether a run that went well printed no entry at all: a pull request read by its number is then open no more. */
+export const isNone = (stdout: string): boolean => stdout.trim() === '[]'
+
 /** The open pull requests the watch's list printed. A fork's, and an entry of
  *  another shape, is left out. An error's words carry none of the output. */
 export function parseWatch(stdout: string): Checked<WatchedPr[]> {

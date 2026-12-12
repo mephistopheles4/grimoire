@@ -32,7 +32,8 @@ import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
-import { openSnapshots } from './snapshot.ts'
+import { leaveOutInputs, openSnapshots } from './snapshot.ts'
+import type { Gathered } from './snapshot.ts'
 import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
@@ -322,6 +323,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   async function lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
     const asked = askedInApp.get(who) ?? new Map()
     askedInApp.set(who, asked)
+    // So that its first snapshot already says which repository a card that names none means.
+    await reports.settled(who)
     return holds.ask('app', who, args, signal, () => {
       const report = reports.of(who)
       return report ? snapshot({ lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, isPane: true }, args, {}) : { refused: PANE_KEY_REFUSALS.noReport }
@@ -430,7 +433,9 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       return done({ ...none, ...snapshots.mark(none) })
     }
     const { lead, who, sources, press, isPane } = asker
-    const gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    // The pane gets a waiting input on Show input alone, for a proof used once (spec 0033, S5.2).
+    if (isPane) leaveOutInputs(gathered)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.

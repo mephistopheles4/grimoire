@@ -159,7 +159,9 @@ on Linux it then starts its desktop helper, or a fallback browser, by name on
 the inherited PATH. On a host it cannot identify it runs nothing.
 **Since 0.64.0 the pane runs `gh`.** Since GRIM-443 the details it draws of a
 pull request come from the Brigade service, which runs `gh pr list` for the cards the pane
-reports to it ([detail](docs/security/brigade.md#the-brigade-service)), and the pane
+reports to it ([detail](docs/security/brigade.md#the-brigade-service)). They reach the pane in the
+lead's whole snapshot, which holds its roster, decisions, level and usage, and what waits on you without
+its input; the pane keeps the last one in memory. The pane
 runs one `gh` query of its own, for the lead's note. While its pane is open and a shown card
 carries a pull request not known to have ended, it runs
 `gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
@@ -196,12 +198,12 @@ and tokens included. On Windows the engine was measured to run the real `gh`
 from the system path, not a stub in the working folder. On macOS and Linux an
 empty or relative entry on the inherited PATH is not refused, so one can let a
 file in the project folder run in `gh`'s place. For the details of
-the cards that name none, the service takes the `origin` of the lead's folder. For the pane's query the
-environment and the working folder's git remotes choose it, and the pane pins the first answer's repository for
-the session. A repository's answer counts only when every pull request
+the cards that name none, the service takes the `origin` of the lead's folder, and the pane's query uses the same.
+With no service the environment and the working folder's git remotes choose it, and the pane pins the first
+answer's repository for the session. A repository's answer counts only when every pull request
 in it names that repository. A named card's Pull requests row names the
-repository the card names, and link to its pull request only once `gh` has
-answered for it. The titles and
+repository the card names, and links to its pull request there, before `gh` has
+answered for it too. The titles and
 repository names it gets, private ones included, are drawn on every surface;
 its error text is never shown or stored.
 Everything it reads is checked and drawn as text, in the usage image too, except two addresses the pane rebuilds itself from a checked parse and draws as links: a pull request row's page off Desktop, and a to-do's `link`.

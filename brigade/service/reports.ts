@@ -31,6 +31,8 @@ export type Reports = {
   /** Keeps a state's text as the connection's last report. False, and nothing changes, for one that is too long, names no session or names no level. */
   keep(who: Caller, text: string): boolean
   of(who: Caller): Report | undefined
+  /** Waits until the repository of the lead's folder is known, or known to be none. */
+  settled(who: Caller): Promise<void>
   release(who: Caller): void
 }
 
@@ -99,14 +101,14 @@ function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadSt
 export function openReports({ members, pullRequests, repositoryOf = repositoryAt }: { members: Pick<Members, 'of' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
   const reports = new WeakMap<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
-  const pinned = new WeakMap<Caller, { repository?: string }>()
+  const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()
 
   function pinnedOf(who: Caller): string | undefined {
     const known = pinned.get(who)
     if (known) return known.repository
-    const asked: { repository?: string } = {}
+    const asked: { repository?: string; done?: Promise<void> } = {}
     pinned.set(who, asked)
-    if (who.folder !== undefined) void repositoryOf(who.folder).then(repository => void (asked.repository = repository), () => undefined)
+    if (who.folder !== undefined) asked.done = repositoryOf(who.folder).then(repository => void (asked.repository = repository), () => undefined)
     return undefined
   }
 
@@ -116,7 +118,8 @@ export function openReports({ members, pullRequests, repositoryOf = repositoryAt
     return {
       leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
       members: { of: own, figures: members.figures },
-      pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, own: own(), pinnedRepo: pinnedOf(who) }) },
+      // With no members to go by: a card that names no repository means the lead's folder's, and never a member's in its place.
+      pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, own: [], pinnedRepo: pinnedOf(who) }) },
       moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as Move }))),
     }
   }
@@ -130,6 +133,7 @@ export function openReports({ members, pullRequests, repositoryOf = repositoryAt
       return true
     },
     of: who => reports.get(who),
+    settled: async who => pinned.get(who)?.done,
     release: who => void reports.delete(who),
   }
 }

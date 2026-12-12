@@ -1094,8 +1094,8 @@ export function prRepo(c: unknown, answer: GhPr | undefined, pinned: string | un
 
 /** The rows as a snapshot holds them. GRIM-415: a stack's entry holds its layers, bottom first. */
 export function shownRows(groups: ReturnType<typeof prRows>) {
-  const one = ({ number, state, title, detail, href, review }: PrRow) => ({ number, state, title, ...detail, url: href, review })
-  const shown = (r: PrRow) => (r.stack === undefined ? one(r) : { ...one(r), stack: r.stack.map(one) })
+  const one = ({ number, state, title, detail, href, review, below }: PrRow, before?: PrRow) => ({ number, state, title, ...detail, url: href, review, ...(below === undefined || below === before?.number ? {} : { below }) })
+  const shown = (r: PrRow) => (r.stack === undefined ? one(r) : { ...one(r), stack: r.stack.map((layer, n, all) => one(layer, all[n - 1])) })
   return { open: groups.open.map(shown), draft: groups.draft.map(shown), merged: groups.merged.map(shown), closed: groups.closed.map(shown) }
 }
 
@@ -1121,22 +1121,22 @@ export function leadRepoOf({ cards, pullRequests: { open, draft, merged, closed 
 
 /** What the lead's snapshot says of each pull request of its cards (docs/spec/brigade-panel/04-claims.md, C70), for a
  *  surface that draws its own roster: a row is found by its card's title, its number and its repository, which the
- *  snapshot's card gives when the number alone does not tell. */
-export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | undefined): PullsSaid {
+ *  snapshot's card gives when the number alone does not tell. `ownRepo` is what a card that names none means: a row of
+ *  another repository is none of such a card's. */
+export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | undefined, ownRepo = view && leadRepoOf(view)): PullsSaid {
   if (view === undefined) return () => undefined
-  const ownRepo = leadRepoOf(view)
   const { open, draft, merged, closed } = view.pullRequests
   const byTitle = new Map<string, { row: ViewRow; below?: string }[]>()
   for (const entry of [...open, ...draft, ...merged, ...closed]) {
-    // A stack's layers come bottom first, each on the one before.
-    for (const [n, row] of (entry.stack ?? [entry]).entries()) byTitle.set(row.cardTitle, [...(byTitle.get(row.cardTitle) ?? []), { row, below: entry.stack?.[n - 1]?.number }])
+    // A stack's layers come bottom first, each on the one before unless it says another.
+    for (const [n, row] of (entry.stack ?? [entry]).entries()) byTitle.set(row.cardTitle, [...(byTitle.get(row.cardTitle) ?? []), { row, below: row.below ?? entry.stack?.[n - 1]?.number }])
   }
   const cards = new Map(view.cards.map(card => [card.title, card]))
   return (c, p, k) => {
     if (!isRecord(c) || (p.repo !== undefined && cardRepo(p) === undefined)) return undefined
     const title = String(c.title)
     const own = cards.get(title)?.pulls?.[k]
-    const repo = cardRepo(p) ?? (own?.number === p.pr ? own.repo : undefined)?.toLowerCase() ?? ownRepo?.toLowerCase()
+    const repo = cardRepo(p) ?? (ownRepo ?? (own?.number === p.pr ? own.repo : undefined))?.toLowerCase()
     const found = byTitle.get(drawnTitle(title))?.find(({ row }) => row.number === p.pr && (repo === undefined || row.repo?.toLowerCase() === repo))
     // One set since the snapshot was built: the repository it means is known all the same.
     if (found === undefined) return p.repo === undefined ? { number: Number(p.pr), repo: ownRepo } : undefined
