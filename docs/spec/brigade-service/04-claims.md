@@ -180,7 +180,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C62.** `gh` runs at most once a minute for a repository, however many adapters look at its lead. No test yet: GRIM-426 adds it.
 
-**C63.** A snapshot's members come from the one query, and a lead id in another case finds the same members. No test yet: GRIM-426 adds it.
+**C63.** A snapshot's members come from the one query, and a lead id in another case finds the same members. Test: [`brigade/service/leadership.test.mjs`](../../../brigade/service/leadership.test.mjs#L25), "C63: a conversation has its own members on this connection and those it left on any…" · [`brigade/service/leadership.test.mjs`](../../../brigade/service/leadership.test.mjs#L41), "C63: a lead with no conversation has its connection's members…" · [`brigade/service/leads.test.mjs`](../../../brigade/service/leads.test.mjs#L471), "claim 6: the members a conversation left behind are found by its id". No test yet that a snapshot asks this query: GRIM-437 adds it.
 
 **C64.** A report of a lead's kept state from anything but that lead's host with its pane key is refused in fixed words with a `NEXT:` line and changes no snapshot. No test yet: GRIM-426 adds it.
 

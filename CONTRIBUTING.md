@@ -411,7 +411,8 @@ environment with a different version of the same package, gets that other one's.
 real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
-`brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` for what no tool reaches yet: the members a conversation left behind, an answer by the owner, and the prune.
+`brigade/service/leadership.test.mjs` imports `leadership.ts` for the lead key and the query for a lead's members.
+`brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` to call directly for the members a conversation has and left behind, an answer by the owner, and the prune.
 `brigade/service/codex.test.mjs` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It also calls the Brigade panel's tools as the Codex app does for its model and for the panel's page. It starts no Codex.
 `brigade/service/mic.test.mjs` calls `readMic`, `writeMicCommand` and `stopMic` on a throwaway home folder, with a made-up listener on `127.0.0.1`.
 `brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.

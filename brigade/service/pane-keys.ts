@@ -66,7 +66,7 @@ const HEX = /^[0-9a-f]+$/
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, tell = () => false }: { folder: string; members: Pick<Members, 'ofConnection' | 'ownerEntries' | 'call'>; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'call'>; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false, nonces: new Map(), views: new Map() }).get(who) as Held)
@@ -79,7 +79,7 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
 
   /** The held requests and the list's entries of this connection's own members, each with its input as the service holds it. */
   function waiting(who: Caller): (Listed & { input: string | undefined })[] {
-    const own: DispatchRecord[] = members.ofConnection(who.connection).own
+    const own: DispatchRecord[] = members.of(who.connection)
     const requests = requestsOf(own).map(({ member, request: { id, kind, title, lines, input, inputLength } }) => ({
       id, is: 'request' as const, member: member.id, name: member.name, kind, title, lines, length: inputLength, isCut: inputLength > input.length, isKept: true, input,
     }))
@@ -98,7 +98,7 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
     // With the key, each item gets a nonce for its Show input, the same one until it is used.
     if (own.key) for (const { id } of items) if (!own.views.has(id)) own.views.set(id, fresh())
     // The ids of this connection's own members, so the pane draws the members the panel draws (GRIM-292).
-    const ids = members.ofConnection(who.connection).own.map(({ id }) => id)
+    const ids = members.of(who.connection).map(({ id }) => id)
     // A nonce for a renewal while one may be tried here, fresh at each list (spec 0048, S3.4).
     own.renewNonce = canRenew(who, own) ? fresh() : undefined
     return {

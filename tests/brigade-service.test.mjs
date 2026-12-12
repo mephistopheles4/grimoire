@@ -10,6 +10,7 @@ import '../brigade/service/code-scope.test.mjs';
 import '../brigade/service/code-typescript.test.mjs';
 import '../brigade/service/codex.test.mjs';
 import '../brigade/service/edits-check.test.mjs';
+import '../brigade/service/leadership.test.mjs';
 import '../brigade/service/leads.test.mjs';
 import '../brigade/service/local-files.test.mjs';
 import '../brigade/service/mic.test.mjs';

@@ -474,9 +474,10 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
   const call = (tool, args, id, who) => members.call(tool, app, args, new AbortController().signal, from(id)._meta, who);
   await call('start', request({ folder, name: 'ofa' }), A);
   await call('start', request({ folder, name: 'ofb' }), B);
-  assert.deepEqual(members.leftBy(A), []);
+  const names = connection => members.of(connection, A.toUpperCase()).map(({ name }) => name);
+  assert.deepEqual([names(app.connection), names('c-next')], [['ofa'], []]);
   members.left(app);
-  assert.deepEqual(members.leftBy(A.toUpperCase()).map(record => record.name), ['ofa']);
+  assert.deepEqual(names('c-next'), ['ofa']);
   await members.close();
 });
 
