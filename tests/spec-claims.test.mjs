@@ -56,3 +56,14 @@ test('prose and code-only edits without citations pass, and history, binary and 
   modFile(dir, 'scratch.md', `See ${citation(7)}.\n`);
   assertPasses(dir);
 });
+
+test('a claim number defined twice in one part fails and names each line; the same number in two parts, and a number only mentioned, pass', () => {
+  const dir = tree();
+  const definitions = modFile(dir, claims, '**C7.** The first claim.\r\n\r\n**C8.** Another, kept apart from **C7.**\r\n');
+  modFile(dir, 'docs/spec/other-fixture/04-claims.md', '**C7.** A claim in another part.\n');
+  repo(dir);
+  assertPasses(dir);
+
+  writeFileSync(definitions, '**C7.** The first claim.\r\n\r\n**C8.** Another.\r\n\r\n**C7.** A second claim.\r\n\r\n**C7.** A third.\r\n');
+  assertFails(dir, /voice-fixture\/04-claims\.md defines C7 more than once, on lines 1, 5 and 7\.\nNEXT: [^\n]*highest number is C8\b/);
+});

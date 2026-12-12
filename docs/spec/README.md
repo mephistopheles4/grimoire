@@ -37,7 +37,8 @@ These documents say what each part does today and the intent behind it. See the
    of a line with `**C<n>.**`. Cite it as `<part> C<n>`. Keep a claim's ID for
    its lifetime and leave a gap when it is removed.
 
-The check fails a citation of a claim that its part does not define.
+The check fails a citation of a claim that its part does not define, and a claim
+number that a part defines twice.
 
 The numbered files still in this folder are old specs of single changes. They
 leave as their parts take in what still holds. A change's spec is a document on
