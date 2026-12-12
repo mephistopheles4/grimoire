@@ -95,7 +95,7 @@ test('C61: the page draws the word and group a card comes with, and works none o
   assert.match(seen(), /Done and stopped1/);
 });
 
-test('C72: the page lists the worktrees left behind in a group that starts shut, and none when there are none or an older service names none', async () => {
+test('C75: the page lists the worktrees left behind in a group that starts shut, and none when there are none or an older service names none', async () => {
   const left = { member: 'm'.repeat(32), name: 'tide-tables', repository: 'acme/harbour', branch: 'worktree-tide-tables', state: 'stopped', endedAt: 0 };
   const header = { ...headerOf(), omitted: [{ at: 'leftovers', kept: 1, total: 4, why: 'cap' }] };
   const opened = await openPage({ header, leftovers: [left] });
@@ -1494,7 +1494,7 @@ const entry = (input = 'npm publish', more = {}) => ({
   ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: Date.parse('2026-12-06T10:00:00.000Z'), isCut: false, isKept: true, canAllow: true, ...more,
 });
 
-test('C73: an input that came shorter as the view was over its size has no Allow until the page has read it whole', async () => {
+test('C76: an input that came shorter as the view was over its size has no Allow until the page has read it whole', async () => {
   for (const [isEntry, at] of [[true, 'ownerList.input'], [false, 'requests.input']]) {
     const input = 'x'.repeat(900);
     const one = { ...(isEntry ? entry(input) : request(input)), input: input.slice(0, 200) };
