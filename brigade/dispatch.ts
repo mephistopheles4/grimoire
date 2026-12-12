@@ -75,7 +75,7 @@ export function chatLink({ harness, session }: { harness: string; session?: unkn
 const RECORD_FILE = /^[0-9a-f]{32}\.json$/
 const MAX_RECORD_BYTES = 2 * 1024 * 1024
 const MAX_RECORDS = 2000
-const MAX_CARDS = 50
+export const MAX_CARDS = 50
 // A service that runs a member says so every 30 seconds, and fails one that is silent for 2 minutes.
 const SILENT_MS = 2 * 60 * 1000
 const ENDED_SHOWN_MS = 24 * 60 * 60 * 1000
@@ -249,13 +249,13 @@ export function scopedMembers(cards: readonly { title: string; bgId?: string; de
 /** A card of the pane's own for a member with no roster card. Its title is the record's id, which no roster card has. */
 export type MemberCard = { title: string; status: Status; member: Member }
 
-/** The members with no roster card, the live ones first and then the newest change: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. */
-export function memberCards(cards: readonly { title: string; bgId?: string; desktopId?: string }[], members: readonly Member[], now: number): MemberCard[] {
+/** The members with no roster card, the live ones first and then the newest change: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. At most `max` of them. */
+export function memberCards(cards: readonly { title: string; bgId?: string; desktopId?: string }[], members: readonly Member[], now: number, max = MAX_CARDS): MemberCard[] {
   const taken = new Set(cards.map(card => memberOf(card, members, now)?.id))
   return members
     .filter(m => !taken.has(m.id) && m.state !== 'stopped' && isRecent(m, now))
     .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.stateAt - a.stateAt)
-    .slice(0, MAX_CARDS)
+    .slice(0, max)
     .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))
 }
 

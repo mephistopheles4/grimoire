@@ -143,8 +143,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   delete process.env.BRIGADE_PANEL_HTML;
 });
 
-test('GRIM-390: the page leaves out the comments of its files, and no code goes with them', () => {
-  const code = 'a();\n  // a note\n/** a block\n * of two lines */\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n';
+test('GRIM-390: the page leaves out the comments of its files and their indentation, and no code goes with them', () => {
+  const code = '  a();\n  // a note\n/** a block\n * of two lines */\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n';
   assert.equal(slim(code, 'script'), 'a();\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n');
   assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
@@ -321,7 +321,7 @@ test('claim 6: a lead sees and steers its own members alone, and takes back thos
   waitsOn('ofa');
   const { request: ofB } = waitsOn('ofb');
   const shown = await lead.snapshot();
-  assert.deepEqual(shown.cards.map(({ title, member }) => [title, member.id, member.state, member.leadGone]), [['ofa', recordOf('ofa').id, 'waiting', false]]);
+  assert.deepEqual(shown.cards.map(({ title, member }) => [title, member.id, member.state, member.leadGone]), [['ofa', recordOf('ofa').id, 'waiting', undefined]]);
   assert.deepEqual(shown.requests.map(({ name }) => name), ['ofa']);
   for (const member of [recordOf('ofb').id, 'ofa', undefined]) {
     isRefused(await lead.press('panel_stop_member', { member }), REFUSALS.member);
@@ -349,6 +349,22 @@ test('claim 6: a lead sees and steers its own members alone, and takes back thos
   await next.call('set_roster', { cards: [], todos: [] }, ofModel(A));
   assert.equal((await next.press('panel_stop_member', { member, lead: A }, null)).structuredContent.said, 'ofa is stopped.');
   assert.equal(harness.members.get('ofa').stops, 1);
+});
+
+test('C63: a snapshot has the members the one query finds, and the lead id in another case finds the same', async () => {
+  await serve();
+  const [lead, next] = [await app(), await app()];
+  await run(lead, 'ofa');
+  await run(lead, 'ofb', ofModel(B));
+  const names = async (who, id) => (await who.snapshot({}, id)).cards.map(({ title }) => title);
+  assert.deepEqual([await names(lead, A), await names(lead, A.toUpperCase()), await names(next, A.toUpperCase())], [['ofa'], ['ofa'], []]);
+  await lead.close();
+  await until(() => recordOf('ofa').leadGone);
+  assert.deepEqual([await names(next, A), await names(next, A.toUpperCase())], [['ofa'], ['ofa']]);
+  // The header names the lead by its Brigade id, never by its conversation's.
+  const ids = new Map(JSON.parse(readFileSync(join(at.folder, 'lead-ids.json'), 'utf8')).map(one => [one.conversation?.toLowerCase(), one.id]));
+  assert.match(ids.get(B) ?? '', /^[0-9a-f]{32}$/);
+  for (const id of [B, B.toUpperCase()]) assert.equal((await (await app()).snapshot({}, id)).header.lead, ids.get(B));
 });
 
 // --- what the owner presses ---
@@ -401,7 +417,6 @@ test("0026 claim 5: the page gets its own lead's members' messages, from the one
   assert.deepEqual([texts(all), all.isCut, all.isUntrusted], [[[1, 'First.'], [2, 'Second.']], false, true]);
   events.text(' It grew.');
   assert.deepEqual(texts(await asked({ from: 2 })), [[2, 'Second. It grew.']]);
-  assert.equal((await lead.snapshot()).cards[0].member.hasMessages, true);
   for (const other of [ofB, 'ofa', undefined]) isRefused(await lead.press('panel_member_messages', { member: other }), REFUSALS.member);
   isRefused(await lead.press('panel_member_messages', { member, from: '2' }), PANEL_REFUSALS.input);
 
@@ -517,8 +532,8 @@ test('spec 0047, claims 4 and 6: a to-do with a Jira or a GitLab link reaches th
   const set = await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Read it', link: jira }, { id: 't2', text: 'And this', link: gitlab }] }, ofModel(A));
   assert.notEqual(set.isError, true);
   assert.deepEqual((await lead.snapshot()).todos, [
-    { id: 't1', text: 'Read it', link: jira, label: 'example.atlassian.net/browse/ABC-12', url: jira, isDone: false },
-    { id: 't2', text: 'And this', link: gitlab, label: 'gitlab.com/group/sub/project/-/issues/4', url: gitlab, isDone: false },
+    { id: 't1', text: 'Read it', label: 'example.atlassian.net/browse/ABC-12', url: jira, isDone: false },
+    { id: 't2', text: 'And this', label: 'gitlab.com/group/sub/project/-/issues/4', url: gitlab, isDone: false },
   ]);
   // A refused address still fails the whole call, in words that never echo it.
   const refused = await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://u@jira.example/x' }] }, ofModel(A));
@@ -532,8 +547,8 @@ test('claim 8: the owner ticks a to-do and undoes it', async () => {
   await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Read it', link: 'https://github.com/owner/repo/issues/7' }, { id: 't2', text: 'And this', link: 'GRIM-1', session: 'build-1' }] }, ofModel(A));
   const before = (await lead.snapshot()).todos;
   assert.deepEqual(before, [
-    { id: 't1', text: 'Read it', link: 'https://github.com/owner/repo/issues/7', label: '#7 owner/repo', url: 'https://github.com/owner/repo/issues/7', isDone: false },
-    { id: 't2', text: 'And this', session: 'build-1', link: 'GRIM-1', label: 'GRIM-1', isDone: false },
+    { id: 't1', text: 'Read it', label: '#7 owner/repo', url: 'https://github.com/owner/repo/issues/7', isDone: false },
+    { id: 't2', text: 'And this', session: 'build-1', label: 'GRIM-1', isDone: false },
   ]);
   assert.deepEqual((await lead.press('panel_toggle_todo', { id: 't1' })).structuredContent, { isTicked: true, isDone: false });
   assert.ok((await lead.snapshot()).todos[0].tickedAt > 0);
@@ -566,7 +581,7 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   const { cards: [first, second, third, fourth], pullRequests } = shown;
   assert.deepEqual(looks, [A]);
   const line = 'What does "build-1" need from me?';
-  assert.deepEqual([first.status, first.word, first.member.state, first.member.harness], ['working', 'idle', 'idle', 'stand-in']);
+  assert.deepEqual([first.word, first.group, first.member.state, first.member.harness], ['idle', 'working', 'idle', 'stand-in']);
   assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask', line, quickDigest: quickDigest('ask', 'build-1', line) });
   assert.deepEqual([second.quickAction.action, second.member, third.quickAction.line], ['cleanup', undefined, 'Merge PR #8 in owner/repo.']);
   // GRIM-285 F39: a title of two words gets its button, quoted in the line.
@@ -580,7 +595,7 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.equal(pullRequests.draft[0].url, 'https://github.com/owner/repo/pull/7');
 });
 
-test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls, in its order and with its mark, and each row of Pull requests carries its mark', async () => {
+test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls, in its order, and each row of Pull requests carries its mark', async () => {
   const service = await serve();
   const lead = await app();
   const cards = [card({ title: 'relaunch', status: 'idle', prs: [{ pr: '9' }, { pr: '8' }, { pr: '7' }] }), card({ title: 'tide', status: 'idle', pr: '6' })];
@@ -589,9 +604,10 @@ test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls,
   service.pullRequests.look = () => ({ cards: cards.map(one => ({ ...one, since: 1 })), answers: { base, pinned: 'owner/repo' }, isDown: false });
   await lead.call('set_roster', { cards, todos: [], workspace: folder }, ofModel(A));
   const { cards: [many, one], pullRequests } = await lead.snapshot();
-  assert.deepEqual(many.pulls.map(({ number, review, url }) => [number, review, url]), [['9', 'owner', 'https://github.com/owner/repo/pull/9'], ['8', 'changes', 'https://github.com/owner/repo/pull/8'], ['7', undefined, 'https://github.com/owner/repo/pull/7']]);
-  assert.deepEqual(one.pulls.map(({ number, review }) => [number, review]), [['6', 'commented']]);
-  assert.deepEqual(pullRequests.open.map(({ number, review }) => [number, review]).sort(), [['6', 'commented'], ['7', undefined], ['8', 'changes'], ['9', 'owner']]);
+  // The rest of each is in its row, found by the card's title and the number.
+  assert.deepEqual([many.pulls, one.pulls], [['9', '8', '7'].map(number => ({ number, state: 'open' })), [{ number: '6', state: 'open' }]]);
+  assert.deepEqual(pullRequests.open.map(({ number, cardTitle, review }) => [number, cardTitle, review]).sort(), [['6', 'tide', 'commented'], ['7', 'relaunch', undefined], ['8', 'relaunch', 'changes'], ['9', 'relaunch', 'owner']]);
+  assert.ok(pullRequests.open.every(({ number, url }) => url === `https://github.com/owner/repo/pull/${number}`));
 });
 
 test('GRIM-415 C59: a stack reaches the panel as one entry holding its layers, and each card keeps its own pull requests', async () => {
@@ -617,8 +633,8 @@ test("0043 claim 11: a Claude Code member's card is drawn from its record as a C
   events.burned(300);
   events.state('idle');
   const [shown] = (await lead.snapshot()).cards;
-  const { harness: named, state, hasMessages } = shown.member;
-  assert.deepEqual([shown.title, named, state, hasMessages], ['cc-1', 'Claude Code', 'idle', true]);
+  const { harness: named, state } = shown.member;
+  assert.deepEqual([shown.title, named, state], ['cc-1', 'Claude Code', 'idle']);
   assert.deepEqual([shown.graph.used, shown.graph.full, shown.graph.burn.reduce((sum, tokens) => sum + tokens), shown.settings], [50000, 200000, 300, 'claude-opus-5-5 · high']);
 });
 
@@ -1024,8 +1040,8 @@ test("GRIM-159 claim 1: the panel can open the chat of a Codex member, live or e
   await run(lead, 'other');
   harness.members.get('other').events.session(CHAT);
   const shown = await lead.snapshot();
-  const canOpen = Object.fromEntries(shown.cards.map(({ member }) => [member.name, member.canOpen]));
-  assert.deepEqual(canOpen, { live: true, ended: true, without: undefined, odd: undefined, other: undefined });
+  const acts = Object.fromEntries(shown.cards.map(({ member }) => [member.name, member.acts]));
+  assert.deepEqual(acts, { live: ['stop', 'open'], ended: ['open'], without: ['stop'], odd: ['stop'], other: ['stop'] });
   for (const given of [shown, await lead.call('status', {}, ofModel(A))]) assert.ok(!JSON.stringify(given).includes(CHAT));
 });
 
@@ -1043,7 +1059,7 @@ test("GRIM-159 claims 2 and 3: a press starts the opener once, with the chat's l
 });
 
 test('GRIM-159 claim 2: on macOS its own opener gets the link, and on Linux there is nothing to press', async t => {
-  for (const [platform, canOpen, wanted] of [['darwin', true, [{ program: '/usr/bin/open', args: [CHAT_LINK], shell: false }]], ['linux', undefined, []]]) {
+  for (const [platform, canOpen, wanted] of [['darwin', true, [{ program: '/usr/bin/open', args: [CHAT_LINK], shell: false }]], ['linux', false, []]]) {
     // Each service has a place of its own.
     mkdirSync(at.folder, { recursive: true });
     at = { folder: join(at.folder, platform), address: `${at.address}x` };
@@ -1051,7 +1067,7 @@ test('GRIM-159 claim 2: on macOS its own opener gets the link, and on Linux ther
     const opened = await serveOpener(t, { platform });
     const lead = await app();
     const member = await runCodex(lead, 'own');
-    assert.equal((await lead.snapshot()).cards[0].member.canOpen, canOpen);
+    assert.equal((await lead.snapshot()).cards[0].member.acts.includes('open'), canOpen);
     const given = await lead.press('panel_open_member', { member });
     if (!canOpen) isRefused(given, PANEL_REFUSALS.noChat);
     assert.deepEqual(opened, wanted);
@@ -1069,7 +1085,7 @@ test('GRIM-159 claim 2: a page in a browser opens the chat of the chosen lead\'s
   const lead = await app();
   const [own, ofOther] = [await runCodex(lead, 'own'), await runCodex(lead, 'of-other', CHAT, ofModel(B))];
   const page = await inBrowser(web, lead);
-  assert.equal((await page.snapshot({ lead: A })).cards[0].member.canOpen, true);
+  assert.ok((await page.snapshot({ lead: A })).cards[0].member.acts.includes('open'));
   says(await page.call('panel_open_member', { lead: A, member: ofOther }), REFUSALS.member);
   assert.equal(web.links.length, 1);
   assert.equal((await page.call('panel_open_member', { lead: A, member: own })).refused, undefined);

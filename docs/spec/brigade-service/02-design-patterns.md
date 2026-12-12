@@ -158,8 +158,9 @@ The service builds each lead's snapshot, `brigade.view/1`, from what it holds
 or reads: member records and figures, requests and the owner's list, an app
 lead's roster, ticks, log, marks and level, its `gh` results and its usage
 sources. No adapter reads a file, runs `gh` or asks a host for lead data on its
-own. A lead's members come from one query, keyed by the Brigade lead id, and
-each card's final word and group from the shared `cardLook`.
+own. A lead's members come from one query, by its connection and its
+conversation when it has one, and each card's final word and group from the
+shared `cardLook`.
 
 Some of a lead's state is kept by its own host: a Claude Code lead's mod keeps
 its roster, log, marks, ticks and level. That host reports them whenever they
@@ -176,6 +177,18 @@ itself still goes through its tool.
 [One snapshot decision](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
 [Caps decision](../../adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md) ·
 [Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md)
+
+**Built so far.** The service builds the snapshot, and the panel's page draws
+it, in an app and in a browser. The rest of this section and the next one is
+the decided design, and each part comes with its ticket:
+
+- The page still asks every 2.5 seconds. The held call is GRIM-438.
+- A Claude Code lead's state reaches the service only while a browser page is
+  open on that lead. The mod's own report is GRIM-439.
+- The lead has no `view` tool yet: GRIM-440. The snapshot's lead form and its
+  cap are in the code and tested.
+- The Claude Code pane still reads its own files and the dispatch records, and
+  runs `gh` itself: GRIM-442, GRIM-443 and GRIM-444, one for each tab.
 
 ## A change is told by a held call
 

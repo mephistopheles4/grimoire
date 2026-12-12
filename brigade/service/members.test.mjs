@@ -1554,7 +1554,7 @@ test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex membe
   }
   const page = await web.signIn();
   const { cards } = await page.snapshot({ lead: ONE });
-  assert.deepEqual(cards.map(({ member }) => [member.name, member.canOpen]), [['own', true]]);
+  assert.deepEqual(cards.map(({ member }) => [member.name, member.acts]), [['own', ['stop', 'open']]]);
   const before = web.links.length;
   const openMember = name => page.call('panel_open_member', { lead: ONE, member: recordOf(name).id });
   assert.deepEqual(await openMember('not-mine'), { refused: `Refused: ${REFUSALS.member}.` });

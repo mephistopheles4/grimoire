@@ -10,6 +10,7 @@ import type { Card } from '../types'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
+import { leadKeyOf } from './leadership.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import { programPath } from './ports.ts'
@@ -102,7 +103,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
 
   function look(connection: string, lead: string): Looked {
     const { looked, wanted } = inspect(connection, lead)
-    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted })
+    looks.set(leadKeyOf(connection, lead), { at: Date.now(), wanted })
     void poll()
     return looked
   }
@@ -133,7 +134,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   }
 
   async function keep(connection: string, lead: string, repo?: string): Promise<Looked> {
-    const key = `${connection}:${lead}`
+    const key = leadKeyOf(connection, lead)
     const { looked, wanted } = inspect(connection, lead)
     looks.set(key, { at: Date.now(), wanted })
     if (repo !== undefined && !closing.signal.aborted) {
@@ -158,7 +159,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   }
 
   function drop(connection: string, lead: string): void {
-    const key = `${connection}:${lead}`
+    const key = leadKeyOf(connection, lead)
     looks.delete(key)
     wakeWaits(key)
     if (!nextRepo()) {

@@ -4,12 +4,13 @@
 export type StatusLook = { glyph: string; word: string; color: string; cls: string; group: 'working' | 'finished' }
 export type Surface = 'desktop' | 'terminal' | 'panel'
 export type Level = 1 | 2 | 3
-export type Shown = { word?: string; group?: string; settings?: unknown; member?: { state?: string }; since?: unknown }
+export type Shown = { word?: string; since?: unknown }
+export type LookInput = { status: unknown; state?: string; move?: string; isCard: boolean }
 export type Look = { word: string | undefined; group: string | undefined }
 
 export const STATUS: ReadonlyMap<string, StatusLook>
 export function statusOf(status: unknown): StatusLook | undefined
-export function lookOf(card: Shown): Look
+export function cardLook(input: LookInput): Look
 export const SESSION_GROUPS: ReadonlyMap<string, string>
 export function canDismiss(word: string | undefined, surface: Surface): boolean
 export function isBack(was: Shown, now: Shown): boolean

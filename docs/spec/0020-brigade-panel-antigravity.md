@@ -187,7 +187,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
    - `panel_answer_request({ lead?, request, decision })` — delegates to `members.ts` `answer` with `whoOverride: 'owner'` (allow-once or deny-once only), scoped to this lead's members; **refuses `decision: "allow"` if `fullLength > 2000` and `panel_request_detail` has not been fetched for that request on this connection**.
    - `panel_stop_member({ lead?, member })` — stops one of this lead's members via `members.ts` `stop`.
    - `panel_take_over({ lead?, member })` — claims a `leadGone` member via `members.ts` `take_over` under this lead's owner key.
-   - `panel_open_member({ lead?, member })` (GRIM-159) — opens the chat of one of this lead's Codex members in the Codex app. The service builds the link from the member's record and starts the system's opener with it. The snapshot says `canOpen` for such a member, and never holds the chat's id.
+   - `panel_open_member({ lead?, member })` (GRIM-159) — opens the chat of one of this lead's Codex members in the Codex app. The service builds the link from the member's record and starts the system's opener with it. The snapshot has `open` among such a member's `acts`, and never holds the chat's id.
    - `panel_mic_command({ command })` — writes one of the 4 fixed words when `~/.grimoire/incantation/run/` exists.
 
 ## S7. `panel-ui`
