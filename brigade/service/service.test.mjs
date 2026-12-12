@@ -22,7 +22,7 @@ import { NAME_REASONS, NOT_MAIN, NOTE_REASONS } from '../start.ts';
 import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
-import { run } from './processes.ts';
+import { run, runningAs } from './processes.ts';
 import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions } from './shim.ts';
 import { createHmac } from 'node:crypto';
@@ -654,6 +654,20 @@ test("claim 17: a program runs in its folder, and the install's own gives its ex
   const file = join(folder, 'ran');
   assert.equal(await spawned(`fs.writeFileSync(${JSON.stringify(file)}, '')`, 15000, AbortSignal.abort()), undefined);
   assert.ok(!existsSync(file));
+});
+
+test('C96: a program that ends while the system is asked about it counts as ended', async t => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => child.kill('SIGKILL'));
+  await new Promise(done => child.once('spawn', done));
+  const ended = new Promise(done => child.once('exit', done));
+  const asked = runningAs(child.pid);
+  child.kill('SIGKILL');
+  await ended;
+  // Linux answers at once, so there it was still running. macOS may say either.
+  const said = await asked;
+  if (WINDOWS) assert.equal(said, 'none');
+  else assert.notEqual(said, 'unknown');
 });
 
 test('S3.7: a member whose program the service runs cannot pass for the mod', LIMIT, async () => {
