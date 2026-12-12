@@ -30,8 +30,8 @@ cap (GRIM-437).
 A lead can still be over its 24 KiB then, with a long owner's list, a hundred
 cards or long links. For the `lead` audience alone, the cards' pull requests go,
 the notes on the owner's list are cut at 60 characters, and then rows go from
-whichever list is the longest: cards (finished ones first), to-dos, requests or
-the owner's list (oldest first). The cap always holds, and the kept and total
+whichever list is the longest: cards (finished ones first), to-dos and requests
+(from the end of the list), or the owner's list (oldest first). The cap always holds, and the kept and total
 counts still say that something waits (GRIM-440). A page loses none of these,
 as the owner answers from it.
 
@@ -48,8 +48,8 @@ whole input and a member's messages stay reads of their own.
 **By section.** The lead may ask for one section. It gets the header, the level
 and that section, with the whole cap for it, and `omitted` tells of it and the level alone.
 Where the whole view would leave the section out, this answer cuts more rows
-instead: the oldest flagged decisions first, then draft and then open pull
-requests, from the end of each list. `decisions` starts from the whole log, not its first page.
+instead: the oldest flagged decisions first, then the answer beside the decision
+to review, or draft and then open pull requests, from the end of each list. `decisions` starts from the whole log, not its first page.
 
 **What it costs.** The lead sees less of a long log than the page does, and
 asks by section for more.

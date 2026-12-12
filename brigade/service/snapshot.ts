@@ -118,6 +118,7 @@ const MORE_ROW_CUTS: readonly Cut[] = [
   ({ header, decisions }, over) => {
     if (decisions) trimOldest(header.omitted, 'decisions.flagged', decisions.flagged, over)
   },
+  ({ header, decisions }) => strip(header.omitted, 'decisions.toReview.answer', 'cap', decisions?.toReview ? [decisions.toReview] : [], 'answer'),
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.draft', pullRequests.draft, over),
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.open', pullRequests.open, over),
 ]

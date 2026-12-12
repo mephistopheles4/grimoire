@@ -220,24 +220,34 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
   const full = fullLead();
   const links = { todos: full.todos.map(todo => ({ ...todo, link: `https://linear.app/${'a'.repeat(370)}` })) };
   const cases = {
-    "a long owner's list": { ...full, ownerList: Array.from({ length: 200 }, (_, n) => ({ ...request(n + 1), lines: 1, why: 'passed', at: NOW + n, note: words(300, n), isCut: false, isKept: true })) },
+    "a long owner's list beside long to-dos": { ...full, ...links, done: [], ownerList: Array.from({ length: 200 }, (_, n) => ({ ...request(n + 1), lines: 1, why: 'passed', at: NOW + n, note: words(300, n), isCut: false, isKept: true })) },
     'members with no card': { ...full, records: Array.from({ length: 100 }, (_, n) => record(n + 1, { state: n < 60 ? 'working' : 'done' })) },
-    'to-dos with long links': links,
-    'a hundred requests': { requests: Array.from({ length: 100 }, (_, n) => ({ ...request(n + 1), title: words(60, n) })) },
+    'to-dos with long links, half of them done': { todos: [...links.todos, ...links.todos].map((todo, n) => ({ ...todo, id: `t${n}` })), done: Array.from({ length: 50 }, (_, n) => `t${n * 2}`) },
+    'two hundred requests': { requests: Array.from({ length: 200 }, (_, n) => ({ ...request(n + 1), title: words(60, n) })) },
     'a text of three bytes a character': { ...full, ...links, cards: full.cards.map(one => ({ ...one, title: `${one.title} ${'港'.repeat(40)}`, work: '港'.repeat(200) })) },
   };
+  // Each text at the length the log takes, three bytes a character.
+  const long = { ...Object.fromEntries(['work', 'undo', 'revisit'].map(key => [key, '港'.repeat(300)])), question: '港'.repeat(1000), why: '港'.repeat(1000), options: Array.from({ length: 6 }, (_, n) => `${n}${'港'.repeat(290)}`), pick: `0${'港'.repeat(290)}` };
+  cases['a long decision to review and its answer'] = { entries: [decision(1, { ...long, waiting: true }), decision(2, { ...long, source: 'relayed', answers: '1' })] };
   for (const [name, state] of Object.entries(cases)) {
+    const all = gathered(state);
     for (const view of [sealed(state, 'lead'), ...SECTIONS.map(section => partOf(state, section))]) {
       assert.ok(bytes(view) <= VIEW_CAPS.lead, `${name}: ${bytes(view)} bytes of ${Object.keys(view)}`);
-      for (const at of ['cards', 'todos', 'requests', 'ownerList']) if (cutOf(view, at)) assert.equal(cutOf(view, at).kept, view[at].length, `${name}: ${at}`);
+      for (const at of ['cards', 'todos', 'requests', 'ownerList']) if (view[at] !== undefined && view[at].length !== all[at].length) {
+        const { kept, total } = cutOf(view, at);
+        assert.deepEqual([kept, total], [view[at].length, all[at].length], `${name}: ${at}`);
+      }
     }
   }
-  const { ownerList, header } = partOf(cases["a long owner's list"], 'ownerList');
+  const { ownerList, header } = partOf(cases["a long owner's list beside long to-dos"], 'ownerList');
   assert.deepEqual([ownerList.at(-1).id, header.omitted.find(({ at }) => at === 'ownerList').total], ['r200', 200], 'the oldest go first');
+  const review = partOf(cases['a long decision to review and its answer'], 'decisions');
+  assert.deepEqual([review.decisions.toReview.entry.id, review.decisions.toReview.answer, cutOf(review, 'decisions.toReview.answer')], ['1', undefined, { at: 'decisions.toReview.answer', kept: 0, total: 1, why: 'cap' }]);
   const unfinished = ({ cards }) => cards.filter(({ group }) => group !== 'finished').length;
   const part = partOf(cases['members with no card'], 'cards');
   assert.ok(part.cards.length < 100);
   assert.equal(unfinished(part), unfinished(sealed(cases['members with no card'])), 'finished cards go first');
   // What is said beside the snapshot comes off its cap.
   assert.ok(bytes(openSnapshots(assert.fail).seal(ID, 'lead', gathered(full), {}, 8192)) <= VIEW_CAPS.lead - 8192);
+  assert.ok(bytes(openSnapshots(assert.fail).part(ID, 'decisions', gathered(full, { historyPages: 10 }), 8192)) <= VIEW_CAPS.lead - 8192);
 });
