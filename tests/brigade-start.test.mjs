@@ -383,7 +383,7 @@ test('578 C1: with no note the passed value holds no note key', () => {
 });
 
 // This proves the maximal fields fit and that the old cap could not hold them; it does not pin the cap's exact value.
-test('with every field at its maximum, the lead\'s name included, the prompt stays inside its 1,400 characters', () => {
+test('with every field at its maximum, the lead\'s name included, the prompt stays inside its 1,600 characters', () => {
   const note = `${'z'.repeat(99)} ${'y'.repeat(99)}.`;
   assert.equal(note.length, 200);
   const issue = `https://x.io/${'p'.repeat(287)}`;
@@ -391,8 +391,17 @@ test('with every field at its maximum, the lead\'s name included, the prompt sta
   const repository = `h.io/${Array(10).fill('r'.repeat(18)).join('/')}`.slice(0, 200).replace(/\/$/, 'r');
   const longest = ok(check({ ...GOOD, repository, issue, note }, { id: LEAD_ID, name: 'n'.repeat(64) }));
   const prompt = S.startPrompt(longest);
-  // The longest prompt is about 1,000 characters: past the old 640 cap, inside the new one.
-  assert.ok(prompt.length > 1000 && prompt.length <= 1400, String(prompt.length));
+  // The longest prompt is about 1,414 characters: past the old 1,400 cap, inside the new one.
+  assert.ok(prompt.length > 1300 && prompt.length <= 1600, String(prompt.length));
+});
+
+test('GRIM-464: the prompt includes teamwork guidance for the project\'s tracker and peer coordination without naming Linear', () => {
+  const p = S.startPrompt(ok(check(GOOD)));
+  for (const phrase of ["the project's tracker", 'durable shared state', 'tap on the shoulder', 'status', '2 round-trips', 'decisions on your lead']) {
+    assert.ok(p.includes(phrase), phrase);
+  }
+  assert.doesNotMatch(p, /linear/i);
+  assert.doesNotMatch(S.DESCRIPTION, /linear/i);
 });
 
 test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set', () => {

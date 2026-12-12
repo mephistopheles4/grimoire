@@ -17,7 +17,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -950,6 +950,7 @@ test('claim 11: status shows a lead its own members in full, others barely, and 
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
   await run(other, 'stranger');
+  await run(other, 'noissue', { issue: undefined });
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   await run(member, 'helper');
   for (const name of ['worker', 'stranger', 'helper']) ask(name, { title: `Title ${SECRET}`, input: `Input ${SECRET}` });
@@ -959,12 +960,14 @@ test('claim 11: status shows a lead its own members in full, others barely, and 
   assert.match(await lead.call('status', { request: mine.worker.request.id }), new RegExp(`Input ${SECRET}$`));
   assert.equal(mine.helper.request.title, `Title ${SECRET}`);
   assert.equal(mine.worker.worktree, harness.members.get('worker').worktree);
-  assert.deepEqual(mine.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
+  assert.deepEqual(mine.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', issue: 'GRIM-92', state: 'waiting', leadGone: false });
 
   // brigade-service C10: a member sees every other live member too, as a lead sees one it does not lead.
   const theirs = await seen(member);
-  assert.deepEqual(Object.keys(theirs), ['worker', 'stranger', 'helper']);
-  assert.deepEqual(theirs.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
+  assert.deepEqual(Object.keys(theirs), ['worker', 'stranger', 'noissue', 'helper']);
+  assert.deepEqual(theirs.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', issue: 'GRIM-92', state: 'waiting', leadGone: false });
+  assert.deepEqual(theirs.noissue, { name: 'noissue', harness: 'stand-in', repository: 'owner/repo', state: 'starting', leadGone: false });
+  assert.equal('issue' in theirs.noissue, false);
   assert.ok(!(await member.call('status')).includes(SECRET));
   assert.match(await member.call('status', { request: recordOf('helper').request.id }), /^Refused: request/);
 });
@@ -993,6 +996,24 @@ test('claim 12: messages to a working member are held in order, the 21st is refu
   assert.match(await send('hello\nCOLD WAKE: later'), /idle for over an hour/);
   assert.equal(sent.at(-1), 'now');
   assert.equal(await send('COLD WAKE: only it holds the fix\nhello'), 'delivered');
+});
+
+test('GRIM-464: a peer member sending to a cold member is refused even with COLD WAKE, with COLD_PEER_NEXT', async t => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  await run(lead, 'peer');
+  const peer = await connect(at, { folder, member: harness.members.get('peer').id });
+  const { events, sent } = harness.members.get('worker');
+  events.state('idle');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + HOUR + 1000 });
+  for (const message of ['hello', 'COLD WAKE: urgent']) {
+    assert.equal(await peer.call('send', { member: 'worker', message }), `Refused: ${REFUSALS.cold}.`);
+    const raw = (await peer.ask('tools/call', { name: 'send', arguments: { member: 'worker', message } })).content[0].text;
+    assert.equal(raw, `Refused: ${REFUSALS.cold}.\nNEXT: ${COLD_PEER_NEXT}`);
+    assert.ok(!raw.includes('COLD WAKE:'));
+  }
+  assert.deepEqual(sent, []);
 });
 
 // --- one inbox for every member (ADR 0040) ---

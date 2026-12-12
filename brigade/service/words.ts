@@ -611,6 +611,9 @@ export const REFUSAL_NEXTS = {
   service: 'Check what the call changed before you make it again, and tell the owner when it fails again.',
 } as const satisfies Nexts<typeof REFUSALS>
 
+/** Next step when a member tries to wake a cold peer: only a lead decides whether to start fresh or wake it. */
+export const COLD_PEER_NEXT = 'Send to your lead instead, which decides whether to start a fresh session or wake it.'
+
 const DAMAGED_NEXT = 'Tell the owner, who can mend or delete the file.'
 
 export const LEAD_REFUSAL_NEXTS = {

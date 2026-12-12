@@ -35,7 +35,7 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded, isEnded } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
 import type { FailedReason, KeptReason } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { unlockWorktree } from './worktree.ts'
@@ -1202,8 +1202,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (member === who.member) return { refused: REFUSALS.self }
     if (!isLive(record) || member.stopping) return { refused: REFUSALS.ended }
     if (!member.starting) return { refused: REFUSALS.notHeld }
-    const cold = coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: record.stateAt }], Date.now())
-    if (cold) return { refused: REFUSALS.cold }
+    const isCallerMember = who.member !== undefined
+    const cold = coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: record.stateAt }], Date.now(), isCallerMember)
+    if (cold) return { refused: REFUSALS.cold, ...(isCallerMember ? { next: COLD_PEER_NEXT } : {}) }
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
     const isLead = steers(who, member) || leads(who, member)
     const firstLine = isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
@@ -1633,7 +1634,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // The session admitted as it sees four fields of it alone (docs/spec/brigade-service/02-design-patterns.md).
     if (member.tie?.request.key === who.leadKey) return { name, state, rejoined: new Date(member.tie.at).toISOString(), heldMessages: member.tie.held.length }
     const isShownWhole = who.member ? member === who.member || record.starter === who.member.record.id : leads(who, member)
-    if (!isShownWhole) return { name, harness, repository, state, leadGone }
+    if (!isShownWhole) return { name, harness, repository, issue: record.issue, state, leadGone }
     // No input here: status with the request's id gives it whole.
     const asked = request && {
       id: request.id,

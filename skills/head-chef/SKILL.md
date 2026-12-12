@@ -112,7 +112,10 @@ with your other members' unmerged changes in that repository. Hold its
 changes only when both will rewrite the same part of a file, by more than a
 version, a number or a list line, or when it needs the other's result; its
 planning may go on. Everything else runs in parallel, and small conflicts are
-settled when a member takes in the new base. When both rewrite the same part,
+settled when a member takes in the new base. Where coupled work has clean
+interfaces, plan it in pairs so both sides agree the interface in the
+project's tracker and coordinate via `send` while keeping disjoint file
+ownership. When both rewrite the same part,
 changes already under way go first; between two not yet begun, the order is
 your pick, and at level 1 the owner's. Tell the owner in one line which work
 waits for which. While work is held, read the other's pull request each time
@@ -143,7 +146,17 @@ line and the owner sets it in that session.
   takes it at once. A working Claude Code or Codex member takes it at its next
   tool call and works on (`delivered mid-work`); an Antigravity one takes it
   once it is idle, and the answer says so. A member may send to any other, and
-  `status` names the live members.
+  `status` names the live members across the brigade, including each member's
+  `issue`.
+  - Members treat the project's tracker as durable shared state (milestones,
+    agreed interfaces, blockers, findings worth keeping) and Brigade `send` as
+    a tap on the shoulder.
+  - Peers check `status` for same-repo teammates and issues, and may message
+    a peer directly with `send` to coordinate shared interfaces or
+    hand-offs—keeping decisions on you and capping peer exchanges at 2
+    round-trips per topic before escalating to you.
+  - Only a lead may wake a cold member with `COLD WAKE:`; a member's cold
+    wake is refused by the service.
 - **Interrupt and pause.** For a major correction, `interrupt` a member you
   steer: its turn ends, its session and context stay, and your message is its
   next prompt. `pause` ends its turn and leaves it idle with its context: it
@@ -232,7 +245,8 @@ line and the owner sets it in that session.
   with a `flag` giving the reason; at levels 1 and 2 its `why` quotes those
   words. Then make the message's first line `COLD WAKE: <your reason>`, the
   reason filled in: while its reads run, the Brigade mod refuses a cold
-  member any message without that line. A wake is the one exception to each
+  member any message without that line, and only a lead may use `COLD WAKE:` (a
+  peer member's cold wake is refused). A wake is the one exception to each
   rule that sends a cold member nothing, or does not ask or tell it.
 - Track and report only the sessions you started or the owner handed you.
 
@@ -291,8 +305,11 @@ and from a fresh read, so a minute or more after your turn.
 
 - Relay questions and answers between sessions and the owner, quoting each
   and naming its source. You lead a team, not a relay: members push their
-  milestone reports; you route, relay what one member learns that another
-  needs, and delegate by default. Anything a member session could do goes
+  milestone reports, record agreed interfaces, milestones, blockers and
+  findings worth keeping on the project's tracker, and may coordinate shared
+  interfaces or hand-offs directly via `send` (up to 2 round-trips per topic),
+  while decisions and escalations stay with you; you route, relay what one
+  member learns that another needs, and delegate by default. Anything a member session could do goes
   to a member, one on the work's repository or a new one started as
   "Starting a session" says: checks and reviews of a member's work, fix
   lists, replies to review threads, investigation beyond a quick lookup,
@@ -654,7 +671,7 @@ gives it, and sends the prompt as written. On a Desktop start you fill them in
 yourself, the same way, from `status`'s first line, and send it as written:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool.
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead.
 ```
 
 `<issue>` is the work's issue as its tracker names it: a key such as
@@ -669,7 +686,7 @@ A background start may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Your lead, not the owner, adds: <note>
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead. Your lead, not the owner, adds: <note>
 ```
 
 The note is one fact the member needs at the start, in your own words. For

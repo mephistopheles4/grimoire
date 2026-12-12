@@ -34,7 +34,7 @@ export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'n
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan or build) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
+  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan or build) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link (same-repo peers see each other\'s issue in status); leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt (telling it the work, its lead, to treat the project\'s tracker as durable shared state, to check status for same-repo teammates, and to cap direct peer exchanges at 2 round-trips before escalating), with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -69,7 +69,7 @@ export const STAGE_REASONS = {
 const MAX_FOLDER = 1000
 const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
-const MAX_PROMPT = 1400
+const MAX_PROMPT = 1600
 
 /** The note's refusals, in fixed words that never quote it (issue 578, S3.1 and S3.2). */
 export const NOTE_REASONS = {
@@ -280,7 +280,8 @@ function promptOf(i: Inputs): string {
   const second = i.lead === undefined
     ? 'Your lead is the session that started you, which reads what you write here.'
     : `Your lead is Brigade lead ${i.lead.id}${i.lead.name === undefined ? '' : `, named ${JSON.stringify(i.lead.name)}`}: send your questions and reports to it with the Brigade service's send tool.`
-  let prompt = `${first} ${second}`
+  const team = "Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead."
+  let prompt = `${first} ${second} ${team}`
   if (i.note !== undefined) prompt += ` Your lead, not the owner, adds: ${i.note}`
   return prompt
 }

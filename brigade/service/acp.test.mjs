@@ -204,7 +204,7 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.deepEqual(server, { name: 'brigade', command: process.execPath, args: [join(import.meta.dirname, 'main.ts'), `--member=${id}`], env: [] });
   // brigade-panel C47: the service's own start names its lead by its Brigade id.
   assert.deepEqual(prompts(), [
-    `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool. Your lead, not the owner, adds: Read the file first.`,
+    `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead. Your lead, not the owner, adds: Read the file first.`,
   ]);
   assert.ok(!JSON.stringify(seen().slice(1)).includes('opus'), 'no model is passed');
 
@@ -1780,7 +1780,7 @@ test("the adapter gets the found claude, the member id and the git settings, and
   assert.equal(answer.member, undefined, 'the mod has no install to wait for');
   // brigade-panel C47: the mod's start names the same lead the same way, by its id and its record's name, and no session title.
   const viaModLine = `Your lead is Brigade lead ${leadId}, named "head-chef": send your questions and reports to it with the Brigade service's send tool.`;
-  await until('the start prompt is sent', async () => prompts().some(p => p.endsWith(viaModLine)));
+  await until('the start prompt is sent', async () => prompts().some(p => p.includes(viaModLine)));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
 
   // Brigade-service C72: the mod's answer says what became of the name too.
@@ -1802,7 +1802,7 @@ test('a start declares notices, sets the model and the effort, starts Remote Con
   assert.equal(recordOf().session, 'session-1');
   assert.deepEqual(methods(), ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/prompt']);
   assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
-  assert.deepEqual(prompts(), ['/remote-control worker', `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool.`]);
+  assert.deepEqual(prompts(), ['/remote-control worker', `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead.`]);
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);

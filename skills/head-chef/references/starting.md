@@ -28,7 +28,9 @@ A start whose route the owner's words did not name is a background session with 
      in one line, start nothing in the background, and offer the Desktop
      start.
    - no other member's unmerged changes hold this work, as "Members that
-     change the same files" in `SKILL.md` says. A start only to plan is not
+     change the same files" in `SKILL.md` says. Where coupled work has clean
+     interfaces, plan it in pairs so both sides agree the interface on the
+     project's tracker before building. A start only to plan is not
      held.
 4. **Start it** by calling the Brigade mod's `start_background_session`,
    loading it first if it is deferred, with `name`, `repository`
@@ -37,7 +39,8 @@ A start whose route the owner's words did not name is a background session with 
    `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`
    or `build`), `tier`, an `issue` (the
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
-   such as `543` or `#543`, or a link; leave it out when there is none) and
+   such as `543` or `#543`, or a link; same-repo peers see each other's
+   `issue` in `status`; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
    When the owner's configuration separates stages and tiers, pass `stage` and
    `tier` (omitting `model` and `effort`, or matching what the configuration
