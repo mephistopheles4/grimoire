@@ -10,6 +10,7 @@ import type { Card } from '../types'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
+import type { DispatchRecord } from './files.ts'
 import { leadKeyOf } from './leadership.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
@@ -29,9 +30,13 @@ export type Looked = {
   isDown: boolean
 }
 
+/** What a lead's pull requests come from: its cards, its members and the repository of its folder, which a card that names none means. */
+export type Given = { cards: readonly Card[]; own: readonly DispatchRecord[]; pinnedRepo?: string }
+
 export type PullRequests = {
-  /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while. */
-  look(connection: string, lead: string): Looked
+  /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while.
+   *  `given` is of a lead whose own host keeps its roster (./reports.ts). */
+  look(connection: string, lead: string, given?: Given): Looked
   /** Non-mutating read of a conversation's current cards and known PR rows without arming or extending polling. */
   peek(connection: string, lead: string): Looked
   /** Extends look tracking while an attached panel waits behind a hidden tab, or awaits an immediate single-repo check. */
@@ -71,13 +76,16 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   let isPolling = false
   let timer: NodeJS.Timeout | undefined
 
-  function inspect(connection: string, lead: string): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
+  function givenOf(connection: string, lead: string): Given {
     const list = leads.roster(lead)
     const { pinnedRepo } = leads.meta(lead) ?? {}
+    return { cards: 'value' in list && list.value ? list.value.cards : [], own: pinnedRepo === undefined ? members.of(connection, lead) : [], pinnedRepo }
+  }
+
+  function inspect({ cards: given, own, pinnedRepo }: Given): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
     const base = pinnedRepo?.toLowerCase()
-    const own = base === undefined ? members.of(connection, lead) : []
-    const cards = ('value' in list && list.value ? list.value.cards : []).map(card => {
-      const member = card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
+    const cards = given.map(card => {
+      const member = base === undefined && card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
       return member ? { ...card, repo: member.repository } : card
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
@@ -101,14 +109,14 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     }
   }
 
-  function look(connection: string, lead: string): Looked {
-    const { looked, wanted } = inspect(connection, lead)
+  function look(connection: string, lead: string, given = givenOf(connection, lead)): Looked {
+    const { looked, wanted } = inspect(given)
     looks.set(leadKeyOf(connection, lead), { at: Date.now(), wanted })
     void poll()
     return looked
   }
 
-  const peek = (connection: string, lead: string): Looked => inspect(connection, lead).looked
+  const peek = (connection: string, lead: string): Looked => inspect(givenOf(connection, lead)).looked
 
   async function waitForSlot(key: string, waitMs: number): Promise<void> {
     await new Promise<void>(resolve => {
@@ -135,7 +143,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
 
   async function keep(connection: string, lead: string, repo?: string): Promise<Looked> {
     const key = leadKeyOf(connection, lead)
-    const { looked, wanted } = inspect(connection, lead)
+    const { looked, wanted } = inspect(givenOf(connection, lead))
     looks.set(key, { at: Date.now(), wanted })
     if (repo !== undefined && !closing.signal.aborted) {
       const target = repo.toLowerCase()
@@ -152,7 +160,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
         }
         await waitForSlot(key, waitMs)
       }
-      return inspect(connection, lead).looked
+      return inspect(givenOf(connection, lead)).looked
     }
     void poll()
     return looked

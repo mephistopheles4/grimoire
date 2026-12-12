@@ -9,7 +9,9 @@
 // key; until then it is dim text with the reason, which no press reaches.
 
 // @ts-ignore TS5097: Node needs the extension.
-import { hmacSha256Hex, inputDigest, keyOf, pressMessage, renewMessage, reportMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, keyOf, lookMessage, pressMessage, renewMessage, reportMessage, viewMessage } from './pane-key.ts'
+import { checkView } from './view-shape.mjs'
+import type { View } from './view-shape.mjs'
 
 /** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service's own words, as ./service/owner-list.ts has them. */
 const ELSEWHERE = 'answered elsewhere or cancelled'
@@ -82,6 +84,21 @@ export function shownOf(answer: string, at: number): Shown | undefined {
   }
 }
 
+/** The service's answer to an ask for the lead's snapshot: the snapshot in the shape this pane knows, or why it draws none.
+ *  Undefined for an answer of no known form. */
+export function lookOf(answer: string): View | 'unchanged' | 'other version' | undefined {
+  try {
+    const given = JSON.parse(answer)
+    if (typeof given !== 'object' || given === null) return undefined
+    if (given.unchanged === true) return 'unchanged'
+    // The list, which a service from before the snapshot answers.
+    if (given.header === undefined) return undefined
+    return checkView(given).view ?? 'other version'
+  } catch {
+    return undefined
+  }
+}
+
 /** Whether Allow is drawn for one item, and if not, the words in its place. */
 export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined): { canAllow: true } | { canAllow: false; why: string } {
   if (item.isCut || shown?.isCut === true) return { canAllow: false, why: 'Too long to show whole: it was cut when held, so it cannot be allowed. Deny or leave it.' }
@@ -119,6 +136,9 @@ export const signView = (key: Uint8Array, nonce: string, id: string): string => 
 
 /** The HMAC a report of the lead's state carries: under the pane's key, of the SHA-256 of its text. */
 export const signReport = (key: Uint8Array, digest: string): string => hmacSha256Hex(key, reportMessage(digest))
+
+/** The HMAC an ask for the lead's snapshot carries: under the pane's key, of the SHA-256 of its text. */
+export const signLook = (key: Uint8Array, asked: string): string => hmacSha256Hex(key, lookMessage(inputDigest(asked)))
 
 /** The proof a renewal carries (spec 0048, S3.5): under the renewal secret, in hex, of the list's nonce. The secret is never sent. */
 export const signRenew = (secret: string, nonce: string): string => hmacSha256Hex(keyOf(secret) as Uint8Array, renewMessage(nonce))

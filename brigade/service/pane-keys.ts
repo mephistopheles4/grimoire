@@ -19,6 +19,9 @@
 // is the mod's and none the model sent. The list says which report the service holds, so a mod
 // whose service started again, or whose connection was contested, sends its state once more.
 //
+// And it signs the pane's ask for that snapshot (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md), which the
+// panel answers (./panel.ts): it holds inputs that wait on the owner, and no input reaches a caller without the key.
+//
 // After a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md), a shim's
 // reconnect gets a key only by a renewal: the mod signs a nonce the list gave with the renewal secret,
 // an HMAC under its old key, and the lead's shim, which was told that secret with the old key, checks
@@ -26,13 +29,14 @@
 // key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, keyTagOf, pressMessage, renewSecretOf, reportMessage, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, keyTagOf, lookMessage, pressMessage, renewSecretOf, reportMessage, viewMessage } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { digestOf, OWNER_ENTRY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Entry } from './owner-list.ts'
 import type { Control } from './wire.ts'
+import type { Panel } from './panel.ts'
 import { requestsOf } from './panel-view.ts'
 import type { Reports } from './reports.ts'
 import { refusalOf } from './seats.ts'
@@ -70,11 +74,13 @@ const CHECK_MS = 5000
 type Listed = { id: string; is: 'request' | 'entry'; member: string; name: string; kind: string; title: string; lines: number; length: number; isCut: boolean; isKept: boolean; note?: string; why?: Entry['why'] }
 
 const NONCE_BYTES = 16
+/** The longest ask for a snapshot: what it last drew, its page's name and the members it reads. */
+const MAX_ASKED = 64 * 1024
 const HEX = /^[0-9a-f]+$/
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, reports, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'call'>; reports: Reports; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, reports, look, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'call'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false, nonces: new Map(), views: new Map() }).get(who) as Held)
@@ -171,6 +177,16 @@ export function openPaneKeys({ folder, members, reports, tell = () => false }: {
     return { text: '{}' }
   }
 
+  /** The snapshot of the lead this connection reported, held until it is another than the one the ask names. */
+  async function looked(who: Caller, { asked, mac }: Args, signal: AbortSignal): Promise<Answer> {
+    const own = of(who)
+    if (!own.key) return { refused: PANE_KEY_REFUSALS.noKey }
+    if (typeof asked !== 'string' || asked.length > MAX_ASKED || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
+    if (!holds(own.key, lookMessage(digestOf(asked)), mac)) return { refused: PANE_KEY_REFUSALS.look }
+    const answer = await look(who, object(JSON.parse(asked)) ?? {}, signal)
+    return 'refused' in answer ? answer : { text: JSON.stringify(answer.data) }
+  }
+
   /** A second ask mostly is of a mod that loaded again and lost its key, so it can report no change: what it reported goes, and is
    *  not shown as if it still held. A mod that has the key reads in the list that its report is gone, and sends it again. */
   function forget(who: Caller, own: Held): void {
@@ -239,6 +255,8 @@ export function openPaneKeys({ folder, members, reports, tell = () => false }: {
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
     const reported = object(pane.report)
     if (reported) return report(who, reported)
+    const look = object(pane.look)
+    if (look) return looked(who, look, signal)
     const viewed = object(pane.show)
     if (viewed) return show(who, viewed)
     const pressed = object(pane.press)

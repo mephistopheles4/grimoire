@@ -14,7 +14,6 @@ import {
   oneLine,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import type { GhPr } from './roster.ts'
 import {
   askStatus,
 // @ts-ignore TS5097: Node needs the extension.
@@ -25,10 +24,6 @@ import {
 } from './start-run.ts'
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
 import type { Pair, Roster } from './types'
-import {
-  cardPrs, prAnswer,
-// @ts-ignore TS5097: Node needs the extension.
-} from './view.ts'
 import type { Moves } from './view.ts'
 
 /** What `/brigade browser` answers the owner, beside the service's own words. */
@@ -115,10 +110,6 @@ export type PaneNow = {
   log: DecisionLog | null | undefined
   marks: readonly MarksFile[]
   moves: Moves
-  base: ReadonlyMap<number, GhPr>
-  named: ReadonlyMap<string, ReadonlyMap<number, GhPr>>
-  pinned: string | undefined
-  isDown: boolean
 }
 
 /** That, as the service gets it: only what is about a card, a to-do or an entry that the pane has now. */
@@ -127,9 +118,6 @@ export function stateOf(pane: PaneNow): LeadState {
   const todos = new Set(roster?.todos.map(({ id }) => id))
   const entries = new Set(log?.entries.map(({ id, at }) => markKey(pane.sid, id, at)))
   const cards = roster?.cards ?? []
-  // Each pull request of each card: a card may carry several (GRIM-415).
-  const prs = cards.flatMap(cardPrs)
-  const rows = (some: typeof prs) => [...new Set(some.flatMap(pr => prAnswer(pr, pane.base, pane.named) ?? []))]
   return {
     session: pane.sid,
     name: oneLine(pane.name ?? '', 80),
@@ -139,11 +127,5 @@ export function stateOf(pane: PaneNow): LeadState {
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
     moves: [...pane.moves].filter(([title]) => cards.some(card => card.title === title)).map(([name, value]) => ({ name, value })),
-    pulls: {
-      base: rows(prs.filter(pr => pr.repo === undefined)),
-      named: rows(prs.filter(pr => pr.repo !== undefined)),
-      ...(pane.pinned === undefined ? {} : { pinned: pane.pinned }),
-      isDown: pane.isDown,
-    },
   }
 }

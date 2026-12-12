@@ -901,7 +901,7 @@ test('a Skill load ran only when the Skill tool says it succeeded', () => {
 
 // --- issue 415: a card's repository and the per-repository gh run ----------------
 
-const { GH_ARGV, REPO, answerFor, ghRun, ghViewRun, rotate } = roster;
+const { GH_ARGV, REPO, answerFor, ghViewRun, rotate } = roster;
 
 // Each is refused wherever a card is read: a host part, a dotted owner, a
 // leading hyphen or dot, `.` and `..`, an owner over 39 or a name over 100,
@@ -942,19 +942,6 @@ test('the repo pattern matches the whole value and is the one the tool\'s schema
   for (const repo of GOOD_REPOS) assert.match(repo, REPO);
   for (const repo of BAD_REPOS) if (typeof repo === 'string') assert.doesNotMatch(repo, REPO, repo);
   assert.ok(REPO.source.startsWith('^') && REPO.source.endsWith('$'));
-});
-
-test('the base run is the fixed list with no environment; a named run is the same list with the repository as GH_REPO alone', () => {
-  assert.deepEqual(ghRun(), { argv: GH_ARGV, init: { timeoutMs: 15000 } });
-  assert.equal('env' in ghRun().init, false);
-  const named = ghRun('other/proj');
-  assert.deepEqual(named, { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } } });
-  assert.deepEqual(Object.keys(named.init.env), ['GH_REPO']);
-  // No roster text reaches the command line.
-  assert.equal(named.argv.some(a => a.includes('other') || a.includes('proj')), false);
-  // The list is checked again where the run is built: anything else builds no run.
-  for (const repo of BAD_REPOS) if (repo !== '') assert.equal(ghRun(repo), undefined, JSON.stringify(repo));
-  assert.equal(ghRun(''), undefined);
 });
 
 test('C1, #560: the view run, which only a to-do link press uses since GRIM-204, builds gh pr view <number> --web with GH_REPO always set, the 15-second limit and nothing else', () => {
@@ -1002,13 +989,12 @@ test('GRIM-204 C2: no folder when none is set, or a value is not an absolute pat
 test('GRIM-204 C3: a run with the owner\'s folder sets GH_CONFIG_DIR over its own variables and changes nothing else', () => {
   const { withGhConfig } = roster;
   const dir = 'C:\\fake\\AppData\\Roaming\\GitHub CLI';
-  assert.deepEqual(withGhConfig(ghRun(), dir), { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_CONFIG_DIR: dir } } });
-  assert.deepEqual(withGhConfig(ghRun('other/proj'), dir), { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: 'other/proj', GH_CONFIG_DIR: dir } } });
+  const base = { argv: GH_ARGV, init: { timeoutMs: 15000 } };
+  assert.deepEqual(withGhConfig(base, dir), { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_CONFIG_DIR: dir } } });
   const view = withGhConfig(ghViewRun('341', 'o/r'), dir);
-  assert.deepEqual(view.argv, ['gh', 'pr', 'view', '341', '--web']);
-  assert.deepEqual(Object.keys(view.init.env).sort(), ['GH_CONFIG_DIR', 'GH_REPO']);
+  assert.deepEqual(view, { argv: ['gh', 'pr', 'view', '341', '--web'], init: { timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r', GH_CONFIG_DIR: dir } } });
   assert.equal(withGhConfig(undefined, dir), undefined);
-  assert.equal(withGhConfig(ghRun(), undefined), undefined);
+  assert.equal(withGhConfig(base, undefined), undefined);
 });
 
 const ghRow = (number, repo, over = {}) => ({ number, title: `PR ${number}`, state: 'open', additions: 1, deletions: 1, updatedAt: 0, repo, ...over });
@@ -1026,14 +1012,10 @@ test('an answer counts for a named repository only when every pull request names
 });
 
 test('GRIM-419: the numbers read one by one are those a card carries that the list lacks and not known ended, at most 5, lowest first', () => {
-  const { missingPrs, ghOneRun, ghOneArgv } = roster;
+  const { missingPrs } = roster;
   const listed = new Map([[3, {}]]);
   assert.deepEqual(missingPrs([9, 8, 7, 6, 5, 4, 3, 2, 2, 1], listed, n => n === 2), [1, 4, 5, 6, 7]);
   assert.deepEqual(missingPrs([0, -1, 1.5, 1e8], new Map(), () => false), []);
-  assert.equal(ghOneRun('12345678', 'o/r'), undefined);
-  assert.equal(ghOneRun('-1', 'o/r'), undefined);
-  assert.equal(ghOneRun('5', 'o/../r'), undefined);
-  assert.deepEqual(ghOneRun('5', 'o/r'), { argv: ghOneArgv('5'), init: { timeoutMs: 15000, env: { GH_REPO: 'o/r' } } });
 });
 
 test('the named runs take turns: at most the cap a minute, in order, from where the last minute stopped', () => {

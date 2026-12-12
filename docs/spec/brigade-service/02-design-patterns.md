@@ -187,13 +187,22 @@ the decided design, and each part comes with its ticket:
 - The page holds one call at a time, in an app and in a browser. The other
   adapters hold one once they read the snapshot.
 - A Claude Code lead's mod reports its state, signed with its pane key, when it
-  changed, with or without a page. The panel in a browser and the
-  lead's own `view` read it.
+  changed, with or without a page. The panel in a browser, the lead's own `view` and the
+  pane read it.
 - The lead's `view` answers for a lead on every harness. It says
   that the roster, log and level are not there for a lead that names no
   conversation and whose mod has reported nothing.
-- The Claude Code pane still reads its own files and the dispatch records, and
-  runs `gh` itself: GRIM-442, GRIM-443 and GRIM-444, one for each tab.
+- The Claude Code pane asks for its lead's snapshot, signed with its pane key,
+  holding one call at a time, and its Pull requests tab draws from it: the pane
+  keeps its own roster and finds each pull request's row in the snapshot. Its
+  Sessions and Decisions tabs still read its own files and the dispatch records:
+  GRIM-442 and GRIM-444.
+- The pull request watch, which writes the lead's notes, keeps its own `gh`
+  query in the mod: it asks for other fields, draws nothing, and goes on with no
+  service.
+- After a plugin reload the mod holds no pane key, so it can neither report nor
+  ask. The Pull requests tab then draws the roster's own words and one line that
+  says to restart Claude.
 
 ## A change is told by a held call
 

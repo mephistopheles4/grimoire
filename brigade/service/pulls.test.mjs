@@ -14,7 +14,9 @@ import { prRows } from '../view.ts';
 import { openLeads } from './leads.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
+import { viewOf } from './panel-view.ts';
 import { openPullRequests } from './pulls.ts';
+import { openReports } from './reports.ts';
 import { startService } from './service.ts';
 import { checkout, request, standIn } from './stand-in.mjs';
 
@@ -199,7 +201,11 @@ test('GRIM-419: a card\'s pull request older than the 100 newest is read by its 
   const { pulls, asked } = opened(t, github);
   await pass(t, 2, () => pulls.look(APP, A));
   const views = () => asked.filter(({ argv }) => argv[2] === 'view');
-  assert.deepEqual(views().map(({ argv, options }) => [argv[3], options.env.GH_REPO, options.timeoutMs]), [['5', 'github.com/owner/repo', 15000]]);
+  assert.deepEqual(views().map(({ options }) => [options.env.GH_REPO, options.timeoutMs]), [['github.com/owner/repo', 15000]]);
+  // The list's own fields and filter, over the one pull request.
+  const list = asked.find(({ argv }) => argv[2] === 'list').argv;
+  assert.deepEqual([list.at(-4), list.at(-2), list.at(-1).slice(0, 4)], ['--json', '--jq', '[.[]']);
+  assert.deepEqual(views()[0].argv.slice(1), ['pr', 'view', '5', '--json', list.at(-3), '--jq', `[.${list.at(-1).slice(4)}`]);
   assert.deepEqual([...pulls.look(APP, A).answers.named.get('owner/repo').keys()].sort((a, b) => a - b), [5, 200]);
   // Open, it is read again each minute; closed, it is kept and read no more.
   github['owner/repo#5'] = [pull('owner/repo', 5, { state: 'CLOSED' })];
@@ -260,6 +266,53 @@ test('claim 10: a lead is told of the pull requests on its own roster alone', as
   assert.deepEqual([...answers.named].map(([repo, rows]) => [repo, [...rows.keys()]]), [['owner/repo', [1]]]);
   assert.equal(answers.base.size, 0);
   assert.equal(pulls.look(APP, B).answers.named.size, 2);
+});
+
+test("GRIM-443: a Claude Code lead's pull requests are those of its reported cards, and a card that names no repository means the origin of the lead's folder", async t => {
+  const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 7)], 'owner/other': [pull('owner/other', 7, { title: 'The other 7' })] });
+  const asked = [];
+  const reports = openReports({ members: { of: () => [], leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: async folder => (asked.push(folder), 'owner/repo') });
+  const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
+  const tell = cards => assert.ok(reports.keep(who, JSON.stringify({
+    session: A, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [],
+  })));
+  const view = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false);
+  const drawn = () => view().pullRequests.open.map(({ cardTitle, title, repo }) => [cardTitle, title, repo]);
+  // The roster that the service keeps for an app's chat of the same id is not this lead's.
+  plant(A, [card('not mine', { pr: '1', repo: 'owner/third' })]);
+  tell([card('one', { status: 'done', pr: '7' }), card('two', { prs: [{ pr: '7', repo: 'owner/other' }] })]);
+  await settled();
+  // Nothing is asked of gh before the snapshot is looked at.
+  assert.deepEqual([repos(), asked], [[], ['/srv/harbour']]);
+  view();
+  await settled();
+  assert.deepEqual(repos().sort(), ['owner/other', 'owner/repo']);
+  assert.deepEqual(drawn(), [['one', 'PR 7', 'Owner/Repo'], ['two', 'The other 7', 'owner/other']]);
+  // Merge is offered for the folder's own repository alone, by the name GitHub gives it.
+  assert.deepEqual(view().cards.map(({ quickAction: quick }) => quick?.line), ['Merge PR #7 in Owner/Repo.', undefined]);
+  tell([card('one', { pr: '7' })]);
+  assert.deepEqual([drawn(), asked.length], [[['one', 'PR 7', 'Owner/Repo']], 1]);
+});
+
+test("GRIM-443: until the repository of a Claude Code lead's folder is known, a card that names none has none, whatever its member's is", async t => {
+  const own = [{ id: 'a'.repeat(32), name: 'one', harness: 'stand-in', repository: 'owner/other', state: 'working', stateAt: 0, heartbeat: 1_800_000_000_000 }];
+  const { pulls, repos } = opened(t, { 'owner/repo': [pull('owner/repo', 7)], 'owner/other': [pull('owner/other', 7)] }, () => own);
+  let tellOrigin;
+  const reports = openReports({ members: { of: () => own, leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: () => new Promise(done => (tellOrigin = done)) });
+  const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
+  const state = { session: A, name: 'lead', roster: { cards: [card('one', { pr: '7' }), card('two', { pr: '8' })], todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [] };
+  assert.ok(reports.keep(who, JSON.stringify(state)));
+  const drawn = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false).pullRequests.open.map(({ cardTitle, repo }) => [cardTitle, repo]);
+  assert.deepEqual(drawn(), [['one', undefined], ['two', undefined]]);
+  await settled();
+  assert.deepEqual(repos(), []);
+  // An ask for the snapshot waits for this.
+  const known = reports.settled(who);
+  tellOrigin('owner/repo');
+  await known;
+  assert.deepEqual(drawn(), [['one', 'owner/repo'], ['two', 'owner/repo']]);
+  await settled();
+  assert.deepEqual([...new Set(repos())], ['owner/repo']);
 });
 
 test('claim 10: a fork\'s pull request and another repository\'s are never shown', async t => {

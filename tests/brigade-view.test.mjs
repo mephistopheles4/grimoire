@@ -4927,7 +4927,6 @@ test("the PR link is built from gh's checked repository and the card's number, a
 // --- issue 415: PR rows for other repositories ----------------------------------
 
 test('a card naming a repository takes only that repository\'s answer, and a card without one only the base answer', () => {
-  const { unavailableLine } = view;
   const cards = [
     prCard('a', 'working', '7'),
     { ...prCard('b', 'working', '7'), repo: 'Other/Proj' },
@@ -4958,7 +4957,6 @@ test('a card naming a repository takes only that repository\'s answer, and a car
   assert.deepEqual(rows.closed.map(r => [r.c.title, r.title, r.detail.repo, r.detail.counts]), [['c', 'c', 'other/proj', undefined]]);
   // Without the named answers, every named card has no answer.
   assert.deepEqual(prRows(cards, new Set(), base, NOW).open.map(r => r.title), ['b', 'd', 'e']);
-  assert.equal(typeof unavailableLine, 'function');
 });
 
 test('a card without repo never falls back to a named answer for its number', () => {
@@ -4981,16 +4979,6 @@ test("GRIM-178: before any answer a row links to its card's repository, else to 
   assert.deepEqual(links(undefined, 'o/r'), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], ['https://github.com/o/r/pull/8', 'o/r'], [undefined, undefined], [undefined, 'other/proj']]);
   // Once `gh` answers, its spelling is used.
   assert.equal(links(new Map([['other/proj', new Map([[7, ghAnswer(7, { state: 'open', repo: 'other/proj' })]])]]))[0][0], 'https://github.com/other/proj/pull/7');
-});
-
-test('the unavailable line names how many repositories had no answer', () => {
-  const { unavailableLine } = view;
-  assert.equal(unavailableLine(false, 0), undefined);
-  // The base repository alone keeps the line as it was.
-  assert.equal(unavailableLine(true, 0), 'PR details unavailable');
-  assert.equal(unavailableLine(false, 1), 'PR details unavailable for 1 repository');
-  assert.equal(unavailableLine(true, 1), 'PR details unavailable for 2 repositories');
-  assert.equal(unavailableLine(false, 5), 'PR details unavailable for 5 repositories');
 });
 
 // --- read_context's answer (issue 492, spec v3 S2.1) ----------------------------

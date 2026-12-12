@@ -57,7 +57,9 @@ const shape = fields => (value, at) => {
 
 // --- the sections ---
 
-const ROW = { number: TEXT, state: TEXT, title: maybe(TEXT), url: maybe(TEXT), review: maybe(TEXT), cardTitle: TEXT, counts: maybe(TEXT), repo: maybe(TEXT), age: maybe(TEXT) }
+const ROW = { number: TEXT, state: TEXT, title: maybe(TEXT), url: maybe(TEXT), review: maybe(TEXT), cardTitle: TEXT, counts: maybe(TEXT), repo: maybe(TEXT), age: maybe(TEXT),
+  // The number it stacks on, when that is not the layer before it: two on one make two entries.
+  below: maybe(TEXT) }
 const ROWS = list(shape({ ...ROW, stack: maybe(list(shape(ROW))) }))
 
 const CARD = {

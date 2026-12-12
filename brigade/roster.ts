@@ -490,10 +490,10 @@ const MAX_GH_TITLE = 1000
 const MAX_COUNT = 100000000
 const MAX_PR = 9999999
 
-/** The argument list the pane's poll runs. No roster text reaches it: a run for
- *  a card's repository passes the checked owner/name as GH_REPO in the run's
- *  environment, never on the command line (`ghRun`). A to-do pull request link
- *  press (issues 560 and the-pact#580) runs a second list, `gh pr view <number>
+/** The argument list the Brigade service runs for the pull requests that each lead's
+ *  surfaces draw (service/pulls.ts). No roster text reaches it: the checked owner/name
+ *  goes as GH_REPO in the run's environment, never on the command line. A to-do pull request link
+ *  press (issues 560 and the-pact#580) runs another list in the mod, `gh pr view <number>
  *  --web` (`ghViewRun`), whose one variable argument is the link's checked pull
  *  request number. A pill press runs no `gh` (GRIM-204). */
 export const GH_ARGV: readonly string[] = [
@@ -521,15 +521,6 @@ export function ghOneArgv(number: string): readonly string[] {
   return ['gh', 'pr', 'view', number, '--json', GH_ARGV[GH_ARGV.length - 3] ?? '', '--jq', `[.${jq.slice('[.[]'.length)}`]
 }
 
-/** The read of one pull request (GRIM-419): `ghOneArgv`, with the same limit and
- *  GH_REPO as the list's run. The number has passed `PR_NUMBER`; it is the only
- *  variable argument. Either failing builds no run. */
-export function ghOneRun(number: unknown, repo?: unknown): GhRun | undefined {
-  if (typeof number !== 'string' || !PR_NUMBER.test(number)) return undefined
-  const list = ghRun(repo)
-  return list && { argv: ghOneArgv(number), init: list.init }
-}
-
 /** At most this many pull requests a repository's list lacks are read one by one in its turn (GRIM-419). */
 export const MAX_ONE_READS = 5
 
@@ -543,16 +534,10 @@ export function missingPrs(wanted: Iterable<number>, listed: ReadonlyMap<number,
     .slice(0, MAX_ONE_READS)
 }
 
-/** A `gh` run: the fixed argument list and its options, the 15-second limit
+/** A `gh` run of the pane: a fixed argument list and its options, the 15-second limit
  *  and, for a card's repository, that owner/name as GH_REPO, the only
- *  variable set. The base run, with no repository, sets none. A repository
- *  that fails `REPO` here builds no run. */
+ *  variable set. */
 export type GhRun = { argv: readonly string[]; init: { timeoutMs: number; env?: { GH_REPO?: string; GH_CONFIG_DIR?: string } } }
-export function ghRun(repo?: unknown): GhRun | undefined {
-  if (repo === undefined) return { argv: GH_ARGV, init: { timeoutMs: 15000 } }
-  if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
-  return { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
-}
 
 /** A to-do's pull request link press (issues 560 and the-pact#580; the pill
  *  press used it too until GRIM-204): the second fixed list, `gh pr view <number> --web`, with the
