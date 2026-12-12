@@ -3684,7 +3684,7 @@ async function browserCommand($: EngineInterface, origin: unknown): Promise<stri
   return (await openInBrowser($, { via: 'composer' })) ?? BROWSER_SAYS.failed
 }
 
-/** Who asked for the panel in a browser (ADR 0021):
+/** Who asked for the panel in a browser (docs/security/brigade.md, "The Brigade panel in a browser"):
  *  the owner's typed command, which the engine stamps `composer`, or the
  *  owner's press on Open in browser while the engine lists and places this
  *  pane, the check a raise of the level needs. */
@@ -4671,7 +4671,7 @@ export const register: Register = on => {
       await pressLevel($, Number(stop[1]) as Level, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)
       return { element: e.element }
     }
-    // Open in browser (ADR 0021): the same proof of the owner as a raise
+    // Open in browser (docs/security/brigade.md, "The Brigade panel in a browser"): the same proof of the owner as a raise
     // of the level, the pane listed and placed, or the press opens nothing.
     if (e.element === 'browser') {
       if (await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)) {
