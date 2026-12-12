@@ -1,5 +1,5 @@
 // Tests of scripts/check.mjs: rule 5, a branch leaves the version alone unless
-// it is a release (spec 0040, S2). The fixture they share, and why every case copies the tree,
+// it is a release (checks-and-release C12 and C13). The fixture they share, and why every case copies the tree,
 // is in check-fixture.mjs.
 
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, codexManifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead } from './check-fixture.mjs';
 
-test('C1: a skill change that leaves the version alone passes', () => {
+test('a skill change that leaves the version alone passes', () => {
   const dir = tree();
   const git = repo(dir);
   appendFileSync(skillMd(dir), '\nOne more sentence, released after the merge.\n');
@@ -16,7 +16,7 @@ test('C1: a skill change that leaves the version alone passes', () => {
   assertPasses(dir);
 });
 
-test('C2: moving the version alongside other changes fails and names each manifest', () => {
+test('moving the version alongside other changes fails and names each manifest', () => {
   const dir = tree();
   const git = repo(dir);
   const was = readJson(manifest(dir)).version;
@@ -29,7 +29,7 @@ test('C2: moving the version alongside other changes fails and names each manife
   assert.match(r.stderr, /\.codex-plugin\/plugin\.json: version moved/);
 });
 
-test('C2: moving one manifest alone is caught by rule 5, not only by the rule that holds them equal', () => {
+test('moving one manifest alone is caught by rule 5, not only by the rule that holds them equal', () => {
   const dir = tree();
   const git = repo(dir);
   const file = codexManifest(dir);
@@ -71,9 +71,9 @@ test('a manifest the base does not have is skipped with a note', () => {
   assert.match(r.stdout, /note: no \.codex-plugin\/plugin\.json at the base commit — version check skipped for it/);
 });
 
-// ---- the release pull request (spec 0040, S2 and S6) ----
+// ---- the release pull request (checks-and-release C13) ----
 
-test('C17: a commit that changes nothing but the manifest versions passes as a release', () => {
+test('a commit that changes nothing but the manifest versions passes as a release', () => {
   const dir = tree();
   const git = repo(dir);
   setVersion(dir, '99.0.0');
@@ -81,7 +81,7 @@ test('C17: a commit that changes nothing but the manifest versions passes as a r
   assert.match(assertPasses(dir).stdout, /note: a release commit since origin\/main/);
 });
 
-test('C17: release-please\'s manifest and version.txt may move with a release, holding the version alone', () => {
+test('release-please\'s manifest and version.txt may move with a release, holding the version alone', () => {
   const dir = tree();
   const git = repo(dir);
   setVersion(dir, '99.0.0');
@@ -100,7 +100,7 @@ test('C17: release-please\'s manifest and version.txt may move with a release, h
   assertFails(dir, /alongside other changes/);
 });
 
-test('C17: a release commit that also changes another field of a manifest fails', () => {
+test('a release commit that also changes another field of a manifest fails', () => {
   const dir = tree();
   const git = repo(dir);
   setVersion(dir, '99.0.0');
@@ -109,7 +109,7 @@ test('C17: a release commit that also changes another field of a manifest fails'
   assertFails(dir, /\.claude-plugin\/plugin\.json: version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
 });
 
-test('C17: a release branch with any other commit on it fails, however its commits split the change', () => {
+test('a release branch with any other commit on it fails, however its commits split the change', () => {
   // The same two commits on one branch, as a pull request or a run by hand on
   // release-please's branch judges them: one branch, taken whole, is no release.
   const dir = tree();

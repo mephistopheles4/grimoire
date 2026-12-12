@@ -213,7 +213,7 @@ const NOT_GIVEN = 'not given'
 /** Every field the tool takes: what `mapInput` reads, and what the answer names. */
 export const KNOWN_KEYS: readonly string[] = [...INPUT_KEYS, ...TOOL_ONLY_KEYS]
 
-/** What the answer says `mapInput` changed: fixed words, a count and fixed field names, never the call's own text (spec 0011 S4). */
+/** What the answer says `mapInput` changed: fixed words, a count and fixed field names, never the call's own text (brigade-panel C69). */
 export const MAP_NOTES = {
   unused: (n: number) =>
     n === 1 ? "1 of the call's fields is not one this tool uses and was left out" : `${n} of the call's fields are not ones this tool uses and were left out`,
@@ -243,10 +243,10 @@ const folded = (s: string) => s.toUpperCase().toLowerCase()
 /** What `log_decision` does with its input before `checkInput` (issue 630): a known field in any case is
  *  taken; a stamped or unused field is dropped; `source` is `relayed` only when it says so, else `lead`, so
  *  a call never claims the owner's authority; missing text becomes "not given", and so does the missing pick
- *  of an entry that does not wait, never an option the call listed (spec 0011 S3); missing options are
+ *  of an entry that does not wait, never an option the call listed (brigade-panel C7); missing options are
  *  filled from the pick; repeated options merge; a waiting entry is a lead entry with an empty pick;
  *  `answers` stays only on a relayed entry that does not wait, `flag` only on a lead entry that does not.
- *  What it changed is appended to `notes`, each at most once, in S4's order; the engine's own fields are
+ *  What it changed is appended to `notes`, each at most once, in MAP_NOTES' order; the engine's own fields are
  *  never counted as unused. */
 export function mapInput(v: unknown, notes: string[] = []): Record<string, unknown> {
   const call = isRecord(v) ? v : {}
@@ -338,7 +338,7 @@ export function mapInput(v: unknown, notes: string[] = []): Record<string, unkno
   return out
 }
 
-/** The tool's answer (spec 0011 S6): the base answer whole, then, for an entry logged unpaired, what that
+/** The tool's answer (brigade-panel C69): the base answer whole, then, for an entry logged unpaired, what that
  *  means, and then what the mod changed, with the fields the tool takes. Only fixed words follow the base. */
 export function logAnswer(base: string, notes: readonly string[], appended: Unpaired): string {
   const parts = [base]
@@ -535,7 +535,7 @@ export type Unpaired = { unpaired?: 'none' | 'answered'; suffixed?: false }
  *  archive (spec 0036, S4). With nothing left to drop or move it refuses, and
  *  the log given is never changed. An `answers`
  *  that names no open wait is not refused: the entry is written unpaired, with
- *  the id it named at the end of its question while there is room (spec 0011 S5). */
+ *  the id it named at the end of its question while there is room (brigade-panel C68). */
 export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): Checked<{ log: DecisionLog; entry: DecisionEntry; moved: DecisionEntry[] } & Unpaired> {
   const c = o.fixed === true ? checkFixed(raw) : checkInput(raw)
   if ('error' in c) return c

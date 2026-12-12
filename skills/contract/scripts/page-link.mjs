@@ -15,7 +15,7 @@
 //
 // One file: the commands, the server that "open" starts, and the script that the server adds to the page.
 // Each skill that has a page carries a copy, and tests/page-link.test.mjs holds the copies together. The
-// design is docs/spec/0024-page-channel.md in mephistopheles4/grimoire.
+// design is docs/spec/page-link/ in mephistopheles4/grimoire.
 //
 // It has no template literal, and a quote mark in a pattern is \x22 or \x27, on purpose. The skill scanner's
 // shell parser stops at a quote that it finds no end of, and would then read this file only in part.

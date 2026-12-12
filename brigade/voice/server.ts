@@ -57,7 +57,7 @@ export type ServerOptions = {
   opener?: Opener
   platform?: string
   pageMicDefaults?: Readonly<Record<string, readonly string[]>>
-  /** Here for the tests: what runs setup.mjs for the setup wizard (docs/spec/0054, S12). */
+  /** Here for the tests: what runs setup.mjs for the setup wizard (incantation C57). */
   setupRun?: RunSetup
   setupStart?: StartSetup
 }
@@ -141,7 +141,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   let page: string | undefined
   /** What the guard said last: 'ok', or what is missing. */
   let setup = 'ok'
-  /** Whether the model's last `open_voice` asked for the setup, as `/incantation install` does: the page opens on its summary (docs/spec/0054, S14). */
+  /** Whether the model's last `open_voice` asked for the setup, as `/incantation install` does: the page opens on its summary (incantation C64). */
   let isSetupAsked = false
   let voice: Voice | undefined
   /** Serializes settings writes and previews. */
@@ -171,7 +171,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   const soundNow = () => (sound ??= openSharedSound({ home, at: () => phoneAt }))
   const pageSoundNow = () => (pageSound ??= openPageSound({ sound: soundNow() }))
   const stateFolder = () => roomGiven.folder ?? ownPlace(undefined, home).folder
-  /** The setup wizard's acts (docs/spec/0054, S12). Voice on in any chat or app holds the mic. */
+  /** The setup wizard's acts (incantation C57). Voice on in any chat or app holds the mic. */
   const wizard = openSetup({ home, isVoiceOn: () => voice?.isActive() === true || Boolean(readMic()), ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
   const asGiven = (got: SetupAnswer): Given => ('refused' in got ? refused(got.refused) : done(got.data))
 

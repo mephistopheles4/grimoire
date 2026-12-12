@@ -167,7 +167,7 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   customCues: isCustomCues,
   nameGatedCues: v => typeof v === 'boolean',
   proactiveGroup: v => typeof v === 'boolean',
-  // The hearing model (docs/spec/0054, S4): written only when it is Cohere.
+  // The hearing model (incantation C59): written only when it is Cohere.
   hearing: v => v === 'cohere',
 }
 

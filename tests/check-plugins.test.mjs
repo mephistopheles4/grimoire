@@ -239,7 +239,7 @@ test('a dependency import in a plugin script fails', () => {
   assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 imports "left-pad"/);
 });
 
-// Rule 5, a branch leaves the plugin's own version alone (spec 0040, S2).
+// Rule 5, a branch leaves the plugin's own version alone (checks-and-release C12).
 
 test('a change to a plugin that leaves its version alone passes', () => {
   const dir = tree();

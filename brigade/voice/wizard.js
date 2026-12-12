@@ -1,7 +1,7 @@
-// The setup wizard of the voice page (docs/spec/0054, S2 and S12), as setup-design.md, revision 4, has it:
+// The setup wizard of the voice page (incantation C57), as setup-design.md, revision 4, has it:
 // Welcome, Hearing, Download, Mic, Voice and Done, and on a later visit the summary. Its one tool is
-// `voice_setup`. Nothing downloads before the press of Install, which is the person's yes (S3). No screen
-// names a host, words anything as a limit for a time, or speaks of other voice languages (claim 19).
+// `voice_setup`. Nothing downloads before the press of Install, which is the person's yes (incantation C57). No screen
+// names a host, words anything as a limit for a time, or speaks of other voice languages.
 function createSetupWizard(given) {
   'use strict';
   const { h, call, render, typed = '/incantation', startButton } = given;
@@ -100,7 +100,7 @@ function createSetupWizard(given) {
     if (isLater) await Promise.all([loadPlan(), loadMics()]);
   }
 
-  /** One step of a later visit, from Wisp settings (S13): its Back goes to the summary. */
+  /** One step of a later visit, from Wisp settings (incantation C63): its Back goes to the summary. */
   async function openAt(to) {
     await openSummary();
     if (isLater) go(to);
@@ -499,11 +499,11 @@ function createSetupWizard(given) {
     check,
     openSummary,
     openAt,
-    /** The summary's rows as the last `state` said them, or none before one came (Wisp settings, S13). */
+    /** The summary's rows as the last `state` said them, or none before one came (Wisp settings, incantation C63). */
     summary: () => (st?.set ? summary() : []),
     isShown,
     close,
-    /** Whether setup is not done, as the last `state` said: Codex's small form says so (S12). */
+    /** Whether setup is not done, as the last `state` said: Codex's small form says so. */
     needsSetup: () => st !== undefined && (!st.set || !st.runtime),
     draw: () => (isShown() ? STEP[step]() : undefined),
   };

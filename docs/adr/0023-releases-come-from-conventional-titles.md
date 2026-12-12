@@ -1,7 +1,7 @@
 # Releases come from Conventional Commit titles, through release-please
 
 Accepted when the owner merges GRIM-295, from
-[spec 0040, revision 3](../spec/0040-release-after-the-merge.md).
+[spec 0040, revision 3](https://github.com/mephistopheles4/grimoire/blob/7b4db86e/docs/spec/0040-release-after-the-merge.md).
 
 **The need.** Pull requests stopped moving the version (spec 0040), so
 something on `main` has to choose the next one and open the release pull
@@ -22,7 +22,9 @@ reads. A required check, `pr-title`, fails any other title, a `!` the owner's
 account did not set, and a `BREAKING CHANGE` or `Release-As` footer. Our own
 code keeps only what release-please does not do: that check, and starting the
 required checks on its pull request, which the workflow's token cannot start by
-pushing.
+pushing. That second job is gone since: GitHub holds those checks until the
+owner approves the run
+([ADR 0055](0055-a-pull-request-leaves-the-version-alone.md)).
 
 **What it costs.** A third-party action holds the release job's write token;
 it is pinned by commit. Every session's title form changes from

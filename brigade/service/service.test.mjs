@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { recordsFolder } from '../dispatch.ts';
 import { NAME_REASONS, NOT_MAIN, NOTE_REASONS } from '../start.ts';
-import { copyPrint, isNewer } from './copies.ts';
+import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run } from './processes.ts';
@@ -204,7 +204,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
 
   // Each copy's own entry file, all at once. The service that takes the call logs it in its data folder.
   // No copy is a member's: another test file of the same process can have set an id.
-  const env = { ...process.env, HOME: home, USERPROFILE: home, GRIMOIRE_BRIGADE_MEMBER: undefined };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
   await Promise.all(Object.entries(copies).map(async ([name, root]) => {
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
@@ -438,7 +438,7 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   await sleep(200);
   assert.ok(await answers(at), 'nothing restarts without confirm');
 
-  assert.match(await restart(lead, { confirm: 'yes' }), /^The Brigade service restarts now from this chat's copy\. It ends no member\./);
+  assert.match(await restart(lead, { confirm: 'yes' }), /^The Brigade service restarts now from this chat's copy, or from a newer one that is installed\. It ends no member\./);
   assert.equal(await old.done, 'restart');
   await until('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
   assert.ok([...older.controls, ...odd.controls].every(said => said.start === undefined), 'only the lead that confirmed starts the next service');
@@ -826,4 +826,88 @@ test('0055 S5.4: an answer counts as written only when its write succeeds; none 
   writeAnswer(socket(new Error('EPIPE')), { id: 2 }, isWritten => said.push(isWritten));
   writeAnswer(socket(undefined), undefined, isWritten => said.push(isWritten));
   assert.deepEqual(said, [true, false, false]);
+});
+
+// The same copy with another version in its manifest, as an app installs one release or the next.
+function versioned(root, version, git) {
+  const manifest = join(copyOf(root, git), '.claude-plugin', 'plugin.json');
+  writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), version }));
+  return root;
+}
+
+function listForClaudeCode(at, ...roots) {
+  const plugins = join(at, '.claude', 'plugins');
+  mkdirSync(plugins, { recursive: true });
+  writeFileSync(join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'grimoire@mephistopheles4': roots.map(installPath => ({ scope: 'user', installPath })) } }));
+}
+
+test('GRIM-227: an older copy starts the newest installed copy\'s service, its own when that one does not start, and a test copy always its own', LIMIT, async () => {
+  const at = join(home, 'n');
+  const cache = join(at, '.claude', 'plugins', 'cache', 'mephistopheles4', 'grimoire');
+  const older = versioned(join(cache, '0.0.1'), '0.0.1');
+  const newest = versioned(join(cache, '0.0.3'), '0.0.3');
+  // The owner went back from this one: Claude Code's cache keeps it, and its list does not name it.
+  versioned(join(cache, '0.0.4'), '0.0.4');
+  listForClaudeCode(at, newest);
+  const checkout = versioned(join(at, 'src'), '0.0.2', 'folder');
+  const env = { ...process.env, HOME: at, USERPROFILE: at, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
+  const served = async root => {
+    const own = ownPlace(root, at);
+    mkdirSync(own.folder, { recursive: true });
+    writeFileSync(join(own.folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
+    if (!homePlaces.some(({ address }) => address === own.address)) homePlaces.push(own);
+    const chat = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
+    const { result } = await chat.open();
+    await chat.close();
+    return result?.serverInfo.version;
+  };
+  assert.equal(await served(older), '0.0.3');
+  assert.equal(await served(checkout), '0.0.2');
+
+  await until('the shared service has ended', async () => !(await answers(ownPlace(older, at))), IDLE_MS + 500);
+  writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), 'process.exit(1)');
+  assert.equal(await served(older), '0.0.1');
+});
+
+test('GRIM-227: the newest installed copy is found in each app\'s own place, and a folder that holds no whole copy counts for none', t => {
+  const kept = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]]);
+  for (const [name] of kept) delete process.env[name];
+  t.after(() => kept.forEach(([name, value]) => value !== undefined && (process.env[name] = value)));
+  const at = join(work, 'apps');
+  // A copy's manifest and the entry file of its service are all that is read.
+  const put = (root, version, name = 'grimoire', hasMain = true) => {
+    mkdirSync(join(root, '.claude-plugin'), { recursive: true });
+    mkdirSync(join(root, 'brigade', 'service'), { recursive: true });
+    writeFileSync(join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ name, version }));
+    if (hasMain) writeFileSync(join(root, 'brigade', 'service', 'main.ts'), '');
+    return root;
+  };
+  assert.equal(newerCopy('0.0.1', at), undefined, 'no app has a copy');
+  const desktop = (...base) => join(at, ...base, 'Claude', 'rpm', 'a', 'b');
+  const places = [
+    join(at, '.claude', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '0.1.0'),
+    join(at, '.codex', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '0.2.0'),
+    join(at, '.gemini', 'config', 'plugins', 'grimoire'),
+    join(desktop('AppData', 'Roaming'), 'plugin_1'),
+    join(desktop('Library', 'Application Support'), 'plugin_1'),
+    join(desktop('.config'), 'plugin_1'),
+  ];
+  listForClaudeCode(at, places[0]);
+  places.forEach((root, i) => {
+    put(root, `0.${i + 1}.0`);
+    assert.deepEqual(newerCopy('0.0.1', at), { version: `0.${i + 1}.0`, main: join(root, 'brigade', 'service', 'main.ts') });
+  });
+  put(join(desktop('.config'), 'plugin_2'), '0.9.0', 'another-plugin');
+  put(join(desktop('.config'), 'plugin_3'), '0.9.0', 'grimoire', false);
+  put(join(desktop('.config'), 'plugin_4'), '0.9.0-next');
+  mkdirSync(join(desktop('.config'), 'plugin_5'));
+  assert.equal(newerCopy('0.5.9', at).version, '0.6.0');
+  assert.equal(newerCopy('0.6.0', at), undefined, 'an equal copy is not newer');
+  assert.equal(newerCopy(undefined, at).version, '0.6.0', 'a copy its app has removed is older than any');
+  put(places[0], '0.7.0');
+  assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'the newest wins, not the last found');
+  const checkout = put(join(at, 'src'), '0.8.0');
+  mkdirSync(join(checkout, '.git'));
+  listForClaudeCode(at, places[0], checkout);
+  assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'a test copy is no installed one');
 });

@@ -1,4 +1,4 @@
-# The release pull request, by release-please (spec 0040, S6 and S7).
+# The release pull request, by release-please (checks-and-release C17 to C19).
 #
 # After each push to main, googleapis/release-please-action reads the
 # Conventional Commit subjects since the last release (each one a squashed pull
@@ -16,7 +16,7 @@
 # token opens as github-actions[bot], starts the pull_request runs of check,
 # scan, audit and pr-title like any other. GitHub holds them for approval
 # ("Approve workflows to run"); the owner approves them on the pull request
-# (spec 0040, S6).
+# (checks-and-release C19).
 #
 # **One job.** `release` holds contents, pull-requests and issues write, for
 # release-please's branch, pull request, labels, tag and release. It runs no

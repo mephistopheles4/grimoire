@@ -944,7 +944,7 @@ export async function startListener(options = {}) {
       // A turn the gate cut for length, or the rest of one: the two are joined, and
       // if either is lost the session is told at once, not left to wonder (S5.7, bug fix).
       const chained = !!turn.cut || !!turn.continued;
-      // An engine resolves to the text, or to { text, lang } (docs/spec/0054, S5).
+      // An engine resolves to the text, or to { text, lang } (incantation C61).
       const heardAs = await said;
       const text = typeof heardAs === 'string' ? heardAs : typeof heardAs?.text === 'string' ? heardAs.text : null;
       const lang = typeof heardAs?.lang === 'string' && /^[a-z]{2}$/.test(heardAs.lang) ? heardAs.lang : null;

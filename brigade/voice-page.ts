@@ -74,7 +74,7 @@ async function setPageMic($: EngineInterface, asked: 'on' | 'off', origin: { kin
 }
 
 /** What `/incantation`'s args ask of the mod: the page, or whether it opens by itself. Any other text is the skill's. */
-/** `/incantation install` typed at this computer opens the page on the setup, and then goes on to the skill (docs/spec/0054, S14). */
+/** `/incantation install` typed at this computer opens the page on the setup, and then goes on to the skill (incantation C64). */
 export function isInstallCommand(args: unknown): boolean {
   return typeof args === 'string' && /^\s*install\s*$/i.test(args)
 }

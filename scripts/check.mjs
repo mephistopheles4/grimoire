@@ -18,7 +18,7 @@
 // 3. The single-pass tag strip does not come back, and no code fence in any
 //    markdown file declares no language.
 // 4. Every plugin in the marketplace manifest exists on disk with a manifest.
-// 5. A branch leaves the version in every manifest alone (spec 0040).
+// 5. A branch leaves the version in every manifest alone (checks-and-release C12).
 // 6. Nothing in the tree takes a dependency: no manifest, no lockfile,
 //    no package-manager settings file (.npmrc, .yarnrc.yml),
 //    no root binding.gyp, and no import of a bare specifier. A root
@@ -624,11 +624,11 @@ for (const base of ['skills', ...pluginNames.map(n => `${PLUGINS_DIR}/${n}/skill
   }
 }
 
-// 5. A branch leaves the version alone, unless it is a release (spec 0040, S2).
+// 5. A branch leaves the version alone, unless it is a release (checks-and-release C12 and C13).
 //
 // Claude Code delivers an update only when the version field moves: "If set,
 // users only receive updates when you bump this field."
-// (code.claude.com/docs/en/plugins) Until spec 0040 each pull request moved it,
+// (code.claude.com/docs/en/plugins) Once, each pull request moved it,
 // and that put every open pull request in conflict on the same line the moment
 // one merged. Now a branch never touches it, and the one release pull request,
 // which release-please keeps open through .github/workflows/release.yml, moves it and
@@ -675,7 +675,7 @@ if (!mergeBase) {
   // one of the manifests, and each differs in the top-level `version` alone.
   // release-please's record of the version, and the text file its `simple`
   // release type keeps, may move with them, holding the version and nothing
-  // else (spec 0040, S6).
+  // else (checks-and-release C13).
   const RELEASE_RECORDS = {
     '.release-please-manifest.json': text => {
       const o = JSON.parse(text);
@@ -732,7 +732,7 @@ if (!mergeBase) {
     }
     if (was !== now) {
       fail(
-        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but manifest versions, moves it (spec 0040). Put it back to ${shown(String(was))}, and title the pull request feat(GRIM-<n>): for a minor; only the owner marks a major with !.`,
+        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but manifest versions, moves it (checks-and-release C12).\nNEXT: Put it back to ${shown(String(was))}, and title the pull request feat(GRIM-<n>): for a minor; only the owner marks a major with !.`,
       );
     }
   }

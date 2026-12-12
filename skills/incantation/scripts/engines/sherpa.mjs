@@ -128,7 +128,7 @@ const phononWorker = (voice, o) => {
   return { ready: w.ready, say: text => w.ask({ text }), close: w.close };
 };
 
-// Cohere Transcribe 2.0 nano (docs/spec/0054, S4 and S5), in place of the
+// Cohere Transcribe 2.0 nano (incantation C60 and C61), in place of the
 // recognizer pool: one worker, turns in order. A turn resolves to { text, lang },
 // lang only when it is two lower-case letters, or to null when it failed.
 function cohereWorker(dir, o) {
@@ -177,7 +177,7 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
   const root = runtimeDir(home);
-  // The hearing model (docs/spec/0054, S4): Cohere when the settings name it, else Parakeet.
+  // The hearing model (incantation C59): Cohere when the settings name it, else Parakeet.
   const model = hearingOf({ hearing });
   // The worker names its voice by the catalog's voice_id (lib.mjs).
   const phononVoice = phononVoiceId(profile);
@@ -206,7 +206,7 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
 
   // pcm: 16-bit mono 16 kHz, as the listener captures it.
   // Each turn goes to the first free worker (docs/spec/incantation/03-modules.md). Parakeet
-  // resolves to the text, Cohere to { text, lang } (docs/spec/0054, S5).
+  // resolves to the text, Cohere to { text, lang } (incantation C61).
   const transcribe = async pcm => {
     try {
       loadModels();

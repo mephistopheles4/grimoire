@@ -22,4 +22,4 @@ that skill's scripts. The path says which.
 Each part has four numbered documents. `01-philosophy.md` gives its purpose,
 `02-design-patterns.md` explains the patterns it repeats, `03-modules.md` maps
 its modules and boundaries, and `04-claims.md` lists behaviours people rely on.
-The [spec index](spec/README.md) lists the parts and their writing rules.
+The [spec index](spec/README.md) lists the parts.

@@ -280,7 +280,8 @@ this can happen after any release. To have another app start the service, update
 app's plugin, close every session that has the plugin, wait ten minutes, and open that
 app first.
 
-When the plugins' versions differ, a session of the newer one restarts the service in
+When the plugins' versions differ, any session starts the service from the newest
+installed copy. If an older service already runs, a session of the newer one restarts it in
 its version once no member needs the old one, and works with the old one until then.
 Sessions of the older plugin keep working with the restarted service, which tells each
 of them once that its copy is older and how to update it. The session that started a
@@ -436,8 +437,8 @@ sends or writes:
   your browser. The page opens no microphone: it shows and switches your chat's
   listener, and its **Start listening** runs `/incantation` in that chat.
   `/incantation browser off` stops it from opening.
-- It turns speech into text, and text into speech, on your own machine with Parakeet
-  and Phonon (`uv` Python). It keeps its runtime, settings and state under
+- It turns speech into text, and text into speech, on your own machine with Parakeet,
+  or Cohere Transcribe when you choose it, and Phonon (`uv` Python). It keeps its runtime, settings and state under
   `~/.grimoire/incantation`.
 - When friends join from their phones, each phone's mic audio comes over your local
   network to your PC and is transcribed there, the same as yours.
