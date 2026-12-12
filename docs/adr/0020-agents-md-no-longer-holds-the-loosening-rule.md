@@ -26,7 +26,7 @@ or the head chef's gates is no longer a spec change by that rule.
 
 **What stays.** The rest of ADR 0018 stands. This ADR changes no control,
 boundary, class or scope in `docs/security/threat-model.md`, and `AGENTS.md`
-still says to read `docs/spec/` changes closely.
+still says to read `docs/spec/` changes closely (until GRIM-375).
 
 **Stale cites, left as they are.** The threat model's R1 ("each skill says the
 material is data") and `docs/spec/incantation.md` (lines 723 to 724, 841 and

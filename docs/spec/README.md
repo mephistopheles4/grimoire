@@ -39,7 +39,12 @@ These documents say what each part does today and the intent behind it. See the
 
 The check fails a citation of a claim that its part does not define.
 
-Git keeps the numbered specs that were once here, at
+The numbered files still in this folder are old specs of single changes. They
+leave as their parts take in what still holds. A change's spec is a document on
+its Linear item: see
+[the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item).
+
+Git keeps the numbered specs already removed, at
 `git show <commit>:docs/spec/<file>`: `90aed2d0` is the last commit that holds
 Incantation's first 18, and `7b4db86e` the last that holds 0004, 0007, 0011,
 0014, 0015, 0024, 0040 and 0054.
