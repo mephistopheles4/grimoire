@@ -749,6 +749,16 @@ async function leadAndWorker() {
   return { members, lead, id, worker, say, going };
 }
 
+test('GRIM-453: a service that has closed writes no more to a record, which the next service may have written', async () => {
+  const { members, lead } = await leadAndWorker();
+  await members.close();
+  const next = { ...recordOf('worker'), state: 'failed', reason: 'crash' };
+  writeFileSync(join(at.folder, 'records', `${next.id}.json`), JSON.stringify(next));
+  // Node can tell of a closed connection after the server's own end.
+  members.left(lead);
+  assert.deepEqual(recordOf('worker'), next);
+});
+
 for (const [kind, message] of [['moving', 'Moving.'], ['progress', 'PROGRESS: 3 of 5 tests pass.\nStill on it.']]) {
   test(`GRIM-403: a member's ${kind} message ends no wait of the mod's, and rides the lead's next turn`, { timeout: 20000 }, async () => {
     await serve();
