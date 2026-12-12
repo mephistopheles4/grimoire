@@ -73,12 +73,12 @@ export const STATUS = new Map([
 ])
 
 /** A stored status's look, or undefined for anything but the four words: a
- *  card of no known status is shown nowhere (S3.3, 2).
+ *  card of no known status is shown nowhere.
  *  @param {unknown} status
  *  @returns {StatusLook | undefined} */
 export const statusOf = status => (typeof status === 'string' ? STATUS.get(status) : undefined)
 
-/** A card's final word and group, for every surface (ADR 0074; S3.3, 3). A
+/** A card's final word and group, for every surface (ADR 0074). A
  *  failed member with no roster card is failed, under Working. Behind a working
  *  or idle card, a member that failed or is not answering gives that word, under
  *  Working, and one done or stopped gives that word, in the third group. A
@@ -123,7 +123,7 @@ export const SESSION_HINTS = {
  *  you shows. Whether a row offers Dismiss is `canDismiss`, which each surface
  *  asks where it draws the button. A row is the
  *  caller's own value, carried as `item`, so each surface draws its own row;
- *  a row of no known group (a card of no known status) is in none (S3.3, 2).
+ *  a row of no known group (a card of no known status) is in none.
  *  `hidden` is how many rows the surface's own dismissed list keeps out.
  *  @param {SessionsInput} input
  *  @returns {SessionsTree} */
@@ -155,7 +155,7 @@ const DISMISSABLE = {
  *  @returns {boolean} */
 export const canDismiss = (word, surface) => word !== undefined && (DISMISSABLE[surface] ?? []).includes(word)
 
-/** Whether a card dismissed while it showed `was` shows again now (S3.3, 5): an
+/** Whether a card dismissed while it showed `was` shows again now: an
  *  idle one when it stops being idle or waits again from a new time, a working
  *  one when it turns idle, and any other when it works or waits again.
  *  @param {Shown} was

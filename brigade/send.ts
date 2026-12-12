@@ -2,7 +2,7 @@
 // engine import, so tests/brigade-send.test.mjs runs it directly. A session with
 // Remote Control, a Claude Code member the Brigade service runs among them, is
 // listed on this machine and as a Remote Control row, under one name
-// (brigade-panel C13). A message to a
+// (brigade-panel C19). A message to a
 // member through the service's own `send` is the service's to check, from the
 // member's dispatch record, whatever its harness, and the lead reaches such a
 // member there, by its member id. This reads the message tool's own structured

@@ -290,10 +290,11 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 - **In the chat.** The app can draw Brigade in the chat itself. It then shows only how much waits, as it was at that
   moment. Press **Expand** to open it beside the chat.
-- **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
+- **Your presses are not sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
 - There is no **Open in browser**.
-- The Codex panel pushes no wake notes: for a quiet member and for a pull request, the lead works as before.
+- Messages to the lead, and notes on a quiet member or a pull request, go into the chat by themselves only after you
+  have sent the sentence that the page shows there. Until then the lead works as before.
 
 ### In a browser
 

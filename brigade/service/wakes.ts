@@ -1,5 +1,5 @@
-// Automatic idle and pull request wake notes for Antigravity and Codex leads (brigade-panel C17;
-// brigade-panel C44, opens them to Codex).
+// Automatic idle and pull request wake notes for Antigravity and Codex leads (brigade-panel C17,
+// and brigade-panel C44 for Codex).
 // Holds per-lead activity, member transitions, PR watch state, and verification marks in memory alone.
 
 import { randomInt } from 'node:crypto'

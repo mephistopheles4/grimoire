@@ -457,7 +457,7 @@ B4. **The level** goes up and down as in the app, with a goal at Turbo. After a 
 
 B5. **Sign out** is a text button at the right of the lead's bar, and stands below the list and below `No lead is open`. It asks nothing first: the owner can open the page again at once, and nothing is lost.
 
-B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (ADR 0021): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and ends the page in the pane. Its answer, or why it was refused, shows under it.
+B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and ends the page in the pane. Its answer, or why it was refused, shows under it.
 
 B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6.
 
@@ -569,12 +569,12 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 
 ## What the owner approved
 
-These are choices the spec this file began with did not make.
+The owner approved these beyond the first spec of the panel, which Git keeps (docs/spec/README.md).
 
-1. The order of the tabs: Sessions, Decisions, Pull requests (F3). The spec lists Pull requests second.
+1. The order of the tabs: Sessions, Decisions, Pull requests (F3). That spec listed Pull requests second.
 2. Turbo takes two presses, because the goal comes first (A2).
 3. **Mark all as read** asks once before it marks (D8).
-4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). The spec names the Desktop pane's text, which speaks of a prompt box that this panel does not have.
+4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). That spec named the Desktop pane's text, which speaks of a prompt box that this panel does not have.
 5. The half second starts again when the buttons move or the page comes back (P3).
 6. **Allow once** stands under the input drawn, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).

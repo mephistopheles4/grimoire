@@ -824,9 +824,11 @@ hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
 `.codex-plugin/`. That line registers the same two servers as Antigravity's. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
 `.agents/`, where Codex would find another marketplace before ours. A skill's
 `agents/openai.yaml` fails too, because it can name a server for Codex to install.
-Never delete the manifest. To take Codex support back, keep it with
-`"mcpServers": {}`, `"hooks": {}` and no registration file, which a person who has the
-plugin gets as an update. A copy that is not updated still says it is Codex and can show
+The portable root `plugin.json` is no way in for Codex: it cannot pass `env_vars`, and
+without `GRIMOIRE_BRIGADE_MEMBER` a member's shim would pass for a lead's.
+Never delete the manifest. To take Codex support back, ship it with
+`"mcpServers": {}` and `"hooks": {}`, and delete the registration file. A person who has
+the plugin gets that as an update. A copy that is not updated still says it is Codex and can show
 pages, so the service must then offer no panel to that host, and keep its rules for
 whose call a Codex call is (brigade-service C11).
 

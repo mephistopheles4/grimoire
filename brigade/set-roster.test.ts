@@ -12061,7 +12061,7 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
   expect((await typedBrowser($)).text).toBe('The Brigade service did not answer, so a browser may or may not have opened. Try again.')
 })
 
-// ADR 0048: Open in browser in a lead's pane.
+// ADR 0021: Open in browser in a lead's pane.
 test('Open in browser opens the page as /brigade browser does, from a placed pane alone, says the failure, and is drawn on every system (ADR 0021)', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)

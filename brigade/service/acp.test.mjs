@@ -1598,7 +1598,7 @@ function claudeSetup(t) {
   const ran = [];
   const runs = async argv => {
     ran.push(argv);
-    // A test of S8.1's stop sets how `claude stop` ends: an exit code, or 'throws'.
+    // A test of the old members' stop sets how `claude stop` ends: an exit code, or 'throws'.
     if (argv[1] === 'stop' && state.stop !== undefined) {
       if (state.stop === 'throws') throw new Error('spawn failed');
       return { exitCode: state.stop, stdout: '', isStdoutTruncated: false };
@@ -2065,7 +2065,7 @@ test('the agent cancels a request by its id: of two open, the other stays held',
 /** What the adapter sets in a request's `_meta.claudeCode`, from Claude Code's own tool name and server provenance. */
 const codeToolMeta = (toolName, server = { name: 'brigade', source: 'dynamic' }) => ({ _meta: { claudeCode: { toolName, ...(server ? { mcpServer: server } : {}) } } });
 
-test('brigade-service C31 (brigade-service C31): under an adapter the owner names in agents["claude-code"], a request for a member code tool is held, its three fields as the adapter sets them included', LIMIT, async t => {
+test('brigade-service C31: under an adapter the owner names in agents["claude-code"], a request for a member code tool is held, its three fields as the adapter sets them included', LIMIT, async t => {
   const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
   const { lead } = await claudeReady(t, { ask: { call, options: OPTIONS, request: codeToolMeta('mcp__brigade__code_rename') } });
   assert.match(await runClaude(lead), /^Started worker/);
@@ -2224,7 +2224,7 @@ test('no file under brigade/ runs claude --bg or claude agents, only the stop of
   const files = readdirSync(brigade, { recursive: true }).map(String).filter(isShipped);
   assert.ok(files.some(file => file.endsWith('members.ts')) && files.some(file => file.endsWith('register.tsx')), 'the scan reads the service and the mod');
   const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
-  // The one run kept: S8.1's stop of a member from before the move, by the job id the service kept.
+  // The one run kept: the stop of a member from before the move, by the job id the service kept.
   assert.deepEqual(found, [`service${sep}acp.ts: claude stop`]);
   assert.match(readFileSync(new URL('service/acp.ts', brigade), 'utf8'), /async function stopJob\(job: string, folder: string\)[^]*?runs\(\[program, 'stop', job\]/);
 });
@@ -2547,7 +2547,7 @@ test("the service's end stops an install under way, and leaves no half-made fold
   assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
 });
 
-test("brigade-service C31 (brigade-service C31): under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
+test("brigade-service C31: under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
   const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
   const asked = request => ({ call, options: OPTIONS, request });
   const allowed = MEMBER_CODE_TOOLS.map(tool => asked(codeToolMeta(`mcp__brigade__${tool}`)));

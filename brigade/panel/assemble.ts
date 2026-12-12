@@ -1,7 +1,7 @@
 // Puts a page's files into the one HTML document that an MCP App is
 // (docs/spec/brigade-panel/03-modules.md): the Brigade panel's here, and the voice
-// page's in ../voice/page.ts. It also makes the panel's document for a browser
-// (docs/spec/brigade-panel/03-modules.md), which has its own file that talks to what is
+// page's in ../voice/page.ts. It also makes the panel's document for a browser,
+// which has its own file that talks to what is
 // around it, and its own template. A page's policy names the script and the style by their
 // hashes, so the page runs nothing else and loads nothing.
 

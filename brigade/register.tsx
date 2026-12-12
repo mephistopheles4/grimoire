@@ -670,7 +670,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     // A card is noted only once its submit lands with no drop, and only a
     // complete read counts a missing row as a session gone. A Codex or
     // Antigravity member, or a Claude Code one no session file names, has its dispatch record stand
-    // in for one, with or without a roster card (S13).
+    // in for one, with or without a roster card.
     if (files !== undefined) quietRows = matched
     if (files?.complete === true) {
       try {
@@ -2518,7 +2518,7 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   if ('error' in r) return { refused: r.error }
   const text = serializeLog(r.value.log)
   if ('error' in text) return { refused: FULL }
-  // What moved goes to the archive's newest part, or a new one (S4.5).
+  // What moved goes to the archive's newest part, or a new one.
   const parts = new Map(tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined).map(l => [l.part!, l]))
   const writes: { n: number; part: ArchivePart }[] = []
   if (r.value.moved.length > 0) {
@@ -2538,7 +2538,7 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   if (texts.some(t => 'error' in t)) return { refused: FULL }
   if (o.signal?.aborted === true) return { refused: 'abandoned: the call ran out of time or was interrupted before its write' }
   if (o.progress !== undefined) o.progress.written = true
-  // The archive first, then the log (S4.6): a failure between leaves a copy, never a loss.
+  // The archive first, then the log: a failure between leaves a copy, never a loss.
   for (const [i, { n, part }] of writes.entries()) {
     const placed = await placeKind($, at, 'archive', at.id, n)
     if ('refused' in placed) throw new Error('The archive part could not be placed.')
@@ -3371,10 +3371,10 @@ async function keyGoneOnce($: EngineInterface) {
     if (secret === undefined || nonce === undefined) return { listed }
     return { listed, nonce, got: await askPane($, { key: true, renew: { nonce, mac: signRenew(secret, nonce) } }).catch(() => undefined) }
   })
-  // A list that did not reach the service says nothing of the key: the pane keeps it, for the next poll (S6.3).
+  // A list that did not reach the service says nothing of the key: the pane keeps it, for the next poll.
   if (old !== undefined && listed === undefined) return redraw($)
   if (secret !== undefined && nonce !== undefined) {
-    // An ask that did not reach the service keeps the old key, for a renewal at the next poll (S6.3).
+    // An ask that did not reach the service keeps the old key, for a renewal at the next poll.
     if (got === undefined) return redraw($)
     let key: Uint8Array | undefined
     try {
@@ -3426,7 +3426,7 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     // model has it unraced. A reconnect after the service started again renews the key through the
     // lead's shim (brigade-service C30); a connection whose key a model asked first is contested, and renews none.
     // A key whose tag is not the connection's was another connection's: after a restart of the lead's
-    // shim a model may have asked first, and the pane's ask then contests it (S4.2). A run of keyGone
+    // shim a model may have asked first, and the pane's ask then contests it. A run of keyGone
     // under way already asks, so the poll leaves the key to it.
     const isOther = list.hasKey && paneKey !== undefined && list.keyTag !== undefined && list.keyTag !== keyTagOf(paneKey)
     if (keyGoing !== undefined) {
@@ -3748,7 +3748,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
 // service's `stop`, by the member's id and not a job id
 // (brigade-service C24). A member started before the
 // move is stopped the same way: the service ends it as `claude stop` does, by the
-// job id it kept (S8.1).
+// job id it kept.
 
 const STOP_TOOL = 'stop_background_session'
 const STOP_NAME = 'mcp__grimoire__stop_background_session'
@@ -3878,7 +3878,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 
 // The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
 // members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
-// fetches and starts the member (brigade-panel C47).
+// fetches and starts the member (brigade-service C12 and C14).
 async function startRun($: EngineInterface, i: StartRequest, leadId: string, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
   // The lead's id rides in the engine facts, which only the mod sends; no input holds it.
@@ -5594,7 +5594,7 @@ export const register: Register = on => {
           </Box>
         )
       // The actions: in the terminal always shown; an idle card has
-      // no Dismiss there (canDismiss, brigade-panel C41). Desktop has the menu instead.
+      // no Dismiss there (canDismiss). Desktop has the menu instead.
       const offersDismiss = canDismiss(markLook.word, 'terminal')
       const actions =
         pointer ? null : canOpen || offersDismiss ? (
@@ -5854,7 +5854,7 @@ export const register: Register = on => {
 
     // A to-do: its checkbox (its own key), its text and, for one that names a
     // session the pane can open, Open.
-    // A text of a member's, its input above all, drawn whole (brigade-service C29): every character,
+    // A text of a member's, its input above all, drawn whole (brigade-panel C28): every character,
     // no cut or collapse, each hidden one as an escape in the error colour, a line per line feed.
     const whole = (raw: string, key: string, dim = false) =>
       drawnInput(raw).lines.map((pieces, n) => (

@@ -120,7 +120,7 @@ const cardsWhere = (cards: readonly Card[], matched: ReadonlyMap<string, readonl
 /** A lead's delivered message: the `to` as the lead wrote it, its listing ref
  *  cut, moves the window of each card whose one row has that name. A member id
  *  the Brigade service's `send` took moves the card whose `bgId` holds it
- *  (brigade-panel C16). An address or an
+ *  (brigade-panel C13). An address or an
  *  object moves none. */
 export function sentTo(w: Watch, cards: readonly Card[], matched: ReadonlyMap<string, readonly SessionRow[]>, to: unknown, now: number): void {
   if (typeof to !== 'string') return

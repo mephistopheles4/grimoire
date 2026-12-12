@@ -246,7 +246,7 @@ test('claim 5: a full log drops what the owner has read, moves the rest to the a
   assert.match(leads.logDecision(A, entry()).value, /^Logged decision 503 /);
   assert.ok(!leads.decisions(A).value.entries.some(one => one.id === '7'));
   assert.ok(!stored(A, 'archive-1').entries.some(one => one.id === '7'));
-  // A log of open waits refuses, as S7 says.
+  // A log of open waits refuses.
   plantFull(B, () => ({ waiting: true, pick: '' }));
   assert.deepEqual(leads.logDecision(B, entry()), { error: FULL });
 });
@@ -481,7 +481,7 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
   await members.close();
 });
 
-test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s (brigade-service C32)', async () => {
+test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
   const app = members.caller({ folder });
   const call = (tool, args, who) => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);

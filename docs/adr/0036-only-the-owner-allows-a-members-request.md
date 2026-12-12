@@ -27,7 +27,8 @@ Holding a passed request until its time runs out, in case the owner is there,
 kept the member waiting on them. A denial that ends the member's turn would bring
 the reason at once, and cost it the rest of its turn. Standing allow rules were
 not built: a process on the machine can get a pane's key, and a rule would give it
-more than one pass.
+more than one pass. An allow by voice was not built either: the owner's voice reaches
+the lead as text in its own chat, so it would be the lead's own call.
 
 ## Changed since
 

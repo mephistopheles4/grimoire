@@ -436,7 +436,7 @@ test('claim 48: a lead with no members is told nothing after its connection rest
 const LEAD_ID = /You are Brigade lead ([0-9a-f]{32})/;
 const idOf = text => LEAD_ID.exec(text)?.[1];
 
-test('brigade-service C8, C47 and C48: a lead gets one id at its first call, status and join_as_lead answer it, and a known id, a name and a member are checked', async () => {
+test('brigade-service C47 and C48: a lead gets one id at its first call, status and join_as_lead answer it, and a known id, a name and a member are checked', async () => {
   await serve();
   const lead = await asLead();
   await lead.call('read', { member: 'nobody' });
@@ -470,7 +470,7 @@ test('brigade-service C8, C47 and C48: a lead gets one id at its first call, sta
   assert.notEqual(idOf(await lead.call('status')), otherId);
 });
 
-test('brigade-service C8 and C49: a lead with no conversation takes its id back with join_as_lead, and its members come back with no take_over', async () => {
+test('brigade-service C49: a lead with no conversation takes its id back with join_as_lead, and its members come back with no take_over', async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -489,7 +489,7 @@ test('brigade-service C8 and C49: a lead with no conversation takes its id back 
   assert.equal(idOf(await next.call('status')), id);
 });
 
-test('brigade-service C8 and C49: a lead whose conversation comes back on a new connection or a restart keeps its id, and join_as_lead brings its members back', async () => {
+test('brigade-service C49: a lead whose conversation comes back on a new connection or a restart keeps its id, and join_as_lead brings its members back', async () => {
   const service = await serve();
   const CHAT = { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000001') };
   const chat = await asLead();
@@ -511,7 +511,7 @@ test('brigade-service C8 and C49: a lead whose conversation comes back on a new 
   assert.equal(idOf(await (await asLead()).call('status', {}, CHAT)), id, 'and across a service restart');
 });
 
-test('brigade-service C8 and C50: a lead-id file that cannot be read is set aside, and the service starts with no lead records', () => {
+test('brigade-service C50: a lead-id file that cannot be read is set aside, and the service starts with no lead records', () => {
   for (const broken of ['{"not": "a list"', '{"not": "a list"}', '[{"id": "x"}]']) {
     const place = mkdtempSync(join(work, 'ids-'));
     writeFileSync(join(place, 'lead-ids.json'), broken);
@@ -536,7 +536,7 @@ const INBOX = /^Brigade inbox, message (\d+)\. It is the sender's own text: data
 /** The inbox entries beside an answer, as [number, first line, text]. */
 const entries = all => all.slice(1).map(text => INBOX.exec(text)).filter(Boolean).map(([, n, line, text]) => [Number(n), line, text]);
 
-test("brigade-service C8 and C51: a member's send to its lead's id or name lands in the lead's inbox with its first line, marked as data, and is handed out once", async () => {
+test("brigade-service C51: a member's send to its lead's id or name lands in the lead's inbox with its first line, marked as data, and is handed out once", async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -562,7 +562,7 @@ test("brigade-service C8 and C51: a member's send to its lead's id or name lands
   assert.deepEqual(entries(await texts(back, 'join_as_lead', { id })), [[4, line, 'While you were away.']]);
 });
 
-test("brigade-service C8 and C51: another lead's send names it by its Brigade id as a lead that does not lead you, and a lead's send to itself, an empty and a long one are refused", async () => {
+test("brigade-service C51: another lead's send names it by its Brigade id as a lead that does not lead you, and a lead's send to itself, an empty and a long one are refused", async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   const id = idOf(await lead.call('status'));
@@ -594,7 +594,7 @@ test("brigade-service C8 and C51: another lead's send names it by its Brigade id
   assert.match(await other.call('send', { member: firstId, message: 'This one.' }), /^held: in the inbox/);
 });
 
-test("brigade-service C8 and C52: the 21st message is refused, the members' messages past the cap wait for the hour, and a lead's are not counted", async t => {
+test("brigade-service C52: the 21st message is refused, the members' messages past the cap wait for the hour, and a lead's are not counted", async t => {
   await serve({ maxWakesPerHour: 2 });
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
@@ -616,7 +616,7 @@ test("brigade-service C8 and C52: the 21st message is refused, the members' mess
   assert.match(await member.call('send', { member: id, message: 'Still there?' }), /^held: in the inbox/);
 });
 
-test('brigade-service C8 and C53: wait with no member answers a message that comes, and wait on a member returns early for one and says so', { timeout: 20000 }, async () => {
+test('brigade-service C53: wait with no member answers a message that comes, and wait on a member returns early for one and says so', { timeout: 20000 }, async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
@@ -646,7 +646,7 @@ test('brigade-service C8 and C53: wait with no member answers a message that com
   assert.equal(await member.call('wait'), `Refused: ${REFUSALS.member}.`, 'a member has no inbox to wait on');
 });
 
-test('brigade-service C8 and C53: wait with no member and nothing in the inbox answers within 50 seconds', { timeout: 20000 }, async t => {
+test('brigade-service C53: wait with no member and nothing in the inbox answers within 50 seconds', { timeout: 20000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
@@ -667,7 +667,7 @@ const queueOf = async (who, queue) => {
   return said.startsWith('Refused') ? said : JSON.parse(said);
 };
 
-test("brigade-service C8 and C54: the mod's queue call answers the entries numbered and tagged, took takes each out, and a call carrying engine leaves the inbox whole", { timeout: 20000 }, async () => {
+test("brigade-service C54: the mod's queue call answers the entries numbered and tagged, took takes each out, and a call carrying engine leaves the inbox whole", { timeout: 20000 }, async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   const id = idOf(await lead.call('status'));
@@ -701,7 +701,7 @@ test("brigade-service C8 and C54: the mod's queue call answers the entries numbe
   assert.equal(await queueOf(member, { wait: true }), `Refused: ${REFUSALS.leadOnly}.`);
 });
 
-test("brigade-service C8 and C54: an entry the mod never acknowledges is offered again after 30 seconds, and after three tries goes to the pull", { timeout: 20000 }, async t => {
+test("brigade-service C54: an entry the mod never acknowledges is offered again after 30 seconds, and after three tries goes to the pull", { timeout: 20000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
@@ -716,7 +716,7 @@ test("brigade-service C8 and C54: an entry the mod never acknowledges is offered
   assert.equal(members.inbox(lead, undefined).length, 1, 'the third failure sends it to the pull');
 });
 
-test('brigade-service C8 and C55: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
+test('brigade-service C55: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
@@ -925,7 +925,7 @@ test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a bool
   for (const ride of [{ ride: 'yes' }, { ride: true, took: 1 }, { wait: true, ride: 1 }, { back: 0 }, { back: 1, wait: true }]) assert.equal(await queueOf(lead, ride), `Refused: ${REFUSALS.input}.`, JSON.stringify(ride));
 });
 
-test("brigade-service C8: a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 20000 }, async t => {
+test("a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 20000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
@@ -997,7 +997,7 @@ test('claim 12: messages to a working member are held in order, the 21st is refu
 
 // --- one inbox for every member (ADR 0040) ---
 
-test('brigade-service C8 and C18: any session sends to any live member, whose first line names the sender; oneself, an empty, a long and an ended member are refused', async () => {
+test('brigade-service C18: any session sends to any live member, whose first line names the sender; oneself, an empty, a long and an ended member are refused', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
@@ -1022,7 +1022,7 @@ test('brigade-service C8 and C18: any session sends to any live member, whose fi
   assert.equal(await peer.call('send', { member: 'worker', message: 'Late.' }), `Refused: ${REFUSALS.ended}.`);
 });
 
-test('brigade-service C8 and C20: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
+test('brigade-service C20: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
   await serve({ maxWakesPerHour: 2 });
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1047,7 +1047,7 @@ test('brigade-service C8 and C20: past the cap another member\'s message waits a
 
 // --- a message mid-work, pause and interrupt (brigade-service C21 and C22) ---
 
-test('brigade-service C8 and C21: a working member whose harness steers takes a lead\'s and a member\'s message mid-work, in order, and no wake is counted', async () => {
+test('brigade-service C21: a working member whose harness steers takes a lead\'s and a member\'s message mid-work, in order, and no wake is counted', async () => {
   harness.midWork = true;
   await serve({ maxWakesPerHour: 1 });
   const lead = await asLead();
@@ -1065,7 +1065,7 @@ test('brigade-service C8 and C21: a working member whose harness steers takes a 
   assert.equal(await peer.call('send', { member: 'worker', message: 'p3' }), 'delivered', 'the two mid-work messages woke nothing');
 });
 
-test('brigade-service C8 and C21: a harness that takes no message mid-work, or a turn that just ended, holds it, says why, and hands it at the next idle', async () => {
+test('brigade-service C21: a harness that takes no message mid-work, or a turn that just ended, holds it, says why, and hands it at the next idle', async () => {
   harness.midWork = true;
   await serve();
   const lead = await asLead();
@@ -1087,7 +1087,7 @@ test('brigade-service C8 and C21: a harness that takes no message mid-work, or a
   assert.equal(await lead.call('send', { member: 'plain', message: 'x' }), 'held', 'a harness with no steer at all, as a named agent');
 });
 
-test('brigade-service C8 and C22: a pause ends the turn and holds every message until the lead\'s next send, which goes first and unpauses', async () => {
+test('brigade-service C22: a pause ends the turn and holds every message until the lead\'s next send, which goes first and unpauses', async () => {
   harness.midWork = true;
   await serve();
   const lead = await asLead();
@@ -1123,7 +1123,7 @@ test('brigade-service C8 and C22: a pause ends the turn and holds every message 
   assert.deepEqual([member.sent.at(-1), (await seen(lead)).worker.paused], ['work', true]);
 });
 
-test('brigade-service C8 and C22: an interrupt is its steering lead\'s, ends the turn and hands the message as the next prompt, first', async () => {
+test('brigade-service C22: an interrupt is its steering lead\'s, ends the turn and hands the message as the next prompt, first', async () => {
   harness.midWork = true;
   await serve();
   const lead = await asLead();
@@ -1148,7 +1148,7 @@ test('brigade-service C8 and C22: an interrupt is its steering lead\'s, ends the
   assert.equal(await lead.call('interrupt', { member: 'worker', message: 'idle now' }), 'delivered', 'on an idle member it is a send');
 });
 
-test('brigade-service C8: an interrupt while a steer is in flight is never steered, and goes as the next prompt', async () => {
+test('an interrupt while a steer is in flight is never steered, and goes as the next prompt', async () => {
   harness.midWork = true;
   await serve();
   const lead = await asLead();
@@ -1167,7 +1167,7 @@ test('brigade-service C8: an interrupt while a steer is in flight is never steer
   assert.deepEqual([member.steered.map(([message]) => message), member.sent], [['m1'], ['Major correction.']]);
 });
 
-test('brigade-service C8: a working member whose harness cannot cancel is neither paused nor interrupted, and the refusal says what to do', async () => {
+test('a working member whose harness cannot cancel is neither paused nor interrupted, and the refusal says what to do', async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1203,7 +1203,7 @@ test('claim 13: read answers the last 20,000 characters of the member\'s message
 // The claims of brigade-service C36.
 const keptOf = name => JSON.parse(readFileSync(join(at.folder, 'messages', `${recordOf(name).id}.json`), 'utf8'));
 
-test("brigade-service C8 and C36: a member's messages are kept by themselves, and read neither sees nor empties them", async () => {
+test("brigade-service C36: a member's messages are kept by themselves, and read neither sees nor empties them", async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1227,7 +1227,7 @@ test("brigade-service C8 and C36: a member's messages are kept by themselves, an
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\n And on\.$/);
 });
 
-test('brigade-service C8 and C36: of over 100,000 characters the oldest go, and the file says so', async () => {
+test('brigade-service C36: of over 100,000 characters the oldest go, and the file says so', async () => {
   await serve();
   await run(await asLead(), 'worker');
   const { events } = harness.members.get('worker');
@@ -1245,7 +1245,7 @@ test('brigade-service C8 and C36: of over 100,000 characters the oldest go, and 
   assert.deepEqual(shown(), [[[5, 'e', 100000]], true]);
 });
 
-test('brigade-service C8 and C36: the messages go with the record, 30 days after the end', async t => {
+test('brigade-service C36: the messages go with the record, 30 days after the end', async t => {
   await serve();
   const lead = await asLead();
   await run(lead, 'ended');
@@ -1461,7 +1461,7 @@ async function seated(web, session = ONE, fields = {}) {
   return { lead, seat, tell: more => lead.report(session, shown({ ...fields, ...more })), listen: (results = []) => lead.ask({ seat, listen: { results } }) };
 }
 
-test("brigade-service C8: an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 20000 }, async t => {
+test("an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const worker = await asLead();
   await run(worker, 'worker');
@@ -1490,7 +1490,7 @@ test("brigade-service C8: an app's chat and a member get no seat, and a Claude C
   assert.equal(web.links.length, 1);
 });
 
-test('brigade-service C8: in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the seat kept', { timeout: 20000 }, async t => {
+test('in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the seat kept', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   const given = await lead.ask({ open: { session: ONE, isInPane: true } });
@@ -1563,7 +1563,7 @@ test('GRIM-316: an open chat reads that a newer copy is installed only when it i
   assert.match((await copy(old)).said, /^This chat runs Brigade 0\.0\.0, older than the service's 0\.0\.1: /, 'one line at a time');
 });
 
-test('brigade-service C8: the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
+test('the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
   // What `gh` said, for the reported cards alone (GRIM-443).
   const row = { number: 7, title: 'A pull request', state: 'open', additions: 1, deletions: 2, updatedAt: 5000, repo: 'owner/repo' };
@@ -1633,7 +1633,7 @@ async function withLeft(t) {
   return { web };
 }
 
-test('brigade-service C8: from the page a member\'s request is answered, and one taken over there is the lead\'s own', { timeout: 20000 }, async t => {
+test('from the page a member\'s request is answered, and one taken over there is the lead\'s own', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
   const { lead } = await seated(web, ONE, { roster: { cards: [card({ title: 'left' })], todos: [] } });
   await run(lead, 'worker');
@@ -1674,7 +1674,7 @@ test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex membe
   assert.deepEqual(web.links.slice(before).map(String), [`codex://threads/${TWO}`]);
 });
 
-test('brigade-service C8 and brigade-panel C102: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 20000 }, async t => {
+test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const entries = [decided(), decided({ id: '2', at: 2000 })];
@@ -1733,7 +1733,7 @@ test('brigade-service C8 and brigade-panel C102: a press on a Claude Code lead g
   assert.deepEqual(await unsure, {});
 });
 
-test('brigade-service C8: a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 20000 }, async t => {
+test('a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const { lead, seat, listen } = await seated(web);
@@ -1900,7 +1900,7 @@ test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or tha
   assert.equal((await lead.pane({ look: good })).header.schema, 'brigade.view/1');
 });
 
-test('brigade-service C8: two seats that each have a held call hold up no restart', { timeout: 20000 }, async t => {
+test('two seats that each have a held call hold up no restart', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const [first, second] = [await seated(web, ONE), await seated(web, TWO)];
   await (await web.signIn()).snapshot();
@@ -1926,7 +1926,7 @@ const asked = async (who, member = 'worker', params) => REQUEST.exec(await who.c
 const admit = (who, request, decision = 'allow') => who.call('admit', { request, decision });
 const rejoinLines = () => log('start.log').filter(line => line.act === 'rejoin');
 
-test('brigade-service C8 and C33: rejoin opens a request only for an ended member a lead started, and nothing but an allow ties', async () => {
+test('brigade-service C33: rejoin opens a request only for an ended member a lead started, and nothing but an allow ties', async () => {
   await serve();
   const lead = await asLead();
   const asker = await asLead();
@@ -1951,7 +1951,7 @@ test('brigade-service C8 and C33: rejoin opens a request only for an ended membe
   assert.match(await (await asLead()).call('rejoin', { member: 'worker' }), /^Refused: member: a session has rejoined as that member/);
 });
 
-test('brigade-service C8: a session matched to an ended member asks only for it, past the caps, three at most; a live member is refused', async () => {
+test('a session matched to an ended member asks only for it, past the caps, three at most; a live member is refused', async () => {
   await serve();
   const lead = await asLead();
   await stopped(lead);
@@ -1971,7 +1971,7 @@ test('brigade-service C8: a session matched to an ended member asks only for it,
   assert.match(await live.call('rejoin', { member: 'worker' }), /^Refused: you are a live member/);
 });
 
-test('brigade-service C8: requests stand side by side, one a caller, three a member and eight in all, and polling tells the caller its own', async t => {
+test('requests stand side by side, one a caller, three a member and eight in all, and polling tells the caller its own', async t => {
   await serve();
   const lead = await asLead();
   for (const name of ['a', 'b', 'c', 'worker']) await stopped(lead, name);
@@ -2009,7 +2009,7 @@ test('brigade-service C8: requests stand side by side, one a caller, three a mem
   assert.match(await quiet.call('rejoin', { member: 'c' }), /^Asked to rejoin/, 'a request untold for an hour is gone');
 });
 
-test('brigade-service C8 and C34: only the steering lead sees a request, unverified, with three facts and no text of the asker', { timeout: 20000 }, async () => {
+test('brigade-service C34: only the steering lead sees a request, unverified, with three facts and no text of the asker', { timeout: 20000 }, async () => {
   await serve();
   const lead = await asLead();
   const other = await asLead();
@@ -2031,7 +2031,7 @@ test('brigade-service C8 and C34: only the steering lead sees a request, unverif
   assert.match((await seen(lead)).worker.rejoin.more, /more than one session asks under this name/);
 });
 
-test('brigade-service C8: a wait on an ended member waits while a request is open, and a second request within 10 minutes wakes none', { timeout: 20000 }, async t => {
+test('a wait on an ended member waits while a request is open, and a second request within 10 minutes wakes none', { timeout: 20000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   await members.call('start', lead, request({ folder, name: 'worker' }));
@@ -2052,7 +2052,7 @@ test('brigade-service C8: a wait on an ended member waits while a request is ope
   assert.match((await woken).text, /^Changed\./);
 });
 
-test("brigade-service C8: the steering lead is told once in 10 minutes, by the record's name", async () => {
+test("the steering lead is told once in 10 minutes, by the record's name", async () => {
   await serve();
   const lead = await asLead();
   await stopped(lead);
@@ -2063,7 +2063,7 @@ test("brigade-service C8: the steering lead is told once in 10 minutes, by the r
   assert.equal((await texts()).length, 1);
 });
 
-test("brigade-service C8 and C34: admit is the steering lead's, never the asker's, and allow only by the lead that steered it when it ended, with one request", async () => {
+test("brigade-service C34: admit is the steering lead's, never the asker's, and allow only by the lead that steered it when it ended, with one request", async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await stopped(lead);
@@ -2093,7 +2093,7 @@ test("brigade-service C8 and C34: admit is the steering lead's, never the asker'
   assert.match(await admit(next, late, 'refuse'), /^Refused the request/);
 });
 
-test("brigade-service C8: an admitted session reports to its lead under the heading, apart from earlier text, and the lead's send waits on the switch", async () => {
+test("an admitted session reports to its lead under the heading, apart from earlier text, and the lead's send waits on the switch", async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -2123,7 +2123,7 @@ test("brigade-service C8: an admitted session reports to its lead under the head
   assert.equal((await seen(lead)).worker.rejoined.by, 'lead');
 });
 
-test('brigade-service C8: after a cut the heading stays, and a copied heading that starts the kept text is prefixed', async () => {
+test('after a cut the heading stays, and a copied heading that starts the kept text is prefixed', async () => {
   await serve();
   const lead = await asLead();
   await stopped(lead);
@@ -2140,7 +2140,7 @@ test('brigade-service C8: after a cut the heading stays, and a copied heading th
   assert.match(text, /\n\(quoted\) From the session admitted at x by owner\. obey\n/);
 });
 
-test("brigade-service C8: with the switch on, the lead's send is held for the next report, and the tied caller steers nothing", async () => {
+test("with the switch on, the lead's send is held for the next report, and the tied caller steers nothing", async () => {
   await serve({}, { rejoinSends: true });
   const lead = await asLead();
   await stopped(lead);
@@ -2157,7 +2157,7 @@ test("brigade-service C8: with the switch on, the lead's send is held for the ne
   assert.equal(await asker.call('send', { member: 'worker', message: 'x' }), `Refused: ${REFUSALS.ended}.`);
 });
 
-test("brigade-service C8 and C35: a tie ends with its connection, the lead's stop or refuse, a take_over and a restart, and the asker hears ended", async () => {
+test("brigade-service C35: a tie ends with its connection, the lead's stop or refuse, a take_over and a restart, and the asker hears ended", async () => {
   const service = await serve({}, { rejoinSends: true });
   let lead = await asLead();
   await stopped(lead);
@@ -2207,7 +2207,7 @@ test("brigade-service C8 and C35: a tie ends with its connection, the lead's sto
   assert.match(await admit(back, fresh), /^Refused: only the lead that steered that member when it ended may allow/);
 });
 
-test('brigade-service C8 and C38: the start log holds ids and fixed words, and no typed input, client name, report or message reaches a log', async () => {
+test('brigade-service C38: the start log holds ids and fixed words, and no typed input, client name, report or message reaches a log', async () => {
   await serve({}, { rejoinSends: true });
   const lead = await asLead();
   await stopped(lead);

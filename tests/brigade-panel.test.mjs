@@ -1,7 +1,7 @@
 // The Brigade panel's page (docs/spec/brigade-panel/03-modules.md), as its script runs:
 // on a small stand-in document, with a stand-in app and a clock that moves when a test says so.
 // The claim numbers are spec 0020's, which Git keeps (docs/spec/README.md), and the letters and numbers are the rules of
-// brigade/panel/DESIGN.md. The page for a browser (docs/spec/brigade-panel/03-modules.md)
+// brigade/panel/DESIGN.md. The page for a browser, whose S numbers are spec 0021's sections,
 // runs on the same document, with a stand-in for its server. The last test runs the page in a
 // real Chrome, because a stand-in cannot show what the page's policy stops.
 
@@ -1616,7 +1616,7 @@ test('brigade-panel C42: in Antigravity an inbox entry goes in with ui/message, 
 
 // --- brigade-panel C17: automatic wake notes ---
 
-test('brigade-panel C17 & C7: wake loop starts only with canWake, survives document.hidden, respects 1s empty-poll floor, and stops on refused or hasEnded', async t => {
+test('brigade-panel C17: wake loop starts only with canWake, survives document.hidden, respects 1s empty-poll floor, and stops on refused or hasEnded', async t => {
   const withoutWake = await openPage({}, { tools: { panel_next_wake: () => ({}) } });
   await withoutWake.passed(5000);
   assert.deepEqual(withoutWake.callsOf('panel_next_wake'), []);
@@ -1697,7 +1697,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
   await opened.passed(1000);
   assert.equal(opened.app.messages.length, 1, '1-bbbb wake started');
   assert.equal(opened.app.held.length, 1, '1-bbbb wake is held in ui/message');
-  assert.ok(opened.callsOf('panel_next_wake').length >= 2, 'S3.2: next panel_next_wake opens immediately while ui/message awaits');
+  assert.ok(opened.callsOf('panel_next_wake').length >= 2, 'next panel_next_wake opens immediately while ui/message awaits');
 
   // Click level-1 while 1-bbbb wake is held in ui/message -> tell() sends immediately (no 30s block).
   await opened.press('level-1');
@@ -1726,7 +1726,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
   await settle();
 });
 
-test('brigade-panel C17 & C6: silent wake sets a sticky header note cleared only on next taken wake', async t => {
+test('brigade-panel C17: silent wake sets a sticky header note cleared only on next taken wake', async t => {
   const wakeQueue = [];
   let fallbackAnswer = () => ({});
   t.after(() => { fallbackAnswer = () => ({ refused: 'Refused: done.' }); wakeQueue.length = 0; });

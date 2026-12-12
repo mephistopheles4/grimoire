@@ -262,7 +262,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
   return { ...adapter, stopJob }
 }
 
-/** S3.3's rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */
+/** The rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */
 function claudeFileRefusal(command: readonly string[], folder: string): string | undefined {
   const [, file] = command
   if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.claudeShape
@@ -331,7 +331,7 @@ const MCP_UNREAD =
  * Code's approval box would have it: one named in the folder's `enabledMcpjsonServers`, or any when
  * `enableAllProjectMcpServers` is set, in its entry of `.claude.json` or in the user settings, and none named in a
  * `disabledMcpjsonServers`. Over the SDK, Claude Code starts every one it has not rejected, so the session's settings
- * reject the rest (ADR 0041). The owner's own servers and those the service passes are not in a `.mcp.json`.
+ * reject the rest (docs/security/brigade.md, "Claude Code members"). The owner's own servers and those the service passes are not in a `.mcp.json`.
  * Approvals kept in the folder's `.claude/settings.local.json` are not read, so such a server is kept off.
  */
 function unapprovedServers(folder: string, worktree: string, home: string): string[] {
@@ -422,7 +422,7 @@ type Own = {
   needsMode?: boolean
   /** Which variables of the service's environment it does not get, beside git's. */
   withheld?: RegExp
-  /** It gets the service's git settings too: an identity the owner gives through them reaches its commits (ADR 0041). */
+  /** It gets the service's git settings too: an identity the owner gives through them reaches its commits (docs/security/brigade.md, "Claude Code members"). */
   keepsGit?: boolean
   /** Variables it gets, for a start in this folder, and the program its adapter runs, by name and version, for the start's answer. */
   given?: (folder: string) => Promise<{ env: NodeJS.ProcessEnv; runs?: string }>
@@ -430,7 +430,7 @@ type Own = {
   sessionMeta?: (folder: string, worktree: string) => object | undefined
   /** Where its agent offers additional directories, it gets its worktree's own git folders as such, to write: a sandbox that keeps them out stops `git add` (GRIM-406). */
   writesGit?: boolean
-  /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (ADR 0041). */
+  /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (docs/security/brigade.md, "Claude Code members"). */
   notices?: boolean
   /** The start's answer names its adapter's version and its mode, and `status` names a mode in which it asks nobody (docs/security/brigade.md, "Claude Code members"). */
   namesMode?: boolean
@@ -660,7 +660,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     idled = []
     for (const done of waiting) done()
   }
-  /** Ends the turn under way and keeps the session (S2, R5): settles once the member is idle, or after `CANCEL_MS`. */
+  /** Ends the turn under way and keeps the session: settles once the member is idle, or after `CANCEL_MS`. */
   async function cancel(): Promise<void> {
     if (!isInTurn() || !agent.session) return
     const idle = new Promise<void>(done => idled.push(done))
@@ -1094,7 +1094,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
       if (agent.isLoading) write({ id, result: { outcome: { outcome: 'cancelled' } } })
       else permission(id, object(message.params))
     } else if (method === '$/cancel_request' && id === undefined) {
-      // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (brigade-service C31).
+      // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (brigade-service C27).
       const { requestId } = object(message.params)
       const ask = held.get(requestId)
       held.delete(requestId)

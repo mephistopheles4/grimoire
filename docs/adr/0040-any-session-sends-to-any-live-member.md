@@ -17,7 +17,10 @@ inbox of its own, under the same cap and with no cold-wake rule
 ([ADR 0052](0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)).
 
 **What it costs.** A member's text is data to its reader: a message can carry
-instructions from any session, and the reader must weigh them as such.
+instructions from any session, and the reader must weigh them as such. A cloud
+session neither sends nor receives, because it has no shim that reaches this
+service. A route for one would cross the machine's boundary, and needs a decision
+and a security review of its own.
 
 **Alternatives.** Inboxes walled per brigade would make every exchange go
 through the lead. An inbox in a file would outlive the service and add a store

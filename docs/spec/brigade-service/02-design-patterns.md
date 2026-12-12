@@ -175,7 +175,8 @@ the service restarts.
 A session that was a member, and that a person stopped or opened again outside
 the brigade, can ask to `rejoin`. Its lead sees the request as the asker's own
 word, unverified, and decides with `admit`. An admission ties the session to the
-member's record, and it makes the session no member: it may only `report`.
+member's record, and it makes the session no member: the tie lets it `report` and
+nothing more, and what it could do before does not change.
 
 - **How its words arrive.** A report, at most 20,000 characters, comes to the
   lead's `read` of that member under a fixed heading of the service's, and ends a

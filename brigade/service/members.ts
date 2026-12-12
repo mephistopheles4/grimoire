@@ -1265,7 +1265,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   async function wait(who: Acting, member: Member): Promise<Answer> {
-    // A lead's wait returns early too when a message comes to its inbox (brigade-service C51).
+    // A lead's wait returns early too when a message comes to its inbox (brigade-service C53).
     const inbox = who.member || who.leadId === undefined ? undefined : inboxOf(who.leadId)
     const isWaiting = isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0
     // A member that has ended changes no more.
@@ -1743,7 +1743,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     tell(member, POLICY_SAYS.denied(asked.request.title, POLICY_SAYS.timedOut, false))
   }
 
-  /** The lead's reason, as S4.1 takes it: one paragraph of 1 to 500 characters, cleaned as a title is. */
+  /** The lead's reason: one paragraph of 1 to 500 characters, cleaned as a title is. */
   function reasonOf(given: unknown): string | undefined {
     // A paragraph ends at two line breaks of any kind, or at a paragraph separator.
     if (typeof given !== 'string' || /[\r\n]\s*[\r\n]|\u2029/.test(given.trim()) || [...given.trim()].length > MAX_REASON) return undefined
@@ -2116,7 +2116,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // Made new: past `move`'s rule that a member which has ended stays so, which holds for every other call.
     member.stopping = undefined
     member.running = undefined
-    // A resume starts no Remote Control (ADR 0041). Bypass stays as the first start found it until the resume's answer names a mode.
+    // A resume starts no Remote Control (docs/security/brigade.md, "Claude Code members"). Bypass stays as the first start found it until the resume's answer names a mode.
     member.isRemote = undefined
     member.givenUp = new AbortController()
     record.state = 'starting'
@@ -2210,7 +2210,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const given = await start(who, args, signal)
       return 'refused' in given ? toMod({ refused: given.refused, next: given.next ?? nextOf(given.refused) }) : given
     }
-    // The mod learns its lead's id, which its start sends back (brigade-service C54). A member has none.
+    // The mod learns its lead's id, which its start sends back (brigade-panel C47). A member has none.
     if (engine && tool === 'status' && engine.lead === true) return { text: JSON.stringify(who.member || who.leadId === undefined ? {} : { leadId: who.leadId }) }
     if (who.member && LEAD_ONLY.has(tool)) return { refused: REFUSALS.leadOnly }
     if (tool === 'status') return status(who, args.request, args.note)
@@ -2223,7 +2223,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (tool === 'answer') return answer(who, args, whoOverride)
     if (tool === OWNER_ENTRY) return whoOverride === 'owner' ? ownerEntry(who, args) : { refused: REFUSALS.ownerOnly }
 
-    // A lead waits on its own inbox (brigade-service C51).
+    // A lead waits on its own inbox (brigade-service C53).
     if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
     const member = find(args.member)
     // A send reaches a lead by its id or its name too, a live member's name first (brigade-service C51).

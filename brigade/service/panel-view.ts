@@ -75,7 +75,7 @@ const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
 export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [] }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
   const own = members.of(connection, lead)
-  // Every member's figures are its program's, a Claude Code member's included (brigade-panel C34).
+  // Every member's figures are its program's, a Claude Code member's included (brigade-service C97).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
     const { settings, context, burn } = members.figures(found.id) ?? {}
