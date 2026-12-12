@@ -579,7 +579,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const { lead, leadGone } = member.record
       if (leadGone || !isOnConnection(lead, gone.connection)) continue
       member.record.leadGone = true
-      save(member)
+      // A connection of a service that ends can close after the next service has begun, which marks each record it loads itself (GRIM-453).
+      if (!isClosing) save(member)
     }
   }
 
