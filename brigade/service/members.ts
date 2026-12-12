@@ -37,6 +37,7 @@ import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
 import { FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
 import type { FailedReason, KeptReason } from './words.ts'
+import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
 
@@ -363,6 +364,8 @@ export type Members = {
   messages(id: string): Kept
   /** A lead's members, its own and those it left behind (./leadership.ts). With no conversation, the connection itself leads, and has only those left behind that one of `cards` is about: none without them. */
   of(connection: string, conversation?: string, cards?: readonly Card[]): DispatchRecord[]
+  /** Those of a lead's members that have ended and left their worktree on this computer (./leftovers.ts). */
+  leftovers(own: readonly DispatchRecord[]): DispatchRecord[]
   figures(id: string): Readonly<CardFigures> | undefined
   /**
    * The live members whose lead was a connection with no conversation and has gone, that this caller was not
@@ -539,7 +542,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // A member that failed to stop may still run, so its worktree is still its own,
   // until a live one has it. So is that of one whose session its harness can open
   // again, though that member has ended: a stopped Claude Code session can be resumed.
-  const mayRun = ({ record, running }: Member) => isLive(record) || running !== undefined || record.reason === 'stop'
+  const mayRun = ({ record, running }: Member) => mayStillRun(record) || running !== undefined
 
   function caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown }): Caller {
     const older = olderCopy(hello.version, version)
@@ -2311,6 +2314,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     leadIdOf: (caller, conversation) => deliverersLead(caller, conversation)?.record.id ?? '',
     leadIdOfCall: (caller, conversation) => actingLead(caller, conversation).leadId as string,
     of,
+    leftovers: own => leftoversOf(own, [...members.values()].map(({ record }) => record)),
     figures: id => members.get(id)?.figures,
     untold,
     prune,

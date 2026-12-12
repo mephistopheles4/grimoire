@@ -98,7 +98,7 @@ function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadSt
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
-export function openReports({ members, pullRequests, repositoryOf = repositoryAt }: { members: Pick<Members, 'of' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
+export function openReports({ members, pullRequests, repositoryOf = repositoryAt }: { members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
   const reports = new WeakMap<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
   const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()
@@ -117,7 +117,7 @@ export function openReports({ members, pullRequests, repositoryOf = repositoryAt
     const own = () => members.of(who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined)
     return {
       leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
-      members: { of: own, figures: members.figures },
+      members: { of: own, leftovers: members.leftovers, figures: members.figures },
       // With no members to go by: a card that names no repository means the lead's folder's, and never a member's in its place.
       pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, own: [], pinnedRepo: pinnedOf(who) }) },
       moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as Move }))),

@@ -271,7 +271,7 @@ test('claim 10: a lead is told of the pull requests on its own roster alone', as
 test("GRIM-443: a Claude Code lead's pull requests are those of its reported cards, and a card that names no repository means the origin of the lead's folder", async t => {
   const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 7)], 'owner/other': [pull('owner/other', 7, { title: 'The other 7' })] });
   const asked = [];
-  const reports = openReports({ members: { of: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: async folder => (asked.push(folder), 'owner/repo') });
+  const reports = openReports({ members: { of: () => [], leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: async folder => (asked.push(folder), 'owner/repo') });
   const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
   const tell = cards => assert.ok(reports.keep(who, JSON.stringify({
     session: A, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [],
@@ -298,7 +298,7 @@ test("GRIM-443: until the repository of a Claude Code lead's folder is known, a 
   const own = [{ id: 'a'.repeat(32), name: 'one', harness: 'stand-in', repository: 'owner/other', state: 'working', stateAt: 0, heartbeat: 1_800_000_000_000 }];
   const { pulls, repos } = opened(t, { 'owner/repo': [pull('owner/repo', 7)], 'owner/other': [pull('owner/other', 7)] }, () => own);
   let tellOrigin;
-  const reports = openReports({ members: { of: () => own, figures: () => undefined }, pullRequests: pulls, repositoryOf: () => new Promise(done => (tellOrigin = done)) });
+  const reports = openReports({ members: { of: () => own, leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: () => new Promise(done => (tellOrigin = done)) });
   const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
   const state = { session: A, name: 'lead', roster: { cards: [card('one', { pr: '7' }), card('two', { pr: '8' })], todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [] };
   assert.ok(reports.keep(who, JSON.stringify(state)));

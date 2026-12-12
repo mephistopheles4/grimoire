@@ -22,7 +22,7 @@ export const VIEW_CAPS = { page: 256 * 1024, lead: 24 * 1024 }
 export const OTHER_VERSION = 'The Brigade service is another version, so its view is not shown here. It restarts when no member is live: open this view again after that.'
 
 /** Which tab tells of a section that cannot be shown. */
-export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage' }
+export const SECTION_TABS = { cards: 'sessions', todos: 'sessions', requests: 'sessions', ownerList: 'sessions', pullRequests: 'pullRequests', decisions: 'decisions', usage: 'usage', leftovers: 'sessions' }
 
 /** A section with nothing in it, as it stands in for one that cannot be shown.
  *  @param {string} section */
@@ -83,6 +83,8 @@ const ENTRY = {
   key: TEXT, id: TEXT, at: NUMBER, level: NUMBER, levelName: maybe(TEXT), mark: maybe(TEXT), source: TEXT, waiting: FLAG,
   work: TEXT, question: TEXT, options: list(TEXT), pick: TEXT, why: TEXT, undo: TEXT, revisit: TEXT, answers: TEXT, flag: maybe(TEXT),
 }
+/** A worktree that a member of this lead left when it ended. `branch` is the one its start made. */
+const LEFTOVER = { member: TEXT, name: TEXT, repository: TEXT, branch: TEXT, state: TEXT, endedAt: NUMBER }
 const LIMIT = { percent: NUMBER, resetsAt: maybe(NUMBER) }
 
 const SECTIONS = {
@@ -97,6 +99,8 @@ const SECTIONS = {
     counts: shape({ toReview: NUMBER, toReviewInAll: NUMBER, history: NUMBER }), markAllDigest: TEXT, markAllCount: NUMBER,
   })),
   usage: list(shape({ key: maybe(TEXT), harness: TEXT, name: TEXT, isOpen: FLAG, readAt: NUMBER, hours: maybe(shape(LIMIT)), week: maybe(shape(LIMIT)) })),
+  // Added within the major, so a snapshot may have none (GRIM-441).
+  leftovers: maybe(list(shape(LEFTOVER))),
 }
 
 /** What every snapshot has and no reader can do without. */
@@ -136,6 +140,7 @@ export function checkView(value) {
   const failed = []
   for (const [section, check] of Object.entries(SECTIONS)) {
     const read = tried(check, value[section], section)
+    if (read.field === undefined && read.kept === undefined) continue
     view[section] = read.field === undefined ? read.kept : emptySection(section)
     if (read.field === undefined) continue
     failed.push(read.field)
