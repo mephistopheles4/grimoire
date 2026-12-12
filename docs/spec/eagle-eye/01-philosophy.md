@@ -20,11 +20,13 @@ they accept a set, the agent debriefs in chat and keeps the box in project
 records only on request.
 
 The page makes it easy to try another set without changing the box file.
-Linking the page gives the agent access to the tab, including text the person
-has yet to send. The person can use the standalone file when they want to
+Hosting the page through Brigade MCP (`skill_page_open`, inside an MCP App pane
+or on `127.0.0.1` at `/p/<pageId>`) gives the agent access to read and act
+on the open page, including text the person has yet to send. The person can
+fall back to the standalone `.html` file from `render.mjs` when they want to
 decide what to paste into chat. A sent or pasted set gets a read-back in the
 person's words before they confirm any durable change.
-[Page link decision](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md)
+[Skill pages on Brigade MCP](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) (superseding [ADR 0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md))
 
 The optional audit costs time and can send decision text to a paid provider.
 The skill describes the route and cost before the person confirms. An

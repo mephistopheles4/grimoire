@@ -103,7 +103,7 @@ export type ServiceOptions = {
   /** Here for the tests: overrides `gh` runs across pull requests and wake polling. */
   runs?: typeof run
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
-  deps?: BrigadeDeps
+  deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
   skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs'>
@@ -193,6 +193,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const server = net.createServer(socket => {
     connections.add(socket)
     if (isReady) endOrWait()
+    else send(socket, { brigade: 'preparing' })
     socket.on('error', () => {})
     let who: Caller | undefined
     let mcp: McpConnection | undefined
@@ -248,7 +249,7 @@ export async function startService({ place, version, settings, harnesses = new M
       extensions: [skillPageExt, ...extensions],
     })
     const handleLine = async (line: string) => {
-      if (ending) return
+      if (ending || socket.destroyed || !connections.has(socket)) return
       const message = parse(line)
       if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
@@ -377,9 +378,17 @@ export async function startService({ place, version, settings, harnesses = new M
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
   try {
-    deps = givenDeps ?? (await loadBrigadeDeps({ folder: place.folder, signal: depsAbort.signal, noted: openFiles(place.folder).noted }))
+    deps = givenDeps ? await givenDeps : await loadBrigadeDeps({ folder: place.folder, signal: depsAbort.signal, noted: openFiles(place.folder).noted })
   } catch (problem) {
-    for (const socket of connections) socket.destroy()
+    ending = true
+    const message = problem instanceof Error ? problem.message : String(problem)
+    for (const socket of connections) {
+      if (!socket.destroyed) {
+        send(socket, { brigade: 'refused', message })
+        socket.end()
+      }
+    }
+    setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
     server.close()
     throw problem
   }

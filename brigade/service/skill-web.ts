@@ -186,6 +186,7 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
   }
 
   function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    socket.on('error', () => {})
     const host = req.headers.host
     if (!host || host !== expectedHost()) {
       rejectUpgrade(socket, 403, SKILL_PAGE_REFUSALS.hostRejected)
@@ -282,9 +283,10 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
 
       if (msg.type === 'submit') {
         const submitText = typeof msg.text === 'string' ? msg.text : ''
+        const submitId = typeof msg.id === 'string' ? msg.id : undefined
         void Promise.resolve(authedEntry.onSubmit(submitText, msg.payload)).then(res => {
           if (ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: 'submit_ack', ...res }))
+            ws.send(JSON.stringify({ type: 'submit_ack', ...(submitId !== undefined ? { id: submitId } : {}), ...res }))
           }
         })
         return
@@ -441,7 +443,7 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
   return {
     async openPage(entry) {
       if (closing) throw new Error('skill-web is closing')
-      const secret = randomBytes(24).toString('hex')
+      const secret = randomBytes(32).toString('hex')
       const registered: RegisteredEntry = {
         ...entry,
         secretHash: sha256Buf(secret),

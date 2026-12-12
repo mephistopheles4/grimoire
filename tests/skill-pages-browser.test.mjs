@@ -133,7 +133,7 @@ async function getBrowser() {
       const contexts = [];
       let mainFrameId = null;
       let childSessionId = null;
-      socket.on('message', raw => {
+      const onMessage = raw => {
         const msg = JSON.parse(String(raw));
         if (msg.method === 'Target.attachedToTarget' && msg.sessionId === sessionId && msg.params?.targetInfo?.type === 'iframe') {
           childSessionId = msg.params.sessionId;
@@ -150,25 +150,40 @@ async function getBrowser() {
         if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
           consoleErrors.push((msg.params.args || []).map(a => a.value ?? a.description ?? '').join(' '));
         }
-      });
-      await cdp('Runtime.enable', {}, sessionId);
-      await cdp('Network.enable', {}, sessionId);
-      await cdp('Page.enable', {}, sessionId);
-      await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
-      const ft = await cdp('Page.getFrameTree', {}, sessionId);
-      mainFrameId = ft?.frameTree?.frame?.id || null;
-      const loaded = new Promise(resolveLoad => {
-        const onMsg = raw => {
-          const msg = JSON.parse(String(raw));
-          if (msg.sessionId === sessionId && msg.method === 'Page.loadEventFired') {
-            socket.off('message', onMsg);
-            resolveLoad();
-          }
-        };
-        socket.on('message', onMsg);
-      });
-      await cdp('Page.navigate', { url }, sessionId);
-      await loaded;
+      };
+      socket.on('message', onMessage);
+      try {
+        await cdp('Runtime.enable', {}, sessionId);
+        await cdp('Network.enable', {}, sessionId);
+        await cdp('Page.enable', {}, sessionId);
+        await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
+        const ft = await cdp('Page.getFrameTree', {}, sessionId);
+        mainFrameId = ft?.frameTree?.frame?.id || null;
+        let onMsg;
+        let onSocketClose;
+        const loaded = new Promise((resolveLoad, rejectLoad) => {
+          onMsg = raw => {
+            const msg = JSON.parse(String(raw));
+            if (msg.sessionId === sessionId && msg.method === 'Page.loadEventFired') {
+              resolveLoad();
+            }
+          };
+          onSocketClose = () => rejectLoad(new Error('CDP socket closed before page loaded'));
+          socket.on('message', onMsg);
+          socket.once('close', onSocketClose);
+        });
+        try {
+          await cdp('Page.navigate', { url }, sessionId);
+          await loaded;
+        } finally {
+          if (onMsg) socket.off('message', onMsg);
+          if (onSocketClose) socket.off('close', onSocketClose);
+        }
+      } catch (err) {
+        socket.off('message', onMessage);
+        try { await cdp('Target.closeTarget', { targetId }); } catch {}
+        throw err;
+      }
 
       const js = async (expression, userGesture = false) => {
         const answer = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, sessionId);
@@ -205,6 +220,7 @@ async function getBrowser() {
           .filter(e => e.sessionId === sessionId && e.method === 'Network.requestWillBeSent')
           .map(e => e.params.request.url);
       const close = async () => {
+        socket.off('message', onMessage);
         try { await cdp('Target.closeTarget', { targetId }); } catch {}
       };
       return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp };
@@ -512,12 +528,20 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   assert.equal(reloadRes.isError, undefined);
   await until(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
 
-  // Person enters optional note & presses [data-send] -> skill_page_wait receives it
+  // Select a node cleanly, enter optional note & press [data-send] -> skill_page_wait receives activeNodeId + view + note
+  const expectedNodeId = await tab.js(`(() => {
+    const nodes = [...document.querySelectorAll('[data-node]')];
+    const target = nodes[nodes.length - 1];
+    if (target) target.click();
+    return target ? target.getAttribute('data-node') : null;
+  })()`);
+  assert.ok(typeof expectedNodeId === 'string' && expectedNodeId.length > 0, 'groundtrack has a selectable [data-node]');
   await tab.js(`(() => { const n = document.querySelector('[data-send-note]'); if (n) n.value = 'check edge at step 1'; })()`);
   const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.equal(waitRes.structuredContent.submission?.payload?.activeNodeId, expectedNodeId);
   assert.match(waitRes.content[0].text, /check edge at step 1/);
 });
 
@@ -688,4 +712,29 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   assert.equal(gtRead.isError, undefined, JSON.stringify(gtRead));
   assert.ok(gtRead.content[0].text.includes('Send view to agent'));
   assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
+});
+
+test('browser mode surfaces rejected submit_ack error instead of lying "Sent to chat."', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
+  });
+  const { url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+
+  const sendResult = await tab.js(`window.pageLink.send('{"bad":"answers"}')`);
+  assert.equal(sendResult, false, 'browser window.pageLink.send must resolve false when server submit_ack rejects');
+
+  await until(async () => {
+    const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
+    return notice.length > 0 && notice !== 'Sent to chat.';
+  }, 2_000).catch(() => {});
+  const finalNotice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
+  assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
+  assert.match(finalNotice, /block:|refus|invalid|copy/i);
 });

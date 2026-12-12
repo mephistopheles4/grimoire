@@ -5,8 +5,11 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
 import {
   DEPS_REFUSAL_NEXT,
   DEPS_REFUSALS,
@@ -20,6 +23,7 @@ import {
 } from './deps.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
+import { runShim } from './shim.ts';
 import { connect } from './stand-in.mjs';
 import { openMcpConnection } from './tools.ts';
 import { BrigadeTransport } from './wire.ts';
@@ -237,10 +241,12 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   const deps = await loadBrigadeDeps({ folder: join(work, 'transport-deps') });
   const writes = [];
   const flushes = [];
+  const allWritten = Promise.withResolvers();
   const fakeSocket = {
     write(chunk, cb) {
       writes.push(JSON.parse(chunk.trim()));
       cb?.(undefined);
+      if (writes.length >= 7) allWritten.resolve();
       return true;
     },
   };
@@ -309,8 +315,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   await mcp.handleMessage({ jsonrpc: '2.0', id: 6, method: 'unknown/method', params: {} });
   await mcp.handleMessage(undefined);
 
-  // Wait a microtask tick for async SDK handlers.
-  await new Promise(resolve => setTimeout(resolve, 20));
+  await allWritten.promise;
   assert.deepEqual(seenMeta, [['bad']]);
   assert.equal(writes.find(m => m.id === 1).result.content[0].text, 'ext:{"x":1}');
   assert.equal(writes.find(m => m.id === 2).result.protocolVersion, '2025-11-25');
@@ -323,6 +328,66 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   assert.equal(starts, 6);
   assert.equal(ends, 6);
   assert.equal(flushes.some(f => f.id === 1 && f.ok), true);
+
+  // Malformed JSON-RPC frames are rejected/ignored before SDK dispatch and never leak request counts.
+  const malformedReady = Promise.withResolvers();
+  const prevWrites = writes.length;
+  const checkMalformed = () => {
+    if (writes.length >= prevWrites + 3) malformedReady.resolve();
+  };
+  const origWrite = fakeSocket.write;
+  fakeSocket.write = (chunk, cb) => {
+    const ok = origWrite(chunk, cb);
+    checkMalformed();
+    return ok;
+  };
+  await mcp.handleMessage({ id: 7, method: 'ping', params: {} });
+  await mcp.handleMessage({ jsonrpc: '2.0', id: null, method: 'ping', params: {} });
+  await mcp.handleMessage({ jsonrpc: '2.0', id: 8, method: 'ping', params: ['bad'] });
+  await mcp.handleMessage({ method: 'notifications/ignored' });
+  await malformedReady.promise;
+  assert.equal(writes[prevWrites].error.code, -32600);
+  assert.equal(writes[prevWrites].id, 7);
+  assert.equal(writes[prevWrites + 1].error.code, -32600);
+  assert.equal(writes[prevWrites + 1].id, null);
+  assert.equal(writes[prevWrites + 2].error.code, -32600);
+  assert.equal(writes[prevWrites + 2].id, 8);
+  assert.equal(starts, 6);
+  assert.equal(ends, 6);
+
+  // transport.onerror settles any in-flight tracking so answering never leaks.
+  const hold = Promise.withResolvers();
+  const slowService = {
+    ...service,
+    extensions: [
+      {
+        ...ext,
+        handlesTool: name => name === 'ext_hold',
+        callTool: async () => {
+          await hold.promise;
+          return { content: [{ type: 'text', text: 'late' }] };
+        },
+      },
+    ],
+  };
+  let slowStarts = 0;
+  let slowEnds = 0;
+  const slowTransport = new BrigadeTransport(fakeSocket);
+  const errMcp = openMcpConnection({
+    sdk: deps.sdk,
+    transport: slowTransport,
+    service: slowService,
+    who,
+    onRequestStart: () => slowStarts++,
+    onRequestEnd: () => slowEnds++,
+  });
+  await errMcp.handleMessage({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'ext_hold', arguments: {} } });
+  assert.equal(slowStarts, 1);
+  assert.equal(slowEnds, 0);
+  slowTransport.onerror(new Error('boom'));
+  assert.equal(slowEnds, 1);
+  hold.resolve();
+  await errMcp.close();
   await mcp.close();
 });
 
@@ -349,4 +414,181 @@ test('startService wires extensions cleanly and closes them on shutdown', async 
   await client.close();
   await service.close();
   assert.equal(closed, 1);
+});
+
+async function probeUntilPreparing(t, address, servicePromise, { sendHello = false } = {}) {
+  const done = Promise.withResolvers();
+  let stopped = false;
+  let activeProbe = null;
+  let activeRl = null;
+  let attempts = 0;
+  const stop = () => {
+    stopped = true;
+    activeRl?.close();
+    activeRl = null;
+    activeProbe?.destroy();
+    activeProbe = null;
+  };
+  t.after(stop);
+  servicePromise.catch(err => {
+    if (stopped) return;
+    stop();
+    done.reject(err);
+  });
+
+  const attempt = () => {
+    if (stopped) return;
+    if (attempts >= 10_000) {
+      stop();
+      done.reject(new Error(`Pipe ${address} did not become ready after ${attempts} attempts`));
+      return;
+    }
+    attempts += 1;
+    const probe = net.connect(address);
+    activeProbe = probe;
+    probe.on('error', () => {
+      activeRl?.close();
+      activeRl = null;
+      probe.destroy();
+      if (!stopped) setImmediate(attempt);
+    });
+    probe.on('connect', () => {
+      if (stopped) {
+        probe.destroy();
+        return;
+      }
+      const rl = createInterface({ input: probe });
+      activeRl = rl;
+      rl.on('error', () => {});
+      rl.once('line', line => {
+        if (stopped) return;
+        stopped = true;
+        try {
+          assert.equal(JSON.parse(line).brigade, 'preparing');
+          if (sendHello) {
+            probe.write(`${JSON.stringify({ brigade: 'hello', version: '0.0.1', folder: work })}\n`, err => {
+              stop();
+              if (err) done.reject(err);
+              else done.resolve();
+            });
+            return;
+          }
+          stop();
+          done.resolve();
+        } catch (err) {
+          stop();
+          done.reject(err);
+        }
+      });
+    });
+  };
+  attempt();
+  try {
+    await done.promise;
+  } finally {
+    stop();
+  }
+}
+
+test('cold-start preparing handshake prevents duplicate launches, ignores closed sockets, and completes initialize', async t => {
+  const realDeps = await loadBrigadeDeps({ folder: join(work, 'cold-deps') });
+  const data = join(work, 'cold-start-ok');
+  const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-cold-ok-${process.pid}` : join(data, 's');
+  const deferred = Promise.withResolvers();
+  const servicePromise = startService({ place: { folder: data, address }, version: '0.0.1', settings: DEFAULTS, deps: deferred.promise });
+
+  // Wait for pipe to bind via a probe socket, receive `preparing`, send `hello`, and destroy before ready.
+  await probeUntilPreparing(t, address, servicePromise, { sendHello: true });
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const replies = [];
+  const initReply = Promise.withResolvers();
+  const outputRl = createInterface({ input: output });
+  t.after(() => outputRl.close());
+  outputRl.on('line', line => {
+    const parsed = JSON.parse(line);
+    replies.push(parsed);
+    if (parsed.id === 1) initReply.resolve(parsed);
+  });
+
+  const preparingSeen = Promise.withResolvers();
+  let launches = 0;
+  const shimDone = runShim({
+    place: { folder: data, address },
+    version: '0.0.1',
+    input,
+    output,
+    greetingMs: 500,
+    startAgainMs: 500,
+    patienceMs: 2000,
+    prepareMs: 10000,
+    launch: () => launches++,
+    onPreparing: () => preparingSeen.resolve(),
+  });
+
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
+  await preparingSeen.promise;
+  assert.equal(launches, 0);
+
+  deferred.resolve(realDeps);
+  const service = await servicePromise;
+  const reply = await initReply.promise;
+  assert.equal(reply.result.serverInfo.name, 'grimoire-brigade');
+  assert.equal(launches, 0);
+  assert.equal(replies.length, 1);
+
+  input.end();
+  await shimDone;
+  await service.close();
+});
+
+test('cold-start DepsRefused surfaces NEXT: refusal immediately through shim without waiting for PATIENCE_MS', async t => {
+  const data = join(work, 'cold-start-fail');
+  const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-cold-fail-${process.pid}` : join(data, 's');
+  const deferred = Promise.withResolvers();
+  const servicePromise = startService({ place: { folder: data, address }, version: '0.0.1', settings: DEFAULTS, deps: deferred.promise });
+
+  // Wait until pipe is bound by connecting a probe socket until it sees `preparing`.
+  await probeUntilPreparing(t, address, servicePromise);
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const firstReply = Promise.withResolvers();
+  const outputRl = createInterface({ input: output });
+  t.after(() => outputRl.close());
+  outputRl.on('line', line => {
+    const parsed = JSON.parse(line);
+    if (parsed.id === 1) firstReply.resolve(parsed);
+  });
+
+  const preparingSeen = Promise.withResolvers();
+  let launches = 0;
+  const shimDone = runShim({
+    place: { folder: data, address },
+    version: '0.0.1',
+    input,
+    output,
+    patienceMs: 20000,
+    greetingMs: 5000,
+    startAgainMs: 5000,
+    prepareMs: 10000,
+    launch: () => launches++,
+    onPreparing: () => preparingSeen.resolve(),
+  });
+
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
+  await preparingSeen.promise;
+
+  deferred.reject(new DepsRefused(DEPS_REFUSALS.missing));
+  await assert.rejects(servicePromise, err => err instanceof DepsRefused);
+
+  const errReply = await firstReply.promise;
+  assert.equal(errReply.error.code, -32000);
+  assert.ok(errReply.error.message.includes(DEPS_REFUSALS.missing));
+  assert.ok(errReply.error.message.includes(`NEXT: ${DEPS_REFUSAL_NEXT}`));
+  assert.equal(launches, 0);
+
+  input.end();
+  await shimDone;
 });

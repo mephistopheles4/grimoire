@@ -47,6 +47,8 @@ const MODEL_TOOLS: Tool[] = [
         title: textProp,
         sel: textProp,
         graph: textProp,
+        shared: { type: 'boolean' },
+        folder: textProp,
         surface: { type: 'string', enum: ['mcp-app', 'browser'] },
         pageId: textProp,
       },
@@ -258,7 +260,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
     handlesTool(name, who) {
       if (who.member || who.isStranger) return false
-      return (ALL_SKILL_PAGE_TOOL_NAMES as readonly string[]).includes(name)
+      if (name === 'skill_page_sync') return hasPanel(who)
+      return (MODEL_TOOL_NAMES as readonly string[]).includes(name)
     },
 
     resources(who): ExtraResource[] {
@@ -289,6 +292,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
     async callTool(name, who, args: Args, signal, meta): Promise<ExtraToolCallResult> {
       if (name === 'skill_page_sync') {
+        if (!hasPanel(who)) return appErrorResult(SKILL_PAGE_REFUSALS.surfaceForbidden)
         if (isOfModel(meta)) return appErrorResult(SKILL_PAGE_REFUSALS.modelForbidden)
         const resolved = resolveLead(name, who, meta)
         if ('refused' in resolved) return appErrorResult(resolved.refused)
@@ -334,10 +338,12 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           title: args.title,
           sel: args.sel,
           graph: args.graph,
+          shared: args.shared,
+          folder: args.folder,
           surface: args.surface,
           pageId: args.pageId,
         })
-        if ('refused' in res) return errorResult(res.refused)
+        if ('refused' in res && typeof res.refused === 'string') return errorResult(res.refused)
 
         let vouchSentence: string | undefined
         if (isCodexLead(who)) {

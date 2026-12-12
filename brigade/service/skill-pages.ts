@@ -2,8 +2,8 @@
 // and untrusted data escaping/envelopes (GRIM-465).
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Members } from './members.ts'
 import type { SkillWeb } from './skill-web.ts'
@@ -34,6 +34,9 @@ export type SkillLoadInput = {
   title?: string
   sel?: string
   graph?: string
+  site?: boolean
+  shared?: boolean
+  folder?: string
 }
 
 export type SkillLoadResult =
@@ -60,7 +63,7 @@ export type ContractValidationResult = {
 export type SkillBuilderModule = {
   loadPageInput: (input: SkillLoadInput) => Promise<SkillLoadResult>
   renderStaticHtml: (input: { data: unknown; title?: string; [k: string]: unknown }) => string
-  validateContractAnswers?: (input: { draftPath?: string; draftData?: unknown; answersText: string; scratchFolder?: string }) => Promise<ContractValidationResult> | ContractValidationResult
+  validateContractAnswers?: (input: { draftPath?: string; draftData?: unknown; answersText: string; scratchFolder?: string; shared?: boolean }) => Promise<ContractValidationResult> | ContractValidationResult
 }
 
 export type SkillPageCommand =
@@ -93,6 +96,8 @@ export type SkillPageSession = {
   templateHtml: string
   stateKey: string
   sourcePath?: string
+  scratchFolder?: string
+  shared: boolean
   surface: 'browser' | 'mcp-app'
   browserUrl?: string
   poppedOut: boolean
@@ -209,11 +214,19 @@ export function openSkillPages(options: SkillPagesOptions) {
   }
 
   function savePersistedState(stateKey: string, nextState: unknown, reset = false): void {
-    const stored = reset && nextState === undefined ? null : nextState
-    stateCache.set(stateKey, stored)
+    if (reset) {
+      stateCache.delete(stateKey)
+      try {
+        rmSync(statePathOf(stateKey), { force: true })
+      } catch {
+        // Ignore unlink errors if no file exists.
+      }
+      return
+    }
+    stateCache.set(stateKey, nextState)
     try {
       mkdirSync(storageDir, { recursive: true })
-      writeFileSync(statePathOf(stateKey), JSON.stringify(stored ?? null), { encoding: 'utf8', mode: 0o600 })
+      writeFileSync(statePathOf(stateKey), JSON.stringify(nextState ?? null), { encoding: 'utf8', mode: 0o600 })
     } catch {
       // Ignore write failures if temp folder cannot be created.
     }
@@ -299,6 +312,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         draftPath: session.sourcePath,
         draftData: session.data,
         answersText: text,
+        ...(session.scratchFolder !== undefined ? { scratchFolder: session.scratchFolder } : {}),
+        shared: session.shared,
       })
       if (!verdict.ok) {
         return {
@@ -341,11 +356,6 @@ export function openSkillPages(options: SkillPagesOptions) {
       return { ok: true }
     }
 
-    options.members.enqueueLeadNotice(session.leadId, {
-      firstLine,
-      text: envelope,
-    })
-
     if (session.host === 'codex' || session.host === 'antigravity') {
       if (session.poppedOut && session.appAttached) {
         const id = `wake-${cmdSeq++}`
@@ -356,6 +366,11 @@ export function openSkillPages(options: SkillPagesOptions) {
         return { ok: true, wakeText }
       }
     }
+
+    options.members.enqueueLeadNotice(session.leadId, {
+      firstLine,
+      text: envelope,
+    })
     return { ok: true }
   }
 
@@ -422,6 +437,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       title?: unknown
       sel?: unknown
       graph?: unknown
+      shared?: unknown
+      folder?: unknown
       surface?: unknown
       pageId?: unknown
       openBrowser?: boolean
@@ -433,6 +450,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       const title = typeof args.title === 'string' ? args.title : undefined
       const sel = typeof args.sel === 'string' ? args.sel : undefined
       const graph = typeof args.graph === 'string' ? args.graph : undefined
+      const shared = typeof args.shared === 'boolean' ? args.shared : undefined
+      const folder = typeof args.folder === 'string' ? args.folder : undefined
       const replacePageId = typeof args.pageId === 'string' && args.pageId.trim() ? args.pageId.trim() : undefined
 
       if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) {
@@ -448,10 +467,25 @@ export function openSkillPages(options: SkillPagesOptions) {
         ...(title !== undefined ? { title } : {}),
         ...(sel !== undefined ? { sel } : {}),
         ...(graph !== undefined ? { graph } : {}),
+        ...(shared !== undefined ? { shared } : {}),
+        ...(folder !== undefined ? { folder } : {}),
       })
       if (!loaded.ok) {
         return { refused: `${loaded.error}\nNEXT: ${loaded.next}` }
       }
+
+      const SCRATCH_RE = /^contract-interview-[0-9a-f]{16}$/
+      let scratchFolder: string | undefined
+      if (typeof loaded.extra?.scratchFolder === 'string' && loaded.extra.scratchFolder) {
+        scratchFolder = loaded.extra.scratchFolder
+      } else if (folder !== undefined && folder.trim()) {
+        const resolved = resolve(folder)
+        if (SCRATCH_RE.test(basename(resolved))) scratchFolder = resolved
+      } else if (sourcePath !== undefined) {
+        const parent = dirname(resolve(sourcePath))
+        if (SCRATCH_RE.test(basename(parent))) scratchFolder = parent
+      }
+      const isShared = typeof loaded.extra?.shared === 'boolean' ? loaded.extra.shared : Boolean(shared)
 
       if (replacePageId) {
         const check = ownSession(args.leadId, replacePageId)
@@ -465,6 +499,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.templateHtml = loaded.templateHtml
         existing.stateKey = loaded.stateKey
         existing.sourcePath = sourcePath
+        existing.scratchFolder = scratchFolder
+        existing.shared = isShared
         existing.savedState = loadPersistedState(loaded.stateKey)
         existing.builder = builder
         if (existing.surface === 'browser' || existing.poppedOut) {
@@ -526,6 +562,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         templateHtml: loaded.templateHtml,
         stateKey: loaded.stateKey,
         sourcePath,
+        scratchFolder,
+        shared: isShared,
         surface,
         poppedOut: false,
         paneDetached: false,
@@ -545,7 +583,15 @@ export function openSkillPages(options: SkillPagesOptions) {
       if (surface === 'browser') {
         const { url } = await registerBrowserSurface(session)
         if (args.openBrowser !== false && options.opener) {
-          await options.opener(url)
+          try {
+            await options.opener(url)
+          } catch {
+            return {
+              refused: 'Could not open the skill page in a browser.\nNEXT: Open the link manually or try skill_page_open again.',
+              url,
+              pageId: session.pageId,
+            }
+          }
         }
       }
 
@@ -795,6 +841,14 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'state') {
         const reset = args.reset === true
+        const serialized = JSON.stringify(args.state ?? null) ?? 'null'
+        if (Buffer.byteLength(serialized, 'utf8') > SKILL_PAGE_MAX_PAYLOAD) {
+          return {
+            ok: false,
+            error: SKILL_PAGE_REFUSALS.submissionTooLarge,
+            next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge,
+          }
+        }
         session.savedState = reset && args.state === undefined ? null : args.state
         savePersistedState(session.stateKey, args.state, reset)
         return { ok: true }
@@ -814,8 +868,19 @@ export function openSkillPages(options: SkillPagesOptions) {
         const opened = session.browserUrl ? { url: session.browserUrl, port: options.skillWeb.port() ?? 0 } : await registerBrowserSurface(session)
         let openedByHost = false
         if (options.opener) {
-          await options.opener(opened.url)
-          openedByHost = true
+          try {
+            await options.opener(opened.url)
+            openedByHost = true
+          } catch {
+            return {
+              ok: false,
+              poppedOut: true,
+              url: opened.url,
+              openedByHost: false,
+              error: 'Could not open the skill page in a browser.',
+              next: 'Open the link manually or try Open in browser again.',
+            }
+          }
         }
         return { ok: true, poppedOut: true, url: opened.url, openedByHost }
       }

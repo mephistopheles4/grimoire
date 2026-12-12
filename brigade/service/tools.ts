@@ -478,8 +478,34 @@ export function openMcpConnection({ sdk, transport, service, who, onRequestStart
     return out.result
   })
 
+  function settleAllInFlight(): void {
+    for (const entry of [...inFlight.values()]) entry.settle(false)
+  }
+
+  const prevOnError = transport.onerror
+  transport.onerror = error => {
+    settleAllInFlight()
+    prevOnError?.(error)
+  }
+  const prevOnClose = transport.onclose
+  transport.onclose = () => {
+    settleAllInFlight()
+    prevOnClose?.()
+  }
+  const sdkProtocol = server as { onerror?: (error: Error) => void }
+  const prevServerOnError = sdkProtocol.onerror
+  sdkProtocol.onerror = error => {
+    settleAllInFlight()
+    prevServerOnError?.(error)
+  }
+
   // Connect synchronously attaches transport.onmessage before awaiting transport.start().
   const connected = server.connect(transport)
+
+  const invalidRequest = async (id: unknown) => {
+    const replyId = typeof id === 'string' || typeof id === 'number' || id === null ? id : null
+    await transport.send({ jsonrpc: '2.0', id: replyId, error: { code: -32600, message: 'Invalid Request.' } })
+  }
 
   return {
     async handleMessage(message) {
@@ -487,10 +513,26 @@ export function openMcpConnection({ sdk, transport, service, who, onRequestStart
         await transport.send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not a JSON object.' } })
         return
       }
+      if (message.jsonrpc !== '2.0') {
+        if ('id' in message && message.id !== undefined) await invalidRequest(message.id)
+        return
+      }
       const { id, method } = message
+      if ('params' in message && message.params !== undefined && message.params !== null && (typeof message.params !== 'object' || Array.isArray(message.params))) {
+        if (id !== undefined) await invalidRequest(id)
+        return
+      }
       if (id === undefined && typeof method === 'string') {
         await connected
-        transport.receive(message)
+        try {
+          transport.receive(message)
+        } catch {
+          settleAllInFlight()
+        }
+        return
+      }
+      if (id !== undefined && typeof id !== 'string' && typeof id !== 'number') {
+        await invalidRequest(id)
         return
       }
       if (id === undefined || typeof method !== 'string') return
@@ -507,7 +549,11 @@ export function openMcpConnection({ sdk, transport, service, who, onRequestStart
         return
       }
       await connected
-      transport.receive(message)
+      try {
+        transport.receive(message)
+      } catch {
+        settle(false)
+      }
     },
     notifyWritten(message, isWritten) {
       if (!('id' in message) || message.id === undefined) return
@@ -517,7 +563,7 @@ export function openMcpConnection({ sdk, transport, service, who, onRequestStart
       entry.settle(isWritten && isOkResult)
     },
     async close() {
-      for (const entry of [...inFlight.values()]) entry.settle(false)
+      settleAllInFlight()
       await server.close()
     },
   }

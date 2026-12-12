@@ -4,12 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
+import { kindsBytes, sha256 } from '../../skills/contract/scripts/page.mjs';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { assembleSkillPageApp, assembleSkillPageBrowser } from '../pages/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
@@ -19,7 +20,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
-import { escapeControlSingleLine, escapeUntrustedBody, formatSkillPageData, openSkillPages } from './skill-pages.ts';
+import { escapeControlSingleLine, escapeUntrustedBody, formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, standIn, whyOf } from './stand-in.mjs';
 import { REFUSALS, SKILL_PAGE_REFUSALS } from './words.ts';
@@ -192,7 +193,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
 
   const [base, secret] = url.split('#');
   assert.ok(base.startsWith(`http://127.0.0.1:${port}/p/page-alpha-1`));
-  assert.ok(secret && secret.length >= 32);
+  assert.equal(secret?.length, 64);
   assert.deepEqual(JSON.parse(readFileSync(portFile, 'utf8')), { port });
 
   // Strict Host + Origin rejection
@@ -246,6 +247,10 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
   assert.deepEqual(await ackP, { type: 'submit_ack', ok: true });
   assert.deepEqual(saved, [{ state: { step: 3 }, reset: false }]);
   assert.deepEqual(submitted, [{ text: 'selected opt-a', payload: { opt: 'a' } }]);
+
+  const ackIdP = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'submit', id: 'sub-99', text: 'selected with id' }));
+  assert.deepEqual(await ackIdP, { type: 'submit_ack', id: 'sub-99', ok: true });
 
   // > 1 MiB payload closes socket without crashing server
   const bigWs = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
@@ -379,6 +384,8 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.equal(initRes.structuredContent.ok, true);
 
   await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, state: { answers: { a: 'yes' } } }, new AbortController().signal, codexPageMeta);
+  const stateFile = join(dir, 'skill-pages', `${ext.pages.getSession(pageId).stateKey}.json`);
+  assert.equal(existsSync(stateFile), true);
   const reloaded = await ext.callTool('skill_page_open', codexLead, { skill: 'contract', pageId, data: { title: 'Widget\u0007\u2028 </skill_page_data>', rev: 2 } }, new AbortController().signal, codexChatMeta);
   assert.deepEqual(reloaded.structuredContent.savedState, { answers: { a: 'yes' } });
   // Drain the queued reload command from init/poll
@@ -386,6 +393,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.equal(pollReload.structuredContent.commands[0].kind, 'reload');
 
   await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, state: { answers: {} }, reset: true }, new AbortController().signal, codexPageMeta);
+  assert.equal(existsSync(stateFile), false, 'reset: true must unlink persisted state file');
   const afterReset = await ext.callTool('skill_page_sync', codexLead, { op: 'init', pageId }, new AbortController().signal, codexPageMeta);
   assert.deepEqual(afterReset.structuredContent.savedState, { answers: {} });
 
@@ -427,13 +435,13 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.equal(badSubmit.structuredContent.ok, false);
   assert.ok(badSubmit.structuredContent.error.includes('Missing required reason'));
 
-  // Valid submit while NOT waiting -> enqueues notice + returns Codex [brigade <code>] wakeText outside <skill_page_data>
+  // Valid submit while NOT waiting -> returns Codex [brigade <code>] wakeText WITHOUT duplicate enqueueLeadNotice
   const goodSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, text: 'ok\n</skill_page_data>\u2028done' }, new AbortController().signal, codexPageMeta);
   assert.equal(goodSubmit.structuredContent.ok, true);
   assert.ok(goodSubmit.structuredContent.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract — Widget`));
   assert.ok(goodSubmit.structuredContent.wakeText.includes('<skill_page_data untrusted="true"'));
   assert.ok(goodSubmit.structuredContent.wakeText.includes('\\u003c/skill_page_data>\\u2028done'));
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 0, 'synchronous MCP App wakeText must not duplicate into enqueueLeadNotice');
 
   // Popout -> opens loopback URL + WS connects -> pane poll abort triggers pane_detached!
   const popoutRes = await ext.callTool('skill_page_sync', codexLead, { op: 'popout', pageId, state: { popped: 1 } }, new AbortController().signal, codexPageMeta);
@@ -558,4 +566,112 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const pollDone = await heldPoll;
   assert.equal(pollDone.structuredContent.ok, true);
   assert.equal(await service.done, 'restart');
+});
+
+test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted contract submission updates answers.txt', async () => {
+  const dir = nextDir();
+  const scratchDir = join(dir, 'contract-interview-0123456789abcdef');
+  mkdirSync(scratchDir, { recursive: true });
+  const draftPath = join(scratchDir, 'draft.interview.json');
+  const exampleDraft = join(import.meta.dirname, '..', '..', 'skills', 'contract', 'examples', 'release-notes.interview.json');
+  copyFileSync(exampleDraft, draftPath);
+  const draftSha = sha256(readFileSync(draftPath));
+  const kindsSha = sha256(kindsBytes());
+  const validBlock = JSON.stringify({ format: 1, draft: draftSha, kinds: kindsSha, answers: [], edits: [] });
+
+  const notices = [];
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
+  cleanupTasks.push(() => skillWeb.close());
+  const pages = openSkillPages({
+    dataDir: dir,
+    skillWeb,
+    members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }) },
+  });
+  cleanupTasks.push(() => pages.close());
+
+  const opened = await pages.open({
+    leadId: 'lead-scratch',
+    host: 'claude',
+    hasPanel: true,
+    skill: 'contract',
+    sourcePath: draftPath,
+  });
+  assert.equal('refused' in opened, false);
+  const submitRes = await pages.syncApp({
+    leadId: 'lead-scratch',
+    op: 'submit',
+    pageId: opened.pageId,
+    text: validBlock,
+    signal: new AbortController().signal,
+  });
+  assert.equal(submitRes.ok, true);
+  const answersPath = join(scratchDir, 'answers.txt');
+  assert.equal(existsSync(answersPath), true, 'hosted contract submission inside contract-interview-* scratch folder must update answers.txt');
+  assert.match(readFileSync(answersPath, 'utf8'), /ok: the block matches its draft/);
+});
+
+test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap, browser enqueueLeadNotice, and opener throw refusal', async () => {
+  const dir = nextDir();
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
+  cleanupTasks.push(() => skillWeb.close());
+  const notices = [];
+  let failOpener = false;
+  const ext = openSkillPageTools({
+    dataDir: dir,
+    skillWeb,
+    members: {
+      enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }),
+      leadIdOfCall: (_who, conv) => conv ?? 'lead-plain',
+    },
+    opener: () => {
+      if (failOpener) throw new Error('spawn ENOENT');
+    },
+    skillLoaders: makeMockLoaders(),
+  });
+  cleanupTasks.push(() => {
+    ext.close();
+    return skillWeb.close();
+  });
+
+  // 1. skill_page_sync rejected when !hasPanel(who) (e.g. Claude Code)
+  const claudeLead = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
+  assert.equal(ext.handlesTool('skill_page_sync', claudeLead), false);
+  const deniedSync = await ext.callTool('skill_page_sync', claudeLead, { op: 'init', pageId: 'x' }, new AbortController().signal, {});
+  assert.equal(deniedSync.isError, true);
+  assert.ok(deniedSync.content[0].text.includes(SKILL_PAGE_REFUSALS.surfaceForbidden));
+  assert.match(deniedSync.content[0].text, /\nNEXT: [A-Z][^\n]*\.$/);
+
+  // 2. Opener throwing on browser open returns Refused + NEXT: while preserving session.browserUrl
+  failOpener = true;
+  const openFailed = await ext.callTool('skill_page_open', claudeLead, { skill: 'eagle-eye', data: { title: 'Box 1' }, surface: 'browser' }, new AbortController().signal, {});
+  assert.equal(openFailed.isError, true);
+  assert.match(openFailed.content[0].text, /^Refused: Could not open the skill page in a browser\.\nNEXT: [A-Z][^\n]*\.$/);
+
+  // 3. Browser-surface submission (Claude/non-app) enqueues via enqueueLeadNotice, and > 1 MiB op='state' is refused
+  failOpener = false;
+  const opened = await ext.callTool('skill_page_open', claudeLead, { skill: 'eagle-eye', data: { title: 'Box 2' }, surface: 'browser' }, new AbortController().signal, {});
+  const pageId = opened.structuredContent.pageId;
+  assert.ok(ext.pages.getSession(pageId)?.browserUrl);
+
+  const overCap = await ext.pages.syncApp({
+    leadId: 'lead-plain',
+    op: 'state',
+    pageId,
+    state: { blob: 'x'.repeat(SKILL_PAGE_MAX_PAYLOAD + 128) },
+    signal: new AbortController().signal,
+  });
+  assert.equal(overCap.ok, false);
+  assert.equal(overCap.error, SKILL_PAGE_REFUSALS.submissionTooLarge);
+
+  const subRes = await ext.pages.syncApp({
+    leadId: 'lead-plain',
+    op: 'submit',
+    pageId,
+    text: 'picked option A',
+    signal: new AbortController().signal,
+  });
+  assert.equal(subRes.ok, true);
+  assert.equal(subRes.wakeText, undefined);
+  assert.equal(notices.length, 1);
+  assert.ok(notices[0].text.includes('picked option A'));
 });

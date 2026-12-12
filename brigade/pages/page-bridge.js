@@ -36,6 +36,8 @@
     polling: false,
     rpcId: 1,
     rpcPending: Object.create(null),
+    submitSeq: 1,
+    submitPending: Object.create(null),
     activeSkill: ''
   };
 
@@ -512,8 +514,8 @@
     }
     if (surface === 'mcp-app') {
       mountMcpSkillView(msg);
-    } else if (typeof window.location.reload === 'function') {
-      window.location.reload();
+    } else {
+      setBarNotice('Page updated in chat. Reopen the link from chat if the view did not refresh.');
     }
   }
 
@@ -571,6 +573,30 @@
         updateBar();
         return;
       }
+      if (msg.type === 'submit_ack') {
+        var ackEntry = null;
+        if (typeof msg.id === 'string' && Object.prototype.hasOwnProperty.call(state.submitPending, msg.id)) {
+          ackEntry = state.submitPending[msg.id];
+          delete state.submitPending[msg.id];
+        } else {
+          var pendingKeys = Object.keys(state.submitPending);
+          if (pendingKeys.length > 0) {
+            ackEntry = state.submitPending[pendingKeys[0]];
+            delete state.submitPending[pendingKeys[0]];
+          }
+        }
+        if (ackEntry) {
+          if (msg.ok === false) {
+            var errMsg = [msg.error || 'Submission refused.', msg.next ? ('NEXT: ' + msg.next) : ''].filter(Boolean).join(' ');
+            setBarNotice(errMsg);
+            ackEntry.resolve(false);
+          } else {
+            setBarNotice('Sent to chat.');
+            ackEntry.resolve(true);
+          }
+        }
+        return;
+      }
       if (msg.type === 'close') {
         state.closed = true;
         state.connected = false;
@@ -581,6 +607,16 @@
     ws.addEventListener('close', function (ev) {
       if (state.ws === ws) state.ws = null;
       state.connected = false;
+      var lostSubmits = Object.keys(state.submitPending);
+      if (lostSubmits.length > 0) {
+        setBarNotice('Disconnected before submission was acknowledged.');
+        for (var si = 0; si < lostSubmits.length; si++) {
+          var subKey = lostSubmits[si];
+          var subEntry = state.submitPending[subKey];
+          delete state.submitPending[subKey];
+          if (subEntry) subEntry.resolve(false);
+        }
+      }
       if (ev && ev.code === 4401) {
         state.closed = true;
         setBarNotice('Authentication failed — reopen link from chat.');
@@ -830,12 +866,15 @@
   function sendSubmission(text, payload) {
     var txt = text === undefined || text === null ? '' : String(text);
     if (surface === 'browser') {
-      if (!sendWs({ type: 'submit', text: txt, payload: payload })) {
-        setBarNotice('Not connected to the Brigade service yet.');
-        return Promise.resolve(false);
-      }
-      setBarNotice('Sent to chat.');
-      return Promise.resolve(true);
+      var submitId = 'sub-' + (state.submitSeq++);
+      return new Promise(function (resolve) {
+        state.submitPending[submitId] = { resolve: resolve };
+        if (!sendWs({ type: 'submit', id: submitId, text: txt, payload: payload })) {
+          delete state.submitPending[submitId];
+          setBarNotice('Not connected to the Brigade service yet.');
+          resolve(false);
+        }
+      });
     }
     return callSync({ op: 'submit', pageId: state.pageId, text: txt, payload: payload }).then(function (res) {
       if (res && res.ok === false) {
