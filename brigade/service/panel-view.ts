@@ -5,17 +5,20 @@
 
 import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_ENTRIES, markKey, reviewCards, searchWords } from '../decisions.ts'
 import type { Row } from '../decisions.ts'
-import { chatLink, harnessName, memberCards, memberOf, memberWord } from '../dispatch.ts'
+import { chatLink, harnessName, MAX_CARDS, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
-import { burnEnd, cardPrs, movedLook, prRows, shiftBurn, statusOf, waitingCount } from '../view.ts'
+import { burnEnd, cardPrs, prRows, shiftBurn, waitingCount } from '../view.ts'
 import type { Moves, PrRow } from '../view.ts'
+import { cardLook } from '../view-model.mjs'
+import type { MemberAct, Omitted, ViewCard } from '../view-shape.mjs'
 import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import type { PullRequests } from './pulls.ts'
+import type { Gathered } from './snapshot.ts'
 import type { Graph, Usage } from './usage.ts'
 
 /** The most of a request's input that the panel has before it asks for the rest. */
@@ -31,8 +34,17 @@ export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unkno
 /** Where one lead's panel comes from. `moves` is for a lead whose own session says them. */
 export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>; moves?: Moves }
 
-/** One lead's whole panel, but for its requests, which the panel's own page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
-export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean) {
+/** A decision's name in the snapshot: its number and its time, without the lead's session, which a mark's own key has. */
+export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}`
+
+/** What the service would take now for a member, from its owner or its lead. */
+const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
+  ...(isLive(member) ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
+  ...(canOpenChats && chatLink(member) ? ['open' as const] : []),
+]
+
+/** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
+export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
   const own = members.of(connection, lead)
   // Every member's figures are its program's, a Claude Code member's included (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
@@ -58,20 +70,30 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
     ...('error' in decisions ? { decisions: decisions.error } : {}),
   }
   const groups = prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned)
-  // GRIM-415: each card's own pull requests, in the card's order, for its chip and its opened list.
-  // A stack's layers count as their own cards' rows here (GRIM-415).
+  // GRIM-415: each card's own pull requests, in the card's order, for its chip and its opened list. A stack's
+  // layers are their own cards' rows here. The rest of each is in its row alone, so nothing is in the snapshot twice.
   const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
-  const pullsOf = (i: number) => rows.filter(r => r.i === i).sort((a, b) => a.k - b.k).map(({ number, state, title, href, review }) => ({ number, state, title, url: href, review }))
+  const pullsOf = (i: number) => rows.filter(r => r.i === i).sort((a, b) => a.k - b.k).map(({ number, state, k }) => ({ number, state, repo: cardPrs(cards[i])[k]?.repo }))
+  // Only the rows that `gh` answered for have counts.
+  const answered = rows.filter(({ detail }) => detail.counts !== undefined).length
+  const others = memberCards(cards, own, now, Infinity)
+  const omitted: Omitted[] = [
+    ...(others.length > MAX_CARDS ? [{ at: 'cards', kept: cards.length + MAX_CARDS, total: cards.length + others.length, why: 'cap' as const }] : []),
+    ...(looked.isDown ? [{ at: 'pullRequests', kept: answered, total: rows.length, why: 'unavailable' as const }] : []),
+    ...('value' in decisions && decisions.value.hasMoreHistory ? [{ at: 'decisions.history', kept: decisions.value.history.length, total: decisions.value.counts.history, why: 'page' as const }] : []),
+  ]
   return {
     cards: [
-      ...cards.map((card, i) => {
+      ...cards.map((card, i): ViewCard => {
         const quick = quickAction(card, looked.answers, moves)
         const pulls = pullsOf(i)
-        return { ...shownCard(card, moves), ...(pulls.length > 0 ? { pulls } : {}), ...shown(memberOf(card, own, now)), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        const member = memberOf(card, own, now)
+        const look = cardLook({ status: card.status, state: member && memberWord(member, now), move: moves.get(card.title), isCard: true })
+        return { ...shownCard(card), ...look, ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
-      ...memberCards(cards, own, now).map(({ member, status }) => {
-        const look = statusOf(status)
-        return { title: member.name, work: member.issue ?? '', status, word: look?.word, group: look?.group, since: member.stateAt, ...shown(member) }
+      ...others.slice(0, MAX_CARDS).map(({ member, status }) => {
+        const look = cardLook({ status, state: memberWord(member, now), isCard: false })
+        return { title: member.name, work: member.issue ?? '', ...look, since: member.stateAt, ...shown(member) }
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),
@@ -80,6 +102,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
     usage: usage.plans(),
     errors,
+    omitted,
   }
 }
 
@@ -92,19 +115,14 @@ const movesOf = (cards: readonly Card[], own: readonly DispatchRecord[], now: nu
     }),
   )
 
-function shownCard(card: Card, moves: Moves) {
-  const { title, work, settings, status, since, repo, waitsOnLead } = card
-  const look = movedLook(card, moves) ?? statusOf(status)
-  // GRIM-415: every pull request the card carries, and the first as `pr` and `prState`, as before.
-  const prs = cardPrs(card)
-  const pr = prs[0]?.pr
-  const prState = prs[0]?.prState
-  return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), status, word: look?.word, group: look?.group, since, pr, prState, repo, prs: prs.length > 0 ? prs : undefined, waitsOnLead }
+function shownCard(card: Card) {
+  const { title, work, settings, since, waitsOnLead } = card
+  return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), since, waitsOnLead }
 }
 
 function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean) {
   const { id, name, harness, repository, issue, leadGone } = member
-  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone, hasMessages: true, ...(canOpenChats && chatLink(member) ? { canOpen: true } : {}) }, graph }
+  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), ...(leadGone ? { leadGone } : {}), acts: actsOf(member, canOpenChats) }, graph }
 }
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {
@@ -117,7 +135,7 @@ function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonl
     id,
     text: oneLine(text, 300),
     ...(session === undefined ? {} : { session: oneLine(session, 80) }),
-    ...(link === undefined ? {} : { link, label, ...(url === undefined ? {} : { url }) }),
+    ...(link === undefined ? {} : { label, ...(url === undefined ? {} : { url }) }),
     isDone: ticks?.done.includes(id) ?? false,
     ...(tick ? { tickedAt: Number(tick.value) } : {}),
   }
@@ -138,9 +156,9 @@ function decisionsOf(leads: Sources['leads'], lead: string, { historyPages, sear
   if ('error' in read) return read
   const { logs, states } = read.value
   const words = searchWords(typeof search === 'string' ? search : '')
-  const skips = new Set(Array.isArray(skipped) ? skipped.slice(0, MAX_ENTRIES) : [])
+  const skips = new Set(Array.isArray(skipped) ? skipped.slice(0, MAX_ENTRIES).map(key => `${lead} ${key}`) : [])
   const pages = Number.isInteger(historyPages) ? Math.min(Math.max(historyPages as number, 1), MAX_ENTRIES / HISTORY_PAGE) : 1
-  const shown = ({ entry }: Row) => ({ key: markKey(lead, entry.id, entry.at), ...entry, levelName: LEVEL_NAMES[entry.level], mark: states.get(markKey(lead, entry.id, entry.at)) })
+  const shown = ({ entry }: Row) => ({ key: entryKey(entry), ...entry, levelName: LEVEL_NAMES[entry.level], mark: states.get(markKey(lead, entry.id, entry.at)) })
   const queue = reviewCards(logs, lead, states, skips, words)
   const all = markAllSet(reviewCards(logs, lead, states, new Set(), []).cards)
   const history = historyRows(logs, words, pages)

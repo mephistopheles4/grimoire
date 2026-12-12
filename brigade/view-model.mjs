@@ -21,12 +21,12 @@
  * @property {'working' | 'finished'} group
  * @typedef {object} Shown A card as one surface shows it.
  * @property {string} [word]
- * @property {string} [group]
- * @property {unknown} [settings]
- * @property {Member} [member]
  * @property {unknown} [since]
- * @typedef {object} Member
- * @property {string} [state]
+ * @typedef {object} LookInput
+ * @property {unknown} status The card's stored status, or the one its member's state gives.
+ * @property {string} [state] Its member's state, in the words of `memberWord`.
+ * @property {string} [move] Where the session itself was last seen: waiting, idle, done or stopped.
+ * @property {boolean} isCard Whether the roster holds it. A member with no card of its own has none.
  * @typedef {object} Look
  * @property {string | undefined} word
  * @property {string | undefined} group
@@ -78,19 +78,23 @@ export const STATUS = new Map([
  *  @returns {StatusLook | undefined} */
 export const statusOf = status => (typeof status === 'string' ? STATUS.get(status) : undefined)
 
-/** A card's word and group once its member's state is known: a failed member,
- *  or one not answering, shows that word under Working, and a member done or
- *  stopped moves a working or idle card to the third group (S3.3, 3).
- *  @param {Shown} card
+/** A card's final word and group, for every surface (ADR 0074; S3.3, 3). A
+ *  failed member with no roster card, or one behind a working or idle card, is
+ *  failed, under Working, and so is one not answering; a member done or stopped
+ *  moves a working or idle card to the third group, and one waiting or idle
+ *  makes a working card idle.
+ *  @param {LookInput} input
  *  @returns {Look} */
-export function lookOf({ word, group, settings, member }) {
-  const state = member?.state
-  if (state === 'failed' && settings === undefined) return { word: 'failed', group: 'working' }
-  if (word === 'working' || word === 'idle') {
+export function cardLook({ status, state, move, isCard }) {
+  if (state === 'failed' && !isCard) return { word: 'failed', group: 'working' }
+  const look = statusOf(status)
+  if (status === 'working' || status === 'idle') {
+    if (move === 'done' || move === 'stopped') return { word: move, group: 'finished' }
     if (state === 'failed' || state === 'not answering') return { word: state, group: 'working' }
     if (state === 'done' || state === 'stopped') return { word: state, group: 'finished' }
+    if (status === 'working' && (move === 'waiting' || move === 'idle')) return { word: 'idle', group: 'working' }
   }
-  return { word, group }
+  return { word: look?.word, group: look?.group }
 }
 
 /** The Sessions groups' titles, by key, in the order both surfaces draw them

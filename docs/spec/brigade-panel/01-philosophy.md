@@ -39,6 +39,8 @@ own drawing. [Shared view](../../adr/0048-the-pane-and-the-panel-share-one-view.
 Neither gathers its own data. Both draw the one snapshot the Brigade service
 gathers for a lead, the lead reads that same snapshot through `view`, and each
 learns of a change by one held call, never a timer. What the pane shows, the
-lead can read, but for outside text that no lead tool gave before.
+lead can read, but for outside text that no lead tool gave before. Today only
+the panel draws the snapshot: the pane still gathers its own data.
+[What is built so far](../brigade-service/02-design-patterns.md#a-leads-view-is-gathered-once) ·
 [One snapshot](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
 [Held call](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)

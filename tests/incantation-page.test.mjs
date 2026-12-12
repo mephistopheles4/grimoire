@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
+import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { browserVoicePage, KEY_MARK, phoneVoicePage, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
 import { REFUSED } from '../brigade/voice/tools.ts';
@@ -141,7 +142,8 @@ test('claim 16: in Codex the voice page sends and the Brigade page never does', 
 
   const card = { title: 'tide-tables', work: 'x', word: 'idle', group: 'working', since: 0, quickAction: { action: 'ask', label: 'Ask', line: 'What do you need?', quickDigest: 'q1' } };
   const snapshot = {
-    fallbackMode: false, activeLead: CHAT, linearSlug: null, cards: [card], todos: [], requests: [], usage: [], errors: {}, pullRequests: { open: [], draft: [], merged: [], closed: [] },
+    fallbackMode: false, activeLead: CHAT, linearSlug: null, header: { schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors: {} },
+    cards: [card], todos: [], requests: [], ownerList: [], usage: [], pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllCount: 0 }, autonomy: { level: 2, setAt: 0 },
   };
   const tools = { panel_snapshot: () => snapshot, panel_set_autonomy: ({ level }) => ({ level, setAt: 0, previousLevel: 2 }) };

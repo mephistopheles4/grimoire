@@ -348,6 +348,8 @@ export type Members = {
   call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
   /** The owner's list, every lead's: a caller shows only the entries of its own lead's members. */
   ownerEntries(): Entry[]
+  /** The Brigade id of the lead that this caller is in a conversation. */
+  leadIdOf(caller: Caller, conversation?: string): string
   /** What a member wrote, for the owner's eyes. Throws when it cannot be read. */
   messages(id: string): Kept
   /** A lead's members, its own and those it left behind (./leadership.ts). With no conversation, the connection itself leads, and has only those left behind that one of `cards` is about: none without them. */
@@ -2262,6 +2264,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     resumeNotes,
     messages: id => members.get(id)?.kept ?? files.messages(id),
     ownerEntries: () => ownerList.entries(),
+    leadIdOf: (caller, conversation) => deliverersLead(caller, conversation)?.record.id ?? '',
     of,
     figures: id => members.get(id)?.figures,
     untold,

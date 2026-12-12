@@ -2585,7 +2585,7 @@ test('GRIM-292: a working or idle card whose member ended counts under Done and 
   assert.deepEqual(g.finished.map(p => p.c.title), ['a', 'b', 'c', 'd']);
   assert.equal(view.isIdle(cardOf('b', 'idle'), moves), false);
   // The same cards through the panel's own rule give the same groups.
-  const panel = cards.map(c => viewModel.lookOf({ word: c.status, group: viewModel.statusOf(c.status).group, member: { state: moves.get(c.title) } }).group);
+  const panel = cards.map(c => viewModel.cardLook({ status: c.status, state: moves.get(c.title), isCard: true }).group);
   assert.deepEqual(panel, ['finished', 'finished', 'finished', 'finished', 'working']);
 });
 

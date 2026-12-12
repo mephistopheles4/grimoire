@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 
 const FILE = new URL('../brigade/view-model.mjs', import.meta.url);
 const vm = await import(FILE);
-const { wrapModule, viewModelScript } = await import('../brigade/panel/assemble.ts');
+const { wrapModule, viewModelScript, viewShapeScript } = await import('../brigade/panel/assemble.ts');
 
 const MIN = 60000;
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -22,6 +22,23 @@ test('C1: the shared file imports nothing, and the page gets the same rules as N
   assert.deepEqual(Object.keys(page).sort(), Object.keys(vm).sort());
   assert.equal(page.resetsIn(NOW + 125 * MIN, NOW), vm.resetsIn(NOW + 125 * MIN, NOW));
   assert.equal(page.SESSION_GROUPS.get('finished'), 'Done and stopped');
+});
+
+test('the snapshot\'s shape imports nothing too, and the page checks a snapshot by the same rules as Node (ADR 0077)', async () => {
+  const file = new URL('../brigade/view-shape.mjs', import.meta.url);
+  assert.equal(/^\s*import\b/m.test(readFileSync(file, 'utf8')), false);
+  const shape = await import(file);
+  const page = runInNewContext(`${viewShapeScript()}; viewShape`);
+  assert.deepEqual(Object.keys(page).sort(), Object.keys(shape).sort());
+  const header = { schema: shape.VIEW_SCHEMA, epoch: 'e', version: 1, lead: 'l', audience: 'page', builtAt: 1, omitted: [], errors: {} };
+  const empty = Object.fromEntries(Object.keys(shape.SECTION_TABS).map(section => [section, shape.emptySection(section)]));
+  const view = { header, autonomy: { level: 1, setAt: 1 }, ...empty };
+  const plain = value => JSON.parse(JSON.stringify(value));
+  for (const given of [view, { ...view, later: 1 }]) assert.deepEqual([shape.checkView(given), plain(page.checkView(given))], Array(2).fill({ view, failed: [] }));
+  // Another major, no header and no level have no view.
+  for (const [given, field] of [[{ ...view, header: { ...header, schema: 'brigade.view/2' } }, 'header.schema'], [{}, 'header'], [null, ''], [{ ...view, autonomy: { level: 9, setAt: 1 } }, 'autonomy.level']]) {
+    assert.deepEqual([shape.checkView(given), plain(page.checkView(given))], Array(2).fill({ field }));
+  }
 });
 
 // --- C2: what assemble.ts takes -----------------------------------------------------
@@ -48,12 +65,19 @@ test('C3: a status has one look, and a card of no known status has none (S3.3, 2
 });
 
 test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
-  assert.deepEqual(vm.lookOf({ word: 'working', group: 'working', member: { state: 'failed' } }), { word: 'failed', group: 'working' });
-  assert.deepEqual(vm.lookOf({ word: 'idle', group: 'working', member: { state: 'not answering' } }), { word: 'not answering', group: 'working' });
-  assert.deepEqual(vm.lookOf({ word: 'working', group: 'working', member: { state: 'stopped' } }), { word: 'stopped', group: 'finished' });
-  assert.deepEqual(vm.lookOf({ word: 'idle', group: 'working', member: { state: 'done' } }), { word: 'done', group: 'finished' });
-  assert.deepEqual(vm.lookOf({ word: 'done', group: 'finished', member: { state: 'failed' }, settings: 'x' }), { word: 'done', group: 'finished' });
-  assert.deepEqual(vm.lookOf({ word: undefined, group: undefined, member: { state: 'failed' } }), { word: 'failed', group: 'working' });
+  const look = (status, more) => Object.values(vm.cardLook({ status, isCard: true, ...more }));
+  assert.deepEqual(look('working', { state: 'failed' }), ['failed', 'working']);
+  assert.deepEqual(look('idle', { state: 'not answering' }), ['not answering', 'working']);
+  assert.deepEqual(look('working', { state: 'stopped' }), ['stopped', 'finished']);
+  assert.deepEqual(look('idle', { state: 'done' }), ['done', 'finished']);
+  assert.deepEqual(look('done', { state: 'failed' }), ['done', 'finished']);
+  // Where the session itself was last seen.
+  for (const move of ['waiting', 'idle']) assert.deepEqual(look('working', { move }), ['idle', 'working']);
+  assert.deepEqual(look('idle', { move: 'stopped' }), ['stopped', 'finished']);
+  assert.deepEqual(look('done', { move: 'idle' }), ['done', 'finished']);
+  // A member with no roster card.
+  for (const status of ['stopped', undefined]) assert.deepEqual(look(status, { state: 'failed', isCard: false }), ['failed', 'working']);
+  assert.deepEqual(look('needs-you'), [undefined, undefined]);
 });
 
 test('C3: the Sessions groups are titled the same on both surfaces (S3.3, 1)', () => {
@@ -116,7 +140,7 @@ test('C3: no copy of the shared rules is left in the pane or the panel', () => {
     for (const name of ['STATUS', 'LEVEL_LINES', 'ageText', 'resetsIn', 'statusOf']) assert.equal(defines(read(path), name), false, `${name} in ${path}`);
   }
   const panel = read('../brigade/panel/panel.js');
-  for (const name of ['lookOf', 'CAN_GO', 'isBack', 'LEVELS', 'SAYS', 'age', 'lasting']) assert.equal(defines(panel, name), false, `${name} in panel.js`);
+  for (const name of ['cardLook', 'lookOf', 'CAN_GO', 'isBack', 'LEVELS', 'SAYS', 'age', 'lasting']) assert.equal(defines(panel, name), false, `${name} in panel.js`);
   // Code only: a comment may name a group.
   const sources = (read('../brigade/view.ts') + panel).replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
   for (const title of [...vm.SESSION_GROUPS.values(), 'Done · stopped']) {

@@ -241,9 +241,9 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 | The session | Act |
 | --- | --- |
 | has a `quickAction` in the data | **Ask**, **Merge** or **Clean up** (Q1) |
-| has a member with `canOpen` in the data | **Open in Codex** (C9a) |
-| has a live member, and the member has a lead | **Stop** |
-| has a live member with `leadGone` | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
+| has a member with `open` in its `acts` | **Open in Codex** (C9a) |
+| has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
+| has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
 
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
@@ -513,7 +513,7 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row ends with what the session wrote**, under its buttons, when the data says `hasMessages`: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
+C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
 
 ## Do's and Don'ts
 

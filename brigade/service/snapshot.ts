@@ -1,0 +1,155 @@
+// One lead's view snapshot, `brigade.view/1` (../view-shape.mjs), made from what ./panel-view.ts
+// gathered: it leaves out what is not for this audience, cuts the rest to the audience's cap in a
+// fixed order, names each cut in the header, and checks the whole against the shape
+// (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md, 0076, 0077).
+
+import { createHash } from 'node:crypto'
+import { checkView, emptySection, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
+import type { Audience, Omitted, View, ViewRow, ViewSections } from '../view-shape.mjs'
+import { randomMark } from './wakes.ts'
+
+/** What was gathered of a lead, and what its gathering left out or could not read. */
+export type Gathered = ViewSections & { errors: View['header']['errors']; omitted: Omitted[] }
+
+export type Snapshots = {
+  /** The snapshot of the lead with this Brigade id, for one audience. Throws when it has no header or level to go by. */
+  seal(lead: string, audience: Audience, gathered: Gathered): View
+}
+
+/** A text of a card or a request this long stays whole when all else is cut and the snapshot is still over its cap. */
+const SHORT_TEXT = 60
+const OVER_CAP = 'left out, as the whole view is over its size'
+
+const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '')
+
+/** Puts one cut in the list, in the place of an earlier one there. */
+function note(omitted: Omitted[], cut: Omitted): void {
+  const index = omitted.findIndex(({ at }) => at === cut.at)
+  if (index < 0) omitted.push(cut)
+  else omitted[index] = { ...cut, total: Math.max(cut.total, omitted[index]!.total) }
+}
+
+const layersOf = ({ open, draft, merged, closed }: ViewSections['pullRequests']): ViewRow[] =>
+  [...open, ...draft, ...merged, ...closed].flatMap(row => (row.stack ? [row, ...row.stack] : [row]))
+
+/** Takes one field off each of these, and notes how many had it. */
+function strip<T extends object>(omitted: Omitted[], at: string, why: Omitted['why'], all: readonly T[], field: keyof T, isCut: (one: T) => boolean = () => true): void {
+  const having = all.filter(one => one[field] !== undefined)
+  const cut = having.filter(isCut)
+  for (const one of cut) delete one[field]
+  if (cut.length > 0) note(omitted, { at, kept: having.length - cut.length, total: having.length, why })
+}
+
+/**
+ * What the lead's own snapshot never has: a pull request's title, which is GitHub's text and which no lead tool gave
+ * before (0076), the whole input of what waits, which is a read of its own, and what only a drawing needs.
+ */
+function forLead(view: View): void {
+  const { omitted } = view.header
+  strip(omitted, 'pullRequests.title', 'audience', layersOf(view.pullRequests), 'title')
+  strip(omitted, 'requests.input', 'audience', view.requests, 'input')
+  strip(omitted, 'ownerList.input', 'audience', view.ownerList, 'input')
+  strip(omitted, 'cards.graph.burn', 'audience', view.cards.flatMap(({ graph }) => (graph ? [graph] : [])), 'burn')
+  strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
+}
+
+/** The cuts, in their order (0076). Cards, what waits and the level are never left out; the last cuts take from what is said of them. */
+const CUTS: readonly ((view: View, over: number) => void)[] = [
+  ({ header, decisions }, over) => {
+    if (decisions && trim(header.omitted, 'decisions.history', decisions.history, over, decisions.counts.history)) decisions.hasMoreHistory = true
+  },
+  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.closed', pullRequests.closed, over),
+  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.merged', pullRequests.merged, over),
+  ({ header, cards }) => strip(header.omitted, 'cards.graph', 'cap', cards, 'graph', ({ group }) => group === 'finished'),
+  view => {
+    const open = view.todos.filter(({ isDone }) => !isDone)
+    if (open.length < view.todos.length) note(view.header.omitted, { at: 'todos', kept: open.length, total: view.todos.length, why: 'cap' })
+    view.todos = open
+  },
+  view => {
+    if (view.usage.length > 0) note(view.header.omitted, { at: 'usage', kept: 0, total: view.usage.length, why: 'cap' })
+    view.usage = []
+  },
+  view => {
+    if (!view.decisions) return
+    const { counts } = view.decisions
+    view.header.omitted = view.header.omitted.filter(({ at }) => !at.startsWith('decisions'))
+    note(view.header.omitted, { at: 'decisions', kept: 0, total: counts.history, why: 'cap' })
+    view.header.errors.decisions = OVER_CAP
+    view.decisions = null
+  },
+  view => {
+    const total = layersOf(view.pullRequests).filter(({ stack }: ViewRow & { stack?: unknown }) => stack === undefined).length
+    const before = view.header.omitted.filter(({ at }) => ['pullRequests.merged', 'pullRequests.closed'].includes(at)).reduce((sum, { kept, total }) => sum + total - kept, 0)
+    if (total + before > 0) {
+      view.header.omitted = view.header.omitted.filter(({ at }) => !at.startsWith('pullRequests.') || at === 'pullRequests.title')
+      note(view.header.omitted, { at: 'pullRequests', kept: 0, total: total + before, why: 'cap' })
+      view.header.errors.pullRequests ??= OVER_CAP
+    }
+    view.pullRequests = emptySection('pullRequests')
+    strip(view.header.omitted, 'cards.pulls', 'cap', view.cards, 'pulls')
+  },
+  ({ header, cards }) => strip(header.omitted, 'cards.graph', 'cap', cards, 'graph'),
+  ({ header, cards }) => strip(header.omitted, 'cards.settings', 'cap', cards, 'settings'),
+  ({ header, cards }) => strip(header.omitted, 'cards.member.repository', 'cap', cards.flatMap(({ member }) => (member ? [member] : [])), 'repository'),
+  ({ header, todos }) => strip(header.omitted, 'todos.label', 'cap', todos, 'label', ({ url }) => url !== undefined),
+  view => {
+    shorten(view.header.omitted, 'cards.work', view.cards, 'work')
+    shorten(view.header.omitted, 'requests.title', view.requests, 'title')
+    shorten(view.header.omitted, 'ownerList.title', view.ownerList, 'title')
+    shorten(view.header.omitted, 'todos.text', view.todos, 'text')
+  },
+]
+
+/** Takes rows off a list's end until `over` bytes are gone. A list here has its newest first. */
+function trim(omitted: Omitted[], at: string, rows: unknown[], over: number, total = rows.length): boolean {
+  const before = rows.length
+  for (let gone = 0; rows.length > 0 && gone < over; ) gone += bytesOf(rows.pop()) + 1
+  if (rows.length === before) return false
+  note(omitted, { at, kept: rows.length, total, why: 'cap' })
+  return true
+}
+
+function shorten<K extends string>(omitted: Omitted[], at: string, all: { [key in K]: string }[], field: K): void {
+  const long = all.filter(one => one[field].length > SHORT_TEXT)
+  for (const one of long) one[field] = `${Array.from(one[field]).slice(0, SHORT_TEXT - 1).join('')}…`
+  if (long.length > 0) note(omitted, { at, kept: all.length - long.length, total: all.length, why: 'cap' })
+}
+
+/** A cut's own line in the header takes room too. */
+const LINE_BYTES = 120
+
+function cut(view: View): void {
+  const cap = VIEW_CAPS[view.header.audience]
+  for (const step of CUTS) {
+    const over = bytesOf(view) - cap
+    if (over <= 0) return
+    step(view, over + LINE_BYTES)
+  }
+}
+
+export function openSnapshots(failed: (what: string, problem: unknown) => void): Snapshots {
+  const epoch = randomMark(12)
+  /** By lead and audience, the number of the last snapshot and what was in it. */
+  const last = new Map<string, { version: number; digest: string }>()
+
+  return {
+    seal(lead, audience, { errors, omitted, ...sections }) {
+      const header = { schema: VIEW_SCHEMA, epoch, version: 0, lead, audience, builtAt: Date.now(), omitted: [...omitted], errors: { ...errors } }
+      // The check hands back a copy, so nothing gathered is changed by a cut.
+      const checked = checkView({ header, ...sections })
+      if (!checked.view) throw new Error(`the snapshot has no ${checked.field}`)
+      const { view } = checked
+      if (checked.failed.length > 0) failed('view snapshot', new Error(`not of the shape: ${checked.failed.join(', ')}`))
+      if (audience === 'lead') forLead(view)
+      cut(view)
+      const { builtAt, ...rest } = view.header
+      const digest = createHash('sha256').update(JSON.stringify({ ...view, header: rest })).digest('hex')
+      const key = `${audience} ${lead}`
+      const before = last.get(key)
+      view.header.version = before?.digest === digest ? before.version : (before?.version ?? 0) + 1
+      last.set(key, { version: view.header.version, digest })
+      return view
+    },
+  }
+}

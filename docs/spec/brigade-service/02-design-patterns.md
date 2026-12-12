@@ -142,6 +142,18 @@ itself still goes through its tool.
 [Caps decision](../../adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md) ·
 [Shape decision](../../adr/0077-the-snapshot-shape-lives-in-code-and-changes-by-major.md)
 
+**Built so far.** The service builds the snapshot, and the panel's page draws
+it, in an app and in a browser. The rest of this section and the next one is
+the decided design, and each part comes with its ticket:
+
+- The page still asks every 2.5 seconds. The held call is GRIM-438.
+- A Claude Code lead's state reaches the service only while a browser page is
+  open on that lead. The mod's own report is GRIM-439.
+- The lead has no `view` tool yet: GRIM-440. The snapshot's lead form and its
+  cap are in the code and tested.
+- The Claude Code pane still reads its own files and the dispatch records, and
+  runs `gh` itself: GRIM-442, GRIM-443 and GRIM-444, one for each tab.
+
 ## A change is told by a held call
 
 Each lead has a version that grows with any change to its snapshot's sources,

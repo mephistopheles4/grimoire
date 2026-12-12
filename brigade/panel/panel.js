@@ -12,7 +12,9 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; docs/spec/0032-brigade-shared-view.md, S3).
-  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, isBack, lookOf, resetsIn, sessionsView } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, isBack, resetsIn, sessionsView } = viewModel;
+  // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
+  const { checkView, OTHER_VERSION } = viewShape;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
   // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
@@ -40,6 +42,7 @@
   let lead; // the lead that the page was opened for or the owner chose, in fallback mode alone
   let mustPick = false;
   let hasEnded = false;
+  let isOther = false; // whether the newest answer was of a shape this page does not read
   let isDocked; // whether the page stands beside the chat, once it was told
   let counts; // all that it holds while it stands in the chat
   let refusal; // why the newest question to the service was refused
@@ -81,7 +84,7 @@
   // --- a card, and what is drawn of it (C5, C6) ---
 
   /** Gives each card the `uid` it had before, as a title alone does not tell two cards apart. */
-  function recognise(cards) {
+  function recognise(cards, rows) {
     const before = ui.known;
     const taken = new Set();
     const take = found => {
@@ -94,7 +97,7 @@
       const gainedOrLost = () => only(cards, title) && only(before, title) && before.find(one => !taken.has(one.uid) && one.title === title && (one.id === undefined || member === undefined));
       return { uid: exact[index] ?? take(gainedOrLost() || undefined) ?? ++uids, title, id: member?.id };
     });
-    return cards.map((card, index) => ({ ...card, uid: ui.known[index].uid, look: lookOf(card) }));
+    return cards.map((card, index) => ({ ...card, uid: ui.known[index].uid, look: { word: card.word, group: card.group }, pulls: (card.pulls ?? []).map(pull => ({ ...rowOf(rows, card.title, pull), ...pull })) }));
   }
 
   // --- asking the service ---
@@ -176,6 +179,7 @@
   function drop() {
     ui = fresh();
     snap = mic = undefined;
+    isOther = false;
     texts.clear();
     still.clear();
   }
@@ -217,7 +221,16 @@
     render();
   }
 
-  function take(data, mine) {
+  function take(answer, mine) {
+    // Only the snapshot's known fields are drawn. With no lead there is no snapshot, only the leads to pick from.
+    const { view, failed = [] } = answer.activeLead ? checkView(answer) : { view: {} };
+    isOther = view === undefined;
+    if (isOther) {
+      stopWakes();
+      snap = undefined;
+      return render();
+    }
+    const data = { ...answer, ...view, failed };
     if (data.fallbackMode && lead === undefined && !mustPick && data.leads.length === 1) {
       lead = data.leads[0].lead;
       refresh();
@@ -232,7 +245,7 @@
     else if (data.mic === null && ++micGaps >= 2) mic = undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
-    snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined)) };
+    snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(data.pullRequests)) };
     snapAt = Date.now();
 
     for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
@@ -804,7 +817,7 @@
   function todo({ id, text, session, label, url, tickedAt }) {
     const place = `todo ${id}`;
     const isTicked = tickedAt !== undefined;
-    const off = isWaiting(place) || snap.errors.sessions !== undefined;
+    const off = isWaiting(place) || snap.header.errors.sessions !== undefined;
     const left = isTicked ? Math.max(0, Math.ceil((tickedAt + UNDO_FOR - now) / 1000)) : 0;
     if (left > 0) isAhead(now + 1000);
     const toggle = event => {
@@ -903,6 +916,11 @@
     ? h('span', { class: `verdict r-${review}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))
     : undefined;
   const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
+  /** Every pull request there is a row for, a stack's layers in place of its entry. */
+  const layersOf = groups => (groups ? pullRows(groups).flatMap(row => row.stack ?? [row]) : []);
+  /** The row of a card's pull request, which has its title, address and review. */
+  const rowOf = (rows, title, { number, repo }) =>
+    rows.find(row => row.cardTitle === title && row.number === number && (repo === undefined || row.repo === undefined || row.repo.toLowerCase() === repo.toLowerCase()));
 
   /** GRIM-415 (design B): one chip for a card's pull requests, their count and a count of each review
    *  mark. A press opens the row, which lists each of them. */
@@ -941,16 +959,15 @@
     h('span', { class: 'any' }, ui.undo.said), button('Undo', undoDismiss, { id: 'undo', look: 'text-button inline' }));
 
   function card(one, index, boxFor) {
-    const { uid, title, work, settings, since, look, member, quickAction: quick, pr } = one;
-    // GRIM-415: every pull request on the card; an older snapshot names the one in `pr` alone.
-    const pulls = one.pulls ?? (pr ? [{ number: pr }] : []);
+    const { uid, title, work, settings, since, look, member, quickAction: quick, pulls } = one;
     const place = `card ${uid}`;
     const box = boxFor?.(uid, title);
     const isOpen = ui.openCards.has(uid);
     const asked = ui.question?.uid === uid ? ui.question : undefined;
-    const row = pr && pullRows(snap.pullRequests).find(({ number, cardTitle }) => cardTitle === title && number === pr);
     const doing = ui.busy.get(place)?.word;
     const label = (text, word) => (doing === word ? word : text);
+    /** Whether the service would take this act now for the card's member. */
+    const canDo = act => member?.acts.includes(act) === true;
     // The focus stays on whichever opener was pressed: the name or the chip.
     // A click handler hands in its event, so only a string names the opener.
     const open = opener => {
@@ -987,11 +1004,11 @@
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
           member?.harness,
           ...usageFacts(one))),
-          pulls.length === 1 && h('span', { class: 'pill side' }, link(place, pulls[0].url ?? row?.url, 'pull', pullIcon(pulls[0].state ?? row?.state ?? one.prState ?? 'open'), `#${pulls[0].number}`), reviewMark(pulls[0].review ?? row?.review)),
+          pulls.length === 1 && h('span', { class: 'pill side' }, link(place, pulls[0].url, 'pull', pullIcon(pulls[0].state), `#${pulls[0].number}`), reviewMark(pulls[0].review)),
           pulls.length > 1 && pullChip(pulls, isOpen, () => open(`chip-${uid}`), title, `chip-${uid}`)),
         isOpen && h('div', { key: 'open' },
           pulls.length > 1 && h('ul', { key: 'pulls', class: 'card-pulls' }, pulls.map(pull => h('li', { key: pull.number, class: 'card-pull' },
-            pullIcon(pull.state ?? 'open'),
+            pullIcon(pull.state),
             // As a Pull requests row: the title on its own line, then its mark and number under it.
             h('div', { class: 'grow' },
               link(`${place} ${pull.number}`, pull.url, 'any', pull.title ?? `#${pull.number}`),
@@ -1000,15 +1017,14 @@
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
-          asked?.kind !== 'stop' && member?.canOpen && small(member.isLive
+          asked?.kind !== 'stop' && canDo('open') && small(member.isLive
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
-            member?.canOpen && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isWaiting(place) }),
-            member?.isLive && (member.leadGone
-              ? button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), look: 'button main' })
-              : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
+            canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isWaiting(place) }),
+            canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), look: 'button main' }),
+            canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' }),
             canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group)))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
@@ -1017,7 +1033,7 @@
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
         noteAt(place),
-        isOpen && member?.hasMessages && written(member)));
+        isOpen && member && written(member)));
   }
 
   /** Strips leading and trailing blank lines without touching internal line breaks. */
@@ -1089,8 +1105,9 @@
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
   function sessions() {
-    const { errors, requests } = snap;
+    const { header: { errors }, requests } = snap;
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
+    const isUnread = snap.failed.some(field => /^(cards|todos|requests|ownerList)\b/.test(field));
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     // The groups, their counts and hints, decided as the pane decides them (spec 0032, S4).
@@ -1121,7 +1138,7 @@
       render();
     };
     return [
-      errors.sessions !== undefined && damaged(isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
+      errors.sessions !== undefined && damaged(isUnread ? `Part of this tab can't be shown: ${errors.sessions}.` : isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
       group('you', view.groups[0].title, view.groups[0].count, { isYours: true },
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
@@ -1141,10 +1158,10 @@
   // --- Pull requests (G1 to G4) ---
 
   function pulls() {
-    const { errors, pullRequests: groups, cards } = snap;
+    const { header: { errors }, pullRequests: groups, cards } = snap;
     if (errors.pullRequests !== undefined) return [damaged(`Pull requests can't be shown: ${errors.pullRequests}.`)];
     const isDismissed = ({ cardTitle, number }) => {
-      const own = cards.filter(({ title, pr, prs }) => title === cardTitle && (prs ?? [{ pr }]).some(p => p.pr === number));
+      const own = cards.filter(({ title, pulls }) => title === cardTitle && pulls.some(pull => pull.number === number));
       return own.length > 0 && own.every(({ uid }) => ui.dismissed.has(uid));
     };
     const pull = ({ number, state, title, cardTitle, counts, repo, age: old, url, review }) => {
@@ -1298,7 +1315,7 @@
   }
 
   function decisions() {
-    if (!snap.decisions) return [damaged(`Decisions can't be shown: ${snap.errors.decisions}.`)];
+    if (!snap.decisions) return [damaged(`Decisions can't be shown: ${snap.header.errors.decisions}.`)];
     const { flagged, history, counts, hasMoreHistory } = snap.decisions;
     const isSearching = ui.search.trim() !== '';
     if (counts.history === 0 && !isSearching) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
@@ -1591,6 +1608,7 @@
   function page() {
     if (isDocked === false) return [inChat()];
     if (hasEnded) return whole(passage(host.words.end));
+    if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));

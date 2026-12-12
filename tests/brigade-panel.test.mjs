@@ -13,6 +13,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { assembleBrowserPage, assemblePage } from '../brigade/panel/assemble.ts';
+import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
+import { cardLook } from '../brigade/view-model.mjs';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
@@ -21,6 +23,8 @@ const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
 const script = scriptOf(assemblePage());
 const browserScript = scriptOf(assembleBrowserPage().html);
 
+const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
@@ -28,7 +32,7 @@ const browserScript = scriptOf(assembleBrowserPage().html);
  */
 async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), ...options } = {}) {
   const snapshot = {
-    fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
+    fallbackMode: false, activeLead: LEAD, linearSlug: null, header: headerOf(), cards: [], todos: [], requests: [], ownerList: [], usage: [],
     pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
     autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
@@ -54,16 +58,65 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
   };
   const opened = await openDocument({
     script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
-    tools: { panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools }, ...options,
+    tools: { panel_member_messages: () => ({ messages: [], isCut: false }), panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools }, ...options,
   });
   return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
 }
 
-const member = (name, more = {}) => ({ id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more });
-const card = (title, more = {}) => ({ title, work: `${title} does its work`, settings: 'GPT, high', status: 'idle', word: 'idle', group: 'working', since: 0, member: member(title), ...more });
+/** A member as the service gives it, with the acts it would take. */
+const member = (name, { canOpen = false, ...more } = {}) => {
+  const one = { id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more };
+  return { acts: [...(one.isLive ? [one.leadGone ? 'take_over' : 'stop'] : []), ...(canOpen ? ['open'] : [])], ...one };
+};
+/** A card as the service gives it, with its final look. */
+const card = (title, { word = 'idle', ...more } = {}) => {
+  const one = { title, work: `${title} does its work`, settings: 'GPT, high', status: word, since: 0, member: member(title), ...more };
+  return { ...one, ...cardLook({ status: word, state: one.member?.state, isCard: one.settings !== undefined }) };
+};
+/** A card's pull requests, as it names them. The rest of each is in its row. */
+const pullsOf = (...numbers) => numbers.map(number => ({ number: String(number), state: 'open' }));
 const ask = (title, quickDigest = 'q1') => card(title, { quickAction: { action: 'ask', label: 'Ask', line: `What does ${title} need from me?`, quickDigest } });
-const request = (input = 'npm test', more = {}) => ({ id: 'r1', member: 'm1', name: 'tide-tables', kind: 'execute', title: 'Run the tests', options: [], input: input.slice(0, 2000), fullLength: input.length, detailLoaded: false, firstSeenAt: 0, ...more });
+const request = (input = 'npm test', more = {}) => ({ id: 'r1', member: 'm1', name: 'tide-tables', kind: 'execute', title: 'Run the tests', options: [], input: input.slice(0, 2000), fullLength: input.length, detailLoaded: false, firstSeenAt: 0, canAllow: true, ...more });
 const HALF = 500;
+
+// --- the snapshot it draws (docs/adr/0077; docs/spec/brigade-panel/04-claims.md, C61 and C62) ---
+
+test('C61: the page draws the word and group a card comes with, and works none out from its member', async () => {
+  const { seen } = await openPage({ cards: [{ ...card('a', { member: member('a', { state: 'failed', isLive: false }) }), word: 'done', group: 'finished' }, { ...card('b'), word: 'failed', group: 'working' }] });
+  assert.match(seen(), /Working and idle1/);
+  assert.match(seen(), /b does its workfailed/);
+  assert.match(seen(), /Done and stopped1/);
+});
+
+test('C62: a field the page does not know is ignored, and a snapshot of another major draws one line and no lead data', async () => {
+  const held = Object.assign(card('tide-tables'), { later: { more: 1 } });
+  const opened = await openPage({ cards: [held], weather: [1] });
+  assert.match(opened.seen(), /tide-tables/);
+  opened.snapshot.header = { ...headerOf(), schema: 'brigade.view/2' };
+  await opened.passed(2500);
+  assert.equal(opened.seen(), OTHER_VERSION);
+  opened.snapshot.header = headerOf();
+  await opened.passed(2500);
+  assert.match(opened.seen(), /tide-tables/, 'it draws again once the service is this version');
+});
+
+test('C62: a section of another form is told of in its tab, and the rest still draws', async () => {
+  const { seen, press } = await openPage({ cards: [card('tide-tables')], todos: [{ id: 7 }], usage: 'none' });
+  assert.match(seen(), /Part of this tab can't be shown: todos\[0\]\.id came in a form that is not known here\./);
+  assert.match(seen(), /tide-tables/);
+  await press('tab-pulls');
+  assert.doesNotMatch(seen(), /can't be shown/);
+});
+
+test('each button of a card\'s member is one of its acts, and no look at the snapshot takes one', async () => {
+  const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
+  for (const [acts, wanted] of [[[], []], [['stop'], ['Stop']], [['take_over'], ['Take over']], [['open', 'stop'], ['Open in Codex', 'Stop']], [['later'], []]]) {
+    const opened = await openPage({ cards: [card('crane-hours', { member: member('crane-hours', { acts }) })] });
+    await opened.press('crane-hours');
+    assert.deepEqual(buttonsOf(opened), ['crane-hours', ...wanted, 'Dismiss']);
+    assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))].filter(tool => !['panel_snapshot', 'panel_member_messages', 'panel_next_wake'].includes(tool)), []);
+  }
+});
 
 // --- what reaches the page ---
 
@@ -703,11 +756,11 @@ function writer(messages, isCut = false) {
 }
 const AT = Date.parse('2026-12-03T14:00:00Z');
 const wrote = (...texts) => texts.map((text, index) => ({ n: index + 1, at: AT, text }));
-const writes = (name, more = {}) => card(name, { member: member(name, { hasMessages: true, ...more }) });
+const writes = (name, more = {}) => card(name, { member: member(name, more) });
 
 test('0026 claim 6: an opened row shows the newest three messages first, adds older ones at a press, and shows one that grew', async () => {
   const { kept, asked, tools } = writer(wrote(...Array.from({ length: 15 }, (_, i) => `m${i + 1}.`)), true);
-  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables'), card('claude')] }, { tools });
+  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables')] }, { tools });
   const shown = () => root.querySelectorAll('.written').map(node => node.textContent);
   await passed(5000);
   assert.deepEqual(asked, [], 'a closed row asks for nothing');
@@ -727,9 +780,8 @@ test('0026 claim 6: an opened row shows the newest three messages first, adds ol
 
   const before = asked.length;
   await press('tide-tables');
-  await press('claude');
   await passed(10_000);
-  assert.equal(asked.length, before, "a closed row, and a member whose messages the service never had");
+  assert.equal(asked.length, before, 'a row that is closed again');
   assert.equal(root.querySelectorAll('h4').length, 0);
 });
 
@@ -798,7 +850,7 @@ test('GRIM-241: leading and trailing blank lines are trimmed and blank entries a
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
   const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const states = ['open', 'draft', 'merged', 'closed'];
-  const { root, press } = await openPage({ cards: states.map((_, index) => card(`s${index + 1}`, { pr: index + 1 })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(index + 1, state)]])) });
+  const { root, press } = await openPage({ cards: states.map((state, index) => card(`s${index + 1}`, { pulls: [{ number: String(index + 1), state }] })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(String(index + 1), state)]])) });
   const names = look => root.querySelectorAll(look).map(({ textContent }) => textContent);
   assert.deepEqual(names('.pull'), states.map((state, index) => `${state} pull request #${index + 1}`));
   for (const state of states) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
@@ -808,8 +860,8 @@ test('C7 and G2: a pull request says its state in its icon and in its name', asy
 
 test('GRIM-415 C54: dismissing a card hides the rows of every pull request it carries, and only its own', async () => {
   const row = (number, cardTitle) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
-  const failed = card('relaunch', { word: 'working', member: member('relaunch', { state: 'failed', isLive: false }), pr: '994', prs: [{ pr: '994' }, { pr: '999' }] });
-  const { root, press } = await openPage({ cards: [failed, card('tide', { pr: '7' })], pullRequests: { open: [row('994', 'relaunch'), row('999', 'relaunch'), row('7', 'tide')], draft: [], merged: [], closed: [] } });
+  const failed = card('relaunch', { word: 'working', member: member('relaunch', { state: 'failed', isLive: false }), pulls: pullsOf(994, 999) });
+  const { root, press } = await openPage({ cards: [failed, card('tide', { pulls: pullsOf(7) })], pullRequests: { open: [row('994', 'relaunch'), row('999', 'relaunch'), row('7', 'tide')], draft: [], merged: [], closed: [] } });
   await press('Dismiss relaunch');
   await press('tab-pulls');
   const shown = root.querySelectorAll('.pull-row').map(({ textContent }) => textContent);
@@ -818,11 +870,10 @@ test('GRIM-415 C54: dismissing a card hides the rows of every pull request it ca
 });
 
 test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press lists each with its mark, one draws a pill, and Pull requests marks each row', async () => {
-  const pull = (number, review, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review });
-  const row = (number, cardTitle, review) => ({ ...pull(number, review), cardTitle, repo: 'acme/harbour' });
-  const many = card('relaunch', { pr: '994', pulls: [pull('994', 'owner'), pull('999', 'changes'), pull('1000', undefined, 'draft')] });
-  const one = card('tide', { pr: '7', pulls: [pull('7', 'commented')] });
-  const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [], merged: [], closed: [] } });
+  const row = (number, cardTitle, review, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review, cardTitle, repo: 'acme/harbour' });
+  const many = card('relaunch', { pulls: [...pullsOf(994, 999), { number: '1000', state: 'draft' }] });
+  const one = card('tide', { pulls: pullsOf(7) });
+  const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [row('1000', 'relaunch', undefined, 'draft')], merged: [], closed: [] } });
   const chip = root.querySelector('.pull-chip');
   assert.equal(chip.getAttribute('aria-expanded'), 'false');
   assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 1 approved by you, 1 changes asked: show them for relaunch');
@@ -841,8 +892,7 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
 });
 
 test('GRIM-417: a card keeps its title above, its work and facts at the left, and its pill or chip beside them', async () => {
-  const pull = number => ({ number, state: 'open', title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}` });
-  const { root } = await openPage({ cards: [card('relaunch', { pr: '1', pulls: [pull('1'), pull('2')] }), card('tide', { pr: '7', pulls: [pull('7')] }), card('calm')] });
+  const { root } = await openPage({ cards: [card('relaunch', { pulls: pullsOf(1, 2) }), card('tide', { pulls: pullsOf(7) }), card('calm')] });
   const subs = root.querySelectorAll('.sub');
   assert.equal(subs.length, 3, 'every card has the block under its title');
   assert.deepEqual(subs.map(sub => sub.kids.map(kid => kid.getAttribute('class'))), [['lines', 'pull-chip side'], ['lines', 'pill side'], ['lines']], 'the chip or the pill after the work and facts, and nothing at the right with no pull request');
@@ -852,7 +902,7 @@ test('GRIM-417: a card keeps its title above, its work and facts at the left, an
 test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
   const layer = (number, review) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
   const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
-  const { root, press } = await openPage({ cards: [card('relaunch', { pr: '1', prs: [{ pr: '1' }, { pr: '2' }, { pr: '3' }] })], pullRequests: { open: [top, layer('9')], draft: [], merged: [], closed: [] } });
+  const { root, press } = await openPage({ cards: [card('relaunch', { pulls: pullsOf(1, 2, 3) })], pullRequests: { open: [top, layer('9')], draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
   assert.equal(root.querySelectorAll('.pull-row').length, 2);
   assert.equal(root.querySelectorAll('.stack').length, 1);
@@ -865,7 +915,7 @@ test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the t
 test('GRIM-415 C59: a layer on another card names that card, and a dismissed card\'s layer splits its stack where it stood', async () => {
   const layer = (number, cardTitle, state = 'open') => ({ number, state, title: `Pull ${number}`, cardTitle, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const top = { ...layer('3', 'c'), stack: [layer('1', 'a'), layer('2', 'b', 'draft'), layer('3', 'c', 'draft')] };
-  const cards = ['a', 'b', 'c'].map((title, n) => card(title, { pr: String(n + 1), ...(title === 'b' ? { word: 'working', member: member(title, { state: 'failed', isLive: false }) } : {}) }));
+  const cards = ['a', 'b', 'c'].map((title, n) => card(title, { pulls: pullsOf(n + 1), ...(title === 'b' ? { word: 'working', member: member(title, { state: 'failed', isLive: false }) } : {}) }));
   const { root, press } = await openPage({ cards, pullRequests: { open: [top], draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
   const said = root.querySelectorAll('.stack-layer').map(({ textContent }) => textContent);
@@ -1305,7 +1355,7 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
 
 // --- spec 0033, S5.2: the owner's list under Waiting on you ---
 const entry = (input = 'npm publish', more = {}) => ({
-  ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: '2026-12-06T10:00:00.000Z', isCut: false, isKept: true, canAllow: true, ...more,
+  ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: Date.parse('2026-12-06T10:00:00.000Z'), isCut: false, isKept: true, canAllow: true, ...more,
 });
 
 test('0033 claim 15: in the app an entry of the owner\'s list waits on you, with Allow after half a second and Leave', async () => {

@@ -22,7 +22,7 @@ import {
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
 import type { Pair, Roster } from './types'
 import {
-  prAnswer,
+  cardPrs, prAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import type { Moves } from './view.ts'
@@ -133,8 +133,10 @@ export function stateOf(pane: PaneNow): LeadState {
   const { roster, log, level } = pane
   const todos = new Set(roster?.todos.map(({ id }) => id))
   const entries = new Set(log?.entries.map(({ id, at }) => markKey(pane.sid, id, at)))
-  const rows = (cards: Roster['cards']) => [...new Set(cards.flatMap(card => prAnswer(card, pane.base, pane.named) ?? []))]
   const cards = roster?.cards ?? []
+  // Each pull request of each card: a card may carry several (GRIM-415).
+  const prs = cards.flatMap(cardPrs)
+  const rows = (some: typeof prs) => [...new Set(some.flatMap(pr => prAnswer(pr, pane.base, pane.named) ?? []))]
   return {
     name: oneLine(pane.name ?? '', 80),
     ...(roster === undefined ? {} : { roster }),
@@ -144,8 +146,8 @@ export function stateOf(pane: PaneNow): LeadState {
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
     moves: [...pane.moves].filter(([title]) => cards.some(card => card.title === title)).map(([name, value]) => ({ name, value })),
     pulls: {
-      base: rows(cards.filter(card => card.repo === undefined)),
-      named: rows(cards.filter(card => card.repo !== undefined)),
+      base: rows(prs.filter(pr => pr.repo === undefined)),
+      named: rows(prs.filter(pr => pr.repo !== undefined)),
       ...(pane.pinned === undefined ? {} : { pinned: pane.pinned }),
       isDown: pane.isDown,
     },

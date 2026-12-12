@@ -6,7 +6,7 @@
 // level stay the owner's (`isOwnersPress`). A page in a browser has signed in
 // (docs/spec/0021-brigade-panel-browser.md, S4).
 
-import { LEVEL_NAMES, markKey, MAX_ENTRIES } from '../decisions.ts'
+import { LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry } from '../decisions.ts'
 import { assemblePage, HOST_MARK } from '../panel/assemble.ts'
 import { chatLink } from '../dispatch.ts'
@@ -22,10 +22,11 @@ import { readMic, stopMic, writeMicCommand } from './mic.ts'
 import type { Opener } from './opener.ts'
 import { FILE_RULE, LEAD_TOOLS, PANEL_URI, TOOLS_FOR } from './panel-tools.ts'
 import type { Tool } from './panel-tools.ts'
-import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
+import { countsOf, entryKey, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
 import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
 import type { SeatLead, Seats } from './seats.ts'
+import { openSnapshots } from './snapshot.ts'
 import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
@@ -109,6 +110,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
+  const snapshots = openSnapshots(files.error)
   /** What the pages of one connection were shown. */
   const askedInApp = new WeakMap<Caller, Asked>()
   /** What each page in a browser was shown. One page's loading allows nothing from another. */
@@ -356,8 +358,12 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   function snapshot(asker: Asker | undefined, args: Args) {
     const linearSlug = ownSlug() ?? null
     if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
-    const { lead, who, sources } = asker
-    return { activeLead: lead, linearSlug, ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    const { lead, who, sources, press } = asker
+    const gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    // A Claude Code lead's calls name no conversation.
+    const view = snapshots.seal(members.leadIdOf(who, press ? undefined : lead), 'page', gathered)
+    // A page that was open before the snapshot had a header reads `errors` here.
+    return { activeLead: lead, linearSlug, errors: view.header.errors, ...view }
   }
 
   /** The entries on the owner's list of these members (spec 0033, S5.1). */
@@ -451,7 +457,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     if (!state || digest !== undefined || !Array.isArray(ids) || ids.length < 1 || ids.length > most) return { error: PANEL_REFUSALS.action }
     const log = logOf(lead)
     if ('error' in log) return log
-    const entries = (log.value?.entries ?? []).filter(({ id, at }) => ids.includes(markKey(lead, id, at)))
+    const entries = (log.value?.entries ?? []).filter(entry => ids.includes(entryKey(entry)))
     return entries.length === new Set(ids).size ? { value: { state, entries } } : { error: LEAD_REFUSALS.entry }
   }
 
