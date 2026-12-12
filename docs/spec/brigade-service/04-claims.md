@@ -32,6 +32,8 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C6.** A signal, an uncaught error or an unhandled rejection writes a log line as the service ends. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L627), "a signal, an uncaught error and an unhandled rejection each write a line…".
 
+**C71.** When no service answers, a shim starts the one of the newest installed copy it finds in the apps' own plugin folders, and its own copy's when that one does not answer within 5 seconds; a test copy starts its own alone. A copy that Claude Code's cache still holds but its list does not name is not installed. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L844), "an older copy starts the newest installed copy's service, its own when that one…" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L872), "the newest installed copy is found in each app's own place, and a folder that…".
+
 ## Callers
 
 **C7.** A connection from inside a live member's worktree, or with its id, is that member, and a member whose program the service runs cannot pass for the mod. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L109), "a connection from inside a live member's worktree, or with its id, is that member" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L660), "a member whose program the service runs cannot pass for the mod".

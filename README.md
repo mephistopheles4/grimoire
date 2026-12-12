@@ -280,7 +280,8 @@ this can happen after any release. To have another app start the service, update
 app's plugin, close every session that has the plugin, wait ten minutes, and open that
 app first.
 
-When the plugins' versions differ, a session of the newer one restarts the service in
+When the plugins' versions differ, any session starts the service from the newest
+installed copy. If an older service already runs, a session of the newer one restarts it in
 its version once no member needs the old one, and works with the old one until then.
 Sessions of the older plugin keep working with the restarted service, which tells each
 of them once that its copy is older and how to update it. The session that started a

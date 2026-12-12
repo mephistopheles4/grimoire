@@ -11,8 +11,8 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { nextRenewSecret, renewMessage } from '../pane-key.ts'
 import { NO_SERVICE } from '../start-run.ts'
-import { copyPrint, isNewer } from './copies.ts'
-import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
+import { copyPrint, isNewer, newerCopy } from './copies.ts'
+import { isTestCopy, MEMBER_VARIABLE, ownPlace, VERSION, versionAt } from './names.ts'
 import type { Place } from './names.ts'
 import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
 import type { Host } from './wire.ts'
@@ -78,15 +78,17 @@ function proofHolds(secret: string, nonce: unknown, mac: unknown): boolean {
 // reach it. `detached` alone does not give that on Windows. The service's working
 // folder is its own, because a process holds its working folder open there and
 // the shim's may be a worktree.
-function launch(place: Place): void {
+function launch(place: Place, main: string): void {
   mkdirSync(place.folder, { recursive: true })
-  const child = spawn(process.execPath, [MAIN, 'launch', place.folder, place.address], { cwd: place.folder, detached: true, stdio: 'ignore', windowsHide: true })
+  const child = spawn(process.execPath, [main, 'launch', place.folder, place.address], { cwd: place.folder, detached: true, stdio: 'ignore', windowsHide: true })
   child.on('error', () => {})
   child.unref()
 }
 
 /** Serves one harness session. Settles when the harness closes standard input. */
 export function runShim({ member, host, place = ownPlace(), version = VERSION, build }: ShimOptions): Promise<void> {
+  /** Read once, as an app may remove this copy while the shim runs. */
+  const isTest = isTestCopy()
   /** What the harness sent and no service has been given yet. */
   let queue: string[] = []
   /** The ids of the requests with no answer yet. */
@@ -139,15 +141,18 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
     queue = []
   }
 
-  // Connects, and starts a service when none answers.
+  // Connects, and starts a service when none answers: that of the newest installed copy, so that an older copy brings
+  // back no older service (GRIM-227). If that one does not answer in time, this copy's own. A test copy starts its own alone.
   async function reach(): Promise<net.Socket | undefined> {
     let started = 0
+    let isFirstStart = true
     for (const deadline = Date.now() + PATIENCE_MS; Date.now() < deadline; await sleep(RETRY_MS)) {
       const socket = await greet()
       if (socket) return socket
       if (Date.now() - started > START_AGAIN_MS) {
         started = Date.now()
-        launch(place)
+        launch(place, (isFirstStart && !isTest && newerCopy(versionAt())?.main) || MAIN)
+        isFirstStart = false
       }
     }
     return undefined

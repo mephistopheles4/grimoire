@@ -20,7 +20,8 @@
 
 Each harness starts a shim as its MCP server. The shim passes each message to
 the account's one service over a pipe, and starts the service when none
-answers. The service outlives the session that started it and exits when no
+answers, from the newest copy of the plugin an app has installed, so an older
+session brings back no older service. The service outlives the session that started it and exits when no
 connection or member needs it. A test copy of the plugin gets its own service
 and data folder, so a new version can be tried while sessions use the
 installed one. A newer shim gets a service of its version once no member is
