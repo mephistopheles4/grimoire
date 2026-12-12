@@ -13870,7 +13870,8 @@ async function movedWorld(on: On, $: any) {
   return { w, seen }
 }
 
-test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes', async ($, on) => {
+// Its 20 minutes of polls take up to 5 s on a slow Windows machine, so it gets longer than the 5 s of the others.
+test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes', { timeoutMs: 30000 }, async ($, on) => {
   const { w, seen } = await movedWorld(on, $)
   expect(prNotes(seen)).toEqual([])
   // The reminder goes a read or two after the move; 15 minutes on from it, it wakes the lead.
