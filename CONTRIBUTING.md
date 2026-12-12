@@ -586,7 +586,7 @@ belongs in an ADR, a change log or a dated log (`docs/logs/`), never in the doc.
 
 [`docs/spec/`](docs/spec/README.md) holds four documents for each part, which say
 what it does today. The check fails a citation of a claim that its part does not
-define.
+define, and a claim number that a part defines twice.
 
 ## What a good patch looks like
 

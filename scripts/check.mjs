@@ -41,7 +41,8 @@
 //    reason, and a skill entry no broader than the root's.
 //    7a. No two paths under skills/ differ only in case.
 //    7b. The SkillSpector allowance is well formed and names files that exist.
-//    7c. A citation of a part's claim names a defined ID.
+//    7c. A citation of a part's claim names a defined ID, and a part defines
+//        each ID once.
 // 8. The test suite passes. `node --test` ships with Node, so the tests cost no
 //    dependency and this stays one command.
 
@@ -1734,7 +1735,8 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
   }
 }
 
-// 7c. An explicit citation must name a claim its part defines.
+// 7c. An explicit citation must name a claim its part defines, and a part
+// defines each ID once: a citation of one defined twice has two meanings.
 const partSet = new Set(trackedParts);
 if (trackedFiles.has('docs/spec/README.md')) {
   let inParts = false;
@@ -1757,8 +1759,17 @@ if (parts.length && trackedFiles.size) {
     const definitions = trackedFiles.has(claimsRel)
       ? readFileSync(join(root, 'docs', 'spec', part, '04-claims.md'), 'utf8')
       : '';
-    const ids = Array.from(definitions.matchAll(/^\*\*C(\d+)\.\*\*/gm), match => match[1]);
-    claimsByPart.set(part, new Set(ids));
+    const linesById = new Map();
+    for (const [index, text] of definitions.split('\n').entries()) {
+      const id = /^\*\*C(\d+)\.\*\*/.exec(text)?.[1];
+      if (id) linesById.set(id, [...(linesById.get(id) ?? []), index + 1]);
+    }
+    claimsByPart.set(part, new Set(linesById.keys()));
+    const highest = Math.max(...Array.from(linesById.keys(), Number));
+    for (const [id, lines] of linesById) {
+      if (lines.length === 1) continue;
+      fail(`${shown(claimsRel)} defines C${id} more than once, on lines ${lines.slice(0, -1).join(', ')} and ${lines.at(-1)}.\nNEXT: Keep C${id} for the oldest of them. Give each other one a number that no claim has, here or in an open pull request (this file's highest number is C${highest}), and change the citations that mean it.`);
+    }
   }
 
   const citation = new RegExp(`\\b(${parts.map(part => RegExp.escape(part)).join('|')}) C(\\d+)\\b`, 'g');

@@ -6,6 +6,8 @@
 
 **C2.** A citation of a part's claim that the part does not define fails. Test: [`tests/spec-claims.test.mjs`](../../../tests/spec-claims.test.mjs#L10), "a defined claim passes, and deleting it breaks its tracked citation".
 
+**C20.** A claim number that a part defines more than once fails, and the failure names each line. Test: [`tests/spec-claims.test.mjs`](../../../tests/spec-claims.test.mjs#L60), "a claim number defined twice in one part fails and names each line; the…".
+
 **C3.** Every test a workflow runs has a route through an athanor command. Test: [`tests/check-ci-routes.test.mjs`](../../../tests/check-ci-routes.test.mjs#L24), "a test CI runs with no athanor route fails the check, each one named".
 
 **C4.** Each table of refusals and each skill script that the test lists gives a refusal its next step, printed last. Test: [`tests/refusal-next.test.mjs`](../../../tests/refusal-next.test.mjs#L20), "each table of refusals gives every refusal in it a next step, and no other key" · [`tests/refusal-next.test.mjs`](../../../tests/refusal-next.test.mjs#L165), "a refusal from each skill script says what failed, then its next step on the…".
