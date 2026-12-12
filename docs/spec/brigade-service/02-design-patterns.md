@@ -38,7 +38,7 @@ otherwise, and a stranger when the id is unknown. A lead's first call of any
 tool mints its Brigade id, and a later call with the same conversation id, or
 `join_as_lead` with the id, is that lead again. What a caller may see and
 steer follows from that: a lead steers the members it started or took over,
-and a member's connection never gets `answer`, `take_over` or `admit`. A
+and a member's connection never gets `view`, `answer`, `take_over` or `admit`. A
 stranger may call nothing.
 [Who may do what](../../security/brigade.md#the-brigade-service) ·
 [Lead id decision](../../adr/0051-a-lead-is-whoever-names-its-brigade-id.md)
@@ -185,9 +185,11 @@ the decided design, and each part comes with its ticket:
 - The page holds one call at a time, in an app and in a browser. The other
   adapters hold one once they read the snapshot.
 - A Claude Code lead's mod reports its state, signed with its pane key, when it
-  changed, with or without a page. Today only the panel in a browser draws it.
-- The lead has no `view` tool yet: GRIM-440. The snapshot's lead form and its
-  cap are in the code and tested.
+  changed, with or without a page. The panel in a browser and the
+  lead's own `view` read it.
+- The lead's `view` answers for a lead on every harness. It says
+  that the roster, log and level are not there for a lead that names no
+  conversation and whose mod has reported nothing.
 - The Claude Code pane still reads its own files and the dispatch records, and
   runs `gh` itself: GRIM-442, GRIM-443 and GRIM-444, one for each tab.
 

@@ -20,15 +20,17 @@ import type { HeldFor } from './holds.ts'
 import { metaOfChat } from './hosts.ts'
 import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
+import { openLeadView } from './lead-view.ts'
 import { OWNER_ENTRY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { readMic, stopMic, writeMicCommand } from './mic.ts'
 import type { Opener } from './opener.ts'
 import { FILE_RULE, LEAD_TOOLS, PANEL_URI, TOOLS_FOR } from './panel-tools.ts'
 import type { Tool } from './panel-tools.ts'
-import { countsOf, entryKey, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
+import { countsOf, entriesOf, entryFields, entryKey, ownSlug, requestFields, requestsOf, viewOf } from './panel-view.ts'
 import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
+import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
 import { openSnapshots } from './snapshot.ts'
 import { PLAN_KEYS } from './usage.ts'
@@ -47,6 +49,8 @@ export type Panel = {
   read(who: Caller, uri: unknown): object[] | undefined
   /** Runs one of `panelTools`. */
   call(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer>
+  /** Answers one call of the lead's `view`, for a lead on any harness (./lead-view.ts). */
+  view(who: Caller, from: { lead?: string } | { refused: string }, args: Args): Answer
   /** Answers one call of a page in a browser, `{ tool, inputs }` as it came. With no data nobody can tell what it did. */
   callInBrowser(body: unknown, page: object): Promise<{ data?: object } | { refused: string }>
   /** How many calls wait for a change of what they show. They hold up no restart. */
@@ -127,9 +131,9 @@ export type Asker = {
   isModel?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; wakes?: Wakes }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of'>; wakes?: Wakes }
 
-export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, wakes }: Parts): Panel {
+export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
   const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
@@ -358,7 +362,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       case 'panel_member_messages':
         return written(own, args)
       case 'panel_answer_entry': {
-        const entry = entriesOf(own).find(({ id }) => id === args.entry)
+        const entry = ownEntries(own).find(({ id }) => id === args.entry)
         if (!entry) return { refused: REFUSALS.entry }
         return steer(OWNER_ENTRY, { entry: args.entry, decision: args.decision })
       }
@@ -421,27 +425,16 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return done({ ...beside, activeLead: lead, linearSlug, errors: view.header.errors, ...view })
   }
 
-  /** The entries on the owner's list of these members (spec 0033, S5.1). */
-  const entriesOf = (own: readonly DispatchRecord[]) => members.ownerEntries().filter(entry => own.some(({ id }) => id === entry.member))
+  const ownEntries = (own: readonly DispatchRecord[]) => entriesOf(members.ownerEntries(), own)
 
   // Shown as a request is.
   function shownEntries({ who, lead, asked, sources }: Asker) {
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead)
-    return entriesOf(sources.members.of(who.connection, lead)).map(({ id, member, name, kind, title, lines, isCut, input, note, why, at }) => {
-      const seen = ofLead.get(id) ?? { firstSeenAt: Date.now(), isLoaded: false }
-      ofLead.set(id, seen)
-      return {
-        id, member, name, kind, title, lines, why, at, ...(note ? { note } : {}),
-        // An entry from before a restart has no input: the service keeps none on disk.
-        input: (input ?? '').slice(0, MAX_SHOWN_INPUT),
-        fullLength: (input ?? '').length,
-        isCut,
-        isKept: input !== undefined,
-        detailLoaded: seen.isLoaded,
-        firstSeenAt: seen.firstSeenAt,
-        canAllow: !isCut && input !== undefined,
-      }
+    return entryFields(members.ownerEntries(), sources.members.of(who.connection, lead)).map(entry => {
+      const seen = ofLead.get(entry.id) ?? { firstSeenAt: Date.now(), isLoaded: false }
+      ofLead.set(entry.id, seen)
+      return { ...entry, detailLoaded: seen.isLoaded, firstSeenAt: seen.firstSeenAt }
     })
   }
 
@@ -449,25 +442,17 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const before = asked.get(lead)
     const now = Date.now()
     const own = sources.members.of(who.connection, lead)
-    const waiting = requestsOf(own)
+    const waiting = requestFields(own)
     // What the list's entries were shown stays too: a held request becomes an entry by the same id.
-    const kept = [...waiting.map(({ request: { id } }) => id), ...entriesOf(own).map(({ id }) => id)]
+    const kept = [...waiting.map(({ id }) => id), ...ownEntries(own).map(({ id }) => id)]
     const next = new Map(kept.map(id => [id, before?.get(id) ?? { firstSeenAt: now, isLoaded: false }]))
     asked.set(lead, next)
-    return waiting.map(({ member, request: { id, kind, title, input, inputLength, options } }) => ({
-      id, member: member.id, name: member.name, kind, title, options,
-      input: input.slice(0, MAX_SHOWN_INPUT),
-      fullLength: inputLength,
-      detailLoaded: next.get(id)?.isLoaded ?? false,
-      firstSeenAt: next.get(id)?.firstSeenAt,
-      // Nothing allows an input cut when held (spec 0033, S5.2).
-      canAllow: inputLength <= input.length,
-    }))
+    return waiting.map(request => ({ ...request, detailLoaded: next.get(request.id)?.isLoaded ?? false, firstSeenAt: next.get(request.id)?.firstSeenAt }))
   }
 
   function detail({ lead, asked }: Asker, own: readonly DispatchRecord[], request: unknown): PanelAnswer {
     const held = requestsOf(own).find(one => one.request.id === request)?.request
-    const listed = held ? undefined : entriesOf(own).find(({ id }) => id === request)
+    const listed = held ? undefined : ownEntries(own).find(({ id }) => id === request)
     const input = listed?.input ?? ''
     const found = held ?? (listed && { id: listed.id, input, inputLength: listed.isCut ? input.length + 1 : input.length })
     if (!found) return { refused: REFUSALS.request }
@@ -575,6 +560,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     read,
     held: holds.count,
     letGo: holds.letGo,
+    view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),
     call: (tool, who, args, signal, meta) => {
       if (!isDeliveringHost(who) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
       return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {

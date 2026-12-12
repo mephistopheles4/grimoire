@@ -115,7 +115,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 24);
+  assert.equal((await lead.tools()).length, 25);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
     assert.equal(tools.length, 19);
@@ -138,7 +138,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   assert.equal((await inside.tools()).length, 19);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 24);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 25);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 19);
@@ -1738,6 +1738,28 @@ test("GRIM-439: what a lead's mod reports before any page is open is what a page
   await other.report(ONE, shown());
   await other.open(TWO);
   assert.deepEqual((await (await web.signIn()).snapshot()).leads.map(one => one.lead), [ONE]);
+});
+
+test("C66: a Claude Code lead's view has what its own mod reported, and no other lead's", { timeout: 20000 }, async () => {
+  await serve();
+  const lead = await claude();
+  const other = await claude();
+  const row = { number: 7, title: 'A title from GitHub', state: 'open', additions: 1, deletions: 1, updatedAt: 1, repo: 'o/r' };
+  const state = shown({
+    roster: { cards: [card({ pr: '7' })], todos: [{ id: 't1', text: 'Read the log' }] }, log: logOf(decided()), level: { level: 2, setAt: 3000, goal: 'Ship it' },
+    pulls: { base: [row], named: [], pinned: 'o/r', isDown: false },
+  });
+  assert.deepEqual(await lead.report(ONE, state), {});
+  const text = await lead.call('view');
+  const view = JSON.parse(text.split('\n')[1]);
+  assert.deepEqual([view.cards.map(one => one.title), view.todos.length, view.decisions.history.length, view.autonomy], [['build-1'], 1, 1, { level: 2, setAt: 3000, goal: 'Ship it' }]);
+  assert.deepEqual([view.header.errors, view.header.omitted.map(({ at }) => at), view.pullRequests.open.map(({ number }) => number)], [{}, ['pullRequests.title'], ['7']]);
+  assert.ok(!text.includes(row.title));
+  assert.equal(await other.call('view'), `Refused: ${REFUSALS.viewNothing}.`);
+  // Two connections under one session id, each with its own report.
+  await other.report(ONE, shown({ roster: { cards: [card({ title: 'build-2' })], todos: [] } }));
+  const cards = async who => JSON.parse((await who.call('view', { section: 'cards' })).split('\n')[1]).cards.map(one => one.title);
+  assert.deepEqual([await cards(lead), await cards(other)], [['build-1'], ['build-2']]);
 });
 
 test("C64: a report that is not signed with its connection's own key, or was changed, is refused and changes nothing, and the seat takes none", { timeout: 20000 }, async t => {

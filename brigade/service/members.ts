@@ -357,6 +357,8 @@ export type Members = {
   ownerEntries(): Entry[]
   /** The Brigade id of the lead that this caller is, in this conversation when one is given, or '' when there is no such lead. */
   leadIdOf(caller: Caller, conversation?: string): string
+  /** The same, for a call by the lead's own model. Like any tool call of the lead's, it makes this conversation the lead's newest (0055, S3.1). */
+  leadIdOfCall(caller: Caller, conversation?: string): string
   /** What a member wrote, for the owner's eyes. Throws when it cannot be read. */
   messages(id: string): Kept
   /** A lead's members, its own and those it left behind (./leadership.ts). With no conversation, the connection itself leads, and has only those left behind that one of `cards` is about: none without them. */
@@ -487,7 +489,7 @@ export const digestOf = (input: string): string => createHash('sha256').update(i
 const linesOf = (input: string): number => input.split(/\r\n|\r|\n/).length
 
 /** The tools a member's connection is never offered. */
-export const LEAD_ONLY: ReadonlySet<string> = new Set(['answer', 'take_over', 'admit', 'join_as_lead'])
+export const LEAD_ONLY: ReadonlySet<string> = new Set(['view', 'answer', 'take_over', 'admit', 'join_as_lead'])
 
 /** The owner's press on an entry of the owner's list. No tool list has it: only the panel calls it, as the owner. */
 export const OWNER_ENTRY = 'owner_entry'
@@ -2307,6 +2309,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     messages: id => members.get(id)?.kept ?? files.messages(id),
     ownerEntries: () => ownerList.entries(),
     leadIdOf: (caller, conversation) => deliverersLead(caller, conversation)?.record.id ?? '',
+    leadIdOfCall: (caller, conversation) => actingLead(caller, conversation).leadId as string,
     of,
     figures: id => members.get(id)?.figures,
     untold,

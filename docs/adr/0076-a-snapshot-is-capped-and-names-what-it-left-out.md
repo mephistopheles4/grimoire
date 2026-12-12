@@ -17,7 +17,7 @@ Over its cap, the service cuts in a fixed order: history entries oldest first,
 then closed and then merged pull requests, then done cards' member figures, then done
 to-dos, then whole sections, `usage`, `decisions` and `pullRequests` in turn.
 Cards, waiting requests and the level are never cut, because they answer
-whether anything waits for the owner.
+whether anything waits for the owner, but for the last step below.
 
 When that is not enough, the last cuts take from what is said of them, and
 leave each card, request and open to-do in its place: the other cards' member
@@ -26,6 +26,14 @@ to-dos whose link has an address, and last a card's work, the title of a request
 or of an entry on the owner's list, and a to-do's text, each past 60 characters. Measured on 50 cards with three pull requests each, 50 to-dos and
 20 waiting requests, the lead's snapshot needs all of them to stay under its
 cap (GRIM-437).
+
+A lead can still be over its 24 KiB then, with a long owner's list, a hundred
+cards or long links. For the `lead` audience alone, the cards' pull requests go,
+the notes on the owner's list are cut at 60 characters, and then rows go from
+whichever list is the longest: cards (finished ones first), to-dos and requests
+(from the end of the list), or the owner's list (oldest first). The cap always holds, and the kept and total
+counts still say that something waits (GRIM-440). A page loses none of these,
+as the owner answers from it.
 
 Each cut adds one entry to the header's `omitted`: where (`at`), how many were
 kept and how many there were, and why (`cap`, `page`, `audience` or
@@ -36,6 +44,12 @@ before, which today is each pull request's title from GitHub, and lists it as
 omitted for that audience. So are the input of what waits, the burn of each
 session and a card's quick action, which only a drawing needs. A request's
 whole input and a member's messages stay reads of their own.
+
+**By section.** The lead may ask for one section. It gets the header, the level
+and that section, with the whole cap for it, and `omitted` tells of it and the level alone.
+Where the whole view would leave the section out, this answer cuts more rows
+instead: the oldest flagged decisions first, then the answer beside the decision
+to review, or draft and then open pull requests, from the end of each list. `decisions` starts from the whole log, not its first page.
 
 **What it costs.** The lead sees less of a long log than the page does, and
 asks by section for more.

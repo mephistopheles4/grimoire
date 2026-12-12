@@ -43,8 +43,10 @@ The lead's `view` tool answers the same snapshot as the pane, built for the
 lead: capped at 24 KiB, by section on request, with outside text that no lead
 tool gave before (a pull request's title) left out and named as omitted.
 Every cut is named in the snapshot's header. A request's whole input and a
-member's messages stay reads of their own. The tool is not built yet
-(GRIM-440).
+member's messages stay reads of their own. One section asked for alone has the
+whole cap. When it is still too long it loses rows, and is never left out
+whole. The level to act by comes
+from `read_autonomy`, whose answer carries the rules for it.
 [Caps decision](../../adr/0076-a-snapshot-is-capped-and-names-what-it-left-out.md)
 
 ## The page loads only itself
