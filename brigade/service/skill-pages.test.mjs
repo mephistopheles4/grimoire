@@ -10,7 +10,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
-import { kindsBytes, sha256 } from '../../skills/contract/scripts/page.mjs';
+import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { assembleSkillPageApp, assembleSkillPageBrowser } from '../pages/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
@@ -575,8 +575,10 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
   const draftPath = join(scratchDir, 'draft.interview.json');
   const exampleDraft = join(import.meta.dirname, '..', '..', 'skills', 'contract', 'examples', 'release-notes.interview.json');
   copyFileSync(exampleDraft, draftPath);
-  const draftSha = sha256(readFileSync(draftPath));
-  const kindsSha = sha256(kindsBytes());
+  const sha256Hex = bytes => createHash('sha256').update(bytes).digest('hex');
+  const { kindsBytes } = await import(pathToFileURL(join(import.meta.dirname, '..', '..', 'skills', 'contract', 'scripts', 'page.mjs')).href);
+  const draftSha = sha256Hex(readFileSync(draftPath));
+  const kindsSha = sha256Hex(kindsBytes());
   const validBlock = JSON.stringify({ format: 1, draft: draftSha, kinds: kindsSha, answers: [], edits: [] });
 
   const notices = [];
