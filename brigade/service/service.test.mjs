@@ -204,7 +204,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
 
   // Each copy's own entry file, all at once. The service that takes the call logs it in its data folder.
   // No copy is a member's: another test file of the same process can have set an id.
-  const env = { ...process.env, HOME: home, USERPROFILE: home, GRIMOIRE_BRIGADE_MEMBER: undefined };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
   await Promise.all(Object.entries(copies).map(async ([name, root]) => {
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
@@ -438,7 +438,7 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   await sleep(200);
   assert.ok(await answers(at), 'nothing restarts without confirm');
 
-  assert.match(await restart(lead, { confirm: 'yes' }), /^The Brigade service restarts now from this chat's copy\. It ends no member\./);
+  assert.match(await restart(lead, { confirm: 'yes' }), /^The Brigade service restarts now from this chat's copy, or from a newer one that is installed\. It ends no member\./);
   assert.equal(await old.done, 'restart');
   await until('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
   assert.ok([...older.controls, ...odd.controls].every(said => said.start === undefined), 'only the lead that confirmed starts the next service');
@@ -904,4 +904,10 @@ test('GRIM-227: the newest installed copy is found in each app\'s own place, and
   assert.equal(newerCopy('0.5.9', at).version, '0.6.0');
   assert.equal(newerCopy('0.6.0', at), undefined, 'an equal copy is not newer');
   assert.equal(newerCopy(undefined, at).version, '0.6.0', 'a copy its app has removed is older than any');
+  put(places[0], '0.7.0');
+  assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'the newest wins, not the last found');
+  const checkout = put(join(at, 'src'), '0.8.0');
+  mkdirSync(join(checkout, '.git'));
+  listForClaudeCode(at, places[0], checkout);
+  assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'a test copy is no installed one');
 });

@@ -56,11 +56,11 @@ const namesIn = (folder: string): string[] => {
   }
 }
 
-/** The folders that Claude Code's own list names for this plugin. Its cache keeps older copies, and after a step back newer ones, for days. */
-function listedByClaudeCode(config: string): string[] {
+/** The folders that Claude Code's own list names for this plugin, test copies left out. Its cache keeps older copies, and after a step back newer ones, for days. */
+function listedByClaudeCode(config: string, home: string): string[] {
   try {
     const entries = JSON.parse(readFileSync(join(config, 'plugins', 'installed_plugins.json'), 'utf8')).plugins['grimoire@mephistopheles4']
-    return entries.map((entry: { installPath?: unknown }) => entry.installPath).filter((path: unknown) => typeof path === 'string' && isAbsolute(path))
+    return entries.map((entry: { installPath?: unknown }) => entry.installPath).filter((path: unknown) => typeof path === 'string' && isAbsolute(path) && !isTestCopy(path, home))
   } catch {
     return []
   }
@@ -75,7 +75,7 @@ export function installedRoots(home = homedir()): string[] {
   const desktop = [['AppData', 'Roaming'], ['Library', 'Application Support'], ['.config']].map(path => join(home, ...path, 'Claude', 'rpm'))
   const inside = (folder: string) => namesIn(folder).map(name => join(folder, name))
   return [
-    ...listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude')),
+    ...listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), home),
     ...inside(codex),
     join(home, '.gemini', 'config', 'plugins', 'grimoire'),
     ...desktop.flatMap(inside).flatMap(inside).flatMap(inside),
