@@ -14,7 +14,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  cardPrs, isIdle, prAnswer, slug, type Moves,
+  cardPrs, isIdle, prAnswer, slug, type CardPr, type Moves,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 
@@ -58,14 +58,19 @@ const safeRepo = (repo: unknown): repo is string =>
 /** The action a card shows, or undefined: the first rule that matches wins: Ask, then Merge, then Clean up.
  *  The draw and the press both call this one function. */
 export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): QuickAction | undefined {
+  return quickActionOf(c, p => prAnswer(p, answers.base, answers.named), answers.pinned, moves)
+}
+
+/** The same, from what is known of each of the card's pull requests: only one that `gh` answered for has a state. */
+export function quickActionOf(c: unknown, answerOf: (p: CardPr, k: number) => { number: number; state?: string; repo?: string } | undefined, pinned: string | undefined, moves?: Moves): QuickAction | undefined {
   if (!isRecord(c) || typeof c.title !== 'string' || !QUICK_TITLE.test(c.title)) return undefined
   const title = quoted(c.title)
   if (isIdle(c, moves)) {
     return { action: 'ask', label: 'Ask', line: `What does ${title} need from me?` }
   }
   // GRIM-415: each of the card's pull requests with gh's answer; one gh has not answered may be open.
-  const prs = cardPrs(c).map(p => ({ p, answer: prAnswer(p, answers.base, answers.named) }))
-  const isEnded = ({ answer }: { answer?: { state: string } }) => answer?.state === 'merged' || answer?.state === 'closed'
+  const prs = cardPrs(c).map((p, k) => ({ p, answer: answerOf(p, k) }))
+  const isEnded = ({ answer }: { answer?: { state?: string } }) => answer?.state === 'merged' || answer?.state === 'closed'
   const live = prs.filter(one => !isEnded(one))
   // A card that names a pull request the check refused is not known to be finished.
   const named = Array.isArray(c.prs) ? c.prs.length : c.pr === undefined ? 0 : 1
@@ -73,7 +78,7 @@ export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): Q
   // Merge: exactly one not ended, in the base repository, and every other known ended.
   if (c.status === 'done' && isWhole && live.length === 1 && live[0]?.p.repo === undefined) {
     const answer = live[0]?.answer
-    if (answer?.state === 'open' && answers.pinned !== undefined && answer.repo === answers.pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
+    if (answer?.state === 'open' && pinned !== undefined && answer.repo === pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
       return { action: 'merge', label: 'Merge', line: `Merge PR #${answer.number} in ${answer.repo}.` }
     }
   }
@@ -89,12 +94,12 @@ export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): Q
 export const quickDigest = (action: string, title: string, line: string): string => sha256Hex([action, title, line].join('\n')).slice(0, 16)
 
 /** A press: the card found again by place and slug, its action and line worked
- *  out again from the state as it is now, and kept only if they match the key.
+ *  out again by `actionOf` from the state as it is now, and kept only if they match the key.
  *  Any difference gives undefined. */
-export function quickPress(cards: readonly unknown[], place: number, slugged: string, action: string, digest: unknown, answers: QuickAnswers, moves?: Moves): string | undefined {
+export function quickPress(cards: readonly unknown[], place: number, slugged: string, action: string, digest: unknown, actionOf: (c: unknown) => QuickAction | undefined): string | undefined {
   const c = cards[place]
   if (!isRecord(c) || typeof c.title !== 'string' || slug(c.title) !== slugged) return undefined
-  const q = quickAction(c, answers, moves)
+  const q = actionOf(c)
   return q !== undefined && q.action === action && digest === quickDigest(q.action, c.title, q.line) ? q.line : undefined
 }
 

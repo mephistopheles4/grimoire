@@ -112,6 +112,26 @@ test('claim 17: a connection gets one key, on its first ask, never again; anothe
   assert.equal(await member.call('status', { engine: { config: config(), pane: { key: true } } }), refused(SEAT_REFUSALS.client));
 });
 
+test("GRIM-443: the snapshot the pane's key opens has what waits without its input, and a report's signature opens none", async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  await one.call('start', request({ folder, name: 'worker' }));
+  const first = asks('worker', { input: 'the passed input' });
+  await one.call('answer', { request: first.id, decision: 'owner' });
+  const second = asks('worker', { input: 'the held input' });
+  const signed = (word, text) => createHmac('sha256', Buffer.from(key, 'hex')).update(`${word}\n${sha(text)}`).digest('hex');
+  const state = JSON.stringify({ session: '0a1b2c3d-0000-4000-8000-000000000001', name: 'lead', roster: null, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [] });
+  assert.deepEqual(await one.pane({ report: { state, mac: signed('report', state) } }), {});
+  const asked = JSON.stringify({ page: 'pane' });
+  const view = await one.pane({ look: { asked, mac: signed('look', asked) } });
+  assert.deepEqual([view.requests, view.ownerList].map(list => list.map(({ title, fullLength, input }) => [title, fullLength, input])), [[['Run npm test', 14, undefined]], [['Run npm test', 16, undefined]]]);
+  assert.equal(view.requests[0].id, second.id);
+  assert.deepEqual(view.header.omitted.map(({ at: where, why }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
+  assert.ok(!/the (held|passed) input/.test(JSON.stringify(view)));
+  assert.equal(await one.pane({ look: { asked: state, mac: signed('report', state) } }), refused(PANE_KEY_REFUSALS.look));
+});
+
 test('claim 17: a press with a valid HMAC over the service\'s nonce and the SHA-256 of the input it holds allows, once, and the record names the pane', async () => {
   await serve();
   const one = await lead();

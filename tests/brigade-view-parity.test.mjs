@@ -1,7 +1,7 @@
 // What the Claude Code pane works out today from its own reads, beside what the view snapshot says
 // of the same lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md;
 // docs/spec/brigade-panel/04-claims.md, C70). The pane switches to the snapshot one tab at a time
-// (GRIM-442, GRIM-443, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
+// (GRIM-442, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
 // Not compared here, so that the switch of their tab compares them: what waits on the owner beside to-dos,
 // a member's context and burn, the pane's own drawing in brigade/register.tsx, and usage.
 //
@@ -17,11 +17,12 @@ import { after, test } from 'node:test';
 
 const { liveOf, memberCards, memberOf, memberWord, readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
 const { flaggedRows, historyRows, markAllSet, markKey, mergeMarks, reviewCards, searchWords, withLeadFlags } = await import('../brigade/decisions.ts');
-const { groupCards, cardPrs, movedLook, movesFrom, prAnswer, prRepo, prRows, statusOf, waitingCount } = await import('../brigade/view.ts');
-const { quickAction } = await import('../brigade/quick.ts');
+const { groupCards, cardPrs, movedLook, movesFrom, prRows, prRowsOf, pullsSaidBy, statusOf, waitingCount } = await import('../brigade/view.ts');
+const { quickAction, quickActionOf } = await import('../brigade/quick.ts');
 const { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } = await import('../brigade/roster.ts');
 const { stateOf } = await import('../brigade/browser-panel.ts');
 const { sessionsView } = await import('../brigade/view-model.mjs');
+const { checkView } = await import('../brigade/view-shape.mjs');
 const { openFiles } = await import('../brigade/service/files.ts');
 const { membersOfLead } = await import('../brigade/service/leadership.ts');
 const { openReports } = await import('../brigade/service/reports.ts');
@@ -89,6 +90,10 @@ const STATES = {
     marks: numbers(1, 450).map(n => mark(entry(n), n % 9 === 0 ? 'flagged' : 'read')),
     level: { level: 3, at: NOW, goal: undefined },
   },
+  'a stack that forks, and a done card': {
+    cards: [card(1, { pr: '21' }), card(2, { pr: '22' }), card(3, { pr: '23' }), card(4, { status: 'done', pr: '24' })],
+    base: by([pull(21), pull(22, { below: 21 }), pull(23, { below: 21 }), pull(24)]),
+  },
   'no answer from gh': { cards: [card(1, { pr: '11', prState: 'open' }), card(2, { pr: '12', prState: 'merged' })], isDown: true },
 };
 
@@ -137,7 +142,6 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
   const history = historyRows(logs, words, pages);
   const markAll = markAllSet(reviewCards(logs, LEAD, states, new Set(), []).cards);
   const row = ({ entry }) => ({ ...entry, mark: states.get(markKey(LEAD, entry.id, entry.at)) });
-  const pr = ({ number, state, title, detail, href, review }) => ({ number, state, title, ...detail, url: href, review });
   const label = link => {
     const [github, linear] = [parseLink(link), parseLinear(link)];
     return github ? linkLabel(github) : linear ? linearLabel(linear) : parsePlainLink(link)?.label;
@@ -159,8 +163,6 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
       })]),
       todos: todos.filter(({ id }) => !done.includes(id)).map(({ id, text, session, link }) => ({ id, text, session, label: label(link), url: url(link), isTicking: ticking.some(({ name }) => name === id) })),
     },
-    pulls: { ...Object.fromEntries(Object.entries(prRows(cards, new Set(), base, NOW, moves, named, new Set(), 'acme/harbour')).map(([group, rows]) => [group, rows.map(one => ({ ...pr(one), stack: one.stack?.map(pr) }))])), isDown: state.isDown,
-      ofCards: cards.map(one => [one.title, cardPrs(one).map(p => { const answer = prAnswer(p, base, named); return [p.pr, prRepo(p, answer, 'acme/harbour'), answer?.title ?? one.title, answer?.review]; })]) },
     decisions: {
       toReview: queue.head && [row(queue.head), queue.answer && row(queue.answer), queue.n, queue.total], flagged: flaggedRows(logs, states, words).map(row),
       history: history.rows.map(row), more: history.more, total: history.total, markAll: [markAll.n, markAll.hash],
@@ -174,10 +176,12 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
 async function snapshotOf(state, { moves }, { search, pages } = {}) {
   const who = { connection: CONNECTION, isOpen: true };
   const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined };
-  const reports = openReports({ members });
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
+  // What the service's `gh` answered (brigade/service/pulls.ts), which no longer comes from the mod.
+  const pullRequests = { look: (_connection, _lead, { cards }) => ({ cards, answers: { base, named, pinned: 'acme/harbour' }, isDown: isDown === true }) };
+  const reports = openReports({ members, pullRequests });
   // As JSON, which is how it crosses to the service.
-  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }], moves, base, named, pinned: 'acme/harbour', isDown }));
+  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }], moves }));
   assert.equal(reports.keep(who, told), true);
   const { sources } = reports.of(who);
   const gathered = viewOf({ ...sources, usage: { plans: () => [] } }, CONNECTION, LEAD, { search, historyPages: pages }, false);
@@ -188,7 +192,7 @@ async function snapshotOf(state, { moves }, { search, pages } = {}) {
 }
 
 /** What a surface draws of a snapshot, in the form of `paneOf`. */
-function drawnFrom(state, { cards, todos, requests, ownerList, pullRequests: { unavailable, ...pulls }, decisions, autonomy, header }) {
+function drawnFrom(state, { cards, todos, requests, ownerList, decisions, autonomy, header }) {
   assert.deepEqual(header.errors, {});
   const view = sessionsView({ surface: 'desktop', rows: cards.filter(({ word }) => word).map(item => ({ item, word: item.word, group: item.group })), todos: todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined })), requests: requests.length + ownerList.length });
   const row = ({ key, levelName, ...entry }) => ({ ...entry, mark: entry.mark });
@@ -198,11 +202,6 @@ function drawnFrom(state, { cards, todos, requests, ownerList, pullRequests: { u
       groups: view.groups.slice(1).map(({ key, rows }) => [key, rows.map(({ item: { title, work, settings, since, member, quickAction: quick }, word }) => ({ title, work, word, settings, since, member: member?.id, state: member?.state, isLeft: member?.leadGone === true, quick: quick && { action: quick.action, label: quick.label, line: quick.line } }))]),
       todos: todos.filter(({ isDone }) => !isDone).map(({ id, text, session, label, url, tickedAt }) => ({ id, text, session, label, url, isTicking: tickedAt !== undefined })),
     },
-    pulls: { ...pulls, isDown: unavailable === true,
-      ofCards: cards.filter(one => state.cards.some(({ title }) => title === one.title)).map(one => [one.title, (one.pulls ?? []).map(({ number, repo }) => {
-        const row = Object.values(pulls).flat().flatMap(entry => entry.stack ?? [entry]).find(entry => entry.cardTitle === one.title && entry.number === number && (repo === undefined || entry.repo === repo));
-        return [number, row?.repo, row?.title, row?.review];
-      })]) },
     decisions: {
       toReview: decisions.toReview ? [row(decisions.toReview.entry), decisions.toReview.answer && row(decisions.toReview.answer), decisions.toReview.place, decisions.counts.toReview] : undefined, flagged: decisions.flagged.map(row),
       history: decisions.history.map(row), more: decisions.hasMoreHistory, total: decisions.counts.history, markAll: [decisions.markAllCount, decisions.markAllDigest],
@@ -215,7 +214,7 @@ function drawnFrom(state, { cards, todos, requests, ownerList, pullRequests: { u
 const plain = value => JSON.parse(JSON.stringify(value));
 
 for (const [name, given] of Object.entries(STATES)) {
-  for (const [tab, parts] of Object.entries({ Sessions: ['sessions'], 'Pull requests': ['pulls'], 'Decisions and the level': ['decisions', 'level'] })) {
+  for (const [tab, parts] of Object.entries({ Sessions: ['sessions'], 'Decisions and the level': ['decisions', 'level'] })) {
     test(`C70: ${tab} has the same from the snapshot as from the pane's own reads: ${name}`, async () => {
       const state = whole(given);
       const read = await polled(state);
@@ -225,6 +224,30 @@ for (const [name, given] of Object.entries(STATES)) {
       }
     });
   }
+}
+
+// The pane draws its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
+for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) => cards.some(one => one.pr || one.prs))) {
+  test(`C70: the pane's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
+    const state = whole(given);
+    const { cards, base, named } = state;
+    const read = await polled(state);
+    const view = checkView(plain(await snapshotOf(state, read))).view;
+    const saidOf = pullsSaidBy(view);
+    // A stack's entry is one of its own layers.
+    const flat = groups => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
+    for (const hidden of [new Set(), new Set(cards.slice(0, 1).map(one => one.title)), new Set(cards.slice(1, 2).map(one => one.title))]) {
+      const [found, answered] = [prRowsOf(cards, hidden, read.moves, new Set(), saidOf), prRows(cards, hidden, base, NOW, read.moves, named, new Set(), 'acme/harbour')];
+      assert.deepEqual(flat(found), flat(answered));
+    }
+    for (const one of cards) {
+      const first = cardPrs(one).findIndex(pr => pr.repo === undefined);
+      const isMerge = view.cards.find(({ title }) => title === one.title).quickAction?.action === 'merge';
+      const quick = quickActionOf(one, (pr, k) => saidOf(one, pr, k), isMerge ? saidOf(one, cardPrs(one)[first], first)?.repo : undefined, read.moves);
+      assert.deepEqual(quick, quickAction(one, { base, named, pinned: 'acme/harbour' }, read.moves), one.title);
+    }
+    assert.equal(view.pullRequests.unavailable === true, state.isDown === true);
+  });
 }
 
 test('C70: what the pane draws of a failed member or one not answering changes with its switch (GRIM-442), and nothing else of it does', async () => {

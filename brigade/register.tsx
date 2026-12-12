@@ -21,17 +21,13 @@ import {
   STATUSES,
   TODO_LINK_ANY,
   HOST_PROBES,
-  answerFor,
   appLink,
   checkRoster,
   dataFolder,
   dataPlace,
-  ghRun,
   ghViewRun,
   ownGhConfig,
   withGhConfig,
-  ghOneRun,
-  missingPrs,
   MAX_ONE_READS,
   linearLabel,
   linearSlug,
@@ -50,7 +46,6 @@ import {
   parseLinear,
   parseLink,
   parsePlainLink,
-  parsePrList,
   placeArchive,
   placeDecisions,
   placeMarks,
@@ -78,7 +73,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
-  CHANGED as QUICK_CHANGED, DRAFT as QUICK_DRAFT, FILL_FAILED as QUICK_FILL_FAILED, boxIsBlank, quickAction, quickDigest, quickPress, quickSurface,
+  CHANGED as QUICK_CHANGED, DRAFT as QUICK_DRAFT, FILL_FAILED as QUICK_FILL_FAILED, boxIsBlank, quickActionOf, quickDigest, quickPress, quickSurface,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
@@ -113,7 +108,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './service-client.ts'
 import type { StartRequest } from './start.ts'
-import type { GhPr, GhRun, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
+import type { GhRun, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
 import {
   FULL,
   LEVEL_NAMES,
@@ -248,19 +243,19 @@ import {
   prChipWords,
   REVIEW_LOOKS,
   pillState,
-  prAnswer,
   linkDigest,
   slug,
   visitLinear,
   visitPlain,
   visitPress,
-  prRepo,
+  prRowsOf,
+  pullRepo,
+  leadRepoOf,
+  pullsSaidBy,
   prUrl,
   prNumber,
   cardPrs,
-  prRows,
   cardRepo,
-  unavailableLine,
   readCalls,
   readSessions,
   refusalLines,
@@ -287,9 +282,11 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
-import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
+import { OTHER_VERSION } from './view-shape.mjs'
+import type { View as LeadView } from './view-shape.mjs'
+import type { CardPr, ContextOutlook, Finder, PrRow, PullsSaid, ReadMemory, Spark, SummaryMemory } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, noViewSays, parseWaitKey, shownOf, signPress, signRenew, signReport, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signPress, signRenew, signReport, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -308,7 +305,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
-  isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun,
+  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -1276,48 +1273,111 @@ async function dismissFlagged($: EngineInterface) {
 
 // --- the PR details --------------------------------------------------------
 //
-// While the pane is open and a shown card carries a PR number, the pane runs one
-// fixed `gh pr list` a minute for the cards that name no repository, and the
-// same argument list for the repositories the cards name, taking turns (issue 408), with that
-// checked owner/name as GH_REPO in the run's environment, so no roster text,
-// number or title reaches the poll's command line. A to-do's pull request link
-// press runs the other list, `gh pr view <number> --web` (issue 560), whose number
-// is the one checked value on its command line; a pill press runs no `gh`
-// (GRIM-204). The answers, and the numbers known
-// to be merged, stay in the module for the session and never enter plugin
-// state; a reload starts them over. `gh`'s error text is never read, shown or stored.
+// What `gh` says of a pull request comes from the lead's snapshot, which the Brigade service gathers once for
+// every surface (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md). The pane draws its own roster and
+// finds each pull request's row in it. A card the snapshot does not hold draws its own words, as every card does
+// while there is none: the service is not there, is of another version, or this pane lost its key in a reload.
 
-// By PR number, the last good answers for the cards that name no repository.
-let ghAnswers: ReadonlyMap<number, GhPr> = new Map()
-// The numbers `gh` said are merged. The call stops once every shown PR is in here.
-const ghMerged = new Set<number>()
-// Whether the last call failed: the Pull requests view says so in fixed words.
-let ghDown = false
-// The owner/name the first good answer named. `gh` answers for the repository the
-// environment and the working folder's git config choose, which a member session
-// can change; an answer naming another repository counts as no answer.
-let ghRepo: string | undefined
-// When the last call started, on the engine clock.
-let ghAt: number | undefined
-let asking = false
-// Each repository a shown card names, by its lower-case owner/name: its last
-// good answers (at most 100 rows), the numbers known merged among them, and
-// whether its last run failed. A repository goes once no shown card names it.
-type Named = { answers: ReadonlyMap<number, GhPr>; merged: ReadonlySet<number>; down: boolean }
-const ghNamed = new Map<string, Named>()
+/** The last snapshot of this lead, kept while the service does not answer. */
+let leadView: LeadView | undefined
+/** What it says of each pull request of a card. */
+let saidOf: PullsSaid = pullsSaidBy(undefined)
+/** Why there is none newer. A pane that holds no key is told by `keyLack`. */
+let viewLack: 'no answer' | 'other version' | undefined
+/** Between two asks, and after one that nobody answered. The service holds each for up to 20 s. */
+const LOOK_GAP_MS = 1000
+const LOOK_AGAIN_MS = 5000
+
+function takeView(view: LeadView | undefined, lack: typeof viewLack) {
+  leadView = view
+  const repo = view && leadRepoOf(view)
+  // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
+  if (repo !== undefined && !isRepoGiven) [watchedRepo, isRepoGiven] = [repo, true]
+  saidOf = pullsSaidBy(view, isRepoGiven ? watchedRepo : undefined)
+  viewLack = lack
+}
+
+/** One ask for the snapshot, held until it is another than the one drawn. Whether something came of it. */
+async function lookOnce($: EngineInterface, live: () => boolean): Promise<boolean> {
+  const key = paneKey
+  if (key === undefined) {
+    // What was drawn before the key was lost gets no newer.
+    if (leadView !== undefined && (keyLack === 'lost' || keyLack === 'refused')) takeView(undefined, viewLack)
+    return false
+  }
+  const asked = JSON.stringify({ page: 'pane', ...(leadView === undefined ? {} : { epoch: leadView.header.epoch, version: leadView.header.version }) })
+  const got = await askPane($, { look: { asked, mac: signLook(key, asked) } })
+  if (!live()) return false
+  if (typeof got === 'string') {
+    const answer = lookOf(got)
+    if (answer === undefined) viewLack = 'no answer'
+    else if (answer === 'unchanged') viewLack = undefined
+    else if (answer === 'other version') takeView(undefined, answer)
+    else takeView(answer, undefined)
+    return answer !== undefined && answer !== 'other version'
+  }
+  if (got !== undefined && isKeyRefusal(got.refused)) {
+    if (paneKey === key) await keyGone($)
+    return false
+  }
+  // Also when the service holds no report of this lead, as after it started again: the list of what waits tells that, and the next tick reports.
+  viewLack = 'no answer'
+  return false
+}
+
+/** Asks for the snapshot, one call after another, while the reads go on (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md). */
+async function followLead($: EngineInterface, live: () => boolean) {
+  const [view, lack] = [leadView, viewLack]
+  const isHeard = await lookOnce($, live).catch(() => false)
+  if (!live()) return
+  if (view !== leadView || lack !== viewLack) await redraw($).catch(() => undefined)
+  $.clock.after(isHeard ? LOOK_GAP_MS : LOOK_AGAIN_MS, () => void (live() && followLead($, live)))
+}
+
+/** The first ask for the snapshot, once this lead is reported, and then the watch's first read, which goes by what it says. */
+async function startFollowing($: EngineInterface, live: () => boolean) {
+  try {
+    await askPaneKey($)
+    await reportLead($)
+    if (live()) await followLead($, live)
+  } finally {
+    if (live()) void watchPulls($, live, false).catch(() => undefined)
+  }
+}
+
+/** The line under the Pull requests view while it lacks details. */
+function pullsLack(): string | undefined {
+  if (viewLack === 'other version') return OTHER_VERSION
+  if (keyLack === 'refused' || keyLack === 'lost') return 'PR details unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.'
+  return viewLack !== undefined || keyLack === 'unreached' || leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined
+}
+
+// What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
+// repository of the cards that name none, and the same for the repositories the cards name, taking turns (issue 408),
+// with that checked owner/name as GH_REPO in the run's environment, so no roster text, number or title reaches its
+// command line. It asks for other fields than a row has, and for the lead's note alone, so it is the mod's own and
+// goes on with no service. A to-do's pull request link press runs the other fixed list, `gh pr view <number> --web`
+// (issue 560), whose number is the one checked value on its command line; a pill press runs no `gh` (GRIM-204).
+// `gh`'s error text is never read, shown or stored.
+
+// The owner/name that a card naming none means: the first one a snapshot gave, the origin of the lead's folder, for the
+// whole session. Before any snapshot,
+// and after a reload, the one that the first good answer of a run with no GH_REPO named: `gh` then answers for the
+// repository the environment and the working folder's git config choose, which a member session can change; an answer
+// naming another repository counts as no answer.
+let watchedRepo: string | undefined
+let isRepoGiven = false
+// When the last reads started, on the engine clock.
+let watchedAt: number | undefined
+let watching = false
 // The named repository run last: the next minute's turn starts after it.
-let ghLast: string | undefined
-// At most this many named repositories a minute, besides the base one. Each
-// takes one run, and a second for the pull request watch when a shown card's
-// pull request is open: 12 runs a minute in all, the number README.md,
-// SECURITY.md, docs/brigade-pane.md and the threat model's detail page
-// brigade.md (R6 and the engine-calls table) give. Change them together. Past
-// those, each run may read up to MAX_ONE_READS pull requests by number (GRIM-419).
+let watchedLast: string | undefined
+// By repository and number, the ones it found to have ended: while no newer snapshot comes, this says so.
+const watchEnded = new Set<string>()
+// At most this many named repositories a minute, besides the base one: 6 runs a minute in all, the number README.md,
+// SECURITY.md, docs/brigade-pane.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
+// give. Change them together. Past those, each may read up to MAX_ONE_READS pull requests by number (GRIM-419).
 const NAMED_RUNS = 5
-const MAX_NAMED_ROWS = 100
-// The pull requests read by number (GRIM-419) that were merged or closed, by
-// repository ('' for the base one), while a shown card carries them: read no more.
-const ghEnded = new Map<string, Map<number, GhPr>>()
 // The pull request watch (spec 0019): module memory, as above. The base
 // repository's reads are counted under the empty name.
 const prWatch = newPrWatch()
@@ -1326,34 +1386,24 @@ const prWatch = newPrWatch()
 // pull request note could be false by the time it is handed over.
 const leadTurns = { started: 0, running: false }
 
-// The PRs the shown cards carry: the numbers of those that name no
-// repository, and, by repository, the numbers of those that name one. A card
-// whose `repo` fails the check is in neither.
-type ShownPr = { title: string; repo: string; n: number }
-const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): { base: number[]; named: Map<string, number[]>; shown: ShownPr[] } => {
+// The pull requests the shown cards carry, each with its card's title, its repository, which is the
+// empty name for a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
+// merged one that the watch alone knows has ended. One whose
+// `repo` fails the check is left out.
+type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
+const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
-  const base: number[] = []
-  const named = new Map<string, number[]>()
-  // Each with its card's title, and the empty name for the base repository.
   const shown: ShownPr[] = []
   for (const { c } of [...g.working, ...g.finished]) {
-    for (const p of cardPrs(c)) {
-      const n = p.pr
-      if (p.repo === undefined) {
-        base.push(Number(n))
-        shown.push({ title: c.title, repo: '', n: Number(n) })
-        continue
-      }
-      const repo = cardRepo(p)
+    for (const [k, p] of cardPrs(c).entries()) {
+      const repo = p.repo === undefined ? '' : cardRepo(p)
       if (repo === undefined) continue
-      named.set(repo, [...(named.get(repo) ?? []), Number(n)])
-      shown.push({ title: c.title, repo, n: Number(n) })
+      const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
+      shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : saidOf(c, p, k)?.state })
     }
   }
-  return { base, named, shown }
+  return shown
 }
-// The named answers, as the view reads them.
-const namedAnswers = (): ReadonlyMap<string, ReadonlyMap<number, GhPr>> => new Map([...ghNamed].map(([r, b]) => [r, b.answers]))
 
 // `gh` and the stop's `claude` run by name, and a start looks its programs up;
 // each needs a host the pane can tell. The host is worked out on each call, here
@@ -1395,97 +1445,50 @@ async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
   }
 }
 
-// One run, built by `ghRun` with the owner's own folder: the rows it parsed, or
-// undefined for any failure, no folder and a failure to start included. Then, for
-// each wanted number the list lacks (GRIM-419), one read by its number, built by
-// `ghOneRun`, at most `MAX_ONE_READS`: its row joins the answer when it names the
-// list's repository. One found merged or closed is kept, by repository, and read
-// no more. A failed read of one leaves it out, and the list still counts.
-async function runGh($: EngineInterface, repo?: string, wanted: readonly number[] = []): Promise<ReadonlyMap<number, GhPr> | undefined> {
-  const listed = await ghRows($, withGhConfig(ghRun(repo), await ownGhConfigNow($)))
-  if (listed === undefined) return undefined
-  const ended = ghEnded.get(repo ?? '') ?? new Map<number, GhPr>()
-  const out = new Map(listed)
-  const named = repo ?? [...listed.values()][0]?.repo ?? ghRepo
-  for (const n of named === undefined ? [] : missingPrs(wanted, listed, n => ended.has(n))) {
-    const one = await ghRows($, withGhConfig(ghOneRun(String(n), repo), await ownGhConfigNow($)))
-    const row = one?.get(n)
-    if (row === undefined || named === undefined || row.repo.toLowerCase() !== named.toLowerCase()) continue
-    out.set(n, row)
-    if (row.state === 'merged' || row.state === 'closed') ended.set(n, row)
-  }
-  for (const [n, row] of ended) if (wanted.includes(n) && !out.has(n)) out.set(n, row)
-  for (const n of [...ended.keys()]) if (!wanted.includes(n)) ended.delete(n)
-  if (ended.size > 0) ghEnded.set(repo ?? '', ended)
-  else ghEnded.delete(repo ?? '')
-  return out
-}
-
-// One built run's parsed rows, or undefined for any failure.
-async function ghRows($: EngineInterface, run: GhRun | undefined): Promise<ReadonlyMap<number, GhPr> | undefined> {
-  if (run === undefined) return undefined
-  try {
-    const ran = await $.process.run([...run.argv], run.init)
-    if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
-      const parsed = parsePrList(ran.stdout)
-      if ('value' in parsed) return parsed.value
+// The watch's read of one repository (spec 0019). A failed run is a failed read, and so is one without a pull request
+// that the snapshot calls open: an entry of another shape is left out, and the lead would have neither a note nor a
+// timer for it. The base run names no repository until its first good answer has, and then asks for that one.
+async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly ShownPr[]): Promise<readonly WatchedPr[]> {
+  const read = async (run: GhRun | undefined): Promise<readonly WatchedPr[] | 'none' | undefined> => {
+    const own = withGhConfig(run, await ownGhConfigNow($))
+    if (own === undefined || !open()) return undefined
+    try {
+      const ran = await $.process.run([...own.argv], own.init)
+      if (ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
+      if (isNone(ran.stdout)) return 'none'
+      const parsed = parseWatch(ran.stdout)
+      if (!('value' in parsed)) return undefined
+      const want = (repo === '' ? (watchedRepo ?? parsed.value[0]?.repo) : repo)?.toLowerCase()
+      return parsed.value.every(p => p.repo === want) ? parsed.value : undefined
+    } catch {
+      return undefined
     }
-  } catch {
-    // No answer.
   }
-  return undefined
-}
-
-// The watch's read of one repository, after the pane's own (spec 0019): the
-// second run goes only when the first says a shown pull request is open. Either
-// run failing is a failed read, and so is a second one without a pull request the
-// first called open: an entry of another shape is left out, and the lead would
-// have neither a note nor a timer for it. The base run asks for the pinned
-// repository, as `takeBase` holds it.
-async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly number[]): Promise<readonly WatchedPr[]> {
-  const b = repo === '' ? { answers: ghAnswers, down: ghDown } : ghNamed.get(repo)
-  const isOpen = (n: number) => ['open', 'draft'].includes(b?.answers.get(n)?.state ?? '')
-  if (b === undefined || b.down || !wanted.some(isOpen)) {
-    readDone(prWatch, repo, b?.down === false)
+  const want = repo === '' ? watchedRepo : repo
+  const answer = await read(want === undefined ? watchHereRun() : watchRun(want))
+  if (!open()) return []
+  if (answer === undefined) {
+    readDone(prWatch, repo, false)
     return []
   }
-  let found: readonly WatchedPr[] = []
-  const want = repo === '' ? ghRepo : repo
-  let listed = false
-  const run = withGhConfig(watchRun(want), await ownGhConfigNow($))
-  if (run !== undefined && (await hostTold($))) {
+  const listed = answer === 'none' ? [] : answer
+  if (repo === '') watchedRepo ??= listed[0]?.repo
+  const isOpen = [...new Set(wanted.filter(({ state }) => state === 'open' || state === 'draft').map(({ n }) => n))]
+  // With no snapshot nothing says which are open.
+  const unknown = leadView === undefined ? [...new Set(wanted.filter(({ state }) => state === undefined).map(({ n }) => n))] : []
+  let found = listed
+  // GRIM-419: a card's open pull request past the 100 newest open is read by its number,
+  // at most MAX_ONE_READS of them, each as the list's read is checked. One that is open no more has ended, and the
+  // service may not have said so yet, or may be gone.
+  const ended: number[] = []
+  for (const n of [...isOpen, ...unknown].filter(n => !listed.some(p => p.number === n)).slice(0, MAX_ONE_READS)) {
+    const one = await read(watchOneRun(repo === '' ? watchedRepo : repo, String(n)))
     if (!open()) return []
-    try {
-      const ran = await $.process.run([...run.argv], run.init)
-      if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
-        const parsed = parseWatch(ran.stdout)
-        if ('value' in parsed && parsed.value.every(p => p.repo === want?.toLowerCase())) {
-          found = parsed.value
-          listed = true
-        }
-      }
-    } catch {
-      // A failed read.
-    }
-    // GRIM-419: a card's open pull request past the 100 newest open is read by its number,
-    // at most MAX_ONE_READS of them, each as the list's read is checked.
-    const lacking = !listed ? [] : [...new Set(wanted.filter(isOpen))].filter(n => !found.some(p => p.number === n)).slice(0, MAX_ONE_READS)
-    for (const n of lacking) {
-      const one = withGhConfig(watchOneRun(want, String(n)), await ownGhConfigNow($))
-      if (one === undefined || !open()) break
-      try {
-        const ran = await $.process.run([...one.argv], one.init)
-        if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
-          const parsed = parseWatch(ran.stdout)
-          if ('value' in parsed) found = [...found, ...parsed.value.filter(p => p.number === n && p.repo === want?.toLowerCase())]
-        }
-      } catch {
-        // A failed read.
-      }
-    }
+    if (one === 'none') ended.push(n)
+    else found = [...found, ...(one ?? []).filter(p => p.number === n)]
   }
-  if (!open()) return []
-  readDone(prWatch, repo, wanted.filter(isOpen).every(n => found.some(p => p.number === n)))
+  for (const n of ended) watchEnded.add(`${repo}#${n}`)
+  readDone(prWatch, repo, isOpen.every(n => ended.includes(n) || found.some(p => p.number === n)))
   return found
 }
 
@@ -1496,13 +1499,12 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
 function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[], idle: boolean) {
   const members = new Map<string, string>()
   const cardsOf = new Map<string, string[]>()
-  for (const { title, repo, n } of shown) {
-    const key = `${repo === '' ? (ghRepo ?? '').toLowerCase() : repo}#${n}`
+  for (const { title, repo, n, state } of shown) {
+    const key = `${repo === '' ? (watchedRepo ?? '').toLowerCase() : repo}#${n}`
     if (!members.has(key)) members.set(key, title)
-    const merged = repo === '' ? ghMerged : ghNamed.get(repo)?.merged
     // A card with several pull requests is named once in its repository's list.
     const titles = cardsOf.get(repo) ?? []
-    if (merged?.has(n) !== true && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
+    if (state !== 'merged' && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
   }
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
@@ -1520,125 +1522,48 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
 // `tick` is the timer's own call, which always runs; the call at arm waits out
 // a minute since the last one, so a quick reopen asks once. One run goes at a
 // time: the base run first, then the named repositories whose turn it is, each
-// after its own host check. A minute whose runs overrun finds `asking` set and
+// after its own host check. A minute whose runs overrun finds `watching` set and
 // waits for the next.
-async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
-  if (asking) return
-  asking = true
+async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean) {
+  if (watching) return
+  watching = true
   const turns = leadTurns.running ? undefined : leadTurns.started
   const idle = () => leadTurns.started === turns
   try {
     const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
     const away = awayTitles(await read($, putAway), cards, members, await $.clock.now())
-    const { base, named, shown } = shownPrs(cards, new Set([...hid, ...away]), moves)
+    const shown = shownPrs(cards, new Set([...hid, ...away]), moves)
     const found: WatchedPr[] = []
-    // With no shown card needing the base run, its last failure is no news.
-    if (base.length === 0) ghDown = false
-    // A repository no shown card names loses its rows.
-    for (const r of [...ghNamed.keys()]) if (!named.has(r)) ghNamed.delete(r)
-    const baseWanted = base.length > 0 && !base.every(n => ghMerged.has(n))
-    const namedWanted = [...named].filter(([r, ns]) => !ns.every(n => ghNamed.get(r)?.merged.has(n) === true)).map(([r]) => r)
-    if (!baseWanted && namedWanted.length === 0) {
+    // A repository whose shown pull requests have all ended is not read.
+    const wanted = new Map<string, ShownPr[]>()
+    for (const one of shown) if (one.state !== 'merged' && one.state !== 'closed') wanted.set(one.repo, [...(wanted.get(one.repo) ?? []), one])
+    if (wanted.size === 0) {
       // Nothing to read, but the watch forgets what no card carries.
       notePrs($, shown, found, idle())
       return
     }
     const now = await $.clock.now()
-    if (!tick && ghAt !== undefined && now - ghAt < GH_MS) return
-    ghAt = now
-    const due = rotate(namedWanted, ghLast, NAMED_RUNS)
-    // A failed host check stops the minute: every repository still due counts
-    // as down, and the turn moves past them.
-    const stop = (from: number) => {
+    if (!tick && watchedAt !== undefined && now - watchedAt < GH_MS) return
+    watchedAt = now
+    const due = rotate([...wanted.keys()].filter(repo => repo !== ''), watchedLast, NAMED_RUNS)
+    const runs = [...(wanted.has('') ? [''] : []), ...due]
+    for (const [i, repo] of runs.entries()) {
+      const isTold = await hostTold($)
       if (!open()) return
-      for (const r of due.slice(from)) {
-        markNamedDown(r)
-        readDone(prWatch, r, false)
+      // A failed host check stops the minute: every repository still due has a failed read, and the turn moves past them.
+      if (!isTold) {
+        for (const left of runs.slice(i)) readDone(prWatch, left, false)
+        watchedLast = due.at(-1) ?? watchedLast
+        break
       }
-      if (due.length > 0) ghLast = due[due.length - 1]
-      notePrs($, shown, found, idle())
-    }
-    if (baseWanted) {
-      if (!(await hostTold($))) {
-        if (open()) {
-          ghDown = true
-          readDone(prWatch, '', false)
-        }
-        stop(0)
-        return
-      }
-      const listed = await runGh($, undefined, base)
-      if (!open()) return
-      takeBase(listed, base)
-      found.push(...(await watchPrs($, open, '', base)))
-      if (!open()) return
-    }
-    for (const [i, r] of due.entries()) {
-      if (!(await hostTold($))) {
-        stop(i)
-        return
-      }
-      if (!open()) return
-      ghLast = r
-      const listed = await runGh($, r, named.get(r) ?? [])
-      if (!open()) return
-      takeNamed(r, listed, named.get(r) ?? [])
-      found.push(...(await watchPrs($, open, r, named.get(r) ?? [])))
+      if (repo !== '') watchedLast = repo
+      found.push(...(await watchPrs($, open, repo, wanted.get(repo) ?? [])))
       if (!open()) return
     }
     notePrs($, shown, found, idle())
   } finally {
-    asking = false
+    watching = false
   }
-}
-
-// The base run's answer. The first good answer pins the repository; another
-// one is no answer.
-function takeBase(found: ReadonlyMap<number, GhPr> | undefined, wanted: readonly number[]) {
-  if (found === undefined) {
-    ghDown = true
-    return
-  }
-  const answered = [...found.values()]
-  if (ghRepo === undefined) ghRepo = answered[0]?.repo
-  if (ghRepo !== undefined && answered.some(a => a.repo !== ghRepo)) {
-    ghDown = true
-    return
-  }
-  // A merged PR is kept even when a later answer no longer lists it.
-  const next = new Map<number, GhPr>()
-  for (const [n, a] of ghAnswers) if (ghMerged.has(n)) next.set(n, a)
-  for (const [n, a] of found) {
-    next.set(n, a)
-    if (a.state === 'merged') ghMerged.add(n)
-  }
-  ghAnswers = next
-  // A call that answered for none of the shown numbers (another host, say) says so too.
-  ghDown = wanted.every(n => !next.has(n))
-}
-
-// A named repository's run failed, or answered for another repository: its
-// last good answers stay, and the line counts it.
-function markNamedDown(repo: string) {
-  const b = ghNamed.get(repo)
-  ghNamed.set(repo, { answers: b?.answers ?? new Map(), merged: b?.merged ?? new Set(), down: true })
-}
-
-// A named repository's answer, which counts only when every row names that
-// repository. Its rows, then the merged ones it kept that the answer no longer
-// lists, up to 100.
-function takeNamed(repo: string, found: ReadonlyMap<number, GhPr> | undefined, wanted: readonly number[]) {
-  const checked = found === undefined ? undefined : answerFor(repo, found)
-  if (checked === undefined) {
-    markNamedDown(repo)
-    return
-  }
-  const was = ghNamed.get(repo)
-  const next = new Map<number, GhPr>()
-  for (const [n, a] of checked) if (next.size < MAX_NAMED_ROWS) next.set(n, a)
-  for (const [n, a] of was?.answers ?? []) if (next.size < MAX_NAMED_ROWS && !next.has(n) && was?.merged.has(n) === true) next.set(n, a)
-  const merged = new Set([...next.values()].filter(a => a.state === 'merged').map(a => a.number))
-  ghNamed.set(repo, { answers: next, merged, down: wanted.every(n => !next.has(n)) })
 }
 
 // This session's own usage, for the section at the bottom of the pane. The
@@ -1706,7 +1631,7 @@ async function arm($: EngineInterface) {
     timers = [
       $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => reportLead($)))),
       $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => reportLead($)))),
-      $.clock.every(GH_MS, () => void (live() && askGh($, live, true))),
+      $.clock.every(GH_MS, () => void (live() && watchPulls($, live, true))),
       $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
       $.clock.every(WAITS_MS, () => void (live() && pollWaits($, live))),
     ]
@@ -1716,10 +1641,10 @@ async function arm($: EngineInterface) {
     if (live()) await loadRoster($)
     if (live()) await readDecisions($, live)
     if (live()) await pollLive($, live)
-    // Not awaited: a slow gh must not hold up the /brigade reply, the skill's text or the tool's offer.
-    if (live()) void askGh($, live, false).catch(() => undefined)
+    // Not awaited: a slow gh or service must not hold up the /brigade reply, the skill's text or the tool's offer.
     if (live()) void askCopy($, live).catch(() => undefined)
     if (live()) void pollWaits($, live).catch(() => undefined)
+    if (live()) void startFollowing($, live)
     return
   }
   await update($, armed, () => true)
@@ -1948,7 +1873,7 @@ async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
 }
 
 // A pill press (issue 513, S2; GRIM-204): the pull request's github.com page,
-// built by `prUrl` from the card's checked number and the repository `prRepo`
+// built by `prUrl` from the card's checked number and the repository `pullRepo`
 // gives, goes to the host opener Open in app uses (`hostOpen`), as one argument
 // with no shell. No `gh` runs, so no `gh` login stands between the press and the
 // page: Claude Code hands its own environment to the mod's runs, and a `gh` set
@@ -1963,7 +1888,7 @@ async function openPill($: EngineInterface, c: Card, k = 0) {
   const p = cardPrs(c)[k]
   if (p === undefined) return
   const number = prNumber(p)
-  const repo = prRepo(p, prAnswer(p, ghAnswers, namedAnswers()), ghRepo)
+  const repo = pullRepo(p, saidOf(c, p, k))
   const page = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
   if (page === undefined) return
   await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
@@ -2027,9 +1952,15 @@ async function linearSlugNow($: EngineInterface): Promise<string | undefined> {
 // line goes in after a space, appended, so a keystroke that landed since the
 // read keeps its place. The draft read and the fill's answer are tested for one
 // thing each and dropped: the answer's text is never read, kept or shown.
+/** A card's quick action. Merge is offered only where the snapshot offers it: the service knows which repository a card that names none means. */
+const quickOf = (moves: Moves) => (c: unknown) => {
+  const isMerge = leadView?.cards.find(card => card.title === (c as Card).title)?.quickAction?.action === 'merge'
+  const first = (p: CardPr, k: number) => saidOf(c, p, k)
+  return quickActionOf(c, first, isMerge ? cardPrs(c).flatMap((p, k) => (p.repo === undefined ? (first(p, k)?.repo ?? []) : []))[0] : undefined, moves)
+}
 async function pressQuick($: EngineInterface, surface: unknown, cards: readonly Card[], place: number, slugged: string | undefined, action: string | undefined, digest: string | undefined) {
   if (!quickSurface(surface)) return
-  const line = quickPress(cards, place, slugged ?? '', action ?? '', digest, { base: ghAnswers, named: namedAnswers(), pinned: ghRepo }, await movesOf($))
+  const line = quickPress(cards, place, slugged ?? '', action ?? '', digest, quickOf(await movesOf($)))
   if (line === undefined) {
     $.ui.toast(QUICK_CHANGED)
     return
@@ -3675,10 +3606,6 @@ async function paneNow($: EngineInterface, sid: string) {
     log: log ?? (isOwn && tabRead.skipped > 0 ? undefined : null),
     marks: isOwn ? tabRead.marks.map(m => m.file) : [],
     moves,
-    base: ghAnswers,
-    named: namedAnswers(),
-    pinned: ghRepo,
-    isDown: ghDown || [...ghNamed.values()].some(one => one.down),
   }
 }
 
@@ -4421,7 +4348,7 @@ export const register: Register = on => {
     // with the transcript's path that names it; an ask that reached the service is never repeated.
     if (!keyReached) await askPaneKey($).catch(() => undefined)
     // The lead with the old id leaves the panel in a browser.
-    if (browserSeat !== undefined) $.clock.after(0, () => void reportLead($))
+    if (seatHolds()) $.clock.after(0, () => void reportLead($))
     // Any clear or resume resets a pressed level and ends every command 3, the
     // same id included (issue 504, S1), and a command still being logged never lands.
     if (e.source === 'clear' || e.source === 'resume') {
@@ -5189,9 +5116,8 @@ export const register: Register = on => {
         : error === ''
           ? 'No cards in the roster yet.'
           : undefined
-    const named = namedAnswers()
-    const prs = prRows(cards, hidden, ghAnswers, now, moves, named, waitHidden, ghRepo)
-    const unavailable = unavailableLine(ghDown, [...ghNamed.values()].filter(b => b.down).length)
+    const prs = prRowsOf(cards, hidden, moves, waitHidden, saidOf)
+    const unavailable = pullsLack()
     // A stack counts each of its layers (GRIM-415).
     const prCount = [...prs.open, ...prs.draft, ...prs.merged, ...prs.closed].reduce((n, r) => n + (r.stack?.length ?? 1), 0)
 
@@ -5583,13 +5509,13 @@ export const register: Register = on => {
       const cardPulls = cardPrs(c)
       const first = cardPulls[0]
       const number = first?.pr
-      const answer = first === undefined ? undefined : prAnswer(first, ghAnswers, named)
+      const answer = first === undefined ? undefined : saidOf(c, first, 0)
       // GRIM-415 (design B): two or more draw one chip, which opens a list of them.
-      const pullAnswers = cardPulls.map(p => prAnswer(p, ghAnswers, named))
+      const pullAnswers = cardPulls.map((p, k) => saidOf(c, p, k))
       const reviews = pullAnswers.map(a => a?.review)
       // Desktop only: the other surfaces draw no quick button (issue 223).
-      const quick = quickSurface(surface) ? quickAction(c, { base: ghAnswers, named, pinned: ghRepo }, moves) : undefined
-      const repo = first === undefined ? undefined : prRepo(first, answer, ghRepo)
+      const quick = quickSurface(surface) ? quickOf(moves)(c) : undefined
+      const repo = first === undefined ? undefined : pullRepo(first, answer)
       const href = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
       // For a card that names a repository, that repository, drawn beside the
       // pill; on Desktop the second line is the settings label, the pill, then
@@ -5651,7 +5577,7 @@ export const register: Register = on => {
           {cardPulls.map((p, k) => {
             const a = pullAnswers[k]
             const state = pillState(a?.state, p.prState)
-            const where = prRepo(p, a, ghRepo)
+            const where = pullRepo(p, a)
             return (
               <Box key={`prs-row-${k}`} flexDirection="row" columnGap={1} alignItems="center">
                 <Box flexShrink={0}>{where === undefined ? pill(p.pr, state, a?.review) : pillLayer(`${keyFor('pill', i, c.title)}-${k}`, p.pr, state, a?.review)}</Box>
