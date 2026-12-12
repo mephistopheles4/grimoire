@@ -1,5 +1,5 @@
 // Which folders the owner trusts, by each app's own list: for the start of a member
-// (docs/spec/0017-brigade-service.md, S4.1 and S4.10), and for a code tool that writes
+// (brigade-service C13), and for a code tool that writes
 // (brigade-service C41). The files are read at each call. They
 // can hold sign-in data, so a reader hands back paths alone, and nothing of a file reaches
 // an answer, a log or a record.

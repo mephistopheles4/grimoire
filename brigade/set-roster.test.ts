@@ -369,7 +369,7 @@ type World = ReturnType<typeof makeFs> & {
   ghOneBy: Record<string, string>
   /** Every `gh` start, its argv, and what it was started with. */
   ghCalls: string[][]
-  /** The pull request watch's own run (spec 0019), kept apart from the
+  /** The pull request watch's own run (brigade-panel C14), kept apart from the
    *  pane's list: its runs, with what each was started with, its exit code, and its
    *  answer by `GH_REPO`, the base repository's, `o/r`, under the empty name. */
   watchCalls: { argv: string[]; init: any }[]
@@ -737,7 +737,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       const shown = await w.top?.tool.call({ tool: `mcp__plugin_grimoire_brigade__${e.tool}`, ...e.args })
       if (shown?.deny !== undefined) return { deny: `refused: ${shown.deny}` }
       if (e.args.engine?.copy === true) return { value: { content: [{ type: 'text', text: JSON.stringify(w.copy) }], isError: false } }
-      // The mod asks for its lead's id before a start (docs/spec/0055-brigade-lead-in-the-brigade.md, S6.2).
+      // The mod asks for its lead's id before a start (brigade-panel C47).
       if (e.tool === 'status' && JSON.stringify(e.args) === '{"engine":{"lead":true}}') {
         w.leadAsks++
         return { value: { content: [{ type: 'text', text: JSON.stringify(w.leadId === undefined ? {} : { leadId: w.leadId }) }], isError: false } }
@@ -956,10 +956,10 @@ const LOG_DAMAGED = 'the decision log on disk failed its check, so it was neithe
 const BRIGADE_SERVER = 'plugin:grimoire:brigade'
 /** What a test's pane service gives for a call that never reached the service. */
 const UNREACHED = 'unreached: no answer'
-/** The lead id the stand-in service gives this session (docs/spec/0055-brigade-lead-in-the-brigade.md, S3.1). */
+/** The lead id the stand-in service gives this session (brigade-service C47). */
 const LEAD_ID = '4c0ffee04c0ffee04c0ffee04c0ffee0'
 
-// A stand-in for the Brigade service's answer to the mod's start (docs/spec/0043-brigade-claude-on-acp.md, S3.7): the
+// A stand-in for the Brigade service's answer to the mod's start (brigade-panel C47): the
 // checkout's checks as brigade/service/checkout.ts runs them, over this world's files and programs, the one-live-name
 // rule, the name and note rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
 // member that starts. What the service runs for it is tested in brigade/service/acp.test.mjs; this
@@ -974,7 +974,7 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
     const { harness, engine, ...input } = args
     const said = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
     if (tool !== 'start') return { deny: 'the stand-in serves the mod\'s start alone' }
-    // 0055 claim 11: no input holds the lead; the engine facts carry the lead id the service gave, and no session title.
+    // brigade-panel C47: no input holds the lead; the engine facts carry the lead id the service gave, and no session title.
     expect([harness, typeof engine?.config, typeof engine?.session, engine?.leadId, 'leadName' in engine, 'lead' in input]).toEqual(['claude-code', 'string', 'string', w.leadId, false, false])
     w.asked.push(input.name)
     await w.holdStart
@@ -5325,7 +5325,7 @@ for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`#560 C5 ${surface}: a roster planted in plugin state, past the file check, with a hostile link draws no link button and no Link, so there is nothing to press`, async ($, on) => {
-    // Spec 0047: a look-alike host is a plain link now, drawn host first; userinfo is refused by every rule.
+    // brigade-panel C29: a look-alike host is a plain link now, drawn host first; userinfo is refused by every rule.
     const HOSTILE = { cards: [], todos: [{ id: 't1', text: 'Look', link: 'https://github.com@evil.example/o/r/pull/18' }, { id: 't2', text: 'Look', link: 7 }] }
     await grouped(on, $, { cards: [], todos: [] }, (key, value) => (key === 'roster' ? HOSTILE : value))
     const m = await mountOn($, surface)
@@ -5405,14 +5405,14 @@ test('#567 C2: the registered set_roster schema takes the anchored shapes by the
   for (const flags of ['', 'u']) {
     const re = new RegExp(link.pattern, flags)
     for (const ok of [COMMENT_LINK, PR_COMMENT_LINK, REVIEW_LINK, REVIEW_COMMENT_LINK, ISSUE_LINK, PR_LINK]) expect(re.test(ok), `${flags} ${ok}`).toBe(true)
-    // Spec 0047: each of these is no GitHub link, but a whole https address, so the schema takes it as a plain link.
+    // brigade-panel C29: each of these is no GitHub link, but a whole https address, so the schema takes it as a plain link.
     for (const plain of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x', 'https://github.com/o/r/pull/1#issuecomment-5#issuecomment-6']) expect(re.test(plain), `${flags} ${plain}`).toBe(true)
     for (const bad of ['https://github.com/o/r/pull/1#issuecomment-5 ', 'http://github.com/o/r/pull/1', 'https://user@github.com/o/r/pull/1']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
   }
   const r = await call($, { cards: [], todos: ANCHORED.todos })
   expect(r.ok).toBe(true)
   expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual(ANCHORED.todos.map(t => t.link))
-  // The pattern takes `..` in the name and parseLink refuses it as a GitHub link; since spec 0047 the whole
+  // The pattern takes `..` in the name and parseLink refuses it as a GitHub link; since GRIM-288 the whole
   // address is a plain link, so the tool keeps it, and the pane draws it host first, with no pill.
   expect(new RegExp(link.pattern).test('https://github.com/o/a..b/issues/1')).toBe(true)
   const dots = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/a..b/issues/1' }] })
@@ -5526,7 +5526,7 @@ test('the-pact#580 C3: a slug read that fails draws plain label text and runs no
   expect(w.procs).toEqual([])
 })
 
-// --- spec 0047, claims 4 and 6: a plain https link draws with its host first and opens on a press ---
+// --- brigade-panel C29: a plain https link draws with its host first and opens on a press ---
 
 const PLAIN_TODOS = {
   cards: [],
@@ -5538,7 +5538,7 @@ const PLAIN_TODOS = {
 const PLAIN_ADDRESS = 'https://example.atlassian.net/browse/ABC-12'
 const PLAIN_ADDRESS_2 = 'https://gitlab.com/group/sub/project/-/issues/4'
 
-test('spec 0047, claim 4: set_roster keeps a Jira and a GitLab link; a refused link fails the call and is never echoed', async ($, on) => {
+test('set_roster keeps a Jira and a GitLab link; a refused link fails the call and is never echoed', async ($, on) => {
   const w = world(on)
   await start($)
   await brigade($)
@@ -5552,7 +5552,7 @@ test('spec 0047, claim 4: set_roster keeps a Jira and a GitLab link; a refused l
   expect(refused.text).not.toContain('jira.example')
 })
 
-test('spec 0047, claim 6 desktop: a plain link draws a press button keyed by place, id and a digest of its address, labelled with its host first', async ($, on) => {
+test('desktop: a plain link draws a press button keyed by place, id and a digest of its address, labelled with its host first', async ($, on) => {
   const w = await grouped(on, $, PLAIN_TODOS)
   withSlug(w, undefined)
   const m = await mountOn($, 'desktop')
@@ -5564,7 +5564,7 @@ test('spec 0047, claim 6 desktop: a plain link draws a press button keyed by pla
   expect(text).toContain('gitlab.com/group/sub/project/-/issues/4')
 })
 
-test('spec 0047, claim 4 desktop: a look-alike of github.com draws as a plain link with its whole host first, and no pill', async ($, on) => {
+test('desktop: a look-alike of github.com draws as a plain link with its whole host first, and no pill', async ($, on) => {
   const lookAlike = 'https://github.com.evil.example/o/r/pull/18'
   await grouped(on, $, { cards: [], todos: [{ id: 't1', text: 'Look', link: lookAlike }] })
   const m = await mountOn($, 'desktop')
@@ -5575,7 +5575,7 @@ test('spec 0047, claim 4 desktop: a look-alike of github.com draws as a plain li
 })
 
 for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
-  test(`spec 0047, claim 6 ${surface}: a plain link draws as the engine's Link on its checked address`, async ($, on) => {
+  test(`brigade-panel C29 ${surface}: a plain link draws as the engine's Link on its checked address`, async ($, on) => {
     const w = await grouped(on, $, PLAIN_TODOS)
     const m = await mountOn($, surface)
     const all = await nodes(m)
@@ -5587,7 +5587,7 @@ for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
 
 // A press drawn for another address is the view's visitPlain test (tests/brigade-view.test.mjs): the engine
 // takes no press of a button it did not draw.
-test('spec 0047, claim 6 desktop: pressing a plain link runs the host opener with exactly its address', async ($, on) => {
+test('desktop: pressing a plain link runs the host opener with exactly its address', async ($, on) => {
   const w = await grouped(on, $, PLAIN_TODOS)
   const m = await mountOn($, 'desktop')
   await nodes(m)
@@ -6210,7 +6210,7 @@ test('a sessions folder that cannot be read leaves each card what was last known
   expect(claudeRuns(w)).toBe(0)
 })
 
-// The Brigade service's dispatch records (docs/spec/0017-brigade-service.md, S5.7), as it writes them.
+// The Brigade service's dispatch records (brigade-panel C34), as it writes them.
 const SERVICE_RECORDS = `${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}records`
 const putRecord = (w: World, n: number, over: Record<string, unknown>, folder = SERVICE_RECORDS) => {
   const id = String(n).padStart(32, '0')
@@ -6324,14 +6324,14 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-// What such a member wrote (docs/spec/0026-brigade-member-messages.md, S5), as the service writes it.
+// What such a member wrote (brigade-panel C35), as the service writes it.
 const putMessages = (w: World, n: number, texts: string[]) =>
   w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${String(n).padStart(32, '0')}.json`, {
     type: 'file', data: { text: JSON.stringify({ messages: texts.map((text, i) => ({ n: i + 1, at: w.clock.now(), text })), isCut: false }) },
   })
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`0026 claims 7 and 8, ${surface}: a press on Messages opens what a member wrote, as text, and a second one closes it`, async ($, on) => {
+  test(`brigade-service C36, ${surface}: a press on Messages opens what a member wrote, as text, and a second one closes it`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
       w.dirs(SERVICE_RECORDS)
@@ -6348,7 +6348,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const m = await mountOn($, surface)
     const all = (await m.findAll({})).map((n: Drawn) => String(n.props.key ?? '')).filter((key: string) => key.startsWith('messages-'))
     const [one, two, three] = [1, 2, 3].map(n => String(n).padStart(32, '0'))
-    // Every member has its messages, a Claude Code one's too (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+    // Every member has its messages, a Claude Code one's too (brigade-panel C34).
     expect(all).toEqual([`messages-0-${one}`, `messages-1-${two}`, `messages-m-${three}`])
     const keys = all.slice(1)
     expect((await textOf(m)).includes('Hello.')).toBe(false)
@@ -6384,11 +6384,11 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-// docs/spec/0043-brigade-claude-on-acp.md, S7.3: a Claude Code member that no session file names, drawn from its
+// brigade-panel C34: a Claude Code member that no session file names, drawn from its
 // dispatch record, with its figures and its Remote Control link from the transcript its record's session id names.
 const CC_SESSION = '12121212-3434-4565-8787-909090909090'
 for (const surface of SURFACES) {
-  test(`0043 claim 11, ${surface}: a Claude Code member's card is drawn from its dispatch record, with its state and messages, its context and burn from its transcript, and Open opens its Remote Control link`, async ($, on) => {
+  test(`${surface}: a Claude Code member's card is drawn from its dispatch record, with its state and messages, its context and burn from its transcript, and Open opens its Remote Control link`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
       w.dirs(SERVICE_RECORDS)
@@ -6426,7 +6426,7 @@ for (const surface of SURFACES) {
   })
 }
 
-test("0043 claim 11: a Claude Code card that a session file names takes that row's transcript for its meters, not the one its record names", async ($, on) => {
+test("a Claude Code card that a session file names takes that row's transcript for its meters, not the one its record names", async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.dirs(SERVICE_RECORDS)
@@ -7545,7 +7545,7 @@ test("claim 4: a full log drops its oldest read entry, its mark read from this s
   })
   await start($)
   await brigade($)
-  // Unread, entry 1 does not drop: since spec 0036 it moves to the archive.
+  // Unread, entry 1 does not drop: since the archive it moves to the archive.
   const r = await decide($)
   expect(r.ok).toBe(true)
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
@@ -7561,7 +7561,7 @@ test("claim 4: a full log drops its oldest read entry, its mark read from this s
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
 })
 
-test('spec 0036 C1, C9: a log of 500 unread entries takes a 501st call, answers Logged, and draws the moved entry in To review', async ($, on) => {
+test('a log of 500 unread entries takes a 501st call, answers Logged, and draws the moved entry in To review', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
     w.dirs(ARCHIVE)
@@ -7576,7 +7576,7 @@ test('spec 0036 C1, C9: a log of 500 unread entries takes a 501st call, answers 
   expect((await textOf(mounted)).includes('History 501')).toBe(true)
 })
 
-test('spec 0036 C7, C8: a damaged part is never written, the next number takes the moved entries, and a refused folder refuses', async ($, on) => {
+test('a damaged part is never written, the next number takes the moved entries, and a refused folder refuses', async ($, on) => {
   const w = fullLogWorld(on)
   w.dirs(ARCHIVE)
   w.dirs(ARCHIVE_1)
@@ -7595,7 +7595,7 @@ test('spec 0036 C7, C8: a damaged part is never written, the next number takes t
   expect(w.text(LOG)).toBe(before)
 })
 
-test('spec 0036 C7: a failed archive write leaves the log unwritten and answers as a write that failed after it began', async ($, on) => {
+test('a failed archive write leaves the log unwritten and answers as a write that failed after it began', async ($, on) => {
   const w = fullLogWorld(on)
   w.dirs(ARCHIVE)
   await start($)
@@ -7607,7 +7607,7 @@ test('spec 0036 C7: a failed archive write leaves the log unwritten and answers 
   expect(w.text(LOG)).toBe(before)
 })
 
-test('spec 0036 C8: a log of open waits only refuses in S7\'s words', async ($, on) => {
+test('a log of open waits only refuses in fixed words', async ($, on) => {
   const w = world(on, w => {
     w.dirs(DECISIONS)
     w.dirs(MARKS)
@@ -7622,7 +7622,7 @@ test('spec 0036 C8: a log of open waits only refuses in S7\'s words', async ($, 
   expect(w.text(LOG)).toBe(before)
 })
 
-test('spec 0036 C5: an archived entry marked read leaves its part; a flagged one stays', async ($, on) => {
+test('an archived entry marked read leaves its part; a flagged one stays', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText([kept(3, 300)], 4))
     w.dirs(ARCHIVE)
@@ -7827,7 +7827,7 @@ test('C99: a search, a skip and more of History go with the ask, and no session 
   expect(await shows(/^6 of 60 match$/)).toBe(true)
 })
 
-test('spec 0036 C5: a prune whose write fails leaves the mark written and the part as it was', async ($, on) => {
+test('a prune whose write fails leaves the mark written and the part as it was', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText([kept(3, 300)], 4))
     w.dirs(ARCHIVE)
@@ -7841,7 +7841,7 @@ test('spec 0036 C5: a prune whose write fails leaves the mark written and the pa
   expect(w.text(ARCHIVE_1)).toBe(before)
 })
 
-test('spec 0036 C7: a failed log write after the archive write leaves each entry drawn once', async ($, on) => {
+test('a failed log write after the archive write leaves each entry drawn once', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
     w.dirs(ARCHIVE)
@@ -8170,7 +8170,7 @@ test("issue 509: a read mark in another session's marks file counts for nothing,
   seed(w, PEER_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 2)
   await start($)
   await brigade($)
-  // Entry 1 counts as unread: it moves to the archive (spec 0036) and is never dropped.
+  // Entry 1 counts as unread: it moves to the archive (brigade-panel C10) and is never dropped.
   const r = await decide($)
   expect(r.ok).toBe(true)
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
@@ -8433,7 +8433,7 @@ test('claim 4: this session\'s marks file dated ahead marks nothing read for the
     seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
     seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 10_000_000_000_000)
   })
-  // Entry 1 counts as unread: it moves to the archive (spec 0036) and is never dropped.
+  // Entry 1 counts as unread: it moves to the archive (brigade-panel C10) and is never dropped.
   const r = await decide($)
   expect(r.ok).toBe(true)
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
@@ -8725,7 +8725,7 @@ const level3Text = (at: number) => `Autonomy level 3 (Turbo), set by a press at 
 const level3 = (at: number) => new RegExp(`^${level3Text(at).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
 const NOT_CHANGED = /^Not changed: the decision log could not be written$/
 const RESET_LINE = /^Autonomy reset to 1 and the reset could not be logged$/
-// #496: one sentence under the slider, the panel's words too (spec 0032, S3.3, 6);
+// #496: one sentence under the slider, the panel's words too (brigade-panel C41);
 // read_autonomy and the docs keep the full list.
 const LEVEL_3_LINE =
   "The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it."
@@ -8951,7 +8951,7 @@ test("claim 11: a reload's Pane entry that cannot be written keeps the level at 
   const rewrite = rewritten(on)
   const w = await decisionsPane(on, $)
   await press($, 'level-2')
-  // A record the reload cannot put back (spec 0030, C7): an older version's, with no mark.
+  // A record the reload cannot put back (brigade-panel C4): an older version's, with no mark.
   rewrite(w, 2)
   seed(w, LOG, '{"cards":[],"todos":[]}')
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
@@ -9052,7 +9052,7 @@ test('claims 10 and 11: a module reload that cannot put the level back resets a 
   expect(ownEntries(w).length).toBe(2)
 })
 
-// --- spec 0030: a reload of the mod keeps the level ---------------------------------
+// --- brigade-panel C4: a reload of the mod keeps the level ---------------------------------
 //
 // A plugin update reloads the mod. Here, as in the tests above, a reload is a
 // second session.start in the same module, which starts the level's memory over.
@@ -9063,7 +9063,7 @@ const reloadMod = async ($: any, w: World) => {
 }
 const RELOADED = 'pane 1 Manual · The Brigade mod was reloaded · level 1'
 
-test('0030 C1: with the pane open, a reload keeps a pressed 3 with its press time, and a pressed 2, and logs nothing', async ($, on) => {
+test('with the pane open, a reload keeps a pressed 3 with its press time, and a pressed 2, and logs nothing', async ($, on) => {
   const w = await decisionsPane(on, $)
   await w.clock.advance(1000)
   const at = w.clock.now()
@@ -9079,7 +9079,7 @@ test('0030 C1: with the pane open, a reload keeps a pressed 3 with its press tim
   expect(ownEntries(w).filter(e => e.startsWith('pane'))).toEqual([])
 })
 
-test('0030 C2, C3: with the pane open, a reload keeps a command 3 and a command 2 with their time and goal; a clear and a resume still end the level', async ($, on) => {
+test('brigade-panel C4: with the pane open, a reload keeps a command 3 and a command 2 with their time and goal; a clear and a resume still end the level', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await command3($, w)
   await reloadMod($, w)
@@ -9103,7 +9103,7 @@ test('0030 C2, C3: with the pane open, a reload keeps a command 3 and a command 
   expect((await readLevel($)).text).toBe(LEVEL_1)
 })
 
-test('0030 C4: a record that passes its check is put back; one an older version wrote, or that fails a check, resets to 1 with a Pane entry', async ($, on) => {
+test('brigade-panel C4: a record that passes its check is put back; one an older version wrote, or that fails a check, resets to 1 with a Pane entry', async ($, on) => {
   const rewrite = rewritten(on)
   const w = await decisionsPane(on, $)
   // The control: a good press time.
@@ -9137,7 +9137,7 @@ test('0030 C4: a record that passes its check is put back; one an older version 
   expect(ownEntries(w).filter(e => e === RELOADED).length).toBe(++resets)
 })
 
-test('0030 C5: after a reload that kept a command 3, the next turn stores its note with the goal, and the ended form follows its end', async ($, on) => {
+test('after a reload that kept a command 3, the next turn stores its note with the goal, and the ended form follows its end', async ($, on) => {
   const w = await decisionsPane(on, $)
   await command3($, w)
   await reloadMod($, w)
@@ -9148,7 +9148,7 @@ test('0030 C5: after a reload that kept a command 3, the next turn stores its no
   expect(levelNotes(w)).toEqual([COMMAND_NOTE, LEVEL3_ENDED_NOTE])
 })
 
-test('0030 C5: a 3 a reload kept and that ends before any turn still gives the ended form once', async ($, on) => {
+test('a 3 a reload kept and that ends before any turn still gives the ended form once', async ($, on) => {
   const w = await decisionsPane(on, $)
   await command3($, w)
   await reloadMod($, w)
@@ -9158,7 +9158,7 @@ test('0030 C5: a 3 a reload kept and that ends before any turn still gives the e
   expect(levelNotes(w)).toEqual([LEVEL3_ENDED_NOTE])
 })
 
-test('0030 C6: with the pane closed at a reload, read_autonomy answers the kept level, as it does once /brigade opens the pane (GRIM-346)', async ($, on) => {
+test('with the pane closed at a reload, read_autonomy answers the kept level, as it does once /brigade opens the pane (GRIM-346)', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await command3($, w)
   w.open = false
@@ -9780,7 +9780,7 @@ test('claim 22: Dismiss hides the level-3 line until a new press of 3, a compact
   await b.press({ key: `l3dismiss-${second}` })
   await compactNow($)
   expect(await b.find({ type: 'Text', text: BAND_3(second) })).toBeDefined()
-  // A reload keeps the 3 (spec 0030, C5) and shows its line again, at its own press time.
+  // A reload keeps the 3 (brigade-panel C4) and shows its line again, at its own press time.
   await b.press({ key: `l3dismiss-${second}` })
   expect(await bandTexts(b)).toEqual([])
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
@@ -10732,7 +10732,7 @@ test('GRIM-54: a turbo command lowered to auto with a goal sets Auto at once, wi
   expect((await readLevel($)).text).toBe(level2cmd(at))
   expect(w.text(LOG)?.includes(GOAL)).toBe(false)
   expect((await bandTexts(b)).some(t => t.includes(GOAL))).toBe(false)
-  // Plugin state holds the goal in the level's own record alone, for a reload (spec 0030).
+  // Plugin state holds the goal in the level's own record alone, for a reload (brigade-panel C4).
   expect(w.states.filter(([, v]) => v.includes(GOAL)).map(([k]) => k)).toContain('autonomy')
   expect(w.states.filter(([, v]) => v.includes(GOAL)).every(([k]) => k === 'autonomy')).toBe(true)
 })
@@ -10899,7 +10899,7 @@ for (const [what, raise] of RAISES) {
   })
 }
 
-test('#497, spec 0036 S4.2: with no entry the owner has read, a raise on a log at its byte cap moves the oldest to the archive, and nothing drops', async ($, on) => {
+test('#497: with no entry the owner has read, a raise on a log at its byte cap moves the oldest to the archive, and nothing drops', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, nearCapLog(100))
     w.dirs(ARCHIVE)
@@ -11009,7 +11009,7 @@ test('C14: the goal reaches no log entry, band line or toast, plugin state only 
   expect(w.text(LOG)?.includes(GOAL)).toBe(false)
   expect((await bandTexts(b)).some(t => t.includes(GOAL))).toBe(false)
   expect(w.toasts.some(t => t.includes(GOAL))).toBe(false)
-  // Plugin state holds the goal in the level's own record alone, for a reload (spec 0030).
+  // Plugin state holds the goal in the level's own record alone, for a reload (brigade-panel C4).
   expect(w.states.filter(([, v]) => v.includes(GOAL)).map(([k]) => k)).toContain('autonomy')
   expect(w.states.filter(([, v]) => v.includes(GOAL)).every(([k]) => k === 'autonomy')).toBe(true)
   expect((await typedLevel($, `turbo ${GOAL}`, 'plugin')).text.includes(GOAL)).toBe(false)
@@ -11363,7 +11363,7 @@ async function stopWorld(on: On, $: any) {
   return { w, stops, asked, answer: (next: typeof says) => (says = next) }
 }
 
-test("0043 S7.2: the stop asks the Brigade service to stop the card's member, by its id, and answers in the service's words; it runs no claude", async ($, on) => {
+test("the stop asks the Brigade service to stop the card's member, by its id, and answers in the service's words; it runs no claude", async ($, on) => {
   const { stops, asked, answer } = await stopWorld(on, $)
   expect(await stopTool($)).toEqual({ ok: true, text: 'gamma is stopped.' })
   expect(asked).toEqual([['stop', { member: GAMMA }]])
@@ -11382,7 +11382,7 @@ test("0043 S7.2: the stop asks the Brigade service to stop the card's member, by
   expect(stops).toEqual([])
 })
 
-test('0043 S7.2: a host the pane cannot tell, or records it has not read, stop nothing and ask the service nothing', async ($, on) => {
+test('a host the pane cannot tell, or records it has not read, stop nothing and ask the service nothing', async ($, on) => {
   const { w, asked } = await stopWorld(on, $)
   // A record that can't be read leaves the records incomplete at the next poll.
   w.put(`${SERVICE_RECORDS}${SEP}${'9'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
@@ -11402,7 +11402,7 @@ test('0043 S7.2: a host the pane cannot tell, or records it has not read, stop n
   expect(asked).toEqual([])
 })
 
-test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop's own next step", async ($, on) => {
+test("a service refusal with no NEXT line is passed on with the stop's own next step", async ($, on) => {
   const { asked, answer } = await stopWorld(on, $)
   answer(() => ({ value: { content: [{ type: 'text', text: 'Refused: not yours: another lead steers this member.' }], isError: true } }))
   expect((await stopTool($)).text).toBe('stop_background_session refused: not yours: another lead steers this member. Nothing was stopped.')
@@ -11410,7 +11410,7 @@ test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop'
   expect(asked.length).toBe(1)
 })
 
-test('0043 S7.2 and S8.1: a card with no member, or none at all, is refused, and one that names a background session by a job id alone runs nothing on it', async ($, on) => {
+test('a card with no member, or none at all, is refused, and one that names a background session by a job id alone runs nothing on it', async ($, on) => {
   const { stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: title: no roster card has this title. Nothing was stopped.')
   // GRIM-298: a card whose bgId is a member id with no record has no member; it is not a job id.
@@ -11423,7 +11423,7 @@ test('0043 S7.2 and S8.1: a card with no member, or none at all, is refused, and
   expect([stops, asked]).toEqual([[], []])
 })
 
-test('0043 S8.1: a member from before the move is stopped through the service, by its id, as any member is; the mod runs no claude', async ($, on) => {
+test('a member from before the move is stopped through the service, by its id, as any member is; the mod runs no claude', async ($, on) => {
   const { stops, asked, answer } = await stopWorld(on, $)
   answer(() => ({ value: { content: [{ type: 'text', text: 'old is stopped: its background session from before the move to ACP was ended with claude stop.' }], isError: false } }))
   expect(await stopTool($, { title: 'old' })).toEqual({ ok: true, text: 'old is stopped: its background session from before the move to ACP was ended with claude stop.' })
@@ -11548,7 +11548,7 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
 }
 const startedAs = (name: string, n = 1) => `Started ${name}: member m${n}. Folder: ${wtFolder(name)}.`
 
-test('543 C1/C4, brigade-service C14, 0043 S3.7: a start answers with the service\'s own words and writes no card', async ($, on) => {
+test('543 C1/C4, brigade-service C14, brigade-panel C47: a start answers with the service\'s own words and writes no card', async ($, on) => {
   const { w, sets } = await startWorld(on, $)
   const r = await startTool($)
   expect(r.ok).toBe(true)
@@ -11704,7 +11704,7 @@ test('543 C5/C13: two concurrent calls with one name start one, and set_roster a
   expect(starts()).toBe(1)
 })
 
-test('543 C5, 0017 S5.2: a name a card, a live session or an earlier try holds, or an incomplete read of the session files, is refused', async ($, on) => {
+test('543 C5, brigade-service C12: a name a card, a live session or an earlier try holds, or an incomplete read of the session files, is refused', async ($, on) => {
   const { w, starts } = await startWorld(on, $)
   expect((await call($, { cards: [card('Clash')], todos: [] })).ok).toBe(true)
   expect((await startTool($, { name: 'clash' })).text).toBe(refusedStart(NAME_REASONS.card))
@@ -11720,7 +11720,7 @@ test('543 C5, 0017 S5.2: a name a card, a live session or an earlier try holds, 
   expect(w.asked).toEqual(['clash', 'taken', 'fresh', 'Fresh', 'late'])
 })
 
-test('578 C7, 0017 S5.2: a note naming a live session or a card title is refused, the new member and lead names pass, and a refusal does not hold the name', async ($, on) => {
+test('578 C7, brigade-service C12: a note naming a live session or a card title is refused, the new member and lead names pass, and a refusal does not hold the name', async ($, on) => {
   const { w, starts } = await startWorld(on, $)
   w.leadRecordName = 'kitchen-1'
   const named = refusedStart(NOTE_REASONS.names)
@@ -11730,14 +11730,14 @@ test('578 C7, 0017 S5.2: a note naming a live session or a card title is refused
     expect((await startTool($, { note })).text).toBe(named)
   }
   expect(starts()).toBe(0)
-  // The lead's own session title is a live session's name like any other: the prompt names the lead by its record (0055, S6.1).
+  // The lead's own session title is a live session's name like any other: the prompt names the lead by its record (brigade-panel C47).
   expect((await startTool($, { note: 'Work with head chef here.' })).text).toBe(named)
   expect((await startTool($, { note: 'Work with delta and kitchen 1 here.' })).ok).toBe(true)
   expect(starts()).toBe(1)
 })
 
-// docs/spec/0043-brigade-claude-on-acp.md, S7.1's queue rule: a start leaves the mod's queue once its call is sent.
-test("0043 S7.1: a second start is not held while the first one's service call runs, its install included", async ($, on) => {
+// The queue rule: a start leaves the mod's queue once its call is sent.
+test("a second start is not held while the first one's service call runs, its install included", async ($, on) => {
   const { w, starts } = await startWorld(on, $)
   let release = () => {}
   w.holdStart = new Promise<void>(res => (release = res))
@@ -11833,7 +11833,7 @@ test('543 C8: a call made before the pane has offered the tool refuses with the 
   expect([runs(), w.asked]).toEqual([[], []])
 })
 
-test("0055 claim 11: the mod asks the service for its lead's id at each start, sends it as leadId, and reads no session title", async ($, on) => {
+test("brigade-panel C47: the mod asks the service for its lead's id at each start, sends it as leadId, and reads no session title", async ($, on) => {
   const { w } = await startWorld(on, $)
   // A session with no name, or one holding a hidden character, starts as any other: the title names nobody now.
   liveRows(w, [{ name: 'Head \u202echef', status: 'idle', sessionId: SID, cwd: 'C:\\work' }])
@@ -11845,7 +11845,7 @@ test("0055 claim 11: the mod asks the service for its lead's id at each start, s
   expect([w.leadAsks, w.started.map((one: any) => one.leadId)]).toEqual([2, [LEAD_ID, other]])
 })
 
-test("0055 claim 11: with no lead id from the service, the start is refused before the service's start is asked, and says to call again", async ($, on) => {
+test("brigade-panel C47: with no lead id from the service, the start is refused before the service's start is asked, and says to call again", async ($, on) => {
   const { w, runs } = await startWorld(on, $)
   w.leadId = undefined
   expect((await startTool($)).text).toBe(refusedStart("lead: the Brigade service gave this session's lead id no answer"))
@@ -11853,7 +11853,7 @@ test("0055 claim 11: with no lead id from the service, the start is refused befo
   expect([runs(), w.asked, w.leadAsks]).toEqual([[], [], 1])
 })
 
-test("0055 claim 11: the lead id is taken only from a good answer of the service's status", () => {
+test("the lead id is taken only from a good answer of the service's status", () => {
   const said = (text: unknown, isError = false) => leadIdAnswer({ isError, content: [{ type: 'text', text }] })
   expect(said(JSON.stringify({ leadId: LEAD_ID }))).toBe(LEAD_ID)
   // An error, an older service's members list, a member's empty answer, and an id in another shape give none.
@@ -11927,7 +11927,7 @@ test('GRIM-96: a start the service never answered may have run: it says so, and 
   expect(reminders(w).length).toBe(1)
 })
 
-// --- spec 0021, S5: the Brigade panel in a browser ---------------------------------
+// --- brigade-panel C31 and C102: the Brigade panel in a browser ---------------------------------
 
 const BROWSER_OPENED = 'Opened the Brigade panel in your browser.'
 const pressIdOf = (n: number) => String(n).repeat(32)
@@ -11977,7 +11977,7 @@ async function browserPress(w: World, s: ReturnType<typeof browserService>, ...p
   return s.results.map(r => r.result)
 }
 
-test('0021 claim 12: /brigade browser opens a browser alone for the owner at the prompt, with no pane, and nothing for anyone else', async ($, on) => {
+test('/brigade browser opens a browser alone for the owner at the prompt, with no pane, and nothing for anyone else', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
@@ -11993,7 +11993,7 @@ test('0021 claim 12: /brigade browser opens a browser alone for the owner at the
   expect(s.opens[1]).toEqual({ open: { session: SID }, seat: 'seat-key' })
 })
 
-test('0021 S3.6: in Claude Desktop the panel opens in the Browser pane, and in the default browser where the pane refuses or is not there', async ($, on) => {
+test('in Claude Desktop the panel opens in the Browser pane, and in the default browser where the pane refuses or is not there', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   const BESIDE = 'Opened the Brigade panel beside the chat.'
@@ -12036,7 +12036,7 @@ test('0021 S3.6: in Claude Desktop the panel opens in the Browser pane, and in t
   expect([s.opens.length, called]).toEqual([1, []])
 })
 
-test('0021 claim 12: it says what the service says when it opens none', async ($, on) => {
+test('it says what the service says when it opens none', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
@@ -12061,8 +12061,8 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
   expect((await typedBrowser($)).text).toBe('The Brigade service did not answer, so a browser may or may not have opened. Try again.')
 })
 
-// docs/spec/0032-brigade-shared-view.md, C6: Open in browser in a lead's pane.
-test('0032 C6: Open in browser opens the page as /brigade browser does, from a placed pane alone, says the failure, and is drawn on every system (spec 0021, S3.5)', async ($, on) => {
+// ADR 0021: Open in browser in a lead's pane.
+test('Open in browser opens the page as /brigade browser does, from a placed pane alone, says the failure, and is drawn on every system (ADR 0021)', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.dirs(SERVICE_RECORDS)
@@ -12161,7 +12161,7 @@ test('GRIM-201: the pane shows that this chat is out of date once, at the end of
   expect(await times()).toBe(1)
 })
 
-test('0021 claim 14: the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {
+test('the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText([kept(1, 100), kept(2, 200, { source: 'owner', question: 'Out of its fixed shape' })]))
     seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 100, state: 'flagged', at: 150 }]))
@@ -12197,7 +12197,7 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
   expect(s.states.at(-1).roster.cards.map((c: any) => c.title)).toEqual(['beta'])
 })
 
-test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the browser are written by the mod, once each', async ($, on) => {
+test('a mark, Mark all as read, a tick and a lower level from the browser are written by the mod, once each', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200), kept(3, 300)])))
   const s = browserService(w, $)
   await call($, { cards: [], todos: [{ id: 'one', text: 'Look at it' }] })
@@ -12234,7 +12234,7 @@ test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the
   expect(parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').length).toBe(2)
 })
 
-test('0021 claim 16: a level and a goal from the browser are set and logged as a press, also with the pane not shown, and what else the press holds is left', async ($, on) => {
+test('a level and a goal from the browser are set and logged as a press, also with the pane not shown, and what else the press holds is left', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
@@ -12253,7 +12253,7 @@ test('0021 claim 16: a level and a goal from the browser are set and logged as a
   expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
 })
 
-test('0021 claim 16: an act that the mod does not know is refused', async ($, on) => {
+test('an act that the mod does not know is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
@@ -12269,7 +12269,7 @@ test('0021 claim 16: an act that the mod does not know is refused', async ($, on
 
 const reads = (w: World) => w.log.filter(l => l.startsWith('read ')).length
 
-test("0021 claim 17: the mod calls nothing for the seat before the command, nor after the page has ended or a call has failed, and the pane's close leaves the seat", async ($, on) => {
+test("the mod calls nothing for the seat before the command, nor after the page has ended or a call has failed, and the pane's close leaves the seat", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
@@ -12383,7 +12383,7 @@ test("GRIM-346: the lead's tools work with no pane or panel, the first call star
   expect(reads(w)).toBeGreaterThan(after)
 })
 
-test('0021 claim 17: after a clear the seat moves to the new session id with the same key', async ($, on) => {
+test('after a clear the seat moves to the new session id with the same key', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
   const s = browserService(w, $)
   await typedBrowser($)
@@ -12614,7 +12614,7 @@ test("504 C1: a pressed 3 answers the press string, before and after a compactio
     await press($, 'level-3')
     expect((await readLevel($)).text).toBe(PRESSED_3(w.clock.now()))
   }
-  // A reload that cannot put back a stored 3 logs its Pane entry; one that can is 0030 C1.
+  // A reload that cannot put back a stored 3 logs its Pane entry; one that can is brigade-panel C4.
   rewrite(w, 3)
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await w.clock.settle()
@@ -13525,7 +13525,7 @@ test("GRIM-298: a waiting member the service runs is named by its member id, and
   expect(waitNotes(w).length).toBe(2)
 })
 
-test("0055 S8.5: a delivered message by the service's send owes the roster an update; a refused one or one with no message does not", async ($, on) => {
+test("a delivered message by the service's send owes the roster an update; a refused one or one with no message does not", async ($, on) => {
   const w = sendingWorld(on)
   const answers: unknown[] = [{ result: 'refused', isError: true }, { result: 'delivered' }, { result: 'delivered' }]
   on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => answers.shift() as any)
@@ -13877,7 +13877,7 @@ for (const [what, interrupt] of INTERRUPTS) {
   })
 }
 
-// --- the pull request watch (spec 0019) ----------------------------------------
+// --- the pull request watch (brigade-panel C14) ----------------------------------------
 //
 // The rules are held in tests/brigade-prs.test.mjs; these drive the wiring: when
 // the second run goes, the lead's turns, and the submit.
@@ -13910,7 +13910,7 @@ async function watchWorld(on: On, $: any, setup: (w: World) => void, answer?: (e
   return { w, seen }
 }
 
-test("spec 0019 C4: an open pull request on a card is read once a minute per repository, and the lead gets one note, framed as the plugin's", async ($, on) => {
+test("an open pull request on a card is read once a minute per repository, and the lead gets one note, framed as the plugin's", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(999)])
     // A draft is watched too.
@@ -14063,7 +14063,7 @@ test('GRIM-415 C59: on the Pull requests tab a stack is one entry, its layers li
   expect(text.indexOf('#342 ✔')).toBeLessThan(text.indexOf('#341'))
 })
 
-test('spec 0019 C4: no run goes when no shown pull request is open', async ($, on) => {
+test('no run goes when no shown pull request is open', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })])
@@ -14073,7 +14073,7 @@ test('spec 0019 C4: no run goes when no shown pull request is open', async ($, o
   expect(prNotes(seen)).toEqual([])
 })
 
-test('spec 0019 C3: a dropped or rejected note is handed over again at the next read, then no more', async ($, on) => {
+test('a dropped or rejected note is handed over again at the next read, then no more', async ($, on) => {
   const answers = [() => ({ drop: 'busy' }), () => { throw new Error('no') }]
   const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = JSON.stringify([watchedPr(341)]) }, e => (PR_NOTE.test(String(e.text)) ? answers.shift()?.() : undefined) ?? { text: e.text })
   await w.clock.advance(60000)
@@ -14089,7 +14089,7 @@ for (const [label, setup, recover, who] of [
   ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
   ['an entry of another shape for an open pull request', (w: World) => { w.watchOut[''] = w.watchOneBy['341'] = JSON.stringify([watchedPr(341, 'o/r', { headRefOid: 5 })]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
 ] as const) {
-  test(`spec 0019 C5: ${label} failing three reads in a row is told once, and again after a recovery and three more`, async ($, on) => {
+  test(`${label} failing three reads in a row is told once, and again after a recovery and three more`, async ($, on) => {
     const { w, seen } = await watchWorld(on, $, setup)
     const DOWN = `Brigade (plugin note): pull requests can't be read for ${who}. Keep a timer, ${PR_SAYS}`
     await w.clock.advance(60000)
@@ -14107,7 +14107,7 @@ for (const [label, setup, recover, who] of [
   })
 }
 
-test('spec 0019 C4: a pane closed during the run gives no note', async ($, on) => {
+test('a pane closed during the run gives no note', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341)])
     w.holdWatch = true
@@ -14155,7 +14155,7 @@ const leadTurn = ($: any, over: object = {}) => ({
   end: () => $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer', ...over }),
 })
 
-test("spec 0019 C10: no note while the lead's turn runs; after it a fresh pass notes what still stands, and nothing of a pull request merged meanwhile", async ($, on) => {
+test("no note while the lead's turn runs; after it a fresh pass notes what still stands, and nothing of a pull request merged meanwhile", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, () => {})
   const turn = leadTurn($)
   await turn.start()
@@ -14175,7 +14175,7 @@ test("spec 0019 C10: no note while the lead's turn runs; after it a fresh pass n
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): beta PR 7 is ready to merge. Act ${PR_SAYS}`])
 })
 
-test('spec 0019 C10: a pass that a turn of the lead ran in gives no note, though the turn is over, and the next pass does', async ($, on) => {
+test('a pass that a turn of the lead ran in gives no note, though the turn is over, and the next pass does', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341)])
     w.holdWatch = true
@@ -14191,7 +14191,7 @@ test('spec 0019 C10: a pass that a turn of the lead ran in gives no note, though
   expect(prNotes(seen).length).toBe(1)
 })
 
-test("spec 0019 C10: a pass that began in the lead's turn gives no note, and a subagent's turn holds none", async ($, on) => {
+test("a pass that began in the lead's turn gives no note, and a subagent's turn holds none", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, () => {})
   const turn = leadTurn($)
   await turn.start()
@@ -14208,7 +14208,7 @@ test("spec 0019 C10: a pass that began in the lead's turn gives no note, and a s
   expect(prNotes(seen).length).toBe(1)
 })
 
-// --- the quiet-member watch (spec 0006) --------------------------------------
+// --- the quiet-member watch (brigade-panel C13) --------------------------------------
 //
 // The rules are held in tests/brigade-quiet.test.mjs; these drive the wiring:
 // the lead's send, a peer's report and the poll's submit.
@@ -14217,7 +14217,7 @@ const QUIET = /^Brigade \(plugin note\): .* went idle/
 const quietNotes = (seen: any[]) => seen.filter(e => QUIET.test(String(e.text)))
 const Q_ID = '22222222-3333-4444-5555-666666666666'
 // A Desktop member, as the engine's session file and its wrapper name one
-// (spec 0006 S3.2, observed on Claude Code 2.1.332).
+// (observed on Claude Code 2.1.332).
 const Q_HOST = 'local_0a1b2c3d-4e5f-6789-abcd-ef0123456789'
 async function quietWorld(on: On, $: any, answer?: (e: any) => unknown, over: Record<string, unknown> = {}) {
   const w = sendingWorld(on)
@@ -14234,7 +14234,7 @@ const goIdle = (w: World) => liveRows(w, [{ name: 'build-q', status: 'idle', ses
 const reportFrom = (session: string, name: string) =>
   `<cross-session-message from="uds:\\\\.\\pipe\\LOCAL\\cc-msg-0123" from-session="${session}" from-name="${name}" from-mode="prompting">\ndone\n</cross-session-message>`
 
-test("spec 0006 C8: a member idle with no report since the lead's message hands the lead one note, framed as the plugin's", async ($, on) => {
+test("a member idle with no report since the lead's message hands the lead one note, framed as the plugin's", async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
   goIdle(w)
@@ -14249,7 +14249,7 @@ test("spec 0006 C8: a member idle with no report since the lead's message hands 
   expect(quietNotes(seen).length).toBe(1)
 })
 
-test("spec 0006 C8: a peer's report after the lead's message stops the note, and a subagent's send records nothing", async ($, on) => {
+test("a peer's report after the lead's message stops the note, and a subagent's send records nothing", async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
   await $.session.receive({ origin: { kind: 'peer' }, text: reportFrom(Q_HOST, 'someone') })
@@ -14266,7 +14266,7 @@ test("spec 0006 C8: a peer's report after the lead's message stops the note, and
   expect(quietNotes(seen).length).toBe(1)
 })
 
-test("0055 S8.5: a delivered message by the service's send opens a new quiet window, as the lead's own send does", async ($, on) => {
+test("a delivered message by the service's send opens a new quiet window, as the lead's own send does", async ($, on) => {
   const id = '0123456789abcdef'.repeat(2)
   on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => ({ result: 'delivered' }) as any)
   const { w, seen } = await quietWorld(on, $, undefined, { bgId: id })
@@ -14280,7 +14280,7 @@ test("0055 S8.5: a delivered message by the service's send opens a new quiet win
   expect(quietNotes(seen).length).toBe(1)
 })
 
-test('spec 0006 C7: a read that is not complete counts no session as gone, and notes nothing', async ($, on) => {
+test('a read that is not complete counts no session as gone, and notes nothing', async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
   // The member's file is gone and another fails its check: the read is not complete.
@@ -14290,7 +14290,7 @@ test('spec 0006 C7: a read that is not complete counts no session as gone, and n
   expect(quietNotes(seen)).toEqual([])
 })
 
-test('spec 0006 C8: a rejected submit releases its cards, and the note goes again after the gap', async ($, on) => {
+test('a rejected submit releases its cards, and the note goes again after the gap', async ($, on) => {
   let rejects = 1
   const { w, seen } = await quietWorld(on, $, e => {
     if (QUIET.test(String(e.text)) && rejects-- > 0) throw new Error('refused')
@@ -14306,7 +14306,7 @@ test('spec 0006 C8: a rejected submit releases its cards, and the note goes agai
   expect(quietNotes(seen).length).toBe(2)
 })
 
-test('spec 0006 C8: a dropped note is not marked, and goes again after the gap', async ($, on) => {
+test('a dropped note is not marked, and goes again after the gap', async ($, on) => {
   let drops = 1
   const { w, seen } = await quietWorld(on, $, e => (QUIET.test(String(e.text)) && drops-- > 0 ? { drop: 'busy' } : { text: e.text }))
   await sendTo($, { to: 'build-q', message: 'go on' })
@@ -14319,7 +14319,7 @@ test('spec 0006 C8: a dropped note is not marked, and goes again after the gap',
   expect(quietNotes(seen).length).toBe(2)
 })
 
-test('spec 0006 C8: a member whose session file vanishes is noted once', async ($, on) => {
+test('a member whose session file vanishes is noted once', async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
   liveRows(w, [])
@@ -14330,7 +14330,7 @@ test('spec 0006 C8: a member whose session file vanishes is noted once', async (
   expect(quietNotes(seen).length).toBe(1)
 })
 
-test("spec 0006 C15: the poll hands the check the service's records: a carded Codex member and one with no card are noted when their turns end", async ($, on) => {
+test("the poll hands the check the service's records: a carded Codex member and one with no card are noted when their turns end", async ($, on) => {
   const w = sendingWorld(on)
   const seen = submits(on)
   w.dirs(SERVICE_RECORDS)
@@ -14361,7 +14361,7 @@ test("spec 0006 C15: the poll hands the check the service's records: a carded Co
   expect(quietNotes(seen).length).toBe(1)
 })
 
-// --- spec 0033, S5.2: Waiting on you by the pane's key ---------------------------------
+// --- brigade-service C29: Waiting on you by the pane's key ---------------------------------
 
 const PANE_KEY = 'ab'.repeat(32)
 const RENEWED_KEY = 'cd'.repeat(32)
@@ -14379,7 +14379,7 @@ const waitItem = (over: Record<string, unknown> = {}) => ({ id: WAIT_ID, is: 're
 function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown> } = {}) {
   const s = {
     presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false, key: PANE_KEY,
-    // Spec 0048: a restarted service offers a nonce for a renewal; `renewals` are the asks it got, and `unreached` how many to drop first.
+    // brigade-service C30: a restarted service offers a nonce for a renewal; `renewals` are the asks it got, and `unreached` how many to drop first.
     // `secret` is the shim's: the first from the first key, moved on after each renewal it said yes to. `lists` drops that many lists,
     // and `tag`, when set, is listed in place of the key's own, as for a key that is another connection's.
     renewNonce: undefined as string | undefined, renewals: [] as any[], unreached: 0, secret: renewSecretOf(keyOf(PANE_KEY) as Uint8Array),
@@ -14440,7 +14440,7 @@ async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: P
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`0033 claim 15, ${surface}: Waiting on you draws a request with no input before Show input, then every character of it, and Allow at once`, async ($, on) => {
+  test(`${surface}: Waiting on you draws a request with no input before Show input, then every character of it, and Allow at once`, async ($, on) => {
     const { w, s } = await waitPane(on, $, surface)
     // The key was asked for once, as the mod loaded, with the mod's own config folder.
     expect(w.paneCalls[0]).toEqual({ key: true })
@@ -14473,7 +14473,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test('0033 claim 17: a pane the service refused a key draws no Allow and says why, shows no input, and its Deny counts for nothing', async ($, on) => {
+test('a pane the service refused a key draws no Allow and says why, shows no input, and its Deny counts for nothing', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
   // Asked once, refused, and never asked again on this load.
   expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
@@ -14504,7 +14504,7 @@ test('GRIM-224: an entry the lead passed reads as passed to you, with its title'
   expect(await textOf(mounted)).toContain('Passed to you: worker · Run the build')
 })
 
-test('0033 S5.2: once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
+test('once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   await press($, `wait-show-${WAIT_ID}`)
   await w.clock.advance(600)
@@ -14526,7 +14526,7 @@ test('0033 S5.2: once the service started again and holds no key for the pane, A
   expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
 })
 
-test('0033 S5.2: a pane whose connection is new and holds no key asks at once, and goes on with the new key', async ($, on) => {
+test('a pane whose connection is new and holds no key asks at once, and goes on with the new key', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   // As after the shim itself started again: the service holds no key, and gives one on the first ask.
   s.hasKey = false
@@ -14542,7 +14542,7 @@ test('0033 S5.2: a pane whose connection is new and holds no key asks at once, a
   expect(s.views.length).toBe(1)
 })
 
-test('0048 claims 1 and 7: after a restart the pane renews its key with a proof its old key gives, never sending the secret, and Show input and Allow come back', async ($, on) => {
+test('after a restart the pane renews its key with a proof its old key gives, never sending the secret, and Show input and Allow come back', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   // The service started again: no key here, and a nonce for a renewal.
   s.hasKey = false
@@ -14562,7 +14562,7 @@ test('0048 claims 1 and 7: after a restart the pane renews its key with a proof 
   expect(s.views.length).toBe(1)
 })
 
-test('0048 claim 8: a renewal that never reached the service keeps the old key, and the next poll renews', async ($, on) => {
+test('a renewal that never reached the service keeps the old key, and the next poll renews', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   s.hasKey = false
   s.renewNonce = RENEW_NONCE
@@ -14576,7 +14576,7 @@ test('0048 claim 8: a renewal that never reached the service keeps the old key, 
   expect(s.key).toBe(RENEWED_KEY)
 })
 
-test('0048 claims 1 and 3: a second restart renews under the next secret, which the pane works out as the shim does', async ($, on) => {
+test('a second restart renews under the next secret, which the pane works out as the shim does', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   for (const [nonce, key] of [[RENEW_NONCE, RENEWED_KEY], ['c'.repeat(32), RENEWED_AGAIN]] as const) {
     s.hasKey = false
@@ -14592,7 +14592,7 @@ test('0048 claims 1 and 3: a second restart renews under the next secret, which 
   expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
 })
 
-test('0048 S4.2: a pane whose key is not the one its connection holds asks once, which contests the connection, and says Allow is off', async ($, on) => {
+test('a pane whose key is not the one its connection holds asks once, which contests the connection, and says Allow is off', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   // After a restart of the lead's shim a model asked first: the service lists the tag of another key.
   s.tag = '0'.repeat(16)
@@ -14602,7 +14602,7 @@ test('0048 S4.2: a pane whose key is not the one its connection holds asks once,
   expect(await textOf(mounted)).toContain('Allow and Show input are off in this pane: its key no longer counts')
 })
 
-test('0048 S6.3: a list that does not reach the service while the key is checked keeps the key, and the next poll renews it', async ($, on) => {
+test('a list that does not reach the service while the key is checked keeps the key, and the next poll renews it', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   // Show input is refused for no key, and the list keyGone asks for then never reaches the service.
   s.hasKey = false
@@ -14647,7 +14647,7 @@ test('GRIM-315: a poll of the list while the key is renewed leaves the renewal i
   expect(await textOf(mounted)).not.toContain('its key no longer counts')
 })
 
-test('0048 S6.2: two refusals that find the key gone together renew once between them', async ($, on) => {
+test('two refusals that find the key gone together renew once between them', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   s.hasKey = false
   s.renewNonce = RENEW_NONCE
@@ -14660,7 +14660,7 @@ test('0048 S6.2: two refusals that find the key gone together renew once between
   expect(await textOf(mounted)).not.toContain('its key no longer counts')
 })
 
-test('0048 S6.4: a refused renewal leaves Allow off and says why, and the pane asks no more', async ($, on) => {
+test('a refused renewal leaves Allow off and says why, and the pane asks no more', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   s.hasKey = false
   s.renewNonce = 'e'.repeat(32)
@@ -14675,7 +14675,7 @@ test('0048 S6.4: a refused renewal leaves Allow off and says why, and the pane a
   expect(s.renewals.length).toBe(1)
 })
 
-test('0048 claim 4: a pane with no key whose list says the connection has one asks once, which contests it', async ($, on) => {
+test('a pane with no key whose list says the connection has one asks once, which contests it', async ($, on) => {
   // Another call asked first, so the pane's own ask was refused.
   const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
   s.hasKey = true
@@ -14688,7 +14688,7 @@ test('0048 claim 4: a pane with no key whose list says the connection has one as
   expect(asks()).toBe(2)
 })
 
-test('0033 claim 15: an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {
+test('an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop', { item: { isCut: true } })
   await press($, `wait-show-${WAIT_ID}`)
   await w.clock.advance(600)
@@ -14706,7 +14706,7 @@ test('0033 claim 15: an input cut when held has no Allow, and a press on a pane 
   expect(s.presses.map(p => p.decision)).toEqual(['deny'])
 })
 
-test('0033 claim 15: Allow on a pane not placed sends nothing, and counts once the pane is placed', async ($, on) => {
+test('Allow on a pane not placed sends nothing, and counts once the pane is placed', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   await press($, `wait-show-${WAIT_ID}`)
   await w.clock.advance(600)

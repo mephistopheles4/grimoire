@@ -1,5 +1,5 @@
-// What the Brigade panel shows of one lead (docs/spec/0020-brigade-panel-antigravity.md,
-// S6.3, `panel_snapshot`). The rules are the mod's own; this brings them one lead's state
+// What the Brigade panel shows of one lead (docs/spec/brigade-panel/03-modules.md,
+// `panel_snapshot`). The rules are the mod's own; this brings them one lead's state
 // and cuts the answer to what the panel draws. It carries no path, no connection and no
 // card's link to a session.
 
@@ -40,11 +40,11 @@ export const requestFields = (own: readonly DispatchRecord[]) =>
     id, member: member.id, name: member.name, kind, title, options,
     input: input.slice(0, MAX_SHOWN_INPUT),
     fullLength: inputLength,
-    // Nothing allows an input cut when held (spec 0033, S5.2).
+    // Nothing allows an input cut when held (brigade-service C28).
     canAllow: inputLength <= input.length,
   }))
 
-/** The entries on the owner's list of these members (spec 0033, S5.1). */
+/** The entries on the owner's list of these members (brigade-service C27). */
 export const entriesOf = (entries: readonly Entry[], own: readonly DispatchRecord[]) => entries.filter(entry => own.some(({ id }) => id === entry.member))
 
 /** What is said of each entry on the owner's list, in the form `requestFields` gives a request. */
@@ -75,7 +75,7 @@ const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
 export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [] }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
   const own = members.of(connection, lead)
-  // Every member's figures are its program's, a Claude Code member's included (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+  // Every member's figures are its program's, a Claude Code member's included (brigade-service C97).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
     const { settings, context, burn } = members.figures(found.id) ?? {}
@@ -151,7 +151,7 @@ function shownMember(member: DispatchRecord, now: number, graph: Graph | undefin
 const shownLeftover = ({ id, name, repository, state, stateAt }: DispatchRecord): ViewLeftover => ({ member: id, name, repository, branch: worktreeBranch(name), state, endedAt: stateAt })
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {
-  // A plain link (spec 0047, S4.3) gives its checked address and its host-first label.
+  // A plain link (brigade-panel C29) gives its checked address and its host-first label.
   const [onGithub, onLinear, plain] = [parseLink(link), parseLinear(link), parsePlainLink(link)]
   const url = onGithub ? linkUrl(onGithub) : plain ? plain.url : linearUrl(onLinear, ownSlug())
   const label = onGithub ? linkLabel(onGithub) : plain ? plain.label : onLinear && linearLabel(onLinear)

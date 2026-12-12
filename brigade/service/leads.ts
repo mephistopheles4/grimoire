@@ -1,8 +1,8 @@
-// What the Brigade service keeps for each lead (docs/spec/0020-brigade-panel-antigravity.md,
-// S3): its roster, ticks, decision log, marks and autonomy level, in a folder named by
+// What the Brigade service keeps for each lead (docs/spec/brigade-panel/03-modules.md):
+// its roster, ticks, decision log, marks and autonomy level, in a folder named by
 // its conversation's id. The shapes and their rules are the mod's own. Every read and
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
-// Nothing here is pruned but a decision archive's entries the owner read and did not flag (spec 0036, S5).
+// Nothing here is pruned but a decision archive's entries the owner read and did not flag (brigade-panel C10).
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -113,7 +113,7 @@ const MAX_BYTES = {
   autonomy: 8 * 1024,
   meta: 8 * 1024,
 }
-// A part of the decision archive (spec 0036, S3) is `archive-<n>`, n from 1.
+// A part of the decision archive (ADR 0046) is `archive-<n>`, n from 1.
 type File = keyof typeof MAX_BYTES | `archive-${number}`
 const capOf = (file: File): number => (file.startsWith('archive-') ? MAX_ARCHIVE_BYTES : MAX_BYTES[file as keyof typeof MAX_BYTES])
 const partFile = (n: number): File => `archive-${n}`
@@ -208,7 +208,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     }
   }
 
-  // --- the roster and its ticks (S3.1, S3.4) ---
+  // --- the roster and its ticks ---
 
   const roster = (lead: string) => kept(lead, 'roster', body => checkRoster(body, true))
   /** A roster's rule that the sent lists break, with its next step. */
@@ -263,7 +263,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return save(lead, 'ticks', next) ? { value: next } : { error: LEAD_REFUSALS.unwritten }
   }
 
-  // --- what the lead works in (S3.1) ---
+  // --- what the lead works in ---
 
   // One that fails its check reads as none, and is never written over: its pin may still be good.
   function meta(lead: string): Meta | undefined {
@@ -304,7 +304,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     })
   }
 
-  // --- the decision log and the owner's marks (S3.1, S3.4) ---
+  // --- the decision log and the owner's marks ---
 
   const decisions = (lead: string) => kept(lead, 'decisions', checkLog)
   const marks = (lead: string) => kept(lead, 'marks', checkMarks)
@@ -319,7 +319,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in appended) return appended
     const text = serializeLog(appended.value.log)
     if ('error' in text) return text
-    // Spec 0036 S4: what moved goes to the archive first, then the log is written.
+    // brigade-panel C9: what moved goes to the archive first, then the log is written.
     if (appended.value.moved.length > 0 && !saveMoved(lead, appended.value.moved, appended.value.log, read)) return { error: LEAD_REFUSALS.unwritten }
     if (!save(lead, 'decisions', appended.value.log)) return { error: LEAD_REFUSALS.unwritten }
     // For the order of `all`: a lead may log and keep no roster.
@@ -342,7 +342,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return { value: logAnswer(base, notes, appended.value) }
   }
 
-  // --- the decision archive (spec 0036) ---
+  // --- the decision archive (brigade-panel C10) ---
 
   /** The archive's parts, from 1 up to the first that is missing; one that fails its check, as no part. */
   function archive(lead: string): { n: number; part: ArchivePart | undefined }[] {
@@ -360,7 +360,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return !('error' in serializeArchive(part)) && save(lead, partFile(n), part)
   }
 
-  // The moved entries into the newest part, or past its caps or when it is damaged, a new one (S4.5).
+  // The moved entries into the newest part, or past its caps or when it is damaged, a new one.
   function saveMoved(lead: string, moved: DecisionLog['entries'], log: DecisionLog, read: ReadonlyMap<string, MarkState>): boolean {
     const last = archive(lead).at(-1)
     const write = archiveMove(last?.part, moved, { next: log.next, project: log.project, read, sid: lead })
@@ -380,7 +380,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return { value: { logs, file: file.value, known, parts } }
   }
 
-  // Each part that holds an entry just marked loses what the owner read (S5); a failed write changes nothing.
+  // Each part that holds an entry just marked loses what the owner read; a failed write changes nothing.
   function pruneParts(lead: string, parts: readonly { n: number; part: ArchivePart }[], keys: ReadonlySet<string>, file: MarksFile): void {
     const read = mergeMarks([file], Date.now())
     for (const { n, part } of parts) {
@@ -429,7 +429,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return mark(lead, 'read', set.value.rows.map(({ entry }) => entry), true)
   }
 
-  // --- the autonomy level (S3.1, S3.5) ---
+  // --- the autonomy level ---
 
   function autonomy(lead: string): Autonomy {
     const found = unwritten.has(lead) ? undefined : load<Autonomy>(lead, 'autonomy', held(isAutonomy))

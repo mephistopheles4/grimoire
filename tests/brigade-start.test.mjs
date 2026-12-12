@@ -1,7 +1,7 @@
 // The background start tool's rules (issue 543, spec rev 4), tested at their
 // own seam: brigade/start.ts holds them with no engine import. The start's
-// argv, its answer and spec 0031's outcome went with the move to ACP
-// (docs/spec/0043-brigade-claude-on-acp.md, S6). The mod's wiring (guards, queue, runs, the command) is a later
+// argv, its answer and the outcome of a start that may have run went with the move to ACP
+// (ADR 0041). The mod's wiring (guards, queue, runs, the command) is a later
 // ticket and has its own tests. Claims are numbered as the spec's S10 numbers them.
 
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 const S = await import('../brigade/start.ts');
 
 const GOOD = { name: 'build-543', repository: 'mephistopheles4/grimoire', issue: '543', model: 'sonnet', effort: 'high', folder: 'C:\\src\\grimoire' };
-// The starting lead, as the service's lead record has it (docs/spec/0055-brigade-lead-in-the-brigade.md, S6); no input holds it.
+// The starting lead, as the service's lead record has it (brigade-panel C47); no input holds it.
 const LEAD_ID = '0123456789abcdef0123456789abcdef';
 const LEADER = { id: LEAD_ID, name: 'head-chef' };
 // An explicit undefined is a start that has no lead record.
@@ -85,7 +85,7 @@ test('brigade-service C75: repository is owner/name on GitHub, or host/path on a
   ]) refused(check({ ...GOOD, repository: bad }));
 });
 
-test('0055 claim 11: the prompt names the lead by its Brigade id, with the record\'s name as a JSON string when it has one', () => {
+test('brigade-panel C47: the prompt names the lead by its Brigade id, with the record\'s name as a JSON string when it has one', () => {
   const said = lead => S.startPrompt(ok(check(GOOD, lead)));
   assert.ok(said({ id: LEAD_ID }).includes(LEAD_ID));
   assert.ok(!said({ id: LEAD_ID }).includes('"'), 'no name, so no JSON string');
@@ -95,7 +95,7 @@ test('0055 claim 11: the prompt names the lead by its Brigade id, with the recor
   }
 });
 
-test('0055 claim 11: a lead that is not a lead record\'s id and name throws, so no session title or other text rides in', () => {
+test('a lead that is not a lead record\'s id and name throws, so no session title or other text rides in', () => {
   for (const bad of ['Head chef handoff', LEAD_ID, 5, null, {}, { name: 'x' }, { id: LEAD_ID.toUpperCase() }, { id: `${LEAD_ID}0` }, { id: LEAD_ID, name: '' },
     { id: LEAD_ID, name: 'Head chef' }, { id: LEAD_ID, name: 'a\nb' }, { id: LEAD_ID, name: 'n'.repeat(65) }, { id: LEAD_ID, name: 5 }, { id: LEAD_ID, title: 'x' }]) {
     assert.throws(() => check(GOOD, bad), /not a Brigade lead record/, JSON.stringify(bad));
@@ -843,9 +843,9 @@ test('brigade-service C76: INSTALL_WRAPPER, run by Node, hands the manager the a
   }
 });
 
-// --- spec 0031: a start that may have run ---------------------------------------------
+// --- a start that may have run ---------------------------------------------
 
-test('0031 C4, C5: "may have started" says why, by cause, and names the one name to look for', () => {
+test('"may have started" says why, by cause, and names the one name to look for', () => {
   const service = S.mayHaveStarted('service', 'build-543');
   const tool = S.mayHaveStarted('tool', 'build-543');
   assert.notEqual(service, tool);

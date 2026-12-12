@@ -34,7 +34,7 @@ export function standIn() {
       if (this.problem) throw this.problem;
       mkdirSync(join(worktree, 'src'), { recursive: true });
       // `lines` has the first line of each message sent, which names its sender.
-      // `steered` has each message steered into a turn, which answers `steerAs` (docs/spec/0052-brigade-message-mid-work.md, S3).
+      // `steered` has each message steered into a turn, which answers `steerAs` (brigade-service C21).
       // A cancel ends the turn at once, unless `cancelHangs`.
       const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerCalls: 0, steerAs: 'injected', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
@@ -143,7 +143,7 @@ export async function connect({ address }, hello, { check, roots } = {}) {
       if (message.brigade) {
         told.push(message.brigade);
         controls.push(message);
-        // A shim's part in a renewal (spec 0048, S5.3), when the test gives one; with none, no answer.
+        // A shim's part in a renewal (brigade-service C30), when the test gives one; with none, no answer.
         if (message.brigade === 'check' && check) void Promise.resolve(check(message)).then(ok => ok !== undefined && socket.write(`${JSON.stringify({ brigade: 'checked', ok })}\n`));
         return done();
       }

@@ -493,7 +493,7 @@ test('the mod\'s modules never ask for the costly breakdown', () => {
   }
 });
 
-test('0021 claim 17: the close of the pane gives up the seat in the browser panel only when no seat holds the reads (GRIM-346)', () => {
+test('the close of the pane gives up the seat in the browser panel only when no seat holds the reads (GRIM-346)', () => {
   const text = readFileSync(join(root, 'brigade/register.tsx'), 'utf8');
   const hook = text.slice(text.indexOf("on('ui.close', { id: PANE }")).split(/\n {2}\}\)/)[0];
   assert.match(hook, /^ {4}if \(seatHolds\(\)\) shutFooter\(\)\r?\n {4}else \{\r?\n {6}disarm\(\)\r?\n {6}leaveBrowser\(\$\)\r?$/m);
@@ -5265,12 +5265,12 @@ test('issue 598: a step with a well-formed model id writes it, and the reader gi
   assert.deepEqual([...view.modelLines([{ name: 'a', value: 'opus' }, { name: 'b', value: 'free text' }])], [['a', 'opus']]);
 });
 
-// --- spec 0047, claim 6: a plain link's press opens only the checked address it was drawn for --
+// --- brigade-panel C29: a plain link's press opens only the checked address it was drawn for --
 
 const { plainPress, visitPlain } = view;
 const JIRA = 'https://example.atlassian.net/browse/ABC-12';
 
-test('spec 0047, claim 6: a plain press goes only for the address its link was drawn for, and only for a plain link', () => {
+test('a plain press goes only for the address its link was drawn for, and only for a plain link', () => {
   const drawn = linkDigest(JIRA);
   assert.equal(plainPress(JIRA, drawn), JIRA);
   // A bare host opens with the `/` URL adds, and the button is drawn for that address.
@@ -5285,7 +5285,7 @@ test('spec 0047, claim 6: a plain press goes only for the address its link was d
   }
 });
 
-test('spec 0047, claim 6: a plain visit press finds its to-do by place and id slug, then by the digest', () => {
+test('a plain visit press finds its to-do by place and id slug, then by the digest', () => {
   const word = linkDigest(JIRA);
   const todos = [{ id: 'Read-ABC-12', link: JIRA }];
   assert.equal(visitPlain(todos, 0, 'readabc12', word), JIRA);

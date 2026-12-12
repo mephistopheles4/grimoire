@@ -1,7 +1,7 @@
-// A lead's Brigade id (docs/spec/0055-brigade-lead-in-the-brigade.md, S3). The service mints one at a lead's
+// A lead's Brigade id (brigade-service C47 to C50). The service mints one at a lead's
 // first call and keeps it in `lead-ids.json` in its own folder, so it outlasts a reconnect and a restart. A lead
 // is found again by its conversation when its harness gives one, or by `join_as_lead` when it gives none. Each
-// record keeps the lead keys it has held, so the members filed under an earlier key come back to it (S3.5).
+// record keeps the lead keys it has held, so the members filed under an earlier key come back to it.
 
 import { randomBytes } from 'node:crypto'
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
@@ -13,24 +13,24 @@ export type LeadIdRecord = {
   name?: string
   /** The conversation id its harness gives in `_meta` (an Antigravity conversation, a Codex thread), when it gives one. */
   conversation?: string
-  /** The lead keys it has held, the newest last: the key members are filed under (S3.5). */
+  /** The lead keys it has held, the newest last: the key members are filed under. */
   keys: string[]
   createdAt: number
   seenAt: number
 }
 
 export type LeadIds = {
-  /** The lead that makes a call under this key, minted at its first call (S3.1, S3.3). */
+  /** The lead that makes a call under this key, minted at its first call. */
   forCall(key: string, conversation?: string): LeadIdRecord
   /** The record with this id, or undefined. */
   byId(id: string): LeadIdRecord | undefined
-  /** Makes the caller under `key` the lead with this id from now on (S3.4). The key leaves any other record. */
+  /** Makes the caller under `key` the lead with this id from now on. The key leaves any other record. */
   take(id: string, key: string, conversation?: string): LeadIdRecord | undefined
   /** Sets the name of a lead. */
   rename(id: string, name: string): void
   /** Every record. */
   all(): readonly LeadIdRecord[]
-  /** Drops the records unseen for 30 days that no live member names as its lead, then the oldest past 500 (S3.2). */
+  /** Drops the records unseen for 30 days that no live member names as its lead, then the oldest past 500. */
   prune(isNamed: (record: LeadIdRecord) => boolean): void
 }
 
@@ -61,7 +61,7 @@ function isLeadIdRecord(v: unknown): v is LeadIdRecord {
   )
 }
 
-/** The records in the file, or none when it is missing. A file that cannot be read or fails its shape is set aside, with the time in its name (S3.2). */
+/** The records in the file, or none when it is missing. A file that cannot be read or fails its shape is set aside, with the time in its name. */
 function load(path: string, now: () => number, error: (problem: unknown) => void): LeadIdRecord[] {
   const size = statSync(path, { throwIfNoEntry: false })?.size
   if (size === undefined) return []
@@ -93,7 +93,7 @@ export function openLeadIds(folder: string, { now = Date.now, error = (_: unknow
   }
 
   const byId = (id: string) => records.find(r => r.id === id)
-  // Only a record's last key is a live caller; its earlier keys only say whose members to bring back (S3.5).
+  // Only a record's last key is a live caller; its earlier keys only say whose members to bring back.
   const byKey = (key: string) => records.find(r => r.keys.at(-1) === key)
 
   function hold(record: LeadIdRecord, key: string): boolean {
@@ -116,7 +116,7 @@ export function openLeadIds(folder: string, { now = Date.now, error = (_: unknow
       // A conversation names its lead across connections; a key names it within one.
       const found = (conversation !== undefined ? records.find(r => r.conversation === conversation) : undefined) ?? byKey(key)
       if (found) return seen(found, hold(found, key))
-      // A caller whose lead was taken by a newer connection is a new lead (S3.4); its key leaves the old record.
+      // A caller whose lead was taken by a newer connection is a new lead; its key leaves the old record.
       for (const other of records) if (other.keys.includes(key)) other.keys = other.keys.filter(k => k !== key)
       const at = now()
       const record: LeadIdRecord = { id: randomBytes(16).toString('hex'), position: 'lead', ...(conversation !== undefined ? { conversation } : {}), keys: [key], createdAt: at, seenAt: at }

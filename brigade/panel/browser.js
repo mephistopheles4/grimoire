@@ -1,4 +1,4 @@
-// The page's way out in a browser (docs/spec/0021-brigade-panel-browser.md, S3.2 and S4.1): the
+// The page's way out in a browser (ADR 0021): the
 // same one function as in bridge.js, which says what it answers. The page signs in with the code
 // in its address. Its token is kept for the tab, so the page goes on when it is loaded again. What
 // differs here:
@@ -16,7 +16,7 @@ function connectHost() {
   const PATIENCE = 30_000;
   /** How many calls in a row may fail before the page says that it has ended: about half a minute. */
   const MAX_MISSES = 12;
-  // Spec 0047, S4.3: any https address with a named host, no userinfo and no port, read back
+  // brigade-panel C29: any https address with a named host, no userinfo and no port, read back
   // unchanged. The service builds each address from a checked parse; this is the page's own check.
   const isLink = url => {
     if (typeof url !== 'string' || !url.startsWith('https://')) return false;

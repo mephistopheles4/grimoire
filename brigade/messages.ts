@@ -4,7 +4,7 @@ import {
 } from './roster.ts'
 
 // What a member of the Brigade service wrote, kept so that the owner can read it
-// (docs/spec/0026-brigade-member-messages.md): the service writes one file a member,
+// (brigade-service C36): the service writes one file a member,
 // and the pane reads it. No engine or Node import.
 //
 // The text is the member's own. A stranger can have shaped it, so it is only ever

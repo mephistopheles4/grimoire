@@ -1,7 +1,7 @@
 // Puts a page's files into the one HTML document that an MCP App is
-// (docs/spec/0020-brigade-panel-antigravity.md, S7.1): the Brigade panel's here, and the voice
-// page's in ../voice/page.ts. It also makes the panel's document for a browser
-// (docs/spec/0021-brigade-panel-browser.md, S4.1), which has its own file that talks to what is
+// (docs/spec/brigade-panel/03-modules.md): the Brigade panel's here, and the voice
+// page's in ../voice/page.ts. It also makes the panel's document for a browser,
+// which has its own file that talks to what is
 // around it, and its own template. A page's policy names the script and the style by their
 // hashes, so the page runs nothing else and loads nothing.
 
@@ -17,8 +17,8 @@ export const readPart = (folder: string, name: string) => readFileSync(join(fold
 const read = (name: string) => readPart(import.meta.dirname, name)
 const hash = (text: string) => createHash('sha256').update(text).digest('base64')
 
-/** A module the page shares with the mod and the service (docs/spec/0032-brigade-shared-view.md,
- *  S3.1), as a script: `const <name> = (() => { … return { … } })();`. It may hold no `import`, and
+/** A module the page shares with the mod and the service (brigade-panel C40),
+ *  as a script: `const <name> = (() => { … return { … } })();`. It may hold no `import`, and
  *  an `export` only as `export const` or `export function` at the start of a line. */
 export function wrapModule(text: string, name: string): string {
   // A comment opens with `//` after a space or at the line's start, so the `//` of an address in a string hides nothing.
@@ -44,7 +44,7 @@ export const sharedScript = () => read('bridge.js') + read('draw.js')
 
 /**
  * The panel's code without its indentation and the comments that stand on lines of their own, and its look without any:
- * they are for the people who read the files, and the page has a size target (spec 0020, S7.1). A
+ * they are for the people who read the files, and the page has a size target (docs/spec/brigade-panel/03-modules.md). A
  * block comment goes only when nothing but space follows its end on that line, so no code goes with it.
  */
 export function slim(text: string, kind: 'script' | 'style'): string {

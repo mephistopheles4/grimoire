@@ -1,5 +1,5 @@
 // Where the packages of a Python project's own virtual environment lie
-// (docs/spec/0017-brigade-service.md, S6.5). It is read here, so that nothing of it runs.
+// (brigade-service C43). It is read here, so that nothing of it runs.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'

@@ -1,4 +1,4 @@
-// The plugin's own install of an ACP adapter (docs/spec/0043-brigade-claude-on-acp.md, S3.2).
+// The plugin's own install of an ACP adapter (brigade-service C16).
 // The plugin carries the adapter's package.json and lockfile under names no package manager acts
 // on in the plugin itself, since check rule 6 refuses a manifest or lockfile in the tree, and the
 // service installs them into its own data folder, outside every repository, with `npm ci`: exactly

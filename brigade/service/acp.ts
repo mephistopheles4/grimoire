@@ -1,6 +1,6 @@
 // Members on harnesses that speak the Agent Client Protocol
-// (docs/spec/0017-brigade-service.md, S4): Antigravity, Codex and Claude Code through
-// their adapters (docs/spec/0043-brigade-claude-on-acp.md), and the agents the owner names
+// (docs/spec/brigade-service/03-modules.md): Antigravity, Codex and Claude Code through
+// their adapters (ADR 0041), and the agents the owner names
 // in the settings file. Each runs as a child of the service, in a worktree of its own, and
 // gets and gives one JSON-RPC message a line.
 
@@ -44,9 +44,9 @@ const PAUSE_MS = 10000
 const SHOWN_MODELS = 20
 /** How long an agent that was told to stop gets to end by itself, and then to end once it is killed. */
 const END_MS = 3000
-/** How long a cancelled turn gets to end before a pause or an interrupt answers (docs/spec/0052-brigade-message-mid-work.md, S4). Each one measured ended in under 50 ms. */
+/** How long a cancelled turn gets to end before a pause or an interrupt answers (brigade-service C22). Each one measured ended in under 50 ms. */
 const CANCEL_MS = 10000
-/** The ACP steering extension's request, which Claude Code's and Codex's adapters offer and Antigravity does not (0052, S2). */
+/** The ACP steering extension's request, which Claude Code's and Codex's adapters offer and Antigravity does not (ADR 0047). */
 const STEER = '_session/steering'
 /** How long a steer may take to be answered. Each one measured took under 10 ms. */
 const STEER_MS = 5000
@@ -54,7 +54,7 @@ const STEER_MS = 5000
 const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
 const NOT_SIGNED_IN = -32000
-/** How long Claude Code's adapter gets to start Remote Control (docs/spec/0043-brigade-claude-on-acp.md, S4.3). */
+/** How long Claude Code's adapter gets to start Remote Control (docs/security/brigade.md, "Claude Code members"). */
 const REMOTE_MS = 30000
 /** How long `claude --version` may take. */
 const VERSION_MS = 15000
@@ -109,7 +109,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
   ])
 }
 
-// --- Antigravity (S4.1) ---
+// --- Antigravity ---
 
 /** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
 export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
@@ -132,7 +132,7 @@ function leadsTo(entry: string, folder: string): boolean {
   }
 }
 
-// --- Codex (S4.10) ---
+// --- Codex ---
 
 /** What Codex tells a program of the chat that runs it: which chat and call, and its sandbox, mode and network. The service can have these from another chat. */
 const OF_A_CHAT = /^CODEX_(THREAD_ID|SESSION_ID|TOOL_CALL_ID|CI|SHELL|INTERNAL_ORIGINATOR_OVERRIDE|PERMISSION_PROFILE|SANDBOX.*|NETWORK_.*)$/i
@@ -191,9 +191,9 @@ function codexTrustRefusal(folder: string, home: string): string | undefined {
   return own.length > 0 && own.every(({ isTrusted }) => isTrusted) ? undefined : REFUSALS.codexTrust
 }
 
-// --- Claude Code (docs/spec/0043-brigade-claude-on-acp.md, S3 and S4) ---
+// --- Claude Code (ADR 0041) ---
 
-/** How long `claude stop` may take on a background session from before the move (S8.1). */
+/** How long `claude stop` may take on a background session from before the move. */
 const STOP_JOB_MS = 15000
 
 /** The oldest Claude Code that the adapter runs: an older one fails its session at the start (R1). */
@@ -205,8 +205,8 @@ const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
 
 /**
  * `owner` is the owner's command for the adapter, and empty when they named none: then the member runs the plugin's
- * own install of it, made at the first start that finds none (S3.2). The member runs the owner's own Claude Code,
- * found as the mod's start finds it (S3.4), and keeps the git settings (S3.6). The owner's command is checked before
+ * own install of it, made at the first start that finds none. The member runs the owner's own Claude Code,
+ * found as the mod's start finds it, and keeps the git settings. The owner's command is checked before
  * the folder, so that an install that is not there yet is what a start says. The plugin's install is the start's last
  * step, after every check, the worktree's name and the service's own on the limits, the name and the note, so a start
  * that would be refused fetches nothing.
@@ -221,7 +221,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     if (done === 'installed') installedFor.add(input)
     return claudeFileRefusal(command, folder)
   }
-  // A background session from before the move to ACP ends as `claude stop` ends it, by the job id the service kept (S8.1).
+  // A background session from before the move to ACP ends as `claude stop` ends it, by the job id the service kept.
   async function stopJob(job: string, folder: string): Promise<boolean> {
     const program = claudePath(folder)
     if (!program) return false
@@ -256,13 +256,13 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     remoteMs,
     peerTurns: true,
     // No code tool is allowed under an adapter the owner names (brigade-service C31): what
-    // its requests carry is its own. Only the plugin's own install of the adapter gets that claim's allow (0043, S5.5).
+    // its requests carry is its own. Only the plugin's own install of the adapter gets that claim's allow (brigade-service C31).
     ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
   })
   return { ...adapter, stopJob }
 }
 
-/** S3.3's rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */
+/** The rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */
 function claudeFileRefusal(command: readonly string[], folder: string): string | undefined {
   const [, file] = command
   if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.claudeShape
@@ -300,7 +300,7 @@ async function claudeVersion(program: string, runs: typeof run): Promise<number[
   return order >= 0 ? version : undefined
 }
 
-// Over the SDK Claude Code asks nobody about trust, so the service looks, in the list its own trust box writes (S3.5).
+// Over the SDK Claude Code asks nobody about trust, so the service looks, in the list its own trust box writes.
 function claudeTrustRefusal(folder: string, home: string): string | undefined {
   try {
     return isTrusted(realpathSync.native(folder), 'claude-code', home) ? undefined : REFUSALS.claudeTrust
@@ -318,7 +318,7 @@ function userSettings(home: string): Message {
   }
 }
 
-/** Whether the owner's own default mode is Bypass, by Claude Code's user settings. Then the session may offer it (S3.8). */
+/** Whether the owner's own default mode is Bypass, by Claude Code's user settings. Then the session may offer it. */
 const ownerSkips = (home: string): boolean => object(userSettings(home).permissions).defaultMode === BYPASS
 
 /** The most of one `.mcp.json` the service reads for its servers' names. */
@@ -331,7 +331,7 @@ const MCP_UNREAD =
  * Code's approval box would have it: one named in the folder's `enabledMcpjsonServers`, or any when
  * `enableAllProjectMcpServers` is set, in its entry of `.claude.json` or in the user settings, and none named in a
  * `disabledMcpjsonServers`. Over the SDK, Claude Code starts every one it has not rejected, so the session's settings
- * reject the rest (0043, S9). The owner's own servers and those the service passes are not in a `.mcp.json`.
+ * reject the rest (docs/security/brigade.md, "Claude Code members"). The owner's own servers and those the service passes are not in a `.mcp.json`.
  * Approvals kept in the folder's `.claude/settings.local.json` are not read, so such a server is kept off.
  */
 function unapprovedServers(folder: string, worktree: string, home: string): string[] {
@@ -422,7 +422,7 @@ type Own = {
   needsMode?: boolean
   /** Which variables of the service's environment it does not get, beside git's. */
   withheld?: RegExp
-  /** It gets the service's git settings too: an identity the owner gives through them reaches its commits (0043, S3.6). */
+  /** It gets the service's git settings too: an identity the owner gives through them reaches its commits (docs/security/brigade.md, "Claude Code members"). */
   keepsGit?: boolean
   /** Variables it gets, for a start in this folder, and the program its adapter runs, by name and version, for the start's answer. */
   given?: (folder: string) => Promise<{ env: NodeJS.ProcessEnv; runs?: string }>
@@ -430,13 +430,13 @@ type Own = {
   sessionMeta?: (folder: string, worktree: string) => object | undefined
   /** Where its agent offers additional directories, it gets its worktree's own git folders as such, to write: a sandbox that keeps them out stops `git add` (GRIM-406). */
   writesGit?: boolean
-  /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (0043, S4.2). */
+  /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (docs/security/brigade.md, "Claude Code members"). */
   notices?: boolean
-  /** The start's answer names its adapter's version and its mode, and `status` names a mode in which it asks nobody (0043, S3.8). */
+  /** The start's answer names its adapter's version and its mode, and `status` names a mode in which it asks nobody (docs/security/brigade.md, "Claude Code members"). */
   namesMode?: boolean
-  /** It starts Remote Control before its first prompt, and waits this long for that (0043, S4.3). */
+  /** It starts Remote Control before its first prompt, and waits this long for that (docs/security/brigade.md, "Claude Code members"). */
   remoteMs?: number
-  /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (0043, S5.3). */
+  /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (brigade-service C93). */
   peerTurns?: boolean
   /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
   temps?: string
@@ -448,7 +448,7 @@ type Own = {
    * goes by what Claude Code's adapter puts in the request's `_meta.claudeCode` from Claude Code's own call, never from
    * the member's text: the tool name `mcp__brigade__<tool>`, and the server that serves it, named `brigade`, from the
    * session's own servers (`source: 'dynamic'`), so a server of that name that a repository or a settings file gives is
-   * held (brigade-service C31, kept over ACP by docs/spec/0043-brigade-claude-on-acp.md, S5.5).
+   * held (brigade-service C31).
    */
   allowsCodeTools?: boolean | 'claudeCode'
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
@@ -506,7 +506,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       }
     },
 
-    // Opens the member's own session again, in its own worktree (docs/spec/0041-brigade-resume-acp-member.md, S5).
+    // Opens the member's own session again, in its own worktree (brigade-service C25).
     async resume({ id, folder, worktree, session, signal }, events) {
       const program = programOf(command, folder)
       if (!program) throw new ResumeFailed('resumeRefused')
@@ -517,7 +517,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         if (temp) await rmdir(temp).catch(() => {})
       }
       try {
-        // A Claude Code member runs the owner's own Claude Code again (0043, S3.4).
+        // A Claude Code member runs the owner's own Claude Code again (docs/security/brigade.md, "Claude Code members").
         const given = await own.given?.(folder).catch(problem => {
           throw new ResumeFailed('resumeRefused', problem)
         })
@@ -591,7 +591,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   let isOpen = false
   /** A prompt of the service's is open. */
   let isPrompted = false
-  /** A turn the agent started by itself is under way (0043, S5.3). */
+  /** A turn the agent started by itself is under way (brigade-service C93). */
   let isOwnTurn = false
   /** Whether all that its own turn did so far is compact the session's context. */
   let isCompacting = false
@@ -611,7 +611,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       if (isOwnTurn && fields.state === 'idle') endOwnTurn()
       return
     }
-    // Its first update that is not a setting or usage starts the turn, a thought or a plan included (0043, S5.3).
+    // Its first update that is not a setting or usage starts the turn, a thought or a plan included (brigade-service C93).
     if (!SETTING.has(kind) && !QUIET.has(kind)) {
       // A compaction is the adapter's doing. What the member does after it in the same turn is its own.
       const isCompaction = object(object(fields._meta).claudeCode).toolName === 'compact'
@@ -641,15 +641,15 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
   const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
 
-  /** Whether `initialize` offered `_session/steering` (docs/spec/0052-brigade-message-mid-work.md, S2, R1 to R3). */
+  /** Whether `initialize` offered `_session/steering` (ADR 0047). */
   let steers = false
   const isInTurn = () => isOpen && !isStopped && (isPrompted || isOwnTurn)
-  /** Puts a message into the turn under way: `injected`, `idle` when no turn was under way to take it, or `none` when the agent takes none (S3.1). */
+  /** Puts a message into the turn under way: `injected`, `idle` when no turn was under way to take it, or `none` when the agent takes none. */
   async function steer(message: string, firstLine: string = FIRST_LINES.lead): Promise<Steered> {
     if (!steers) return 'none'
     if (!isInTurn()) return 'idle'
     const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: `${firstLine}\n\n${message}` }], _meta: { steering: { idleBehavior: 'promptRequired' } } })
-    // An agent that never answers holds no message back: the message waits for the next idle (S3.2).
+    // An agent that never answers holds no message back: the message waits for the next idle.
     const answer = await Promise.race([asked, sleep(STEER_MS, undefined, { ref: false })])
     return object(answer).outcome === 'injected' ? 'injected' : 'idle'
   }
@@ -660,7 +660,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     idled = []
     for (const done of waiting) done()
   }
-  /** Ends the turn under way and keeps the session (S2, R5): settles once the member is idle, or after `CANCEL_MS`. */
+  /** Ends the turn under way and keeps the session: settles once the member is idle, or after `CANCEL_MS`. */
   async function cancel(): Promise<void> {
     if (!isInTurn() || !agent.session) return
     const idle = new Promise<void>(done => idled.push(done))
@@ -727,7 +727,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
       steers = object(object(offers).steering).supported === true
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
-      // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (0043, S3.8 and S9).
+      // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (docs/security/brigade.md, "Claude Code members").
       const meta = own.sessionMeta?.(folder, worktree)
       const writes = own.writesGit && object(object(capabilities).sessionCapabilities).additionalDirectories !== undefined ? gitFolders(worktree) : []
       const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}), ...(writes.length > 0 ? { additionalDirectories: writes } : {}) }
@@ -737,13 +737,13 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
         const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
         if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
         agent.session = sessionId
-        // Kept for every ACP member: it is what a resume opens again, and a Codex chat the owner can open (0041, S3).
+        // Kept for every ACP member: it is what a resume opens again, and a Codex chat the owner can open (brigade-service C25).
         events.session(sessionId)
         said = await setChoices(agent, configOptions, input as Inputs, events, alternateModel)
         modes = offered
       }
       const offered = list(object(modes).availableModes)
-      // A resume's answer may leave its modes out: then the mode is asked for all the same (0041, S5.3).
+      // A resume's answer may leave its modes out: then the mode is asked for all the same (brigade-service C25).
       const isOffered = offered.some(one => object(one).id === own.mode) || (resume !== undefined && offered.length === 0)
       const isTaken = own.mode !== undefined && isOffered && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
@@ -784,7 +784,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
 }
 
 /**
- * Opens a session again (0041, S5.3): `session/resume` where the agent offers it, which sends no history back,
+ * Opens a session again (brigade-service C25): `session/resume` where the agent offers it, which sends no history back,
  * else `session/load`, whose replay of the conversation is dropped until it answers. Answers the modes it offers.
  */
 async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object; additionalDirectories?: string[] }): Promise<unknown> {
@@ -819,13 +819,13 @@ function takesMode(agent: Agent, modeId: string): Promise<boolean> {
 const PLAIN = /^[A-Za-z0-9][\w.+-]{0,39}$/
 const plain = (value: unknown): string | undefined => (typeof value === 'string' && PLAIN.test(value) ? value : undefined)
 
-/** What runs the member, for the start's answer: the program the adapter runs, and the adapter's own version (0043, S3.2 and S3.4). */
+/** What runs the member, for the start's answer: the program the adapter runs, and the adapter's own version (brigade-service C16). */
 function runsSentence(runs: string | undefined, agentInfo: unknown): string {
   const version = plain(object(agentInfo).version)
   return `${runs ?? 'Its agent'} runs it, through ${version ? `adapter ${version}` : 'an adapter that named no version'}.`
 }
 
-/** The mode the session reports as current, and when that one asks nobody, that no request will reach the lead (0043, S3.8). */
+/** The mode the session reports as current, and when that one asks nobody, that no request will reach the lead (docs/security/brigade.md, "Claude Code members"). */
 function modeSentence(current: unknown, events: Events): string {
   const mode = plain(current)
   // A start's or a resume's answer that names no mode leaves what is known of Bypass as it was.
@@ -851,7 +851,7 @@ function isRemoteAddress(text: string): boolean {
 
 /**
  * Sends `/remote-control <name>` and says whether the adapter itself started Remote Control within `ms`
- * (0043, S4.3). The turn's updates are held until its own answer, however late it comes: the adapter's answer is
+ * (docs/security/brigade.md, "Claude Code members"). The turn's updates are held until its own answer, however late it comes: the adapter's answer is
  * then kept nowhere, and a turn of anything else, such as a repository's own command of that name, is the
  * member's, and its updates count as they would have. A late answer of the adapter's changes what `status` says,
  * not the start's answer. An error's text goes to the service log alone.
@@ -893,7 +893,7 @@ async function within(ms: number, signal: AbortSignal, work: () => Promise<void>
   await Promise.race([work(), givenUp])
 }
 
-// --- the model and the effort (S4.8) ---
+// --- the model and the effort ---
 
 type Choice = { id: unknown; current: unknown; values: string[] }
 
@@ -961,14 +961,14 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
 
 type Agent = {
   session?: string
-  /** Set while a session is being opened again: what the agent replays of it is not news (0041, S5.3). */
+  /** Set while a session is being opened again: what the agent replays of it is not news (brigade-service C25). */
   isLoading?: boolean
   /** Sends a request. `sent` is told its id. */
   ask(method: string, params: object, sent?: (id: number) => void): Promise<Message>
   notify(method: string, params: object): void
   /** What the agent writes next is a message of its own. */
   newParagraph(): void
-  /** Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the lead (docs/spec/0052-brigade-message-mid-work.md, S4.2). */
+  /** Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the lead (brigade-service C22). */
   cancelAsks(): void
   /** Settles once everything the agent wrote has been read. */
   drained: Promise<unknown>
@@ -988,7 +988,7 @@ const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update']
 /** The other updates that begin no turn: its usage, the end of a call that an earlier turn began, and what the session offers or is called. */
 const QUIET = new Set<unknown>(['usage_update', 'tool_call_update', 'available_commands_update', 'session_info_update'])
 
-/** Claude Code's own word for whether its session works or is idle, which its adapter passes on when the session asks for it (0043, S5.3). */
+/** Claude Code's own word for whether its session works or is idle, which its adapter passes on when the session asks for it (brigade-service C93). */
 const SESSION_STATE = 'session_state_changed'
 
 /** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
@@ -1094,7 +1094,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
       if (agent.isLoading) write({ id, result: { outcome: { outcome: 'cancelled' } } })
       else permission(id, object(message.params))
     } else if (method === '$/cancel_request' && id === undefined) {
-      // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (0043, S5.5).
+      // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (brigade-service C27).
       const { requestId } = object(message.params)
       const ask = held.get(requestId)
       held.delete(requestId)
@@ -1171,7 +1171,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
       title: words(title),
       input: JSON.stringify({ rawInput, locations, content }, null, 2),
       options: options.map(option => words(option.name)),
-      // A deny always lands (docs/spec/0033-brigade-permission-policy.md, S4.2): reject once, else
+      // A deny always lands (brigade-service C26): reject once, else
       // reject always, else the turn is cancelled. An allow is once, never always.
       answer(allow) {
         // The agent cancelled it: nothing waits on an answer.

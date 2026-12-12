@@ -1,5 +1,5 @@
 // The Brigade service: one process per user, which answers every shim on one
-// pipe (docs/spec/0017-brigade-service.md, S3). It exits when it has had no
+// pipe (docs/spec/brigade-service/03-modules.md). It exits when it has had no
 // member and no connection for a while, and restarts for a newer shim as soon as
 // it holds no member.
 
@@ -86,7 +86,7 @@ export type ServiceOptions = {
   home?: string
   /** Here for the tests: the network and the certificate of phone access. */
   phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
-  /** Here for the tests: the switch of docs/spec/0038-brigade-rejoin.md, S6.4, which ships off. */
+  /** Here for the tests: the switch of docs/spec/brigade-service/02-design-patterns.md, which ships off. */
   rejoinSends?: boolean
   /** Here for the tests: the print of the service's own copy, and how often it is looked at. The service's own `brigade` folder, once a minute, when not given. */
   copy?: { print(): string; lookMs?: number }
@@ -104,7 +104,7 @@ const OWN_COPY = join(import.meta.dirname, '..')
 const COPY_LOOK_MS = 60 * 1000
 
 /**
- * Spec 0031 S2.3: a signal that ends the service, an error nothing caught and a rejection nothing handled each
+ * brigade-service C6: a signal that ends the service, an error nothing caught and a rejection nothing handled each
  * write one line to the service log first, so a member left starting has a cause on record. A signal closes the
  * service as before; the other two end it with code 1, as Node would.
  */
@@ -211,7 +211,7 @@ export async function startService({ place, version, settings, harnesses = new M
         who = members.caller(message)
         who.askClient = askClient
         who.mayKeyPane = message.paneKey === 1 && message.again !== true
-        // Spec 0048, S3.3 and S5.1: a shim that takes the renewal's lines, and on a reconnect says it holds a secret. The hello holds none.
+        // brigade-service C30: a shim that takes the renewal's lines, and on a reconnect says it holds a secret. The hello holds none.
         who.takesRenew = message.paneKey === 1 && message.renews === 1
         who.mayRenew = who.takesRenew && message.again === true && message.canRenew === true
         callers.set(who, socket)
@@ -244,7 +244,7 @@ export async function startService({ place, version, settings, harnesses = new M
         answering++
         try {
           const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes, newerCopy: version => (installed ? newerCopyIsInstalled(version, installed.home) : undefined) }, who, cancel.signal)
-          // The lead's inbox entries an answer carries leave only once it is written (spec 0055, S5.4).
+          // The lead's inbox entries an answer carries leave only once it is written (brigade-service C51).
           writeAnswer(socket, reply, isWritten => members.written(cancel.signal, isWritten))
         } finally {
           answering--
@@ -321,7 +321,7 @@ export async function startService({ place, version, settings, harnesses = new M
   wakes = openWakes({ folder: place.folder, leads, pulls: pullRequests, options: runs ? { ...wake, runs } : wake })
   members.setWakes?.(wakes)
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
-  // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
+  // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
@@ -332,7 +332,7 @@ export async function startService({ place, version, settings, harnesses = new M
     reports,
     look: (who, args, signal) => panel.lookOfPane(who, args, signal),
     open: (who, args) => panel.openOfPane(who, args),
-    // A control line to a caller's own shim, written at once, so it goes before any answer written after it (spec 0048, S3.2).
+    // A control line to a caller's own shim, written at once, so it goes before any answer written after it (brigade-service C30).
     tell: (who, line) => {
       const socket = callers.get(who)
       if (!socket || socket.destroyed) return false
@@ -347,12 +347,12 @@ export async function startService({ place, version, settings, harnesses = new M
     // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (incantation C28).
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
     // The popup's switch (docs/spec/incantation/03-modules.md): names and a handle alone go to the page,
-    // and the join code, which this page alone gets (S6.1).
+    // and the join code, which this page alone gets.
     multiplayer: async ({ isOn, owner, remove }) => {
       // Another process hosts the phone room (docs/spec/incantation/03-modules.md).
       const elsewhere = phone.elsewhere()
       if (elsewhere) return { refused: elsewhere }
-      // The owner's display name, from this page alone (S6.8.1).
+      // The owner's display name, from this page alone.
       const refused = owner === undefined ? undefined : phone.setOwnerName(owner)
       if (refused) return refused
       // Remove (S4.6, revision 16): the phone with that handle is disconnected, as `/incantation phone disconnect` does; an unknown handle removes nothing.
@@ -381,12 +381,12 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
     certificate: phoneOptions?.certificate ?? openPhoneCertificate(place.folder),
     page: phoneVoicePage(),
-    // The listener's run folder names its pipe there (S8.2).
+    // The listener's run folder names its pipe there.
     home: home ?? homedir(),
     sound,
     answerPage: (body, tag) => voice.page(body, tag),
     failed: openFiles(place.folder).error,
-    // Every chat's band draws the switch from this file (S4.6).
+    // Every chat's band draws the switch from this file.
     changed: () => {
       try {
         writePhoneBand(home ?? homedir(), phone.status(), phone.ownerName())

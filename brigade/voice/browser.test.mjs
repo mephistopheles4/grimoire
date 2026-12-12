@@ -234,7 +234,7 @@ test('a display that is not this computer\'s is not passed to the opener, so no 
   assert.deepEqual([unixEnv({ DISPLAY: ':0.1' }).DISPLAY, unixEnv({ WAYLAND_DISPLAY: 'wayland-1' }).WAYLAND_DISPLAY], [':0.1', 'wayland-1']);
 });
 
-test('0021 S3.5: the Brigade panel opens on macOS and Linux through the same openers and fixed environment, and on a system with none answers unsupported', async () => {
+test('the Brigade panel opens on macOS and Linux through the same openers and fixed environment, and on a system with none answers unsupported', async () => {
   for (const [platform, program] of [['darwin', '/usr/bin/open'], ['linux', '/usr/bin/xdg-open']]) {
     const { started, start } = noted();
     const { service } = await serve({ platform, web: { start, serviceEnv: STEERED } });

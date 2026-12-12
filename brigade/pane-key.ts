@@ -1,5 +1,5 @@
 // The pane's key and what the pane draws of a permission request's input
-// (docs/spec/0033-brigade-permission-policy.md, S5.2). The mod and the service
+// (brigade-service C29). The mod and the service
 // both import this file: the mod has no Node, so the HMAC is worked out here
 // from the plain SHA-256, and the service checks it with Node's own.
 //
@@ -34,19 +34,19 @@ export const lookMessage = (digest: string): string => `look\n${digest}`
  *  nothing but a link the service found itself, so the same one twice does no more than the owner's second press. */
 export const openMessage = (digest: string): string => `open\n${digest}`
 
-/** What a renewal proof signs after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md,
- *  S3.5): the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
+/** What a renewal proof signs after a restart of the service (brigade-service C30):
+ *  the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
 export const renewMessage = (nonce: string): string => `renew\n${nonce}`
 
-/** The first renewal secret of a key (spec 0048, S3.1): an HMAC under the key, so it holds nothing the key does not, in hex. */
+/** The first renewal secret of a key (brigade-service C30): an HMAC under the key, so it holds nothing the key does not, in hex. */
 export const renewSecretOf = (key: Uint8Array): string => hmacSha256Hex(key, 'renew-secret')
 
-/** The next renewal secret, which the shim and the mod each work out after a proof the shim checked (spec 0048, S3.7):
+/** The next renewal secret, which the shim and the mod each work out after a proof the shim checked (brigade-service C30):
  *  an HMAC under the old secret of the nonce, so no one who saw only the nonce and the proof can know it. */
 export const nextRenewSecret = (secret: string, nonce: string): string => hmacSha256Hex(keyOf(secret) as Uint8Array, `next
 ${nonce}`)
 
-/** A short tag of a key, which the list carries so the pane can tell whether the key it holds is its connection's (spec 0048, S4.2). */
+/** A short tag of a key, which the list carries so the pane can tell whether the key it holds is its connection's (brigade-service C30). */
 export const keyTagOf = (key: Uint8Array): string => hmacSha256Hex(key, 'key-tag').slice(0, 16)
 
 /** The SHA-256 of an input as the service holds it, in hex. */

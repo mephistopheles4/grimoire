@@ -113,7 +113,7 @@ export const TODO_LINK = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38}
  *  the number. */
 export const LINEAR_ID = /^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$/
 
-/** A plain link (spec 0047, S4.2): any other `https:` address, as the whole
+/** A plain link (brigade-panel C29): any other `https:` address, as the whole
  *  string. The host is lower case, two or more labels of letters, digits and
  *  hyphens, the last starting with a letter, so no IP literal; no userinfo and no
  *  port can pass. What follows the host starts with `/`, `?` or `#` and holds
@@ -137,7 +137,7 @@ export const LINEAR_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /** The longest GitHub link the pattern allows is 203 characters (a pull request
  *  review with a 39-character owner, a 100-character name, a 7-digit number and a
- *  12-digit id); a plain link (spec 0047, S4.2) may be longer, up to this cap. */
+ *  12-digit id); a plain link (brigade-panel C29) may be longer, up to this cap. */
 export const MAX_LINK = 400
 
 /** What a link's fragment points at: a comment, a review, or a review comment. */
@@ -215,7 +215,7 @@ export function linearLabel(p: LinearParts): string {
   return `${p.key}-${p.number}`
 }
 
-/** What a plain link parses to (spec 0047, S4.2): the address to open, which is
+/** What a plain link parses to (brigade-panel C29): the address to open, which is
  *  the one checked, its host, and the label drawn for it. */
 export type PlainParts = { url: string; host: string; label: string }
 
@@ -737,7 +737,7 @@ export type Placed = { file: string; existing?: { size: number } } | { refused: 
 // the mod may create the rest.
 // The decision log and the owner's marks (spec 402) each take a folder of
 // their own beside `usage`.
-// The decision archive's parts (spec 0036) take one more, `archive`.
+// The decision archive's parts (brigade-panel C10) take one more, `archive`.
 type Place = 'roster' | 'summary' | 'decisions' | 'marks' | 'plan' | 'archive'
 const FOLDERS = (plugin: string, place: Place) =>
   place === 'roster' || place === 'plan' ? ['plugins', 'data', plugin, 'brigade'] : ['plugins', 'data', plugin, 'brigade', place === 'summary' ? 'usage' : place]
@@ -802,7 +802,7 @@ export function placeMarks(config: string, plugin: string, sessionId: string, st
 }
 
 /** Decides whether part `n` of a session's decision archive may be read or
- *  written (spec 0036, S3): the same rule, with the walk going into `archive`
+ *  written (ADR 0046): the same rule, with the walk going into `archive`
  *  and the file named `<session id>.<n>.json`, `n` a whole number from 1. A
  *  refusal of the file itself, not a plain file or a stat that fails, carries
  *  `ofFile`, so the writer can pass that part by. */
@@ -991,7 +991,7 @@ export function sessionRow(text: string): SessionRow | undefined {
 /** What the poll does to a working card: `waiting` moves it to Waiting on you;
  *  `idle` keeps it under Working with the idle look. A working or idle card
  *  whose member ended moves to `done` or `stopped`, under Done and stopped, as
- *  `cardLook` in ./view-model.mjs groups it (spec 0032, S3.3 pick 3; GRIM-292). */
+ *  `cardLook` in ./view-model.mjs groups it (brigade-panel C41; GRIM-292). */
 export type Move = 'waiting' | 'idle' | 'done' | 'stopped'
 
 /** Each card's rows at one poll, by card title: a card with a Desktop id takes

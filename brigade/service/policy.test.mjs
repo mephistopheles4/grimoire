@@ -1,7 +1,7 @@
-// One permission-prompt policy for every Brigade member (docs/spec/0033-brigade-permission-policy.md),
+// One permission-prompt policy for every Brigade member (ADR 0036),
 // the service's part, through its pipe against a harness that is a stand-in: the lead denies or passes
 // a request and never allows, the time denies one nobody answers, and the owner's list with its
-// one-time passes. The claim numbers are that spec's S10. Claim 3 with real ACP agents is in acp.test.mjs.
+// one-time passes. The claim numbers are spec 0033's, which Git keeps (docs/spec/README.md). Claim 3 with real ACP agents is in acp.test.mjs.
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -97,7 +97,7 @@ test('claim 4: no tool call allows; the request stays held; the in-app panel\'s 
   // The press on an entry is for the panel alone, and no tool list has it.
   assert.match((await lead.ask('tools/call', { name: 'owner_entry', arguments: { entry: id, decision: 'allow' }, ...ofModel(A) })).error.message, /no such tool/);
   assert.deepEqual([given, recordOf('worker').state, recordOf('worker').request.id], [[], 'waiting', id]);
-  // A member that started a helper does not answer its requests either: the lead at the top does (spec 0017, S3.7).
+  // A member that started a helper does not answer its requests either: the lead at the top does (brigade-service C8).
   await member.call('start', request({ folder, name: 'helper' }));
   const helper = asks('helper');
   assert.match(await member.call('answer', { request: helper.id, decision: 'allow' }), /^Refused: only a lead may call this/);
@@ -351,7 +351,7 @@ test('claim 12: the record keeps no reason text, and the logs no input, title, r
 });
 
 test('claim 14: a record saved before loads and shows; the list keeps 20 a member and 200 in all, the oldest going, for 24 hours', async () => {
-  // A record of spec 0017's shape, with a request and an answer by connection.
+  // A record of the first shape, with a request and an answer by connection.
   const records = join(at.folder, 'records');
   mkdirSync(records, { recursive: true });
   const id = 'a'.repeat(32);

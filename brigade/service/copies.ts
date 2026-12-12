@@ -1,5 +1,5 @@
 // The copies of the plugin on one machine: which of two is newer, and what a session
-// or a lead is told of an older one (docs/spec/0017-brigade-service.md, S3.14). Each app
+// or a lead is told of an older one (brigade-service C4 and C5). Each app
 // updates its own copy. Nothing here asks the network for the newest version.
 
 import { createHash } from 'node:crypto'

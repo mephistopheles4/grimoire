@@ -1,4 +1,4 @@
-// How the Brigade service runs npm (docs/spec/0017-brigade-service.md, S6.6): the
+// How the Brigade service runs npm (docs/spec/brigade-service/03-modules.md): the
 // JavaScript file of the npm that came with its own Node, with no shell.
 
 import { execFile } from 'node:child_process'
@@ -34,7 +34,7 @@ export function npmInstall(folder: string, packages: string[], timeout: number, 
 
 /**
  * Installs exactly what the folder's `package-lock.json` names, each package by its hash, with no install
- * script and no optional package (docs/spec/0043-brigade-claude-on-acp.md, S3.2). The signal ends npm at once.
+ * script and no optional package (brigade-service C16). The signal ends npm at once.
  */
 export function npmCi(folder: string, timeout: number, signal: AbortSignal): Promise<NpmEnd> {
   return runNpm(folder, ['ci', '--prefix', folder, ...CI_FLAGS], timeout, signal)

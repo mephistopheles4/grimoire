@@ -1,6 +1,6 @@
 // Loaded into pyright's process before pyright, with `--import`, for a project with a
 // virtual environment of its own and no interpreter in the settings
-// (docs/spec/0017-brigade-service.md, S6.5).
+// (brigade-service C43).
 //
 // pyright learns where packages are from the project's settings, or by running a Python
 // that prints `sys.path` and `sys.prefix`. No setting of its own names an environment and

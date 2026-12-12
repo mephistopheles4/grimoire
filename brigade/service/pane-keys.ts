@@ -1,4 +1,4 @@
-// The pane's key (docs/spec/0033-brigade-permission-policy.md, S5.2): how the Brigade mod of a
+// The pane's key (brigade-service C29): how the Brigade mod of a
 // Claude Code lead shows the owner its members' held requests and owner's-list entries under
 // "Waiting on you", and how the owner's press there allows, denies or leaves one.
 //
@@ -22,7 +22,7 @@
 // And it signs the pane's ask for that snapshot (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md), which the
 // panel answers (./panel.ts): it holds inputs that wait on the owner, and no input reaches a caller without the key. And it signs a press on Open, for a chat whose link the service alone has.
 //
-// After a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md), a shim's
+// After a restart of the service (brigade-service C30), a shim's
 // reconnect gets a key only by a renewal: the mod signs a nonce the list gave with the renewal secret,
 // an HMAC under its old key, and the lead's shim, which was told that secret with the old key, checks
 // the proof. The secret never comes back over the pipe. A second key ask on a connection that gave a
@@ -47,7 +47,7 @@ export type PaneKeys = {
   call(who: Caller, engine: Args, signal: AbortSignal, meta: unknown): Promise<Answer>
   /** The connection ended: its key and nonces go. */
   release(who: Caller): void
-  /** The shim answered the renewal's check (spec 0048, S3.5). */
+  /** The shim answered the renewal's check (brigade-service C30). */
   checked(who: Caller, ok: boolean): void
 }
 
@@ -58,7 +58,7 @@ type Held = {
   isAsked: boolean
   nonces: Map<string, string>
   views: Map<string, string>
-  /** Spec 0048: the renewal's one try is spent, the connection is contested, the last nonce listed for a renewal, and the check under way. */
+  /** brigade-service C30: the renewal's one try is spent, the connection is contested, the last nonce listed for a renewal, and the check under way. */
   isRenewTried?: boolean
   isContested?: boolean
   renewNonce?: string
@@ -67,7 +67,7 @@ type Held = {
   checking?: (ok: boolean) => void
 }
 
-/** How long the shim gets to answer a renewal's check (spec 0048, S3.5). */
+/** How long the shim gets to answer a renewal's check (brigade-service C30). */
 const CHECK_MS = 5000
 
 /** One request or entry as the pane lists it, with no input. */
@@ -113,14 +113,14 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     if (own.key) for (const { id } of items) if (!own.views.has(id)) own.views.set(id, fresh())
     // The ids of this connection's own members, so the pane draws the members the panel draws (GRIM-292).
     const ids = members.of(who.connection).map(({ id }) => id)
-    // A nonce for a renewal while one may be tried here, fresh at each list (spec 0048, S3.4).
+    // A nonce for a renewal while one may be tried here, fresh at each list (brigade-service C30).
     own.renewNonce = canRenew(who, own) ? fresh() : undefined
     return {
       hasKey: own.key !== undefined,
       items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })),
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
-      // So the pane can tell whether the key it holds is this connection's (spec 0048, S4.2).
+      // So the pane can tell whether the key it holds is this connection's (brigade-service C30).
       ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
       ...(own.reported ? { reported: own.reported } : {}),
     }
@@ -208,7 +208,7 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
   const canRenew = (who: Caller, own: Held) => who.mayRenew === true && !own.key && !own.isRenewTried
 
   /** A new key for the connection. On a first ask its renewal secret goes to the shim first, so it is there before the mod has
-   *  the key (spec 0048, S3.2); after a renewal the shim and the mod work out the next secret themselves (S3.7). */
+   *  the key (brigade-service C30); after a renewal the shim and the mod work out the next secret themselves. */
   function give(who: Caller, own: Held, isRenewal = false): Answer {
     own.isAsked = true
     own.key = randomBytes(KEY_BYTES)
@@ -231,7 +231,7 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     })
   }
 
-  /** Spec 0048, S3.5 and S3.6: one try, marked before anything is checked; the shim checks the proof. */
+  /** brigade-service C30: one try, marked before anything is checked; the shim checks the proof. */
   async function renew(who: Caller, own: Held, given: Args): Promise<Answer> {
     const isOpen = canRenew(who, own)
     own.isRenewTried = true
@@ -250,7 +250,7 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     if (!pane) return { refused: PANE_KEY_REFUSALS.input }
     if (pane.key === true) {
       const own = of(who)
-      // A second ask where a key was given: someone else asked too, so the connection renews nothing (spec 0048, S4.1).
+      // A second ask where a key was given: someone else asked too, so the connection renews nothing (brigade-service C30).
       if (own.key) {
         if (!own.isContested && who.takesRenew) tell(who, { brigade: 'renew', secret: null })
         own.isContested = true

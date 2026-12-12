@@ -18,7 +18,7 @@
 //
 // The hello also says `paneKey: 1` (this copy's mod asks for the pane's key), `again`
 // (a service served this session before), `renews: 1` (the shim takes `renew` and
-// `check`) and `canRenew` (it holds a secret): docs/spec/0048-pane-key-survives-a-service-restart.md.
+// `check`) and `canRenew` (it holds a secret): brigade-service C30.
 //
 // A service meets shims of later versions and a shim meets services of earlier
 // ones, so these keep their meaning across versions. A service writes `renew` and

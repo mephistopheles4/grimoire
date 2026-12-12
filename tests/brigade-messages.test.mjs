@@ -1,5 +1,5 @@
-// What the Brigade pane shows of the messages a member wrote (docs/spec/0026-brigade-member-messages.md,
-// S5), at its own seam: brigade/messages.ts has no engine import. The files here are written by
+// What the Brigade pane shows of the messages a member wrote (brigade-panel C35),
+// at its own seam: brigade/messages.ts has no engine import. The files here are written by
 // the service's own brigade/service/files.ts, so a change to one without the other fails. The
 // button and the drawing are in brigade/set-roster.test.ts.
 

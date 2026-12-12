@@ -47,13 +47,13 @@ export const NAME_REASONS = {
 
 // --- the inputs (S2.1), the note (issue 578), the issue and the lead (brigade-service C75) ----------------
 
-/** The starting lead, as its Brigade record has it (docs/spec/0055-brigade-lead-in-the-brigade.md, S6): its id, and its name when it has one. */
+/** The starting lead, as its Brigade record has it (brigade-panel C47): its id, and its name when it has one. */
 export type Lead = { id: string; name?: string }
 export const STAGES = ['plan', 'build'] as const
 export type Stage = (typeof STAGES)[number]
 export const TIER = /^[A-Za-z][A-Za-z0-9 -]{0,31}$/
 
-/** The checked inputs. `lead` is no input: the service adds the starting lead from its own records (spec 0055, S6.1). */
+/** The checked inputs. `lead` is no input: the service adds the starting lead from its own records (brigade-panel C47). */
 export type Inputs = { name: string; repository: string; issue?: string; model: string; effort: string; folder: string; note?: string; lead?: Lead }
 /** The checked start request before the service resolves optional model/effort from stage and tier (GRIM-448). */
 export type StartRequest = Omit<Inputs, 'model' | 'effort'> & { model?: string; effort?: string; stage?: Stage; tier?: string }
@@ -135,7 +135,7 @@ export function noteNames(note: string, names: readonly string[], own: readonly 
   return { value: true }
 }
 
-/** What the caller knows of the names in use when it starts a member (docs/spec/0017-brigade-service.md, S5.2). */
+/** What the caller knows of the names in use when it starts a member (brigade-service C12). */
 export type Known = {
   /** The roster's card titles. */
   titles: readonly string[]
@@ -176,7 +176,7 @@ export const ISSUE_REASONS = {
 }
 export const isIssue = (v: string): boolean => ISSUE_KEY.test(v) || ISSUE_NUMBER.test(v) || (v.length <= MAX_LINK && ISSUE_LINK.test(v))
 
-/** A lead's Brigade id: 32 lower-case hex digits (spec 0055, S3.1). */
+/** A lead's Brigade id: 32 lower-case hex digits (brigade-service C47). */
 export const LEAD_ID = /^[0-9a-f]{32}$/
 
 /** A host name of labels with an optional port, as `host/path` names it. */
@@ -244,7 +244,7 @@ function shape(raw: unknown): Checked<StartRequest> {
 /** The tool's required fields and optional model, effort, stage, tier, issue and note: exactly those keys, every one a string, each by its own rule
  *  (the note by rules 1 to 3 of issue 578). None is rewritten; the first that fails refuses the call. The folder is
  *  only length-checked here; S4 owns its spelling. `lead` is the starting lead from the service's own records, never
- *  from the model or an app's title, or undefined where there is none: the value then holds no lead (spec 0055, S6).
+ *  from the model or an app's title, or undefined where there is none: the value then holds no lead (brigade-panel C47).
  *  A lead that is not a record's shape throws: it can only come from the service's own code. */
 export function checkInputs(raw: unknown, lead?: unknown): Checked<StartRequest> {
   const r = shape(raw)
@@ -271,7 +271,7 @@ function passed(i: unknown): Inputs {
 
 /** The prompt's text for inputs that passed their own rules. It names no tracker: the member finds the issue's record
  *  as its repository's own instructions say. It names the lead by its Brigade id, the same on every route, with the
- *  record's name as a JSON string when it has one (spec 0055, S6.1), and a note follows under the tool's own label, so
+ *  record's name as a JSON string when it has one (brigade-panel C47), and a note follows under the tool's own label, so
  *  the member can tell the lead's words from the owner's (issue 578). */
 function promptOf(i: Inputs): string {
   const first = i.issue === undefined
@@ -294,7 +294,7 @@ export function startPrompt(input: Inputs): string {
 }
 
 /**
- * The service's code tools a member calls with no permission request (brigade-service C31; spec 0043, S3.9). A test holds
+ * The service's code tools a member calls with no permission request (brigade-service C31). A test holds
  * this list equal to the service's code tools, so one added later is not allowed until this list takes it.
  */
 export const MEMBER_CODE_TOOLS: readonly string[] = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server']
@@ -453,14 +453,14 @@ export function shimEntry(name: string, pathValue: unknown, platform: Platform, 
   return { why: 'program: not found on PATH' }
 }
 
-// --- a start that may have run (spec 0031) ------------------------------------------------
+// --- a start that may have run ------------------------------------------------
 
 const MAY_HAVE_CAUSES = {
   service: 'the Brigade service did not answer',
   tool: 'the tool failed after its run began',
 } as const
 
-/** "Not started" for a start that may have run: why, and the one name the owner can look for (spec 0031 S2.2). The name passed its own rule. */
+/** "Not started" for a start that may have run: why, and the one name the owner can look for. The name passed its own rule. */
 export const mayHaveStarted = (cause: keyof typeof MAY_HAVE_CAUSES, name: string): string =>
   `Not started: ${MAY_HAVE_CAUSES[cause]}. It may have started: look for the name ${name} in the Brigade service's status, tell the owner, and retry nothing.`
 

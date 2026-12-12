@@ -46,6 +46,12 @@ harness and every system.
 [Lead id decision](../../adr/0051-a-lead-is-whoever-names-its-brigade-id.md) ·
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
 
+Several leads at once, each with its own effort, members, inbox and roster, are
+an experiment that the owner asked for on 2026-12-09. Any lead may message any
+other, and nothing asks which lead is the right one for a member. The owner
+judges it in use: whether leads of separate efforts help each other by message,
+whether two leads step on one member, and whether the inbox's limits are enough.
+
 The service gathers what a lead's view needs once, into one snapshot of a
 written, versioned shape, and every adapter only reads it and draws: the
 Brigade pane, the Brigade panel in an app or a browser, and the lead's own

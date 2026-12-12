@@ -1,5 +1,5 @@
-// The local web server that signs one page in (docs/spec/0021-brigade-panel-browser.md, S3),
-// on a service of its own and over real connections. The claim numbers are the spec's S12.
+// The local web server that signs one page in (ADR 0021),
+// on a service of its own and over real connections. The claim numbers are spec 0021's, which Git keeps (docs/spec/README.md).
 // A stand-in takes the place of the program that opens the browser, and the last test runs the
 // page in a real Chrome.
 
@@ -298,7 +298,7 @@ test('claim 3: an opener that exits 1 or still runs has opened it, one that cann
     [[process.execPath, ['-e', 'setTimeout(() => {}, 3000)']], 'win32', opens, 1, 1],
     // Nobody has that link, so it does not wait.
     [[join(work, 'none.exe')], 'win32', 'The browser could not be opened on this machine.', 1, 0],
-    // Spec 0021, S3.5: macOS and Linux open it too, each through its own opener; another system has none.
+    // ADR 0021: macOS and Linux open it too, each through its own opener; another system has none.
     [EXITS_1, 'linux', opens, 1, 1],
     [EXITS_1, 'darwin', opens, 1, 1],
     [EXITS_1, 'freebsd', 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.', 0, 0],

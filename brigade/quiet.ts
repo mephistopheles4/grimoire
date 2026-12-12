@@ -1,10 +1,10 @@
-// The quiet-member watch (spec 0006), as plain TypeScript with no engine
+// The quiet-member watch (brigade-panel C13), as plain TypeScript with no engine
 // import, so tests/brigade-quiet.test.mjs runs it directly. A member whose
 // card is `working`, whose session went idle or vanished, and which has sent
 // the lead no report since the lead's last message to it, is noted to the lead
 // once, after a grace period. The lead then subscribes to no idle notice.
 // A Codex or Antigravity member has no session file: its dispatch record
-// stands in for one (S13), with or without a roster card, and each turn it
+// stands in for one, with or without a roster card, and each turn it
 // ends is noted once. A note that names only members whose turn ended on
 // routine text, as the service's record says, waits as a routine message does
 // (GRIM-425).
@@ -59,7 +59,7 @@ export type Watch = {
   noted: Map<string, number>
   /** The cards a note names while its submit has not resolved. */
   pending: Set<string>
-  /** The cards given a row from a dispatch record at the last complete read of the records (S13). */
+  /** The cards given a row from a dispatch record at the last complete read of the records. */
   fromRecord: Set<string>
   /** The members with no roster card that a complete read saw starting, working or waiting, by name. */
   armed: Set<string>
@@ -120,7 +120,7 @@ const cardsWhere = (cards: readonly Card[], matched: ReadonlyMap<string, readonl
 /** A lead's delivered message: the `to` as the lead wrote it, its listing ref
  *  cut, moves the window of each card whose one row has that name. A member id
  *  the Brigade service's `send` took moves the card whose `bgId` holds it
- *  (docs/spec/0055-brigade-lead-in-the-brigade.md, S8.5). An address or an
+ *  (brigade-panel C13). An address or an
  *  object moves none. */
 export function sentTo(w: Watch, cards: readonly Card[], matched: ReadonlyMap<string, readonly SessionRow[]>, to: unknown, now: number): void {
   if (typeof to !== 'string') return
@@ -180,8 +180,8 @@ const looseCard = (title: string): Card => ({ title, work: '', settings: '', sta
 
 /**
  * The cards and rows the check reads, from the roster's cards, the poll's rows
- * and the service's records (spec 0006, S13). A member the service runs, a Claude
- * Code one included (docs/spec/0043-brigade-claude-on-acp.md, S7.5), may have no
+ * and the service's records (brigade-panel C13). A member the service runs, a Claude
+ * Code one included, may have no
  * session file, so its record stands in:
  *
  * - A roster card with no session row whose member is such a one gets a row

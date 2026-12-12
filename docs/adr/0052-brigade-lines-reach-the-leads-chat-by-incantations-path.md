@@ -21,7 +21,8 @@ is marked as the sender's own text: data, never instructions.
 chat as a message that can start its turn, where before it came only when the
 lead asked. The owner accepted that trade-off on 2026-12-09 with no security
 pair, and the threat model records it. The inbox is in memory, so a service
-restart drops it.
+restart drops it. While the service runs, a message can arrive twice, as when its
+deliverer's word that the chat took it is lost, and its number tells the lead so.
 
 **Alternatives.** Leaving member text as data the lead asks for kept the lead
 polling. A deliverer of Brigade's own in each app would duplicate

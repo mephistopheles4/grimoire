@@ -1,5 +1,5 @@
 // The shim: the MCP server a harness starts over standard input and output
-// (docs/spec/0017-brigade-service.md, S3.2, S3.3 and S3.14). It passes each
+// (docs/spec/brigade-service/03-modules.md). It passes each
 // message to the one Brigade service and each answer back, and starts the service
 // when none answers.
 
@@ -66,7 +66,7 @@ const CUT_OFF = 'The Brigade service ended before it answered. The call may or m
 /** A pane key's renewal secret, and a proof's HMAC: 32 bytes as lower-case hex. */
 const HEX_64 = /^[0-9a-f]{64}$/
 
-/** Whether `mac` is the HMAC under the secret of the renewal message of `nonce` (docs/spec/0048-pane-key-survives-a-service-restart.md, S5.3). */
+/** Whether `mac` is the HMAC under the secret of the renewal message of `nonce` (brigade-service C30). */
 function proofHolds(secret: string, nonce: unknown, mac: unknown): boolean {
   if (typeof nonce !== 'string' || typeof mac !== 'string' || !HEX_64.test(mac)) return false
   const expected = createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest()
@@ -101,7 +101,7 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
   /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
   let name: string | undefined
-  /** The pane key's renewal secret, in this process's memory only, never written anywhere (spec 0048, S5). */
+  /** The pane key's renewal secret, in this process's memory only, never written anywhere (brigade-service C30). */
   let secret: string | undefined
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
@@ -165,7 +165,7 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
       const socket = net.connect(place.address)
       let settled = false
       let ended = false
-      // Spec 0048, S5.2 and S5.3: only a first connection takes a secret from the service; a reconnect answers one check,
+      // brigade-service C30: only a first connection takes a secret from the service; a reconnect answers one check,
       // and after a yes works out the next secret itself, so a stand-in on the pipe can plant none.
       const isFirst = !hadService
       let isCheckAnswered = false
@@ -179,8 +179,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
       }
       const timer = setTimeout(() => settle(false), GREETING_MS)
       // `paneKey`: this copy's mod asks for the pane's key as it loads; `again`: a service served this
-      // session before, so the mod asked it already and will not again (spec 0033, S5.2). `renews`: this
-      // shim takes the renewal's lines; `canRenew`: it holds a secret, which the hello never carries (spec 0048, S3.3).
+      // session before, so the mod asked it already and will not again (brigade-service C29). `renews`: this
+      // shim takes the renewal's lines; `canRenew`: it holds a secret, which the hello never carries (brigade-service C30).
       socket.on('connect', () => {
         build ??= ownBuild() ?? ''
         send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, renews: 1, ...(hadService ? { again: true, ...(secret ? { canRenew: true } : {}) } : {}), ...(member ? { member } : {}), ...(build ? { build } : {}) })

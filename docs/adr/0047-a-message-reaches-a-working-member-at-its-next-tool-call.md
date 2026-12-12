@@ -12,6 +12,11 @@ why, and it goes at the next idle. The lead that steers a member can also
 `interrupt` it, ending the turn and handing the message as the next prompt, or
 `pause` it until the lead's next send. Both keep the member's session.
 
+Antigravity offers no steering, so its members take a message only when idle. Its
+hook on a tool's result could carry one, but nobody has measured whether that
+hook runs under `agy acp`, and it would start a process at every tool call of
+every Antigravity session.
+
 **What it costs.** A member reads a message mid-task, so a careless one can
 derail good work. Interrupt and pause are the lead's alone.
 

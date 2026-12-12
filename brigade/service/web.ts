@@ -1,5 +1,5 @@
 // A web server on this computer for one page at a time, which a one-time link signs in
-// (docs/spec/0021-brigade-panel-browser.md, S3). It knows nothing of what the page is for: its
+// (ADR 0021). It knows nothing of what the page is for: its
 // caller brings the page and the answers. It writes no file and no log.
 
 import { randomBytes } from 'node:crypto'
@@ -44,12 +44,12 @@ export type Web = {
   canOpen(): boolean
   /**
    * Ends the page or the link there was, and opens the browser on a new link. Its page starts on `lead`. With `take`, the
-   * link goes to it in place of the browser, for Claude Desktop's Browser pane, and no opener is needed (spec 0021, S3.6).
+   * link goes to it in place of the browser, for Claude Desktop's Browser pane, and no opener is needed (docs/security/brigade.md, "The Brigade panel in a browser").
    */
   open(lead: string, take?: (link: string) => void): Promise<Opened>
   /** Whether a page is signed in or a link waits, or a new one is being opened. */
   isOpen(): boolean
-  /** Whether the page or link there is now was handed to `take`, so it stands in the Browser pane (spec 0021, S3.6). */
+  /** Whether the page or link there is now was handed to `take`, so it stands in the Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
   isInPane(): boolean
   /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (incantation C28). */
   isOffKeptPort(): boolean
@@ -279,7 +279,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
 
   /** One open after another: the new page's server waits for the old one's to close, and two at once would each end none. */
   let opening: Promise<unknown> = Promise.resolve()
-  /** Opens not settled yet. While one runs the page before is ending, and a seat must not take that for the end (spec 0021, S3.6). */
+  /** Opens not settled yet. While one runs the page before is ending, and a seat must not take that for the end (docs/security/brigade.md, "The Brigade panel in a browser"). */
   let pending = 0
   function open(lead: string, take?: (link: string) => void): Promise<Opened> {
     pending++

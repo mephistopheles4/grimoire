@@ -1,6 +1,6 @@
 // Whose call it is, by the marks an app puts on it: those of Antigravity
-// (docs/spec/0020-brigade-panel-antigravity.md, S3) and of Codex
-// (docs/spec/0022-brigade-panel-codex.md, S4). The Brigade service and the voice server in
+// (docs/spec/brigade-panel/03-modules.md) and of Codex
+// (brigade-service C11). The Brigade service and the voice server in
 // ../voice both go by this file.
 
 import { SESSION_ID } from '../roster.ts'

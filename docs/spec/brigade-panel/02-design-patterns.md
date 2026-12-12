@@ -75,12 +75,29 @@ logged does not happen, while a lowering happens logged or not. A reload of the
 mod keeps a level whose record passes its check, and a clear or a resume ends
 it. The lead reads the level through `read_autonomy`.
 
+A reload keeps the same chat and process, so nothing that the owner said is
+lost. A clear loses the chat and the goal in it, and a resume can come long
+after, in a new process. Ending the level there is the side that is cheaper to
+undo: one press sets it again. The mod's engine gives it no mark of the process, so
+if a resume's start hook is skipped and the session id stays the same, nothing ends
+the level. That gap is accepted.
+
 ## A lead's records are its own
 
 Each lead's roster, decision log, marks and level are its own: by session id in
 Claude Code, and by conversation in an app the service serves. The Decisions
 tab and the cards draw nothing from another lead's files.
 [Decisions tab](../../adr/0017-the-decisions-tab-draws-only-the-current-leads-log.md)
+
+A full log archives before it writes. The archive part goes first and the log
+after it: a failed archive write leaves the log unwritten, and a failed log
+write leaves the moved entries in both, where the tab draws them once. A damaged
+newest part is never written; the next number takes the entries. An older damaged
+part is left as it is, and its entries do not draw. A part that reading has
+emptied stays on disk, so the later parts are still found. One refusal is
+left, when the log holds only open waits, their answers and the Owner, Pane and
+alarm entries, which neither drop nor move.
+[Archive decision](../../adr/0046-a-full-decision-log-archives-and-never-drops-the-level.md)
 
 ## Watches note once and keep memory only
 
@@ -96,6 +113,21 @@ follows by its session file counts as heard when it messages its lead through
 the service: the relay hands the watch the launch folder its queue entry
 carries, once an entry, and the card whose one session row ran there is heard.
 That folder is the sender's own word, as a cross-session message's name is.
+
+The quiet watch waits 2 minutes after a member went idle or vanished, and leaves
+at least a minute between two notes. Some members it never names: one that was
+stopped, which is the lead's own doing; one that waits on a permission request,
+which shows as waiting; one in the cloud or on another machine, which has no row
+here; a crashed session whose file still says `busy`; one whose service no
+longer answers; and any after a read that was not complete.
+
+Claude Desktop's own Auto-fix does not replace the pull request watch. Only a
+Desktop session is offered its tools, it refuses a pull request that the account
+signed in to `gh` did not open, and it has no event for "ready to merge".
+
+Two gaps in the watch are accepted. In an organisation's repository no review
+counts as the owner's approval, because GitHub gives `OWNER` only to the account
+that a repository belongs to. Checks that never finish give no note.
 [No idle rule](../../adr/0019-the-brigade-mod-holds-no-idle-rule.md)
 
 ## The page and the mod deliver the lead's queue
@@ -109,6 +141,13 @@ code, and the page asks again. In Claude Code the mod's lead relay holds the
 queue call and puts each entry in as a prompt between turns, or on the next
 tool result while the lead works, one prompt after another with Incantation's
 voice relay. The mod's own notes take the same path.
+
+A wake note for an app's lead waits until the turn end it names has stood for 5
+seconds and the lead has made no Brigade call for 15, nor, in Antigravity, an edit
+that its hook tells the service of. The service sees no other work, so a note can
+cut a turn that uses only other tools; the head-chef skill says how to go on. `gh` is asked for these notes only while
+a page is attached. While the page is closed, `status` says that automatic notes
+are paused.
 
 How a wake shows differs by app. In Claude Code a wake is the mod's prompt, and
 its row draws as one dim line naming what woke the lead, such as `Brigade:

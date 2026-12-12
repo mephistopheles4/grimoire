@@ -8,6 +8,7 @@
 - [A start is a fixed sequence](#a-start-is-a-fixed-sequence)
 - [A request is held, never allowed by a model](#a-request-is-held-never-allowed-by-a-model)
 - [Messages wait in an inbox](#messages-wait-in-an-inbox)
+- [A session asks to come back](#a-session-asks-to-come-back)
 - [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
 - [A lead's view is gathered once](#a-leads-view-is-gathered-once)
 - [A change is told by a held call](#a-change-is-told-by-a-held-call)
@@ -27,6 +28,21 @@ connection or member needs it. A test copy of the plugin gets its own service
 and data folder, so a new version can be tried while sessions use the
 installed one. A newer shim gets a service of its version once no member is
 live.
+An app may also rewrite a copy in place at the same version, and then no newer
+shim asks for a restart. So the service takes a print of its own `brigade`
+folder as it starts and looks again once a minute. Once the print has changed
+and held still from one look to the next, the service counts as an older copy:
+it waits until no member is live and ends, and the next service starts from the
+new files. A lead whose copy is another build of the running version can also
+restart the service from its own copy with `restart`, on the owner's word.
+
+A confirmed restart ends the members that speak the Agent Client Protocol and
+writes those it can resume to `resume.json`. The next service reads the file
+once, deletes it, drops it when it is over 10 minutes old, and opens the
+members' own sessions again one at a time. What an agent replays of an opened
+session is dropped, because it is not news. A resume that fails puts the
+member's record back as it was. A service that stops by itself writes no such
+file.
 [One service decision](../../adr/0042-one-service-per-account-and-one-per-test-copy.md) ·
 [Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md)
 
@@ -107,6 +123,27 @@ the owner's press in the Brigade panel or pane allows, with a key the service
 gave that pane alone, and the pass covers exactly the input the owner saw.
 The service's own allow covers one fixed case: a member code tool, called by
 an Antigravity member or by a Claude Code member under the plugin's adapter.
+
+**The pane's key after a restart.** The service forgets its keys when it ends,
+and a first key is given to whoever asks first on a connection. After a restart
+a lead's model has had turns, so the first ask then may be the model's. The mod
+therefore proves that it held the key before:
+
+1. With the first key, the service gives the lead's shim a renewal secret, which
+   is worked out from the key. It adds no new secret to what a holder of the key
+   could work out, and the shim never passes it on.
+2. On the new connection, the waiting list carries a fresh nonce. The mod sends
+   the nonce and a proof under the secret, and the shim checks the proof. The
+   secret itself never travels, because a tool call's arguments can reach the
+   owner's telemetry.
+3. After a yes, both the shim and the mod replace the secret with the next one,
+   worked out from the old secret and the nonce. So a program that saw a proof
+   cannot use it again.
+
+Each connection has one try. A second key ask on a connection contests its key,
+and a contested connection renews nothing. In each failed case Allow is off in
+that pane until the session starts again. That favours security over keeping
+Allow: no business driver decides it, and allowing more tries later is easy.
 [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
 [Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md) ·
 [Code tools allow](../../adr/0044-member-code-tools-run-on-the-services-own-allow.md)
@@ -119,8 +156,38 @@ taken into the turn at the next tool call; otherwise it is held and goes out
 in order when the member is idle. The lead alone interrupts or pauses a member
 it steers. A member idle for over an hour takes a send only when the first line
 names a cold wake.
+
+While one message is being taken into a turn, nothing goes out as a prompt, so
+no younger message jumps ahead of an older one. An Antigravity member takes no
+message mid-work: `agy acp` offers no steering, and a second prompt during a
+turn makes both prompts answer at once while the agent works on, so the service
+would read a working member as idle.
+
+A pause or an interrupt waits at most 10 seconds for the turn to end. When the
+member waits on a permission request, that request is answered as cancelled.
+The mark of a pause is in memory alone, so it goes when the member ends and when
+the service restarts.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·
 [Mid-work decision](../../adr/0047-a-message-reaches-a-working-member-at-its-next-tool-call.md)
+
+## A session asks to come back
+
+A session that was a member, and that a person stopped or opened again outside
+the brigade, can ask to `rejoin`. Its lead sees the request as the asker's own
+word, unverified, and decides with `admit`. An admission ties the session to the
+member's record, and it makes the session no member: the tie lets it `report` and
+nothing more, and what it could do before does not change.
+
+- **How its words arrive.** A report, at most 20,000 characters, comes to the
+  lead's `read` of that member under a fixed heading of the service's, and ends a
+  `wait`. It is kept in memory alone.
+- **What goes back.** The lead's `send` to a rejoined session ships switched off
+  (`LEAD_SENDS_TO_REJOINED`) until the owner turns it on.
+- **When no lead can allow.** Only the lead that steered the member when it ended
+  may allow, and only with one request open, from another connection than the
+  lead's own. So a lead that took the member over later, any lead after a restart
+  of the service, and a lead that faces two requests can only refuse. A press of
+  the owner's for these cases is planned and not built (GRIM-252).
 
 ## A lead's inbox is a queue into its chat
 
@@ -227,6 +294,21 @@ runs only for Claude Code, in a checkout Claude Code's list trusts. A member cha
 only its own worktree. A Claude Code lead changes its own, and any other change
 needs the caller's own app to trust that checkout. A change that would touch a file
 outside, through a link, or changed meanwhile changes nothing.
+
+**Answers are fresh, and say when they are partial.** A language server watches
+nothing by itself, so each call first looks through the project and sends the
+server what is new or changed. A server is given at most 2,000 source files of
+a project, each of at most 1 MiB, and an answer says when there are more or
+larger ones. One server serves one language of one project in one worktree. It
+ends after 15 idle minutes, or 2 for a project's own TypeScript 7, and at most 6
+run at once.
+
+**A rename reaches one project.** When the symbol is defined in another project
+of the worktree, or is a method that overrides or implements one there, the
+rename changes nothing and says so, because that project's other files are not
+searched. pyright does not report a base class outside the project, so a rename
+in Python warns that such a class is left as it was. Where an edit keeps the old
+name for other code, as in `new as old`, the answer counts it.
 [Code tools](../../security/brigade.md#the-brigade-service)
 
 ## An edit's errors are found by comparison

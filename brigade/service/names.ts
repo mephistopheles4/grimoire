@@ -1,5 +1,5 @@
-// The Brigade service's names (docs/spec/0017-brigade-service.md, S3.1): its
-// data folder, its pipe and its version, and its settings (S3.11). Node runs this
+// The Brigade service's names (brigade-service C2): its
+// data folder, its pipe and its version, and its settings. Node runs this
 // file as it is, so it keeps to erasable syntax, as the whole folder does.
 
 import { readdirSync, readFileSync, realpathSync } from 'node:fs'
@@ -30,7 +30,7 @@ export function pipeAddress(folder: string, account: string, platform: string): 
 }
 
 /**
- * Whether this copy of the plugin is a test copy (S3.2): a checkout, with a `.git` at its root, outside the folders
+ * Whether this copy of the plugin is a test copy: a checkout, with a `.git` at its root, outside the folders
  * where Antigravity and Codex install plugins, which keep the `.git`. It picks the data folder.
  */
 export function isTestCopy(root = ROOT, home = homedir()): boolean {
@@ -84,7 +84,7 @@ export function installedRoots(home = homedir()): string[] {
 }
 
 /**
- * The service this copy of the plugin uses (S3.2). Every installed copy shares one,
+ * The service this copy of the plugin uses. Every installed copy shares one,
  * wherever its app keeps it. A test copy, which is a checkout, has its own. Antigravity and
  * Codex leave the `.git` in a plugin they install, so a copy in either one's folder is installed.
  */
@@ -93,7 +93,7 @@ export function ownPlace(root = ROOT, home = homedir()): Place {
   return { folder, address: pipeAddress(folder, userInfo().username, process.platform) }
 }
 
-/** The limits (S3.11). The settings file, which only the owner writes, may change each. */
+/** The limits. The settings file, which only the owner writes, may change each. */
 export type Settings = {
   /** How long the service lives with no member and no connection. */
   idleExitMs: number
@@ -103,28 +103,28 @@ export type Settings = {
   maxMembers: number
   /** How many messages may be held for one member. */
   maxHeld: number
-  /** How many times an hour other members' messages may wake one member (docs/spec/0042-brigade-inbox-for-every-member.md, S7). */
+  /** How many times an hour other members' messages may wake one member (brigade-service C20). */
   maxWakesPerHour: number
-  /** Further ACP agents a member can start on (S4.2): each a name and its command, a program and its arguments. */
+  /** Further ACP agents a member can start on: each a name and its command, a program and its arguments. */
   agents: { readonly [name: string]: readonly string[] }
-  /** Whether the code tools are on (S6.1). */
+  /** Whether the code tools are on. */
   languageServers: boolean
   /** Whether an agent is told of the errors that its edit brings (brigade-service C46). */
   errorsAfterEdits: boolean
   /** How long the check after an edit may take. An app's hook waits 3 seconds. The settings file does not change it. */
   errorsAfterEditMs: number
-  /** The Python that pyright may run to find installed packages. With none it runs none (S6.5). */
+  /** The Python that pyright may run to find installed packages. With none it runs none. */
   pythonInterpreter?: string
-  /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
+  /** How long a language server lives with no call, and how many may run. The settings file changes neither. */
   languageServerIdleMs: number
   maxLanguageServers: number
   /** How long a project's own TypeScript 7 lives with no call. The settings file does not change it. */
   nativeServerIdleMs: number
   /** How long one install of a language server may take. The settings file does not change it. */
   installMs: number
-  /** How long a member's permission request waits for an answer before the service denies it (docs/spec/0033-brigade-permission-policy.md, S4.5). The settings file does not change it. */
+  /** How long a member's permission request waits for an answer before the service denies it (brigade-service C27). The settings file does not change it. */
   answerMs: number
-  /** How long the owner's one-time pass lasts (docs/spec/0033-brigade-permission-policy.md, S5.3). The settings file does not change it. */
+  /** How long the owner's one-time pass lasts (brigade-service C28). The settings file does not change it. */
   passMs: number
   /** The fixed port that phones open while phone access is on (docs/spec/incantation/03-modules.md). */
   phonePort: number
@@ -137,7 +137,7 @@ const MAX_IDLE_EXIT_MINUTES = 1440
 
 export const CLAUDE_CODE = 'claude-code'
 
-/** The harness names the service keeps for its own adapters. Claude Code's and Codex's are the owner's to name, as each runs an adapter the owner installs (docs/spec/0043-brigade-claude-on-acp.md, S3.2). */
+/** The harness names the service keeps for its own adapters. Claude Code's and Codex's are the owner's to name, as each runs an adapter the owner installs (brigade-service C16). */
 const BUILT_IN = ['antigravity']
 
 const isAgent = ([name, command]: [string, unknown]) =>

@@ -1,5 +1,5 @@
-// The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2, S6.3
-// and S6.6, and brigade-service C39 to C45): which file a caller may ask about, where its symbol is, and what each tool
+// The Brigade service's code tools (docs/spec/brigade-service/03-modules.md
+// and brigade-service C39 to C45): which file a caller may ask about, where its symbol is, and what each tool
 // answers. What they write is in ./edits.ts.
 
 import { statSync } from 'node:fs'

@@ -53,7 +53,7 @@ components:
 
 # Design of the Brigade panel
 
-This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: R1 to R3. [In Claude Code](#in-claude-code) records how the Brigade pane, which the Brigade mod draws in Claude Code, departs from this panel; those are facts of the code, not rules the owner approved here. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
+This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers the page in the apps, with what Codex adds, which the owner has not approved yet: R1 to R3. [In Claude Code](#in-claude-code) records how the Brigade pane, which the Brigade mod draws in Claude Code, departs from this panel; those are facts of the code, not rules the owner approved here. The [part documents](../../docs/spec/brigade-panel/01-philosophy.md) own behaviour and safety. Where this file and one of them differ, that document holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -86,7 +86,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [What it wrote](#what-it-wrote)
 - [Do's and Don'ts](#dos-and-donts)
 - [What the data cannot show](#what-the-data-cannot-show)
-- [Where the spec's safety rules are](#where-the-specs-safety-rules-are)
+- [Where the safety rules are](#where-the-safety-rules-are)
 - [What the owner approved](#what-the-owner-approved)
 
 <!-- /toc -->
@@ -119,7 +119,7 @@ K4. **The panel uses the app's colours as a full set or not at all.** The app ma
 | `warn`, `warn-bg`, `warn-line` | `--color-text-warning`, `--color-background-warning`, `--color-border-warning` |
 | `bad`, `bad-bg`, `bad-line` | `--color-text-danger`, `--color-background-danger`, `--color-border-danger` |
 
-K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element, as S7.2 says. So an app variable cannot replace a panel colour by having the same name. When the app's set is whole, `bridge.js` points each panel colour on `body` at the app's variable, and checks the set again when the app's values change.
+K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element. So an app variable cannot replace a panel colour by having the same name. When the app's set is whole, `bridge.js` points each panel colour on `body` at the app's variable, and checks the set again when the app's values change.
 
 K6. Light or dark follows `hostContext.theme`, through `color-scheme` on the root element. Without it, the computer's setting decides.
 
@@ -389,7 +389,7 @@ A4. At Auto a goal can be in the data too. The panel then shows `Goal: …` unde
 
 A5. The control shows the level the service answers with, never the one just pressed. While the call runs, the three choices are off.
 
-A6. **Lowering the level** tells the lead with the spec's fixed notice. If the app refuses the notice, does not answer it within 30 seconds, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level to at least what it was before the drop, or lowers it again with a notice that is taken. After a smaller raise it stays, and it names the level that is set now. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
+A6. **Lowering the level** tells the lead with the service's fixed notice. If the app refuses the notice, does not answer it within 30 seconds, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level to at least what it was before the drop, or lowers it again with a notice that is taken. After a smaller raise it stays, and it names the level that is set now. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
 
 A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
@@ -443,7 +443,7 @@ R3. When it goes back into the chat, it drops all that it held, what was typed a
 
 ### In a browser
 
-On Windows, macOS and Linux the owner can open the same panel in an ordinary browser ([spec 0021](../../docs/spec/0021-brigade-panel-browser.md), S4). It looks the same, in the panel's own colours, and W1 to W5 are what a wide window gets. These rules are what it adds. `browser.js` takes the place of `bridge.js`.
+On Windows, macOS and Linux the owner can open the same panel in an ordinary browser ([brigade-panel C31](../../docs/spec/brigade-panel/04-claims.md)). It looks the same, in the panel's own colours, and W1 to W5 are what a wide window gets. These rules are what it adds. `browser.js` takes the place of `bridge.js`.
 
 B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity app alone. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
 
@@ -457,7 +457,7 @@ B4. **The level** goes up and down as in the app, with a goal at Turbo. After a 
 
 B5. **Sign out** is a text button at the right of the lead's bar, and stands below the list and below `No lead is open`. It asks nothing first: the owner can open the page again at once, and nothing is lost.
 
-B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (spec 0021, S3.6): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and ends the page in the pane. Its answer, or why it was refused, shows under it.
+B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and ends the page in the pane. Its answer, or why it was refused, shows under it.
 
 B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6.
 
@@ -515,14 +515,14 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
+C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. A live member with no message has `It has written nothing yet.` One that ended with none has `No messages are kept of it.` Under the last message, where older text went, stands `Older text is no longer kept.` After a failed call with nothing to show: `The messages can't be read now. The panel keeps trying.`
 
 ## Do's and Don'ts
 
 **Do**
 
 - draw all text from the data as text;
-- make a link only from a `url` in the data, which the service has rebuilt by the spec's rules, and open it only when it starts with one of the two addresses that S7.2 allows;
+- make a link only from a `url` in the data, which the service has rebuilt by its own rules, and open it only when it is an `https:` address with a named host;
 - let each session have one row and each request one card;
 - say what a press will do before it does it, whenever it cannot be undone;
 - say in plain words what is not known.
@@ -553,9 +553,9 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Antigravity's and Codex's plans in Claude Desktop's own Brigade pane | That pane's Usage shows its own session's Claude plan. The other plans are in this panel, which a Claude Code lead opens in a browser. |
 | Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
 
-## Where the spec's safety rules are
+## Where the safety rules are
 
-| Rule in S7.4 | Here |
+| Rule | Here |
 | --- | --- |
 | Text stays text, links are rebuilt | P8, C3, C7, C17, G2, Do's and Don'ts |
 | No `<form>` | X1, Do's and Don'ts |
@@ -565,16 +565,16 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | The short id of a lead is never cut | L2, T4 |
 | Quick actions in two steps, bound to `quickDigest` | Q1, Q2, Q3 |
 | **Stop** in two steps | C9 |
-| A drop that the lead was not told of (S7.3) | A6 |
+| A drop that the lead was not told of | A6 |
 
 ## What the owner approved
 
-These are choices that the spec does not make.
+The owner approved these beyond the first spec of the panel, which Git keeps (docs/spec/README.md).
 
-1. The order of the tabs: Sessions, Decisions, Pull requests (F3). The spec lists Pull requests second.
+1. The order of the tabs: Sessions, Decisions, Pull requests (F3). That spec listed Pull requests second.
 2. Turbo takes two presses, because the goal comes first (A2).
 3. **Mark all as read** asks once before it marks (D8).
-4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). The spec names the Desktop pane's text, which speaks of a prompt box that this panel does not have.
+4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). That spec named the Desktop pane's text, which speaks of a prompt box that this panel does not have.
 5. The half second starts again when the buttons move or the page comes back (P3).
 6. **Allow once** stands under the input drawn, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).

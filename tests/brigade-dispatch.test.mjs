@@ -1,5 +1,5 @@
-// The dispatch records as the Brigade pane reads them (docs/spec/0017-brigade-service.md,
-// S5.7), tested at their own seam: brigade/dispatch.ts has no engine import. The records
+// The dispatch records as the Brigade pane reads them (brigade-panel C34),
+// tested at their own seam: brigade/dispatch.ts has no engine import. The records
 // here are written by the service's own brigade/service/files.ts, so a change to one
 // without the other fails. The cards themselves are drawn in brigade/set-roster.test.ts.
 
@@ -160,12 +160,12 @@ test("a roster card takes its member's state when no session file can give one, 
   assert.deepEqual(said('worker'), { value: 'waiting', move: 'waiting' });
   assert.deepEqual(said('worker', 'done'), { value: 'waiting' });
   assert.deepEqual(said('silent'), { value: 'not answering' });
-  // The service runs a Claude Code member as any other (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+  // The service runs a Claude Code member as any other (brigade-panel C34).
   assert.deepEqual(said('claude'), { value: 'not answering' });
   assert.equal(memberWord(members.find(m => m.name === 'claude'), NOW), 'not answering');
 });
 
-test('GRIM-292: a working or idle card whose member ended moves to that end, as the panel groups it (spec 0032, S3.3 pick 3)', async () => {
+test('GRIM-292: a working or idle card whose member ended moves to that end, as the panel groups it (brigade-panel C41)', async () => {
   save({ name: 'ended', state: 'done' });
   save({ name: 'halted', state: 'stopped' });
   const { members } = await load();

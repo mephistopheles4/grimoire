@@ -1,6 +1,6 @@
-// The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6), driven
+// The Brigade service's code tools (docs/spec/brigade-service/03-modules.md), driven
 // through the service's pipe against language servers that are fakes. The claim
-// numbers are the spec's S10.
+// numbers are spec 0017's, which Git keeps (docs/spec/README.md).
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
-// The language servers behind the code tools (docs/spec/0017-brigade-service.md,
-// S6.1 and S6.4 to S6.7): which one a file needs, whether it is installed and how it
+// The language servers behind the code tools (docs/spec/brigade-service/03-modules.md):
+// which one a file needs, whether it is installed and how it
 // gets there, whose code it runs, what it knows of the project, and how long it lives.
 // Which TypeScript runs is in ./typescript.ts.
 
@@ -116,7 +116,7 @@ function packageJson(tools: string, name: string): { version?: unknown; bin?: { 
   }
 }
 
-// Whose code runs (S6.5). Both servers look for programs of the project's when
+// Whose code runs. Both servers look for programs of the project's when
 // they are not given the service's own, so a server whose own part is missing is
 // not started at all. `typescript` is the one that is to answer, the project's own when `isOwn`.
 function launch(tools: string, language: Language, pythonInterpreter: string | undefined, typescript: Typescript | undefined, isOwn: boolean): Launch | NotRun {

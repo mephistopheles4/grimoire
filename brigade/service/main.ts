@@ -1,4 +1,4 @@
-// The one entry file of the Brigade service (docs/spec/0017-brigade-service.md).
+// The one entry file of the Brigade service (docs/spec/brigade-service/03-modules.md).
 //
 //   node main.ts [--member=<id>] [--host=codex]  the shim, as a harness starts it
 //   node main.ts launch <folder> <address>  starts the service and exits. An older copy's shim runs it too (GRIM-227), so it keeps its meaning across versions
@@ -23,7 +23,7 @@ if (role === 'launch') {
   startServiceProcess()
 } else if (role === 'service') {
   const settings = readSettings(folder)
-  // A Claude Code member starts over ACP. The background sessions of before are followed by their own harness until they end (docs/spec/0043-brigade-claude-on-acp.md, S14).
+  // A Claude Code member starts over ACP. The background sessions of before are followed by their own harness until they end (ADR 0041).
   const harnesses = acpHarnesses(settings, folder)
   // Installed before the start, so a crash or a signal during it writes its line too; a signal before the service exists ends the process.
   let service: Awaited<ReturnType<typeof startService>> | undefined

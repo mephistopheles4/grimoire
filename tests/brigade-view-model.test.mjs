@@ -1,5 +1,5 @@
 // The view rules the Brigade pane and the Brigade panel share
-// (docs/spec/0032-brigade-shared-view.md, S3; claims C1 to C3).
+// (brigade-panel C40).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

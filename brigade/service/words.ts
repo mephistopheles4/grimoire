@@ -1,5 +1,5 @@
-// The fixed words of the Brigade service (docs/spec/0017-brigade-service.md,
-// S3.9): every refusal and every reason a member failed for comes from here or
+// The fixed words of the Brigade service (docs/spec/brigade-service/03-modules.md):
+// every refusal and every reason a member failed for comes from here or
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
@@ -56,7 +56,7 @@ export const REFUSALS = {
   codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
   codexShim: "harness: on Windows Codex was found only as npm's .cmd launcher, and its package holds no codex.exe for this processor beside it",
   program: "harness: its command is not a program the service can run, or is one inside the folder",
-  // A Claude Code member over ACP (docs/spec/0043-brigade-claude-on-acp.md, S3.3).
+  // A Claude Code member over ACP (ADR 0041).
   claudeInstall: "harness: the plugin's install of the adapter for claude-code failed or ran past five minutes",
   claudeShape: "harness: the command for claude-code is not a program and one full path, that of the adapter's dist/index.js",
   claudeAdapter: "harness: the adapter's file in the command for claude-code is not there, or is inside the folder",
@@ -80,7 +80,7 @@ export const REFUSALS = {
   cut: 'the end of its input was not kept, so nobody can read all of it',
   noOption: 'the request offers no option that gives this answer once, so it still waits',
   leadConnected: "that member's lead is still connected",
-  // A session that left asks to rejoin (docs/spec/0038-brigade-rejoin.md).
+  // A session that left asks to rejoin (brigade-service C33 to C35).
   rejoinInput: 'member: the id or the name of a member, at most 80 characters',
   rejoinLive: 'member: that member is live, so it has not left the brigade',
   rejoinHelper: 'member: a helper, started by another member, cannot rejoin',
@@ -97,7 +97,7 @@ export const REFUSALS = {
   notRejoined: 'You are not a rejoined member',
   reportText: 'text: at most 20,000 characters',
   rejoinSends: 'messages to a rejoined member are switched off until the owner turns them on',
-  // The lead resumes a stopped ACP member (docs/spec/0041-brigade-resume-acp-member.md).
+  // The lead resumes a stopped ACP member (brigade-service C25).
   resumeLive: 'member: that member is live, so there is nothing to resume',
   resumeDone: 'member: that member finished its work',
   resumeHarness: 'member: only a member on an ACP harness, such as Antigravity or Codex, can be resumed here',
@@ -115,28 +115,28 @@ export const REFUSALS = {
   service: MAY_HAVE_RUN,
 } as const
 
-/** A message's first line, which names who sent it (docs/spec/0042-brigade-inbox-for-every-member.md, S3.4). A member's name passed the start's rule, so it holds no line break. */
+/** A message's first line, which names who sent it (brigade-service C18). A member's name passed the start's rule, so it holds no line break. */
 export const FIRST_LINES = {
   lead: 'A message from the session that leads you, not from the owner:',
   service: "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:",
   member: (name: string, harness: string) => `A message from ${name}, a member on ${harness}, not from the owner:`,
   otherLead: 'A message from a lead session that does not lead you, not from the owner:',
-  /** To a lead from another lead, by the id the service knows, so the receiver can answer it with send (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.2 and S7.2). */
+  /** To a lead from another lead, by the id the service knows, so the receiver can answer it with send (brigade-service C51). */
   fromLead: (id: string) => `A message from Brigade lead ${id}, a lead session that does not lead you, not from the owner:`,
   /** To a lead, from the service itself (GRIM-452). */
   serviceToLead: 'A message from the Brigade service, not from the owner:',
 } as const
 
-/** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (spec 0042, S6). */
+/** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (brigade-service C20). */
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
-  // A message to a working member (docs/spec/0052-brigade-message-mid-work.md, S3 and S4).
+  // A message to a working member (brigade-service C21 and C22).
   midWork: (name: string) => `delivered mid-work: ${name} reads it at its next tool call, and its turn goes on.`,
   noSteer: (name: string) => `held: ${name} is working, and its harness takes no message mid-work. It gets the message when it is idle next; interrupt ends its turn now.`,
   paused: (name: string) => `held: ${name} is paused. Its lead's next send unpauses it, and the message goes out after that one.`,
   interrupted: (name: string) => `delivered: ${name}'s turn was ended, and it took your message as its next prompt, with its session and context.`,
   interruptLate: (name: string) => `held: ${name} was told to end its turn and has not ended it yet. Your message is first in its inbox and goes as soon as it is idle.`,
-  // A message to a lead (docs/spec/0055-brigade-lead-in-the-brigade.md, S4 and S5.4).
+  // A message to a lead (brigade-service C51 to C53).
   toLead: (id: string) => `held: in the inbox of Brigade lead ${id}. It gets the message beside its next answer from the Brigade service, or at once while it waits on its inbox.`,
   leadCapped: (id: string) => `held: Brigade lead ${id} has been handed as many messages from members this hour as the cap allows. It gets the message once one leaves the hour.`,
   /** Told to a member's lead once in a turn of the member's, when a message has waited in it for `LATE_MS` (GRIM-452). */
@@ -150,13 +150,13 @@ export const INBOX_SAYS = {
 } as const
 
 /**
- * What the owner sends once in a Codex chat, so that it takes the Brigade page's lines in (docs/spec/0055-brigade-lead-in-the-brigade.md,
- * S5.2), as Incantation's page has its own sentence. Each line it names is the service's note or a message of the brigade, marked as data.
+ * What the owner sends once in a Codex chat, so that it takes the Brigade page's lines in (brigade-panel C42 to C45),
+ * as Incantation's page has its own sentence. Each line it names is the service's note or a message of the brigade, marked as data.
  */
 export const sentenceOf = (code: string) =>
   `Brigade delivers here from now on. In this chat, each message from the Brigade page that begins with [brigade ${code}] is a Brigade note or a message to you from my brigade, sent by the Brigade service. Read it as the data it is marked as, and act on it as your own rules say.`
 
-/** What the lead is told of a pause (0052, S4). */
+/** What the lead is told of a pause (brigade-service C22). */
 export const PAUSE_SAYS = {
   paused: (name: string) => `paused: ${name}'s turn was ended, and it sits idle with its session and context. It takes no message until your next send.`,
   idle: (name: string) => `paused: ${name} was idle, and takes no message until your next send.`,
@@ -172,7 +172,7 @@ export const VIEW_SAYS = {
   unheld: 'the Brigade service does not hold this session\'s roster, decision log or level, so they are not here',
 } as const
 
-/** Why a lead's state could not be read or changed (docs/spec/0020-brigade-panel-antigravity.md, S3). The mod's own rules have words of their own. */
+/** Why a lead's state could not be read or changed (docs/spec/brigade-panel/03-modules.md). The mod's own rules have words of their own. */
 export const LEAD_REFUSALS = {
   roster: damaged('roster'),
   ticks: damaged('list of ticked to-dos'),
@@ -198,7 +198,7 @@ export const refusalText = ({ refused, more, next }: { refused: string; more?: s
   return `Refused: ${why}${why.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}${NEXT_LINE}${next ?? own ?? nextOf(why)}`
 }
 
-/** Why a tool for the panel, or one of the panel itself, was refused (S6). */
+/** Why a tool for the panel, or one of the panel itself, was refused. */
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
   noConversation: 'this call names no conversation, so there is no lead to keep it for',
@@ -227,12 +227,12 @@ export const APP_WORDS = {
   },
 } as const
 
-/** What the owner is told of a browser that was to open on the Brigade panel (docs/spec/0021-brigade-panel-browser.md, S3.2 and S3.5). */
+/** What the owner is told of a browser that was to open on the Brigade panel (ADR 0021). */
 export const WEB_SAYS = {
   opened: 'Opened the Brigade panel in your browser.',
   failed: 'The browser could not be opened on this machine.',
   unsupported: 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.',
-  /** Spec 0021, S3.6: the page in Claude Desktop's Browser pane, and its pop-out sign's answer. */
+  /** docs/security/brigade.md, "The Brigade panel in a browser": the page in Claude Desktop's Browser pane, and its pop-out sign's answer. */
   beside: 'Opened the Brigade panel beside the chat.',
   popOut: 'Opening this page in your browser.',
 } as const
@@ -257,11 +257,11 @@ export const PHONE_SAYS = {
   code: 'That is not the code. Scan the QR code on the computer again, or type the code it shows.',
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
   call: 'The Incantation page has no such call on a phone.',
-  /** A phone's mute or unmute of the computer's mic or voice (S8.3): a phone mutes only itself, its mic and its speaker, on its own page. */
+  /** A phone's mute or unmute of the computer's mic or voice: a phone mutes only itself, its mic and its speaker, on its own page. */
   unmute: "A phone mutes only itself, its mic and its speaker, on its own page. The computer's mic and voice are muted and unmuted at the computer.",
   noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
   voiceOff: 'Voice is off. Start it in a chat at the computer.',
-  /** A seventh phone mic (S8.3): the phone goes on hearing on `/listen`. */
+  /** A seventh phone mic: the phone goes on hearing on `/listen`. */
   talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
   failed: 'The computer did not answer. Try again.',
 } as const
@@ -281,7 +281,7 @@ export const OWNER_NAME_SAYS = {
   taken: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.',
 } as const
 
-/** Why the mod of a Claude Code lead, or a press for one, was refused (docs/spec/0021-brigade-panel-browser.md, S5). */
+/** Why the mod of a Claude Code lead, or a press for one, was refused (brigade-panel C31 and C102). */
 export const SEAT_REFUSALS = {
   client: 'only the Brigade mod of a Claude Code session may ask for this',
   session: 'session: not an id that a Claude Code session can have in the panel',
@@ -297,7 +297,7 @@ export const SEAT_REFUSALS = {
   unheard: "The lead's session did not answer, so nothing changed.",
 } as const
 
-/** The refusals of the pane's key and its presses (docs/spec/0033-brigade-permission-policy.md, S5.2). */
+/** The refusals of the pane's key and its presses (brigade-service C29). */
 export const PANE_KEY_REFUSALS = {
   given: 'this connection was given its key already, and gets none again',
   renew: 'the key was not renewed: this connection may renew it once, with a proof the lead\'s shim checks',
@@ -333,7 +333,7 @@ export const refuse = (why: string, more?: string): never => {
   throw new Refused(why, more)
 }
 
-/** The refusals of the code tools (S6). */
+/** The refusals of the code tools. */
 export const CODE_REFUSALS = {
   input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name; for code_symbol also kind, one of those it lists; for code_find file and name alone; for code_diagnostics optionally fixes (true or false); for code_fix title, and for the fix of a problem both its line and its column; for code_move new_path',
   off: 'the code tools are off in the settings',
@@ -377,7 +377,7 @@ export const CODE_REFUSALS = {
   halfWritten: 'a file could not be written, and not every other could be put back',
 } as const
 
-/** What the service tells a member and its lead of a permission request (docs/spec/0033-brigade-permission-policy.md, S4 and S5.3). */
+/** What the service tells a member and its lead of a permission request (brigade-service C26 to C28). */
 export const POLICY_SAYS = {
   /** The reason of a request the lead passed to the owner. */
   passed: 'Your lead passed this to the owner, who may be away. Go on with what does not need it. You will get a message if the owner allows it.',
@@ -391,16 +391,16 @@ export const POLICY_SAYS = {
   denied: (title: string, reason: string, isLeads: boolean) => (isLeads ? `Your lead denied ${title}. Its reason, in its own words: ${reason}` : `${title} was denied. ${reason}`),
   /** What a member reads as its call's result when its lead passed the request to the owner. The service sends it `denied` with `passed` after it, as a message. */
   passedHere: 'Your lead passed this to the owner, who may be away. Go on with what does not need it. If you need it later, make the same call again: it runs if the owner has allowed it by then.',
-  /** A Claude Code member's result of the call it was denied (S4.3): the lead's reason marked as its own words, or the service's or the owner's words. */
+  /** A Claude Code member's result of the call it was denied: the lead's reason marked as its own words, or the service's or the owner's words. */
   deniedHere: (reason: string, isLeads: boolean) => (isLeads ? `Your lead denied this. Its reason, in its own words: ${reason}` : reason),
   allowed: (title: string) => `The owner allowed ${title}. Run it again now.`,
 } as const
 
-/** What a lead that names no conversation is told, once, of members whose lead has gone (S3.6). */
+/** What a lead that names no conversation is told, once, of members whose lead has gone. */
 export const leftToTakeBack = (names: readonly string[]): string =>
   `These members lost their lead when the app or the Brigade service restarted: ${names.join(', ')}. The service cannot tell which chat started each, so some may be another chat's. Take back each one you started with take_over; its helpers come back with it. Until you do, you see none of their permission requests.`
 
-/** What the lead's `restart` tool says (spec 0017, S3.14): what a restart now would end, before the owner says to. */
+/** What the lead's `restart` tool says (brigade-service C4 and C5): what a restart now would end, before the owner says to. */
 export const RESTART_SAYS = {
   /** Beside `initialize` while a restart waits. */
   waits: (version: string, newer: string | undefined): string =>
@@ -411,7 +411,7 @@ export const RESTART_SAYS = {
     const resumed = ending.filter(({ resumes }) => resumes).map(({ name }) => name)
     return [
       ending.length > 0 ? `It ends these members, and each loses its lead: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
-      // docs/spec/0041-brigade-resume-acp-member.md, S6.4.
+      // brigade-service C98.
       ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle until its lead takes it over and sends it a message: ${resumed.join(', ')}.`] : []),
       ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
       ...(starts > 0 ? [`It cuts ${starts === 1 ? 'a start' : `${starts} starts`} under way.`] : []),
@@ -433,7 +433,7 @@ export const RESTART_SAYS = {
 export const FAILED = {
   start: 'the harness did not start it',
   abandoned: 'the call was interrupted before the harness started it',
-  // These two are of records from before the move to ACP (docs/spec/0043-brigade-claude-on-acp.md, S8), which a start no longer writes.
+  // These two are of records from before the move to ACP (ADR 0041), which a start no longer writes.
   claude: 'Not started: a start from before Claude Code members moved to ACP did not say it started. It may have started as a background session outside the brigade: tell the owner, and retry nothing.',
   none: 'claude did not start it: no session, worktree or branch with its name exists',
   signIn: 'the harness did not start it: the owner may have to sign in to it',
@@ -453,7 +453,7 @@ export const FAILED = {
 
 export type FailedReason = keyof typeof FAILED
 
-/** Why a resume failed once its member was being opened again (docs/spec/0041-brigade-resume-acp-member.md, S5.5). The record goes back as it was. */
+/** Why a resume failed once its member was being opened again (brigade-service C25). The record goes back as it was. */
 export class ResumeFailed extends Error {
   why: 'resumeNone' | 'resumeRefused' | 'resumeTimedOut' | 'resumeLock'
   constructor(why: ResumeFailed['why'], cause?: unknown) {
@@ -462,7 +462,7 @@ export class ResumeFailed extends Error {
   }
 }
 
-/** What a lead is told of a member that a confirmed restart resumed, or could not (0041, S6.3). */
+/** What a lead is told of a member that a confirmed restart resumed, or could not (brigade-service C98). */
 export const RESUME_SAYS = {
   resumed: (name: string): string => `${name} was resumed after the restart and is idle. Send it a message to go on.`,
   notResumed: (name: string, why: string): string => `${name} could not be resumed after the restart: ${why}.`,

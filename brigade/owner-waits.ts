@@ -1,4 +1,4 @@
-// "Waiting on you" in the Brigade pane (docs/spec/0033-brigade-permission-policy.md, S5.2): the
+// "Waiting on you" in the Brigade pane (brigade-service C29): the
 // held requests and owner's-list entries of this lead's members, as the service lists them for
 // the pane's key (./service/pane-keys.ts). Plain TypeScript with no engine import, so the view
 // tests read what the pane would draw. register.tsx asks the service and draws.
@@ -13,7 +13,7 @@ import { hmacSha256Hex, inputDigest, keyOf, lookMessage, openMessage, pressMessa
 import { checkView } from './view-shape.mjs'
 import type { View } from './view-shape.mjs'
 
-/** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service's own words, as ./service/owner-list.ts has them. */
+/** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (brigade-service C27). The service's own words, as ./service/owner-list.ts has them. */
 const ELSEWHERE = 'answered elsewhere or cancelled'
 
 /** One request or entry as the service lists it, with no input. */
@@ -61,9 +61,9 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; ow
     )
     // The ids of the connection's own members (GRIM-292); an older service sends none.
     const ids = Array.isArray(own) ? { own: own.filter((id: unknown) => text(id, 64) && ID.test(id as string)) as string[] } : {}
-    // A nonce for a renewal after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md, S3.4).
+    // A nonce for a renewal after a restart of the service (brigade-service C30).
     const renew = text(renewNonce, 64) && ID.test(renewNonce) ? { renewNonce: renewNonce as string } : {}
-    // The tag of the connection's key, so the pane can tell whether the key it holds is that one (spec 0048, S4.2).
+    // The tag of the connection's key, so the pane can tell whether the key it holds is that one (brigade-service C30).
     const tag = typeof keyTag === 'string' && /^[0-9a-f]{16}$/.test(keyTag) ? { keyTag } : {}
     // Which report of the lead's state the service holds (GRIM-439), by its SHA-256.
     const held = typeof reported === 'string' && /^[0-9a-f]{64}$/.test(reported) ? { reported } : {}
@@ -143,7 +143,7 @@ export const signLook = (key: Uint8Array, asked: string): string => hmacSha256He
 /** The HMAC a press on Open carries: under the pane's key, of the SHA-256 of its text. */
 export const signOpen = (key: Uint8Array, asked: string): string => hmacSha256Hex(key, openMessage(inputDigest(asked)))
 
-/** The proof a renewal carries (spec 0048, S3.5): under the renewal secret, in hex, of the list's nonce. The secret is never sent. */
+/** The proof a renewal carries (brigade-service C30): under the renewal secret, in hex, of the list's nonce. The secret is never sent. */
 export const signRenew = (secret: string, nonce: string): string => hmacSha256Hex(keyOf(secret) as Uint8Array, renewMessage(nonce))
 
 /** What an entry from before the service's restart says in place of its title. */

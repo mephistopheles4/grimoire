@@ -13,7 +13,12 @@ every package by its sha512 with no install script, and installs it with
 file. The adapter runs the owner's own Claude Code.
 
 **What it costs.** One more pinned dependency to update, and a member that
-depends on the service being alive.
+depends on the service being alive. `claude attach` to a member is lost, which the
+owner accepted.
+
+A start in Bypass is named in the start's answer and not refused: it is the owner's
+own default mode, and a refusal would guard against no attacker that the threat
+model places in scope.
 
 **Alternatives.** Keeping `claude --bg`, its job ids and its permission hook
 kept two routes and two sets of rules.

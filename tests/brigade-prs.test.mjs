@@ -1,4 +1,4 @@
-// The pull request watch (spec 0019), tested at its own seam: brigade/prs.ts
+// The pull request watch (brigade-panel C14), tested at its own seam: brigade/prs.ts
 // holds the rules with no engine import. The wiring (the second `gh` run, the
 // lead's turns, the submit) runs in brigade/set-roster.test.ts.
 //

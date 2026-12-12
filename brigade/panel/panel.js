@@ -11,7 +11,7 @@
   const UNDO_DISMISS = 8_000; // how long Undo stands where dismissed rows left
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
-  // The view rules the pane draws by too (view-model.mjs; docs/spec/0032-brigade-shared-view.md, S3).
+  // The view rules the pane draws by too (view-model.mjs; brigade-panel C40).
   const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, isBack, resetsIn, sessionsView } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
@@ -778,7 +778,7 @@
     return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids) });
   }
 
-  /** A held request, or with `isEntry` an entry of the owner's list, already denied (spec 0033, S5.2).
+  /** A held request, or with `isEntry` an entry of the owner's list, already denied (brigade-panel C23).
    *  Allow shows only where the service says it may (`canAllow`): never for an input cut when held
    *  or not kept since the service started again. */
   function request(one, index, isEntry = false) {
@@ -1142,7 +1142,7 @@
     const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList|leftovers)\b/.test(field));
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
-    // The groups, their counts and hints, decided as the pane decides them (spec 0032, S4).
+    // The groups, their counts and hints, decided as the pane decides them (brigade-panel C41).
     const view = sessionsView({
       surface: 'panel',
       rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
@@ -1581,7 +1581,7 @@
 
   /**
    * The page in Claude Desktop's Browser pane opens itself in the default browser, on the lead it shows, which ends this
-   * copy (spec 0021, S3.6). The service says whether this page is in the pane.
+   * copy (docs/security/brigade.md, "The Brigade panel in a browser"). The service says whether this page is in the pane.
    */
   const popOut = () => snap?.inPane === true && h('button', {
     key: 'popout', type: 'button', class: 'icon-button popout', 'aria-label': 'Open in your browser', title: 'Open in your browser',
@@ -1627,7 +1627,7 @@
       noteAt('copy level')));
   }
 
-  /** The owner's sentence (spec 0055, S5.2). */
+  /** The owner's sentence (brigade-panel C42 to C45). */
   function vouch() {
     const sent = () => {
       vouched = codeOf(snap.sentence);

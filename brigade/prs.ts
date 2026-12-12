@@ -1,4 +1,4 @@
-// The pull request watch (spec 0019), as plain TypeScript with no engine
+// The pull request watch (brigade-panel C14), as plain TypeScript with no engine
 // import, so tests/brigade-prs.test.mjs runs it directly. A member's open pull
 // request that has failed checks, a conflict or a new review, or is ready to
 // merge, is noted to the lead once while that stands. The lead then keeps no

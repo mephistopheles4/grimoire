@@ -1,9 +1,9 @@
-// The Brigade service and its shim (docs/spec/0017-brigade-service.md), driven
+// The Brigade service and its shim (docs/spec/brigade-service/03-modules.md), driven
 // at their seams: a shim process's standard input and output, and the
 // service's pipe. It also calls the few functions a shim process can't show: the
 // start of a service with a harness, and the rules for names, versions, settings
 // and places. The members and the steering tools are in members.test.mjs.
-// The claim numbers are the spec's S10.
+// The claim numbers are spec 0017's, which Git keeps (docs/spec/README.md).
 //
 // Every test has a data folder and a pipe of its own, so none reaches a real
 // service. A service a shim starts here exits three seconds after its last
@@ -31,7 +31,7 @@ import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { nextOf, REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
-// A lead's status with no members names its Brigade id first (docs/spec/0055-brigade-lead-in-the-brigade.md, S3.6).
+// A lead's status with no members names its Brigade id first (brigade-service C47).
 const NO_MEMBERS = /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
@@ -288,7 +288,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   ]);
   assert.match((await member.ask('cut')).error.message, /ended before it answered/);
   assert.deepEqual((await member.ask('ping')).result, {});
-  // The next service hears that one served this session before, so it gives no pane's key (spec 0033, S5.2).
+  // The next service hears that one served this session before, so it gives no pane's key (brigade-service C29).
   assert.deepEqual(seen.filter(line => line.includes('"hello"')).map(line => JSON.parse(line).again), [undefined, true]);
   await member.close();
   await new Promise(done => server.close(done));
@@ -449,7 +449,7 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   await Promise.all([same.close(), lead.close()]);
 });
 
-test('spec 0020, claim 1: an app that can show the Brigade panel still gets it from the service that replaces its own', LIMIT, async () => {
+test('an app that can show the Brigade panel still gets it from the service that replaces its own', LIMIT, async () => {
   const at = place();
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
   const app = shim(at, { version: '0.0.1' });
@@ -621,9 +621,9 @@ test('S3.1: the pipe is named for the account and the data folder on Windows and
   assert.equal(pipeAddress('/data', 'ada', 'linux'), join('/data', 'service.sock'));
 });
 
-// Moved from claude.test.mjs, whose adapter is gone (docs/spec/0043-brigade-claude-on-acp.md, S6): they hold for every harness.
+// Moved from claude.test.mjs, whose adapter is gone (ADR 0041): they hold for every harness.
 
-test('0031 C6: a signal, an uncaught error and an unhandled rejection each write a line before the service ends', () => {
+test('brigade-service C6: a signal, an uncaught error and an unhandled rejection each write a line before the service ends', () => {
   const handlers = new Map();
   const lines = [];
   const exits = [];
@@ -685,7 +685,7 @@ test('S3.7: a member whose program the service runs cannot pass for the mod', LI
   await service.close();
 });
 
-test("0017 S5.2, 0043 S3.7: a mod start is refused a name on a card, of a live session or of a member, or tried before, an incomplete read of the session files, and a note naming a card or a session; a fresh one starts", LIMIT, async () => {
+test("brigade-service C12, brigade-panel C47: a mod start is refused a name on a card, of a live session or of a member, or tried before, an incomplete read of the session files, and a note naming a card or a session; a fresh one starts", LIMIT, async () => {
   const at = place();
   const harness = standIn();
   const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['claude-code', harness]]) });
@@ -711,7 +711,7 @@ test("0017 S5.2, 0043 S3.7: a mod start is refused a name on a card, of a live s
   await service.close();
 });
 
-test('0048 claims 3 and 6: the shim takes a secret on its first connection only, checks a proof once a connection, moves its secret on after a yes, and passes none of it on', async () => {
+test('brigade-service C30: the shim takes a secret on its first connection only, checks a proof once a connection, moves its secret on after a yes, and passes none of it on', async () => {
   const at = place();
   const sockets = [];
   const hellos = [];
@@ -787,7 +787,7 @@ test('0048 claims 3 and 6: the shim takes a secret on its first connection only,
   await new Promise(done => server.close(done));
 });
 
-test('0048 claims 1 and 3, a real shim and service: the mod renews its key through its own shim after each restart of the service', LIMIT, async () => {
+test('brigade-service C30, a real shim and service: the mod renews its key through its own shim after each restart of the service', LIMIT, async () => {
   const at = place();
   const serve = () => startService({ place: at, version: VERSION, settings: DEFAULTS });
   let service = await serve();
@@ -833,7 +833,7 @@ test('0048 claims 1 and 3, a real shim and service: the mod renews its key throu
   await service.close();
 });
 
-test('0055 S5.4: an answer counts as written only when its write succeeds; none to write and a failed write do not', () => {
+test('brigade-service C55: an answer counts as written only when its write succeeds; none to write and a failed write do not', () => {
   const said = [];
   const socket = problem => ({ write: (_text, done) => (done(problem), true) });
   writeAnswer(socket(undefined), { id: 1 }, isWritten => said.push(isWritten));
