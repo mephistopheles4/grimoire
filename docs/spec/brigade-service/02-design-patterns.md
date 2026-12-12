@@ -185,8 +185,8 @@ the decided design, and each part comes with its ticket:
 - The page holds one call at a time, in an app and in a browser. The other
   adapters hold one once they read the snapshot.
 - A Claude Code lead's mod reports its state, signed with its pane key, when it
-  changed, with or without a page. The panel in a browser, the
-  lead's own `view` and the pane read it.
+  changed, with or without a page. The panel in a browser, the lead's own `view` and the
+  pane read it.
 - The lead's `view` answers for a lead on every harness. It says
   that the roster, log and level are not there for a lead that names no
   conversation and whose mod has reported nothing.
