@@ -18,6 +18,10 @@ export type ViewHeader = {
 export type MemberAct = 'stop' | 'take_over' | 'open'
 export type ViewMember = { id: string; name: string; harness: string; repository?: string; issue?: string; state: string; isLive: boolean; leadGone?: boolean; acts: MemberAct[]; wrote?: string }
 export type ViewGraph = { used: number; full: number; warmUntil?: number; burn?: number[]; burnByTurn?: boolean }
+export type ViewSession = { state: string; name: string }
+export type ViewCache = { kind: string; at?: number; tokens?: number; windowMs?: number }
+export type ViewMeter = { at: number; window?: number; burn?: number[]; context?: number[]; compactAt?: number }
+export type ViewReport = { line: string; at: string }
 export type ViewPull = { number: string; state: string; repo?: string }
 export type ViewRow = { number: string; state: string; title?: string; url?: string; review?: string; cardTitle: string; counts?: string; repo?: string; age?: string; below?: string }
 export type ViewRows = { [state in 'open' | 'draft' | 'merged' | 'closed']: (ViewRow & { stack?: ViewRow[] })[] } & { unavailable?: boolean }
@@ -33,6 +37,11 @@ export type ViewCard = {
   quickAction?: { action: string; label: string; line: string; quickDigest: string }
   member?: ViewMember
   graph?: ViewGraph
+  session?: ViewSession
+  model?: string
+  cache?: ViewCache
+  meter?: ViewMeter
+  report?: ViewReport
 }
 export type ViewTodo = { id: string; text: string; session?: string; label?: string; url?: string; isDone: boolean; tickedAt?: number }
 export type ViewAsked = { id: string; member: string; name: string; kind: string; title: string; input?: string; fullLength: number; detailLoaded?: boolean; firstSeenAt?: number; canAllow: boolean }

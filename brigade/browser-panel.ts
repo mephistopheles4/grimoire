@@ -23,7 +23,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
-import type { Pair, Roster } from './types'
+import type { Pair, Report, Roster } from './types'
 import type { Moves } from './view.ts'
 
 /** What `/brigade browser` answers the owner, beside the service's own words. */
@@ -110,9 +110,11 @@ export type PaneNow = {
   log: DecisionLog | null | undefined
   marks: readonly MarksFile[]
   moves: Moves
+  /** What came into the lead's chat from other sessions, the newest last. */
+  reports: Report[]
 }
 
-/** That, as the service gets it: only what is about a card, a to-do or an entry that the pane has now. */
+/** That, as the service gets it: only what is about a card, a to-do or an entry that the pane has now, and each report it keeps: a card's session can sign with a name of its own. */
 export function stateOf(pane: PaneNow): LeadState {
   const { roster, log, level } = pane
   const todos = new Set(roster?.todos.map(({ id }) => id))
@@ -127,5 +129,6 @@ export function stateOf(pane: PaneNow): LeadState {
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
     moves: [...pane.moves].filter(([title]) => cards.some(card => card.title === title)).map(([name, value]) => ({ name, value })),
+    reports: pane.reports,
   }
 }

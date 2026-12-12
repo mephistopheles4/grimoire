@@ -5,7 +5,7 @@ import {
 import type { InstallPorts, Known, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
 import type { ServiceAnswer } from './service-client.ts'
-import type { Pair, Roster } from './types'
+import type { Pair, Report, Roster } from './types'
 import {
   SESSION_ID,
 // @ts-ignore TS5097: Node needs the extension.
@@ -82,6 +82,8 @@ export type LeadState = {
   marks: MarksFile
   /** Where the pane moved a working card, by its title. */
   moves: Pair[]
+  /** The last reports that came into the lead's chat, the newest last: who sent each, its line and its time. A mod from before GRIM-442 sends none. */
+  reports?: Report[]
 }
 
 /** The whole state in JSON, in UTF-8 bytes. */

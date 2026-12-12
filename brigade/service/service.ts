@@ -26,6 +26,8 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { run } from './processes.ts'
+import { openSessions } from './sessions.ts'
+import type { Sessions } from './sessions.ts'
 import { openWakes } from './wakes.ts'
 import type { WakeOptions, Wakes } from './wakes.ts'
 import { answer } from './tools.ts'
@@ -153,6 +155,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let edits: EditsCheck
   let leads: Leads
   let pullRequests: PullRequests
+  let sessions: Sessions
   let wakes: Wakes
   let panel: Panel
   let web: Web
@@ -287,6 +290,7 @@ export async function startService({ place, version, settings, harnesses = new M
     code.close()
     wakes.close()
     pullRequests.close()
+    sessions.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
     panel.letGo()
     web.close()
@@ -319,7 +323,8 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
   web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
-  const reports = openReports({ members, pullRequests })
+  sessions = openSessions()
+  const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({ folder: place.folder, leads, reports, web })
   paneKeys = openPaneKeys({
     folder: place.folder,

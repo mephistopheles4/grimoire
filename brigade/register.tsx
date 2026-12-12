@@ -3591,7 +3591,7 @@ function leaveBrowser($: EngineInterface) {
 }
 
 async function paneNow($: EngineInterface, sid: string) {
-  const [list, failed, ticked, done, moves] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), movesOf($)])
+  const [list, failed, ticked, done, moves, said] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), movesOf($), read($, reports)])
   const { level, at, command } = await levelTurn(() => levelState($, sid))
   const log = tabView(await $.clock.now()).logs.find(l => l.sid === sid)?.log
   // The reads are another session's until the first tick after a clear or a resume.
@@ -3606,6 +3606,7 @@ async function paneNow($: EngineInterface, sid: string) {
     log: log ?? (isOwn && tabRead.skipped > 0 ? undefined : null),
     marks: isOwn ? tabRead.marks.map(m => m.file) : [],
     moves,
+    reports: said,
   }
 }
 

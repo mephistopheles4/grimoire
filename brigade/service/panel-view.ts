@@ -9,17 +9,18 @@ import { chatLink, harnessName, liveOf, MAX_CARDS, memberCards, memberOf, member
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
-import { burnEnd, movesFrom, prRows, shiftBurn, shownPulls, shownRows, waitingCount } from '../view.ts'
+import { burnEnd, drawnTitle, movesFrom, prRows, shiftBurn, shownPulls, shownRows, waitingCount } from '../view.ts'
 import type { Moves } from '../view.ts'
 import { worktreeBranch } from '../start.ts'
 import { cardLook } from '../view-model.mjs'
-import type { MemberAct, Omitted, ViewCard, ViewLeftover } from '../view-shape.mjs'
+import type { MemberAct, Omitted, ViewCard, ViewLeftover, ViewReport } from '../view-shape.mjs'
 import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import type { Entry } from './owner-list.ts'
 import type { PullRequests } from './pulls.ts'
+import type { Sessions } from './sessions.ts'
 import type { Gathered } from './snapshot.ts'
 import type { Graph, Usage } from './usage.ts'
 
@@ -61,7 +62,13 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
 /** Where one lead's panel comes from. `moves` is for a lead whose own session says them. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>; moves?: Moves }
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>; moves?: Moves
+  /** For a Claude Code lead: what the engine's own files say of its cards' sessions, and the last reports in its chat. */
+  sessions?: { look(): ReturnType<Sessions['look']> }
+  reports?: readonly Said[] }
+
+/** A report that came into the lead's chat, as the mod keeps it. */
+export type Said = { from: string; line: string; at: string }
 
 /** A decision's name in the snapshot: its number and its time, without the lead's session, which a mark's own key has. */
 export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}`
@@ -73,7 +80,7 @@ const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
 ]
 
 /** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
-export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
+export function viewOf({ leads, members, pullRequests, usage, moves: said, sessions, reports = [] }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
   const own = members.of(connection, lead)
   // Every member's figures are its program's, a Claude Code member's included (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
@@ -93,6 +100,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
   const cards = roster?.cards ?? []
   const moves = said ?? movesOf(cards, own, now)
   const decisions = decisionsOf(leads, lead, wanted)
+  const known = sessions?.look()
   const { level, setAt, goal } = leads.autonomy(lead)
   const errors = {
     ...('error' in list ? { sessions: list.error, pullRequests: list.error } : 'error' in ticks ? { sessions: ticks.error } : {}),
@@ -120,7 +128,9 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
         const pulls = shownPulls(rows, card, i)
         const member = memberOf(card, own, now)
         const look = cardLook({ status: card.status, state: member && memberWord(member, now), move: moves.get(card.title), isCard: true })
-        return { ...shownCard(card), ...look, ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        const its = known?.get(card.title)
+        const report = lastReport(reports, card.title, its?.session?.name)
+        return { ...shownCard(card), ...look, ...its, ...(report ? { report } : {}), ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
       ...others.slice(0, MAX_CARDS).map(({ member, status }) => {
         const look = cardLook({ status, state: memberWord(member, now), isCard: false })
@@ -144,6 +154,13 @@ const movesOf = (cards: readonly Card[], own: readonly DispatchRecord[], now: nu
     const said = liveOf(card, own, now)
     return said ? [{ name: card.title, ...said }] : []
   }))
+
+/** The newest report from a card's session, which signs with the card's title or with its own name. */
+function lastReport(reports: readonly Said[], ...names: (string | undefined)[]): ViewReport | undefined {
+  const drawn = new Set(names.flatMap(name => (name === undefined ? [] : [drawnTitle(name)])))
+  const last = reports.findLast(({ from }) => drawn.has(from))
+  return last && { line: last.line, at: last.at }
+}
 
 function shownCard(card: Card) {
   const { title, work, settings, since, waitsOnLead } = card
