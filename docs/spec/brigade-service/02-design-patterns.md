@@ -184,8 +184,8 @@ the decided design, and each part comes with its ticket:
 
 - The page holds one call at a time, in an app and in a browser. The other
   adapters hold one once they read the snapshot.
-- A Claude Code lead's state reaches the service only while a browser page is
-  open on that lead. The mod's own report is GRIM-439.
+- A Claude Code lead's mod reports its state, signed with its pane key, when it
+  changed, with or without a page. Today only the panel in a browser draws it.
 - The lead has no `view` tool yet: GRIM-440. The snapshot's lead form and its
   cap are in the code and tested.
 - The Claude Code pane still reads its own files and the dispatch records, and

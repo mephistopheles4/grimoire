@@ -6,12 +6,12 @@
 // a member's context and burn, the pane's own drawing in brigade/register.tsx, and usage.
 //
 // Each state is given to both the way it reaches them: the members as the service's records on disk,
-// and the rest as the mod holds it, which the service gets through `stateOf` and the seat.
+// and the rest as the mod holds it, which the service gets through `stateOf` and the mod's report.
 // `paneOf` makes the calls that brigade/register.tsx makes when it draws.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
@@ -24,13 +24,12 @@ const { stateOf } = await import('../brigade/browser-panel.ts');
 const { sessionsView } = await import('../brigade/view-model.mjs');
 const { openFiles } = await import('../brigade/service/files.ts');
 const { membersOfLead } = await import('../brigade/service/leadership.ts');
-const { openSeats } = await import('../brigade/service/seats.ts');
+const { openReports } = await import('../brigade/service/reports.ts');
 const { viewOf } = await import('../brigade/service/panel-view.ts');
 const { openSnapshots } = await import('../brigade/service/snapshot.ts');
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const CONNECTION = 'c-00000000000000aa';
-const CONFIG = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
 const NOW = Date.now();
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -171,19 +170,16 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
 
 // --- the same, out of the snapshot ---
 
-async function snapshotOf(state, { folder, moves }, { search, pages } = {}) {
+async function snapshotOf(state, { moves }, { search, pages } = {}) {
   const who = { connection: CONNECTION, isOpen: true };
   const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), figures: () => undefined };
-  const seats = openSeats({ folder, leads: { callerOf: () => undefined }, members, web: { canOpen: () => true, isOpen: () => true, open: async () => 'opened' } });
-  const ask = async browser => JSON.parse((await seats.call(who, { config: CONFIG, browser }, new AbortController().signal, undefined)).text);
-  const { seat } = await ask({ open: { session: LEAD } });
+  const reports = openReports({ members });
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
   // As JSON, which is how it crosses to the service.
-  const told = JSON.parse(JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }], moves, base, named, pinned: 'acme/harbour', isDown })));
-  assert.deepEqual(await ask({ seat, state: told }), {});
-  const { sources } = seats.of(LEAD);
+  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }], moves, base, named, pinned: 'acme/harbour', isDown }));
+  assert.equal(reports.keep(who, told), true);
+  const { sources } = reports.of(who);
   const gathered = viewOf({ ...sources, usage: { plans: () => [] } }, CONNECTION, LEAD, { search, historyPages: pages }, false);
-  seats.over();
   const failed = (what, problem) => assert.fail(`${what}: ${problem.message}`);
   return openSnapshots(failed).seal('c'.repeat(32), 'page', { ...gathered, requests: [], ownerList: [] });
 }

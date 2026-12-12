@@ -5,6 +5,7 @@ import {
 import type { InstallPorts, Known, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
 import type { GhPr } from './roster.ts'
+import type { ServiceAnswer } from './service-client.ts'
 import type { Pair, Roster } from './types'
 import {
   SESSION_ID,
@@ -47,11 +48,10 @@ export type EngineAnswer =
 // The mod's `status` calls for it have `engine: { config, browser }`. The seat is the place
 // that the service gives one session on one connection, and `seat` is its key.
 
-/** What the mod asks: to open a page, to give its seat another session id, to keep what its pane shows, to hear of a press, or to end the seat. */
+/** What the mod asks: to open a page, to give its seat another session id, to hear of a press, or to end the seat. */
 export type BrowserInput =
   | { open: { session: string; isInPane?: boolean }; seat?: string }
   | { seat: string; move: { session: string } }
-  | { seat: string; state: LeadState }
   | { seat: string; listen: { results: PressResult[] } }
   | { seat: string; leave: true }
 
@@ -70,8 +70,10 @@ export type VoiceInput = {
   heard?: { session: string; text?: string; ended?: true }
 }
 
-/** What a lead's pane shows. A list that the mod cannot read is left out. */
+/** What a lead's pane shows, as the mod reports it to the service (./service/reports.ts). A list that the mod cannot read is left out. */
 export type LeadState = {
+  /** The Claude Code session it is of. */
+  session: string
   name: string
   roster?: Roster
   ticks: { ticking: Pair[]; done: string[] }
@@ -103,25 +105,17 @@ export type PressResult = { id: string; result: 'done' | 'changed' | 'no room' |
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link` and `isThere` are the Incantation page's. */
 export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean }
 
-/** What one answer of the service tells the mod: an empty one is an older service's, and undefined a failure. */
-export function browserAnswer(answer: { isError?: boolean; content?: unknown }): BrowserAnswer | { refused: string } | undefined {
-  const given = engineAnswer(answer)
-  if (given && 'refused' in given) return given
-  const text = (answer.content as { text?: unknown }[] | undefined)?.[0]?.text
-  if (answer.isError || typeof text !== 'string') return undefined
-  try {
-    const { said, seat, isOver, presses, link, isThere } = JSON.parse(text)
-    return {
-      ...(typeof said === 'string' ? { said } : {}),
-      ...(typeof seat === 'string' ? { seat } : {}),
-      ...(isOver === true ? { isOver } : {}),
-      ...(Array.isArray(presses) ? { presses } : {}),
-      ...(typeof link === 'string' ? { link } : {}),
-      ...(typeof isThere === 'boolean' ? { isThere } : {}),
-    }
-  } catch {
-    // It answers with the members, as to any other `status`.
-    return {}
+/** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
+export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string } | undefined {
+  if ('failed' in answer) return answer.failed !== 'unparsed' ? answer : answer.isOlder ? {} : undefined
+  const { said, seat, isOver, presses, link, isThere } = answer.data
+  return {
+    ...(typeof said === 'string' ? { said } : {}),
+    ...(typeof seat === 'string' ? { seat } : {}),
+    ...(isOver === true ? { isOver } : {}),
+    ...(Array.isArray(presses) ? { presses } : {}),
+    ...(typeof link === 'string' ? { link } : {}),
+    ...(typeof isThere === 'boolean' ? { isThere } : {}),
   }
 }
 

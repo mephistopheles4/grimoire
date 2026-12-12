@@ -1,7 +1,7 @@
-// What the mod tells the Brigade service for the panel in a browser, and what it takes from it
+// What the mod reports of its lead to the Brigade service, and the calls for the panel in a browser
 // (docs/spec/0021-brigade-panel-browser.md, S5). The writes are register.tsx's. No runtime import
-// from the engine, and erasable syntax, so Node can run it as it is. `askPage` is the one call,
-// also for the Incantation page (./voice-page.ts), and `showInPane` the one way into Claude
+// from the engine, and erasable syntax, so Node can run it as it is. `askPage` is its call through
+// ./service-client.ts, also for the Incantation page (./voice-page.ts), and `showInPane` the one way into Claude
 // Desktop's Browser pane for both pages (spec 0021, S3.6; incantation C27).
 
 import type { EngineInterface } from 'claude-code'
@@ -15,6 +15,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr } from './roster.ts'
+import {
+  askStatus,
+// @ts-ignore TS5097: Node needs the extension.
+} from './service-client.ts'
 import {
   browserAnswer,
 // @ts-ignore TS5097: Node needs the extension.
@@ -32,26 +36,15 @@ export const BROWSER_SAYS = {
   elsewhere: 'Type it on the computer: it opens a browser there.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',
-  notSent: (why: string) => `Claude Code did not pass the call on to the Brigade service: ${why}`,
+  noKey: "No browser was opened: this session can't show itself in the panel, as happens once the plugin was reloaded.\nNEXT: Restart Claude, then try again.",
+  tooLarge: "No browser was opened: this lead's roster, log and pull requests are over the panel's 1 MiB.\nNEXT: Ask the lead to take finished cards off its roster, then try again.",
   noAnswer: 'The Brigade service did not answer, so a browser may or may not have opened. Try again.',
   failed: '/brigade browser failed. Try again.',
 } as const
 
-export const NOT_CONNECTED = { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp', next: 'Ask the owner to connect the brigade server in /mcp, then call again.' }
-
-/**
- * One call for a page in a browser. Undefined when it failed on its way or in the service.
- * `$.mcp.call` throws only for a call that never left: one that did answers with `isError`, after a
- * crash or a timeout too (measured on 2.1.336).
- */
+/** One call for a page in a browser. Undefined when it failed on its way or in the service. */
 export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string } | undefined> {
-  try {
-    const server = await $.mcp.connect('brigade')
-    if (!server.isConnected) return NOT_CONNECTED
-    return browserAnswer(await $.mcp.call(server.server, 'status', { engine }))
-  } catch (err) {
-    return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
-  }
+  return browserAnswer(await askStatus($, engine))
 }
 
 /** The app's own tools: one opens an address in a new tab of the Browser pane, and the other shows that pane. A chat outside Claude Desktop has none. */
@@ -138,6 +131,7 @@ export function stateOf(pane: PaneNow): LeadState {
   const prs = cards.flatMap(cardPrs)
   const rows = (some: typeof prs) => [...new Set(some.flatMap(pr => prAnswer(pr, pane.base, pane.named) ?? []))]
   return {
+    session: pane.sid,
     name: oneLine(pane.name ?? '', 80),
     ...(roster === undefined ? {} : { roster }),
     ticks: { ticking: pane.ticking.filter(({ name }) => todos.has(name)), done: pane.done.filter(id => todos.has(id)) },

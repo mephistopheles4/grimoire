@@ -145,6 +145,8 @@ export type Caller = {
   hasPage?: boolean
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
+  /** The version of its copy, as its shim says. */
+  version?: string
   /** The print of its copy, as its shim says, when that copy is of the service's own version (GRIM-300). */
   build?: string
   /** Its shim said it is a first connection, from a copy whose mod asks for the pane's key as it
@@ -552,6 +554,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return {
       connection,
       olderCopy: older,
+      ...(typeof hello.version === 'string' ? { version: hello.version } : {}),
       member,
       isStranger: hello.member !== undefined && !byId,
       isOpen: true,

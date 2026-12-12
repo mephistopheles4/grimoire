@@ -24,6 +24,7 @@ import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { REFUSED } from './tools.ts';
 import { shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
+import { readAnswer } from '../service-client.ts';
 import { browserAnswer } from '../start-run.ts';
 import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';
 
@@ -460,7 +461,7 @@ test('incantation C48, the restart check: a real service restarts on its address
   const ask = async voice => {
     order.push(voice === 'started' ? 'started' : `heard ${voice.text}`);
     const engine = { config: work, voice: voice === 'started' ? { started: { session: CHAT } } : { heard: { session: CHAT, ...voice } } };
-    return toldOf(browserAnswer({ content: [{ type: 'text', text: await who.call('status', { engine }) }] }));
+    return toldOf(browserAnswer(readAnswer({ content: [{ type: 'text', text: await who.call('status', { engine }) }] })));
   };
   const relay = text => sendHeard(ask, text, () => true);
   assert.equal(await ask('started'), true);

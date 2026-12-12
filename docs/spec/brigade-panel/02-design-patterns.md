@@ -30,8 +30,9 @@ word. The pane and the page each hold one call for the snapshot, which the
 service answers on a change. The pane's mod makes that call, and its report of
 the lead's state, through one client that meets a missing service, a refusal
 and a bad answer the same way each time. Which cards are dismissed stays each
-surface's own. Today only the page draws the snapshot and holds that call; the pane
-draws from its own reads with the same rules, and a test holds the two equal.
+surface's own. Today only the page draws the snapshot and holds that call, and the
+mod reports the lead's state through that client. The pane draws from its own reads
+with the same rules, and a test holds the pane and the snapshot equal.
 [What is built so far](../brigade-service/02-design-patterns.md#a-leads-view-is-gathered-once) ·
 [One snapshot](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
 [Held call](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)
