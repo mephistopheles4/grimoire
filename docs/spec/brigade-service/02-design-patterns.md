@@ -92,7 +92,9 @@ refusal's `NEXT:` line keeps the reason's own next step and says whether the
 name is free or the start needs another, and the service log says why
 something stayed, in fixed words. A worktree that could not be made is left as
 git left it, for the service cannot tell how far git came. The service removes
-no other worktree.
+no other worktree. It names the ones that a lead's ended members left in that
+lead's snapshot, for as long as it keeps their records, by looking whether each
+folder is still there.
 [Start decision](../../adr/0043-a-start-fetches-origin-and-installs-from-the-lockfile.md) ·
 [Harness trust](../../adr/0037-a-member-starts-only-where-its-harness-trusts.md) ·
 [Failed start decision](../../adr/0078-a-start-that-fails-before-its-first-prompt-takes-its-worktree-back.md)

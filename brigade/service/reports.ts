@@ -95,7 +95,7 @@ function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadSt
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
-export function openReports({ members }: { members: Pick<Members, 'of' | 'figures'> }): Reports {
+export function openReports({ members }: { members: Pick<Members, 'of' | 'leftovers' | 'figures'> }): Reports {
   const reports = new WeakMap<Caller, Report>()
 
   function sourcesOf(who: Caller, { pulls, roster, ticks, review, level, moves }: Shown): Report['sources'] {
@@ -104,7 +104,7 @@ export function openReports({ members }: { members: Pick<Members, 'of' | 'figure
     const answers = { base: new Map(pulls.base.map(row => [row.number, row])), named, pinned: pulls.pinned }
     return {
       leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
-      members: { of: () => members.of(who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined), figures: members.figures },
+      members: { of: () => members.of(who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined), leftovers: members.leftovers, figures: members.figures },
       pullRequests: { look: () => ({ cards: 'value' in roster ? (roster.value?.cards ?? []) : [], answers, isDown: pulls.isDown }) },
       moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as Move }))),
     }

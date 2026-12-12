@@ -14,8 +14,11 @@ missing.
 - `lead`, for the lead's `view` tool, capped at 24 KiB, about 6,000 tokens.
 
 Over its cap, the service cuts in a fixed order: history entries oldest first,
-then closed and then merged pull requests, then done cards' member figures, then done
-to-dos, then whole sections, `usage`, `decisions` and `pullRequests` in turn.
+then closed and then merged pull requests, then done cards' member figures, then the
+inputs of what waits past 200 characters, which the page reads whole before it
+offers an Allow (GRIM-441), then done
+to-dos, then the worktrees left behind, the first to end first (GRIM-441), then
+whole sections, `usage`, `decisions` and `pullRequests` in turn.
 Cards, waiting requests and the level are never cut, because they answer
 whether anything waits for the owner, but for the last step below.
 

@@ -172,7 +172,7 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
 
 async function snapshotOf(state, { moves }, { search, pages } = {}) {
   const who = { connection: CONNECTION, isOpen: true };
-  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), figures: () => undefined };
+  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [], figures: () => undefined };
   const reports = openReports({ members });
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
   // As JSON, which is how it crosses to the service.

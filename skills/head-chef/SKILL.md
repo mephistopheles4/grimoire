@@ -570,7 +570,8 @@ decide what a stop or the owner's yes keeps for the owner.
   a reconnect.
 - **The Brigade service's `view`:** your whole brigade in one answer, as your
   pane or panel shows it: members and their state, to-dos, waiting requests,
-  the owner's list, pull requests, decisions and usage. Call it to find your
+  the owner's list, pull requests, decisions, usage, and `leftovers`, the
+  worktrees your ended members left on this computer. Call it to find your
   place again, after a compaction or a reconnect. `omitted` in its header names
   what was left out, and `section` asks for one part with more of its rows. In
   Claude Code your roster, decision log and level come from the Brigade mod's

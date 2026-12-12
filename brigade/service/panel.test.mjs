@@ -469,7 +469,7 @@ test('C66: a lead whose roster, log and level the service does not hold gets its
   assert.deepEqual(view.header.errors, { sessions: VIEW_SAYS.unheld, pullRequests: VIEW_SAYS.unheld, decisions: VIEW_SAYS.unheld });
   const noLevel = { at: 'autonomy', kept: 0, total: 1, why: 'unavailable' };
   assert.deepEqual(view.header.omitted.find(({ at }) => at === 'autonomy'), noLevel);
-  for (const [section, errors] of [['cards', { sessions: VIEW_SAYS.unheld }], ['requests', {}], ['ownerList', {}], ['decisions', { decisions: VIEW_SAYS.unheld }]]) {
+  for (const [section, errors] of [['cards', { sessions: VIEW_SAYS.unheld }], ['requests', {}], ['ownerList', {}], ['leftovers', {}], ['decisions', { decisions: VIEW_SAYS.unheld }]]) {
     const { header } = await seen(lead, { section });
     assert.deepEqual([header.errors, header.omitted.find(({ at }) => at === 'autonomy')], [errors, noLevel], section);
   }
@@ -487,7 +487,7 @@ test('C66: the whole answer is at most 24 KiB, line and all, and so is each sect
   assert.equal(first, VIEW_SAYS.data);
   assert.ok(Buffer.byteLength(text) <= 24 * 1024, `${Buffer.byteLength(text)} bytes`);
   assert.deepEqual([view.cards.length, view.todos.length], [50, 50]);
-  for (const section of ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage']) {
+  for (const section of ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage', 'leftovers']) {
     const part = await viewed(lead, { section });
     assert.ok(Buffer.byteLength(part.text) <= 24 * 1024, `${section}: ${Buffer.byteLength(part.text)} bytes`);
   }

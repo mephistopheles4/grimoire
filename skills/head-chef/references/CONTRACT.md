@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.57.0
+Version: 2.58.0
 Kind: skill
 Level: Thorough
 
@@ -921,7 +921,7 @@ decide what a stop or the owner's yes keeps for the owner.
 ### SKILL.md: Tools
 
 Home: `SKILL.md`, the section "Tools". Carries out: "The session and mod tools", "The whole view", "Context", "The check wake", "The tracker and git", "Never forcing", "What goes out".
-*Proposed*: pending at 1.36.1 in "Keys"; "The check wake"; "What goes out"; "It writes each session name itself"; "Level 3, a finding that is not security, and a risk of any size", for the start tool, how a finding is named, the own-pick posts and the first character of a name. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). The service's `view` is *Proposed*, new (2.57.0, GRIM-440).
+*Proposed*: pending at 1.36.1 in "Keys"; "The check wake"; "What goes out"; "It writes each session name itself"; "Level 3, a finding that is not security, and a risk of any size", for the start tool, how a finding is named, the own-pick posts and the first character of a name. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). The service's `view` is *Proposed*, new (2.57.0, GRIM-440), and its `leftovers` (2.58.0, GRIM-441).
 
 - **Claude Desktop's session tools:** read usage, read and archive Desktop
   sessions, and, on the owner's words naming the Desktop route, start a
@@ -932,7 +932,8 @@ Home: `SKILL.md`, the section "Tools". Carries out: "The session and mod tools",
   a reconnect.
 - **The Brigade service's `view`:** your whole brigade in one answer, as your
   pane or panel shows it: members and their state, to-dos, waiting requests,
-  the owner's list, pull requests, decisions and usage. Call it to find your
+  the owner's list, pull requests, decisions, usage, and `leftovers`, the
+  worktrees your ended members left on this computer. Call it to find your
   place again, after a compaction or a reconnect. `omitted` in its header names
   what was left out, and `section` asks for one part with more of its rows. In
   Claude Code your roster, decision log and level come from the Brigade mod's
