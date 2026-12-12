@@ -10,7 +10,7 @@ belong to the Brigade parts.
 | --- | --- | --- |
 | Skill | [`SKILL.md`](../../../skills/head-chef/SKILL.md) | What the lead does in a turn: starts, sends, relays, levels, the log, the owner's yes and the pane's record. Generated from the contract. |
 | Contract | [`CONTRACT.md`](../../../skills/head-chef/references/CONTRACT.md), [change log](../../../skills/head-chef/references/contract.changelog.md) | The terms, each with its mark, the exact text of every section, and the history of both. |
-| Starting | [`starting.md`](../../../skills/head-chef/references/starting.md), [`desktop.md`](../../../skills/head-chef/references/desktop.md) | The steps of a start, what a refused start means, and the fresh session for a new model or a cold member. The Desktop route only on the owner's words. |
+| Starting | [`starting.md`](../../../skills/head-chef/references/starting.md), [`desktop.md`](../../../skills/head-chef/references/desktop.md) | The steps of a start (including optional `stage` and `tier`), what a refused start means, and the fresh session for a new model, a cold member, or separate plan and build stages. The Desktop route only on the owner's words. |
 | Cleanup | [`cleanup.md`](../../../skills/head-chef/references/cleanup.md) | The owner's yes, the list, the stop or archive, and the cleaner. |
 | Posting | [`posting.md`](../../../skills/head-chef/references/posting.md) | The temporary file that a post's free text goes through. |
 | Roster | [`roster.md`](../../../skills/head-chef/references/roster.md) | The shape of a `set_roster` call, its caps and its refusals. The mod checks them. |

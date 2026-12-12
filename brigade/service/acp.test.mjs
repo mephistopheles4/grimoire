@@ -92,7 +92,7 @@ const trust = value => writeFileSync(join(home, '.gemini', 'antigravity-cli', 's
 const harnessesOf = agents => acpHarnesses({ ...DEFAULTS, agents }, at.folder, home);
 
 async function serve(harnesses = harnessesOf({ fake: command() }), settings = DEFAULTS) {
-  const service = await startService({ place: at, version: '0.0.1', settings, harnesses });
+  const service = await startService({ place: at, version: '0.0.1', settings, harnesses, home });
   open.push(service);
   return service;
 }
@@ -2560,4 +2560,59 @@ test('0043 claim 15: with agents["claude-code"] set, the service installs nothin
   const said = await runClaude(lead);
   assert.ok(said.startsWith('Started worker: ') && !said.includes(INSTALLED_FIRST), said);
   assert.deepEqual([runs, existsSync(join(at.folder, 'adapters'))], [[], false]);
+});
+
+test('GRIM-448 C12: trailing <effort> template picks base model + thought_level or falls back to alternateModel', LIMIT, async () => {
+  mkdirSync(join(home, '.pact', 'builder', 'harnesses'), { recursive: true });
+  mkdirSync(join(home, '.pact', 'builder', 'pact'), { recursive: true });
+  writeFileSync(
+    join(home, '.pact', 'builder', 'harnesses', 'known.json'),
+    JSON.stringify([
+      { id: 'antigravity', models: { planning: 'gemini-4-neon-<effort>', executor: 'gemini-4-neon-<effort>', light: 'gemini-4-hydrogen-low' }, efforts: ['low', 'medium', 'high', 'xhigh'] },
+    ]),
+  );
+  writeFileSync(
+    join(home, '.pact', 'builder', 'pact', 'rules.source.md'),
+    '<!-- pact:begin tiers -->\n| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Standard** | Med | planning model, medium | executor model, low |\n<!-- pact:end tiers -->\n',
+  );
+  trust([folder]);
+
+  // (a) Separate-effort agent: offers gemini-4-neon + thought_level
+  plan({
+    offers: { efforts: { 'gemini-4-neon': ['low', 'medium', 'high'] } },
+  });
+  await serve(harnessesOf({ antigravity: command() }));
+  const lead = await connect(at);
+  const a = await lead.call('start', { harness: 'antigravity', name: 'agy-sep', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
+  assert.match(a, /^Started agy-sep:/);
+  assert.match(a, /Resolved from ~\/\.pact \(standard plan\): gemini-4-neon, medium\./);
+  assert.match(a, /Model gemini-4-neon and effort medium are set\./);
+  await lead.call('stop', { member: 'agy-sep' });
+
+  // (b) Effort-in-ID agent: offers gemini-4-neon-medium and no thought_level -> falls back to alternateModel
+  plan({
+    offers: { efforts: { 'gemini-4-neon-low': [], 'gemini-4-neon-medium': [] } },
+  });
+  const b = await lead.call('start', { harness: 'antigravity', name: 'agy-alt', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
+  assert.match(b, /^Started agy-alt:/);
+  assert.match(b, /Model gemini-4-neon-medium is set\./);
+  await lead.call('stop', { member: 'agy-alt' });
+
+  // (c) Neither offered -> fails with FAILED.model naming what it offers
+  plan({
+    offers: { efforts: { 'other-model': [] } },
+  });
+  const c = await lead.call('start', { harness: 'antigravity', name: 'agy-none', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
+  assert.match(c, /its harness does not offer that model/);
+  assert.match(c, /It offers: other-model\./);
+
+  // (d) Service-level pact refusal (mismatched model) surfaces expected model in `more`
+  const d = await lead.call('start', { harness: 'antigravity', name: 'agy-bad', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard', model: 'claude-opus-5-5' });
+  assert.match(d, /model: does not match the pact configuration/);
+  assert.match(d, /Expected gemini-4-neon \(or gemini-4-neon-medium\)/);
+
+  // (e) Service-level fail-closed on unreadable ~/.pact/config.json
+  writeFileSync(join(home, '.pact', 'config.json'), '{broken');
+  const e = await lead.call('start', { harness: 'antigravity', name: 'agy-unreadable', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
+  assert.match(e, /pact: the configuration under ~\/\.pact could not be read/);
 });

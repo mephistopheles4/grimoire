@@ -3,7 +3,7 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { ISSUE_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
+import { ISSUE_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, STAGE_REASONS } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
 import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
@@ -31,7 +31,16 @@ export const REFUSALS = {
   entry: "entry: not on the owner's list of a member this lead leads",
   noPass: 'its input was cut when held, or names no raw input, so no pass can cover it',
   harness: 'harness: not one this service can start',
-  input: 'input: exactly harness, name, repository, model, effort and folder, and optionally issue and note',
+  input: 'input: exactly harness, name, repository and folder, and optionally model, effort, stage, tier, issue and note',
+  pactUnreadable: 'pact: the configuration under ~/.pact could not be read or failed its check',
+  pactModelMissing: 'model: required when no pact configuration resolves it for this harness',
+  pactEffortMissing: 'effort: required when no pact configuration resolves it for this harness',
+  pactStageRequired: 'stage: required while the pact configuration names models and a tier table for this harness',
+  pactTierUnknown: 'tier: not in the pact tier table',
+  pactStageNone: 'stage: this tier has no session for that stage in the pact tier table',
+  pactModelMismatch: 'model: does not match the pact configuration for this harness, stage and tier',
+  pactEffortMismatch: 'effort: does not match the pact configuration for this harness, stage and tier',
+  pactModelNotAllowed: 'model: not listed for this harness in the pact configuration',
   config: "service: the Brigade service runs with another Claude Code config folder than this session's",
   depth: 'members are nested as deep as the limit allows',
   full: 'as many members are live as the limit allows',
@@ -504,6 +513,15 @@ export const REFUSAL_NEXTS = {
   noPass: 'Leave it.',
   harness: 'Use a harness the tool list names.',
   input: 'Call again with exactly those inputs.',
+  pactUnreadable: 'Fix the configuration files under ~/.pact, then start it again.',
+  pactModelMissing: 'Call again with model and effort.',
+  pactEffortMissing: 'Call again with model and effort.',
+  pactStageRequired: 'Call again with stage (plan or build) and tier.',
+  pactTierUnknown: 'Call again with a tier listed in the configuration.',
+  pactStageNone: 'Start it directly as a build session instead.',
+  pactModelMismatch: 'Call again with that model, or leave model out.',
+  pactEffortMismatch: 'Call again with that effort, or leave effort out.',
+  pactModelNotAllowed: 'Call again with one of the allowed models.',
   config: 'Call again once it has ended: ten minutes after the last session with the plugin closes, when no member needs it.',
   depth: 'Do the work in this session, or leave it to a lead nearer the top.',
   full: 'Stop a member whose work is done, then start this one.',
@@ -707,6 +725,9 @@ export const START_REFUSALS = {
   read: NOT_READ,
   issueEmpty: ISSUE_REASONS.empty,
   issueShape: ISSUE_REASONS.shape,
+  stage: STAGE_REASONS.stage,
+  tier: STAGE_REASONS.tier,
+  stagePair: STAGE_REASONS.pair,
 } as const
 
 const ANOTHER_NAME = 'Start it under another name.'
@@ -723,6 +744,9 @@ export const START_REFUSAL_NEXTS = {
   read: 'Check that the folder is there and can be read, then start it again.',
   issueEmpty: 'Start it again with issue left out.',
   issueShape: 'Start it again with issue as a key, a number or a link, or left out.',
+  stage: 'Start it again with stage set to plan or build.',
+  tier: 'Start it again with a valid tier name.',
+  stagePair: 'Start it again with both stage and tier, or leave both out.',
 } as const satisfies Nexts<typeof START_REFUSALS>
 
 /** The decision log's own refusals that reach the service (../decisions.ts). */

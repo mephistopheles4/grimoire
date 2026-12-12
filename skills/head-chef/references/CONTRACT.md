@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.55.0
+Version: 2.56.0
 Kind: skill
 Level: Thorough
 
@@ -84,11 +84,11 @@ need, without overwhelming me or showing me too much.
 
 **The head chef is responsible for these:**
 
-**Starting a session.** It starts each session the owner asks for with Brigade's session-start tool, by default; a Desktop session only on the owner's confirmation, in any form. The model and effort come from the owner's words or process, never from a member's report; when neither gives them, it asks once and starts nothing. It names each session itself, never from an issue and never two alike, and gives it the start prompt. A background session is a member the Brigade service starts and runs, on Claude Code as on every other harness, and is otherwise a session like any other. It never relies on a card to start work the owner asked for. When a start is refused, or may have started, it tells the owner in one line, retries nothing in another form, and offers the Desktop route only on the owner's words.
-*Proposed*: restates 1.36.1 "Starts each session", Proposed; "The Desktop route, and a refused start", Confirmed; "A background session after the start", Confirmed; "Never relies on a card", Decided; pending at 1.36.1 (the start tool is not yet accepted by the owner). The one start for every harness is *Proposed*, new (GRIM-259, spec 0043).
+**Starting a session.** It starts each session the owner asks for with Brigade's session-start tool, by default; a Desktop session only on the owner's confirmation, in any form. The model and effort come from the owner's words or process, never from a member's report; when the owner's configuration separates stages and tiers, it passes `stage` and `tier`; when neither gives them, it asks once and starts nothing. It names each session itself, never from an issue and never two alike, and gives it the start prompt. A background session is a member the Brigade service starts and runs, on Claude Code as on every other harness, and is otherwise a session like any other. It never relies on a card to start work the owner asked for. When a start is refused, or may have started, it tells the owner in one line, retries nothing in another form, and offers the Desktop route only on the owner's words.
+*Proposed*: restates 1.36.1 "Starts each session", Proposed; "The Desktop route, and a refused start", Confirmed; "A background session after the start", Confirmed; "Never relies on a card", Decided; pending at 1.36.1 (the start tool is not yet accepted by the owner). The one start for every harness is *Proposed*, new (GRIM-259, spec 0043). Optional `stage` and `tier` are *Proposed*, new (GRIM-448).
 
-**A fresh session for a new model.** When the next piece of work needs a different model, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only as the skill's stops list says.
-*Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1.
+**A fresh session for a new model.** When the next piece of work needs a different model, or when the owner's configuration separates planning and building, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only as the skill's stops list says.
+*Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1. Separate plan and build sessions are *Proposed*, new (GRIM-448).
 
 **Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
 *Proposed*: new (GRIM-9).
@@ -412,7 +412,8 @@ A start whose route the owner's words did not name is a background session
 with Remote Control: a member the Brigade service starts and runs, on Claude
 Code as on every other harness. Start it with the Brigade mod's
 `start_background_session`, never with a typed command, at the model and
-effort the owner's words or process give, with no setter, approval card or
+effort the owner's words or process give (passing `stage` and `tier` when the
+owner's configuration uses them), with no setter, approval card or
 approval prompt. When
 neither gives a model or an effort, ask the owner once and start nothing until
 it answers. Start a Desktop session, with Desktop's start tool, only when the
@@ -691,7 +692,9 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
 - **Plan and close.** A member's "spec ready" report asks you to approve:
   answer "approved", or "revise: ..." with what to change. Approve only a
   spec you have read on the issue, never on the report alone. The go-ahead
-  on a spec is as the owner's user-level instructions file says.
+  on a spec is as the owner's user-level instructions file says. When the
+  owner's configuration separates stages, a plan session ends at the approved
+  spec and build starts as a fresh session from the issue record.
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
@@ -1243,7 +1246,8 @@ holds there as written, with these differences.
   is not in the form of a Codex chat, tell the owner in plain words that Codex has
   changed or that this kind of chat can't lead, and to update grimoire.
 - **Starting and stopping.** Start a member with the server's `start`, in place of
-  `start_background_session`, with the fields `references/starting.md` names and a
+  `start_background_session`, with the fields `references/starting.md` names (including
+  optional `stage` and `tier` when the owner's configuration uses them) and a
   `harness`: `claude-code`, `codex`, `antigravity`, or an agent the service's
   settings file names. The harness comes from the owner's words or process, as the
   model and the effort do, and the model is that harness's own id. When neither
@@ -1351,11 +1355,15 @@ A start whose route the owner's words did not name is a background session with 
 4. **Start it** by calling the Brigade mod's `start_background_session`,
    loading it first if it is deferred, with `name`, `repository`
    (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
-   on any other git host), `model`, `effort` (one of `low`, `medium`,
-   `high`, `xhigh` or `max`) and `folder`, and optionally an `issue` (the
+   on any other git host) and `folder`, plus `model` and `effort` (one of
+   `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`
+   or `build`), `tier`, an `issue` (the
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
    such as `543` or `#543`, or a link; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
+   When the owner's configuration separates stages and tiers, pass `stage` and
+   `tier` (omitting `model` and `effort`, or matching what the configuration
+   resolves for that harness, stage and tier).
    Leave the note out unless the member needs one fact at the start. The tool
    takes no `lead`: it names you as the member's lead by your Brigade lead
    id, which the Brigade service gives it. The tool hands them to the Brigade service, which
@@ -1401,14 +1409,20 @@ Home: `references/starting.md`, the section "When the model changes or the membe
 
 Read this when the model for the next piece of work on an existing session
 differs from that session's own model, for example when the owner asks for
-the next piece of work on another model. Read it too when the member is cold:
+the next piece of work on another model, or when the owner's configuration
+gives different models or efforts for planning and building. Read it too when the member is cold:
 its last turn ended more than an hour ago, so its prompt cache has expired.
 By default, send a cold member no message: it would make it re-read its whole
 history at full price. The one exception, here and in the steps below, is a
 wake, as "Sending and idle notices" in `SKILL.md` says.
 
 Do not change the session's model with a setter. Start a fresh session from
-the record on the issue, with steps 1 to 7 above. The reason: a model switch drops the prompt cache, so the
+the record on the issue, with steps 1 to 7 above. When the owner's
+configuration separates planning and building, start a `plan` session with a
+`note` stating it plans only and ends at the approved spec; once the spec is
+approved on the issue, start a fresh `build` session from the record on the
+issue, name it as carrying the issue, send the plan session nothing more, and
+ask to stop or archive the plan session. The reason: a model switch drops the prompt cache, so the
 next turn re-reads the whole history uncached on the new model, and the new
 model carries the old session's whole context. A cold member's cache is gone
 too, so a fresh session costs no more than waking it.
