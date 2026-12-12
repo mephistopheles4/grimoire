@@ -1,6 +1,13 @@
 # Specs describe each part today
 
-Accepted in GRIM-360, from the proposal in PR 964.
+Accepted in GRIM-360, from the proposal in PR 964. Narrowed in GRIM-375: the
+owner asked to "nuke the rules from girmoire that have no business there"
+(relayed by the lead). How a spec is written, stored and changed comes from the
+configuration a person runs. This repository keeps where a part's documents
+live, their four-document shape and the claim checks. The spec of a change is a
+Linear document on its item ("i want a linear document on the issue"), as
+[the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item)
+says.
 
 **The need.** Numbered specs described one change each. Later specs amended
 earlier ones without rewriting their bodies, so a reader had to assemble the
@@ -10,12 +17,8 @@ intent, with the code as the source of truth.
 **Decision.** Each part has a folder under `docs/spec/` with four
 present-tense documents for its philosophy, design patterns, modules and
 claims. Brigade has two parts. The service has its own folder, and the panel,
-mod and pane share another. The [spec index](../spec/README.md) gives the
-writing rules.
-
-A change updates the sentences it makes false. Lasting decisions live in ADRs,
-and unbuilt work stays on its Linear item. When the code and a document
-disagree, the code wins.
+mod and pane share another. The [spec index](../spec/README.md) lists the parts
+and gives the shape.
 
 **What it costs.** Readers can go to one folder for the intent of a part, but
 going back to an earlier design means reading Git history and ADRs. Migrate

@@ -83,7 +83,7 @@ function createWispSettings(given) {
   async function refresh() {
     const res = await call('voice_settings', {}, true);
     if (take(res?.data?.wisp)) redraw();
-    // The voice setup's rows read the wizard's own summary (docs/spec/0054, S13).
+    // The voice setup's rows read the wizard's own summary (incantation C63).
     if (setup()) {
       await setup().check();
       if (isOpen()) redraw();

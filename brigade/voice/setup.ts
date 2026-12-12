@@ -1,4 +1,4 @@
-// The voice page's setup wizard, as the voice server and the Brigade service answer it (docs/spec/0054, S12).
+// The voice page's setup wizard, as the voice server and the Brigade service answer it (incantation C57).
 // Each act runs `setup.mjs wizard <act>`, or the runtime install, as Wisp settings run setup.mjs: this Node,
 // no shell, a fixed working folder and a time limit. A mic is its index and the list's stamp, a voice and a
 // model are words from fixed tables: nothing the page sends reaches a command line as text of its own.

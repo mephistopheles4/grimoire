@@ -387,7 +387,7 @@ test('heard text is printed with hidden characters removed, quotes escaped and c
   assert.equal(long, `Heard: "${'x'.repeat(500)}"`);
 });
 
-test('0054 claim 9: two joined turns carry both their languages', () => {
+test('incantation C61: two joined turns carry both their languages', () => {
   const item = (text, extra = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   const j = new Joiner();
   assert.deepEqual(j.offer(item('Bonjour,', { cut: true, chain: 1, langs: ['fr'] }), 0), []);

@@ -198,7 +198,7 @@ export const FILES = Object.freeze([
       ["tokens.txt", 9384, 'ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d'],
     ],
   },
-  // Cohere Transcribe 2.0 nano, the q4 ONNX build (docs/spec/0054, S4): Apache-2.0, ungated.
+  // Cohere Transcribe 2.0 nano, the q4 ONNX build (incantation C59): Apache-2.0, ungated.
   {
     part: 'hearing',
     model: 'cohere',

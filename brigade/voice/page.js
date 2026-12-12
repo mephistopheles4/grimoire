@@ -38,7 +38,7 @@
   multi = host.canShare !== false && typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, ...(!isBrowser && { popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
-  // The setup wizard (docs/spec/0054, S12): on every PC page whose script has it, never on a phone's.
+  // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
   const setup = host.canShare !== false && typeof createSetupWizard === 'function'
     ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => startButton(), gap: isBrowser ? 0 : LEVEL_GAP_MS })
     : undefined;
@@ -703,7 +703,7 @@
     }
     if (setup && !isSetupAsked && !isActive()) {
       isSetupAsked = true;
-      // Opened by /incantation install: the setup's summary, or the wizard when setup is not done (docs/spec/0054, S14).
+      // Opened by /incantation install: the setup's summary, or the wizard when setup is not done (incantation C64).
       if (view?.setup === true) {
         isSummaryComing = true;
         void setup.openSummary().finally(() => {

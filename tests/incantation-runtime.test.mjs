@@ -554,7 +554,7 @@ test('GRIM-56: install below the floor or on an unsupported platform refuses ear
   }
 });
 
-// ---- the hearing model (docs/spec/0054, S4) -------------------------------
+// ---- the hearing model (incantation C59) -------------------------------
 
 const COHERE = { 'tokenizer.json': Buffer.from('{"model":{}}'), 'onnx/enc.onnx': Buffer.from('cohere encoder') };
 const PINS_BOTH = { ...PINS, FILES: [...PINS.FILES, { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: rows(COHERE) }] };
@@ -564,7 +564,7 @@ function servedBoth() {
   return m;
 }
 
-test('0054 claim 1: the real table holds one hearing group per model, Cohere\'s at a full commit with its five files', () => {
+test('incantation C59: the real table holds one hearing group per model, Cohere\'s at a full commit with its five files', () => {
   const hearing = FILES.filter(g => g.part === 'hearing');
   assert.deepEqual(hearing.map(g => g.model).sort(), ['cohere', 'parakeet']);
   const cohere = hearing.find(g => g.model === 'cohere');
@@ -579,7 +579,7 @@ test('0054 claim 1: the real table holds one hearing group per model, Cohere\'s 
   ]);
 });
 
-test('0054 claim 2: with no model named, a table holding both models installs, plans and checks Parakeet alone', async () => {
+test('incantation C59: with no model named, a table holding both models installs, plans and checks Parakeet alone', async () => {
   const f = fixture();
   try {
     const { code } = await install(f, { pins: PINS_BOTH, transport: fakeTransport(servedBoth()) });
@@ -593,7 +593,7 @@ test('0054 claim 2: with no model named, a table holding both models installs, p
   }
 });
 
-test('0054 claim 3: with Cohere named, the hearing part is Cohere\'s files alone, and Parakeet\'s are neither needed nor touched', async () => {
+test('incantation C59: with Cohere named, the hearing part is Cohere\'s files alone, and Parakeet\'s are neither needed nor touched', async () => {
   const f = fixture();
   try {
     const log = [];
@@ -621,7 +621,7 @@ test('0054 claim 3: with Cohere named, the hearing part is Cohere\'s files alone
   }
 });
 
-test('0054 claim 12: the install fetches the voice before the hearing model, and the plan keeps its order', async () => {
+test('incantation C58: the install fetches the voice before the hearing model, and the plan keeps its order', async () => {
   const f = fixture();
   try {
     const { lines, code } = await install(f);
@@ -635,7 +635,7 @@ test('0054 claim 12: the install fetches the voice before the hearing model, and
   }
 });
 
-test('0054 claim 27: a part that gained a pinned file fetches that file alone, keeps the ones on disk after hashing them again, and the plan sizes it by what it fetches', async () => {
+test('incantation C65: a part that gained a pinned file fetches that file alone, keeps the ones on disk after hashing them again, and the plan sizes it by what it fetches', async () => {
   const f = fixture();
   try {
     await install(f);
@@ -662,7 +662,7 @@ test('0054 claim 27: a part that gained a pinned file fetches that file alone, k
   }
 });
 
-test('0054 claim 26: the real table pins the file of every English voice offered, from Phonon\'s voice catalog at its full commit, and the Phonon part is about 113 MB', () => {
+test('incantation C65: the real table pins the file of every English voice offered, from Phonon\'s voice catalog at its full commit, and the Phonon part is about 113 MB', () => {
   const catalog = FILES.find(g => g.part === 'phonon' && g.base.startsWith('/gradium/phonon-voices/'));
   assert.equal(catalog.base, '/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/');
   const pinned = new Set(catalog.files.map(([file]) => file));
@@ -686,7 +686,7 @@ function servedOpt() {
   return m;
 }
 
-test('0054 claim 27: an install with no optional voice works as before; the plan says what the voices would add, and an install fetches them alone', async () => {
+test('incantation C65: an install with no optional voice works as before; the plan says what the voices would add, and an install fetches them alone', async () => {
   const f = fixture();
   try {
     await install(f); // today's install: the table had no optional file
@@ -709,7 +709,7 @@ test('0054 claim 27: an install with no optional voice works as before; the plan
   }
 });
 
-test('0054 claim 28: fetchOptional brings one optional voice, checked, and nothing else; it refuses a required file and a part not on disk', async () => {
+test('incantation C65: fetchOptional brings one optional voice, checked, and nothing else; it refuses a required file and a part not on disk', async () => {
   const f = fixture();
   try {
     const log = [];

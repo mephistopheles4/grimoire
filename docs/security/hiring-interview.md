@@ -23,7 +23,7 @@ does not. What it holds, where, and for how long:
 **An answer that the agent filled in.** On the person's word in chat, the agent
 fills in or agrees an answer on the linked page, and the page marks it as it marks
 the person's own. Neither the page nor the block tells them apart; the owner
-accepted that by merging spec 0024 (S9, question 2). What limits it: the line in
+accepted that by merging the page link's spec (GRIM-63). What limits it: the line in
 the page's corner names the last thing the agent did, the answer is on the page
 before **Send**, the script prints the change list, every high-stakes clause still
 goes to the person in chat, and the agent cannot press the send button. An agent

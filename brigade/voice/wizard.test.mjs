@@ -1,4 +1,4 @@
-// Tests of the setup wizard's page (docs/spec/0054, S12, claims 18 and 19): wizard.js, drawn with the page's own
+// Tests of the setup wizard's page (incantation C57 and C58): wizard.js, drawn with the page's own
 // drawing helpers and a fake `voice_setup`, walked press by press as a person would.
 
 import { test } from 'node:test';
@@ -71,14 +71,14 @@ async function press(w, label) {
   await settle();
 }
 
-/** The words that the owner's rules keep off every screen (S1, claim 19). */
+/** The words that the owner's rules keep off every screen. */
 function keepsTheRules(text) {
   for (const host of HOSTS) assert.ok(!text.includes(host), `no host: ${host}`);
   assert.doesNotMatch(text, /\bfor now\b|\byet\b|coming soon/i);
   assert.doesNotMatch(text, /other (voice )?languages|more languages/i);
 }
 
-test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen and Install as the yes', async () => {
+test('incantation C57 and C58: a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen and Install as the yes', async () => {
   let progress = { data: { running: false } };
   let state = { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } };
   const w = wizard({
@@ -158,7 +158,7 @@ test('0054 claims 18 and 19: a first setup walks Welcome, Hearing, Download, Mic
   assert.deepEqual(styled.map(n => `${n.tag}: ${n.props.style}`), []);
 });
 
-test('0054 claim 18: a later visit opens on the summary, and a change of model downloads that part alone after its own Install', async () => {
+test('incantation C57: a later visit opens on the summary, and a change of model downloads that part alone after its own Install', async () => {
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
     plan: ({ hearing }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: p.part === 'hearing' && hearing === 'cohere' ? 'missing' : 'present' })) } }),
@@ -199,7 +199,7 @@ test('0054 claim 18: a later visit opens on the summary, and a change of model d
   assert.match(textOf(w.it.draw()), /Voice setup/);
 });
 
-test('0054 claim 19: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', () => {
+test('incantation C58: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', () => {
   assert.ok(HOSTS.length >= 8 && HOSTS.includes('huggingface.co'), 'the host list is read whole');
   keepsTheRules(source.replace(/^\s*\/\/.*$/gm, ''));
   keepsTheRules(WIZARD_LINES);
@@ -271,7 +271,7 @@ test('GRIM-386: Finish reads Finishing and stays off until Done shows, and a sec
 // GRIM-388: Phonon's English voices, as `voices` answers them: Everly first, then 36 more.
 const VOICES_37 = [{ id: 'everly', name: 'Everly', lang: 'en' }, ...Array.from({ length: 36 }, (_, i) => ({ id: `voice-${i + 1}`, name: `Voice ${i + 1}`, lang: 'en' }))];
 
-test('0054 claim 30: the Voice step shows six voices, Everly first and kept, and Show all 37 opens the rest; Play is dashed with how far the download has to go until Phonon arrives', async () => {
+test('incantation C65: the Voice step shows six voices, Everly first and kept, and Show all 37 opens the rest; Play is dashed with how far the download has to go until Phonon arrives', async () => {
   let progress = { data: { running: false } };
   const w = wizard({
     state: { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } },
@@ -310,7 +310,7 @@ test('0054 claim 30: the Voice step shows six voices, Everly first and kept, and
   assert.doesNotMatch(textOf(w.it.draw()), /The voices play once/);
 });
 
-test('0054 claim 30: a kept voice past the first six opens the whole list, so the chosen row is always on screen', async () => {
+test('incantation C65: a kept voice past the first six opens the whole list, so the chosen row is always on screen', async () => {
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'voice-20', mic: 'Desk Mic One', installing: false } },
     plan: { data: { ...PLAN, parts: PLAN.parts.map(p => ({ ...p, state: 'present' })) } },
@@ -327,7 +327,7 @@ test('0054 claim 30: a kept voice past the first six opens the whole list, so th
   assert.doesNotMatch(textOf(w.it.draw()), /The voices play once/, 'Phonon is here');
 });
 
-test('0054 claim 30: a voice not on this computer plays through its own Play, and Finish keeps it only once it is here', async () => {
+test('incantation C65: a voice not on this computer plays through its own Play, and Finish keeps it only once it is here', async () => {
   const offered = VOICES_37.map(v => ({ ...v, here: v.id === 'everly' }));
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
@@ -354,7 +354,7 @@ test('0054 claim 30: a voice not on this computer plays through its own Play, an
   assert.equal(w.calls.find(c => c.act === 'choose').voice, 'voice-1');
 });
 
-test('0054 claim 31: Play shows a spinner, labelled Loading, from the press until the sound starts, then plays for the line\'s length; one Play at a time', async () => {
+test('incantation C66: Play shows a spinner, labelled Loading, from the press until the sound starts, then plays for the line\'s length; one Play at a time', async () => {
   let sound;
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
@@ -386,7 +386,7 @@ test('0054 claim 31: Play shows a spinner, labelled Loading, from the press unti
   assert.equal(button('Play Voice 1').props['aria-disabled'], undefined);
 });
 
-test('0054 claim 32: Stop, pressed while a line plays or loads, stops it at once and brings Play back; the other Plays are held, dimmed', async () => {
+test('incantation C66: Stop, pressed while a line plays or loads, stops it at once and brings Play back; the other Plays are held, dimmed', async () => {
   const sounds = [];
   const w = wizard({
     state: { data: { set: true, hearing: 'parakeet', runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false } },
