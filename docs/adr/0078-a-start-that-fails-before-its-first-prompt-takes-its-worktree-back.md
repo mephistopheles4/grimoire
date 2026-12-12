@@ -29,8 +29,9 @@ folder or at a path of over 260 characters. The project's files are then gone an
 the rest stays, with the branch. No work is lost, because none had begun.
 
 It also narrows a rule. Since [ADR 0016](0016-cleanup-is-the-owners-yes-in-chat.md)
-a test has kept every removal command out of `brigade/`. The test now allows this
-one line, in one file, and still refuses any other.
+a test has kept every removal command out of `brigade/`. The test now allows two
+lines in one file, the removal of the worktree and of its branch, and still
+refuses any other.
 
 A worktree that holds a link stays. npm leaves links for programs on Linux and
 macOS, and pnpm and workspaces leave them on Windows too. So in many repositories

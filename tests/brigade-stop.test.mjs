@@ -120,16 +120,18 @@ test('C2: brigade/ holds no removal command text, but for the one a failed start
   const dir = new URL('../brigade/', import.meta.url);
   const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.(?:ts|tsx)$/.test(f) && !/\.test\./.test(f) && !f.startsWith('types'));
   assert.ok(files.length > 5);
-  // ADR 0078: the one removal, unforced, of the worktree of a start that failed before any prompt. It stands once, in this file alone.
-  const TAKE_BACK = "const removed = await git(folder, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)";
+  // ADR 0078: the one removal, unforced, of the worktree of a start that failed before any prompt, and of its branch while that has not moved. Each stands once, in this file alone.
+  const TAKE_BACK = ["const removed = await git(folder, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)", "(await git(folder, ['update-ref', '-d', branch, base]))"];
   for (const f of files) {
     let text = fs.readFileSync(new URL(f.replace(/\\/g, '/'), dir), 'utf8');
     if (f.replace(/\\/g, '/') === 'service/worktree.ts') {
-      assert.equal(text.split(TAKE_BACK).length, 2, 'the one removal ADR 0078 allows, as it was reviewed');
-      text = text.replace(TAKE_BACK, '');
+      for (const allowed of TAKE_BACK) {
+        assert.equal(text.split(allowed).length, 2, `the removal ADR 0078 allows, as it was reviewed: ${allowed}`);
+        text = text.replace(allowed, '');
+      }
     }
     for (const bad of ['worktree remove', 'branch -d', 'branch -D', "'-D'", '--force', 'claude rm', "'rm'", 'read_cleanup', 'brigade done', 'brigade cleaner']) assert.ok(!text.includes(bad), `${f}: ${bad}`);
-    assert.doesNotMatch(text, /'worktree',\s*'remove'|'branch',\s*'-[dD]'/, `${f}: a removal as an argument list`);
+    assert.doesNotMatch(text, /'worktree',\s*'remove'|'branch',\s*'-[dD]'|'update-ref',\s*'-d'/, `${f}: a removal as an argument list`);
   }
 });
 
