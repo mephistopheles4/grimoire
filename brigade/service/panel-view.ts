@@ -11,8 +11,9 @@ import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseL
 import type { Card, Todo } from '../types'
 import { burnEnd, cardPrs, movesFrom, prRows, shiftBurn, waitingCount } from '../view.ts'
 import type { Moves, PrRow } from '../view.ts'
+import { worktreeBranch } from '../start.ts'
 import { cardLook } from '../view-model.mjs'
-import type { MemberAct, Omitted, ViewCard } from '../view-shape.mjs'
+import type { MemberAct, Omitted, ViewCard, ViewLeftover } from '../view-shape.mjs'
 import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
@@ -24,6 +25,8 @@ import type { Graph, Usage } from './usage.ts'
 
 /** The most of a request's input that the panel has before it asks for the rest. */
 export const MAX_SHOWN_INPUT = 2000
+/** The most worktrees that ended members left which a snapshot names, the newest of them. */
+const MAX_LEFTOVERS = 50
 
 /** The permission requests that wait on this lead. Those of a member it left behind wait until it takes that one over. */
 export const requestsOf = (members: readonly DispatchRecord[]): { member: DispatchRecord; request: Request }[] =>
@@ -58,7 +61,7 @@ export const entryFields = (entries: readonly Entry[], own: readonly DispatchRec
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
 /** Where one lead's panel comes from. `moves` is for a lead whose own session says them. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>; moves?: Moves }
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>; moves?: Moves }
 
 /** A decision's name in the snapshot: its number and its time, without the lead's session, which a mark's own key has. */
 export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}`
@@ -108,8 +111,10 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
   // Only the rows that `gh` answered for have counts.
   const answered = rows.filter(({ detail }) => detail.counts !== undefined).length
   const others = memberCards(cards, own, now, Infinity)
+  const left = members.leftovers(own)
   const omitted: Omitted[] = [
     ...(others.length > MAX_CARDS ? [{ at: 'cards', kept: cards.length + MAX_CARDS, total: cards.length + others.length, why: 'cap' as const }] : []),
+    ...(left.length > MAX_LEFTOVERS ? [{ at: 'leftovers', kept: MAX_LEFTOVERS, total: left.length, why: 'cap' as const }] : []),
     ...(looked.isDown ? [{ at: 'pullRequests', kept: answered, total: rows.length, why: 'unavailable' as const }] : []),
     ...('value' in decisions && decisions.value.hasMoreHistory ? [{ at: 'decisions.history', kept: decisions.value.history.length, total: decisions.value.counts.history, why: 'page' as const }] : []),
   ]
@@ -132,6 +137,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
     decisions: 'value' in decisions ? decisions.value : null,
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
     usage: usage.plans(),
+    leftovers: left.slice(0, MAX_LEFTOVERS).map(shownLeftover),
     errors,
     omitted,
   }
@@ -153,6 +159,9 @@ function shownMember(member: DispatchRecord, now: number, graph: Graph | undefin
   const { id, name, harness, repository, issue, leadGone } = member
   return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), ...(leadGone ? { leadGone } : {}), acts: actsOf(member, canOpenChats) }, graph }
 }
+
+/** The branch is the one its start made, whatever its worktree is on now. */
+const shownLeftover = ({ id, name, repository, state, stateAt }: DispatchRecord): ViewLeftover => ({ member: id, name, repository, branch: worktreeBranch(name), state, endedAt: stateAt })
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {
   // A plain link (spec 0047, S4.3) gives its checked address and its host-first label.

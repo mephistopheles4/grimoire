@@ -30,7 +30,7 @@
 
   // What the owner opened, chose and typed. It belongs to one lead, and a change of lead drops it (L4).
   const fresh = () => ({
-    view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history']),
+    view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history', 'leftovers']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(),
@@ -276,8 +276,12 @@
       const was = ui.dismissed.get(card.uid);
       if (was && isBack(was, { word: card.look.word, since: card.since })) ui.dismissed.delete(card.uid);
     }
-    const ids = new Set(snap.requests.map(({ id }) => id));
+    const waits = [...snap.requests, ...entries().filter(({ isKept }) => isKept !== false)];
+    const ids = new Set(waits.map(({ id }) => id));
     for (const kept of [ui.loaded, texts]) for (const id of kept.keys()) if (!ids.has(id)) kept.delete(id);
+    // An input that this page had whole stays, also once the view is over its size and brings less of it.
+    const had = new Map([...(before?.requests ?? []), ...(before?.ownerList ?? [])].map(({ id, input, fullLength }) => [id, input?.length >= fullLength ? input : undefined]));
+    for (const { id, input } of waits) if (!ui.loaded.has(id) && had.get(id)?.length > input.length) ui.loaded.set(id, had.get(id));
     if (before) for (const { id, name } of snap.requests) if (!before.requests.some(one => one.id === id)) speak(`${name} asks for permission`);
 
     const head = snap.decisions?.toReview?.entry;
@@ -784,7 +788,9 @@
     const input = loaded ?? one.input;
     const isWhole = input.length >= fullLength; // what this page has, whatever `detailLoaded` says (P6)
     const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole) || one.isCut === true || (isEntry && one.isKept === false);
-    const mayAllow = one.canAllow !== false;
+    // The view was over its size, so less of each input came than an Allow should go by.
+    const isShortened = !isWhole && snap.header.omitted.some(({ at, why }) => at === (isEntry ? 'ownerList.input' : 'requests.input') && why === 'cap');
+    const mayAllow = one.canAllow !== false && !isShortened;
     const [title, kind, body] = [plainly(id, 'title', one.title), plainly(id, 'kind', one.kind), plainly(id, 'input', input, !isWhole)];
     const hidden = title.count + kind.count + body.count;
     const isSet = isStill(id);
@@ -1129,10 +1135,11 @@
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
   function sessions() {
-    const { header: { errors }, requests } = snap;
+    const { header: { errors, omitted }, requests, leftovers = [] } = snap;
+    const someLeft = omitted.find(({ at }) => at === 'leftovers');
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
     // A section of another form, whether the page's own check found it or the service's, whose words begin with the field.
-    const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList)\b/.test(field));
+    const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList|leftovers)\b/.test(field));
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     // The groups, their counts and hints, decided as the pane decides them (spec 0032, S4).
@@ -1174,6 +1181,12 @@
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
       undoLine('finished'),
+      (leftovers.length > 0 || someLeft) && group('leftovers', 'Worktrees left behind', someLeft?.total ?? leftovers.length, { folds: true },
+        small('These sessions ended in the last 30 days and their folders are still on this computer. To clean one up, ask the lead in its chat.'),
+        h('ul', { class: 'rows' }, leftovers.map(({ member, name, repository, branch, state, endedAt }) => h('li', { key: member }, h('div', { class: 'grow' },
+          h('p', { class: 'any' }, name),
+          small(`${repository} · ${branch} · ${state} ${when(endedAt)}`))))),
+        someLeft && small(leftovers.length > 0 ? 'Older ones are left out.' : 'They are left out, as this page has too much to show.')),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
       noteAt('browser'),
