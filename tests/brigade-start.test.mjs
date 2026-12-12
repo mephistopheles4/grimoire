@@ -37,12 +37,19 @@ test('C2: the inputs pass and come back unchanged, with the starting lead added'
   assert.deepEqual(ok(check(GOOD, undefined)), GOOD, 'a start with no lead record has no lead');
 });
 
-test('brigade-service C75: the inputs are name, repository, model, effort and folder, then issue and note if given; a lead input is refused', () => {
+test('brigade-service C75: the inputs are name, repository and folder, then model, effort, stage, tier, issue and note if given; a lead input is refused', () => {
   refused(check({ ...GOOD, extra: 'x' }));
-  for (const k of ['name', 'repository', 'model', 'effort', 'folder']) {
+  for (const k of ['name', 'repository', 'folder']) {
     const { [k]: _gone, ...rest } = GOOD;
     assert.equal(refused(check(rest)), R.keys, k);
   }
+  const { model: _m, effort: _e, ...noModelEffort } = GOOD;
+  assert.deepEqual(ok(check(noModelEffort)), { ...noModelEffort, lead: LEADER });
+  assert.deepEqual(ok(check({ ...noModelEffort, stage: 'plan', tier: 'Standard' })), { ...noModelEffort, stage: 'plan', tier: 'Standard', lead: LEADER });
+  refused(check({ ...noModelEffort, stage: 'plan' }));
+  refused(check({ ...noModelEffort, tier: 'standard' }));
+  refused(check({ ...noModelEffort, stage: 'test', tier: 'standard' }));
+  refused(check({ ...noModelEffort, stage: 'plan', tier: '1bad' }));
   for (const k of Object.keys(GOOD)) refused(check({ ...GOOD, [k]: 5 }));
   const { issue: _i, ...noIssue } = GOOD;
   assert.deepEqual(ok(check(noIssue)), { ...noIssue, lead: LEADER });

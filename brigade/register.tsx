@@ -112,7 +112,7 @@ import {
   askStatus,
 // @ts-ignore TS5097: Node needs the extension.
 } from './service-client.ts'
-import type { Inputs as StartInputs } from './start.ts'
+import type { StartRequest } from './start.ts'
 import type { GhPr, GhRun, HostOs, LinkParts, Placed, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
 import {
   FULL,
@@ -3357,7 +3357,7 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
-async function askService($: EngineInterface, tool: 'start', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
+async function askService($: EngineInterface, tool: 'start', args: Partial<StartRequest> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
   const server = await $.mcp.connect('brigade').catch(() => undefined)
   if (server === undefined || !server.isConnected) return NOT_CONNECTED
   return engineAnswer(await $.mcp.call(server.server, tool, args))
@@ -3945,13 +3945,15 @@ const START_NAME = 'mcp__grimoire__start_background_session'
 const START_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'repository', 'model', 'effort', 'folder'],
+  required: ['name', 'repository', 'folder'],
   properties: {
     name: field(64),
     repository: field(201),
     issue: field(300),
     model: field(64),
     effort: field(6),
+    stage: field(8),
+    tier: field(32),
     folder: field(1000),
     note: field(200),
   },
@@ -4003,7 +4005,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 // The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
 // members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
 // fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
-async function startRun($: EngineInterface, i: StartInputs, leadId: string, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
+async function startRun($: EngineInterface, i: StartRequest, leadId: string, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
   // The lead's id rides in the engine facts, which only the mod sends; no input holds it.
   const { lead: _none, ...inputs } = i

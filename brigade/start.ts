@@ -34,7 +34,7 @@ export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'n
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host), model, effort and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
+  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give model and effort, or when a configuration is installed with a tier table give stage (plan or build) and tier so the service resolves model and effort from it. Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -49,11 +49,23 @@ export const NAME_REASONS = {
 
 /** The starting lead, as its Brigade record has it (docs/spec/0055-brigade-lead-in-the-brigade.md, S6): its id, and its name when it has one. */
 export type Lead = { id: string; name?: string }
+export const STAGES = ['plan', 'build'] as const
+export type Stage = (typeof STAGES)[number]
+export const TIER = /^[A-Za-z][A-Za-z0-9 -]{0,31}$/
+
 /** The checked inputs. `lead` is no input: the service adds the starting lead from its own records (spec 0055, S6.1). */
 export type Inputs = { name: string; repository: string; issue?: string; model: string; effort: string; folder: string; note?: string; lead?: Lead }
-const KEYS = ['name', 'repository', 'model', 'effort', 'folder']
-const OPTIONAL = ['issue', 'note']
+/** The checked start request before the service resolves optional model/effort from stage and tier (GRIM-448). */
+export type StartRequest = Omit<Inputs, 'model' | 'effort'> & { model?: string; effort?: string; stage?: Stage; tier?: string }
+const KEYS = ['name', 'repository', 'folder']
+const OPTIONAL = ['issue', 'note', 'model', 'effort', 'stage', 'tier']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+
+export const STAGE_REASONS = {
+  stage: 'stage: plan or build',
+  tier: 'tier: 1 to 32 letters, digits, spaces or -, starting with a letter',
+  pair: 'stage: give stage and tier together',
+} as const
 const MAX_FOLDER = 1000
 const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
@@ -63,7 +75,7 @@ const MAX_PROMPT = 1400
 export const NOTE_REASONS = {
   type: 'note: not text',
   empty: 'note: empty; leave it out',
-  keys: 'input: exactly name, repository, model, effort and folder, and optionally issue and note',
+  keys: 'input: exactly name, repository and folder, and optionally model, effort, stage, tier, issue and note',
   length: 'note: at most 200 characters',
   ascii: 'note: one line of plain ASCII, so no line break, tab, accent, long dash or curly quote',
   end: 'note: has to end in a full stop',
@@ -185,25 +197,42 @@ export function repositoryPlace(repository: string): { host: string; path: strin
 
 export const goodName = (v: string): boolean => NAME.test(v) && !v.includes('..') && !v.endsWith('.') && !v.endsWith('.lock')
 
-function shape(raw: unknown): Checked<Inputs> {
+function shape(raw: unknown): Checked<StartRequest> {
   if (!isRecord(raw)) return { why: 'input: not an object' }
   const keys = Object.keys(raw)
   const hasNote = keys.includes('note')
   const hasIssue = keys.includes('issue')
+  const hasModel = keys.includes('model')
+  const hasEffort = keys.includes('effort')
+  const hasStage = keys.includes('stage')
+  const hasTier = keys.includes('tier')
   // Issue 578 S3.1: the note's own two checks come first, then the key set.
   if (hasNote && typeof raw.note !== 'string') return { why: NOTE_REASONS.type }
   if (hasNote && raw.note === '') return { why: NOTE_REASONS.empty }
   if (!KEYS.every(k => keys.includes(k)) || !keys.every(k => KEYS.includes(k) || OPTIONAL.includes(k))) return { why: NOTE_REASONS.keys }
-  for (const k of [...KEYS, ...(hasIssue ? ['issue'] : [])]) if (typeof raw[k] !== 'string') return { why: `${k}: not text` }
-  const i = raw as Inputs
+  const textKeys = [...KEYS, ...(hasIssue ? ['issue'] : []), ...(hasModel ? ['model'] : []), ...(hasEffort ? ['effort'] : []), ...(hasStage ? ['stage'] : []), ...(hasTier ? ['tier'] : [])]
+  for (const k of textKeys) if (typeof raw[k] !== 'string') return { why: `${k}: not text` }
+  const i = raw as StartRequest
   if (!goodName(i.name)) return { why: 'name: 1 to 64 letters, digits, . _ -, starting with a letter or digit, no .., not ending in . or .lock' }
   if (repositoryPlace(i.repository) === undefined) return { why: 'repository: owner/name on GitHub, or host/path such as gitlab.com/group/name' }
   if (hasIssue && i.issue === '') return { why: ISSUE_REASONS.empty }
   if (hasIssue && !isIssue(i.issue as string)) return { why: ISSUE_REASONS.shape }
-  if (!MODEL.test(i.model)) return { why: 'model: starts with a letter; 1 to 64 letters, digits, . _ -' }
-  if (!EFFORTS.includes(i.effort)) return { why: `effort: one of ${EFFORTS.join(', ')}` }
+  if (hasStage && !STAGES.includes(i.stage as Stage)) return { why: STAGE_REASONS.stage }
+  if (hasTier && !TIER.test(i.tier as string)) return { why: STAGE_REASONS.tier }
+  if (hasStage !== hasTier) return { why: STAGE_REASONS.pair }
+  if (hasModel && !MODEL.test(i.model as string)) return { why: 'model: starts with a letter; 1 to 64 letters, digits, . _ -' }
+  if (hasEffort && !EFFORTS.includes(i.effort as string)) return { why: `effort: one of ${EFFORTS.join(', ')}` }
   if (i.folder.length < 1 || i.folder.length > MAX_FOLDER) return { why: 'folder: 1 to 1000 characters' }
-  const value: Inputs = { name: i.name, repository: i.repository, ...(hasIssue ? { issue: i.issue } : {}), model: i.model, effort: i.effort, folder: i.folder }
+  const value: StartRequest = {
+    name: i.name,
+    repository: i.repository,
+    ...(hasIssue ? { issue: i.issue } : {}),
+    ...(hasModel ? { model: i.model } : {}),
+    ...(hasEffort ? { effort: i.effort } : {}),
+    ...(hasStage ? { stage: i.stage } : {}),
+    ...(hasTier ? { tier: i.tier } : {}),
+    folder: i.folder,
+  }
   if (hasNote) {
     const why = noteRules(i.note as string)
     if (why !== undefined) return { why }
@@ -212,12 +241,12 @@ function shape(raw: unknown): Checked<Inputs> {
   return { value }
 }
 
-/** The tool's five fields, its optional issue and note: exactly those keys, every one a string, each by its own rule
+/** The tool's required fields and optional model, effort, stage, tier, issue and note: exactly those keys, every one a string, each by its own rule
  *  (the note by rules 1 to 3 of issue 578). None is rewritten; the first that fails refuses the call. The folder is
  *  only length-checked here; S4 owns its spelling. `lead` is the starting lead from the service's own records, never
  *  from the model or an app's title, or undefined where there is none: the value then holds no lead (spec 0055, S6).
  *  A lead that is not a record's shape throws: it can only come from the service's own code. */
-export function checkInputs(raw: unknown, lead?: unknown): Checked<Inputs> {
+export function checkInputs(raw: unknown, lead?: unknown): Checked<StartRequest> {
   const r = shape(raw)
   if ('why' in r || lead === undefined) return r
   if (!isLead(lead)) throw new Error('start: the lead is not a Brigade lead record')
@@ -234,8 +263,8 @@ function passed(i: unknown): Inputs {
   if (!isRecord(i)) throw new Error('start: an input did not pass the check')
   const { lead, ...rest } = i
   const r = checkInputs(rest, lead)
-  if ('why' in r) throw new Error('start: an input did not pass the check')
-  return r.value
+  if ('why' in r || typeof r.value.model !== 'string' || typeof r.value.effort !== 'string') throw new Error('start: an input did not pass the check')
+  return { ...r.value, model: r.value.model, effort: r.value.effort }
 }
 
 // --- the prompt (issue 543 S2.3) ----------------------------------------------------

@@ -1,6 +1,7 @@
 // The Brigade service's tests lie beside its code (docs/spec/0017-brigade-service.md,
 // S8). The check runs the files in tests/, so this one brings them in.
 import '../brigade/service/service.test.mjs';
+import '../brigade/service/pact-models.test.mjs';
 import '../brigade/service/members.test.mjs';
 import '../brigade/service/acp.test.mjs';
 import '../brigade/service/code.test.mjs';
