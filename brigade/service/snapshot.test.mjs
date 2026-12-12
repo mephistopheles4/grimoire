@@ -24,14 +24,14 @@ const decision = (n, fields) => ({ id: String(n), at: NOW + n, level: 2, source:
 const request = n => ({ id: `r${n}`, member: String(n).padStart(32, '0'), name: `session-${n}`, kind: 'execute', title: `Run the tests ${n}`, options: ['Allow once', 'Reject'], input: words(200, n), fullLength: 200, canAllow: true });
 
 /** What ./panel-view.ts makes of a lead's own state. */
-function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false } = {}, wanted = {}) {
+function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [] } = {}, wanted = {}) {
   const logs = [{ sid: LEAD, writer: '', log: { entries } }];
   const sources = {
     leads: {
       roster: () => ({ value: { cards, todos } }), ticks: () => ({ value: { ticking: [], done } }),
       review: () => ({ value: { logs, states: withLeadFlags(new Map(), logs, LEAD) } }), autonomy: () => ({ level: 2, setAt: NOW }),
     },
-    members: { of: () => records, figures: () => figures },
+    members: { of: () => records, leftovers: () => left, figures: () => figures },
     pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown }) },
     usage: { plans: () => plans },
   };
@@ -155,6 +155,43 @@ test('C65: each cut has one entry, whose total is what there was', () => {
   assert.deepEqual([lead.decisions, Object.keys(lead.header.errors).sort()], [null, ['decisions', 'pullRequests']]);
 });
 
+test("C65: the page keeps every entry of a long owner's list, and each card, under its cap with shorter inputs", () => {
+  const long = (n, text) => ({ ...request(n), title: text.repeat(60), input: text.repeat(2000), fullLength: 5000 });
+  const viewWith = text => {
+    const state = { ...fullLead(), requests: [long(1, text), { ...request(2), input: 'npm test', fullLength: 8 }] };
+    state.ownerList = Array.from({ length: 200 }, (_, n) => ({ ...long(n, text), lines: 1, why: 'passed', note: text.repeat(300), at: NOW, isCut: false, isKept: true }));
+    const view = sealed(state);
+    assert.ok(bytes(view) <= VIEW_CAPS.page, `${bytes(view)} bytes of ${text}`);
+    assert.deepEqual([view.ownerList.length, view.cards.length, cutOf(view, 'ownerList.input'), cutOf(view, 'requests.input')], [200, 50, { at: 'ownerList.input', kept: 0, total: 200, why: 'cap' }, { at: 'requests.input', kept: 1, total: 2, why: 'cap' }]);
+    return [...view.ownerList, view.requests[0]].map(({ input, fullLength, note }) => [input.length, fullLength, note?.length]);
+  };
+  for (const [text, input, noted] of [['x', 200, 300], ['港', 60, 60]]) assert.deepEqual(viewWith(text), [...Array(200).fill([input, 5000, noted]), [input, 5000, undefined]]);
+});
+
+test('C80: worktrees left behind are named without a path, the newest 50 of them, and the cap cuts them before plan usage', () => {
+  const left = Array.from({ length: 60 }, (_, n) => record(100 + n, { state: 'stopped', stateAt: NOW - n }));
+  const { leftovers, ...view } = sealed({ left });
+  assert.deepEqual(leftovers[0], { member: left[0].id, name: left[0].name, repository: left[0].repository, branch: `worktree-${left[0].name}`, state: 'stopped', endedAt: NOW });
+  assert.deepEqual([leftovers.length, cutOf(view, 'leftovers')], [50, { at: 'leftovers', kept: 50, total: 60, why: 'cap' }]);
+  for (const audience of ['page', 'lead']) {
+    const full = sealed({ ...fullLead(), left }, audience);
+    assert.ok(bytes(full) <= VIEW_CAPS[audience]);
+    assert.deepEqual(cutOf(full, 'leftovers'), { at: 'leftovers', kept: full.leftovers.length, total: 60, why: 'cap' });
+    assert.equal(full.leftovers.length, audience === 'page' ? 50 : 0);
+  }
+  const some = sealed({ left, requests: Array.from({ length: 35 }, (_, n) => request(n)), plans: fullLead().plans, cards: Array.from({ length: 40 }, (_, n) => card(n)), todos: fullLead().todos.slice(0, 4), done: ['t2', 't4'] }, 'lead');
+  assert.deepEqual(some.todos.map(({ id }) => id), ['t1', 't3'], 'the ticked to-dos go before them');
+  assert.ok(some.leftovers.length > 0 && some.leftovers.length < 50 && some.usage.length === 4, `${some.leftovers.length} left, and the plans stay`);
+});
+
+test('C80: a snapshot with no such section passes the check, and one of another form is told of', () => {
+  const { leftovers, ...older } = sealed({});
+  assert.deepEqual([leftovers, checkView(older)], [[], { view: older, failed: [] }]);
+  const { view, failed } = checkView({ ...older, leftovers: [{ member: 7 }] });
+  assert.deepEqual([view.leftovers, failed], [[], ['leftovers[0].member']]);
+  assert.match(view.header.errors.sessions, /^leftovers/);
+});
+
 test('C65: the oldest history goes first, and no more goes than has to', () => {
   const long = n => decision(n, { why: words(1000, n), question: words(1000, n) });
   const state = { cards: [card(1), card(2, { status: 'done', pr: '7', prState: 'merged' })], records: [record(1), record(2, { state: 'done' })], entries: Array.from({ length: 40 }, (_, n) => long(n + 1)), figures: { context: { used: 1, full: 2 } } };
@@ -184,7 +221,7 @@ test('C65: a repository that gives no answer is told of, with how many rows had 
 
 // --- C66: one section for the lead ---
 
-const SECTIONS = ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage'];
+const SECTIONS = ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage', 'leftovers'];
 const partOf = (state, section, wanted) => openSnapshots(assert.fail).part(ID, section, gathered(state, wanted), 100);
 
 test('C66: one section alone has the header, the level and itself, under the cap, and names its own cuts alone', () => {
@@ -223,6 +260,7 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
     "a long owner's list beside long to-dos": { ...full, ...links, done: [], ownerList: Array.from({ length: 200 }, (_, n) => ({ ...request(n + 1), lines: 1, why: 'passed', at: NOW + n, note: words(300, n), isCut: false, isKept: true })) },
     'members with no card': { ...full, records: Array.from({ length: 100 }, (_, n) => record(n + 1, { state: n < 60 ? 'working' : 'done' })) },
     'to-dos with long links, half of them done': { todos: [...links.todos, ...links.todos].map((todo, n) => ({ ...todo, id: `t${n}` })), done: Array.from({ length: 50 }, (_, n) => `t${n * 2}`) },
+    'worktrees in repositories with long names': { left: Array.from({ length: 50 }, (_, n) => record(n + 1, { state: 'stopped', repository: `owner/${'r'.repeat(600)}` })) },
     'two hundred requests': { requests: Array.from({ length: 200 }, (_, n) => ({ ...request(n + 1), title: words(60, n) })) },
     'a text of three bytes a character': { ...full, ...links, cards: full.cards.map(one => ({ ...one, title: `${one.title} ${'港'.repeat(40)}`, work: '港'.repeat(200) })) },
   };
@@ -233,12 +271,14 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
     const all = gathered(state);
     for (const view of [sealed(state, 'lead'), ...SECTIONS.map(section => partOf(state, section))]) {
       assert.ok(bytes(view) <= VIEW_CAPS.lead, `${name}: ${bytes(view)} bytes of ${Object.keys(view)}`);
-      for (const at of ['cards', 'todos', 'requests', 'ownerList']) if (view[at] !== undefined && view[at].length !== all[at].length) {
+      for (const at of ['cards', 'todos', 'requests', 'ownerList', 'leftovers']) if (view[at] !== undefined && view[at].length !== all[at].length) {
         const { kept, total } = cutOf(view, at);
         assert.deepEqual([kept, total], [view[at].length, all[at].length], `${name}: ${at}`);
       }
     }
   }
+  const left = partOf(cases['worktrees in repositories with long names'], 'leftovers');
+  assert.ok(left.leftovers.length > 0 && cutOf(left, 'leftovers').total === 50);
   const { ownerList, header } = partOf(cases["a long owner's list beside long to-dos"], 'ownerList');
   assert.deepEqual([ownerList.at(-1).id, header.omitted.find(({ at }) => at === 'ownerList').total], ['r200', 200], 'the oldest go first');
   const review = partOf(cases['a long decision to review and its answer'], 'decisions');
