@@ -74,6 +74,7 @@ function forLead(view: View): void {
   leaveOutInputs({ ...view, omitted })
   strip(omitted, 'cards.graph.burn', 'audience', view.cards.flatMap(({ graph }) => (graph ? [graph] : [])), 'burn')
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
+  for (const field of ['session', 'model', 'cache', 'meter', 'report'] as const) strip(omitted, `cards.${field}`, 'audience', view.cards, field)
 }
 
 type Cut = (view: View, over: number) => void
@@ -88,7 +89,9 @@ const ROW_CUTS: readonly Cut[] = [
   },
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.closed', pullRequests.closed, over),
   ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.merged', pullRequests.merged, over),
-  ({ header, cards }) => strip(header.omitted, 'cards.graph', 'cap', cards, 'graph', ({ group }) => group === 'finished'),
+  ({ header, cards }) => {
+    for (const field of ['graph', 'meter'] as const) strip(header.omitted, `cards.${field}`, 'cap', cards, field, ({ group }) => group === 'finished')
+  },
   ({ header, ownerList, requests }) => {
     shortenInputs(header.omitted, 'ownerList.input', ownerList)
     shortenInputs(header.omitted, 'requests.input', requests)
@@ -141,7 +144,9 @@ const MORE_ROW_CUTS: readonly Cut[] = [
 
 /** Then from what is said of the cards, what waits and the to-dos, with each still in its place. */
 const WORD_CUTS: readonly Cut[] = [
-  ({ header, cards }) => strip(header.omitted, 'cards.graph', 'cap', cards, 'graph'),
+  ({ header, cards }) => {
+    for (const field of ['graph', 'meter'] as const) strip(header.omitted, `cards.${field}`, 'cap', cards, field)
+  },
   ({ header, cards }) => strip(header.omitted, 'cards.settings', 'cap', cards, 'settings'),
   ({ header, cards }) => strip(header.omitted, 'cards.member.repository', 'cap', cards.flatMap(({ member }) => (member ? [member] : [])), 'repository'),
   ({ header, todos }) => strip(header.omitted, 'todos.label', 'cap', todos, 'label', ({ url }) => url !== undefined),

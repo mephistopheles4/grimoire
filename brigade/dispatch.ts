@@ -134,7 +134,7 @@ function memberIn(text: string, id: string): Member | undefined {
 }
 
 /** A Claude Code member's session id and worktree, each in its shape, or undefined. */
-function transcriptOf({ harness, session, worktree }: { harness?: unknown; session?: unknown; worktree?: unknown }): Member['transcript'] {
+export function transcriptOf({ harness, session, worktree }: { harness?: unknown; session?: unknown; worktree?: unknown }): Member['transcript'] {
   const isFolder = typeof worktree === 'string' && worktree !== '' && worktree.length <= 1000 && !/[\0\r\n]/.test(worktree)
   return harness === CLAUDE_CODE && typeof session === 'string' && SESSION_ID.test(session) && isFolder ? { session, folder: worktree } : undefined
 }

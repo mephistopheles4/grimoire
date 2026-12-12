@@ -197,6 +197,11 @@ the decided design, and each part comes with its ticket:
   keeps its own roster and finds each pull request's row in the snapshot. Its
   Sessions and Decisions tabs still read its own files and the dispatch records:
   GRIM-442 and GRIM-444.
+- The service gathers what the Sessions tab draws of a Claude Code lead's cards:
+  each session's live word and name, its model, its cache, its context and burn,
+  and its last report. They are in the snapshot of a page and of the pane, and the
+  lead's own `view` leaves them out and says so. Nothing draws them yet:
+  GRIM-442.
 - The pull request watch, which writes the lead's notes, keeps its own `gh`
   query in the mod: it asks for other fields, draws nothing, and goes on with no
   service.

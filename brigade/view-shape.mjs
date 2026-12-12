@@ -75,6 +75,15 @@ const CARD = {
   // `wrote` names its newest message as it stands, for a member whose messages the page shows: it differs once there is more to read.
   member: maybe(shape({ id: TEXT, name: TEXT, harness: TEXT, repository: maybe(TEXT), issue: maybe(TEXT), state: TEXT, isLive: FLAG, leadGone: maybe(FLAG), acts: list(TEXT), wrote: maybe(TEXT) })),
   graph: maybe(shape({ used: NUMBER, full: NUMBER, warmUntil: maybe(NUMBER), burn: maybe(list(NUMBER)), burnByTurn: maybe(FLAG) })),
+  // Of a Claude Code session, from the engine's own files (GRIM-442): its live word and own name; its model family; its last model call,
+  // whose `kind` is `call`, or why none is known; and, at the end of the minute `at`, its context after each of the last
+  // calls and the new tokens of each minute. `compactAt` is the owner's setting.
+  session: maybe(shape({ state: TEXT, name: TEXT })),
+  model: maybe(TEXT),
+  cache: maybe(shape({ kind: TEXT, at: maybe(NUMBER), tokens: maybe(NUMBER), windowMs: maybe(NUMBER) })),
+  meter: maybe(shape({ at: NUMBER, window: maybe(NUMBER), burn: maybe(list(NUMBER)), context: maybe(list(NUMBER)), compactAt: maybe(NUMBER) })),
+  // The last report it sent into its lead's chat: its first line, and the time as the pane shows it.
+  report: maybe(shape({ line: TEXT, at: TEXT })),
 }
 const TODO = { id: TEXT, text: TEXT, session: maybe(TEXT), label: maybe(TEXT), url: maybe(TEXT), isDone: FLAG, tickedAt: maybe(NUMBER) }
 /** What a waiting request and an entry on the owner's list both have. `detailLoaded` and `firstSeenAt` say what one page did with it, so the lead's has neither. */
