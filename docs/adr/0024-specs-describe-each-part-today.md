@@ -4,7 +4,10 @@ Accepted in GRIM-360, from the proposal in PR 964. Narrowed in GRIM-375: the
 owner asked to "nuke the rules from girmoire that have no business there"
 (relayed by the lead). How a spec is written, stored and changed comes from the
 configuration a person runs. This repository keeps where a part's documents
-live, their four-document shape and the claim checks.
+live, their four-document shape and the claim checks. The spec of a change is a
+Linear document on its item ("i want a linear document on the issue"), as
+[the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item)
+says.
 
 **The need.** Numbered specs described one change each. Later specs amended
 earlier ones without rewriting their bodies, so a reader had to assemble the
