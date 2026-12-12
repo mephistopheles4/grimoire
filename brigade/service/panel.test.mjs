@@ -487,7 +487,7 @@ test('C66: the whole answer is at most 24 KiB, line and all, and so is each sect
   assert.equal(first, VIEW_SAYS.data);
   assert.ok(Buffer.byteLength(text) <= 24 * 1024, `${Buffer.byteLength(text)} bytes`);
   assert.deepEqual([view.cards.length, view.todos.length], [50, 50]);
-  for (const section of ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage', 'leftovers']) {
+  for (const section of ['cards', 'todos', 'requests', 'ownerList', 'pullRequests', 'decisions', 'usage']) {
     const part = await viewed(lead, { section });
     assert.ok(Buffer.byteLength(part.text) <= 24 * 1024, `${section}: ${Buffer.byteLength(part.text)} bytes`);
   }

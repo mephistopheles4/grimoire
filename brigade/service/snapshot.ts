@@ -29,7 +29,7 @@ export type ViewPart = Pick<View, 'header' | 'autonomy'> & Partial<ViewSections>
 
 /** A text of a card or a request this long stays whole when all else is cut and the snapshot is still over its cap. */
 const SHORT_TEXT = 60
-/** As much of the input of what waits stays when the page is over its cap. The page reads a whole one by its id. */
+/** As much of the input of what waits stays when the page is over its cap, and SHORT_TEXT of it when that is not enough. The page reads a whole one by its id. */
 const SHORT_INPUT = 200
 /** How many contents of one lead's view keep their number. */
 const MAX_KNOWN = 64
@@ -146,6 +146,11 @@ const WORD_CUTS: readonly Cut[] = [
     shorten(view.header.omitted, 'ownerList.title', view.ownerList, 'title')
     shorten(view.header.omitted, 'todos.text', view.todos, 'text')
   },
+  ({ header, ownerList }) => shorten(header.omitted, 'ownerList.note', ownerList.filter((one): one is typeof one & { note: string } => one.note !== undefined), 'note'),
+  ({ header, ownerList, requests }) => {
+    shortenInputs(header.omitted, 'ownerList.input', ownerList, SHORT_TEXT)
+    shortenInputs(header.omitted, 'requests.input', requests, SHORT_TEXT)
+  },
 ]
 
 /** Takes rows off whichever of these lists is the longest, the ones that matter least first. */
@@ -167,7 +172,6 @@ const cutLongest: Cut = ({ header, cards, todos, requests, ownerList }, over) =>
  */
 const LEAD_CUTS: readonly Cut[] = [
   ({ header, cards }) => strip(header.omitted, 'cards.pulls', 'cap', cards, 'pulls'),
-  ({ header, ownerList }) => shorten(header.omitted, 'ownerList.note', ownerList.filter((one): one is typeof one & { note: string } => one.note !== undefined), 'note'),
   ...Array<Cut>(4).fill(cutLongest),
 ]
 
@@ -194,9 +198,9 @@ function shorten<K extends string>(omitted: Omitted[], at: string, all: { [key i
 }
 
 /** The page offers no Allow on one of these before it has read it whole. */
-function shortenInputs(omitted: Omitted[], at: string, all: { input?: string }[]): void {
-  const long = all.filter(({ input }) => input !== undefined && input.length > SHORT_INPUT)
-  for (const one of long) one.input = one.input!.slice(0, SHORT_INPUT)
+function shortenInputs(omitted: Omitted[], at: string, all: { input?: string }[], length = SHORT_INPUT): void {
+  const long = all.filter(({ input }) => input !== undefined && input.length > length)
+  for (const one of long) one.input = one.input!.slice(0, length)
   if (long.length > 0) note(omitted, { at, kept: all.length - long.length, total: all.length, why: 'cap' })
 }
 

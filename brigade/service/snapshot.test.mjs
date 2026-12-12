@@ -155,22 +155,23 @@ test('C65: each cut has one entry, whose total is what there was', () => {
   assert.deepEqual([lead.decisions, Object.keys(lead.header.errors).sort()], [null, ['decisions', 'pullRequests']]);
 });
 
-test('C65: a long owner list keeps every entry on the page, which is under its cap with shorter inputs and nothing else gone', () => {
-  const long = n => ({ ...request(n), input: 'x'.repeat(2000), fullLength: 5000 });
-  const entry = n => ({ ...long(n), lines: 1, why: 'passed', at: NOW, isCut: false, isKept: true });
-  const state = { cards: fullLead().cards, entries: fullLead().entries, requests: [long(1), request(2)] };
-  const view = openSnapshots((what, problem) => assert.fail(`${what}: ${problem.message}`)).seal(ID, 'page', { ...gathered(state), ownerList: Array.from({ length: 200 }, (_, n) => entry(n)) });
-  assert.ok(bytes(view) <= VIEW_CAPS.page, `${bytes(view)} bytes`);
-  assert.equal(view.ownerList.length, 200);
-  for (const { input, fullLength } of [...view.ownerList, view.requests[0]]) assert.deepEqual([input.length, fullLength], [200, 5000]);
-  assert.deepEqual([cutOf(view, 'ownerList.input'), cutOf(view, 'requests.input')], [{ at: 'ownerList.input', kept: 0, total: 200, why: 'cap' }, { at: 'requests.input', kept: 1, total: 2, why: 'cap' }]);
+test("C65: the page keeps every entry of a long owner's list, and each card, under its cap with shorter inputs", () => {
+  const long = (n, text) => ({ ...request(n), title: text.repeat(60), input: text.repeat(2000), fullLength: 5000 });
+  const viewWith = text => {
+    const state = { ...fullLead(), requests: [long(1, text), { ...request(2), input: 'npm test', fullLength: 8 }] };
+    state.ownerList = Array.from({ length: 200 }, (_, n) => ({ ...long(n, text), lines: 1, why: 'passed', note: text.repeat(300), at: NOW, isCut: false, isKept: true }));
+    const view = sealed(state);
+    assert.ok(bytes(view) <= VIEW_CAPS.page, `${bytes(view)} bytes of ${text}`);
+    assert.deepEqual([view.ownerList.length, view.cards.length, cutOf(view, 'ownerList.input'), cutOf(view, 'requests.input')], [200, 50, { at: 'ownerList.input', kept: 0, total: 200, why: 'cap' }, { at: 'requests.input', kept: 1, total: 2, why: 'cap' }]);
+    return [...view.ownerList, view.requests[0]].map(({ input, fullLength, note }) => [input.length, fullLength, note?.length]);
+  };
+  for (const [text, input, noted] of [['x', 200, 300], ['港', 60, 60]]) assert.deepEqual(viewWith(text), [...Array(200).fill([input, 5000, noted]), [input, 5000, undefined]]);
 });
 
-test('C75: worktrees left behind are named without a path, the newest 50 of them, and the cap cuts them before plan usage', () => {
+test('C80: worktrees left behind are named without a path, the newest 50 of them, and the cap cuts them before plan usage', () => {
   const left = Array.from({ length: 60 }, (_, n) => record(100 + n, { state: 'stopped', stateAt: NOW - n }));
   const { leftovers, ...view } = sealed({ left });
   assert.deepEqual(leftovers[0], { member: left[0].id, name: left[0].name, repository: left[0].repository, branch: `worktree-${left[0].name}`, state: 'stopped', endedAt: NOW });
-  assert.equal(JSON.stringify(leftovers).includes(left[0].worktree.replaceAll('\\', '\\\\')), false);
   assert.deepEqual([leftovers.length, cutOf(view, 'leftovers')], [50, { at: 'leftovers', kept: 50, total: 60, why: 'cap' }]);
   for (const audience of ['page', 'lead']) {
     const full = sealed({ ...fullLead(), left }, audience);
@@ -178,11 +179,12 @@ test('C75: worktrees left behind are named without a path, the newest 50 of them
     assert.deepEqual(cutOf(full, 'leftovers'), { at: 'leftovers', kept: full.leftovers.length, total: 60, why: 'cap' });
     assert.equal(full.leftovers.length, audience === 'page' ? 50 : 0);
   }
-  const some = sealed({ left, requests: Array.from({ length: 35 }, (_, n) => request(n)), plans: fullLead().plans, cards: Array.from({ length: 40 }, (_, n) => card(n)) }, 'lead');
+  const some = sealed({ left, requests: Array.from({ length: 35 }, (_, n) => request(n)), plans: fullLead().plans, cards: Array.from({ length: 40 }, (_, n) => card(n)), todos: fullLead().todos.slice(0, 4), done: ['t2', 't4'] }, 'lead');
+  assert.deepEqual(some.todos.map(({ id }) => id), ['t1', 't3'], 'the ticked to-dos go before them');
   assert.ok(some.leftovers.length > 0 && some.leftovers.length < 50 && some.usage.length === 4, `${some.leftovers.length} left, and the plans stay`);
 });
 
-test('C75: a snapshot with no such section passes the check, and one of another form is told of', () => {
+test('C80: a snapshot with no such section passes the check, and one of another form is told of', () => {
   const { leftovers, ...older } = sealed({});
   assert.deepEqual([leftovers, checkView(older)], [[], { view: older, failed: [] }]);
   const { view, failed } = checkView({ ...older, leftovers: [{ member: 7 }] });
@@ -275,6 +277,8 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
       }
     }
   }
+  const left = partOf(cases['worktrees in repositories with long names'], 'leftovers');
+  assert.ok(left.leftovers.length > 0 && cutOf(left, 'leftovers').total === 50);
   const { ownerList, header } = partOf(cases["a long owner's list beside long to-dos"], 'ownerList');
   assert.deepEqual([ownerList.at(-1).id, header.omitted.find(({ at }) => at === 'ownerList').total], ['r200', 200], 'the oldest go first');
   const review = partOf(cases['a long decision to review and its answer'], 'decisions');

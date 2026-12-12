@@ -15,19 +15,24 @@ function isFolder(path: string): boolean {
   }
 }
 
+/** Whether the record's program may be at work: one that failed to stop may still run, so its worktree is still its own. */
+export const mayStillRun = (record: DispatchRecord): boolean => isLive(record) || record.reason === 'stop'
+
 /**
  * Those of `own` that have ended and whose worktree is still there, the last to end first. `all` is every record: a name
  * is free again only once its folder has gone, so a folder is the newest record's, whoever leads it, and none's once the
- * service took that one back.
+ * service took that one back. One that may still run has its folder whatever the times say: a late stop of an earlier
+ * member of the name is newer.
  */
 export function leftoversOf(own: readonly DispatchRecord[], all: readonly DispatchRecord[]): DispatchRecord[] {
   const newest = new Map<string, DispatchRecord>()
   for (const record of all) {
     const folder = folderId(record.worktree)
     const other = newest.get(folder)
-    if (!other || record.stateAt > other.stateAt) newest.set(folder, record)
+    const isFirst = !other || (mayStillRun(record) === mayStillRun(other) ? record.stateAt > other.stateAt : mayStillRun(record))
+    if (isFirst) newest.set(folder, record)
   }
   return own
-    .filter(record => !isLive(record) && !record.isTakenBack && newest.get(folderId(record.worktree))?.id === record.id && isFolder(record.worktree))
+    .filter(record => !mayStillRun(record) && !record.isTakenBack && newest.get(folderId(record.worktree))?.id === record.id && isFolder(record.worktree))
     .sort((a, b) => b.stateAt - a.stateAt)
 }

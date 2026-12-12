@@ -26,15 +26,17 @@ When that is not enough, the last cuts take from what is said of them, and
 leave each card, request and open to-do in its place: the other cards' member
 figures, the cards' settings, their members' repositories, the labels of
 to-dos whose link has an address, and last a card's work, the title of a request
-or of an entry on the owner's list, and a to-do's text, each past 60 characters. Measured on 50 cards with three pull requests each, 50 to-dos and
+or of an entry on the owner's list, and a to-do's text, each past 60 characters,
+then the notes on the owner's list, and for a page the inputs of what waits, past
+60 too (GRIM-441). Measured on 50 cards with three pull requests each, 50 to-dos and
 20 waiting requests, the lead's snapshot needs all of them to stay under its
 cap (GRIM-437).
 
 A lead can still be over its 24 KiB then, with a long owner's list, a hundred
 cards or long links. For the `lead` audience alone, the cards' pull requests go,
-the notes on the owner's list are cut at 60 characters, and then rows go from
-whichever list is the longest: cards (finished ones first), to-dos and requests
-(from the end of the list), or the owner's list (oldest first). The cap always holds, and the kept and total
+and then rows go from whichever list is the longest: cards (finished ones
+first), to-dos and requests (from the end of the list), or the owner's list
+(oldest first). The cap always holds, and the kept and total
 counts still say that something waits (GRIM-440). A page loses none of these,
 as the owner answers from it.
 

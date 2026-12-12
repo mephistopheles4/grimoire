@@ -276,8 +276,12 @@
       const was = ui.dismissed.get(card.uid);
       if (was && isBack(was, { word: card.look.word, since: card.since })) ui.dismissed.delete(card.uid);
     }
-    const ids = new Set([...snap.requests, ...entries()].map(({ id }) => id));
+    const waits = [...snap.requests, ...entries().filter(({ isKept }) => isKept !== false)];
+    const ids = new Set(waits.map(({ id }) => id));
     for (const kept of [ui.loaded, texts]) for (const id of kept.keys()) if (!ids.has(id)) kept.delete(id);
+    // An input that this page had whole stays, also once the view is over its size and brings less of it.
+    const had = new Map([...(before?.requests ?? []), ...(before?.ownerList ?? [])].map(({ id, input, fullLength }) => [id, input?.length >= fullLength ? input : undefined]));
+    for (const { id, input } of waits) if (!ui.loaded.has(id) && had.get(id)?.length > input.length) ui.loaded.set(id, had.get(id));
     if (before) for (const { id, name } of snap.requests) if (!before.requests.some(one => one.id === id)) speak(`${name} asks for permission`);
 
     const head = snap.decisions?.toReview?.entry;
@@ -1132,6 +1136,7 @@
 
   function sessions() {
     const { header: { errors, omitted }, requests, leftovers = [] } = snap;
+    const someLeft = omitted.find(({ at }) => at === 'leftovers');
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
     // A section of another form, whether the page's own check found it or the service's, whose words begin with the field.
     const isUnread = [...snap.failed, errors.sessions ?? ''].some(field => /^(cards|todos|requests|ownerList|leftovers)\b/.test(field));
@@ -1176,12 +1181,12 @@
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
       undoLine('finished'),
-      leftovers.length > 0 && group('leftovers', 'Worktrees left behind', omitted.find(({ at }) => at === 'leftovers')?.total ?? leftovers.length, { folds: true },
-        small('These sessions have ended and their folders are still on this computer. To clean one up, ask the lead in its chat.'),
+      (leftovers.length > 0 || someLeft) && group('leftovers', 'Worktrees left behind', someLeft?.total ?? leftovers.length, { folds: true },
+        small('These sessions ended in the last 30 days and their folders are still on this computer. To clean one up, ask the lead in its chat.'),
         h('ul', { class: 'rows' }, leftovers.map(({ member, name, repository, branch, state, endedAt }) => h('li', { key: member }, h('div', { class: 'grow' },
           h('p', { class: 'any' }, name),
           small(`${repository} · ${branch} · ${state} ${when(endedAt)}`))))),
-        omitted.some(({ at }) => at === 'leftovers') && small('Older ones are left out.')),
+        someLeft && small(leftovers.length > 0 ? 'Older ones are left out.' : 'They are left out, as this page has too much to show.')),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
       noteAt('browser'),

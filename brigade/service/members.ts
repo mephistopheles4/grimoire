@@ -37,7 +37,7 @@ import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
 import { FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
 import type { FailedReason, KeptReason } from './words.ts'
-import { leftoversOf } from './leftovers.ts'
+import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
 
@@ -542,7 +542,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // A member that failed to stop may still run, so its worktree is still its own,
   // until a live one has it. So is that of one whose session its harness can open
   // again, though that member has ended: a stopped Claude Code session can be resumed.
-  const mayRun = ({ record, running }: Member) => isLive(record) || running !== undefined || record.reason === 'stop'
+  const mayRun = ({ record, running }: Member) => mayStillRun(record) || running !== undefined
 
   function caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown }): Caller {
     const older = olderCopy(hello.version, version)

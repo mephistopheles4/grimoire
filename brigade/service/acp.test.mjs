@@ -473,14 +473,14 @@ test('C74: a start that a stop or the end of the service cut short removes nothi
   assert.deepEqual([...left('late'), isLocked('late')], [true, true, false]);
 });
 
-// --- GRIM-441: what is left behind, in the snapshot (brigade-service C75) ---
+// --- GRIM-441: what is left behind, in the snapshot (brigade-service C80) ---
 
-test("C75: the snapshot lists a stopped member's worktree and a refused start's, to their own lead alone, until the folder is gone", LIMIT, async () => {
+test("C80: the snapshot lists a stopped member's worktree and a refused start's, to their own lead alone, until the folder is gone", LIMIT, async () => {
   const lead = await ready({ ...OFFERS_FIRST, leaves: 'file' });
   await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   const [own, another] = ['a', 'b'].map(end => `0a1b2c3d-0000-4000-8000-00000000000${end}`);
   const as = id => ({ 'antigravity.google/conversation_id': id });
-  const start = fields => lead.call('start', request({ harness: 'fake', folder, ...fields }), { _meta: { ...as(own), 'antigravity.google/root_conversation_id': own } });
+  const start = (fields, id = own) => lead.call('start', request({ harness: 'fake', folder, ...fields }), { _meta: { ...as(id), 'antigravity.google/root_conversation_id': id } });
   const listed = async id => (await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: as(id) })).structuredContent.leftovers.map(({ name, branch, state }) => [name, branch, state]);
   await start({ name: 'refused', model: 'gone' });
   assert.match(await start({ name: 'worker', model: 'first', effort: 'low' }), /^Started worker/);
@@ -489,8 +489,13 @@ test("C75: the snapshot lists a stopped member's worktree and a refused start's,
   await lead.call('stop', { member: 'worker' }, { _meta: { ...as(own), 'antigravity.google/root_conversation_id': own } });
   assert.deepEqual(await listed(own), [['worker', 'worktree-worker', 'stopped'], refused]);
   assert.deepEqual(await listed(another), []);
+  const { leftovers } = JSON.parse((await lead.call('view', { section: 'leftovers' }, { _meta: { ...as(own), 'antigravity.google/root_conversation_id': own } })).split('\n')[1]);
+  assert.deepEqual(leftovers.map(({ name }) => name), ['worker', 'refused'], 'the lead reads the same');
   git(folder, 'worktree', 'remove', '--force', recordOf('worker').worktree);
   assert.deepEqual(await listed(own), [refused]);
+  git(folder, 'branch', '-D', 'worktree-worker');
+  assert.match(await start({ name: 'worker', model: 'first', effort: 'low' }, another), /^Started worker/);
+  assert.deepEqual([await listed(own), await listed(another)], [[refused], []], 'the folder is the other lead\'s live member\'s now');
 });
 
 const NO_EFFORT = 'Effort was not passed: this harness offers none for it.';

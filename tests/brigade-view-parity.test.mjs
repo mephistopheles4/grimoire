@@ -44,6 +44,7 @@ const record = (n, more = {}) => ({
   id: id(n), name: `session-${n}`, harness: 'codex', repository: 'acme/harbour', worktree: `/srv/crane/${n}`, issue: `HAR-${n}`, starter: CONNECTION, lead: CONNECTION,
   leadGone: false, depth: 1, child: { pid: 7, startedAt: 1, program: 'codex' }, state: 'working', stateAt: NOW - n * MINUTE, heartbeat: NOW, answered: [], ...more,
 });
+const LEFT = record(999, { state: 'stopped' });
 const card = (n, more = {}) => ({ title: `session-${n}`, work: `Work of ${n}`, settings: 'claude-opus-5-5 · high', status: 'working', since: NOW - n * MINUTE, ...more });
 const pull = (number, more = {}) => ({ number, title: `Pull ${number}`, state: 'open', additions: 10, deletions: 2, updatedAt: NOW - MINUTE, repo: 'acme/harbour', ...more });
 const entry = (n, more = {}) => ({ id: String(n), at: NOW - 1000 * MINUTE + n * 1000, level: 2, source: 'lead', waiting: false, work: `HAR-${n}`, question: `Which berth for ${n}?`, options: ['East', 'West'], pick: 'East', why: 'It is free.', undo: 'Move it.', revisit: '', answers: '', ...more });
@@ -172,7 +173,7 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
 
 async function snapshotOf(state, { moves }, { search, pages } = {}) {
   const who = { connection: CONNECTION, isOpen: true };
-  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [], figures: () => undefined };
+  const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined };
   const reports = openReports({ members });
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
   // As JSON, which is how it crosses to the service.
@@ -181,7 +182,9 @@ async function snapshotOf(state, { moves }, { search, pages } = {}) {
   const { sources } = reports.of(who);
   const gathered = viewOf({ ...sources, usage: { plans: () => [] } }, CONNECTION, LEAD, { search, historyPages: pages }, false);
   const failed = (what, problem) => assert.fail(`${what}: ${problem.message}`);
-  return openSnapshots(failed).seal('c'.repeat(32), 'page', { ...gathered, requests: [], ownerList: [] });
+  const snapshot = openSnapshots(failed).seal('c'.repeat(32), 'page', { ...gathered, requests: [], ownerList: [] });
+  assert.deepEqual(snapshot.leftovers.map(({ member }) => member), [LEFT.id], 'what the pane never showed comes through a seat too');
+  return snapshot;
 }
 
 /** What a surface draws of a snapshot, in the form of `paneOf`. */

@@ -103,6 +103,12 @@ test('C72: the page lists the worktrees left behind in a group that starts shut,
   assert.doesNotMatch(opened.seen(), /worktree-tide-tables/);
   await opened.press('Worktrees left behind4');
   assert.match(opened.seen(), /tide-tablesacme\/harbour · worktree-tide-tables · stopped .*Older ones are left out\./);
+  const whole = await openPage({ leftovers: [left] });
+  await whole.press('Worktrees left behind1');
+  assert.doesNotMatch(whole.seen(), /Older ones/);
+  const none = await openPage({ header: { ...headerOf(), omitted: [{ at: 'leftovers', kept: 0, total: 4, why: 'cap' }] }, leftovers: [] });
+  await none.press('Worktrees left behind4');
+  assert.match(none.seen(), /They are left out, as this page has too much to show\./);
   for (const leftovers of [[], undefined]) assert.doesNotMatch((await openPage({ leftovers })).seen(), /left behind/);
 });
 
@@ -129,6 +135,7 @@ test('C62: a section of another form is told of in its tab, and the rest still d
   const { seen: ofService } = await openPage({ header: headerOf({ sessions: 'cards[0].title came in a form that is not known here' }) });
   assert.match(ofService(), /Part of this tab can't be shown: cards\[0\]\.title came in a form that is not known here\./);
   assert.doesNotMatch(ofService(), /Ticks can't be read/);
+  assert.match((await openPage({ leftovers: [{ member: 7 }] })).seen(), /Part of this tab can't be shown: leftovers/);
 });
 
 test('each button of a card\'s member is one of its acts, and no look at the snapshot takes one', async () => {
@@ -1500,6 +1507,17 @@ test('C73: an input that came shorter as the view was over its size has no Allow
     await passed(1000);
     assert.ok(find(allow));
   }
+  assert.ok((await openPage({ ownerList: [entry('x'.repeat(2500))] })).find('Allow with a one-time pass'), 'a long one that came as ever');
+  // One that the page had whole stays so, until the service no longer has it.
+  const whole = `${'x'.repeat(900)}the end`;
+  const opened = await openPage({ ownerList: [entry(whole)] });
+  opened.snapshot.header = { ...headerOf(), omitted: [{ at: 'ownerList.input', kept: 0, total: 1, why: 'cap' }] };
+  opened.snapshot.ownerList = [{ ...entry(whole), input: whole.slice(0, 200) }];
+  await opened.passed(1000);
+  assert.ok(opened.seen().includes('the end') && opened.find('Allow with a one-time pass'));
+  opened.snapshot.ownerList = [entry('', { isKept: false, canAllow: false })];
+  await opened.passed(1000);
+  assert.doesNotMatch(opened.seen(), /the end/);
 });
 
 test('0033 claim 15: in the app an entry of the owner\'s list waits on you, with Allow after half a second and Leave', async () => {
