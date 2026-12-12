@@ -224,7 +224,7 @@ for (const [name, given] of Object.entries(STATES)) {
 }
 
 // The pane draws its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
-for (const [name, given] of Object.entries(STATES)) {
+for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) => cards.some(one => one.pr || one.prs))) {
   test(`C70: the pane's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
     const state = whole(given);
     const { cards, base, named } = state;

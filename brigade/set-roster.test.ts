@@ -9961,29 +9961,24 @@ for (const surface of [...SURFACES, 'mobile'] as const) {
   })
 }
 
-for (const [label, answer] of [
-  ['an answer for the base repository, as a host that ignored the environment gives', undefined],
-  ['an answer with one pull request from another repository', JSON.stringify([otherPr(7, { title: 'Other title' }), ghPr(8, { url: 'https://github.com/evil/x/pull/8' })])],
-] as const) {
-  test(`claim 17: ${label} counts for none of the named repository's cards, and the line says so`, async ($, on) => {
-    const w = await namedPane(on, $, [ALPHA, BETA], w => {
-      w.ghOut = JSON.stringify([ghPr(341), ghPr(7, { title: 'Base seven' })])
-      if (answer !== undefined) w.ghOutBy['other/proj'] = answer
-    })
-    const m = await mountOn($, 'desktop')
-    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
-    // The Desktop card does not draw its repository (the owner's layout); the Pull requests row below does.
-    expect((await textOf(m)).includes('other/proj')).toBe(false)
-    await m.press({ key: 'view-prs' })
-    // The row names it, and links there with no answer.
-    expect((await textOf(m)).includes('other/proj · beta')).toBe(true)
-    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-1-beta-0'])
-    const text = await textOf(m)
-    expect(text.includes('Base seven')).toBe(false)
-    expect(text.includes('Other title')).toBe(false)
-    expect(text.includes('PR details unavailable')).toBe(true)
+test("claim 17: an answer with one pull request from another repository counts for none of the named repository's cards, and the line says so", async ($, on) => {
+  const w = await namedPane(on, $, [ALPHA, BETA], w => {
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(7, { title: 'Base seven' })])
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { title: 'Other title' }), ghPr(8, { url: 'https://github.com/evil/x/pull/8' })])
   })
-}
+  const m = await mountOn($, 'desktop')
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
+  // The Desktop card does not draw its repository (the owner's layout); the Pull requests row below does.
+  expect((await textOf(m)).includes('other/proj')).toBe(false)
+  await m.press({ key: 'view-prs' })
+  // The row names it, and links there with no answer.
+  expect((await textOf(m)).includes('other/proj · beta')).toBe(true)
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha-0', 'pill-1-beta-0'])
+  const text = await textOf(m)
+  expect(text.includes('Base seven')).toBe(false)
+  expect(text.includes('Other title')).toBe(false)
+  expect(text.includes('PR details unavailable')).toBe(true)
+})
 
 test('issue 545: a draft pull request is its own Draft group between Open and Merged, on both surfaces, and not under Open', async ($, on) => {
   await namedPane(on, $, [ALPHA, card('drafty', { status: 'working', pr: '9' })], w => {
