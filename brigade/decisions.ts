@@ -46,7 +46,7 @@ export type DecisionEntry = {
 
 /** A session's decision log file. `next` only ever goes up, so an id is never reused. */
 export type DecisionLog = { kind: 'decisions'; v: 1; next: number; project: string | null; entries: DecisionEntry[] }
-/** One part of a session's decision archive (spec 0036, S3): a log's fields
+/** One part of a session's decision archive (ADR 0046): a log's fields
  *  with its own kind, holding entries moved out of the log. */
 export type ArchivePart = Omit<DecisionLog, 'kind'> & { kind: 'archive' }
 
@@ -59,7 +59,7 @@ export type MarksFile = { kind: 'marks'; v: 1; marks: Mark[] }
 
 export const MAX_ENTRIES = 500
 export const MAX_LOG_BYTES = 256 * 1024
-/** An archive part's caps (spec 0036, S3); the number of parts has none. */
+/** An archive part's caps (ADR 0046); the number of parts has none. */
 export const MAX_ARCHIVE_ENTRIES = 2000
 export const MAX_ARCHIVE_BYTES = 1024 * 1024
 export const MAX_MARKS = 2000
@@ -454,7 +454,7 @@ export function checkLog(raw: string): Checked<DecisionLog> {
   return 'error' in c ? c : { value: { ...c.value, kind: 'decisions' } }
 }
 
-/** An archive part's text (spec 0036, S3), held to `checkLog`'s rules with
+/** An archive part's text (ADR 0046), held to `checkLog`'s rules with
  *  the kind `archive`, so a log never reads as a part, nor a part as a log. */
 export function checkArchive(raw: string): Checked<ArchivePart> {
   const c = checkFile(raw, 'archive')
@@ -532,7 +532,7 @@ export type Unpaired = { unpaired?: 'none' | 'answered'; suffixed?: false }
  *  waiting one no entry answers, or an Owner, Pane or alarm one. Still over,
  *  the oldest Lead and Relayed entries that are no open wait and answer no
  *  kept entry move, unread or flagged, and come back as `moved` for the
- *  archive (spec 0036, S4). With nothing left to drop or move it refuses, and
+ *  archive (brigade-panel C9). With nothing left to drop or move it refuses, and
  *  the log given is never changed. An `answers`
  *  that names no open wait is not refused: the entry is written unpaired, with
  *  the id it named at the end of its question while there is room (brigade-panel C68). */
@@ -599,7 +599,7 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
       sizes.splice(i, 1)
     }
   }
-  // Spec 0036 S4.
+  // brigade-panel C9.
   const moved: DecisionEntry[] = []
   for (let i = 0; i < kept.length - 1 && !fits(); ) {
     const e = kept[i]!
@@ -617,10 +617,10 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
   return 'error' in serializeLog(next) ? { error: FULL } : { value: { log: next, entry, moved, ...marked } }
 }
 
-/** An append's refusal when nothing can drop or move (spec 0036, S7): fixed words the tool answers with. */
+/** An append's refusal when nothing can drop or move (brigade-panel C9): fixed words the tool answers with. */
 export const FULL = "the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab"
 
-// --- the archive (spec 0036) ------------------------------------------------------
+// --- the archive (brigade-panel C10) ------------------------------------------------------
 
 /** An archive part as the text the writer saves, measured against its caps. */
 export function serializeArchive(part: ArchivePart): Checked<string> {
@@ -629,7 +629,7 @@ export function serializeArchive(part: ArchivePart): Checked<string> {
 }
 
 /** The part without its Lead and Relayed entries the owner has marked read and
- *  not flagged (S5); the same part when none drop. */
+ *  not flagged; the same part when none drop. */
 export function pruneArchive(part: ArchivePart, read: ReadonlyMap<string, MarkState>, sid: string): ArchivePart {
   const entries = part.entries.filter(e => {
     const state = read.get(markKey(sid, e.id, e.at))
@@ -638,7 +638,7 @@ export function pruneArchive(part: ArchivePart, read: ReadonlyMap<string, MarkSt
   return entries.length === part.entries.length ? part : { ...part, entries }
 }
 
-/** What a move writes (S4.5): `newest`, the newest part again, and `added`, a
+/** What a move writes: `newest`, the newest part again, and `added`, a
  *  new part numbered one above it; each only when it is to be written. */
 export type ArchiveWrite = { newest?: ArchivePart; added?: ArchivePart }
 
@@ -661,7 +661,7 @@ export function archiveMove(
   return 'error' in serializeArchive(grown) ? { ...changed, added: fresh } : { newest: grown }
 }
 
-/** A session's log and its archive parts as the tab reads them (S6): the log
+/** A session's log and its archive parts as the tab reads them: the log
  *  first, then each part by its number, each entry once. An archived entry
  *  whose id the log or an earlier part holds is left out. */
 export function withArchive(
@@ -866,7 +866,7 @@ export function dropsLiveMark(
 // --- what the tab draws (S5.4) --------------------------------------------------
 
 /** One log as the pane read it: its session id, the writer's drawn name and the
- *  log; for one of the log's archive parts (spec 0036), its number as `part`. */
+ *  log; for one of the log's archive parts (brigade-panel C10), its number as `part`. */
 export type ReadLog = { sid: string; writer: string; log: DecisionLog; part?: number }
 /** One entry in the tab, with its log's session id and writer. */
 export type Row = { sid: string; writer: string; entry: DecisionEntry }
@@ -1101,7 +1101,7 @@ export function sourceLabel(e: DecisionEntry, writer: string, mine = false): str
 export type Level = 1 | 2 | 3
 // Level 3 was "Full throttle" until issue 464 renamed it "Turbo mode", and
 // "Turbo mode" until issue 496 renamed it "Turbo".
-// The levels' names are the pane's and the panel's both (docs/spec/0032-brigade-shared-view.md, S3).
+// The levels' names are the pane's and the panel's both (brigade-panel C40).
 import { LEVEL_NAMES } from './view-model.mjs'
 export { LEVEL_NAMES }
 /** A level as an option of the pane's entries: "1 Manual", "2 Auto", "3 Turbo". */
@@ -1126,8 +1126,8 @@ export function storedLevel(stored: unknown, sid: string): Level {
   return isRecord(own) ? levelFrom(own.level) : 1
 }
 
-/** What a reload puts back from this session's stored record (spec 0030,
- *  S5.2): the level, a 3's press time and a command's time and goal. A record
+/** What a reload puts back from this session's stored record (brigade-panel C4):
+ *  the level, a 3's press time and a command's time and goal. A record
  *  of `{ session, level, by, at, goal }` whose level is above 1 counts only
  *  when every field passes the check a press or a command applies on the way
  *  in; undefined means the reload resets. A record an older version wrote has

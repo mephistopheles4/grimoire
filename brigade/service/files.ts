@@ -1,6 +1,6 @@
-// What the Brigade service keeps in its data folder (docs/spec/0017-brigade-service.md,
-// S3.8 to S3.10): one dispatch record a member, the start log and the service log. Beside
-// them, one file a member with what it wrote (docs/spec/0026-brigade-member-messages.md, S2).
+// What the Brigade service keeps in its data folder (docs/spec/brigade-service/03-modules.md):
+// one dispatch record a member, the start log and the service log. Beside
+// them, one file a member with what it wrote (brigade-service C36).
 // Every write is synchronous, so they run one at a time.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -24,9 +24,9 @@ export type Request = {
   /** How long the input was before that cut. */
   inputLength: number
   options: string[]
-  /** The harness of the member that asks (docs/spec/0033-brigade-permission-policy.md, S3.3). */
+  /** The harness of the member that asks (brigade-service C26). */
   harness: string
-  /** When the service denies it unanswered (S4.5). */
+  /** When the service denies it unanswered. */
   deadline: number
   /** The input's line count. */
   lines: number
@@ -34,7 +34,7 @@ export type Request = {
   digest: string
 }
 
-/** Who answered a request: the lead, the owner, the owner's one-time pass, or the time (S4.6). A record saved before names a connection. */
+/** Who answered a request: the lead, the owner, the owner's one-time pass, or the time. A record saved before names a connection. */
 export type Answered = {
   id: string
   /** `owner` is a request the lead passed to the owner, which denied it at once. */
@@ -71,15 +71,15 @@ export type DispatchRecord = {
   /** The program the service runs for it, for a harness that has one. */
   child?: { pid: number; startedAt: number; program: string }
   /**
-   * The job id of a Claude Code member started before the move to ACP (docs/spec/0043-brigade-claude-on-acp.md, S8).
+   * The job id of a Claude Code member started before the move to ACP (ADR 0041).
    * No start writes one now: such a record loads as ended, and the pane matches it to a card's `bgId`.
    */
   job?: string
   /** Unused: which Claude Code config folder an old record's job was in, as a digest. Nothing reads it, and the loader keeps it so that such a record still loads. */
   config?: string
-  /** The id an ACP member's agent gave its session, which a resume opens again (docs/spec/0041-brigade-resume-acp-member.md, S3). For Codex it is also the chat the owner can open, which belongs to the member, not to a lead. */
+  /** The id an ACP member's agent gave its session, which a resume opens again (brigade-service C25). For Codex it is also the chat the owner can open, which belongs to the member, not to a lead. */
   session?: string
-  /** Unused: a Claude Code member started with the inbox hooks before the move to ACP (docs/spec/0042-brigade-inbox-for-every-member.md, S5). Nothing reads it, and the loader keeps it so that such a record still loads. */
+  /** Unused: a Claude Code member started with the inbox hooks before the move to ACP (ADR 0041). Nothing reads it, and the loader keeps it so that such a record still loads. */
   inbox?: true
   request?: Request
   answered: Answered[]
@@ -137,12 +137,12 @@ const isRecord = shape({
   'inbox?': v => v === true,
   'routineEnd?': count,
   'isTakenBack?': v => v === true,
-  // A record saved before spec 0033 has none of the last four (S3.5).
+  // A record saved before GRIM-209 has none of the last four.
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),
 })
 
-/** One line of the start log: a start, a takeover or a resume (docs/spec/0041-brigade-resume-acp-member.md, S4.6), refused or not, or a step of a request to rejoin (docs/spec/0038-brigade-rejoin.md, S5.6). */
+/** One line of the start log: a start, a takeover or a resume (brigade-service C25), refused or not, or a step of a request to rejoin (brigade-service C38). */
 export type StartLine = {
   act: 'start' | 'take_over' | 'rejoin' | 'resume'
   /** A request to rejoin, by its id. */
@@ -166,7 +166,7 @@ export type StartLine = {
 
 /**
  * A line of the service log that is no failure. It holds no input, title, reason or note. `end` and `integrity` are a
- * failed adapter install's, in fixed words (0043, S3.2).
+ * failed adapter install's, in fixed words (brigade-service C16).
  */
 export type Noted = { what: string; member?: string; surface?: string; request?: string; end?: string; integrity?: 'yes' | 'no' }
 
@@ -185,16 +185,16 @@ export type Files = {
   noted(line: Noted): void
   /** Removes the records and the messages of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
-  /** Writes the members a confirmed restart ends, for the next service to resume (0041, S6.1). Whether it was written. */
+  /** Writes the members a confirmed restart ends, for the next service to resume (brigade-service C98). Whether it was written. */
   saveResumes(resumes: Resume[]): boolean
   /** Reads and deletes what an earlier service left of them. A file that is malformed or older than 10 minutes answers none. */
   takeResumes(): Resume[]
 }
 
-/** One member a confirmed restart ends, to be resumed by the next service (0041, S6). */
+/** One member a confirmed restart ends, to be resumed by the next service (brigade-service C98). */
 export type Resume = { id: string; session: string }
 
-/** How long a list of members to resume counts after a restart wrote it (0041, S6.2). */
+/** How long a list of members to resume counts after a restart wrote it (brigade-service C98). */
 const RESUMES_MS = 10 * 60 * 1000
 const isResumes = shape({
   at: count,

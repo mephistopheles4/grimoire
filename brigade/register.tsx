@@ -445,7 +445,7 @@ const MENU_LOOK = { borderStyle: 'round', borderColor: '#8080802e', backgroundCo
 // The groups that start folded each time the pane opens.
 const STARTS_FOLDED = ['finished', 'd-flagged', 'd-history']
 // The line under the autonomy slider, what each level lets the lead do, is
-// LEVEL_LINES from view-model.mjs, the panel's words too (issue 496; spec 0032, S3.3).
+// LEVEL_LINES from view-model.mjs, the panel's words too (issue 496; brigade-panel C41).
 // The Decisions tab's search text, read again through its cap before use, and
 // a counter the decision reads move so the pane redraws: it carries no text.
 const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
@@ -607,8 +607,8 @@ async function readOpened(id: string, $: EngineInterface) {
   // The service writes the file in place, so one caught half-written leaves what was read before.
   return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
 }
-// The quiet-member watch's times and the last poll's matched rows (spec
-// 0006), in module memory only: a reload starts every window again.
+// The quiet-member watch's times and the last poll's matched rows (brigade-panel
+// C13), in module memory only: a reload starts every window again.
 const watch = newWatch()
 let quietRows: ReadonlyMap<string, readonly SessionRow[]> = new Map()
 
@@ -647,7 +647,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const cards = loadedCards
     const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
     const matched = matchRows(cards, rows, now)
-    // A test copy of the plugin has a service of its own (docs/spec/0017-brigade-service.md, S3.2), so its watch goes by that one's members.
+    // A test copy of the plugin has a service of its own (brigade-service C2), so its watch goes by that one's members.
     const root = $.plugin.root
     const isTest = await io.stat(`${root}${sepOf(root)}.git`).then(() => true, () => false)
     const testRoot = isTest ? ((await io.stat(root).catch(() => undefined))?.realPath ?? root) : undefined
@@ -664,7 +664,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     // The owner may have closed it or opened another meanwhile.
     if (openedMember?.id === wanted) openedMember = reread
     await redraw($)
-    // The quiet-member watch (spec 0006): the send and receive hooks match
+    // The quiet-member watch (brigade-panel C13): the send and receive hooks match
     // against this poll's rows, and a member idle with no report since the
     // lead's last message hands the lead one fixed note, not awaited.
     // A card is noted only once its submit lands with no drop, and only a
@@ -709,7 +709,7 @@ async function movesOf($: EngineInterface): Promise<Moves> {
 // reload starts it over, which costs one read per file. A read's error message
 // is dropped.
 
-// The decision archive's parts (spec 0036) are a third kind, each by its number.
+// The decision archive's parts (brigade-panel C10) are a third kind, each by its number.
 type Kind = 'decisions' | 'marks' | 'archive'
 const CAPS: Record<Kind, number> = { decisions: MAX_LOG_BYTES, marks: MAX_MARKS_BYTES, archive: MAX_ARCHIVE_BYTES }
 type KindFile = DecisionLog | MarksFile | ArchivePart
@@ -796,7 +796,7 @@ async function ownKind($: EngineInterface, at: Where, kind: Kind) {
 const heldKey = (kind: Kind, sid: string, part?: number) => (part === undefined ? `${kind} ${sid}` : `${kind} ${sid} ${part}`)
 
 // This session's archive parts as the path rule places them, from 1 up to the
-// first that is missing (spec 0036, S3), each with its stat for the cache.
+// first that is missing (ADR 0046), each with its stat for the cache.
 // `damaged` lists the parts refused as files, so a reader skips them and a
 // writer passes them by; `refused` is a refusal on the way to the folder, or the cap on damaged parts.
 async function ownParts($: EngineInterface, at: Where) {
@@ -867,7 +867,7 @@ async function readDecisions($: EngineInterface, live: () => boolean) {
         else if (got.value.kind === 'marks') next.marks.push({ sid: f.sid, file: got.value })
       }
     }
-    // This session's archive parts (spec 0036, S6), drawn with its log, each entry once.
+    // This session's archive parts (brigade-panel C10), drawn with its log, each entry once.
     const p = await ownParts($, at)
     if (!live()) return
     next.skipped += p.damaged.length + (p.refused ? 1 : 0)
@@ -981,8 +981,8 @@ async function writeMarksNow($: EngineInterface, rows: readonly Row[], state: 'r
     // The tab shows the mark at once; the next read finds the file again.
     held.delete(`marks ${at.id}`)
     tabRead = { ...tabRead, marks: [...tabRead.marks.filter(m => m.sid !== at.id), { sid: at.id, file: value }] }
-    // The parts holding an entry just marked lose what the owner read (spec
-    // 0036, S5), in the log's queue; the mark stands whatever the prune does.
+    // The parts holding an entry just marked lose what the owner read (brigade-panel
+    // C10), in the log's queue; the mark stands whatever the prune does.
     const keys = new Set(rows.map(r => markKey(r.sid, r.entry.id, r.entry.at)))
     const touched = tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined && l.log.entries.some(e => keys.has(markKey(l.sid, e.id, e.at))))
     if (touched.length > 0) void logTurn(() => pruneParts($, at, touched.map(l => l.part!))).then(() => drawAnew($)).catch(() => undefined)
@@ -1308,7 +1308,7 @@ const watchEnded = new Set<string>()
 // SECURITY.md, docs/brigade-pane.md and the threat model's detail page brigade.md (R6 and the engine-calls table)
 // give. Change them together. Past those, each may read up to MAX_ONE_READS pull requests by number (GRIM-419).
 const NAMED_RUNS = 5
-// The pull request watch (spec 0019): module memory, as above. The base
+// The pull request watch (brigade-panel C14): module memory, as above. The base
 // repository's reads are counted under the empty name.
 const prWatch = newPrWatch()
 // The lead's own turns, from the turn hooks, pane open or not: how many started,
@@ -1375,7 +1375,7 @@ async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
   }
 }
 
-// The watch's read of one repository (spec 0019). A failed run is a failed read, and so is one without a pull request
+// The watch's read of one repository (brigade-panel C14). A failed run is a failed read, and so is one without a pull request
 // that the snapshot calls open: an entry of another shape is left out, and the lead would have neither a note nor a
 // timer for it. The base run names no repository until its first good answer has, and then asks for that one.
 async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly ShownPr[]): Promise<readonly WatchedPr[]> {
@@ -1438,7 +1438,7 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
   }
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
-  // Through the lead relay, as every Brigade line (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1).
+  // Through the lead relay, as every Brigade line (brigade-panel C46).
   leadPost(
     $,
     note.text,
@@ -1865,7 +1865,7 @@ async function openTodoLink($: EngineInterface, id: string, parts: LinkParts) {
 // by `visitLinear` from constants, the slug the environment holds now and the
 // parsed identifier, goes to the host opener the card's Open in app uses
 // (`hostOpen`), as one argument with no shell. A plain link's checked address
-// (`visitPlain`, spec 0047) takes the same route. One press per to-do at a time,
+// (`visitPlain`, brigade-panel C29) takes the same route. One press per to-do at a time,
 // and one per address. Any failure shows the one fixed toast; a finished run
 // shows nothing, as explorer.exe exits 1 even when it hands the page on.
 async function openLinearLink($: EngineInterface, id: string, address: string) {
@@ -2507,7 +2507,7 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   }
   const now = await $.clock.now()
   // The marks are read only when the log is full and an entry must drop or
-  // move, so a read entry drops and is never archived (spec 0036, S4.4).
+  // move, so a read entry drops and is never archived (brigade-panel C9).
   const opts = { at: now, level: o.level, read: new Map<string, MarkState>(), sid: at.id, fixed: o.fixed }
   let r = appendEntry(log, raw, opts)
   if (('error' in r && r.error === FULL) || ('value' in r && r.value.moved.length > 0)) {
@@ -2563,7 +2563,7 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
 // the owner's level command, sets. The level is kept in plugin state, keyed by
 // this session's checked id, and a stored value of any other shape reads as 1.
 // A 3's press time and a command's goal live in this module, and are written
-// beside the level so a module reload puts them back (spec 0030): a record
+// beside the level so a module reload puts them back (brigade-panel C4): a record
 // that fails its check resets to 1 with a Pane entry. Every
 // change to the level takes turns behind one lock, so no read finds one half
 // set; the log writes they cause go through the log's queue outside the lock,
@@ -2666,7 +2666,7 @@ async function levelNow($: EngineInterface, sid: string): Promise<Level> {
 // press time, and any level ends a command, which `set` gives again for a
 // landing one, with a 3's new press time. The whole record is written, with
 // what this module now holds for the session, so a reload can put it back
-// (spec 0030, S5.1). Inside the lock.
+// (brigade-panel C4). Inside the lock.
 async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressAt?: number; command?: { at: number; goal: string } } = {}) {
   levelTurns++
   commanded.delete(sid)
@@ -3017,7 +3017,7 @@ async function forgetOtherLevels($: EngineInterface, sid: string) {
   })
 }
 
-// A module reload keeps the level (spec 0030, S5.2): the session id is read
+// A module reload keeps the level (brigade-panel C4): the session id is read
 // first (`levelSid` sets `lastLevelSid`), so no later read drops the command put
 // back, then the record for this
 // id is checked, and its press time and command go back into this module. A
@@ -3222,7 +3222,7 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
   return { result: contextLines(loadedCards, meters, await $.clock.now()).join('\n') }
 }
 
-// --- the Brigade service (docs/spec/0017-brigade-service.md, S5.2 and S5.3) --------
+// --- the Brigade service (docs/spec/brigade-service/03-modules.md) --------
 //
 // The start and stop tools are wrappers: each keeps its own guards and has the
 // service run the programs. The service's own tool takes `engine`, which its
@@ -3236,7 +3236,7 @@ async function askService($: EngineInterface, tool: 'start', args: Partial<Start
   return engineAnswer(await $.mcp.call(server.server, tool, args))
 }
 
-// --- the Brigade panel in a browser (docs/spec/0021-brigade-panel-browser.md, S5) --------
+// --- the Brigade panel in a browser (brigade-panel C31 and C102) --------
 //
 // The owner types /brigade browser, and the service opens the panel and gives this session a
 // seat in it, with which the mod fetches what the owner presses. What the page shows of this lead
@@ -3270,19 +3270,19 @@ async function askCopy($: EngineInterface, live: () => boolean) {
   await redraw($)
 }
 
-// --- Waiting on you: the owner's presses by the pane's key (docs/spec/0033-brigade-permission-policy.md, S5.2) ---
+// --- Waiting on you: the owner's presses by the pane's key (brigade-service C29) ---
 //
 // As it loads, before the session takes a prompt, the mod asks the service for this connection's
 // key, which the service gives once per connection and never again on it. The key is in this
 // module alone: a reload loses it, and the service then refuses a second one, so the pane says
 // Allow is off until the session starts again. A restart of the service does not: the mod renews
-// its key on the new connection with a proof its old key gives (docs/spec/0048-pane-key-survives-a-service-restart.md). While the pane is open the mod lists its members'
+// its key on the new connection with a proof its old key gives (brigade-service C30). While the pane is open the mod lists its members'
 // held requests and owner's-list entries, asks for an input only on a press of Show input, and
 // signs each press with an HMAC under the key (./owner-waits.ts). No model sees any of it.
 
 let paneKey: Uint8Array | undefined
 /** The secret this pane renews its key with after a restart of the service, in hex: the first comes from the first key, and each
- *  renewal the shim checked moves it on, as the shim's does (docs/spec/0048-pane-key-survives-a-service-restart.md, S3.7). */
+ *  renewal the shim checked moves it on, as the shim's does (brigade-service C30). */
 let renewSecret: string | undefined
 let keyLack: KeyLack | undefined = 'asking'
 let ownerWaits: Waiting[] = []
@@ -3350,11 +3350,11 @@ const isKeyRefusal = (said: string) => said.includes("connection's key") || said
 
 /** The key this pane held counts no more: the service holds none for its connection, or another
  *  key under it. After a restart of the service the list offers a nonce, and the mod renews its key
- *  with a proof its old key gives, which the lead's shim checks (docs/spec/0048-pane-key-survives-a-service-restart.md,
- *  S6.2). Otherwise it asks once at once. Either way it says Allow and Show input are off when that is refused. */
+ *  with a proof its old key gives, which the lead's shim checks (brigade-service C30).
+ *  Otherwise it asks once at once. Either way it says Allow and Show input are off when that is refused. */
 let keyGoing: Promise<void> | undefined
 
-/** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (spec 0048, S6.2). */
+/** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (brigade-service C30). */
 function keyGone($: EngineInterface): Promise<void> {
   const going: Promise<void> = keyGoing ?? keyGoneOnce($).then(() => undefined).finally(() => (keyGoing = undefined))
   keyGoing = going
@@ -3397,17 +3397,17 @@ async function keyGoneOnce($: EngineInterface) {
   await redraw($)
 }
 
-/** Whether the last list said this connection has a key, so the next one that says so after none is a change (spec 0048, S4.2). */
+/** Whether the last list said this connection has a key, so the next one that says so after none is a change (brigade-service C30). */
 let listHadKey = false
 
 /** The list says this connection has a key, and this pane holds none: someone else asked. One ask
- *  contests the connection, so no renewal follows a restart (spec 0048, S4.2 and S6.2). */
+ *  contests the connection, so no renewal follows a restart (brigade-service C30). */
 async function contestKey($: EngineInterface) {
   const got = await askPane($, { key: true }).catch(() => undefined)
   if (typeof got !== 'string') return
   try {
     const key = keyOf(JSON.parse(got).key)
-    // The service contests a connection whose key was asked twice, so a key got here renews none (spec 0048, S4.1).
+    // The service contests a connection whose key was asked twice, so a key got here renews none (brigade-service C30).
     if (key !== undefined) [paneKey, renewSecret, keyLack] = [key, undefined, undefined]
   } catch {
     // Not a key: the connection is contested, which is all this ask was for.
@@ -3424,7 +3424,7 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     if (list === undefined || !live()) return
     // The service holds no key for this connection, which is a new one: the pane asks at once, so no
     // model has it unraced. A reconnect after the service started again renews the key through the
-    // lead's shim (spec 0048); a connection whose key a model asked first is contested, and renews none.
+    // lead's shim (brigade-service C30); a connection whose key a model asked first is contested, and renews none.
     // A key whose tag is not the connection's was another connection's: after a restart of the lead's
     // shim a model may have asked first, and the pane's ask then contests it (S4.2). A run of keyGone
     // under way already asks, so the poll leaves the key to it.
@@ -3684,8 +3684,8 @@ async function browserCommand($: EngineInterface, origin: unknown): Promise<stri
   return (await openInBrowser($, { via: 'composer' })) ?? BROWSER_SAYS.failed
 }
 
-/** Who asked for the panel in a browser (docs/spec/0032-brigade-shared-view.md,
- *  S5): the owner's typed command, which the engine stamps `composer`, or the
+/** Who asked for the panel in a browser (ADR 0021):
+ *  the owner's typed command, which the engine stamps `composer`, or the
  *  owner's press on Open in browser while the engine lists and places this
  *  pane, the check a raise of the level needs. */
 type BrowserProof = { readonly via: 'composer' } | { readonly via: 'press'; readonly placed: true }
@@ -3721,7 +3721,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
   const before = browserSeat
   const ask = (isInPane: boolean, seat = before?.key) => askPage($, { config: at.config, browser: { open: { session: at.id, ...(isInPane && { isInPane }) }, ...(seat === undefined ? {} : { seat }) } })
   // In Claude Desktop the panel opens in its Browser pane, as the Incantation page does, and else
-  // in the default browser (spec 0021, S3.6). An older service gives no link and opens the
+  // in the default browser (docs/security/brigade.md, "The Brigade panel in a browser"). An older service gives no link and opens the
   // browser itself. When the pane refuses the link, the default browser opens, on the same seat.
   let answer = await ((await hasPane($)) ? ask(true) : ask(false))
   if (answer !== undefined && !('refused' in answer) && answer.link !== undefined && !(await showInPane($, answer.link))) answer = await ask(false, answer.seat ?? before?.key)
@@ -3746,7 +3746,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
 // no subagent, every verdict set_roster refuses, and offered by this module since
 // its last reload. Past them it stops the card's member through the Brigade
 // service's `stop`, by the member's id and not a job id
-// (docs/spec/0043-brigade-claude-on-acp.md, S7.2). A member started before the
+// (brigade-service C24). A member started before the
 // move is stopped the same way: the service ends it as `claude stop` does, by the
 // job id it kept (S8.1).
 
@@ -3808,8 +3808,8 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
 //
 // brigade/start.ts holds the rules; this is the wiring. The tool starts one
 // Claude Code member through the Brigade service, in a main checkout of the
-// repository, which the service checks (docs/spec/0043-brigade-claude-on-acp.md,
-// S7.1). It writes no file, no store key and no card: the lead writes the card
+// repository, which the service checks (docs/spec/brigade-service/03-modules.md).
+// It writes no file, no store key and no card: the lead writes the card
 // with set_roster. Starts take their guards and send their call one at a time,
 // through a queue of their own, so the names one tried are known to the next; the
 // service's answer, its install included, holds neither the queue nor a roster write.
@@ -3864,7 +3864,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     leads($)
     const checked = checkInputs(input)
     if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
-    // The member's lead is this session, by the Brigade id the service gives it, never by an app's title (spec 0055, S6.2).
+    // The member's lead is this session, by the Brigade id the service gives it, never by an app's title (brigade-panel C47).
     const leadId = await askLeadId($)
     if (typeof leadId === 'object') return refuseStart(NOT_CONNECTED.refused, NOT_CONNECTED.next)
     if (leadId === undefined) return refuseStart("lead: the Brigade service gave this session's lead id no answer", 'Call again; if it is refused again, tell the owner.')
@@ -3878,7 +3878,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 
 // The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
 // members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
-// fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
+// fetches and starts the member (brigade-panel C47).
 async function startRun($: EngineInterface, i: StartRequest, leadId: string, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
   // The lead's id rides in the engine facts, which only the mod sends; no input holds it.
@@ -3904,7 +3904,7 @@ async function startRun($: EngineInterface, i: StartRequest, leadId: string, con
   const answered = askService($, 'start', { ...inputs, harness: 'claude-code', engine })
     .catch(() => undefined)
     .then(answer => {
-      // The service ended, failed or was cut off before it answered (spec 0031 S2.2).
+      // The service ended, failed or was cut off before it answered.
       if (answer === undefined) return { result: mayHaveStarted('service', i.name) }
       if ('result' in answer) return answer
       if (isNew) attempted.delete(name)
@@ -3914,8 +3914,8 @@ async function startRun($: EngineInterface, i: StartRequest, leadId: string, con
   return { answered }
 }
 
-/** This session's Brigade lead id, asked of the service at each start, since `join_as_lead` can change it (spec 0055,
- *  S3.4 and S6.2). The mod's calls share the lead's connection, so the service answers the lead's own id. Undefined when
+/** This session's Brigade lead id, asked of the service at each start, since `join_as_lead` can change it (brigade-service C48).
+ *  The mod's calls share the lead's connection, so the service answers the lead's own id. Undefined when
  *  it gives none: an older service, or a failure. */
 async function askLeadId($: EngineInterface): Promise<string | typeof NOT_CONNECTED | undefined> {
   try {
@@ -4233,10 +4233,10 @@ export const register: Register = on => {
     $.session.id().then(id => writerSession(id), () => undefined)
     // After a reload Incantation's relay goes on with the listener this session started.
     void relayStart($).catch(() => undefined)
-    // And the Brigade lead's queue comes into this chat (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
+    // And the Brigade lead's queue comes into this chat (lead-relay.ts; brigade-panel C45).
     void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
-    // The pane's key, asked for first, so that no turn of a model runs before it (spec 0033,
-    // S5.2). A service that does not answer within 10 s leaves the pane with no Allow.
+    // The pane's key, asked for first, so that no turn of a model runs before it (brigade-service C29).
+    // A service that does not answer within 10 s leaves the pane with no Allow.
     let keyTimer: Timer | undefined
     await Promise.race([askPaneKey($), new Promise<void>(res => (keyTimer = $.clock.after(10000, () => res())))]).catch(() => undefined)
     keyTimer?.cancel()
@@ -4252,7 +4252,7 @@ export const register: Register = on => {
     await warningStart($)
     await clearOldFolders($)
     // A module reload keeps the stored level, its time and a command's goal
-    // when its record passes its check (spec 0030), and otherwise resets a
+    // when its record passes its check (brigade-panel C4), and otherwise resets a
     // level above 1 to 1 with a Pane entry, before any read starts. What the
     // module knew of the level starts over, as it does in a reload's fresh module.
     pressedAt.clear()
@@ -4586,7 +4586,7 @@ export const register: Register = on => {
   })
 
   // The lead's message by the service's own `send` (GRIM-298), the way a lead
-  // reaches a member or another lead on every harness (spec 0055, S8.5): a
+  // reaches a member or another lead on every harness (brigade-panel C16): a
   // delivered one ends that member's waiting line, owes the roster an update
   // and moves the quiet watch's window, as a message tool send does. The
   // service holds the cold rule itself (COLD WAKE). The call goes on unchanged.
@@ -4671,7 +4671,7 @@ export const register: Register = on => {
       await pressLevel($, Number(stop[1]) as Level, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)
       return { element: e.element }
     }
-    // Open in browser (spec 0032, S5): the same proof of the owner as a raise
+    // Open in browser (ADR 0021): the same proof of the owner as a raise
     // of the level, the pane listed and placed, or the press opens nothing.
     if (e.element === 'browser') {
       if (await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)) {
@@ -4680,7 +4680,7 @@ export const register: Register = on => {
       }
       return { element: e.element }
     }
-    // Waiting on you's buttons (spec 0033, S5.2), matched whole: the act and the id the service gave.
+    // Waiting on you's buttons (brigade-service C29), matched whole: the act and the id the service gave.
     const wait = parseWaitKey(e.element)
     if (wait !== undefined) {
       await pressWait($, wait.act, wait.id)
@@ -4852,7 +4852,7 @@ export const register: Register = on => {
           await openLinearLink($, item.id, address)
           return { element: e.element }
         }
-        // A plain link (spec 0047, S4.3): visitPlain parses the link again and goes only
+        // A plain link (brigade-panel C29): visitPlain parses the link again and goes only
         // for the checked address the button was drawn for.
         const plain = visitPlain(current.todos, i, slugged, word)
         if (plain !== undefined) await openLinearLink($, item.id, plain)
@@ -5018,7 +5018,7 @@ export const register: Register = on => {
     const awayRows = awayTitles(awayNow, awayRowsOf(cards, said))
     const hidden = new Set([...dismissedNow, ...awayRows])
     // Which card is hidden and where a moved one goes stay the pane's (its stores, its
-    // poll); the Sessions groups, their order and Dismiss come from the shared view (spec 0032, S4).
+    // poll); the Sessions groups, their order and Dismiss come from the shared view (brigade-panel C41).
     const placed = groupCards(all, hidden, moves, waitHidden)
     const sessions = sessionsView({
       surface: pointer ? 'desktop' : 'terminal',
@@ -5027,7 +5027,7 @@ export const register: Register = on => {
       ),
       // A to-do done or ticking is out of Waiting on you, by the pane's own lists.
       todos: todos.map(t => ({ done: waitingCount([t], done, ticks) === 0 })),
-      // The members' held requests and owner's-list entries, which the service lists (spec 0033, S5.2).
+      // The members' held requests and owner's-list entries, which the service lists (brigade-service C29).
       requests: ownerWaits.length,
       hidden: awayRows.length,
     })
@@ -5051,7 +5051,7 @@ export const register: Register = on => {
     // A ticked to-do stays in the list, crossed out, until the sweep moves it.
     const open = todos.map((t, i) => ({ t, i })).filter(({ t }) => !ticked.has(t.id))
     // Waiting on you holds the members' requests that wait on the owner and the owner's to-dos
-    // (issue 545, row 11; issue 581; spec 0033, S5.2): an idle card draws in Working, so this
+    // (issue 545, row 11; issue 581; brigade-service C29): an idle card draws in Working, so this
     // never claims a reason it lacks.
     const waiting = sessionGroup('waiting')?.count ?? 0
     // The count on the left of the top row, the status strip and the to-do bar:
@@ -5290,7 +5290,7 @@ export const register: Register = on => {
     // reply or hand off (issue 581).
     // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
     const opens = (c: Card) => appLink(c, undefined) !== undefined || canOpenSaid(said.of(c))
-    // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
+    // What a member wrote, under its card (brigade-panel C35): a
     // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
     const messagesOf = (member: ViewMember | undefined, place: string) => {
       if (member === undefined) return null
@@ -5314,7 +5314,7 @@ export const register: Register = on => {
                 ))}
               </Box>
             ))}
-          {/* The panel in a browser is there on Windows alone (spec 0021). */}
+          {/* The panel in a browser is there on Windows, macOS and Linux (ADR 0021). */}
           {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
         </Box>
       )
@@ -5594,7 +5594,7 @@ export const register: Register = on => {
           </Box>
         )
       // The actions: in the terminal always shown; an idle card has
-      // no Dismiss there (canDismiss, spec 0032 S3.3). Desktop has the menu instead.
+      // no Dismiss there (canDismiss, brigade-panel C41). Desktop has the menu instead.
       const offersDismiss = canDismiss(markLook.word, 'terminal')
       const actions =
         pointer ? null : canOpen || offersDismiss ? (
@@ -5854,7 +5854,7 @@ export const register: Register = on => {
 
     // A to-do: its checkbox (its own key), its text and, for one that names a
     // session the pane can open, Open.
-    // A text of a member's, its input above all, drawn whole (spec 0033, S5.2): every character,
+    // A text of a member's, its input above all, drawn whole (brigade-service C29): every character,
     // no cut or collapse, each hidden one as an escape in the error colour, a line per line feed.
     const whole = (raw: string, key: string, dim = false) =>
       drawnInput(raw).lines.map((pieces, n) => (
@@ -5935,7 +5935,7 @@ export const register: Register = on => {
       // issue). A Linear identifier (the-pact#580) draws its label alone with no workspace; with a
       // slug set it is the same button on Desktop and the engine's Link on the built address
       // elsewhere, and with none it is that label as plain text, with no press and no address.
-      // A plain link (spec 0047, S4.3) draws as a Linear link with a slug does: its label is its
+      // A plain link (brigade-panel C29) draws as a Linear link with a slug does: its label is its
       // host in full, then the start of its path; its address is the checked one, a button on
       // Desktop and the engine's Link elsewhere.
       const linkParts = parseLink(t.link)
@@ -6671,7 +6671,7 @@ export const register: Register = on => {
                 </Button>
               </Box>
             )}
-            {/* The panel in a browser is there on Windows, macOS and Linux (spec 0021, S3.5), as
+            {/* The panel in a browser is there on Windows, macOS and Linux (ADR 0021), as
                 `/brigade browser` is; a lead's pane knows its records folder. */}
             {recordsAt !== undefined && (
               <Box marginTop={1} flexDirection="column">

@@ -1,5 +1,5 @@
-// The pull requests of the Brigade panel (docs/spec/0020-brigade-panel-antigravity.md,
-// S4 and claim 10): when the service runs `gh`, how, and what each lead is told. Most
+// The pull requests of the Brigade panel (docs/spec/brigade-panel/03-modules.md):
+// when the service runs `gh`, how, and what each lead is told. Most
 // tests give it a runner of their own in place of `gh`, and a clock.
 
 import { after, beforeEach, test } from 'node:test';

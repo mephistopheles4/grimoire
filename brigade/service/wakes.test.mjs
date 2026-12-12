@@ -1,4 +1,4 @@
-// Automatic idle and PR wake notes for Antigravity leads (docs/spec/0049-brigade-panel-wake-notes.md, S8 C1 to C7).
+// Automatic idle and PR wake notes for Antigravity leads (brigade-panel C17).
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -424,7 +424,7 @@ test('C5, C6 & C7: status({ note }) guards across hosts/siblings/non-strings, va
   // Calling open_brigade as Antigravity model arms openedViaTool even if panel never opens.
   await lead.call('open_brigade', {}, ofModel(A));
   const pausedBeforeAttach = await lead.call('status', {}, ofModel(A));
-  // A lead's status opens with its Brigade id (spec 0055, T2's change).
+  // A lead's status opens with its Brigade id (brigade-service C47).
   assert.match(pausedBeforeAttach, /^You are Brigade lead [0-9a-f]{32}\. No members\. Automatic wake notes are paused while the Brigade panel is closed\.$/);
 
   // Start worker & add a real waiting permission request while paused -> status({ request: reqId }) must NOT include pause line!
@@ -470,7 +470,7 @@ test('C5, C6 & C7: status({ note }) guards across hosts/siblings/non-strings, va
 
   const codex = await connect(at, { folder });
   await codex.ask('initialize', CODEX);
-  // A Codex chat has wake notes of its own now (spec 0055, S5.2), and still cannot check another conversation's.
+  // A Codex chat has wake notes of its own now (brigade-panel C42 to C45), and still cannot check another conversation's.
   const codexCheck = await codex.call('status', { note: wakeId }, ofChat(B));
   assert.match(codexCheck.split('\n')[0], /^Wake note check: unverified/);
   assert.deepEqual((await codex.ask('tools/call', { name: 'panel_wake_sent', arguments: { id: wakeId, how: 'taken' }, _meta: { thread_id: B, threadId: B } })).structuredContent, {});
@@ -647,7 +647,7 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.deepEqual((await liveWaitPoll).structuredContent, {});
 
   // Stop & flush both members so live members = 0 for isolated restart test; verify a flood of leads with no page does NOT evict A!
-  // This flood used Codex chats while Codex had no page. A Codex chat now keeps wake state of its own (spec 0055, S5.2),
+  // This flood used Codex chats while Codex had no page. A Codex chat now keeps wake state of its own (brigade-panel C42 to C45),
   // so a flood of them is a flood of real leads; what still holds is that callers with no page leave A's state alone.
   await lead.call('stop', { member: 'worker' }, ofModel(A));
   await lead.call('stop', { member: 'peer' }, ofModel(A));
@@ -752,7 +752,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   const leads = openLeads({ folder: at.folder, prune: () => {} });
   const membersStub = { of: () => [] };
 
-  // Direct openPanel() guard check even outside MCP list filter: only an Antigravity or Codex page delivers (spec 0055, S5.2).
+  // Direct openPanel() guard check even outside MCP list filter: only an Antigravity or Codex page delivers (brigade-panel C42 to C45).
   const panel = openPanel({
     folder: at.folder,
     leads,
@@ -940,7 +940,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   pulls.close();
 });
 
-// --- the lead's queue through the page (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1 to S5.3, claim 9) ---
+// --- the lead's queue through the page (brigade-panel C44) ---
 
 const C = '0a1b2c3d-0000-4000-8000-00000000000c';
 const CODEX = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
@@ -949,7 +949,7 @@ const ENTRY = /^\[brigade\] Brigade inbox, message (\d+)\. It is the sender's ow
 /** The inbox entries handed out beside a model's answer, as their texts. */
 const pulled = given => given.content.slice(1).map(({ text }) => /^Brigade inbox, message \d+\. [^\n]*\n\n([\s\S]*)$/.exec(text)?.[1]).filter(Boolean);
 
-test("0055 claim 9: the Antigravity page takes each inbox entry out, it leaves only on the page's taken, and after three failed tries it goes to the pull", async () => {
+test("brigade-panel C42: the Antigravity page takes each inbox entry out, it leaves only on the page's taken, and after three failed tries it goes to the pull", async () => {
   await serve();
   const lead = await app();
   const id = LEAD_ID.exec(await lead.call('status', {}, ofModel(A)))[1];
@@ -985,7 +985,7 @@ test("0055 claim 9: the Antigravity page takes each inbox entry out, it leaves o
   assert.deepEqual((await lead.ackWake('m9', 'taken')).structuredContent, {});
 });
 
-test('0055 claim 9: with no page for over a minute the pull takes over, and wake notes come through the same page loop without counting toward the 20', async t => {
+test('brigade-panel C44: with no page for over a minute the pull takes over, and wake notes come through the same page loop without counting toward the 20', async t => {
   await serve();
   const lead = await app();
   const id = LEAD_ID.exec(await lead.call('status', {}, ofModel(A)))[1];
@@ -1013,7 +1013,7 @@ test('0055 claim 9: with no page for over a minute the pull takes over, and wake
   assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))), ['Late.']);
 });
 
-test('0055 claim 9: the Codex page delivers with the code its sentence names, and a newer chat of the same lead takes the queue', async () => {
+test('brigade-panel C43: the Codex page delivers with the code its sentence names, and a newer chat of the same lead takes the queue', async () => {
   await serve();
   const codex = await connect(at, { folder });
   await codex.ask('initialize', CODEX);

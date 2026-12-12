@@ -1,6 +1,6 @@
-// What the Brigade service reads of folders (docs/spec/0017-brigade-service.md):
-// whether one lies in another and whether one is a checkout (S3.2 and S3.5), and whether a member may start from
-// one (S3.6): a main checkout, reached by no link, whose origin is the repository
+// What the Brigade service reads of folders (docs/spec/brigade-service/03-modules.md):
+// whether one lies in another and whether one is a checkout, and whether a member may start from
+// one: a main checkout, reached by no link, whose origin is the repository
 // the start names.
 
 import { lstatSync, realpathSync, statSync } from 'node:fs'

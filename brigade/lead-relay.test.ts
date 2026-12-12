@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { leadPost, SAID_WHILE_WORKING, tellFolders, WAKE_HEAD, wakeLine } from './lead-relay.ts'
 
-// The Brigade lead relay (lead-relay.ts; docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2 and S5.3, claim 10),
+// The Brigade lead relay (lead-relay.ts; brigade-panel C45),
 // driven the way a Claude Code lead meets it: the service answers the mod's queue call, turns and tool calls go by,
 // and the engine takes or refuses prompts. Runs under `claude plugin test .`. Every test ends with the session's end,
 // so the next one starts bare.

@@ -1,8 +1,8 @@
 // What the mod reports of its lead to the Brigade service, and the calls for the panel in a browser
-// (docs/spec/0021-brigade-panel-browser.md, S5). The writes are register.tsx's. No runtime import
+// (brigade-panel C31 and C102). The writes are register.tsx's. No runtime import
 // from the engine, and erasable syntax, so Node can run it as it is. `askPage` is its call through
 // ./service-client.ts, also for the Incantation page (./voice-page.ts), and `showInPane` the one way into Claude
-// Desktop's Browser pane for both pages (spec 0021, S3.6; incantation C27).
+// Desktop's Browser pane for both pages (docs/security/brigade.md, "The Brigade panel in a browser"; incantation C27).
 
 import type { EngineInterface } from 'claude-code'
 import {

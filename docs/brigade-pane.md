@@ -182,8 +182,8 @@ and History, and an archived entry you mark read and do not flag leaves the arch
 archive over 192 KiB the tab draws the oldest entries first, and a line at its
 foot says how many are left out until you review those (since GRIM-444). Open
 questions and their answers never move. Only a log full of open questions and
-the pane's own entries (Owner, Pane and alarm) still refuses, and then the lead acts at level 1 (spec
-0036).
+the pane's own entries (Owner, Pane and alarm) still refuses, and then the lead acts at level 1
+(brigade-panel C9).
 
 Since 0.91.0 a question in this lead's own log and the Relayed entry that
 answers it, both unread, show on one card in To review. Since 0.132.0 that
@@ -225,7 +225,7 @@ press"). A compaction keeps the level, whether a press or a command set it
 (since 0.116.0). A new lead session starts at 1, and so does
 a clear and a resume. A reload of the mod, as a plugin update or
 `/reload-plugins` brings, keeps the level, how and when it was set and a
-command's goal (since 0.282.0, spec 0030; the update to 0.282.0 itself still
+command's goal (since 0.282.0, brigade-panel C4; the update to 0.282.0 itself still
 resets once); a reload that finds a stored record it cannot put back resets to
 1 and is logged as "Pane". Showing the pane again no longer resets it. A reset that
 cannot be logged is said on the pane and tried again. The lead reads its level

@@ -1,4 +1,4 @@
-// The Claude Code leads in the browser panel (docs/spec/0021-brigade-panel-browser.md, S5).
+// The Claude Code leads in the browser panel (brigade-panel C31 and C102).
 // Such a lead's mod keeps its state and its level, and reports them signed with its pane key
 // (./reports.ts). A seat carries none of it: once the owner typed `/brigade browser`, the mod has
 // one here to open the page and to fetch the owner's presses, through `status` calls with an
@@ -124,7 +124,7 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     giveUp(seat)
   }
 
-  /** With `isInPane`, the link is in the answer, for the mod to give to Claude Desktop's Browser pane (spec 0021, S3.6). */
+  /** With `isInPane`, the link is in the answer, for the mod to give to Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
   async function open(who: Caller, lead: unknown, own: Seat | undefined, isInPane: boolean): Promise<BrowserAnswer | { refused: string }> {
     if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
     if (!isInPane && !web.canOpen()) return { said: WEB_SAYS.unsupported }

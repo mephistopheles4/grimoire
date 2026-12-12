@@ -1,6 +1,6 @@
-// Codex chats as leads (docs/spec/0022-brigade-panel-codex.md, S4): whose call it is, through
+// Codex chats as leads (brigade-service C11): whose call it is, through
 // the service's pipe, and what the shim that Codex starts says and answers, through a shim
-// process. The claim numbers are that spec's S12.
+// process. The claim numbers are spec 0022's, which Git keeps (docs/spec/README.md).
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -206,7 +206,7 @@ test('claim 7: two chats on one connection, and two on two, see and steer their 
     assert.deepEqual(lines.find(line => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
     assert.equal(await who.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`);
     assert.equal(await who.call('status', { request: waiting }, ofChat(id)), `Refused: ${REFUSALS.request}.`);
-    // Spec 0042: send is any session's.
+    // ADR 0040: send is any session's.
     for (const tool of ['read', 'wait', 'stop']) assert.equal(await who.call(tool, { member: 'ofa', message: 'x' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`, tool);
     assert.equal(await who.call('take_over', { member: 'ofa' }, ofChat(id)), `Refused: ${REFUSALS.leadConnected}.`);
   }
@@ -406,7 +406,7 @@ test('claims 12 and 14: open_brigade counts for a call that names its chat and g
   assert.deepEqual((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).structuredContent, { counts });
 });
 
-// --- what the owner presses (S6) ---
+// --- what the owner presses ---
 
 const said = async given => whyOf((await given).content[0].text);
 /** A worker of chat A that waits for a permission. */

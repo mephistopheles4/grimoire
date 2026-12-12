@@ -9,9 +9,9 @@ import {
 } from './routine.ts'
 
 // The members the Brigade service started, as the pane draws them: one for each
-// dispatch record in the service's data folder (docs/spec/0017-brigade-service.md,
-// S5.7; brigade/service/files.ts writes them). The pane draws every member from its
-// record, a Claude Code one included (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+// dispatch record in the service's data folder (docs/spec/brigade-service/03-modules.md;
+// brigade/service/files.ts writes them). The pane draws every member from its
+// record, a Claude Code one included.
 // No engine or Node import.
 //
 // A record also holds a member's permission request, which is the member's own
@@ -92,7 +92,7 @@ export function folderId(path: string): string {
 }
 
 /**
- * The data folder of the service that a copy of the plugin uses (S3.2): the one that
+ * The data folder of the service that a copy of the plugin uses: the one that
  * every installed copy shares, or a test copy's own. `testRoot` is the real path of a
  * test copy's root. The name is short, because the service's socket file lies in it.
  */

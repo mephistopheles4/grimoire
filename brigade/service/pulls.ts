@@ -1,5 +1,5 @@
-// The pull requests the Brigade panel shows (docs/spec/0020-brigade-panel-antigravity.md,
-// S4): the service asks `gh` about those on the rosters of the leads whose panels are
+// The pull requests the Brigade panel shows (docs/spec/brigade-panel/03-modules.md):
+// the service asks `gh` about those on the rosters of the leads whose panels are
 // looked at, and tells each lead of its own alone. What `gh` answered is kept in memory.
 
 import { memberOf } from '../dispatch.ts'

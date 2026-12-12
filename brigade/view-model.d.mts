@@ -1,5 +1,5 @@
 // The types of view-model.mjs, for the mod's TypeScript and the plugin's
-// strict validation, which reads no JavaScript (docs/spec/0032-brigade-shared-view.md, S3.1).
+// strict validation, which reads no JavaScript (brigade-panel C40).
 
 export type StatusLook = { glyph: string; word: string; color: string; cls: string; group: 'working' | 'finished' }
 export type Surface = 'desktop' | 'terminal' | 'panel'

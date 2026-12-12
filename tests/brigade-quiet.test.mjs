@@ -1,4 +1,4 @@
-// The quiet-member watch (spec 0006), tested at its own seam: brigade/quiet.ts
+// The quiet-member watch (brigade-panel C13), tested at its own seam: brigade/quiet.ts
 // holds the rules with no engine import. The wiring (the send and receive
 // hooks, the poll's submit) runs in brigade/set-roster.test.ts.
 
@@ -137,7 +137,7 @@ test('C4: a new send re-arms the member; busy then idle again inside one window 
   assert.equal(quietCheck(w, cards, at('idle', 50 + 2 * GRACE_MS), 50 + 10 * GRACE_MS), undefined, 'new window noted once');
 });
 
-test("0055 S8.5: the service's send names a card by the member id its bgId holds, and another id records nothing", () => {
+test("the service's send names a card by the member id its bgId holds, and another id records nothing", () => {
   const w = newWatch();
   const id = '0123456789abcdef'.repeat(2);
   const cards = [card('build-1', { bgId: id })];
@@ -284,7 +284,7 @@ test('C4: a send to the listed name [ref] form moves the window', () => {
   assert.ok(quietCheck(w, cards, matched, 6 * GRACE_MS));
 });
 
-// Spec 0006 S13 (GRIM-221): a member the Brigade service runs, seen through its dispatch record.
+// brigade-panel C13 (GRIM-221): a member the Brigade service runs, seen through its dispatch record.
 const { recordRows, UNREACHED_MS } = await import('../brigade/quiet.ts');
 // A service holds it and beats it, unless a test says when its heartbeat stopped.
 const member = (name, state, stateAt, harness = 'codex', heartbeat = Number.MAX_SAFE_INTEGER) => ({ id: `id-${name}`, name, harness, repository: 'o/r', issue: '1', state, stateAt, heartbeat });
@@ -297,7 +297,7 @@ const pollRecords = (w, cards, members, now, complete = true, matched = new Map(
 const READ_TAIL = quietNote(['a'], true).slice(quietNote(['a']).length);
 const hasRead = note => READ_TAIL !== '' && note.endsWith(READ_TAIL);
 
-test('C12, 0043 S7.5: a working card whose Codex, Antigravity or Claude Code member went idle, done or failed is noted once after the grace, with the read sentence', () => {
+test('C12, brigade-panel C13: a working card whose Codex, Antigravity or Claude Code member went idle, done or failed is noted once after the grace, with the read sentence', () => {
   for (const [state, harness] of [['idle', 'codex'], ['done', 'antigravity'], ['failed', 'codex'], ['idle', 'claude-code']]) {
     const w = newWatch();
     const cards = [card('build-1', { since: 0 })];
@@ -332,7 +332,7 @@ test('GRIM-298: the note names a member seen through its record by its title and
   assert.ok(note.includes(`build-1 (member ${id})`), note);
 });
 
-test('C12, 0043 S7.5: no note while starting, working, waiting or stopped, and a Claude Code record adds a row as any other does', () => {
+test('C12: no note while starting, working, waiting or stopped, and a Claude Code record adds a row as any other does', () => {
   for (const state of ['starting', 'working', 'waiting', 'stopped']) {
     const cards = [card('build-1', { since: 0 })];
     assert.equal(pollRecords(newWatch(), cards, [member('build-1', state, 0)], 10 * GRACE_MS), undefined, state);
@@ -364,7 +364,7 @@ test('C17: a Codex member with no roster card is noted by its name once a read s
   assert.ok(pollRecords(w, [], [member('cx-1', 'done', 20 * GRACE_MS)], 21 * GRACE_MS), 'its next turn');
   // A reload: the member had ended before the first read.
   assert.equal(pollRecords(newWatch(), [], [member('cx-1', 'idle', 0)], 10 * GRACE_MS), undefined, 'not seen live');
-  // A stopped member and one a roster card holds get no card of the watch's own; a Claude Code member gets one as a Codex one does (0043, S7.5).
+  // A stopped member and one a roster card holds get no card of the watch's own; a Claude Code member gets one as a Codex one does (brigade-panel C13).
   const w2 = newWatch();
   const cards = [card('carded', { since: 0, status: 'idle' })];
   const members = [member('cc', 'working', 0, 'claude-code'), member('st', 'stopped', 0), member('carded', 'working', 0)];

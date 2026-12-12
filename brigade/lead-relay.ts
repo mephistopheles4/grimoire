@@ -10,7 +10,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
-// The Brigade lead's queue, into a Claude Code chat (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2 and S5.3), the
+// The Brigade lead's queue, into a Claude Code chat (brigade-panel C45), the
 // way voice-relay.ts brings Incantation's heard lines in. In Codex and Antigravity the Brigade page does it.
 //
 //   1. The loop holds one call for this lead's queue at a time: `status({ engine: { config, queue: { wait: true } } })`,

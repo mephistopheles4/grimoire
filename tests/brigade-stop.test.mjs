@@ -1,6 +1,6 @@
 // The stop tool (issue 516; ADR 0016). brigade/stop.ts holds its envelope and its
 // words with no engine import. The tool stops a member through the Brigade service,
-// by the member and not a job id (docs/spec/0043-brigade-claude-on-acp.md, S7.2).
+// by the member and not a job id (brigade-service C24).
 // brigade/register.tsx wires the tool to the engine, and the later tests here
 // read its text for that wiring, and for what the mod must no longer hold: a
 // removal command (but for ADR 0078's one), a window, the typed cleanup commands, or the other package's name.
@@ -25,7 +25,7 @@ const between = (from, to) => {
 // The statements of a slice: each line trimmed, comments and blank lines left out.
 const live = text => text.split('\n').map(l => l.trim()).filter(l => l !== '' && !l.startsWith('//'));
 
-test("C2, 0043 S7.2: the stop tool refuses a subagent, keeps its guards, and past them stops the card's member through the service's stop, by its id: it reads no session file and runs nothing", () => {
+test("C2, brigade-service C24: the stop tool refuses a subagent, keeps its guards, and past them stops the card's member through the service's stop, by its id: it reads no session file and runs nothing", () => {
   const stop = between('async function stopBackground', '// end stopBackground');
   // Every live line, in order, up to each refusal's fixed rule: no guard can be commented out and no exit added.
   const lines = live(stop).map(l => l.replace(/return refuseStop\(.*\)$/, 'return refuseStop(…)'));
@@ -110,7 +110,7 @@ test('C1, C2: the mod holds no window, no cleaner, no archive hook and no typed 
   assert.ok(!fs.existsSync(new URL('../brigade/cleanup.ts', import.meta.url)));
   assert.ok(!fs.existsSync(new URL('../brigade/gate.ts', import.meta.url)));
   // The cleaner's home read is gone, and so is the folders list's (issue 579): the one
-  // home-folder read left finds the Brigade service's records (spec 0017, S5.7); the other
+  // home-folder read left finds the Brigade service's records (brigade-panel C34); the other
   // finds the owner's own gh folder for the pane's gh runs (GRIM-204).
   const reads = register.split('\n').filter(line => /\$\.env\.get\('(?:HOME|USERPROFILE)'\)/.test(line));
   assert.deepEqual(reads.map(line => line.trim().split('(')[0]), ['const folder = recordsFolder', 'const home = windows ? await $.env.get']);

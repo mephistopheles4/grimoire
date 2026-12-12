@@ -86,7 +86,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   const window = {
     parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
     matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
-    // URL is the browser's own WHATWG parser; the panel's link check reads an address with it (spec 0047).
+    // URL is the browser's own WHATWG parser; the panel's link check reads an address with it (brigade-panel C29).
     ResizeObserver: class { observe() {} }, innerHeight: 500, innerWidth: 800, TextEncoder, URL, getComputedStyle: () => ({ lineHeight: '19px' }),
     setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
     clearTimeout: id => clock.timers.delete(id),

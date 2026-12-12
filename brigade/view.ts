@@ -9,7 +9,7 @@ import {
 } from './decisions.ts'
 import type { Meter, Pair, PrState, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
 import type { View as LeadView, ViewCard, ViewMember, ViewRow } from './view-shape.mjs'
-// The rules both the pane and the panel draw by (docs/spec/0032-brigade-shared-view.md, S3).
+// The rules both the pane and the panel draw by (brigade-panel C40).
 import { SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
 
 export { STATUS, ageText, resetsIn, statusOf }
@@ -981,7 +981,7 @@ export function visitLinear(todos: ReadonlyArray<{ id: string; link?: unknown }>
   return linearPress(item.link, slugValue, word)
 }
 
-/** A plain link button's press (spec 0047, S4.3): the to-do's link parsed again
+/** A plain link button's press (brigade-panel C29): the to-do's link parsed again
  *  from the roster as it is now, and its checked address kept only if the
  *  button's digest is the one of that address. A GitHub link, a tracker key, a
  *  refused address and a link changed since the draw give undefined. */

@@ -1,5 +1,5 @@
-// The tools a lead gets with the Brigade panel (docs/spec/0020-brigade-panel-antigravity.md,
-// S3.4, S6.2 and S6.3), as the client is told of them: the lead's own four, and the
+// The tools a lead gets with the Brigade panel (docs/spec/brigade-panel/03-modules.md),
+// as the client is told of them: the lead's own four, and the
 // panel's, which the app hides from the model.
 
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
@@ -164,8 +164,8 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
 /** All the tools that go with the panel, as each app is told of them. */
 export const TOOLS_FOR: { [host in Host]: Tool[] } = {
   antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
-  // The way into a browser is none of those that spec 0022 (S6.1) gives Codex. Its page delivers the lead's queue as
-  // Antigravity's does (spec 0055, S5.2).
+  // The way into a browser is not offered in Codex. Its page delivers the lead's queue as
+  // Antigravity's does (brigade-panel C42 to C45).
   codex: [...LEAD_TOOLS, ...APP_TOOLS]
     .filter(({ name }) => name !== 'panel_open_browser')
     .map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),

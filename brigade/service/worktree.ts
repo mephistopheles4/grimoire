@@ -1,5 +1,5 @@
 // The worktree of a member whose program the service runs itself
-// (docs/spec/0017-brigade-service.md, S4.3): made from the fetched default branch,
+// (brigade-service C14): made from the fetched default branch,
 // locked while the member lives, with its packages installed from the lockfile.
 // The fetch and the install (ADR 0043, brigade-service C76) go by the mod's own
 // rules in ../start.ts.
@@ -125,7 +125,7 @@ export async function unlockWorktree(folder: string, id: string): Promise<void> 
 }
 
 /**
- * Locks a member's worktree again under its id, for a resume (docs/spec/0041-brigade-resume-acp-member.md, S5.2).
+ * Locks a member's worktree again under its id, for a resume (brigade-service C25).
  * True when it is locked by that id afterwards: git refuses a worktree another lock holds.
  */
 export async function lockWorktree(folder: string, worktree: string, id: string): Promise<boolean> {

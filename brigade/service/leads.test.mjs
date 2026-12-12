@@ -1,6 +1,6 @@
-// The lead state (docs/spec/0020-brigade-panel-antigravity.md, S3): the files of each
+// The lead state (docs/spec/brigade-panel/03-modules.md): the files of each
 // lead, through `openLeads`, and who a conversation is and what it may steer, through
-// the service's pipe. The claim numbers are that spec's S11.
+// the service's pipe. The claim numbers are spec 0020's, which Git keeps (docs/spec/README.md).
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -232,7 +232,7 @@ test('claim 5: at level 3 a new to-do needs an open waiting entry', async () => 
 const stamped = (i, over = {}) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '', ...over });
 const plantFull = (lead, over) => plant(lead, 'decisions', { kind: 'decisions', v: 1, next: MAX_ENTRIES + 1, project: null, entries: Array.from({ length: MAX_ENTRIES }, (_, i) => stamped(i, over?.(i))) });
 
-test('claim 5, spec 0036 C1 and C2: a full log drops what the owner has read, moves the rest to the archive, and refuses only when nothing can go', () => {
+test('claim 5: a full log drops what the owner has read, moves the rest to the archive, and refuses only when nothing can go', () => {
   const leads = leadsIn();
   plantFull(A);
   leads.setAutonomy(A, 3, 'GRIM-1');
@@ -251,7 +251,7 @@ test('claim 5, spec 0036 C1 and C2: a full log drops what the owner has read, mo
   assert.deepEqual(leads.logDecision(B, entry()), { error: FULL });
 });
 
-test('spec 0036 C5, C6: archived entries are reviewed and marked as the log\'s own, and one read is pruned from its part', () => {
+test('archived entries are reviewed and marked as the log\'s own, and one read is pruned from its part', () => {
   const leads = leadsIn();
   plantFull(A);
   leads.logDecision(A, entry());
@@ -267,7 +267,7 @@ test('spec 0036 C5, C6: archived entries are reviewed and marked as the log\'s o
   assert.equal(leads.toReview(A).value.total, 0);
 });
 
-test('spec 0036 C8: a damaged part is never written, and the next number takes the moved entries', () => {
+test('a damaged part is never written, and the next number takes the moved entries', () => {
   const leads = leadsIn();
   plantFull(A);
   plant(A, 'archive-1', '{');
@@ -333,7 +333,7 @@ test('claim 7: with a log that takes no entry the level goes down and never up',
   assert.equal(leads.autonomy(A).level, 1);
 });
 
-/** A log at its byte cap whose entries are all open waits, so nothing can drop or move (spec 0036, S7). */
+/** A log at its byte cap whose entries are all open waits, so nothing can drop or move (brigade-panel C9). */
 const fullLog = () => {
   const log = { kind: 'decisions', v: 1, next: 1, project: null, entries: [] };
   const room = () => 256 * 1024 - Buffer.byteLength(JSON.stringify(log));
@@ -449,7 +449,7 @@ test('claim 6: two conversations on one connection steer their own members alone
     assert.deepEqual((await seen(app, params)).ofa, { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
     assert.match(await app.call('status', { request: waiting }, params), /^Refused: request/);
     assert.match(await app.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, params), /^Refused: you did not start/);
-    // send is any session's to any live member (spec 0042, S3.1).
+    // send is any session's to any live member (brigade-service C18).
     for (const tool of ['read', 'wait', 'stop']) assert.match(await app.call(tool, { member: 'ofa', message: 'x' }, params), /^Refused: you did not start/, tool);
     assert.match(await app.call('take_over', { member: 'ofa' }, params), /^Refused: that member's lead is still connected/);
   }
@@ -481,7 +481,7 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
   await members.close();
 });
 
-test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s (docs/spec/0033-brigade-permission-policy.md, S4.6)', async () => {
+test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s (brigade-service C32)', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
   const app = members.caller({ folder });
   const call = (tool, args, who) => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);

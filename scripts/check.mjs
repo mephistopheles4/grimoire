@@ -1186,7 +1186,7 @@ const keyFail = (where, key, set) => fail(`${shown(`${where} holds "${key}"`)}, 
 for (const key of Object.keys(plugin)) if (!PLUGIN_KEYS.has(key)) keyFail('.claude-plugin/plugin.json', key, PLUGIN_KEYS);
 for (const key of Object.keys(mkt)) if (!MARKET_KEYS.has(key)) keyFail('.claude-plugin/marketplace.json', key, MARKET_KEYS);
 for (const p of mkt.plugins) for (const key of Object.keys(p)) if (!MARKET_ENTRY_KEYS.has(key)) keyFail(`.claude-plugin/marketplace.json "${String(p.name)}"`, key, MARKET_ENTRY_KEYS);
-// The one MCP server (docs/spec/0017-brigade-service.md, S5.1): the Brigade
+// The one MCP server (docs/spec/brigade-service/03-modules.md): the Brigade
 // service's shim, which Claude Code starts in every session of an installer. The
 // manifest names the file that registers it, and the file is compared as text, so
 // another server, command, argument or variable fails. It is no root .mcp.json:
@@ -1199,7 +1199,7 @@ if (plugin.mcpServers !== undefined) {
   else if (!existsSync(registered) || readFileSync(registered, 'utf8').trim() !== MCP_TEXT) fail('brigade/mcp.json is not the one line that registers the Brigade service — Claude Code runs what it names in every session. To change it, change MCP_TEXT in rule 6c of scripts/check.mjs.');
 }
 // Antigravity installs the same root as a plugin of its own, so that the skills
-// and the service are one copy (docs/spec/0017-brigade-service.md, S7). It reads
+// and the service are one copy (docs/spec/brigade-service/03-modules.md). It reads
 // its manifest first in .antigravity-plugin/, and its servers only in
 // mcp_config.json at the root, which Claude Code does not load. Both manifests
 // carry one name and one version, because the service tells an older copy from a
@@ -1245,7 +1245,7 @@ for (const e of readdirSync(root)) {
   const twin = [ANTIGRAVITY_MCP, ANTIGRAVITY_HOOKS].find(file => caseTwin(e, file));
   if (twin) fail(`${shown(e)} at the root is ${twin} in another case — an install that folds case loads it, and the check reads only ${twin}. Rename it.`);
 }
-// Codex installs the same root too (docs/spec/0022-brigade-panel-codex.md, S8).
+// Codex installs the same root too (CONTRIBUTING.md).
 // Without its manifest it reads .claude-plugin/plugin.json, which is not made for
 // it. The empty "hooks" is there because Codex else reads hooks/hooks.json, which
 // is Claude Code's. The registration is compared as text, as the two others are.

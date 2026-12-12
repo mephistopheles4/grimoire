@@ -1,5 +1,5 @@
 // A page's way out, and the only file that knows the page is an MCP App, and in which app
-// (docs/spec/0020-brigade-panel-antigravity.md, S7.2, and 0022-brigade-panel-codex.md, S7). The
+// (docs/spec/brigade-panel/03-modules.md). The
 // Brigade panel and the voice page in ../voice use it. The panel in a browser has browser.js instead.
 //
 // connectHost({ name, inputs, isVouched, startsOver }) takes the page's name for the app, what goes
@@ -18,7 +18,7 @@
 //   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came. A later one goes to `late`.
 //   canSend()                   whether this page sends here. Without it there is no `send`.
-//   canDeliver(isVouched)       whether the lead's queue may come into the chat here (spec 0055, S5.2).
+//   canDeliver(isVouched)       whether the lead's queue may come into the chat here (brigade-panel C42 to C45).
 //   isLink(url), open(url)      whether an address may be opened, and whether it was.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost(page) {
@@ -163,7 +163,7 @@ function connectHost(page) {
     }).observe(document.documentElement);
   });
 
-  // Spec 0047, S4.3: any https address with a named host, no userinfo and no port, read back
+  // brigade-panel C29: any https address with a named host, no userinfo and no port, read back
   // unchanged. The service builds each address from a checked parse; this is the page's own check.
   const isLink = url => {
     if (typeof url !== 'string' || !url.startsWith('https://')) return false;

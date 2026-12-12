@@ -1,5 +1,5 @@
-// Automatic idle and pull request wake notes for Antigravity and Codex leads (docs/spec/0049-brigade-panel-wake-notes.md;
-// docs/spec/0055-brigade-lead-in-the-brigade.md, S5.1, opens them to Codex).
+// Automatic idle and pull request wake notes for Antigravity and Codex leads (brigade-panel C17;
+// brigade-panel C44, opens them to Codex).
 // Holds per-lead activity, member transitions, PR watch state, and verification marks in memory alone.
 
 import { randomInt } from 'node:crypto'
@@ -136,7 +136,7 @@ type LeadWake = {
   current?: CurrentWake
 }
 
-/** The apps whose Brigade page takes wake notes into the chat (spec 0055, S5.2). */
+/** The apps whose Brigade page takes wake notes into the chat (brigade-panel C42 to C45). */
 const isPageHost = (host: string | undefined): boolean => host === 'antigravity' || host === 'codex'
 const isTerminalWake = (state: State): state is EndedState => state === 'idle' || state === 'done' || state === 'failed'
 const isRunning = (state: State | undefined): boolean => state === 'starting' || state === 'working' || state === 'waiting'

@@ -185,7 +185,7 @@ test('claim 4: a read Relayed answer never drops while the waiting entry it answ
   log = appendEntry(log, input({ source: 'relayed', answers: '1' }), { at: NOW + 1, level: 1, read: new Map() }).value.log;
   for (let i = 2; i < MAX_ENTRIES; i++) log = appendEntry(log, input(), { at: NOW + i, level: 1, read: new Map() }).value.log;
   // Only the answer is read: the waiting entry is unread, so nothing may drop;
-  // the answered wait moves to the archive (spec 0036), and its answer stays.
+  // the answered wait moves to the archive (brigade-panel C10), and its answer stays.
   const read = new Map([[markKey(SID, '2', NOW + 1), 'read']]);
   const r = appendEntry(log, input(), { at: NOW + 999, level: 1, read, sid: SID });
   assert.deepEqual(r.value.moved.map(e => e.id), ['1']);
@@ -196,7 +196,7 @@ test('claim 4: a read Relayed answer never drops while the waiting entry it answ
   assert.deepEqual(both.value.log.entries.slice(0, 1).map(e => e.id), ['2']);
 });
 
-test('claim 4: an unread, flagged or unanswered waiting entry never drops; a flagged one moves to the archive instead (spec 0036)', () => {
+test('claim 4: an unread, flagged or unanswered waiting entry never drops; a flagged one moves to the archive instead (brigade-panel C10)', () => {
   const log = logOf(MAX_ENTRIES, i => (i % 3 === 0 ? { waiting: true, pick: '' } : {}));
   // Every entry is read, but each is flagged or an unanswered waiting one.
   const read = new Map(log.entries.map(e => [markKey(SID, e.id, e.at), e.waiting ? 'read' : 'flagged']));
@@ -270,7 +270,7 @@ test('claim 4 (#497): past the byte cap, a fixed append drops read lead entries,
     log = a.value.log;
   }
   const owner = { ...input({ why: wide, question: wide }), source: 'owner' };
-  // Nothing read: since spec 0036 the oldest unread lead entry moves to the archive, and the Pane entry stays.
+  // Nothing read: since the archive the oldest unread lead entry moves to the archive, and the Pane entry stays.
   const unread = appendEntry(log, owner, { at: NOW + 99999, level: 1, read: new Map(), sid: SID, fixed: true });
   assert.deepEqual(unread.value.moved.map(e => e.id), ['2']);
   assert.equal(unread.value.log.entries[0].source, 'pane');
@@ -289,7 +289,7 @@ test('claim 4: past the byte cap, read entries drop until the log fits', () => {
   let first;
   for (let i = 0; ; i++) {
     const a = appendEntry(log, input({ why: wide, question: wide }), { at: NOW + i, level: 1, read: new Map(), sid: SID });
-    // The first append that would move (spec 0036) is where the cap starts.
+    // The first append that would move (brigade-panel C10) is where the cap starts.
     if (a.value.moved.length > 0) {
       first = i;
       break;
@@ -1462,12 +1462,12 @@ test('GRIM-25 claim 7: an answer to an open wait pairs as at the base', () => {
   assert.equal(d.logAnswer(BASE, [], r.value), BASE);
 });
 
-// --- spec 0036: the archive -----------------------------------------------------------------
+// --- brigade-panel C10: the archive -----------------------------------------------------------------
 
 const { FULL, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_BYTES, checkArchive, serializeArchive, archiveMove, pruneArchive, withArchive } = d;
 const partOf = (entries, next = 1 + Math.max(0, ...entries.map(e => Number(e.id)))) => ({ kind: 'archive', v: 1, next, project: null, entries });
 
-test('0036 C1: a full log of unread entries moves its oldest to the archive and logs the new one', () => {
+test('a full log of unread entries moves its oldest to the archive and logs the new one', () => {
   const log = logOf(MAX_ENTRIES);
   const r = appendEntry(log, input(), { at: NOW + 999, level: 3, read: new Map(), sid: SID });
   assert.ok('value' in r, JSON.stringify(r.error));
@@ -1480,7 +1480,7 @@ test('0036 C1: a full log of unread entries moves its oldest to the archive and 
   assert.deepEqual(appendEntry(logOf(2), input(), { at: NOW + 9, level: 1, read: new Map() }).value.moved, []);
 });
 
-test('0036 C2: read, unflagged entries drop and are never moved; flagged and unread ones move', () => {
+test('read, unflagged entries drop and are never moved; flagged and unread ones move', () => {
   const log = logOf(MAX_ENTRIES);
   const read = new Map([[markKey(SID, '1', NOW), 'flagged'], [markKey(SID, '2', NOW + 1), 'read']]);
   const r = appendEntry(log, input(), { at: NOW + 999, level: 1, read, sid: SID });
@@ -1499,7 +1499,7 @@ test('0036 C2: read, unflagged entries drop and are never moved; flagged and unr
   assert.ok(new TextEncoder().encode(serializeLog(big).value).length <= MAX_LOG_BYTES);
 });
 
-test("0036 C2, C8: open waits and their answers never move; with nothing else, it refuses in S7's words", () => {
+test("open waits and their answers never move; with nothing else, it refuses in the fixed words", () => {
   let log = logOf(1, () => ({ waiting: true, pick: '' }));
   log = appendEntry(log, input({ source: 'relayed', answers: '1' }), { at: NOW + 1, level: 1, read: new Map() }).value.log;
   // Entry 3 is an open wait; entry 1 is answered by 2.
@@ -1521,7 +1521,7 @@ test("0036 C2, C8: open waits and their answers never move; with nothing else, i
   assert.equal(serializeLog(waits).value, before);
 });
 
-test('0036 C3: a part is a decision log of kind archive, held to its own strict check and caps', () => {
+test('a part is a decision log of kind archive, held to its own strict check and caps', () => {
   const entries = logOf(3).entries;
   const part = partOf(entries);
   const text = serializeArchive(part).value;
@@ -1534,7 +1534,7 @@ test('0036 C3: a part is a decision log of kind archive, held to its own strict 
   assert.ok('error' in serializeArchive(partOf(many)));
 });
 
-test('0036 C3, C4: archiveMove adds to the newest part, keeps ids and marks, prunes it, leaves out copies, and opens a new part past the caps', () => {
+test('brigade-panel C10: archiveMove adds to the newest part, keeps ids and marks, prunes it, leaves out copies, and opens a new part past the caps', () => {
   const log = logOf(6);
   const [e1, e2, e3, e4, e5, e6] = log.entries;
   const o = { next: 7, project: null, read: new Map([[markKey(SID, '1', e1.at), 'read'], [markKey(SID, '2', e2.at), 'flagged']]), sid: SID };
@@ -1585,7 +1585,7 @@ test('brigade-panel C100: a report holds the oldest of an archive over its room,
   assert.ok('value' in d.checkArchive(JSON.stringify({ ...joined, kind: 'archive' })));
 });
 
-test('0036 C5: pruneArchive drops archived entries read and not flagged, and gives back the same part when none drop', () => {
+test('pruneArchive drops archived entries read and not flagged, and gives back the same part when none drop', () => {
   const entries = logOf(4).entries;
   const part = partOf(entries);
   const read = new Map([[markKey(SID, '1', entries[0].at), 'read'], [markKey(SID, '2', entries[1].at), 'unflagged'], [markKey(SID, '3', entries[2].at), 'flagged']]);
@@ -1595,7 +1595,7 @@ test('0036 C5: pruneArchive drops archived entries read and not flagged, and giv
   assert.equal(pruneArchive(part, new Map([[markKey(OTHER, '1', entries[0].at), 'read']]), SID), part);
 });
 
-test("0036 C6: withArchive draws the log and its parts as one session's, each entry once", () => {
+test("brigade-panel C10: withArchive draws the log and its parts as one session's, each entry once", () => {
   const log = logOf(5);
   const [e1, e2, e3] = log.entries;
   const kept = { ...log, entries: log.entries.slice(1) };

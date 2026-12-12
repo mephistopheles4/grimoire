@@ -50,7 +50,7 @@ export async function readCardSessions(memory: CardMemory, cards: readonly Card[
   const [sessions, compactAt, installs] = [await readSessions(config, files), await readCompactWindow(config, files), await listInstalls(config, '', files)]
   if (!sessions) return
   const matched = matchRows(cards, sessions.rows, now)
-  // A Claude Code member that no session file names has its transcript found by its record (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+  // A Claude Code member that no session file names has its transcript found by its record (brigade-service C97).
   const rows = cards.flatMap(card => {
     const named = matched.get(card.title)
     if (named) return named.map(row => ({ ...row, name: card.title }))

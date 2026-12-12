@@ -1,7 +1,7 @@
-// The pane's key (docs/spec/0033-brigade-permission-policy.md, S5.2), the service's part, through
+// The pane's key (brigade-service C29), the service's part, through
 // its pipe: a Claude Code lead's mod asks for one key on its connection, lists what waits on the
 // owner, is shown an input with a nonce, and presses with an HMAC under the key. The claim numbers
-// are that spec's S10. What the pane draws is tested in brigade/set-roster.test.ts, and the panels in tests/brigade-panel.test.mjs.
+// are spec 0033's, which Git keeps (docs/spec/README.md). What the pane draws is tested in brigade/set-roster.test.ts, and the panels in tests/brigade-panel.test.mjs.
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -333,13 +333,13 @@ test('S5.2: after the service started again, a lead\'s own connection gets no ke
   assert.deepEqual(given, [false]);
 });
 
-// --- Spec 0048: the pane's key survives a restart of the service. The claim numbers are that spec's S11. ---
+// --- brigade-service C30: the pane's key survives a restart of the service ---
 
 const RENEWS = { paneKey: 1, renews: 1 };
 const AGAIN = { ...RENEWS, again: true, canRenew: true };
 const secretOf = key => renewSecretOf(keyOf(key));
 const renewMac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
-/** A shim's check (spec 0048, S5.3), under `secret`, once per connection. */
+/** A shim's check (brigade-service C30), under `secret`, once per connection. */
 const shimCheck = secret => {
   let isAnswered = false;
   return ({ nonce, mac: sent }) => {
@@ -355,7 +355,7 @@ async function renew(client, secret, nonce) {
   return client.pane({ key: true, renew: { nonce: given, mac: renewMac(secret, given) } });
 }
 
-test('0048 S3: the secret, the next secret, the proof and the key tag match fixed values, so a shim and a mod of different builds agree', () => {
+test('the secret, the next secret, the proof and the key tag match fixed values, so a shim and a mod of different builds agree', () => {
   // Worked out apart from pane-key.ts, with node:crypto alone.
   const key = keyOf('ab'.repeat(32));
   const first = renewSecretOf(key);
@@ -365,7 +365,7 @@ test('0048 S3: the secret, the next secret, the proof and the key tag match fixe
   assert.equal(keyTagOf(key), '5ed235e53dce214a');
 });
 
-test('0048 claims 1 and 3: after a restart the mod renews its key through the shim\'s check, the shim is told the first secret before the key\'s answer, and each renewal moves the secret on with no line', async () => {
+test('after a restart the mod renews its key through the shim\'s check, the shim is told the first secret before the key\'s answer, and each renewal moves the secret on with no line', async () => {
   const first = await serve();
   const one = await lead(RENEWS);
   const { key } = await one.pane({ key: true });
@@ -407,7 +407,7 @@ test('0048 claims 1 and 3: after a restart the mod renews its key through the sh
   assert.match((await renew(third, next)).key, /^[0-9a-f]{64}$/);
 });
 
-test('0048 claim 2: a wrong proof, a stale nonce, a second try or a shim that says no gives no key, with the renew refusal; a plain ask gets given', async () => {
+test('a wrong proof, a stale nonce, a second try or a shim that says no gives no key, with the renew refusal; a plain ask gets given', async () => {
   await serve();
   const old = 'cd'.repeat(32);
   // A plain ask on a reconnect is refused as today, and spends no try.
@@ -443,7 +443,7 @@ test('0048 claim 2: a wrong proof, a stale nonce, a second try or a shim that sa
   assert.equal(await model.pane({ key: true, renew: { nonce: m, mac: renewMac(secretOf(old), m) } }, null), refused(REFUSALS.config));
 });
 
-test('0048 claim 2: a shim that does not answer the check within 5 seconds gives no key', { timeout: 20000 }, async () => {
+test('a shim that does not answer the check within 5 seconds gives no key', { timeout: 20000 }, async () => {
   await serve();
   const old = 'cd'.repeat(32);
   const silent = await lead(AGAIN, { check: () => undefined });
@@ -452,7 +452,7 @@ test('0048 claim 2: a shim that does not answer the check within 5 seconds gives
   assert.ok(Date.now() - started >= 4500, 'it waited for the shim');
 });
 
-test('0048 claim 4: a second key ask on a connection that gave a key contests it, and the shim is told to forget its secret', async () => {
+test('brigade-service C30: a second key ask on a connection that gave a key contests it, and the shim is told to forget its secret', async () => {
   const first = await serve();
   // A model asks first, and the mod's ask comes second: the connection is contested.
   const one = await lead(RENEWS);
@@ -471,7 +471,7 @@ test('0048 claim 4: a second key ask on a connection that gave a key contests it
   assert.equal(await again.pane({ key: true, renew: { nonce: 'ab'.repeat(16), mac: 'cd'.repeat(32) } }), refused(PANE_KEY_REFUSALS.given));
 });
 
-test('0048 claim 5: an older shim or a reconnect with no secret gets no control line, no nonce and no key, as today', async () => {
+test('an older shim or a reconnect with no secret gets no control line, no nonce and no key, as today', async () => {
   await serve();
   const older = await lead({ paneKey: 1 });
   const { key } = await older.pane({ key: true });
@@ -485,7 +485,7 @@ test('0048 claim 5: an older shim or a reconnect with no secret gets no control 
   assert.equal(await odd.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
 });
 
-test('0048 claim 7: no file the service writes, its log included, holds a key or a renewal secret', async () => {
+test('no file the service writes, its log included, holds a key or a renewal secret', async () => {
   const first = await serve();
   const one = await lead(RENEWS);
   const { key } = await one.pane({ key: true });

@@ -1,10 +1,10 @@
-// The Brigade panel's side of the service (docs/spec/0020-brigade-panel-antigravity.md, S6,
-// and for Codex docs/spec/0022-brigade-panel-codex.md, S5 and S6):
+// The Brigade panel's side of the service (docs/spec/brigade-panel/03-modules.md,
+// and for Codex docs/spec/brigade-panel/03-modules.md):
 // its page, the lead's tools that go with it, and the tools that only the page may call.
 // The owner's presses come through here, and the chat's model may press as well, as the lead and
 // never as the owner: allowing a request, answering an entry on the owner's list and setting the
 // level stay the owner's (`isOwnersPress`). A page in a browser has signed in
-// (docs/spec/0021-brigade-panel-browser.md, S4).
+// (brigade-panel C31).
 
 import { createHash } from 'node:crypto'
 import { entryKey, LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
@@ -110,10 +110,10 @@ const wroteMark = ({ messages }: Kept) => {
 
 /** How long the page's wait for its next line lasts when no wake engine runs, as the engine's own does. */
 const NEXT_MS = 20 * 1000
-/** The pages that deliver a lead's queue into its chat (spec 0055, S5.2). */
+/** The pages that deliver a lead's queue into its chat (brigade-panel C42 to C45). */
 const isDeliveringHost = ({ host }: Caller) => host === 'antigravity' || host === 'codex'
 
-/** How long the pop-out's answer has to reach the page in the pane before the new page ends it (spec 0021, S3.6). */
+/** How long the pop-out's answer has to reach the page in the pane before the new page ends it (docs/security/brigade.md, "The Brigade panel in a browser"). */
 const POP_OUT_MS = 200
 
 /** By lead, the requests that a page was shown. */
@@ -158,13 +158,13 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return [{ uri: PANEL_URI, mimeType: MIME, text: page.replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
   }
 
-  /** What a Codex chat is told to vouch for: the lines that begin with this service's tag and code (spec 0055, S5.2). */
+  /** What a Codex chat is told to vouch for: the lines that begin with this service's tag and code (brigade-panel C42 to C45). */
   const code = randomMark(6)
   /** The tag each line the page takes into the chat begins with. In Codex it carries the code the owner's sentence names. */
   const tagOf = (who: Caller) => (who.host === 'codex' ? `[brigade ${code}]` : '[brigade]')
 
   /**
-   * The page's wait for the next line of its lead's queue (spec 0055, S5.1 and S5.2): an entry of the lead's inbox when
+   * The page's wait for the next line of its lead's queue (brigade-panel C44): an entry of the lead's inbox when
    * one may go, else the next wake note, cut short when a message comes to the inbox.
    */
   async function nextForChat(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
@@ -195,7 +195,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return entry() ?? {}
   }
 
-  // --- the lead's own tools (S3.4 and S6.2) ---
+  // --- the lead's own tools ---
 
   async function callOfLead(tool: string, who: Caller, args: Args, meta: unknown): Promise<PanelAnswer> {
     const from = members.leadOf(who, meta, tool)
@@ -232,7 +232,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
   }
 
-  // --- the panel's tools (S6.3): who asks, for a page in the app ---
+  // --- the panel's tools: who asks, for a page in the app ---
 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
     const isModel = isOfModel(meta)
@@ -267,7 +267,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       if (typeof args.id !== 'string' || args.id === '' || !['taken', 'refused', 'silent', 'deferred'].includes(args.how as string)) {
         return { refused: PANEL_REFUSALS.input }
       }
-      // An entry of the lead's inbox has its number after `m`; any other id is a wake note's (spec 0055, S5.3).
+      // An entry of the lead's inbox has its number after `m`; any other id is a wake note's (brigade-service C54).
       const entry = /^m([1-9][0-9]{0,8})$/.exec(args.id)
       if (entry) members.delivered(who, from.lead, Number(entry[1]), args.how as WakeOutcome)
       else wakes?.sent(who.connection, from.lead, args.id, args.how as WakeOutcome)
@@ -295,7 +295,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
   }
 
-  // --- who asks, for a page in a browser (spec 0021, S4.2 and S4.3) ---
+  // --- who asks, for a page in a browser (brigade-panel C31) ---
 
   async function callOfBrowser(tool: string, args: Args, page: object): Promise<PanelAnswer> {
     const asked = askedInBrowser.get(page) ?? new Map()
@@ -305,7 +305,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const askerNow = (): Asker | undefined => {
       const who = leads.callerOf(lead)
       const seat = who ? undefined : seats.of(lead)
-      // A page in a browser allows as the pane does, by the owner's word (GRIM-369; spec 0033, S5.2).
+      // A page in a browser allows as the pane does, by the owner's word (GRIM-369; brigade-panel C24).
       return who
         ? { lead, who, meta: metaFor(who, lead), asked, sources }
         : // Its calls name no conversation, so its members have the connection alone as their lead.
@@ -315,7 +315,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       return holds.ask('browser', page, args, new AbortController().signal, () => {
         const asker = askerNow()
         if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
-        // The page in Claude Desktop's Browser pane shows its pop-out sign (spec 0021, S3.6).
+        // The page in Claude Desktop's Browser pane shows its pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser").
         return snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), ...(web.isInPane() ? { inPane: true } : {}) })
       })
     }
@@ -336,7 +336,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   }
 
   /**
-   * The pane's pop-out sign (spec 0021, S3.6): the page opens in the default browser on the lead it shows, and that new
+   * The pane's pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser"): the page opens in the default browser on the lead it shows, and that new
    * page ends this one. Its seat, if a Claude Code lead's, stays. Only the page in the pane has it.
    */
   function popOut(args: Args): PanelAnswer {
@@ -452,7 +452,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
     const { lead, who, sources, press, isPane } = asker
     const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
-    // The pane gets a waiting input on Show input alone, for a proof used once (spec 0033, S5.2).
+    // The pane gets a waiting input on Show input alone, for a proof used once (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
@@ -539,7 +539,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return entries.length === new Set(ids).size ? { value: { state, entries } } : { error: LEAD_REFUSALS.entry }
   }
 
-  // --- what a Claude Code lead's own mod does (spec 0021, S5.4) ---
+  // --- what a Claude Code lead's own mod does (brigade-panel C102) ---
 
   function actOf(tool: string, { lead, sources }: Asker, args: Args): Checked<PressAct> {
     if (tool === 'panel_set_autonomy') {

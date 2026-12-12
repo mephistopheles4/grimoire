@@ -1,7 +1,7 @@
-// The Brigade panel's side of the service (docs/spec/0020-brigade-panel-antigravity.md,
-// S6), through the service's pipe: who gets it, its page, the lead's own tools and the
-// page's. The claim numbers are that spec's S11. The last part is a page in a browser, over its
-// own connections, with the claims of docs/spec/0021-brigade-panel-browser.md, S12.
+// The Brigade panel's side of the service (docs/spec/brigade-panel/03-modules.md),
+// through the service's pipe: who gets it, its page, the lead's own tools and the
+// page's. The claim numbers are spec 0020's, which Git keeps (docs/spec/README.md). The last part is a page in a browser, over its
+// own connections (brigade-panel C5, C24 and C31), whose claim numbers are spec 0021's.
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -136,7 +136,7 @@ test('claim 2: the page is one document whose policy names its own script and st
   const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)[1];
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)[1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; require-trusted-types-for 'script';`);
-  // The addresses that are there: what a link may start with (any https address since spec 0047), and the name of SVG's
+  // The addresses that are there: what a link may start with (any https address since GRIM-288), and the name of SVG's
   // elements. Nothing is loaded from them, and no host is named.
   assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
@@ -619,7 +619,7 @@ test('C61: a page with no lead is told when one comes, and a held question holds
   assert.ok(!newer.told.includes('waits'), 'it waited for neither');
 });
 
-test("0026 claim 5: the page gets its own lead's members' messages, from the one it names on, also after the member and the service ended", async () => {
+test("the page gets its own lead's members' messages, from the one it names on, also after the member and the service ended", async () => {
   const service = await serve();
   const lead = await app();
   await run(lead, 'ofa');
@@ -746,7 +746,7 @@ test('claim 8: the history comes by pages of 50', async () => {
   }
 });
 
-test('spec 0047, claims 4 and 6: a to-do with a Jira or a GitLab link reaches the panel with its checked address and a host-first label', async () => {
+test('a to-do with a Jira or a GitLab link reaches the panel with its checked address and a host-first label', async () => {
   await serve();
   const lead = await app();
   const jira = 'https://example.atlassian.net/browse/ABC-12';
@@ -845,7 +845,7 @@ test('GRIM-415 C59: a stack reaches the panel as one entry holding its layers, a
   assert.deepEqual([relaunch.pulls.map(p => p.number), tide.pulls.map(p => p.number)], [['7', '8'], ['9']]);
 });
 
-test("0043 claim 11: a Claude Code member's card is drawn from its record as a Codex member's is: its state, context, tokens burned, model and effort, and its messages", async () => {
+test("a Claude Code member's card is drawn from its record as a Codex member's is: its state, context, tokens burned, model and effort, and its messages", async () => {
   await serve({ harnesses: new Map([['stand-in', harness], ['claude-code', harness]]) });
   const lead = await app();
   await lead.call('start', request({ folder, name: 'cc-1', harness: 'claude-code' }), ofModel(A));
@@ -1107,7 +1107,7 @@ test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service r
   isRefused(await next.press('panel_open_plan', { harness: 'claude', isOpen: true }), PANEL_REFUSALS.unkept);
 }));
 
-// --- a page in a browser (spec 0021, S4) ---
+// --- a page in a browser (brigade-panel C31) ---
 
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t, platform = 'win32') {
@@ -1371,7 +1371,7 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   await until(() => held()[0] === 1);
 });
 
-test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {
+test('claim 10, and brigade-panel C24 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');

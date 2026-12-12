@@ -1,5 +1,5 @@
 // What the pane takes from the service's list of what waits on the owner (brigade/owner-waits.ts,
-// docs/spec/0033-brigade-permission-policy.md, S5.2), and the ids of its own members (GRIM-292).
+// brigade-service C29), and the ids of its own members (GRIM-292).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

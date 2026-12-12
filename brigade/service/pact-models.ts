@@ -252,7 +252,7 @@ export function resolvePactStart(req: PactStartRequest): PactResolution {
     return { kind: 'unreadable' }
   }
 
-  // Tier table resolution (S3.3)
+  // Tier table resolution
   let tierTable: Map<string, TierRow> | undefined
   let tiersEditFile: string | undefined
   if (config !== undefined && Array.isArray(config.edits)) {

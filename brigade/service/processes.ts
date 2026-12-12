@@ -1,6 +1,6 @@
-// The programs the Brigade service runs (docs/spec/0017-brigade-service.md, S8):
+// The programs the Brigade service runs (docs/spec/brigade-service/03-modules.md):
 // each by its absolute path, with an argument list and no shell. And what the
-// service must know of a running one to end it after a crash (S3.13): that it is
+// service must know of a running one to end it after a crash: that it is
 // the very program a dispatch record names, not another that took its id.
 
 import { execFile } from 'node:child_process'

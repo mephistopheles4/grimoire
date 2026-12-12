@@ -1,7 +1,7 @@
 // The usage the Brigade panel draws (GRIM-126): the account's plan limits, which the mod
 // writes to a file in the plugin's data folder (../writer.ts). A member's own figures are
 // its program's (members.ts), a Claude Code member's included since it runs over ACP
-// (docs/spec/0043-brigade-claude-on-acp.md, S7.3). Antigravity limits come from its CLI,
+// (ADR 0041). Antigravity limits come from its CLI,
 // and Codex limits from its app server, for the owner's panel alone. Which plans the owner
 // opened in the panel is kept here too.
 

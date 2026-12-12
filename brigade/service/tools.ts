@@ -105,14 +105,14 @@ const STEERING: Tool[] = [
     },
   ),
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
-  // A lead's Brigade id (docs/spec/0055-brigade-lead-in-the-brigade.md, S3.4).
+  // A lead's Brigade id (brigade-service C48).
   tool(
     'join_as_lead',
     "Answers your Brigade lead id, which your members reach you by, and sets your name. After a reconnect in an app that gives no conversation id, give the id from an earlier start or status answer to be that lead again, with its members. Any session that gives an id becomes that lead.",
     {},
     { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.' },
   ),
-  // A session that left asks to rejoin, and the lead decides (docs/spec/0038-brigade-rejoin.md, S3, S5 and S6).
+  // A session that left asks to rejoin, and the lead decides (brigade-service C33 to C35).
   tool(
     'rejoin',
     'Asks to rejoin the brigade you were a member of, when you were stopped or opened again outside it and your work goes on. The lead or the owner decides. Call it again to learn the answer.',
@@ -124,7 +124,7 @@ const STEERING: Tool[] = [
     { request: "The request's id.", decision: 'allow or refuse.' },
   ),
   tool('report', "If you rejoined a brigade, sends your report to your lead and answers your lead's messages. Without text it only collects them.", {}, { text: 'Your report, at most 20,000 characters.' }),
-  // The lead resumes a stopped ACP member (docs/spec/0041-brigade-resume-acp-member.md, S4).
+  // The lead resumes a stopped ACP member (brigade-service C25).
   tool(
     'resume',
     'Starts a stopped member you steer again from the session it was running, so its work goes on; status marks such a member resumable. It is idle after: send it a message to go on. Never resume a member the owner said to stop.',
@@ -132,7 +132,7 @@ const STEERING: Tool[] = [
   ),
 ]
 
-/** A lead's alone (spec 0017, S3.14). It has no Codex hint, so Codex asks the owner before each call too. */
+/** A lead's alone (brigade-service C4 and C5). It has no Codex hint, so Codex asks the owner before each call too. */
 const RESTART: Tool = tool(
   'restart',
   "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live, or from this chat's copy when that is another build of the same version. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
@@ -179,7 +179,7 @@ export async function answer(
       service.leads.release(who)
       service.seats.release(who)
       service.wakes.release(who)
-      // And of its ties and requests to rejoin (docs/spec/0038-brigade-rejoin.md, S7.1).
+      // And of its ties and requests to rejoin (brigade-service C35).
       service.members.reset(who)
       who.host = hostOf(params, who.host)
       who.hasPage = showsPages(params)
@@ -267,7 +267,7 @@ export async function answer(
       if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
       // And for phone access (docs/spec/incantation/03-modules.md).
       if (name === 'status' && engine?.phone !== undefined) return result(toResult(await service.phone.call(who, engine, params._meta)))
-      // And for its Claude Code lead's queue, which it takes into the chat (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.2).
+      // And for its Claude Code lead's queue, which it takes into the chat (brigade-service C54).
       if (name === 'status' && engine?.queue !== undefined) return result(toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)))
       // And its question for the pane: what the owner reads of this chat's copy.
       if (name === 'status' && engine?.copy !== undefined) {
@@ -285,14 +285,14 @@ export async function answer(
         const left = service.members.untold(who)
         if (left.length > 0) given.content.push({ type: 'text', text: leftToTakeBack(left.map(({ name }) => name)) })
       }
-      // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (0038, S4.2).
+      // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (brigade-service C34).
       if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
         for (const text of service.members.rejoinNotes(who, from.lead)) given.content.push({ type: 'text', text })
-        // And of each member it steers that a confirmed restart resumed, or could not, once (0041, S6.3).
+        // And of each member it steers that a confirmed restart resumed, or could not, once (brigade-service C98).
         for (const text of service.members.resumeNotes(who, from.lead)) given.content.push({ type: 'text', text })
       }
       // A lead's inbox goes beside its next answer of any tool, the code tools' too. A call that carries engine is the
-      // mod's or a page's, whose answer reaches code and no model, so it takes none (docs/spec/0055-brigade-lead-in-the-brigade.md, S5.4).
+      // mod's or a page's, whose answer reaches code and no model, so it takes none (brigade-service C51).
       if (!args.engine && !who.member && !who.isStranger && !('refused' in from)) {
         for (const text of service.members.inbox(who, from.lead, signal)) given.content.push({ type: 'text', text })
       }
@@ -313,7 +313,7 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open())
   // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
-  // The next service resumes the members this one ends now (docs/spec/0041-brigade-resume-acp-member.md, S6.1).
+  // The next service resumes the members this one ends now (brigade-service C98).
   members.forRestart()
   restart.now()
   return { text: restart.waits ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }

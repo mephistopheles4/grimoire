@@ -8,10 +8,10 @@
 // first turn says two paragraphs round a tool call. Later ones do what the
 // message's last line says. A prompt `/remote-control <name>` gets what
 // `plan.remote` names, or by default the answer Claude Code's adapter gives, and
-// is no turn of the member's (docs/spec/0043-brigade-claude-on-acp.md, S4.3). One
+// is no turn of the member's (docs/security/brigade.md, "Claude Code members"). One
 // answered `late` holds back every message after it until it is answered, as the
 // adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
-// (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
+// (brigade-service C25): `session/load` replays `replay` as text, and a
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
 // `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
@@ -261,7 +261,7 @@ function onLine(line) {
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
   if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}), ...(plan.steering ? { _meta: { steering: { supported: true } } } : {}) } });
-  // The steering extension (docs/spec/0052-brigade-message-mid-work.md, S2): a message taken into the turn under way is said back as `steered <its last line>`.
+  // The steering extension (ADR 0047): a message taken into the turn under way is said back as `steered <its last line>`.
   if (method === '_session/steering') {
     if (!plan.steering) return write({ id, error: { code: -32601, message: `Method not found: ${method}` } });
     if (!isInTurn) return write({ id, result: { outcome: 'promptRequired', reason: 'noRunningTurn' } });
@@ -318,6 +318,6 @@ function onLine(line) {
     return endTurn();
   }
   // The answer to the permission request.
-  // Under `cancels`, a request the client answered as cancelled ends nothing more: its turn was cancelled (docs/spec/0052-brigade-message-mid-work.md, S4.2).
+  // Under `cancels`, a request the client answered as cancelled ends nothing more: its turn was cancelled (brigade-service C22).
   if (method === undefined && id === 'p1' && !isAskingIdle && !(plan.cancels && message.result?.outcome?.outcome === 'cancelled')) acts.say(`chose ${message.result.outcome.optionId}`);
 }

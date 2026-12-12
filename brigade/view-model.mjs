@@ -2,7 +2,7 @@
 // view.ts) and the Brigade panel (panel/panel.js, service/panel-view.ts):
 // which cards show and in which group, their words, when one may be dismissed
 // and when it comes back, the level's words, an age and a reset time
-// (docs/spec/0032-brigade-shared-view.md, S3). Each surface keeps its own
+// (brigade-panel C40). Each surface keeps its own
 // drawing, and its own list of the cards dismissed there.
 //
 // This file runs in three places: the mod's engine and Node load it as a
@@ -110,14 +110,14 @@ export const SESSION_GROUPS = new Map([
 
 /** What an empty Sessions group says, on the pane (Desktop and the terminal)
  *  and on the panel: each surface's own words, kept here in one table
- *  (spec 0032, S4). The panel's finished group is not drawn when empty.
+ *  (brigade-panel C41). The panel's finished group is not drawn when empty.
  *  @type {Readonly<Record<'pane' | 'panel', Readonly<Record<string, string>>>>} */
 export const SESSION_HINTS = {
   pane: { waiting: 'Decisions and reviews.', working: 'No session is working.', finished: 'Sessions the owner closed.' },
   panel: { waiting: 'Nothing. Permissions and to-dos show here.', working: 'No session is working.', finished: '' },
 }
 
-/** The Sessions tab, decided once for both surfaces (spec 0032, S4): its three
+/** The Sessions tab, decided once for both surfaces (brigade-panel C41): its three
  *  groups in order, each with its title, count and empty hint, the rows of
  *  Working and Done and stopped in the order given, and the count Waiting on
  *  you shows. Whether a row offers Dismiss is `canDismiss`, which each surface

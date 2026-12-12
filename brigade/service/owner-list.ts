@@ -1,6 +1,6 @@
-// The owner's list (docs/spec/0033-brigade-permission-policy.md, S5.1): the requests that a lead
+// The owner's list (brigade-service C27): the requests that a lead
 // passed to the owner or that nobody answered in time, each already denied, and those the agent
-// cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service keeps it
+// cancelled (brigade-service C27). The service keeps it
 // for display and never reads it as an allow. The file is read once, at the service's start; from
 // then on the list in memory is the one that counts, so a rewrite of the file changes nothing.
 // An entry's input and title, which is part of the input, live in memory alone and never reach the
@@ -33,7 +33,7 @@ export type Entry = {
   at: number
 }
 
-/** Why a request is on the owner's list: the lead passed it, nobody answered it in time, or the agent cancelled it (docs/spec/0043-brigade-claude-on-acp.md, S5.5). */
+/** Why a request is on the owner's list: the lead passed it, nobody answered it in time, or the agent cancelled it (brigade-service C27). */
 export type Why = 'passed' | 'timed out' | typeof ELSEWHERE
 
 /** A request the agent stopped waiting on: its turn was cancelled, or it was answered on a Remote Control device. */
