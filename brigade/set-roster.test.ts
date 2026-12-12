@@ -782,7 +782,11 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
 // asks `gh`, and how often, is tested in brigade/service/pulls.test.mjs and members.test.mjs.
 function snapshotStandIn(w: World) {
   let state: any
+  let stateText = ''
   let [version, before] = [0, '']
+  /** The asks whose signature was checked, and what the last snapshot was made from: the pane asks every second of the mock clock. */
+  const signed = new Set<string>()
+  let [madeFrom, made]: [string, unknown] = ['', undefined]
   /** By repository, the last answer, which stays while `gh` gives none. */
   const known = new Map<string, ReadonlyMap<number, GhPr>>()
   const lookedUp = (repo: string, numbers: readonly number[]) => {
@@ -817,6 +821,14 @@ function snapshotStandIn(w: World) {
   }
   /** The snapshot, numbered by what it holds. */
   const snapshot = () => {
+    // Ages are told by the minute, so one made in this minute from the same answers still holds.
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema])
+    if (from === madeFrom) return made
+    madeFrom = from
+    made = newSnapshot()
+    return made
+  }
+  const newSnapshot = () => {
     const sections = sectionsOf(w.clock.now())
     const text = JSON.stringify(sections)
     if (text !== before) [version, before] = [version + 1, text]
@@ -827,14 +839,16 @@ function snapshotStandIn(w: World) {
     if (w.pane !== undefined) return undefined
     if (asked.key === true) return { key: PANE_KEY }
     if (asked.report !== undefined) {
-      state = JSON.parse(asked.report.state)
+      stateText = asked.report.state
+      state = JSON.parse(stateText)
       return {}
     }
     if (asked.look === undefined) return undefined
     if (w.lookSays !== undefined) return w.lookSays
     if (state === undefined) return 'Refused: no report of this lead.'
     // The words it signs, spelled out: what the service checks is in brigade/service/pane-keys.ts.
-    expect(asked.look.mac).toBe(hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `look\n${sha256Hex(asked.look.asked)}`))
+    if (!signed.has(`${asked.look.mac} ${asked.look.asked}`)) expect(asked.look.mac).toBe(hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `look\n${sha256Hex(asked.look.asked)}`))
+    signed.add(`${asked.look.mac} ${asked.look.asked}`)
     if (w.holdLook) await new Promise<void>(res => { const before = w.releaseLook; w.releaseLook = () => { before(); res() } })
     const wanted = JSON.parse(asked.look.asked)
     const view = snapshot()
