@@ -22,6 +22,10 @@ export const pressMessage = (nonce: string, digest: string, decision: string): s
  *  message starts with `show`, as a nonce is hex, so neither can stand in for the other. */
 export const viewMessage = (nonce: string, id: string): string => `show\n${nonce}\n${id}`
 
+/** What a report of the lead's state signs (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md): the word and the
+ *  SHA-256 of the state's text. No press message starts with `report`, as a nonce is hex, nor a view's or a renewal's. */
+export const reportMessage = (digest: string): string => `report\n${digest}`
+
 /** What a renewal proof signs after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md,
  *  S3.5): the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
 export const renewMessage = (nonce: string): string => `renew\n${nonce}`

@@ -10,6 +10,8 @@ Changed again on 2026-12-09 by GRIM-346: `/brigade browser` opens the browser pa
 
 Changed again on 2026-12-09 by GRIM-369. The owner, about the browser panel's missing Allow: "again, i reported this before, there is no reason to block that button...." Every browser page, in the pane or the default browser, now allows a held request and a list entry as the Brigade pane does, once that page has loaded the whole input (spec 0033, S5.2). The refusals of the two notes above are gone. Whether a lead presses Allow there is left to its own judgment and its harness's auto mode, with no rule here (the owner: "We can leave the judgment and auto mode decide without any rule").
 
+Changed on 2026-12-11 by GRIM-439: the seat carries the owner's presses alone. The lead's state goes to the service by a report that the mod signs with its pane key, with or without a page, and the `state` call of S5 is refused. What S5 says of `state`, and of a false lead a model could show, no longer holds; [the security page](../security/brigade.md#the-brigade-panel-in-a-browser) says what does.
+
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 
 Route: sensitive, for it adds a sign-in. Thorough, with the security pair on this spec and on each ticket's diff.

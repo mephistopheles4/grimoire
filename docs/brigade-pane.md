@@ -118,11 +118,11 @@ pull request opened from a fork are never shown.
 
 When the pane says that Brigade is out of date, at the end of the Sessions view,
 this chat still runs on the copy it started with, which is older than the Brigade
-service. `/reload-plugins` does
-not change that. Claude Desktop updates its copy when it restarts. In a terminal,
+service, or than a copy that was installed since. `/reload-plugins` does
+not change that. When a newer copy is installed already, restart Claude first, and update only when the line stays. Claude Desktop updates its copy when it restarts. In a terminal,
 run `claude plugin marketplace update mephistopheles4`, then
 `claude plugin update grimoire@mephistopheles4`, and start a new session.
-`/brigade browser` adds the same sentence after its own answer; the pane's
+When the service is the newer one, `/brigade browser` adds the same sentence after its own answer; the pane's
 Open in browser leaves it out of its answer, since the pane already shows it.
 
 The lead logs each decision it takes or relays with the `log_decision` tool,
