@@ -1,5 +1,5 @@
-// The code tools stay on this machine's local disks (docs/spec/0025-code-tools-in-every-chat.md,
-// S3.2 and S3.4). The service asks `isLocal` before it looks at a path. Each Node process of a language server loads ./local-files-first.ts, which
+// The code tools stay on this machine's local disks (brigade-service C40).
+// The service asks `isLocal` before it looks at a path. Each Node process of a language server loads ./local-files-first.ts, which
 // keeps its file calls here.
 
 import { isAbsolute, join, normalize, parse, relative, resolve, sep } from 'node:path'

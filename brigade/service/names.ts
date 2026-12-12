@@ -31,7 +31,7 @@ export function pipeAddress(folder: string, account: string, platform: string): 
 
 /**
  * Whether this copy of the plugin is a test copy (S3.2): a checkout, with a `.git` at its root, outside the folders
- * where Antigravity and Codex install plugins, which keep the `.git`. Its members get no allow (spec 0039, S4).
+ * where Antigravity and Codex install plugins, which keep the `.git`. It picks the data folder.
  */
 export function isTestCopy(root = ROOT, home = homedir()): boolean {
   const isInstalled = [['.gemini', 'config', 'plugins'], ['.codex', 'plugins', 'cache']].some(path => isInside(root, join(home, ...path)))
@@ -108,7 +108,7 @@ export type Settings = {
   agents: { readonly [name: string]: readonly string[] }
   /** Whether the code tools are on (S6.1). */
   languageServers: boolean
-  /** Whether an agent is told of the errors that its edit brings (docs/spec/0027-errors-after-an-edit.md, S7). */
+  /** Whether an agent is told of the errors that its edit brings (brigade-service C46). */
   errorsAfterEdits: boolean
   /** How long the check after an edit may take. An app's hook waits 3 seconds. The settings file does not change it. */
   errorsAfterEditMs: number
@@ -117,7 +117,7 @@ export type Settings = {
   /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
   languageServerIdleMs: number
   maxLanguageServers: number
-  /** How long a project's own TypeScript 7 lives with no call (docs/spec/0025-code-tools-in-every-chat.md, S5.5). The settings file does not change it. */
+  /** How long a project's own TypeScript 7 lives with no call. The settings file does not change it. */
   nativeServerIdleMs: number
   /** How long one install of a language server may take. The settings file does not change it. */
   installMs: number

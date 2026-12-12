@@ -1003,7 +1003,7 @@ for (const f of files.filter(f => CODE.test(f))) {
 // follow, and a key this check does not know is a pointer it cannot hold.
 // The one exception is hooks/hooks.json as the text below: its two hooks ask
 // the Brigade service for the errors that an edit brought
-// (docs/spec/0027-errors-after-an-edit.md, S7), and run nothing.
+// (brigade-service C46), and run nothing.
 const HOOKS_FILE = 'hooks/hooks.json';
 const HOOKS_TEXT = [
   '{ "modules": ["../brigade/register.tsx"], "hooks": {',
@@ -1234,8 +1234,8 @@ if (!existsSync(join(root, ANTIGRAVITY_MCP)) || readFileSync(join(root, ANTIGRAV
 }
 // Antigravity reads its hooks in hooks.json at the root, which Claude Code and Codex do not
 // load, and runs the command in the plugin's folder. The one hook asks the service for the
-// errors that an edit brought (docs/spec/0027-errors-after-an-edit.md, S7). It never gets a
-// hook before an edit: Antigravity refuses the edit when such a hook fails or answers {} (M4).
+// errors that an edit brought (brigade-service C46). It never gets a
+// hook before an edit: Antigravity refuses the edit when such a hook fails or answers {}.
 const ANTIGRAVITY_HOOKS_TEXT = '{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }';
 if (!existsSync(join(root, ANTIGRAVITY_HOOKS)) || readFileSync(join(root, ANTIGRAVITY_HOOKS), 'utf8').trim() !== ANTIGRAVITY_HOOKS_TEXT) {
   fail(`${ANTIGRAVITY_HOOKS} is not the one line that has Antigravity ask for the errors after an edit, and Antigravity runs what it names. To change it, change ANTIGRAVITY_HOOKS_TEXT in rule 6c of scripts/check.mjs.`);

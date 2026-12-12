@@ -1,6 +1,6 @@
-// The code tools that look around in a project (docs/spec/0025-code-tools-in-every-chat.md,
-// S6, and the function of S7.4), through the service's pipe against the fake language
-// servers. The claim numbers are that spec's S9.
+// The code tools that look around in a project (docs/spec/brigade-service/03-modules.md,
+// Code tools), through the service's pipe against the fake language
+// servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md).
 
 import { after, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
@@ -93,7 +93,7 @@ test('claim 20: code_symbol answers for Python, and says that its server has no 
   assert.equal(await look('implementations', 'a.py', 1, 'total'), 'The language server for Python has no answer for implementations.');
 });
 
-test('S6.4: no result is an answer of its own, and so is a symbol that nothing can call', async () => {
+test('no result is an answer of its own, and so is a symbol that nothing can call', async () => {
   write(TS);
   for (const version of ['6', '7']) {
     if (version === '7') useSeven();
@@ -106,12 +106,12 @@ test('S6.4: no result is an answer of its own, and so is a symbol that nothing c
   }
 });
 
-test('S6.3: a call is listed once, also when the function has a definition for each of its forms', async () => {
+test('a call is listed once, also when the function has a definition for each of its forms', async () => {
   write({ ...TS, 'over.ts': 'export function over(a: string): void\nexport function over(a: number): void\nexport function over(a: any) {}', 'lib/c.ts': "import { over } from '../over'\nover(1)" });
   assert.equal(await look('callers', 'lib/c.ts', 1, 'over'), `over has callers at 1 place ${IN}.\nlib/c.ts:2:1 in no function: over(1)`);
 });
 
-test('S6.3: at most 200 places are listed, and the answer says what was not searched', async () => {
+test('at most 200 places are listed, and the answer says what was not searched', async () => {
   write({ 'sub/tsconfig.json': '{}', 'sub/a.ts': ['function busy() {}', ...Array(300).fill('busy()')].join('\n') });
   const NOT = 'Files of the worktree outside that project were not searched.';
   const lines = (await look('callers', 'sub/a.ts', 1, 'busy')).split('\n');
@@ -119,14 +119,14 @@ test('S6.3: at most 200 places are listed, and the answer says what was not sear
   assert.equal(await lead.call('code_find', { file: 'sub/a.ts', name: 'busy' }), `1 symbol matches busy in the project sub.\nsub/a.ts:1:10 function: function busy() {}\n${NOT}`);
 });
 
-test('S6: a type and its documentation are cut at 4,000 characters', async () => {
+test('a type and its documentation are cut at 4,000 characters', async () => {
   write({ ...TS, 'long.ts': `function long() {} //doc ${'x'.repeat(5000)}` });
   const answer = await look('about', 'long.ts', 1, 'long');
   const [, text, left] = /^([^]*)\n(\d+) more characters are left out\.$/.exec(answer);
   assert.deepEqual([text.length, Number(left)], [4000, '```typescript\nfunction long\n```\n'.length + 1000]);
 });
 
-test('S6.3: a place outside the checkout is counted and not shown', async () => {
+test('a place outside the checkout is counted and not shown', async () => {
   const outside = join(work, `outside-${count}`);
   mkdirSync(outside);
   writeFileSync(join(outside, 'x.ts'), 'secret');

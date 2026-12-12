@@ -1,4 +1,4 @@
-// What Antigravity's hook after an edit runs (docs/spec/0027-errors-after-an-edit.md, S7). It
+// What Antigravity's hook after an edit runs (brigade-service C46). It
 // asks the Brigade service for the errors that the edit brought, and prints the edit's result
 // with them. It starts no service and asks none to restart: the session's shim does that.
 // Whatever is missing or broken, it prints `{}`, which leaves the result as it is.

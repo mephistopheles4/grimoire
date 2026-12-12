@@ -255,8 +255,8 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     namesMode: true,
     remoteMs,
     peerTurns: true,
-    // No code tool is allowed under an adapter the owner names (docs/spec/0039-brigade-code-tools-allowed.md, S6): what
-    // its requests carry is its own. Only the plugin's own install of the adapter gets 0039 S4's allow (0043, S5.5).
+    // No code tool is allowed under an adapter the owner names (brigade-service C31): what
+    // its requests carry is its own. Only the plugin's own install of the adapter gets that claim's allow (0043, S5.5).
     ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
   })
   return { ...adapter, stopJob }
@@ -443,12 +443,12 @@ type Own = {
   /** How long a member waits before its first prompt. */
   pauseMs?: number
   /**
-   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5).
+   * The service allows a request for a member code tool itself, once (brigade-service C31).
    * `true` goes by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`. `'claudeCode'`
    * goes by what Claude Code's adapter puts in the request's `_meta.claudeCode` from Claude Code's own call, never from
    * the member's text: the tool name `mcp__brigade__<tool>`, and the server that serves it, named `brigade`, from the
    * session's own servers (`source: 'dynamic'`), so a server of that name that a repository or a settings file gives is
-   * held (0039 S4, kept over ACP by docs/spec/0043-brigade-claude-on-acp.md, S5.5).
+   * held (brigade-service C31, kept over ACP by docs/spec/0043-brigade-claude-on-acp.md, S5.5).
    */
   allowsCodeTools?: boolean | 'claudeCode'
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
@@ -1134,7 +1134,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
-    // Spec 0039, S4 and S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
+    // brigade-service C31: a member code tool, named in the request itself, never in a call told of before, is allowed once.
     const once = options.find(option => option.kind === 'allow_once')
     if (allows(given) && once) {
       write({ id, result: { outcome: { outcome: 'selected', optionId: once.optionId } } })
