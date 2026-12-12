@@ -350,7 +350,7 @@ export type Members = {
   ownerEntries(): Entry[]
   /** What a member wrote, for the owner's eyes. Throws when it cannot be read. */
   messages(id: string): Kept
-  /** A lead's members, its own and those it left behind (./leadership.ts). With no conversation, the connection itself leads, and `cards` say which of those left behind are its. */
+  /** A lead's members, its own and those it left behind (./leadership.ts). With no conversation, the connection itself leads, and has only those left behind that one of `cards` is about: none without them. */
   of(connection: string, conversation?: string, cards?: readonly Card[]): DispatchRecord[]
   figures(id: string): Readonly<CardFigures> | undefined
   /**

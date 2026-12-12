@@ -134,6 +134,7 @@ const isPageHost = (host: string | undefined): boolean => host === 'antigravity'
 const isTerminalWake = (state: State): state is EndedState => state === 'idle' || state === 'done' || state === 'failed'
 const isRunning = (state: State | undefined): boolean => state === 'starting' || state === 'working' || state === 'waiting'
 const isPrEnded = (state: Card['prState'] | string | undefined): boolean => state === 'merged' || state === 'closed'
+
 /** A short random mark of lower-case letters and digits. */
 export function randomMark(length: number): string {
   let out = ''

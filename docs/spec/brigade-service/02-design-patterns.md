@@ -122,8 +122,9 @@ The service builds each lead's snapshot, `brigade.view/1`, from what it holds
 or reads: member records and figures, requests and the owner's list, an app
 lead's roster, ticks, log, marks and level, its `gh` results and its usage
 sources. No adapter reads a file, runs `gh` or asks a host for lead data on its
-own. A lead's members come from one query, keyed by the Brigade lead id, and
-each card's final word and group from the shared `cardLook`.
+own. A lead's members come from one query, by its connection and its
+conversation when it has one, and each card's final word and group from the
+shared `cardLook`.
 
 Some of a lead's state is kept by its own host: a Claude Code lead's mod keeps
 its roster, log, marks, ticks and level. That host reports them whenever they
