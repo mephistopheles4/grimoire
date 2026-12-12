@@ -6,7 +6,8 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, pressMessage, renewMessage, renewSecretOf, viewMessage } from '../pane-key.ts';
@@ -14,7 +15,9 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { PANE_KEY_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
+import { until } from './wait.mjs';
+import { projectFolder } from '../roster.ts';
+import { PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
 // The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel:
@@ -36,8 +39,8 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function serve() {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+async function serve(options = {}) {
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options });
   open.push(service);
   return service;
 }
@@ -121,7 +124,7 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   await one.call('answer', { request: first.id, decision: 'owner' });
   const second = asks('worker', { input: 'the held input' });
   const signed = (word, text) => createHmac('sha256', Buffer.from(key, 'hex')).update(`${word}\n${sha(text)}`).digest('hex');
-  const state = JSON.stringify({ session: '0a1b2c3d-0000-4000-8000-000000000001', name: 'lead', roster: null, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [] });
+  const state = JSON.stringify({ session: '0a1b2c3d-0000-4000-8000-000000000001', name: 'lead', roster: null, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } });
   assert.deepEqual(await one.pane({ report: { state, mac: signed('report', state) } }), {});
   const asked = JSON.stringify({ page: 'pane' });
   const view = await one.pane({ look: { asked, mac: signed('look', asked) } });
@@ -130,6 +133,55 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   assert.deepEqual(view.header.omitted.map(({ at: where, why }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
   assert.ok(!/the (held|passed) input/.test(JSON.stringify(view)));
   assert.equal(await one.pane({ look: { asked: state, mac: signed('report', state) } }), refused(PANE_KEY_REFUSALS.look));
+});
+
+test("C98: a press on Open that the pane's key signed opens the link found for that card, by its title alone", async t => {
+  const was = process.env.CLAUDE_CONFIG_DIR;
+  const engine = join(work, 'engine');
+  process.env.CLAUDE_CONFIG_DIR = engine;
+  t.after(() => void (was === undefined ? delete process.env.CLAUDE_CONFIG_DIR : (process.env.CLAUDE_CONFIG_DIR = was)));
+  const session = '11111111-0000-4000-8000-000000000001';
+  for (const part of ['sessions', join('projects', projectFolder(folder))]) mkdirSync(join(engine, part), { recursive: true });
+  writeFileSync(join(engine, 'sessions', '11.json'), JSON.stringify({ pid: 11, sessionId: session, cwd: folder, kind: 'interactive', name: 'one', status: 'idle', updatedAt: Date.now() }));
+  writeFileSync(join(engine, 'projects', projectFolder(folder), `${session}.jsonl`), `${JSON.stringify({ type: 'system', subtype: 'bridge_status', url: 'https://claude.ai/code/session_01FOUND' })}\n`);
+  const opened = [];
+  let fails = false;
+  const start = (_program, args) => {
+    opened.push(args);
+    const child = new EventEmitter();
+    setImmediate(() => (fails ? child.emit('error', new Error(`cannot start ${args[0]}`)) : child.emit('spawn')));
+    return child;
+  };
+  await serve({ web: { platform: 'darwin', start } });
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  const signed = (word, text, by = key) => createHmac('sha256', Buffer.from(by, 'hex')).update(`${word}\n${sha(text)}`).digest('hex');
+  const press = (asked, word = 'open', by = key) => one.pane({ open: { asked, mac: signed(word, asked, by) } });
+  const wanted = JSON.stringify({ card: 'one' });
+  assert.equal(await press(wanted), refused(PANE_KEY_REFUSALS.noReport));
+  const cards = ['one', 'two'].map(title => ({ title, work: '', settings: '', status: 'working' }));
+  const state = JSON.stringify({ session: '0a1b2c3d-0000-4000-8000-000000000001', name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } });
+  await one.pane({ report: { state, mac: signed('report', state) } });
+  const look = JSON.stringify({ page: 'pane' });
+  // The first snapshot has the sessions: one made before they were read would say that each is gone.
+  const view = await one.pane({ look: { asked: look, mac: signed('look', look) } });
+  assert.deepEqual([view.cards[0].session, view.cards[0].word, view.cards[0].canOpen], [{ state: 'idle', name: 'one' }, 'idle', true]);
+  assert.ok(!JSON.stringify(view).includes('01FOUND'));
+
+  // Signed as another call, under another key, by a caller with no key, or for a card with no link: nothing opens.
+  assert.equal(await press(wanted, 'look'), refused(PANE_KEY_REFUSALS.open));
+  assert.equal(await press(wanted, 'open', '00'.repeat(32)), refused(PANE_KEY_REFUSALS.open));
+  assert.equal(await (await lead()).pane({ open: { asked: wanted, mac: signed('open', wanted) } }), refused(PANE_KEY_REFUSALS.noKey));
+  for (const given of [{ card: 'two' }, { card: 'https://claude.ai/code/session_01OTHER' }, {}]) assert.equal(await press(JSON.stringify(given)), refused(PANEL_REFUSALS.noLink));
+  assert.deepEqual(opened, []);
+
+  assert.deepEqual(await press(wanted), {});
+  assert.deepEqual(opened, [['claude://claude.ai/code/session_01FOUND']]);
+  fails = true;
+  assert.equal(await press(wanted), refused(PANEL_REFUSALS.unopenedLink));
+  const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
+  assert.match(log, /the opener did not start/);
+  assert.ok(!log.includes('01FOUND'), 'the link is in no log');
 });
 
 test('claim 17: a press with a valid HMAC over the service\'s nonce and the SHA-256 of the input it holds allows, once, and the record names the pane', async () => {

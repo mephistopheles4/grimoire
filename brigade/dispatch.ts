@@ -146,8 +146,6 @@ type Io = {
   read(path: string): Promise<string>
 }
 
-/** The line the pane draws when a record, or their folder, cannot be read. */
-export const RECORDS_UNREAD = "Cannot read the Brigade service's records."
 
 /** What a read keeps by file name, so a record that did not change is not read again. */
 export type RecordMemory = Map<string, { size: number; mtimeMs: number; member?: Member }>
@@ -259,37 +257,32 @@ export function memberCards(cards: readonly { title: string; bgId?: string; desk
     .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))
 }
 
-type Row = { title: string; status: string; bgId?: string; desktopId?: string; member?: Member }
-/** Whether a row is drawn under "Done and stopped". */
+type Row = { title: string; status: string; member?: { id: string; name: string } }
+/** Whether a row is of a session that has ended. */
 export const isFinished = (row: { status: string }) => row.status === 'done' || row.status === 'stopped'
 
 /** The names a finished row is put away by: its title, and its member's id, which the member's own row has for a title once the lead takes the card away. */
-const namesOf = (row: Row, members: readonly Member[], now: number) => {
-  const id = (row.member ?? memberOf(row, members, now))?.id
-  return id === undefined || id === row.title ? [row.title] : [row.title, id]
-}
+const namesOf = ({ title, member }: Row) => (member === undefined || member.id === title ? [title] : [title, member.id])
 
 const MAX_AWAY = 500
 /** The stored names: text only, the newest 500. Anything else reads as none. */
 export const awayFrom = (stored: unknown): string[] => (Array.isArray(stored) ? stored.filter(name => typeof name === 'string').slice(-MAX_AWAY) : [])
 
 /** The stored names with those of these finished rows. */
-export const putAwayWith = (stored: unknown, rows: readonly Row[], members: readonly Member[], now: number) =>
-  awayFrom([...new Set([...awayFrom(stored), ...rows.flatMap(row => namesOf(row, members, now))])])
+export const putAwayWith = (stored: unknown, rows: readonly Row[]) => awayFrom([...new Set([...awayFrom(stored), ...rows.flatMap(namesOf)])])
 
 /** The titles of the finished rows that are put away. */
-export function awayTitles(stored: unknown, rows: readonly Row[], members: readonly Member[], now: number): string[] {
+export function awayTitles(stored: unknown, rows: readonly Row[]): string[] {
   const away = new Set(awayFrom(stored))
-  return rows.filter(row => isFinished(row) && namesOf(row, members, now).some(name => away.has(name))).map(row => row.title)
+  return rows.filter(row => isFinished(row) && namesOf(row).some(name => away.has(name))).map(row => row.title)
 }
 
-const WORKS: ReadonlySet<string> = new Set(['busy', 'starting', 'working'])
+const WORKS: ReadonlySet<unknown> = new Set(['busy', 'starting', 'working'])
 /**
  * The stored names without those of a row that works again, so that it is drawn now and when it next ends.
- * A row works again when it is not finished, or when the last poll says so of a card the lead still has as finished.
+ * A row works again when it is not finished, or when its session's word says so of a card the lead still has as finished.
  */
-export function stillAway(stored: unknown, rows: readonly Row[], members: readonly Member[], now: number, live: readonly { name: string; value: string }[]): string[] {
-  const works = new Set(live.filter(l => WORKS.has(l.value)).map(l => l.name))
-  const back = new Set(rows.filter(row => !isFinished(row) || works.has(row.title)).flatMap(row => [...namesOf(row, members, now), ...(row.member === undefined ? [] : [row.member.name])]))
+export function stillAway(stored: unknown, rows: readonly Row[], wordOf: (row: Row) => string | undefined): string[] {
+  const back = new Set(rows.filter(row => !isFinished(row) || WORKS.has(wordOf(row))).flatMap(row => [...namesOf(row), ...(row.member?.id === row.title ? [row.member.name] : [])]))
   return awayFrom(stored).filter(name => !back.has(name))
 }

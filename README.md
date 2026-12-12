@@ -505,8 +505,8 @@ to see whether it's empty, then fills it with one checked line. It keeps neither
 draft nor the engine's answer, and never sends.
 
 **What it reads.** Claude Code's own session files, the Brigade service's record of
-each member (whichever session started it), and the transcripts of the sessions the
-lead started.
+each member (whichever session started it), and, through that service, the transcripts
+of the sessions the lead started.
 
 **What it writes**, as plain files in the plugin's data folder, which the mod never
 deletes:
@@ -629,8 +629,8 @@ it.
   member in a main checkout of the repository.
 - `stop_background_session`, which has the Brigade service stop the member on a card
   your words in the lead's chat named.
-- `read_context`, which reads each card's context figure from the meters the pane's
-  last poll kept.
+- `read_context`, which reads each card's context figure from the last snapshot that
+  the Brigade service gave the pane.
 - `show_permission_warning`, which shows a reminder.
 - Open in app's call to the Desktop app's `mcp__ccd_window__open_session_in`.
 

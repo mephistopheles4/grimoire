@@ -61,9 +61,11 @@ popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; a done or stopped row has its Dismiss on the row itself, and no `⋯` when nothing else applies. In the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser, as soon as the row names its repository or the pane knows its own.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
-row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, for a Codex member **Open**, and once it has ended **Dismiss**.
-The row is there while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
-and one whose service stopped without ending it says `not answering`.
+row has one of its own, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, for a Codex member **Open**, and once it has ended **Dismiss**.
+The row is there while it lives, and for a day after it ended by itself. A member of another harness that is on a row takes its live state from that record,
+one whose service stopped without ending it says `not answering`, and one that failed says `failed`. Both stay under Working, and **Dismiss all** leaves them.
+What a row says of its session comes from the Brigade service. After a plugin reload it is gone until you restart Claude, and the Sessions view
+says so; the rows then show what the lead last wrote.
 **Open** on a Codex member's row opens its chat in the Codex app. While the member lives you can read along there. The
 chat does not follow by itself: press **Retry** in it for what came since. **Branch chat** there starts a second chat
 that works in the same folder, beside the member. Once the member has ended, you can write in its chat. It then works
@@ -336,21 +338,19 @@ small summary file. Since 0.228.0 the Brigade panel draws its Claude Code
 sessions from these files too, and Claude's plan limits from `plan.json` beside them, which the
 pane does not read. Since 0.61.0 the pane draws a member's card from that file
 whenever it passes its checks, so a member whose transcript is too large to
-read keeps its cache line, context meter and views. A card that reads "summary
-path refused" or "not a summary file" is drawn from its transcript instead:
-the member's file failed the path check, or the same file failed its checks
-two polls running. SECURITY.md says where the files are.
-Since 0.115.0 the pane looks for a member's summary in the data folder of every
+read keeps its cache line, context meter and views. A member whose file fails the
+path check, or fails its checks two reads running, is drawn from its transcript
+instead. SECURITY.md says where the files are. The Brigade service reads both for
+the pane.
+Since 0.115.0 it looks for a member's summary in the data folder of every
 install of the plugin, not only the lead's own, because a member started from
-another install writes to that install's folder. It reads the lead's own folder
-and at most seven others, each a plain folder named `grimoire-` and an id, by
+another install writes to that install's folder. It reads at most eight of them, each a plain folder named `grimoire-` and an id, by
 the same checks. The passing file with the newest last call feeds the card.
-Since 0.62.0 a member keeps the Remote Control link the pane read while its
-transcript was 4 MiB or less, once the transcript grows past that and after a
-plugin reload. **Known limits:** a member first seen with a transcript already
+Since 0.62.0 a member keeps the Remote Control link that was read while its
+transcript was 4 MiB or less, once the transcript grows past that, until the
+lead's session or the Brigade service ends. **Known limits:** a member first seen with a transcript already
 over 4 MiB, or one that turned Remote Control on after it passed 4 MiB, shows
-no link; and after a reload, a card whose name moved to another large session
-can show the old session's link. If you notice a missing link, a read of just
+no link. If you notice a missing link, a read of just
 the start of a large transcript, through a process, is the next step (issue
 #308).
 [`SECURITY.md`](../SECURITY.md) says what the file holds and who can read it.

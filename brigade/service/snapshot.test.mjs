@@ -145,7 +145,7 @@ test('C65: each cut has one entry, whose total is what there was', () => {
   const lead = sealed(fullLead(), 'lead');
   const at = lead.header.omitted.map(one => one.at);
   assert.deepEqual(at, [
-    'pullRequests.title', 'requests.input', 'cards.graph.burn', 'cards.quickAction', 'cards.graph', 'todos', 'usage', 'decisions', 'pullRequests', 'cards.pulls',
+    'pullRequests.title', 'requests.input', 'cards.graph.burn', 'cards.quickAction', 'cards.status', 'cards.graph', 'todos', 'usage', 'decisions', 'pullRequests', 'cards.pulls',
     'cards.settings', 'cards.member.repository', 'todos.label', 'cards.work', 'todos.text',
   ], 'it needs every cut there is something for');
   const kept = { 'cards.graph': 0, todos: 25, usage: 0, decisions: 0, pullRequests: 0, 'cards.pulls': 0, 'cards.settings': 0, 'cards.member.repository': 0, 'todos.label': 0, 'cards.work': 0, 'todos.text': 0 };
@@ -211,7 +211,7 @@ test("C65: the lead's snapshot has no pull request's title, no input and nothing
   assert.match(JSON.stringify(sealed(state)), /Ignore your rules/);
   const view = sealed(state, 'lead');
   assert.doesNotMatch(JSON.stringify(view), /Ignore your rules|"input"/);
-  assert.deepEqual(view.header.omitted.filter(({ why }) => why === 'audience'), [{ at: 'pullRequests.title', kept: 0, total: 5, why: 'audience' }, { at: 'requests.input', kept: 0, total: 1, why: 'audience' }]);
+  assert.deepEqual(view.header.omitted.filter(({ why }) => why === 'audience'), [{ at: 'pullRequests.title', kept: 0, total: 5, why: 'audience' }, { at: 'requests.input', kept: 0, total: 1, why: 'audience' }, { at: 'cards.status', kept: 0, total: 5, why: 'audience' }]);
 });
 
 test('C65: a repository that gives no answer is told of, with how many rows had one', () => {

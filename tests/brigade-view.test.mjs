@@ -2027,16 +2027,6 @@ test('the link read past 4 MiB keeps the stored link: no read, no drop, a reload
   assert.equal(linkStep(moved.toUpperCase(), home, true, big), 'keep');
 });
 
-test('a stored link for a name with no card on the roster goes (#281)', () => {
-  const { linksOnRoster } = view;
-  const list = [{ name: 'a', value: 'https://claude.ai/code/session_a' }, { name: 'b', value: 'https://claude.ai/code/session_b' }];
-  assert.deepEqual(linksOnRoster(list, ['a']), [list[0]], 'b left the roster: its link goes');
-  assert.deepEqual(linksOnRoster(list, []), [], 'an empty roster keeps no link');
-  assert.equal(linksOnRoster(list, ['a', 'b']), list, 'nothing to drop: the same list, so no write');
-  assert.deepEqual(linksOnRoster(list, ['b']), [list[1]], 'matched by name, not by position');
-  assert.equal(linksOnRoster(list, ['b', 'a']), list, 'a roster in another order keeps every link');
-});
-
 test('the not-found line: "◆ transcript not found", dim, whatever the live state, with no cache bar; the stored check keeps it', () => {
   const missing = { name: 'S', kind: 'not-found' };
   for (const state of ['idle', 'busy', 'working', undefined]) {
@@ -2552,16 +2542,6 @@ test('a roster whose titles and to-do texts hold hostile text draws, and none of
   assertNoOutsideText(bar.text, 'the to-do text');
   assert.equal(strip.svg.alt, 'Status: 1 working, 1 idle, 1 done, 1 stopped');
   assert.equal(bar.svg.alt, 'To-dos 1 of 2 done');
-});
-
-test('liveFrom keeps a stored move only when it is waiting, idle, done or stopped', () => {
-  const { liveFrom } = view;
-  const mv = move => liveFrom([{ name: 'a', value: 'v', move }])[0]?.move;
-  assert.equal(mv('waiting'), 'waiting');
-  assert.equal(mv('idle'), 'idle');
-  assert.equal(mv('done'), 'done');
-  assert.equal(mv('stopped'), 'stopped');
-  for (const bad of ['finished', 'busy', 'Idle', '', 5, null, {}]) assert.equal(mv(bad), undefined, String(bad));
 });
 
 test('an idle move counts as idle between working and done, in the Working group, as a stored idle status does', () => {
@@ -3900,7 +3880,7 @@ test('a step whose fields throw when read records nothing, and stepCall does not
 // argument; these tests drive them through `readCalls` and check what the pane
 // would draw, as strings, and what it reads.
 
-const { HOUR_SUMMARY_MS, newSummaryMemory, refusalLines, refusalsFrom } = view;
+const { HOUR_SUMMARY_MS, newSummaryMemory } = view;
 const PLUGIN = 'grimoire-inline';
 const USAGE_DIRS = ['plugins', 'data', PLUGIN, 'brigade', 'usage'];
 const USAGE = [CONFIG, ...USAGE_DIRS].join('\\');
@@ -4328,34 +4308,7 @@ test('for one call series with 1-hour cache writes, the transcript-fed card and 
   }
 });
 
-// --- the refusal line
-
-test('the refusal lines are read back only through their two kind words, by card title, in a Map', () => {
-  const lines = refusalLines([{ name: 'A', value: 'path' }, { name: 'B', value: 'file' }]);
-  assert.ok(lines instanceof Map, 'a Map, so no title reaches a prototype');
-  assert.equal(lines.get('A'), 'summary path refused');
-  assert.equal(lines.get('B'), 'not a summary file');
-  assert.equal(lines.get('C'), undefined);
-  for (const value of ['constructor', '__proto__', 'toString', 'Path', 'C:\\Users\\x', '', 'path ']) {
-    assert.equal(refusalLines([{ name: 'A', value }]).get('A'), undefined, value);
-  }
-  assert.equal(refusalLines('nope').size, 0);
-  assert.equal(refusalLines([{ name: 'constructor', value: 'path' }]).get('toString'), undefined);
-});
-
-test('stored refusals are checked again: wrong shapes go, a repeated name keeps the first, at most 50 stay, and at most 200 are looked at', () => {
-  const many = Array.from({ length: 60 }, (_, i) => ({ name: `N${i}`, value: 'path' }));
-  assert.equal(refusalsFrom(many).length, 50);
-  const mixed = [{ name: 'A', value: 'file' }, { name: 'A', value: 'path' }, { name: 'B', value: 'x' }, { name: '', value: 'path' }, { name: 'C', value: 'path', extra: 'C:\\Users' }, { name: 'x'.repeat(301), value: 'path' }, null, 'x'];
-  assert.deepEqual(refusalsFrom(mixed), [{ name: 'A', value: 'file' }, { name: 'C', value: 'path' }]);
-  assert.deepEqual(refusalsFrom('nope'), []);
-  // Another plugin can rewrite the list: entries that fail the check still
-  // count against the walk, so a huge list costs a bounded look.
-  const junk = Array.from({ length: 100000 }, () => ({ name: 'J', value: 'x' }));
-  assert.deepEqual(refusalsFrom([...junk, { name: 'A', value: 'path' }]), []);
-  assert.deepEqual(refusalsFrom([...junk.slice(0, 199), { name: 'A', value: 'path' }]), [{ name: 'A', value: 'path' }]);
-  assert.deepEqual(refusalsFrom([...junk.slice(0, 200), { name: 'A', value: 'path' }]), []);
-});
+// --- a refused summary file
 
 test('no path-shaped text from the summary place reaches what a file-fed or refused poll stores', async () => {
   const fed = await summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText() } }).poll();
@@ -4650,7 +4603,7 @@ test('claim 15: the autonomy track image: three segments, lit up to the level in
 // there is left unread: the fake file holds the kinds of field it has, made
 // up.
 
-const { MAX_SESSION_FILE_BYTES, SESSIONS_UNREAD, readSessions } = view;
+const { MAX_SESSION_FILE_BYTES, readSessions } = view;
 const SESSIONS = `${CONFIG}\\sessions`;
 const sessionText = (name, i, status = 'idle', extra = {}) =>
   JSON.stringify({

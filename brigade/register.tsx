@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Card, Meter, Roster } from './types'
+import type { Card, Roster } from './types'
 import type { Moves } from './view.ts'
 import {
   AHEAD_MS,
@@ -35,9 +35,7 @@ import {
   linkLabel,
   linkUrl,
   listsOpenTool,
-  liveWord,
   listedAsOurs,
-  lookup,
   matchRows,
   skillLoadRan,
   typedLoadRan,
@@ -51,7 +49,6 @@ import {
   placeMarks,
   placeRoster,
   readOpenAnswer,
-  remoteLink,
   report,
   rosterFile,
   rotate,
@@ -63,7 +60,6 @@ import {
   toolSession,
   probeHost,
   windowsEnv,
-  rowMove,
   isMemberId,
   CARD_PRS_SCHEMA,
 // @ts-ignore TS5097: Node needs the extension.
@@ -176,9 +172,9 @@ import {
   writerName,
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
-import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
+import type { Member, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, scopedMembers, awayTitles, harnessName, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
+  scopedMembers, awayTitles, harnessName, isFinished, memberOf, putAwayWith, readMembers, recordsFolder, stillAway,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { Kept } from './messages.ts'
@@ -193,11 +189,7 @@ import {
   GROUP_HINTS,
   GROUP_KEYS,
   GROUP_NAMES,
-  linksOnRoster,
-  MAX_NAME,
   MAX_PICKED,
-  MAX_TRANSCRIPT_BYTES,
-  SESSIONS_UNREAD,
   SVG_MAX,
   VIEW_LABELS,
   ageText,
@@ -218,24 +210,17 @@ import {
   settingsPopover,
   contextOutlook,
   contextOutlookSvg,
-  readCompactWindow,
   drawnTitle,
   foldedFrom,
   groupCards,
-  liveFrom,
   movedLook,
-  movesFrom,
   hairlineSvg,
   IDLE_LOOK,
   idsFrom,
   isIdle,
   levelTrackSvg,
   isReason,
-  linkStep,
   liveState,
-  metersFrom,
-  newFinder,
-  newSummaryMemory,
   pickedFrom,
   pillColor,
   pillSvg,
@@ -252,14 +237,13 @@ import {
   pullRepo,
   leadRepoOf,
   pullsSaidBy,
+  sessionsSaidBy,
+  figuresOf,
   prUrl,
   prNumber,
   cardPrs,
   cardRepo,
-  readCalls,
   readSessions,
-  refusalLines,
-  modelLines,
   reportCount,
   reportNote,
   settleTicks,
@@ -276,17 +260,16 @@ import {
   viewFrom,
   viewOf,
   waitingCount,
-  warmthFrom,
   warmthLine,
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import { OTHER_VERSION } from './view-shape.mjs'
-import type { View as LeadView } from './view-shape.mjs'
-import type { CardPr, ContextOutlook, Finder, PrRow, PullsSaid, ReadMemory, Spark, SummaryMemory } from './view.ts'
+import type { View as LeadView, ViewCard, ViewMember } from './view-shape.mjs'
+import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signPress, signRenew, signReport, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -389,9 +372,6 @@ const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId:
 const files = atom({ plugin: 'grimoire', key: 'files' } as const, { current: '', previous: '' })
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 const rosterError = atom({ plugin: 'grimoire', key: 'rosterError' } as const, '')
-const live = atom({ plugin: 'grimoire', key: 'live' } as const, [])
-const liveError = atom({ plugin: 'grimoire', key: 'liveError' } as const, '')
-const links = atom({ plugin: 'grimoire', key: 'links' } as const, [])
 const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
 const putAway = atom({ plugin: 'grimoire', key: 'putAway' } as const, [])
@@ -399,12 +379,6 @@ const doneTodos = atom({ plugin: 'grimoire', key: 'doneTodos' } as const, [])
 const ticking = atom({ plugin: 'grimoire', key: 'ticking' } as const, [])
 const usage = atom({ plugin: 'grimoire', key: 'usage' } as const, EMPTY_USAGE)
 const samples = atom({ plugin: 'grimoire', key: 'samples' } as const, [])
-const warmth = atom({ plugin: 'grimoire', key: 'warmth' } as const, [])
-const meters = atom({ plugin: 'grimoire', key: 'meters' } as const, [])
-const refusals = atom({ plugin: 'grimoire', key: 'refusals' } as const, [])
-// Each member's model id from its own summary file, as name and value pairs; read again
-// through the model-id check before use (issue 598).
-const models = atom({ plugin: 'grimoire', key: 'models' } as const, [])
 const tabs = atom({ plugin: 'grimoire', key: 'tabs' } as const, [])
 // The chosen view, the selected cards and the folded groups. Each is read
 // again through its fixed set or shape before use (view.ts).
@@ -443,16 +417,20 @@ function pruneWaitDismissed(cards: readonly Card[], moves: Moves) {
     if (c === undefined || isBack({ word: 'idle', since }, { word: isIdle(c, moves) ? 'idle' : c.status, since: c.since })) waitDismissed.delete(title)
   }
 }
-// The pane's rows: the roster's cards, then the members with no card. A row's place is its index here.
-const paneRows = (cards: readonly Card[], now: number): (Card | MemberCard)[] => [...cards, ...memberCards(cards, members, now)]
+// The pane's rows: the roster's cards, then the members with no card, as the snapshot has them. A row's place is its index here.
+const paneRows = (cards: readonly Card[], said = sessionsSaidBy(leadView, cards)): (Card | MemberRow)[] => [...cards, ...said.members]
+// What a finished row is put away by: a card's member is named too, for the row the member has once the card goes.
+const awayRowsOf = (cards: readonly Card[], said = sessionsSaidBy(leadView, cards)) =>
+  paneRows(cards, said).map(c => ('member' in c ? c : { title: c.title, status: c.status, member: said.of(c)?.member }))
+// What a card's session is doing: its own live word, else its member's state.
+const doing = (said: ViewCard | undefined) => said?.session?.state ?? said?.member?.state
 // A finished row the owner dismissed is drawn again once its session works again (GRIM-170).
 async function prunePutAway($: EngineInterface, cards: readonly Card[]) {
   const stored = await read($, putAway)
   if (stored.length === 0) return
-  const now = await $.clock.now()
-  const rows = paneRows(cards, now)
-  const polled = liveFrom(await read($, live))
-  if (stillAway(stored, rows, members, now, polled).length < stored.length) await update($, putAway, list => stillAway(list, rows, members, now, polled))
+  const said = sessionsSaidBy(leadView, cards)
+  const back = (list: unknown) => stillAway(list, awayRowsOf(cards, said), row => doing(said.of(row)))
+  if (back(stored).length < stored.length) await update($, putAway, back)
 }
 const popoverOf = (v: unknown): { kind: 'menu' | 'set' | 'prs'; place: number } | undefined => {
   const m = typeof v === 'string' ? POPOVER.exec(v) : null
@@ -612,27 +590,13 @@ async function sweepTodos($: EngineInterface, todoIds: string[] | undefined) {
   }
 }
 
-// What the warmth reads remember of each transcript, keyed by its path. A
-// reload starts it over, which costs one read per member.
-const memory: ReadMemory = new Map()
-// What the transcript finder remembers between polls: its last listing of
-// the projects folder, its searches and this poll's found transcripts. It
-// holds paths and listed names, so it stays here and never enters plugin
-// state. A reload starts it over, which costs one listing.
-const finder: Finder = newFinder()
-// What the summary reads keep between polls, by session id: each member's
-// last summary that passed its checks, and the file that last failed one. A
-// reload starts it over, which costs a refused file one more poll.
-const summaries: SummaryMemory = newSummaryMemory()
-// By member name, the transcript path its Remote Control link was last read
-// from, so the link is read again when the found path changes.
-const linkFrom = new Map<string, string>()
 let polling = false
 // The members the Brigade service has records of, as the last poll read them, and
-// what that read keeps by file. Module memory only: no other plugin can change it.
+// what that read keeps by file, for the quiet-member watch and the stop tool: what the pane draws
+// of a member is in the snapshot. Module memory only: no other plugin can change it.
 let members: readonly Member[] = []
 // The ids of this connection's own members, as the service's list of what waits gave them last
-// (GRIM-292). Undefined until it has, or with an older service: the pane then draws every member.
+// (GRIM-292). Undefined until it has, or with an older service: the watch then goes by every member.
 let ownMembers: ReadonlySet<string> | undefined
 let membersUnread = false
 const recordMemory: RecordMemory = new Map()
@@ -670,33 +634,29 @@ async function pollLive($: EngineInterface, open: () => boolean) {
       list: async (path: string) => $.fs.list(path),
       read: async (path: string) => String(await $.fs.read(path)),
     }
-    // The live state, from the engine's session files every poll. The pane
-    // runs no `claude agents --json`, which makes every running session do
-    // work at once (#347). A file that fails its check draws no row, and it,
-    // or a folder that cannot be read, draws the one fixed line.
+    // The live state, from the engine's session files every poll, for the watch, the
+    // sessions' names and what the service is told. The mod runs no `claude agents --json`,
+    // which makes every running session do work at once (#347).
     const files = await readSessions(at.config, io)
     if (!open()) return
     const rows = files?.rows ?? []
     // Each log's writer is named from the same rows, kept in the module and never stored.
     if (files !== undefined) sessionRows = rows.map(r => ({ name: r.name, status: r.status, sessionId: r.sessionId }))
     // Each roster card finds its session by id (a title only when it has no
-    // id, or when no session file carries a Desktop id), and only the cards'
-    // entries are kept: the live word, the session's own name and the group
-    // the card moves to. No id is stored. A card two sessions share keeps an
-    // entry per session and no move.
+    // id, or when no session file carries a Desktop id).
     // The cards come from the mod's own roster-file read, never the roster
     // plugin state (issue 492).
     const cards = loadedCards
     const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
     const matched = matchRows(cards, rows, now)
-    // A test copy of the plugin has a service of its own (docs/spec/0017-brigade-service.md, S3.2), so its pane draws that one's members.
+    // A test copy of the plugin has a service of its own (docs/spec/0017-brigade-service.md, S3.2), so its watch goes by that one's members.
     const root = $.plugin.root
     const isTest = await io.stat(`${root}${sepOf(root)}.git`).then(() => true, () => false)
     const testRoot = isTest ? ((await io.stat(root).catch(() => undefined))?.realPath ?? root) : undefined
     const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) }, testRoot)
     const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
     if (!open()) return
-    // The members the panel draws for this lead: its own, and one left behind that a card is about (GRIM-292).
+    // The members of this lead: its own, and one left behind that a card is about (GRIM-292).
     const scoped = scopedMembers(cards, records.members, ownMembers, now)
     members = scoped
     membersUnread = !records.complete
@@ -726,105 +686,15 @@ async function pollLive($: EngineInterface, open: () => boolean) {
         // No note this poll: the next one checks again.
       }
     }
-    await update($, live, () =>
-      cards.flatMap(c => {
-        const own = matched.get(c.title) ?? []
-        const row = own[0]
-        if (row === undefined) {
-          const said = liveOf(c, members, now)
-          return said === undefined ? [] : [{ name: c.title, ...said }]
-        }
-        // One entry per card: a card two sessions share draws the first one's word, and no move.
-        const move = own.length === 1 ? rowMove(c.status, row) : undefined
-        return [{ name: c.title, value: liveWord(row), shown: oneLine(row.name, MAX_NAME), ...(move === undefined ? {} : { move }) }]
-      }),
-    )
-    await update($, liveError, () => (files?.complete === true ? '' : SESSIONS_UNREAD))
-    // With no session read at all, the cards keep the cache and meter values
-    // they had: no rows would only redraw every card as not found.
-    if (files === undefined) return
-    // A read that came back ends a waiting card's dismissal when the card no longer waits (S9).
-    pruneWaitDismissed((await read($, roster)).cards, await movesOf($))
-    await prunePutAway($, (await read($, roster)).cards)
-    try {
-      // Transcripts are found under the config folder.
-      const config = at.config
-
-      // Each roster member's cache warmth and meters: from its summary file
-      // in this plugin's data folder or another install's when one passes its checks, else from
-      // its transcript's call series, found by the transcript finder. The
-      // rules for what is found and read, and when, are in view.ts.
-      // The matched rows are handed over under their card's title. A Claude Code member's card that
-      // no session file names has its transcript found by the session id and the worktree on its
-      // record, for its figures and its Remote Control link (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
-      const retitled = cards.flatMap(c => {
-        const own = matched.get(c.title) ?? []
-        if (own.length > 0) return own.map(row => ({ ...row, name: c.title }))
-        const m = memberOf(c, scoped, now)
-        return m?.transcript === undefined ? [] : [{ name: c.title, status: m.state, sessionId: m.transcript.session, cwd: m.transcript.folder }]
-      })
-      const found = await readCalls(retitled, cards.map(c => c.title), config, memory, io, finder, { plugin: at.plugin, held: summaries })
-      if (found === undefined || !open()) return
-      await update($, warmth, () => found.warmth)
-      ownerCompactAt = await readCompactWindow(config, io)
-      if (!open()) return
-      await update($, meters, () => found.meters)
-      // read_context reads this copy, never the `meters` plugin state (issue
-      // 492, spec v3 S2.1).
-      polledMeters = found.meters
-      await update($, refusals, () => found.refusals)
-      await update($, models, () => found.models)
-
-      // A Remote Control session's claude.ai link sits in its transcript, in a
-      // row the engine writes. Read only a roster member's, through the
-      // finder's result for this poll, which passed the place check: again
-      // whenever the found path changes, the misses kept too, and nothing
-      // over the read cap: a transcript past 4 MiB keeps the link read while
-      // it was smaller, a reload and a moved path included (#308). A link
-      // from a path the finder dropped, or from one it moved off at 4 MiB or
-      // less, goes, and so does a stored link when nothing is found, even
-      // after a reload has emptied `linkFrom`. A name the finder did not look
-      // for, one with no row or one two rows share, is left as it was. The
-      // read comes first and is kept only if the pane is still open, so a
-      // close during it records nothing and the next poll tries again.
-      const members = new Set(cards.filter(c => c.desktopId === undefined && c.url === undefined).map(c => c.title))
-      const stored = new Set((await read($, links)).map(p => p.name))
-      for (const [name, at] of finder.byName) {
-        const step = linkStep(at?.path, linkFrom.get(name), stored.has(name), at?.size)
-        if (!members.has(name) || step === 'skip') continue
-        if (step === 'keep' && at !== undefined) {
-          linkFrom.set(name, at.path)
-          continue
-        }
-        if (!open()) return
-        // No transcript, one too large, or none for this kind of session: no link.
-        const url =
-          at === undefined || step === 'drop' || !(at.size <= MAX_TRANSCRIPT_BYTES)
-            ? undefined
-            : await $.fs.read(at.path).then(t => remoteLink(String(t)), () => undefined)
-        if (!open()) return
-        if (at === undefined) linkFrom.delete(name)
-        else linkFrom.set(name, at.path)
-        await update($, links, list => [...list.filter(p => p.name !== name), ...(url === undefined ? [] : [{ name, value: url }])])
-      }
-      // A link whose card left the roster goes with it, and so does the path
-      // it was read from: a card that returns reads its link again (#281).
-      if (!open()) return
-      const titles = cards.map(c => c.title)
-      for (const name of [...linkFrom.keys()]) if (!titles.includes(name)) linkFrom.delete(name)
-      await update($, links, list => linksOnRoster(list, titles))
-    } catch {
-      // The reads are tried again at the next poll.
-    }
   } finally {
     polling = false
   }
 }
 
-// What the last poll did to cards (a move to Waiting on you, or an idle mark),
-// by card title, read through the checked live entries.
+// Where the snapshot has cards that is not their status (a move to idle or to an
+// end, or a member that failed or is not answering), by card title.
 async function movesOf($: EngineInterface): Promise<Moves> {
-  return movesFrom(liveFrom(await read($, live)))
+  return sessionsSaidBy(leadView, (await read($, roster)).cards).moves
 }
 
 // --- the decision log (spec 402) --------------------------------------------
@@ -1330,7 +1200,14 @@ async function followLead($: EngineInterface, live: () => boolean) {
   const [view, lack] = [leadView, viewLack]
   const isHeard = await lookOnce($, live).catch(() => false)
   if (!live()) return
-  if (view !== leadView || lack !== viewLack) await redraw($).catch(() => undefined)
+  if (view !== leadView || lack !== viewLack) {
+    // A snapshot ends a waiting card's dismissal when the card no longer waits (S9). With none, nothing is known of it.
+    if (leadView !== undefined) {
+      pruneWaitDismissed(loadedCards, sessionsSaidBy(leadView, loadedCards).moves)
+      await prunePutAway($, loadedCards).catch(() => undefined)
+    }
+    await redraw($).catch(() => undefined)
+  }
   $.clock.after(isHeard ? LOOK_GAP_MS : LOOK_AGAIN_MS, () => void (live() && followLead($, live)))
 }
 
@@ -1345,12 +1222,13 @@ async function startFollowing($: EngineInterface, live: () => boolean) {
   }
 }
 
-/** The line under the Pull requests view while it lacks details. */
-function pullsLack(): string | undefined {
+/** The line of a tab while it lacks details, which `what` names. */
+function viewLacks(what: string): string | undefined {
   if (viewLack === 'other version') return OTHER_VERSION
-  if (keyLack === 'refused' || keyLack === 'lost') return 'PR details unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.'
-  return viewLack !== undefined || keyLack === 'unreached' || leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined
+  if (keyLack === 'refused' || keyLack === 'lost') return `${what} unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.`
+  return viewLack !== undefined || keyLack === 'unreached' ? `${what} unavailable` : undefined
 }
+const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
 
 // What the pull request watch reads, once a minute while the reads go on: one fixed `gh api graphql` query for the
 // repository of the cards that name none, and the same for the repositories the cards name, taking turns (issue 408),
@@ -1531,7 +1409,7 @@ async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean
   const idle = () => leadTurns.started === turns
   try {
     const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
-    const away = awayTitles(await read($, putAway), cards, members, await $.clock.now())
+    const away = awayTitles(await read($, putAway), awayRowsOf(cards))
     const shown = shownPrs(cards, new Set([...hid, ...away]), moves)
     const found: WatchedPr[] = []
     // A repository whose shown pull requests have all ended is not read.
@@ -1767,8 +1645,8 @@ const linking = new Set<string>()
 // for at most 15 s. A card with a Desktop id tries the app's own tool first,
 // one press at a time.
 async function openInApp($: EngineInterface, c: Card) {
-  const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
+  const app = appLink(c, undefined)
+  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, loadedCards).of(c))
   if (linking.has(app)) return
   const session = toolSession(c)
   if (session !== undefined) {
@@ -1786,23 +1664,37 @@ async function openInApp($: EngineInterface, c: Card) {
 // The Desktop menu's Open (issue 513, S13): the link route alone, never the
 // tool, for a card that has a link.
 async function openLink($: EngineInterface, c: Card) {
-  const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
+  const app = appLink(c, undefined)
+  if (app === undefined) return openSaid($, sessionsSaidBy(leadView, loadedCards).of(c))
   await viaLink($, c, app)
 }
 
-// A Codex member's chat in the Codex app (GRIM-159), by the same opener. The link
-// comes from the service's record and is built from a checked id (`chatLink`).
-async function openMember($: EngineInterface, m: Member | undefined) {
-  if (m?.chat === undefined) return
-  const name = oneLine(m.name, 40)
-  await hostOpen($, m.chat, {
-    none: 'Open has no opener on this system.',
-    failed: program => `Could not open ${name} with ${program}.`,
-    done: () => `Opening ${name} in Codex. ${isLive(m)
+// Whether the service has a chat to open for what the snapshot says: a session's Remote Control
+// link, or a Codex member's chat (GRIM-159). It keeps both links to itself.
+const canOpenSaid = (said: Pick<ViewCard, 'canOpen' | 'member'> | undefined) => said?.canOpen === true || said?.member?.acts.includes('open') === true
+
+// Has the service open that chat, by the card's title or the member's id, one press at a time. The
+// press is signed with the pane's key, so a model that shares the connection opens nothing.
+async function openSaid($: EngineInterface, said: Pick<ViewCard, 'title' | 'canOpen' | 'member'> | undefined) {
+  const key = paneKey
+  if (said === undefined || !canOpenSaid(said)) return
+  const { title, member } = said
+  const name = oneLine(title, 40)
+  if (key === undefined) return $.ui.toast(`Could not open ${name}: this pane lost its key. Restart Claude to open it from here.`)
+  const asked = JSON.stringify(said.canOpen === true ? { card: title } : { member: member?.id })
+  if (linking.has(asked)) return
+  linking.add(asked)
+  try {
+    const got = await askPane($, { open: { asked, mac: signOpen(key, asked) } })
+    if (typeof got === 'object') return $.ui.toast(got.refused)
+    if (got === undefined) return $.ui.toast(`The Brigade service did not answer, so ${name} may not have opened.`)
+    if (said.canOpen === true) return $.ui.toast(`Opening ${name} in the app`)
+    $.ui.toast(`Opening ${name} in Codex. ${member?.isLive
       ? 'Branch chat there works in the same folder.'
-      : 'What you write there works in the same folder, and Brigade does not see it.'}`,
-  })
+      : 'What you write there works in the same folder, and Brigade does not see it.'}`)
+  } finally {
+    linking.delete(asked)
+  }
 }
 
 // The Desktop menu's Split: the tool route alone, for a card with a Desktop
@@ -1839,7 +1731,7 @@ type OpenerWords = { none: string; failed: (program: string) => string; done?: (
 // The host's opener (explorer.exe, /usr/bin/open or /usr/bin/xdg-open, as the
 // host is proven below) given one address as one argument, with no shell, for at
 // most 15 s, one press per address at a time. The address is a link the caller
-// built from constants and a checked id: the card app link, a Codex member's chat,
+// built from constants and a checked id: the app link of a card's Desktop chat,
 // (the-pact#580) a Linear item's page, or (GRIM-204) a pill's pull request page.
 async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
   if (linking.has(app)) return
@@ -3249,8 +3141,8 @@ async function onLeadNoteTurn($: EngineInterface) {
 // --- read_context (issue 492, spec v3 S2.1) ----------------------------------------
 //
 // Each roster card's context figure, for the lead's model, which cannot see
-// the pane. It reads only the meters the last poll kept in this module, so
-// a reload reads "no figure" until the next poll; view.ts's
+// the pane. It reads the meters of the lead's last snapshot, which this module
+// keeps, so a pane that has none reads "no figure"; view.ts's
 // contextLines holds the line rules. Its guards are the other lead tools':
 // no subagent, the owner's rules, the offer, the open pane and no input.
 
@@ -3261,13 +3153,8 @@ const CONTEXT_DESCRIPTION =
 const CONTEXT_SCHEMA = { type: 'object', additionalProperties: false, properties: {} }
 const refuseContext = (rule: string, next: string) => ({ deny: `read_context refused: ${rule}. Nothing was read.\nNEXT: ${next}` })
 
-// The meters the last poll found, and the cards the last roster-file read
-// passed, kept only in this module: plugin state is the engine's, and another
-// plugin can rewrite it.
-let polledMeters: Meter[] = []
-// The owner's autoCompactWindow, read each poll from their settings file (issue
-// 545, row 8). Only the figure is kept, here and never in plugin state.
-let ownerCompactAt: number | undefined
+// The cards the last roster-file read passed, kept only in this module: plugin
+// state is the engine's, and another plugin can rewrite it.
 let loadedCards: Card[] = []
 
 async function readContext($: EngineInterface, e: Record<string, unknown>) {
@@ -3277,7 +3164,9 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
   if (!(await offered($))) return refuseContext(OFFER_RULE, OFFER_NEXT)
   leads($)
   if (Object.keys(input).length > 0) return refuseContext('shape: the tool takes no input', NO_INPUT_NEXT)
-  return { result: contextLines(loadedCards, polledMeters, await $.clock.now()).join('\n') }
+  const { of } = sessionsSaidBy(leadView, loadedCards)
+  const meters = loadedCards.flatMap(c => figuresOf(c.title, of(c)).meter ?? [])
+  return { result: contextLines(loadedCards, meters, await $.clock.now()).join('\n') }
 }
 
 // --- the Brigade service (docs/spec/0017-brigade-service.md, S5.2 and S5.3) --------
@@ -3494,7 +3383,7 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     listHadKey = list.hasKey
     // The service dropped what it had of this lead, so the next tick reports it again.
     if (list.hasKey && reported?.digest !== undefined && list.reported !== reported.digest) reported = undefined
-    // The next poll of the records draws only this lead's members (GRIM-292).
+    // The next poll of the records goes by this lead's members alone (GRIM-292).
     if (list.own !== undefined) ownMembers = new Set(list.own)
     const before = JSON.stringify(ownerWaits)
     ownerWaits = list.items
@@ -3591,7 +3480,7 @@ function leaveBrowser($: EngineInterface) {
 }
 
 async function paneNow($: EngineInterface, sid: string) {
-  const [list, failed, ticked, done, moves, said] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), movesOf($), read($, reports)])
+  const [list, failed, ticked, done, said] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), read($, reports)])
   const { level, at, command } = await levelTurn(() => levelState($, sid))
   const log = tabView(await $.clock.now()).logs.find(l => l.sid === sid)?.log
   // The reads are another session's until the first tick after a clear or a resume.
@@ -3599,13 +3488,13 @@ async function paneNow($: EngineInterface, sid: string) {
   return {
     sid,
     name: sessionRows.find(row => row.sessionId === sid)?.name,
-    roster: failed === '' ? list : undefined,
+    // The cards of the mod's own roster-file read, never of the plugin state, which another plugin can rewrite (issue 492).
+    roster: failed === '' ? { ...list, cards: loadedCards } : undefined,
     ticking: ticksFrom(ticked),
     done: idsFrom(done),
     level: { level, at: at ?? command?.at, goal: command?.goal },
     log: log ?? (isOwn && tabRead.skipped > 0 ? undefined : null),
     marks: isOwn ? tabRead.marks.map(m => m.file) : [],
-    moves,
     reports: said,
   }
 }
@@ -4819,13 +4708,13 @@ export const register: Register = on => {
       return { element: e.element }
     }
     if (e.element === 'dismissall') {
-      const now = await $.clock.now()
-      const rows = paneRows((await read($, roster)).cards, now).filter(isFinished)
-      await update($, putAway, list => putAwayWith(list, rows, members, now))
+      const moves = await movesOf($)
+      // A failed member's own row stands under Working, and stays.
+      const rows = awayRowsOf((await read($, roster)).cards).filter(row => isFinished(row) && movedLook(row, moves) === undefined)
+      await update($, putAway, list => putAwayWith(list, rows))
       // A working or idle card whose member ended is drawn under Done and stopped
       // too (GRIM-292). Its stored status is not finished, so it joins the
       // dismissed list, as the bar's Dismiss does with it.
-      const moves = await movesOf($)
       const moved = (await read($, roster)).cards.filter(c => !isFinished(c) && movedLook(c, moves)?.group === 'finished').map(c => c.title)
       if (moved.length > 0) await update($, dismissed, list => [...list, ...moved.filter(t => !list.includes(t))])
       const gone = new Set([...rows.map(row => row.title), ...moved])
@@ -4843,9 +4732,8 @@ export const register: Register = on => {
       for (const c of idleNow) waitDismissed.set(c.title, c.since)
       if (idleNow.length > 0) await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
       const drop = cardsNow.filter(c => !isIdle(c, moves) && !isFinished(c)).map(c => c.title)
-      const now = await $.clock.now()
-      const ended = paneRows((await read($, roster)).cards, now).filter(row => chosen.has(row.title) && isFinished(row))
-      if (ended.length > 0) await update($, putAway, list => putAwayWith(list, ended, members, now))
+      const ended = awayRowsOf((await read($, roster)).cards).filter(row => chosen.has(row.title) && isFinished(row))
+      if (ended.length > 0) await update($, putAway, list => putAwayWith(list, ended))
       await update($, dismissed, list => [...list, ...drop.filter(t => !list.includes(t))])
       await update($, picked, () => [])
       return { element: e.element }
@@ -4924,13 +4812,13 @@ export const register: Register = on => {
 
     // A member with no roster card, by its record's id.
     if (verb === 'chat') {
-      await openMember($, members.find(m => slug(m.id) === slugged))
+      const row = sessionsSaidBy(leadView, current.cards).members.find(({ member }) => slug(member.id) === slugged)
+      await openSaid($, row && { title: row.member.name, member: row.member })
       return { element: e.element }
     }
 
-    const now = await $.clock.now()
     // A member's row can move between the draw and the press, so it is found by its id, which is its own slug.
-    const c = i < current.cards.length ? current.cards[i] : memberCards(current.cards, members, now).find(row => row.title === slugged && isFinished(row))
+    const c = i < current.cards.length ? current.cards[i] : sessionsSaidBy(leadView, current.cards).members.find(row => row.title === slugged && isFinished(row))
     if (c === undefined || slug(c.title) !== slugged) return { element: e.element }
     // A row's checkbox: selects it, at most 50 at once.
     if (verb === 'pick') {
@@ -4940,7 +4828,7 @@ export const register: Register = on => {
       })
     }
     if (verb === 'dismiss' && isFinished(c)) {
-      await update($, putAway, list => putAwayWith(list, [c], members, now))
+      await update($, putAway, list => putAwayWith(list, awayRowsOf(current.cards).filter(row => row.title === c.title)))
       await update($, picked, list => pickedFrom(list).filter(t => t !== c.title))
       return { element: e.element }
     }
@@ -4995,22 +4883,15 @@ export const register: Register = on => {
     const stepped = surface === 'desktop' || surface === 'mobile'
     const metered = usageView(await read($, usage), surface, now, SVG_MAX, await read($, samples))
     const error = await read($, rosterError)
-    const pollError = await read($, liveError)
     const { cards, todos } = await read($, roster)
     const dismissedNow = await read($, dismissed)
     const awayNow = await read($, putAway)
-    const liveList = liveFrom(await read($, live))
-    const running = lookup(liveList)
-    const sessionName = new Map(liveList.flatMap(l => (l.shown === undefined ? [] : [[l.name, l.shown] as const])))
-    const moves = movesFrom(liveList)
-    const found = lookup(await read($, links))
+    // What the snapshot says of each card's session. With none, a card draws the roster's own words.
+    const said = sessionsSaidBy(leadView, cards)
+    const { moves } = said
+    const nameOf = (c: { title: string }) => said.of(c)?.session?.name ?? c.title
     // The Linear workspace slug (the-pact#580), read only when a to-do holds a Linear identifier.
     const linearSlugValue = todos.some(t => parseLinear(t.link) !== undefined) ? await linearSlugNow($) : undefined
-    const warm = new Map(warmthFrom(await read($, warmth)).map(w => [w.name, w]))
-    const meterOf = new Map(metersFrom(await read($, meters)).map(m => [m.name, m]))
-    // Read once, only through the two kind words, by card title.
-    const refused = refusalLines(await read($, refusals))
-    const modelOf = modelLines(await read($, models))
     // As stored: read through the fixed set of view words by chosenView.
     const tabChoices = await read($, tabs)
     const inbox = await read($, reports)
@@ -5019,10 +4900,11 @@ export const register: Register = on => {
     const ticks = await read($, ticking)
     const crossed = new Set(ticksFrom(ticks).map(p => p.name))
     // A report's sender is the card's title or, for a matched card, its session's own name.
-    const senders = (title: string) => [title, sessionName.get(title) ?? title]
+    const senders = (title: string) => [title, nameOf({ title })]
+    // From the mod's own list, as their counts are: the snapshot's copy comes from this one.
     const last = (title: string) => {
       const names = new Set(senders(title).map(drawnTitle))
-      return [...inbox].reverse().find(r => names.has(r.from))
+      return inbox.findLast(r => names.has(r.from))
     }
     // The chosen view, the selection and the folds, each checked again.
     const view = viewFrom(await read($, viewAtom))
@@ -5066,8 +4948,8 @@ export const register: Register = on => {
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
     // Then the members with no roster card. Their places are past the roster's, so a press finds one by its id.
-    const all = paneRows(cards, now)
-    const awayRows = awayTitles(awayNow, all, members, now)
+    const all = paneRows(cards, said)
+    const awayRows = awayTitles(awayNow, awayRowsOf(cards, said))
     const hidden = new Set([...dismissedNow, ...awayRows])
     // Which card is hidden and where a moved one goes stay the pane's (its stores, its
     // poll); the Sessions groups, their order and Dismiss come from the shared view (spec 0032, S4).
@@ -5119,6 +5001,7 @@ export const register: Register = on => {
           : undefined
     const prs = prRowsOf(cards, hidden, moves, waitHidden, saidOf)
     const unavailable = pullsLack()
+    const lacked = viewLacks('Session details')
     // A stack counts each of its layers (GRIM-415).
     const prCount = [...prs.open, ...prs.draft, ...prs.merged, ...prs.closed].reduce((n, r) => n + (r.stack?.length ?? 1), 0)
 
@@ -5340,14 +5223,14 @@ export const register: Register = on => {
     // finished session's cache and context mean nothing. No card draws a nudge to
     // reply or hand off (issue 581).
     // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
-    const opens = (c: Card) => (appLink(c, found.get(c.title)) ?? memberOf(c, members, now)?.chat) !== undefined
+    const opens = (c: Card) => appLink(c, undefined) !== undefined || canOpenSaid(said.of(c))
     // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
     // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
-    const messagesOf = (member: Member | undefined, place: string) => {
+    const messagesOf = (member: ViewMember | undefined, place: string) => {
       if (member === undefined) return null
       const opened = openedMember?.id === member.id ? openedMember : undefined
       const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
-      const none = opened?.kept === undefined ? "The messages can't be read now." : isLive(member) ? 'It has written nothing yet.' : 'No messages are kept of it.'
+      const none = opened?.kept === undefined ? "The messages can't be read now." : member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.'
       return (
         <Box flexDirection="column">
           <Box flexDirection="row">
@@ -5403,12 +5286,12 @@ export const register: Register = on => {
     )
     // A member with no roster card: what its record says, Open for a Codex one, Messages, and
     // Dismiss once it has ended, since each other act of the pane's is on a roster card.
-    const memberCard = (c: MemberCard, i: number) => {
+    const memberCard = (c: MemberRow, i: number) => {
       const { member, status } = c
       const ended = isFinished(c)
-      const look = statusOf(status)
+      const look = movedLook(c, moves) ?? statusOf(status)
       const age = ageText(member.stateAt, now)
-      const word = memberWord(member, now)
+      const word = member.state
       return (
         <Box flexDirection="row" columnGap={1} paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'}>
           {/* Where a roster card has its checkbox on the terminal. */}
@@ -5439,7 +5322,7 @@ export const register: Register = on => {
                   </Text>
                 </Box>
               )}
-              {member.chat !== undefined && (
+              {canOpenSaid({ member }) && (
                 <Box flexShrink={0}>
                   <Button key={keyFor('chat', i, member.id)} plain dimColor onPress={noop}>
                     Open
@@ -5449,43 +5332,46 @@ export const register: Register = on => {
               {ended && dismissButton(i, c.title)}
             </Box>
             <Text dimColor wrap="truncate-end">
-              {[harnessName(member.harness), member.repository, member.issue].filter(Boolean).join(' · ')}
+              {[member.harness, member.repository, member.issue].filter(Boolean).join(' · ')}
             </Text>
             {messagesOf(member, 'm')}
           </Box>
         </Box>
       )
     }
-    const card = ({ c, i }: { c: Card | MemberCard; i: number }) => {
+    const card = ({ c, i }: { c: Card | MemberRow; i: number }) => {
       if ('member' in c) return memberCard(c, i)
       const look = statusOf(c.status)
       if (look === undefined) return null
-      const state = liveState(running.get(c.title))
+      const its = said.of(c)
+      const { warmth: warm, meter: measured, compactAt, model } = figuresOf(c.title, its)
+      const working = doing(its)
       // The look the card draws with; its dot stays the head chef's, except an
       // idle move's, which takes the idle look.
       const markLook = movedLook(c, moves) ?? look
+      // The session's own live word; with no snapshot, or a member that failed or is not answering, the card's.
+      const state = its === undefined || markLook.color === 'error' ? { text: markLook.word, color: markLook.color } : liveState(working)
       const group = markLook.group
       const ended = group === 'finished'
-      const views = ended ? [] : cardViews(warm.get(c.title), meterOf.get(c.title))
+      const views = ended ? [] : cardViews(warm, measured)
       const chosen = ended ? undefined : chosenView(tabChoices, c.title, views)
-      const warmLine = ended ? undefined : warmthLine(warm.get(c.title), running.get(c.title), now)
-      const bar = chosen === 'cache' ? cacheBar(warm.get(c.title), running.get(c.title), now) : undefined
+      const warmLine = ended ? undefined : warmthLine(warm, working, now)
+      const bar = chosen === 'cache' ? cacheBar(warm, working, now) : undefined
       const image = bar !== undefined && Image !== undefined ? cacheBarSvg(bar) : undefined
       // The one context bar (issue 581): the cache tab's ◆ context row draws the
       // outlook's bar when the card has an outlook, else the plain meter.
-      const rowOutlook = chosen === 'cache' ? contextOutlook(meterOf.get(c.title), ownerCompactAt) : undefined
-      const meter = chosen === 'cache' && rowOutlook === undefined ? contextMeter(meterOf.get(c.title)) : undefined
+      const rowOutlook = chosen === 'cache' ? contextOutlook(measured, compactAt) : undefined
+      const meter = chosen === 'cache' && rowOutlook === undefined ? contextMeter(measured) : undefined
       const meterImage = meter !== undefined && Image !== undefined ? contextMeterSvg(meter) : undefined
       const rowOutlookImage = rowOutlook !== undefined && Image !== undefined ? contextOutlookSvg(rowOutlook) : undefined
-      const reason = chosen === 'burn' && isReason(warm.get(c.title)) ? warmLine?.text : undefined
-      const burn = chosen === 'burn' && reason === undefined ? burnRate(meterOf.get(c.title), now) : undefined
-      const outlook = chosen === 'trend' ? contextOutlook(meterOf.get(c.title), ownerCompactAt) : undefined
-      const refusal = ended ? undefined : refused.get(c.title)
+      const reason = chosen === 'burn' && isReason(warm) ? warmLine?.text : undefined
+      const burn = chosen === 'burn' && reason === undefined ? burnRate(measured, now) : undefined
+      const outlook = chosen === 'trend' ? contextOutlook(measured, compactAt) : undefined
       // The cache block's value column: as wide as its longest text, so the
       // cache bar and the context bar end at the same place. Each value
       // starts at the column's left edge, one gap after its bar, as each bar
       // sits one gap after its label.
-      const record = warm.get(c.title)
+      const record = warm
       const sizeOnly = bar !== undefined && meter === undefined && rowOutlook === undefined && record?.kind === 'call' ? sizeText(record.tokens) : undefined
       const valueCells = Math.max(bar?.text.length ?? 0, meter?.text.length ?? 0, rowOutlook?.text.length ?? 0, sizeOnly?.length ?? 0)
       // Where images draw, the text is proportional and narrower than its
@@ -5499,12 +5385,12 @@ export const register: Register = on => {
       const needs = markLook === IDLE_LOOK
       const canOpen = opens(c)
       const scope = `row-${i}-${slug(c.title)}`
-      const shownSettings = settingsOrModel(c.settings, modelOf.get(c.title))
+      const shownSettings = settingsOrModel(c.settings, model)
       const short = compactSettings(shownSettings)
       // The settings mark on the Desktop second line's right (issue 545, row 9): the compact
       // mark at rest (`S·M`), the full line in the popover; `?` when the card holds none.
       const settingsLine = short.text
-      const harness = harnessName(memberOf(c, members, now)?.harness)
+      const harness = its?.member?.harness ?? harnessName()
       const age = ageText(c.since, now)
       // The card's first pull request draws its pill (GRIM-415: the rest show in Pull requests).
       const cardPulls = cardPrs(c)
@@ -5683,7 +5569,7 @@ export const register: Register = on => {
                 </Box>
                 <Box flexGrow={1} flexShrink={1} minWidth={0}>
                   <Text weight={needs ? 'bold' : 'semibold'} wrap="truncate-end">
-                    {oneLine(sessionName.get(c.title) ?? c.title, 80)}
+                    {oneLine(nameOf(c), 80)}
                   </Text>
                 </Box>
                 {actions}
@@ -5894,17 +5780,8 @@ export const register: Register = on => {
                 )}
               </Box>
             )}
-            {/* The member's summary file refused, under every view: the card
-                above comes from its transcript. */}
-            {refusal !== undefined && (
-              <Box marginBottom={1}>
-                <Text dimColor wrap="truncate-end">
-                  {refusal}
-                </Text>
-              </Box>
-            )}
           </Box>
-          {messagesOf(memberOf(c, members, now), String(i))}
+          {messagesOf(its?.member, String(i))}
         </Box>
       )
     }
@@ -6578,8 +6455,7 @@ export const register: Register = on => {
         </Box>
         {resetLate && <Text color="warning">Autonomy reset to 1 and the reset could not be logged</Text>}
         {error !== '' && <Text color="error">{error}</Text>}
-        {pollError !== '' && <Text color="error">{pollError}</Text>}
-        {membersUnread && <Text color="error">{RECORDS_UNREAD}</Text>}
+        {view === 'sessions' && lacked !== undefined && <Text dimColor>{lacked}</Text>}
         {/* The search box, on Desktop and the terminal: the mobile app draws
             no field. It filters as the owner types; ⌕ is its own button and
             ✕ clears it. */}

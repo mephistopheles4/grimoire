@@ -30,6 +30,10 @@ export const reportMessage = (digest: string): string => `report\n${digest}`
  *  that wait on the owner, so it goes to the mod alone. No press message starts with `look`, as a nonce is hex, nor another one here. */
 export const lookMessage = (digest: string): string => `look\n${digest}`
 
+/** What a press on Open signs, for a chat the service has the link of: the word and the SHA-256 of what to open. It opens
+ *  nothing but a link the service found itself, so the same one twice does no more than the owner's second press. */
+export const openMessage = (digest: string): string => `open\n${digest}`
+
 /** What a renewal proof signs after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md,
  *  S3.5): the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
 export const renewMessage = (nonce: string): string => `renew\n${nonce}`

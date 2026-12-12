@@ -142,8 +142,8 @@ export function sessionsView({ surface, rows, todos = [], requests = 0, hidden =
 
 /** @type {Readonly<Record<Surface, readonly string[]>>} */
 const DISMISSABLE = {
-  desktop: ['working', 'idle', 'done', 'stopped'],
-  terminal: ['working', 'done', 'stopped'],
+  desktop: ['working', 'idle', 'done', 'stopped', 'failed', 'not answering'],
+  terminal: ['working', 'done', 'stopped', 'failed', 'not answering'],
   panel: ['idle', 'done', 'stopped', 'failed'],
 }
 

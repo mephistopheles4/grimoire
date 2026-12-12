@@ -86,8 +86,8 @@ test('C3: the Sessions groups are titled the same on both surfaces (S3.3, 1)', (
 
 test('C3: Dismiss is offered per surface (S3.3, 4)', () => {
   const offered = surface => ['working', 'idle', 'done', 'stopped', 'failed', 'not answering'].filter(word => vm.canDismiss(word, surface));
-  assert.deepEqual(offered('desktop'), ['working', 'idle', 'done', 'stopped']);
-  assert.deepEqual(offered('terminal'), ['working', 'done', 'stopped']);
+  assert.deepEqual(offered('desktop'), ['working', 'idle', 'done', 'stopped', 'failed', 'not answering']);
+  assert.deepEqual(offered('terminal'), ['working', 'done', 'stopped', 'failed', 'not answering']);
   assert.deepEqual(offered('panel'), ['idle', 'done', 'stopped', 'failed']);
   assert.equal(vm.canDismiss(undefined, 'desktop'), false);
 });

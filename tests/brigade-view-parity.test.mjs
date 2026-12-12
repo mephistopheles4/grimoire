@@ -2,8 +2,8 @@
 // of the same lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md;
 // docs/spec/brigade-panel/04-claims.md, C70). The pane switches to the snapshot one tab at a time
 // (GRIM-442, GRIM-444), each only while its test here passes, and that change removes the tab's part here.
-// Not compared here, so that the switch of their tab compares them: what waits on the owner beside to-dos,
-// a member's context and burn, the pane's own drawing in brigade/register.tsx, and usage.
+// Pull requests and Sessions have switched, and their tests here hold what the pane finds in the snapshot to the snapshot itself.
+// Not compared here, so that the switch of its tab compares it: usage.
 //
 // Each state is given to both the way it reaches them: the members as the service's records on disk,
 // and the rest as the mod holds it, which the service gets through `stateOf` and the mod's report.
@@ -15,13 +15,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-const { liveOf, memberCards, memberOf, memberWord, readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
+const { readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
 const { flaggedRows, historyRows, markAllSet, markKey, mergeMarks, reviewCards, searchWords, withLeadFlags } = await import('../brigade/decisions.ts');
-const { groupCards, cardPrs, movedLook, movesFrom, prRows, prRowsOf, pullsSaidBy, statusOf, waitingCount } = await import('../brigade/view.ts');
+const { groupCards, cardPrs, drawnTitle, movedLook, prRows, prRowsOf, pullsSaidBy, sessionsSaidBy, statusOf } = await import('../brigade/view.ts');
 const { quickAction, quickActionOf } = await import('../brigade/quick.ts');
-const { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } = await import('../brigade/roster.ts');
+const { movesOf } = await import('../brigade/card-sessions.ts');
 const { stateOf } = await import('../brigade/browser-panel.ts');
-const { sessionsView } = await import('../brigade/view-model.mjs');
 const { checkView } = await import('../brigade/view-shape.mjs');
 const { openFiles } = await import('../brigade/service/files.ts');
 const { membersOfLead } = await import('../brigade/service/leadership.ts');
@@ -108,7 +107,7 @@ const io = {
   read: async path => readFileSync(path, 'utf8'),
 };
 
-/** The members as the mod's poll has them, and the moves it takes from them. */
+/** Where the members move the cards, from their records as the mod reads them. */
 async function polled({ records, cards }) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'view-parity-')));
   folders.push(folder);
@@ -117,24 +116,13 @@ async function polled({ records, cards }) {
   const read = records.length === 0 ? { members: [], complete: true } : await readMembers(join(folder, 'records'), io, new Map());
   assert.equal(read.complete, true);
   const own = new Set(membersOfLead(records, { connection: CONNECTION, now: NOW }).map(one => one.id));
-  const members = scopedMembers(cards, read.members, own, NOW);
-  const moves = movesFrom(cards.flatMap(one => { const said = liveOf(one, members, NOW); return said ? [{ name: one.title, ...said }] : []; }));
-  return { folder, members, moves };
+  return { moves: movesOf(cards, scopedMembers(cards, read.members, own, NOW), undefined, NOW) };
 }
 
 const logOf = ({ entries }) => (entries === undefined ? null : { kind: 'decisions', v: 1, next: entries.length + 1, project: null, entries });
 
-function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
-  const { cards, todos, done, ticking, base, named, level } = state;
-  const all = [...cards, ...memberCards(cards, members, NOW)];
-  const placed = groupCards(all, new Set(), moves, new Set());
-  const view = sessionsView({
-    surface: 'desktop',
-    rows: ['working', 'finished'].flatMap(group => placed[group].map(({ c }) => ({ item: c, word: (movedLook(c, moves) ?? statusOf(c.status))?.word, group }))),
-    todos: todos.map(todo => ({ done: waitingCount([todo], done, ticking) === 0 })),
-    requests: 0,
-    hidden: 0,
-  });
+function paneOf(state, { search = '', pages = 1 } = {}) {
+  const { level } = state;
   const logs = logOf(state) ? [{ sid: LEAD, writer: '', log: logOf(state) }] : [];
   const states = withLeadFlags(mergeMarks([{ kind: 'marks', v: 1, marks: state.marks }], NOW), logs, LEAD);
   const words = searchWords(search);
@@ -142,27 +130,7 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
   const history = historyRows(logs, words, pages);
   const markAll = markAllSet(reviewCards(logs, LEAD, states, new Set(), []).cards);
   const row = ({ entry }) => ({ ...entry, mark: states.get(markKey(LEAD, entry.id, entry.at)) });
-  const label = link => {
-    const [github, linear] = [parseLink(link), parseLinear(link)];
-    return github ? linkLabel(github) : linear ? linearLabel(linear) : parsePlainLink(link)?.label;
-  };
-  const url = link => {
-    const [github, linear] = [parseLink(link), parseLinear(link)];
-    return github ? linkUrl(github) : linear ? linearUrl(linear, linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)) : parsePlainLink(link)?.url;
-  };
   return {
-    sessions: {
-      waiting: view.groups[0].count,
-      groups: view.groups.slice(1).map(({ key, rows }) => [key, rows.map(({ item, word }) => {
-        const member = 'member' in item ? item.member : memberOf(item, members, NOW);
-        return {
-          title: 'member' in item ? item.member.name : item.title, work: 'member' in item ? (item.member.issue ?? '') : oneLine(item.work, 300), word,
-          settings: item.settings, since: 'member' in item ? item.member.stateAt : item.since, member: member?.id, state: member && memberWord(member, NOW), isLeft: member?.leadGone === true,
-          quick: 'member' in item ? undefined : quickAction(item, { base, named, pinned: 'acme/harbour' }, moves),
-        };
-      })]),
-      todos: todos.filter(({ id }) => !done.includes(id)).map(({ id, text, session, link }) => ({ id, text, session, label: label(link), url: url(link), isTicking: ticking.some(({ name }) => name === id) })),
-    },
     decisions: {
       toReview: queue.head && [row(queue.head), queue.answer && row(queue.answer), queue.n, queue.total], flagged: flaggedRows(logs, states, words).map(row),
       history: history.rows.map(row), more: history.more, total: history.total, markAll: [markAll.n, markAll.hash],
@@ -173,7 +141,7 @@ function paneOf(state, { members, moves }, { search = '', pages = 1 } = {}) {
 
 // --- the same, out of the snapshot ---
 
-async function snapshotOf(state, { moves }, { search, pages } = {}) {
+async function snapshotOf(state, { search, pages } = {}) {
   const who = { connection: CONNECTION, isOpen: true };
   const members = { of: (connection, conversation, cards) => membersOfLead(state.records, { connection, conversation, cards, now: NOW }), leftovers: () => [LEFT], figures: () => undefined };
   const { cards, todos, done, ticking, level, base, named, isDown } = state;
@@ -181,7 +149,7 @@ async function snapshotOf(state, { moves }, { search, pages } = {}) {
   const pullRequests = { look: (_connection, _lead, { cards }) => ({ cards, answers: { base, named, pinned: 'acme/harbour' }, isDown: isDown === true }) };
   const reports = openReports({ members, pullRequests });
   // As JSON, which is how it crosses to the service.
-  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }], moves }));
+  const told = JSON.stringify(stateOf({ sid: LEAD, name: 'lead', roster: { cards, todos }, ticking, done, level, log: logOf(state), marks: [{ kind: 'marks', v: 1, marks: state.marks }] }));
   assert.equal(reports.keep(who, told), true);
   const { sources } = reports.of(who);
   const gathered = viewOf({ ...sources, usage: { plans: () => [] } }, CONNECTION, LEAD, { search, historyPages: pages }, false);
@@ -192,16 +160,10 @@ async function snapshotOf(state, { moves }, { search, pages } = {}) {
 }
 
 /** What a surface draws of a snapshot, in the form of `paneOf`. */
-function drawnFrom(state, { cards, todos, requests, ownerList, decisions, autonomy, header }) {
+function drawnFrom({ decisions, autonomy, header }) {
   assert.deepEqual(header.errors, {});
-  const view = sessionsView({ surface: 'desktop', rows: cards.filter(({ word }) => word).map(item => ({ item, word: item.word, group: item.group })), todos: todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined })), requests: requests.length + ownerList.length });
   const row = ({ key, levelName, ...entry }) => ({ ...entry, mark: entry.mark });
   return {
-    sessions: {
-      waiting: view.groups[0].count,
-      groups: view.groups.slice(1).map(({ key, rows }) => [key, rows.map(({ item: { title, work, settings, since, member, quickAction: quick }, word }) => ({ title, work, word, settings, since, member: member?.id, state: member?.state, isLeft: member?.leadGone === true, quick: quick && { action: quick.action, label: quick.label, line: quick.line } }))]),
-      todos: todos.filter(({ isDone }) => !isDone).map(({ id, text, session, label, url, tickedAt }) => ({ id, text, session, label, url, isTicking: tickedAt !== undefined })),
-    },
     decisions: {
       toReview: decisions.toReview ? [row(decisions.toReview.entry), decisions.toReview.answer && row(decisions.toReview.answer), decisions.toReview.place, decisions.counts.toReview] : undefined, flagged: decisions.flagged.map(row),
       history: decisions.history.map(row), more: decisions.hasMoreHistory, total: decisions.counts.history, markAll: [decisions.markAllCount, decisions.markAllDigest],
@@ -214,16 +176,10 @@ function drawnFrom(state, { cards, todos, requests, ownerList, decisions, autono
 const plain = value => JSON.parse(JSON.stringify(value));
 
 for (const [name, given] of Object.entries(STATES)) {
-  for (const [tab, parts] of Object.entries({ Sessions: ['sessions'], 'Decisions and the level': ['decisions', 'level'] })) {
-    test(`C70: ${tab} has the same from the snapshot as from the pane's own reads: ${name}`, async () => {
-      const state = whole(given);
-      const read = await polled(state);
-      for (const wanted of [{}, ...(tab.startsWith('Decisions') ? [{ search: 'har-3' }, { pages: 2 }] : [])]) {
-        const [own, snapshot] = [paneOf(state, read, wanted), drawnFrom(state, await snapshotOf(state, read, wanted))];
-        for (const part of parts) assert.deepEqual(plain(snapshot[part]), plain(own[part]), part);
-      }
-    });
-  }
+  test(`C70: Decisions and the level have the same from the snapshot as from the pane's own reads: ${name}`, async () => {
+    const state = whole(given);
+    for (const wanted of [{}, { search: 'har-3' }, { pages: 2 }]) assert.deepEqual(plain(drawnFrom(await snapshotOf(state, wanted))), plain(paneOf(state, wanted)));
+  });
 }
 
 // The pane draws its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
@@ -232,7 +188,7 @@ for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) =
     const state = whole(given);
     const { cards, base, named } = state;
     const read = await polled(state);
-    const view = checkView(plain(await snapshotOf(state, read))).view;
+    const view = checkView(plain(await snapshotOf(state))).view;
     const saidOf = pullsSaidBy(view);
     // A stack's entry is one of its own layers.
     const flat = groups => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
@@ -250,16 +206,25 @@ for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) =
   });
 }
 
-test('C70: what the pane draws of a failed member or one not answering changes with its switch (GRIM-442), and nothing else of it does', async () => {
-  const state = whole({
-    records: [record(1, { state: 'failed' }), record(2, { heartbeat: NOW - 10 * MINUTE }), record(3, { state: 'failed' }), record(4, { state: 'failed' })],
-    cards: [card(1), card(2), card(3, { status: 'done' })],
+const FAILING = {
+  records: [record(1, { state: 'failed' }), record(2, { heartbeat: NOW - 10 * MINUTE }), record(3, { state: 'failed' }), record(4, { state: 'failed' })],
+  cards: [card(1), card(2), card(3, { status: 'done' })],
+};
+// The pane draws its own roster, and finds what is said of each card's session, and the members with no card, in the snapshot (GRIM-442).
+for (const [name, given] of Object.entries({ ...STATES, 'members that failed or do not answer': FAILING })) {
+  test(`C64: the pane draws each card and member with the word and in the group that the snapshot has: ${name}`, async () => {
+    const state = whole(given);
+    const view = checkView(plain(await snapshotOf(state))).view;
+    const said = sessionsSaidBy(view, state.cards);
+    const placed = groupCards([...state.cards, ...said.members], new Set(), said.moves, new Set());
+    const drawn = ['working', 'finished'].flatMap(group => placed[group].map(({ c }) => [drawnTitle(c.member?.name ?? c.title), (movedLook(c, said.moves) ?? statusOf(c.status)).word, group]));
+    const inOrder = list => list.map(one => one.join(', ')).sort();
+    assert.deepEqual(inOrder(drawn), inOrder(view.cards.filter(({ word }) => word).map(({ title, word, group }) => [title, word, group])));
   });
-  const read = await polled(state);
-  const rows = ({ sessions }) => sessions.groups.flatMap(([group, list]) => list.map(({ word, ...rest }) => [`${rest.title}: ${word}, ${group}`, rest]));
-  const [own, snapshot] = [rows(paneOf(state, read)), rows(drawnFrom(state, await snapshotOf(state, read)))];
-  assert.deepEqual(own.map(([look]) => look), ['session-1: working, working', 'session-2: working, working', 'session-3: done, finished', 'session-4: stopped, finished']);
-  assert.deepEqual(snapshot.map(([look]) => look), ['session-1: failed, working', 'session-2: not answering, working', 'session-4: failed, working', 'session-3: done, finished']);
-  const inOrder = list => plain(list.map(([, rest]) => rest).sort((a, b) => a.title.localeCompare(b.title)));
-  assert.deepEqual(inOrder(snapshot), inOrder(own));
+}
+
+test('C64: a status that the head chef wrote after the snapshot was made holds over what the snapshot says of that card', async () => {
+  const view = checkView(plain(await snapshotOf(whole(FAILING)))).view;
+  const { moves } = sessionsSaidBy(view, [card(1, { status: 'done' }), card(2)]);
+  assert.deepEqual([moves.get('session-1'), moves.get('session-2')], [undefined, 'not answering']);
 });
