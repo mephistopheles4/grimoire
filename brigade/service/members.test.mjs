@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hmacSha256Hex, keyOf, reportMessage } from '../pane-key.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { hmacSha256Hex, keyOf, lookMessage, reportMessage } from '../pane-key.ts';
 import { metaOf, metaOfChat } from './hosts.ts';
 import { openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
@@ -1340,7 +1341,6 @@ const shown = fields => ({
   log: null,
   marks: { kind: 'marks', v: 1, marks: [] },
   moves: [],
-  pulls: { base: [], named: [], isDown: false },
   ...fields,
 });
 
@@ -1364,7 +1364,13 @@ async function claude(hello = { folder, paneKey: 1 }, params = CLAUDE) {
     key ??= (await pane({ key: true })).key;
     return pane({ report: signed(session, state) });
   };
-  return { ...client, ask, open, pane, signed, report };
+  /** The pane's ask for its lead's snapshot, with what it last drew. */
+  const asks = (args, signer = key) => {
+    const asked = JSON.stringify(args);
+    return { asked, mac: hmacSha256Hex(keyOf(signer), lookMessage(digestOf(asked))) };
+  };
+  const look = (args = {}) => pane({ look: asks(args) });
+  return { ...client, ask, open, pane, signed, report, asks, look };
 }
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t) {
@@ -1485,9 +1491,10 @@ test('GRIM-316: an open chat reads that a newer copy is installed only when it i
 
 test('0021 claim 14: the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
-  // A look there is what makes the service run `gh`.
-  const look = t.mock.method(web.service.pullRequests, 'look');
+  // What `gh` said, for the reported cards alone (GRIM-443).
   const row = { number: 7, title: 'A pull request', state: 'open', additions: 1, deletions: 2, updatedAt: 5000, repo: 'owner/repo' };
+  const answers = { base: new Map([[7, row]]), named: new Map([['owner/other', new Map([[8, { ...row, number: 8, state: 'merged', repo: 'owner/other' }]])]]), pinned: 'owner/repo' };
+  const look = t.mock.method(web.service.pullRequests, 'look', (connection, lead, { cards }) => ({ cards, answers, isDown: lead === ONE }));
   const first = await seated(web, ONE, {
     roster: { cards: [card({ pr: '7' }), card({ title: 'left' }), card({ title: 'other', pr: '8', repo: 'owner/other' })], todos: [{ id: 't1', text: SECRET }, { id: 't2', text: 'Two' }] },
     ticks: { ticking: [{ name: 't1', value: '4000' }], done: ['t2'] },
@@ -1495,7 +1502,6 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
     log: logOf(decided(), decided({ id: '2', at: 2000 })),
     marks: { kind: 'marks', v: 1, marks: [{ log: ONE, id: '2', entryAt: 2000, state: 'flagged', at: 2500 }] },
     moves: [{ name: 'build-1', value: 'idle' }, { name: '\u{1F525}'.repeat(80), value: 'idle' }],
-    pulls: { base: [row], named: [{ ...row, number: 8, state: 'merged', repo: 'owner/other' }], pinned: 'owner/repo', isDown: true },
   });
   const page = await web.signIn();
   const second = await seated(web, TWO, { name: '' });
@@ -1522,6 +1528,7 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   assert.deepEqual([drawn.decisions.toReview.entry.id, drawn.decisions.flagged.map(({ id }) => id), drawn.decisions.counts.history], ['1', ['2'], 2]);
   assert.deepEqual([drawn.pullRequests.open[0].number, drawn.pullRequests.merged[0].number, drawn.pullRequests.unavailable], ['7', '8', true]);
   assert.deepEqual((await now.snapshot({ lead: TWO })).cards.map(({ title }) => title), ['of-two']);
+  assert.deepEqual(look.mock.calls.filter(({ arguments: [, lead] }) => lead === TWO).map(({ arguments: [, , given] }) => given.cards), [[]]);
 
   // A list that fails its check is told of in its own view, as a damaged file is.
   await first.tell({ roster: { cards: 1, todos: [] }, log: { ...logOf(decided()), v: 2 } });
@@ -1534,19 +1541,10 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   // What another version of the mod sends beside that, or in another form, is left out, and the lead stays.
   assert.deepEqual(await first.tell({
     more: 1, level: { level: 2, setAt: 3000, goal: 'a'.repeat(301), more: 1 }, moves: [{ name: 'build-1', value: 'waiting', more: 1 }, { name: 'other', value: 'gone' }],
-    pulls: { base: [{ ...row, title: 'b'.repeat(500), more: 1 }, { ...row, number: -1 }], named: 1, pinned: 'owner/repo', isDown: false, more: 1 },
+    pulls: { base: [{ ...row, title: 'Not from gh' }], named: [], isDown: false },
   }), {});
   const lenient = await now.snapshot({ lead: ONE });
-  assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title[0])], [{}, { level: 2, setAt: 3000 }, 'idle', ['b', 'o']]);
-  // GRIM-415 C59: a row's `below` is a number of another pull request, or the row is left out.
-  const shownWith = async below => {
-    await first.tell({ pulls: { base: [{ ...row, below }], named: [], pinned: 'owner/repo', isDown: false } });
-    // A left-out answer leaves the card's own row, titled as its card.
-    return (await now.snapshot({ lead: ONE })).pullRequests.open.find(({ number }) => number === '7').title;
-  };
-  assert.deepEqual([await shownWith(3), await shownWith(0), await shownWith(7), await shownWith('3')], ['A pull request', 'build-1', 'build-1', 'build-1']);
-
-  assert.equal(look.mock.callCount(), 0);
+  assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title)], [{}, { level: 2, setAt: 3000 }, 'idle', ['A pull request']]);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
   assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat) && !onDisk.includes('35432'));
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
@@ -1793,6 +1791,40 @@ test("C64: a report that is not signed with its connection's own key, or was cha
     assert.deepEqual(await lead.report(ONE, raised), {}, 'the mod that holds the key reports again');
     assert.equal((await page.snapshot()).leads.length, 1);
   }
+});
+
+test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, with no page open, and one held call tells it of a change", { timeout: 20000 }, async () => {
+  await serve();
+  const lead = await claude();
+  await lead.report(ONE, shown({ level: { level: 2, setAt: 3000 } }));
+  const first = await lead.look({ page: 'pane' });
+  assert.deepEqual([first.header.schema, first.header.audience, first.autonomy.level], ['brigade.view/1', 'page', 2]);
+  const { epoch, version } = first.header;
+  const next = lead.look({ page: 'pane', epoch, version });
+  assert.equal(await Promise.race([next, sleep(700, 'held')]), 'held');
+  await lead.report(ONE, shown({ level: { level: 3, setAt: 4000 } }));
+  const second = await next;
+  assert.deepEqual([second.autonomy.level, second.header.epoch, second.header.version === version], [3, epoch, false]);
+  // Of one pane only its newest call is held: the one before ends with no change.
+  const drawn = { page: 'pane', epoch, version: second.header.version };
+  const before = lead.look(drawn);
+  void lead.look(drawn).catch(() => undefined);
+  assert.deepEqual(await before, { unchanged: true });
+});
+
+test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or that was changed, gets none, nor does a lead that reported nothing", { timeout: 20000 }, async () => {
+  await serve();
+  const [lead, other] = [await claude(), await claude()];
+  await lead.report(ONE, shown());
+  const good = lead.asks({ page: 'pane' });
+  const refused = async (who, look, why) => assert.equal(await who.pane({ look }), `Refused: ${why}.`);
+  await refused(other, good, PANE_KEY_REFUSALS.noKey);
+  const { key } = await other.pane({ key: true });
+  await refused(other, good, PANE_KEY_REFUSALS.look);
+  await refused(other, other.asks({ page: 'pane' }, key), PANE_KEY_REFUSALS.noReport);
+  await refused(lead, { ...good, asked: JSON.stringify({ page: 'other' }) }, PANE_KEY_REFUSALS.look);
+  for (const more of [{ asked: { page: 'pane' } }, { mac: 'x' }]) await refused(lead, { ...good, ...more }, PANE_KEY_REFUSALS.input);
+  assert.equal((await lead.pane({ look: good })).header.schema, 'brigade.view/1');
 });
 
 test('0021 claim 6: two seats that each have a held call hold up no restart', { timeout: 20000 }, async t => {

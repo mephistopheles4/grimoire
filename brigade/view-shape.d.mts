@@ -19,7 +19,7 @@ export type MemberAct = 'stop' | 'take_over' | 'open'
 export type ViewMember = { id: string; name: string; harness: string; repository?: string; issue?: string; state: string; isLive: boolean; leadGone?: boolean; acts: MemberAct[]; wrote?: string }
 export type ViewGraph = { used: number; full: number; warmUntil?: number; burn?: number[]; burnByTurn?: boolean }
 export type ViewPull = { number: string; state: string; repo?: string }
-export type ViewRow = { number: string; state: string; title?: string; url?: string; review?: string; cardTitle: string; counts?: string; repo?: string; age?: string }
+export type ViewRow = { number: string; state: string; title?: string; url?: string; review?: string; cardTitle: string; counts?: string; repo?: string; age?: string; below?: string }
 export type ViewRows = { [state in 'open' | 'draft' | 'merged' | 'closed']: (ViewRow & { stack?: ViewRow[] })[] } & { unavailable?: boolean }
 export type ViewCard = {
   title: string

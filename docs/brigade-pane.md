@@ -99,20 +99,20 @@ the app.
 The lead can put each session's pull request on its row. A pill shows the
 number in the state's colour. The Pull requests view lists those pull requests
 grouped Open, Draft, Merged and Closed (a draft has a grey pill), with title, added and removed lines, repository
-and age. While the pane is open and a row carries a pull request, the pane asks
-`gh` for the details once a minute, and stops once every pull request it shows is merged. When
+and age. While the pane is open and a row carries a pull request, the Brigade service asks
+`gh` for the details once a minute, and stops once every pull request on the rows is merged or closed. When
 a session's pull request is in another repository than the lead's own, the lead
-can name it on the row (`repo`, as `owner/name`): the pane then asks `gh` about
+can name it on the row (`repo`, as `owner/name`): the service then asks `gh` about
 that repository too, the repositories taking
-turns past five, and the pane names it on the Pull
-requests row. While one of these pull requests is open, the pane also reads its
-checks, merge state, target branch and reviews in the same minute, at most 12 runs a
+turns past six, and the pane names it on the Pull
+requests row. A row that names none means the `origin` of the lead's folder. While one of these pull requests is open, the pane itself reads its
+checks, merge state, target branch and reviews once a minute, at most 6 runs a
 minute in all. A row's pull request older than the 100 newest is read by its number, at most
 five a repository each minute, and no more once it is merged or closed. Once the lead is idle, it tells it when one has failed checks, a conflict,
 an approval or a new review, or is ready to merge, when the branch it targets moved,
 and when it can't read them three times in a row. **The
-details need `gh` installed, signed in, and run from a github.com repository.**
-Without them the pill shows the number and the state the lead last knew, and the
+details need `gh` installed and signed in, the Brigade service, and a lead in a checkout of a github.com repository.**
+After a plugin reload they are gone until you restart Claude, and the Pull requests view says so. Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". The details of a
 pull request opened from a fork are never shown.
 

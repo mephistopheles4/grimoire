@@ -55,6 +55,12 @@ function strip<T extends object>(omitted: Omitted[], at: string, why: Omitted['w
   if (cut.length > 0) note(omitted, { at, kept: having.length - cut.length, total: having.length, why })
 }
 
+/** Takes the input off all that waits. */
+export function leaveOutInputs({ omitted, requests, ownerList }: Pick<Gathered, 'omitted' | 'requests' | 'ownerList'>): void {
+  strip(omitted, 'requests.input', 'audience', requests, 'input')
+  strip(omitted, 'ownerList.input', 'audience', ownerList, 'input')
+}
+
 /**
  * What the lead's own snapshot never has: a pull request's title, which is GitHub's text and which no lead tool gave
  * before (0076), the whole input of what waits, which is a read of its own, and what only a drawing needs.
@@ -65,8 +71,7 @@ function forLead(view: View): void {
   // A stack's entry repeats its top layer, which counts once.
   for (const row of rows) if ('stack' in row) delete row.title
   strip(omitted, 'pullRequests.title', 'audience', rows, 'title')
-  strip(omitted, 'requests.input', 'audience', view.requests, 'input')
-  strip(omitted, 'ownerList.input', 'audience', view.ownerList, 'input')
+  leaveOutInputs({ ...view, omitted })
   strip(omitted, 'cards.graph.burn', 'audience', view.cards.flatMap(({ graph }) => (graph ? [graph] : [])), 'burn')
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
 }
