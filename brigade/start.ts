@@ -45,7 +45,7 @@ export const NAME_REASONS = {
   incomplete: 'name: the session files could not be read whole',
 }
 
-// --- the inputs (S2.1), the note (issue 578), the issue and the lead (brigade-service C74) ----------------
+// --- the inputs (S2.1), the note (issue 578), the issue and the lead (brigade-service C75) ----------------
 
 /** The starting lead, as its Brigade record has it (docs/spec/0055-brigade-lead-in-the-brigade.md, S6): its id, and its name when it has one. */
 export type Lead = { id: string; name?: string }
@@ -150,7 +150,7 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MODEL = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/
 
 /** A tracker's key, such as PROJ-123 (Jira, Linear, YouTrack and the like), or an issue number with or without `#`
- *  (GitHub, GitLab, Gitea and the like), whole (brigade-service C74). */
+ *  (GitHub, GitLab, Gitea and the like), whole (brigade-service C75). */
 const ISSUE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,19}-[1-9][0-9]{0,8}$/
 const ISSUE_NUMBER = /^#?[1-9][0-9]{0,8}$/
 /** A link: http or https, a host of labels, an optional port, then only the characters an address holds unescaped,
@@ -173,7 +173,7 @@ const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-
 const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
 const MAX_REPOSITORY = 200
 
-/** Where a repository lives (brigade-service C74): `owner/name` is github.com's, as it always was; `host/path` is that host's,
+/** Where a repository lives (brigade-service C75): `owner/name` is github.com's, as it always was; `host/path` is that host's,
  *  with two to ten path segments. Undefined for anything else. */
 export function repositoryPlace(repository: string): { host: string; path: string } | undefined {
   if (REPO.test(repository)) return { host: 'github.com', path: repository }
@@ -324,7 +324,7 @@ export function mainCheckout(folder: string, facts: { gitKind: 'dir' | 'file' | 
   return { value: true }
 }
 
-/** An origin's host and path, from its https, ssh or scp-like form (brigade-service C74): https takes any userinfo, a token
+/** An origin's host and path, from its https, ssh or scp-like form (brigade-service C75): https takes any userinfo, a token
  *  included, which is dropped before the compare and never echoed; ssh and scp-like take an optional user; and a final
  *  `.git` and `/` are dropped. */
 const ORIGIN_FORMS = [
@@ -448,12 +448,12 @@ export function baseOf(ran: unknown): string | undefined {
   return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id) ? id.slice(0, 12) : undefined
 }
 
-// --- the install after a start (brigade-service C75) --------------------------------------------------
+// --- the install after a start (brigade-service C76) --------------------------------------------------
 
 /** What the lockfile table reads: which of the worktree's files are regular files that are not links. */
 export type LockFiles = { pnpm: boolean; npm: boolean; shrinkwrap: boolean; yarn: boolean; yarnrc: boolean }
 
-/** brigade-service C75: the lockfile table. The words are the manager's name then its arguments, and nothing else;
+/** brigade-service C76: the lockfile table. The words are the manager's name then its arguments, and nothing else;
  *  no flag turns scripts on or off. `.yarnrc.yml` with no `yarn.lock` is no lockfile. */
 export function installWords(f: LockFiles): { words: string[] } | { none: true } | { reason: 'several' } {
   const npm = f.npm || f.shrinkwrap
@@ -541,7 +541,7 @@ const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json'
 const SETTINGS_NAMES = ['.npmrc', '.yarnrc'] as const
 const MANAGER_LOCKS: Record<string, string[]> = { pnpm: ['pnpm-lock.yaml'], npm: ['package-lock.json', 'npm-shrinkwrap.json'], yarn: ['yarn.lock'] }
 
-/** The install, step by step (brigade-service C75): the sentence for the start's answer, and the commit the worktree starts from
+/** The install, step by step (brigade-service C76): the sentence for the start's answer, and the commit the worktree starts from
  *  (ADR 0043), read once it is ready and before any install step. It never throws; a throw is reason `install`. */
 export async function installAfterStart(ports: InstallPorts, input: Inputs, platform: Platform): Promise<{ base: string | undefined; sentence: string }> {
   let command = 'the install'

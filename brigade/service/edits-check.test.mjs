@@ -1,4 +1,4 @@
-// The errors that an edit brings, told with no call (brigade-service C46 and C78),
+// The errors that an edit brings, told with no call (brigade-service C46 and C79),
 // through the service's pipe as each app's hooks call it, and through the role `edited`, against
 // the fake language servers. The claim numbers are spec 0027's, which Git keeps (docs/spec/README.md).
 

@@ -1,7 +1,7 @@
 // The worktree of a member whose program the service runs itself
 // (docs/spec/0017-brigade-service.md, S4.3): made from the fetched default branch,
 // locked while the member lives, with its packages installed from the lockfile.
-// The fetch and the install (ADR 0043, brigade-service C75) go by the mod's own
+// The fetch and the install (ADR 0043, brigade-service C76) go by the mod's own
 // rules in ../start.ts.
 
 import { lstatSync, realpathSync } from 'node:fs'
@@ -74,7 +74,7 @@ export async function lockWorktree(folder: string, worktree: string, id: string)
   return (await git(folder, ['worktree', 'lock', '--reason', lockReason(id), worktree])) !== undefined
 }
 
-/** Installs the worktree's packages (brigade-service C75). Answers what the start's answer says of the base and the install. */
+/** Installs the worktree's packages (brigade-service C76). Answers what the start's answer says of the base and the install. */
 export async function install(input: Inputs, signal: AbortSignal): Promise<string> {
   const { base, sentence } = await installAfterStart(
     { ...nodePorts(input.folder, signal), run: (argv, { timeoutMs = GIT_MS }) => run(argv, { timeoutMs, env: QUIET, signal }) },

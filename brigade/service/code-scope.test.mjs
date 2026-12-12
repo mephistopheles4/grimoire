@@ -1,5 +1,5 @@
 // Which files a chat may ask the code tools about, and which it may change
-// (brigade-service C39 to C42 and C77), through the service's pipe
+// (brigade-service C39 to C42 and C78), through the service's pipe
 // against the fake language servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md). No test reads
 // the real lists of trusted folders.
 

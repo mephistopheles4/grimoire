@@ -1,4 +1,4 @@
-// Node's types for a project that has none (brigade-service C76).
+// Node's types for a project that has none (brigade-service C77).
 // An editor downloads such types by itself. The service has them beside its own TypeScript, and
 // this file is also the plugin that tells TypeScript of them, with no change to the project's settings.
 

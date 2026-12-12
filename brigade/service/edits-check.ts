@@ -1,5 +1,5 @@
 // The errors that an edit brings to a file, told to the agent that made it with no call of
-// its own (brigade-service C46 and C78). An app's hooks call this, before and after
+// its own (brigade-service C46 and C79). An app's hooks call this, before and after
 // an edit. Claude Code and Codex have the file's old text taken before it. Antigravity can't,
 // so there the edit is undone where that is certain. Whatever is missing or broken, the answer
 // is nothing, and the edit stands.

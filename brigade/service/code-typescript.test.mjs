@@ -1,4 +1,4 @@
-// Which TypeScript answers (brigade-service C43 and C76), through the
+// Which TypeScript answers (brigade-service C43 and C77), through the
 // service's pipe against the fake language servers. A planted TypeScript leaves the file
 // `ran` when any of its code runs. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md). No test reads the
 // real list of trusted folders, nor the real settings of Claude Code.

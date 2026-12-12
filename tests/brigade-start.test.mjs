@@ -37,7 +37,7 @@ test('C2: the inputs pass and come back unchanged, with the starting lead added'
   assert.deepEqual(ok(check(GOOD, undefined)), GOOD, 'a start with no lead record has no lead');
 });
 
-test('brigade-service C74: the inputs are name, repository, model, effort and folder, then issue and note if given; a lead input is refused', () => {
+test('brigade-service C75: the inputs are name, repository, model, effort and folder, then issue and note if given; a lead input is refused', () => {
   refused(check({ ...GOOD, extra: 'x' }));
   for (const k of ['name', 'repository', 'model', 'effort', 'folder']) {
     const { [k]: _gone, ...rest } = GOOD;
@@ -70,7 +70,7 @@ test('C2: name rules: start, dots, .lock, 64 characters', () => {
   for (const good of ['a', '543-b', 'x.y_z', 'a'.repeat(64)]) ok(check({ ...GOOD, name: good }));
 });
 
-test('brigade-service C74: repository is owner/name on GitHub, or host/path on any other git host', () => {
+test('brigade-service C75: repository is owner/name on GitHub, or host/path on any other git host', () => {
   for (const good of ['Some-One/r.e_p-o', 'gitlab.com/group/sub/name', 'git.example.org/team/name', 'git.example.org:8443/team/name', 'github.com/o/r', `h.io/${Array(10).fill('s').join('/')}`]) ok(check({ ...GOOD, repository: good }));
   for (const bad of [
     'grimoire', 'a/b/c', '-o/r', 'o/-r', 'o/.r', 'o/..', 'o.p/r', 'o/r r', 'gitlab.com/name', 'gitlab.com/g/../n', 'gitlab.com/g/./n', 'gitlab.com/g//n', 'gitlab.com/g/n/',
@@ -215,7 +215,7 @@ test('C6 steps 4 and 5: every other remote refuses with a fixed reason holding n
   }
 });
 
-test('brigade-service C74: any https userinfo is accepted and dropped before the compare, and the token is in no refusal', () => {
+test('brigade-service C75: any https userinfo is accepted and dropped before the compare, and the token is in no refusal', () => {
   const token = 'ghp_0123456789abcdefTOKEN';
   for (const url of [`https://${token}@github.com/mephistopheles4/grimoire.git`, `https://x-access-token:${token}@github.com/mephistopheles4/grimoire.git`, `https://user@github.com/mephistopheles4/grimoire.git`, `https://user@bitbucket.org/ws/grimoire.git`]) {
     const host = url.includes('bitbucket') ? 'bitbucket.org/ws/grimoire' : repo;
@@ -245,7 +245,7 @@ test('C6 step 4: a non-zero exit, truncated stdout, no output and a URL over 300
   refused(S.originMatch({ exitCode: 0, stdout: url }, repo));
 });
 
-test('brigade-service C74: a host/path repository matches its origin on that host, in https, ssh and scp form; owner/name matches only github.com', () => {
+test('brigade-service C75: a host/path repository matches its origin on that host, in https, ssh and scp form; owner/name matches only github.com', () => {
   const sub = 'gitlab.com/group/sub/name';
   for (const url of [
     'git@gitlab.com:group/sub/name.git', 'https://gitlab.com/group/sub/name', 'https://GitLab.com/Group/Sub/Name.git/', 'ssh://git@gitlab.com/group/sub/name.git', 'gitlab.com:group/sub/name',
@@ -472,12 +472,12 @@ test('578 C7 rule 5: a note naming a live session or a card title is refused, a 
   assert.equal(refused(pass('Work with delta here.', ['delta'], [])), R.names);
 });
 
-// --- brigade-service C74: any tracker's key, number or link, or none --------------------------------------
+// --- brigade-service C75: any tracker's key, number or link, or none --------------------------------------
 
 const ISSUE = issue => ({ ...GOOD, issue });
 const ISSUE_WHY = S.ISSUE_REASONS.shape;
 
-test('brigade-service C74: a key, a number or a link from any tracker passes, whole and unchanged', () => {
+test('brigade-service C75: a key, a number or a link from any tracker passes, whole and unchanged', () => {
   for (const good of [
     'PROJ-123', 'PACT-12', 'pact-12', 'ab_c-7', 'P-12', `A${'b'.repeat(19)}-987654321`, '543', '#543', '123456789', '#1',
     'https://jira.example.com/browse/PROJ-123', 'https://gitlab.com/g/p/-/issues/7', 'https://linear.app/acme/issue/PACT-12/title', 'http://tracker.local:8080/x?id=5&a=b#c',
@@ -485,7 +485,7 @@ test('brigade-service C74: a key, a number or a link from any tracker passes, wh
   ]) assert.equal(ok(check(ISSUE(good))).issue, good, good);
 });
 
-test('brigade-service C74: a malformed issue is refused in fixed words that never echo it; an empty one is told to leave it out', () => {
+test('brigade-service C75: a malformed issue is refused in fixed words that never echo it; an empty one is told to leave it out', () => {
   assert.equal(refused(check(ISSUE(''))), S.ISSUE_REASONS.empty);
   for (const bad of [
     'PACT-', 'PACT', '-12', 'PACT-012', 'PACT-0', 'PACT--12', 'PACT-12 ', ' PACT-12', 'PACT-12\n', 'PACT\n-12', `A${'b'.repeat(20)}-1`, 'PACT-1234567890', '1ACT-12', 'PA CT-12',
@@ -498,7 +498,7 @@ test('brigade-service C74: a malformed issue is refused in fixed words that neve
   }
 });
 
-test('brigade-service C74: the prompt writes the issue as given, once', () => {
+test('brigade-service C75: the prompt writes the issue as given, once', () => {
   for (const issue of ['PROJ-123', '#543', 'https://jira.example.com/browse/PROJ-123']) {
     assert.equal(S.startPrompt(ok(check(ISSUE(issue)))).split(issue).length, 2, issue);
   }
@@ -511,7 +511,7 @@ test('a note rides after the prompt with no note, last, under a label that does 
 });
 
 
-// --- brigade-service C75 and C14: the install after a start ------------------------------------------------
+// --- brigade-service C76 and C14: the install after a start ------------------------------------------------
 
 const WT = 'C:\\src\\grimoire\\.claude\\worktrees\\build-543';
 const NODE = 'C:\\bin\\node.exe';
@@ -607,7 +607,7 @@ test('GRIM-285 F7: a manager found only as a .cmd shim hands the wrapper the scr
   assert.deepEqual(own.calls.spawn.map(s => s.argv), [[NODE, '-e', S.INSTALL_WRAPPER, WT, 'C:\\bin\\npm.exe', 'ci', '--no-audit', '--no-fund']], 'a program of its own wins over a script');
 });
 
-test('brigade-service C75: each lockfile row maps to exactly its argv, and no argv holds a script flag', async () => {
+test('brigade-service C76: each lockfile row maps to exactly its argv, and no argv holds a script flag', async () => {
   const rows = [
     [['pnpm-lock.yaml'], ['pnpm', 'install', '--frozen-lockfile']],
     [['package-lock.json'], ['npm', 'ci', '--no-audit', '--no-fund']],
@@ -629,7 +629,7 @@ test('brigade-service C75: each lockfile row maps to exactly its argv, and no ar
   }
 });
 
-test('brigade-service C75: no lockfile spawns nothing and answers that there is no lockfile', async () => {
+test('brigade-service C76: no lockfile spawns nothing and answers that there is no lockfile', async () => {
   for (const files of [[], ['.yarnrc.yml']]) {
     const w = world({ files });
     assert.equal(await after(w), S.INSTALL_SENTENCES.none);
@@ -637,7 +637,7 @@ test('brigade-service C75: no lockfile spawns nothing and answers that there is 
   }
 });
 
-test('brigade-service C75: each Not installed case answers its own sentence and the fixed tail, and quotes no path, error or output', async () => {
+test('brigade-service C76: each Not installed case answers its own sentence and the fixed tail, and quotes no path, error or output', async () => {
   const failed = S.notInstalled({ install: PNPM });
   const cases = [
     [world({ files: ['pnpm-lock.yaml'], aborts: [true] }), S.notInstalled('abandoned')],
@@ -664,7 +664,7 @@ test('brigade-service C75: each Not installed case answers its own sentence and 
   }
 });
 
-test('brigade-service C75: a plain http address in a settings file or the chosen lockfile installs nothing; https, a link and a failed read do not', async () => {
+test('brigade-service C76: a plain http address in a settings file or the chosen lockfile installs nothing; https, a link and a failed read do not', async () => {
   const http = S.notInstalled('http');
   const at = name => `${WT}\\${name}`;
   for (const [files, name, text] of [
@@ -693,7 +693,7 @@ test('brigade-service C75: a plain http address in a settings file or the chosen
   assert.equal(await after(world({ files: ['pnpm-lock.yaml'], throws: 'read' })), S.notInstalled('read'));
 });
 
-test('brigade-service C75: aborted() true before the worktree check, or before the install, spawns nothing', async () => {
+test('brigade-service C76: aborted() true before the worktree check, or before the install, spawns nothing', async () => {
   const early = world({ files: ['pnpm-lock.yaml'], aborts: [true] });
   assert.equal(await after(early), S.notInstalled('abandoned'));
   assert.equal(early.calls.stat.length + early.calls.run.length + early.calls.spawn.length, 0);
@@ -703,7 +703,7 @@ test('brigade-service C75: aborted() true before the worktree check, or before t
   assert.ok(late.calls.run.length > 0, 'the second check is the one after the worktree');
 });
 
-test('brigade-service C75: a worktree that is a link, resolves elsewhere or is not clean in 30 s, a git run that rejects, and one holding node_modules, spawns nothing', async () => {
+test('brigade-service C76: a worktree that is a link, resolves elsewhere or is not clean in 30 s, a git run that rejects, and one holding node_modules, spawns nothing', async () => {
   const wait = S.notInstalled('worktree');
   const dirAt = realPath => ({ found: { kind: 'dir', size: 0, isLink: false, realPath } });
   const notReady = [
@@ -797,7 +797,7 @@ test('ADR 0043: the fetch sentence tells a fetch from none, and the base sentenc
   for (const t of [S.fetchSentence(true), S.fetchSentence(false), S.baseSentence('0123456789ab'), S.baseSentence(undefined)]) assert.doesNotMatch(t, /[\r\n\\/]/, t);
 });
 
-test('brigade-service C75: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed variables and the six fixed words and no other, and exits with its status', () => {
+test('brigade-service C76: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed variables and the six fixed words and no other, and exits with its status', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grim34-'));
   try {
     const stand = path.join(dir, 'stand-in.cjs');
