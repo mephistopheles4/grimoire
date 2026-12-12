@@ -353,8 +353,8 @@ test('claim 35: a model or an effort that is not offered is refused with what is
   // On Windows the agent under its wrapper can outlive the wrapper's exit for a moment.
   await until('both agents have ended', () => !pids.some(isRunning));
   for (const [name, reason] of [['a', 'model'], ['b', 'effort']]) {
-    const { state, reason: kept, worktree } = recordOf(name);
-    assert.deepEqual([state, kept, isLocked(name), existsSync(worktree)], ['failed', reason, false, true]);
+    const { state, reason: kept } = recordOf(name);
+    assert.deepEqual([state, kept], ['failed', reason]);
   }
   const files = ['start.log', 'service.log'].map(file => readFileSync(join(at.folder, file), 'utf8'));
   const kept = JSON.stringify([records(), files, await lead.call('status')]);
@@ -376,6 +376,89 @@ for (const [what, fails, sent] of [
     assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
   });
 }
+
+// --- GRIM-358: a start that fails before any prompt takes its worktree back (brigade-service C71 to C73) ---
+
+const OFFERS_FIRST = { offers: { efforts: { first: ['low'] } } };
+/** A start's whole answer, its next step included, which `run` cuts off. */
+const told = async (lead, fields) => (await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'fake', name: 'worker', folder, ...fields }) })).content[0].text;
+/** Whether the folder and the branch of a member's start are there. */
+const left = (name = 'worker') => [existsSync(join(folder, '.claude', 'worktrees', name)), git(folder, 'branch', '--list', `worktree-${name}`) !== ''];
+const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is free\.$/;
+const TAKEN = /\nNEXT: .*so give it another name\.$/;
+
+test('C71: a start refused for its model leaves no worktree and no branch, its name is free, and its member cannot be resumed, even once the name is used again', LIMIT, async () => {
+  const lead = await ready({ ...OFFERS_FIRST, capabilities: { loadSession: true } });
+  const refused = await told(lead, { model: 'gone' });
+  assert.match(refused, /^Refused: its harness does not offer that model\. It offers: first\.\nNEXT: Start it again with a model it offers\. /);
+  assert.match(refused, FREE);
+  assert.deepEqual(left(), [false, false]);
+  assert.doesNotMatch(git(folder, 'worktree', 'list'), /worker/);
+  const { id } = recordOf();
+  assert.match(await lead.call('resume', { member: id }), /^Refused: /);
+
+  assert.match(await run(lead, { model: 'first', effort: 'low' }), /^Started worker/);
+  const second = records().find(record => record.id !== id).id;
+  await until('the second is idle', () => records().find(record => record.id === second)?.state === 'idle');
+  await lead.call('read', { member: second });
+  await lead.call('stop', { member: second });
+  assert.deepEqual(left(), [true, true], 'a member that got its prompt keeps its worktree');
+  assert.match(await lead.call('resume', { member: id }), /^Refused: /);
+});
+
+test('C71: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
+  const lead = await ready({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
+  const refused = await told(lead);
+  assert.match(refused, /\nNEXT: Ask the owner to sign in to the harness, then start it again\. /);
+  assert.match(refused, FREE);
+  assert.deepEqual(left(), [false, false]);
+});
+
+for (const [what, leaves, why] of [
+  ['an untracked file, even where git is set to hide them', 'file', /git would not remove it, or stopped partway/],
+  ['a changed file', 'change', /git would not remove it, or stopped partway/],
+  ['a link, in an ignored folder', 'link', /it holds a link/],
+  ['a commit of its own on the branch', 'commit', /its folder or branch is not as the start made it/],
+  ["another's lock", 'lock', /git would not remove it, or stopped partway/],
+]) {
+  test(`C72: a refused start whose worktree holds ${what} keeps it and its branch, and asks for another name`, LIMIT, async () => {
+    git(folder, 'config', 'status.showUntrackedFiles', 'no');
+    const lead = await ready({ ...OFFERS_FIRST, leaves });
+    const refused = await told(lead, { model: 'gone' });
+    assert.match(refused, TAKEN);
+    assert.match(refused, why);
+    assert.deepEqual([...left(), isLocked()], [true, true, leaves === 'lock']);
+    assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"worktree kept"/);
+    assert.match(await run(lead, { model: 'first', effort: 'low' }), /^Refused: name: a worktree folder with this name exists/);
+  });
+}
+
+test('C72: a refused start keeps its worktree whole while a program still works in it', { ...LIMIT, skip: !WINDOWS && 'only Windows refuses to move a folder in use' }, async () => {
+  const lead = await ready({ ...OFFERS_FIRST, leaves: 'program' });
+  const refused = await told(lead, { model: 'gone' });
+  process.kill(seen().flatMap(({ pid }) => pid ?? []).at(-1), 'SIGKILL');
+  assert.match(refused, TAKEN);
+  assert.match(refused, /a program still works in its folder/);
+  assert.deepEqual([...left(), git(recordOf().worktree, 'status', '--porcelain')], [true, true, '']);
+  assert.deepEqual(readdirSync(join(folder, '.claude', 'worktrees')), ['worker'], 'nothing is left beside it');
+});
+
+test('C73: a start that fails once the Remote Control prompt was sent removes nothing', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { remote: { exits: true } });
+  const refused = await told(lead, { harness: 'claude-code' });
+  assert.match(refused, TAKEN);
+  assert.equal(prompts().length, 1);
+  assert.deepEqual(left(), [true, true]);
+});
+
+test('C73: a start that a stop cut short removes nothing', LIMIT, async () => {
+  const lead = await ready({ hangs: 'session/new' });
+  const starting = run(lead);
+  await until('it is opening', () => got('session/new').length === 1);
+  assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
+  await starting;
+  assert.deepEqual([...left(), isLocked()], [true, true, false]);
+});
 
 const NO_EFFORT = 'Effort was not passed: this harness offers none for it.';
 for (const [what, offers, sentence, ids] of [

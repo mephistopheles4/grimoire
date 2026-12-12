@@ -81,8 +81,9 @@ untracked files, and for another's lock. The branch goes only if it is still at
 that commit when git deletes it. Ignored files, such as installed packages, go
 with the folder.
 
-If anything does not fit, both stay, unlocked. If git stops partway, the
-service tries nothing again and leaves what is left. The name is called free
+If anything does not fit, both stay, and only another's lock stays on. If git
+stops partway, or the folder cannot be moved back within 3 seconds, the service
+tries nothing again and leaves what is left. The name is called free
 only once the folder and the branch are both gone. The refusal's `NEXT:` line
 keeps the reason's own next step and says whether the name is free or the start
 needs another, and the service log says why something stayed, in fixed words.

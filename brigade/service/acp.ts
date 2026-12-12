@@ -29,7 +29,7 @@ import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './t
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
 import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
-import { install, lockWorktree, makeWorktree, nameRefusal, unlockWorktree } from './worktree.ts'
+import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
 
 const PROTOCOL = 1
 /** How long an agent gets to start and open its session. */
@@ -484,17 +484,24 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         // outlived the member could swap a folder there for a link and lead the deletion outside.
         if (temp) await rmdir(temp).catch(() => {})
       }
+      /** The commit its worktree was made from, once it is made. */
+      let base: string | undefined
+      let isPrompted = false
       try {
-        const fetched = await makeWorktree(input, id, signal)
+        const made = await makeWorktree(input, id, signal)
+        base = made.base
         const installed = await install(input, signal)
         signal.throwIfAborted()
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(input.folder, temp), ...given?.env }
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release }, events)
-        return { ...agent, said: [own.said?.(input), fetched, installed, agent.said].filter(Boolean).join(' ') }
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release, onPrompt: () => (isPrompted = true) }, events)
+        return { ...agent, said: [own.said?.(input), made.said, installed, agent.said].filter(Boolean).join(' ') }
       } catch (problem) {
         // One that could not be ended may still work there.
-        if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
+        if (problem instanceof StartFailed && problem.reason === 'stop') throw problem
+        await release()
+        // A start that a stop or the service's end cut short keeps what it made.
+        if (base !== undefined && !signal.aborted) events.tookBack(isPrompted ? 'prompted' : await takeBack(input, base))
         throw problem
       }
     },
@@ -559,9 +566,11 @@ type Started = {
   runs?: string
   /** Gives back what the member held, once its program has ended. */
   release(): Promise<void>
+  /** Told before a start's first prompt, the one for Remote Control included. */
+  onPrompt?(): void
 }
 
-async function openAgent([program, ...args]: string[], { id, input, resume, folder, worktree, signal, own, env: passed, runs, release }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
   const withErrors = errorsOf(child)
@@ -731,6 +740,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
     signal.throwIfAborted()
     // A resume starts no Remote Control: it has no start's name, and no start's answer to say it in.
     if (own.remoteMs !== undefined && input !== undefined) {
+      onPrompt?.()
       const isOn = await remoteControl(agent, input.name, own.remoteMs, signal, events)
       said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
       signal.throwIfAborted()
@@ -743,6 +753,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
       return running
     }
     events.state('working')
+    onPrompt?.()
     prompt(startPrompt(input as Inputs))
     return { ...running, said }
   } catch (problem) {
