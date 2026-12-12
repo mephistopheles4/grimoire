@@ -1,6 +1,6 @@
-// The errors that an edit brings, told with no call (docs/spec/0027-errors-after-an-edit.md),
+// The errors that an edit brings, told with no call (brigade-service C46 and C78),
 // through the service's pipe as each app's hooks call it, and through the role `edited`, against
-// the fake language servers. The claim numbers are that spec's S11.
+// the fake language servers. The claim numbers are spec 0027's, which Git keeps (docs/spec/README.md).
 
 import { after, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';

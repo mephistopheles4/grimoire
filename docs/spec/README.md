@@ -46,5 +46,6 @@ its Linear item: see
 
 Git keeps the numbered specs already removed, at
 `git show <commit>:docs/spec/<file>`: `90aed2d0` is the last commit that holds
-Incantation's first 18, and `7b4db86e` the last that holds 0004, 0007, 0011,
-0014, 0015, 0024, 0040 and 0054.
+Incantation's first 18, `7b4db86e` the last that holds 0004, 0007, 0011, 0014,
+0015, 0024, 0040 and 0054, and `2e7225dd` the last that holds 0008, 0010, 0025,
+0027, 0039 and 0046.

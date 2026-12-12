@@ -477,7 +477,7 @@ test('claims 6 and 7, and 0033 claim 3: a request is held whole, denied once wit
   assert.equal(got('session/cancel').length, 1);
 });
 
-test('spec 0039 claims 3, 4 and 5: an Antigravity member\'s request named for a member code tool is allowed once at once, and any other, or another harness\'s, is held', LIMIT, async t => {
+test('brigade-service C31: an Antigravity member\'s request named for a member code tool is allowed once at once, and any other, or another harness\'s, is held', LIMIT, async t => {
   const { command: codexCommand } = codexSetup(t);
   trust([folder]);
   codexTrust(entry(folder));
@@ -1884,7 +1884,7 @@ test('0043 S5.5: the agent cancels a request by its id: of two open, the other s
 /** What the adapter sets in a request's `_meta.claudeCode`, from Claude Code's own tool name and server provenance. */
 const codeToolMeta = (toolName, server = { name: 'brigade', source: 'dynamic' }) => ({ _meta: { claudeCode: { toolName, ...(server ? { mcpServer: server } : {}) } } });
 
-test('0039 S6 over ACP (0043 S5.5): under an adapter the owner names in agents["claude-code"], a request for a member code tool is held, its three fields as the adapter sets them included', LIMIT, async t => {
+test('brigade-service C31 (0043 S5.5): under an adapter the owner names in agents["claude-code"], a request for a member code tool is held, its three fields as the adapter sets them included', LIMIT, async t => {
   const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
   const { lead } = await claudeReady(t, { ask: { call, options: OPTIONS, request: codeToolMeta('mcp__brigade__code_rename') } });
   assert.match(await runClaude(lead), /^Started worker/);
@@ -2366,7 +2366,7 @@ test("0043 claim 15: the service's end stops an install under way, and leaves no
   assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
 });
 
-test("0039 S4 over ACP (0043 S5.5): under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
+test("brigade-service C31 (0043 S5.5): under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
   const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
   const asked = request => ({ call, options: OPTIONS, request });
   const allowed = MEMBER_CODE_TOOLS.map(tool => asked(codeToolMeta(`mcp__brigade__${tool}`)));

@@ -1,6 +1,6 @@
-// The code tools that write files but for the rename (docs/spec/0025-code-tools-in-every-chat.md,
-// S7), and the fixes that code_diagnostics lists, through the service's pipe against the fake
-// language servers. The claim numbers are that spec's S9.
+// The code tools that write files but for the rename (brigade-service
+// C41 and C42), and the fixes that code_diagnostics lists, through the service's pipe against the fake
+// language servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md).
 
 import { after, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
@@ -118,7 +118,7 @@ test('claim 25: a title that is not offered at that place changes nothing and is
   assert.equal(await lead.call('code_diagnostics', { file: 'a.ts', fixes: 'yes' }), refused('input'));
 });
 
-test('S7.1: two fixes at one place with one title are one when their edits are the same, and none when they differ', async () => {
+test('two fixes at one place with one title are one when their edits are the same, and none when they differ', async () => {
   const fixes = [{ title: 'Same', top: ['x'] }, { title: 'Same', top: ['x'] }, { title: 'Differs', put: 'x' }, { title: 'Differs', put: 'y' }];
   // Two problems that start at one place, each with a fix of its own.
   const both = [{ title: 'Shared', top: ['z'] }, { title: 'First', put: 'v', only: 'This is\nBAD.' }, { title: 'Second', put: 'w', only: 'Also bad.' }];

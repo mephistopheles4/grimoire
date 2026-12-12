@@ -54,7 +54,7 @@ export type DispatchRecord = {
   harness: string
   repository: string
   worktree: string
-  /** The work's tracker key, number or link, as the start gave it; none when the start gave none (spec 0046, S2.6). */
+  /** The work's tracker key, number or link, as the start gave it; none when the start gave none. */
   issue?: string
   /** The lead that started it, named as in `lead`, or the id of the member that did. */
   starter: string

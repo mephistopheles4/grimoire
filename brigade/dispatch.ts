@@ -26,7 +26,7 @@ export type Member = {
   name: string
   harness: string
   repository: string
-  /** None for a member started with no issue (spec 0046, S2.6). */
+  /** None for a member started with no issue. */
   issue?: string
   state: string
   stateAt: number

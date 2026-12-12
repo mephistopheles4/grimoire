@@ -29,10 +29,10 @@ export const NOT_READ = 'folder: the checkout could not be read'
 export const ORIGIN_TIMEOUT_MS = 15000
 export const FETCH_TIMEOUT_MS = 30000
 /** The fetch's two variables stop git's terminal prompt and Git Credential Manager's window, so a fetch that
- *  needs one fails. They are not trust checks (spec 0010 S2). */
+ *  needs one fails. They are not trust checks (ADR 0043). */
 export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: FETCH_TIMEOUT_MS }
 
-/** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4 and spec 0046 S2.7). */
+/** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
   'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host), model, effort and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its Brigade id. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works with the Brigade pane open or closed. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
 
@@ -45,7 +45,7 @@ export const NAME_REASONS = {
   incomplete: 'name: the session files could not be read whole',
 }
 
-// --- the inputs (S2.1), the note (issue 578), the issue and the lead (spec 0046) ----------------
+// --- the inputs (S2.1), the note (issue 578), the issue and the lead (brigade-service C74) ----------------
 
 /** The starting lead, as its Brigade record has it (docs/spec/0055-brigade-lead-in-the-brigade.md, S6): its id, and its name when it has one. */
 export type Lead = { id: string; name?: string }
@@ -56,7 +56,7 @@ const OPTIONAL = ['issue', 'note']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MAX_FOLDER = 1000
 const MAX_NOTE = 200
-/** The member's first prompt is one line of at most this many characters (spec 0046, S2.4). */
+/** The member's first prompt is one line of at most this many characters. */
 const MAX_PROMPT = 1400
 
 /** The note's refusals, in fixed words that never quote it (issue 578, S3.1 and S3.2). */
@@ -150,7 +150,7 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MODEL = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/
 
 /** A tracker's key, such as PROJ-123 (Jira, Linear, YouTrack and the like), or an issue number with or without `#`
- *  (GitHub, GitLab, Gitea and the like), whole (spec 0046, S2.3). */
+ *  (GitHub, GitLab, Gitea and the like), whole (brigade-service C74). */
 const ISSUE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,19}-[1-9][0-9]{0,8}$/
 const ISSUE_NUMBER = /^#?[1-9][0-9]{0,8}$/
 /** A link: http or https, a host of labels, an optional port, then only the characters an address holds unescaped,
@@ -173,7 +173,7 @@ const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-
 const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
 const MAX_REPOSITORY = 200
 
-/** Where a repository lives (spec 0046, S2.5): `owner/name` is github.com's, as it always was; `host/path` is that host's,
+/** Where a repository lives (brigade-service C74): `owner/name` is github.com's, as it always was; `host/path` is that host's,
  *  with two to ten path segments. Undefined for anything else. */
 export function repositoryPlace(repository: string): { host: string; path: string } | undefined {
   if (REPO.test(repository)) return { host: 'github.com', path: repository }
@@ -238,7 +238,7 @@ function passed(i: unknown): Inputs {
   return r.value
 }
 
-// --- the prompt (S2.3; spec 0046, S2.4) ----------------------------------------------------
+// --- the prompt (issue 543 S2.3) ----------------------------------------------------
 
 /** The prompt's text for inputs that passed their own rules. It names no tracker: the member finds the issue's record
  *  as its repository's own instructions say. It names the lead by its Brigade id, the same on every route, with the
@@ -265,7 +265,7 @@ export function startPrompt(input: Inputs): string {
 }
 
 /**
- * The service's code tools a member calls with no permission request (spec 0039, S3.1; spec 0043, S3.9). A test holds
+ * The service's code tools a member calls with no permission request (brigade-service C31; spec 0043, S3.9). A test holds
  * this list equal to the service's code tools, so one added later is not allowed until this list takes it.
  */
 export const MEMBER_CODE_TOOLS: readonly string[] = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server']
@@ -275,7 +275,7 @@ export function originArgv(git: string, folder: string): string[] {
   return [git, '-C', folder, 'config', '--local', '--get-all', 'remote.origin.url']
 }
 
-/** The fetch before the start (spec 0010 S2): git keeps -C, as the origin read does. */
+/** The fetch before the start (ADR 0043): git keeps -C, as the origin read does. */
 export function fetchArgv(git: string, folder: string): string[] {
   return [git, '-C', folder, 'fetch', '--quiet', 'origin']
 }
@@ -324,7 +324,7 @@ export function mainCheckout(folder: string, facts: { gitKind: 'dir' | 'file' | 
   return { value: true }
 }
 
-/** An origin's host and path, from its https, ssh or scp-like form (spec 0046, S2.5): https takes any userinfo, a token
+/** An origin's host and path, from its https, ssh or scp-like form (brigade-service C74): https takes any userinfo, a token
  *  included, which is dropped before the compare and never echoed; ssh and scp-like take an optional user; and a final
  *  `.git` and `/` are dropped. */
 const ORIGIN_FORMS = [
@@ -435,12 +435,12 @@ const MAY_HAVE_CAUSES = {
 export const mayHaveStarted = (cause: keyof typeof MAY_HAVE_CAUSES, name: string): string =>
   `Not started: ${MAY_HAVE_CAUSES[cause]}. It may have started: look for the name ${name} in the Brigade service's status, tell the owner, and retry nothing.`
 
-/** Spec 0010 S4: fixed words that quote no path, error or output. */
+/** ADR 0043: fixed words that quote no path, error or output. */
 export const fetchSentence = (fetched: boolean): string =>
   fetched ? 'Fetched origin.' : 'Not fetched: the fetch failed or ran out of time. The member may start behind origin.'
 export const baseSentence = (base: string | undefined): string => `Base: ${base ?? 'not read'}.`
 
-/** Spec 0010 S3: the commit from a `rev-parse --verify HEAD` run, its first 12 digits, only from a run that
+/** ADR 0043: the commit from a `rev-parse --verify HEAD` run, its first 12 digits, only from a run that
  *  exited 0 with whole output holding one object id and at most one line ending. */
 export function baseOf(ran: unknown): string | undefined {
   if (!isRecord(ran) || ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
@@ -448,12 +448,12 @@ export function baseOf(ran: unknown): string | undefined {
   return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id) ? id.slice(0, 12) : undefined
 }
 
-// --- the install after a start (spec 0008) --------------------------------------------------
+// --- the install after a start (brigade-service C75) --------------------------------------------------
 
-/** What the S3.4 table reads: which of the worktree's files are regular files that are not links. */
+/** What the lockfile table reads: which of the worktree's files are regular files that are not links. */
 export type LockFiles = { pnpm: boolean; npm: boolean; shrinkwrap: boolean; yarn: boolean; yarnrc: boolean }
 
-/** Spec 0008 S3.4: the lockfile table. The words are the manager's name then its arguments, and nothing else;
+/** brigade-service C75: the lockfile table. The words are the manager's name then its arguments, and nothing else;
  *  no flag turns scripts on or off. `.yarnrc.yml` with no `yarn.lock` is no lockfile. */
 export function installWords(f: LockFiles): { words: string[] } | { none: true } | { reason: 'several' } {
   const npm = f.npm || f.shrinkwrap
@@ -465,7 +465,7 @@ export function installWords(f: LockFiles): { words: string[] } | { none: true }
   return { words: f.yarnrc ? ['yarn', 'install', '--immutable'] : ['yarn', 'install', '--frozen-lockfile'] }
 }
 
-/** Spec 0008 S4: the sentences, in fixed words that quote no path, error or output. */
+/** The install's sentences, in fixed words that quote no path, error or output. */
 const NOT_INSTALLED_TAIL = 'The member starts without its packages.'
 export const INSTALL_SENTENCES = {
   none: 'No install: no lockfile.',
@@ -501,7 +501,7 @@ const WRAPPER_FIXED = {
   npm_config_fund: 'false',
 }
 
-/** Spec 0008 S3.6: run by `node -e`, given the worktree, the manager's path, then its words as arguments. A manager that is a `.js` or
+/** The install's wrapper: run by `node -e`, given the worktree, the manager's path, then its words as arguments. A manager that is a `.js` or
  *  `.cjs` script, the one behind a Windows shim, runs on the wrapper's own node, never a shim's. It hands the manager only the
  *  named variables (compared without case) and six fixed words, runs it in the worktree with no shell and no streams, and exits with its
  *  status, or 124 when it was killed at 240 s or could not start. A fixed constant: nothing typed reaches it. */
@@ -530,7 +530,7 @@ export type InstallPorts = {
   sleep: (ms: number) => Promise<unknown>
   /** The clock's now, in ms. The engine's clock answers with a promise. */
   now: () => number | Promise<number>
-  /** The file's text (spec 0008 S3.5a). */
+  /** The file's text. */
   read: (path: string) => Promise<string>
   program: (name: string) => Promise<{ value: string } | { why: string }>
   /** A package manager's script behind its Windows `.cmd` shim, run through node when it has no program of its own (shimEntry). */
@@ -541,16 +541,16 @@ const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json'
 const SETTINGS_NAMES = ['.npmrc', '.yarnrc'] as const
 const MANAGER_LOCKS: Record<string, string[]> = { pnpm: ['pnpm-lock.yaml'], npm: ['package-lock.json', 'npm-shrinkwrap.json'], yarn: ['yarn.lock'] }
 
-/** Spec 0008 S3.2 to S3.7, in order: the sentence for the S4 answer, and the commit the worktree starts from
- *  (spec 0010 S3), read once it is ready and before any install step. It never throws; a throw is reason `install`. */
+/** The install, step by step (brigade-service C75): the sentence for the start's answer, and the commit the worktree starts from
+ *  (ADR 0043), read once it is ready and before any install step. It never throws; a throw is reason `install`. */
 export async function installAfterStart(ports: InstallPorts, input: Inputs, platform: Platform): Promise<{ base: string | undefined; sentence: string }> {
   let command = 'the install'
   let base: string | undefined
   const answer = (sentence: string) => ({ base, sentence })
   try {
-    // S3.2: abandoned before S3.3 ...
+    // Abandoned before the worktree is looked at.
     if (ports.aborted()) return answer(notInstalled('abandoned'))
-    // S3.3: the worktree is ready: a real directory, not a link, and a clean tree.
+    // The worktree is ready: a real directory, not a link, and a clean tree.
     const worktree = worktreeFolder(input.folder, input.name, platform)
     const git = await ports.program('git')
     if ('why' in git) return answer(notInstalled('worktree'))
@@ -567,13 +567,13 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       await ports.sleep(1000)
     }
     if (!ready) return answer(notInstalled('worktree'))
-    // Spec 0010 S3: the base, before the install, so nothing the member does can move it. A failed read stops nothing.
+    // The base, before the install, so nothing the member does can move it. A failed read stops nothing.
     try {
       base = baseOf(await ports.run([git.value, '-C', worktree, 'rev-parse', '--verify', 'HEAD'], { timeoutMs: BASE_TIMEOUT_MS }))
     } catch {
       base = undefined
     }
-    // S3.4: the worktree's files.
+    // The worktree's files.
     const sep = platform === 'win32' ? '\\' : '/'
     const regular: Record<string, boolean> = {}
     const sizes: Record<string, number> = {}
@@ -596,7 +596,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     if ('reason' in table) return answer(notInstalled('several'))
     const [manager, ...rest] = table.words as [string, ...string[]]
     command = table.words.join(' ')
-    // S3.5a: a plain http address in a settings file or the lockfile: install nothing.
+    // A plain http address in a settings file or the lockfile: install nothing.
     const toRead: string[] = MANAGER_LOCKS[manager]!.filter(n => regular[n] === true)
     if (regular['.yarnrc.yml'] === true) toRead.push('.yarnrc.yml')
     for (const name of SETTINGS_NAMES) {
@@ -617,7 +617,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       }
       if (text.length > HTTP_READ_MAX || /http:\/\//i.test(text)) return answer(notInstalled('http'))
     }
-    // S3.5: the programs, by absolute path; the manager is named before node.
+    // The programs, by absolute path; the manager is named before node.
     // On Windows npm, and often pnpm and yarn, are only .cmd shims: then node runs the script the shim would run.
     const program = await ports.program(manager)
     const found = 'why' in program ? await ports.entry(manager) : program
@@ -625,7 +625,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     const node = await ports.program('node')
     if ('why' in node) return answer(notInstalled({ program: 'node' }))
     const managerFile = found.value
-    // S3.2 again, then S3.6: the install, through the wrapper.
+    // Abandoned meanwhile, or the install, through the wrapper.
     if (ports.aborted()) return answer(notInstalled('abandoned'))
     // The wrapper starts in the node program's own folder, outside the repository (resolveProgram's rule), so a
     // version-manager shim for node reads nothing of the worktree; the wrapper runs the manager in the worktree.
@@ -635,7 +635,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     const code = await ports.spawn([node.value, '-e', INSTALL_WRAPPER, worktree, managerFile, ...rest], { cwd: start }, INSTALL_CAP_MS)
     return answer(code === 0 ? installed(command) : notInstalled({ install: command }))
   } catch {
-    // S3.7: a throw is reason install, and nothing else.
+    // A throw is reason install, and nothing else.
     return answer(notInstalled({ install: command }))
   }
 }

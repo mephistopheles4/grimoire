@@ -1,4 +1,4 @@
-// Node's types for a project that has none (docs/spec/0025-code-tools-in-every-chat.md, S5.10).
+// Node's types for a project that has none (brigade-service C76).
 // An editor downloads such types by itself. The service has them beside its own TypeScript, and
 // this file is also the plugin that tells TypeScript of them, with no change to the project's settings.
 

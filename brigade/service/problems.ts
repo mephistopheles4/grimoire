@@ -1,5 +1,5 @@
-// What a language server finds wrong in a file, as data
-// (docs/spec/0025-code-tools-in-every-chat.md, S7.4).
+// What a language server finds wrong in a file, as data,
+// for the list and for the fixes.
 
 import { pathToFileURL } from 'node:url'
 import type { Language, Ready } from './language-servers.ts'

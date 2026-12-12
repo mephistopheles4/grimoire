@@ -1,6 +1,6 @@
 // Which files a chat may ask the code tools about, and which it may change
-// (docs/spec/0025-code-tools-in-every-chat.md, S3, S4, S6 and S7), through the service's pipe
-// against the fake language servers. The claim numbers are that spec's S9. No test reads
+// (brigade-service C39 to C42 and C77), through the service's pipe
+// against the fake language servers. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md). No test reads
 // the real lists of trusted folders.
 
 import { after, beforeEach, test as nodeTest } from 'node:test';
@@ -221,7 +221,7 @@ test('claims 2, 3 and 10: a rename takes an entry of the caller\'s own app for t
   assert.ok(!JSON.stringify([answers, kept]).includes(SECRET));
 });
 
-test('S4.1: a list is read in the folder that CLAUDE_CONFIG_DIR or CODEX_HOME names', async () => {
+test('a list is read in the folder that CLAUDE_CONFIG_DIR or CODEX_HOME names', async () => {
   await serve();
   for (const [name, variable, folder] of [['claude-code', 'CLAUDE_CONFIG_DIR', home], ['codex', 'CODEX_HOME', join(home, '.codex')]]) {
     const lead = await app(APPS[name]);
@@ -364,7 +364,7 @@ test('claim 5: a link that leads off the local disks is refused in words that sa
   assert.equal(await lead.call('code_diagnostics', { file: join(repo, 'linked.ts') }), `Refused: ${CODE_REFUSALS.elsewhere}.`);
 });
 
-test('S3.3: a project on a drive that the owner connected is worked on by its letter', async t => {
+test('a project on a drive that the owner connected is worked on by its letter', async t => {
   await serve();
   const lead = await app(APPS.antigravity);
   const { native } = realpathSync;

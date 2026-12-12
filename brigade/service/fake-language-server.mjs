@@ -12,11 +12,11 @@
 // It also stands in for a project's own TypeScript 7, whose program is the server.
 //
 // Once it is told in one notice that a source file went and another came, as after a move by hand,
-// TypeScript 6's rename leaves out the files whose nearest `tsconfig.json` is not the one at its root (spec 0025, M21).
+// TypeScript 6's rename leaves out the files whose nearest `tsconfig.json` is not the one at its root (measured with the real one).
 //
 // A line that starts with `const`, `function`, `class`, `interface` or `def`, after an `export` or not,
 // declares the word after it, and is all of it. `foo(` is a call. Each kind of server differs from the
-// others as the real ones were measured to (docs/spec/0025-code-tools-in-every-chat.md, M2, M3 and M14 to M16).
+// others as the real ones were measured to.
 //
 // Text in a file steers it:
 //
@@ -205,7 +205,7 @@ export function serve(language, native) {
 
   async function initialized() {
     if (native) {
-      // It starts npm for the types of a JavaScript project's packages, whatever `initialize` said, unless one of these says no (spec 0025, M4).
+      // It starts npm for the types of a JavaScript project's packages, whatever `initialize` said, unless one of these says no.
       const [both, typescript] = await ask('workspace/configuration', { items: [{ section: 'js/ts' }, { section: 'typescript' }] });
       log({ startsNpm: both?.tsserver?.automaticTypeAcquisition?.enabled !== false && typescript?.disableAutomaticTypeAcquisition !== true });
     }

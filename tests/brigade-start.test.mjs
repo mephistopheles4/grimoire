@@ -37,7 +37,7 @@ test('C2: the inputs pass and come back unchanged, with the starting lead added'
   assert.deepEqual(ok(check(GOOD, undefined)), GOOD, 'a start with no lead record has no lead');
 });
 
-test('0046 C3: the inputs are name, repository, model, effort and folder, then issue and note if given; a lead input is refused', () => {
+test('brigade-service C74: the inputs are name, repository, model, effort and folder, then issue and note if given; a lead input is refused', () => {
   refused(check({ ...GOOD, extra: 'x' }));
   for (const k of ['name', 'repository', 'model', 'effort', 'folder']) {
     const { [k]: _gone, ...rest } = GOOD;
@@ -70,7 +70,7 @@ test('C2: name rules: start, dots, .lock, 64 characters', () => {
   for (const good of ['a', '543-b', 'x.y_z', 'a'.repeat(64)]) ok(check({ ...GOOD, name: good }));
 });
 
-test('0046 C8: repository is owner/name on GitHub, or host/path on any other git host', () => {
+test('brigade-service C74: repository is owner/name on GitHub, or host/path on any other git host', () => {
   for (const good of ['Some-One/r.e_p-o', 'gitlab.com/group/sub/name', 'git.example.org/team/name', 'git.example.org:8443/team/name', 'github.com/o/r', `h.io/${Array(10).fill('s').join('/')}`]) ok(check({ ...GOOD, repository: good }));
   for (const bad of [
     'grimoire', 'a/b/c', '-o/r', 'o/-r', 'o/.r', 'o/..', 'o.p/r', 'o/r r', 'gitlab.com/name', 'gitlab.com/g/../n', 'gitlab.com/g/./n', 'gitlab.com/g//n', 'gitlab.com/g/n/',
@@ -96,14 +96,14 @@ test('0055 claim 11: a lead that is not a lead record\'s id and name throws, so 
   assert.ok(!('LEAD_REASONS' in S), 'the session-title refusals are gone');
 });
 
-test('0046 C7: with no lead record the prompt names no lead, and still carries the work', () => {
+test('with no lead record the prompt names no lead, and still carries the work', () => {
   const p = S.startPrompt(ok(check(GOOD, undefined)));
   assert.doesNotMatch(p, /[0-9a-f]{32}/);
   assert.ok(p.includes('543') && p.includes('mephistopheles4/grimoire'));
   assert.notEqual(p, PLAIN);
 });
 
-test('0046 C6: the prompt is one line, and with no issue it carries none', () => {
+test('the prompt is one line, and with no issue it carries none', () => {
   assert.doesNotMatch(PLAIN, /[\r\n]/);
   const { issue: _i, ...rest } = GOOD;
   const p = S.startPrompt(ok(check(rest)));
@@ -111,7 +111,7 @@ test('0046 C6: the prompt is one line, and with no issue it carries none', () =>
   assert.ok(!p.includes('543') && p.includes('mephistopheles4/grimoire') && p.includes(LEAD_ID));
 });
 
-test('spec 0039 claim 2: the member code tools are the service\'s code tools, and no steering tool', async () => {
+test('brigade-service C31: the member code tools are the service\'s code tools, and no steering tool', async () => {
   const { CODE_TOOLS } = await import('../brigade/service/code.ts');
   assert.deepEqual(S.MEMBER_CODE_TOOLS, CODE_TOOLS.map(({ name }) => name));
   for (const steering of ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over']) assert.ok(!S.MEMBER_CODE_TOOLS.includes(steering));
@@ -215,7 +215,7 @@ test('C6 steps 4 and 5: every other remote refuses with a fixed reason holding n
   }
 });
 
-test('C6 step 5, 0046 S2.5: any https userinfo is accepted and dropped before the compare, and the token is in no refusal', () => {
+test('brigade-service C74: any https userinfo is accepted and dropped before the compare, and the token is in no refusal', () => {
   const token = 'ghp_0123456789abcdefTOKEN';
   for (const url of [`https://${token}@github.com/mephistopheles4/grimoire.git`, `https://x-access-token:${token}@github.com/mephistopheles4/grimoire.git`, `https://user@github.com/mephistopheles4/grimoire.git`, `https://user@bitbucket.org/ws/grimoire.git`]) {
     const host = url.includes('bitbucket') ? 'bitbucket.org/ws/grimoire' : repo;
@@ -245,7 +245,7 @@ test('C6 step 4: a non-zero exit, truncated stdout, no output and a URL over 300
   refused(S.originMatch({ exitCode: 0, stdout: url }, repo));
 });
 
-test('0046 C8: a host/path repository matches its origin on that host, in https, ssh and scp form; owner/name matches only github.com', () => {
+test('brigade-service C74: a host/path repository matches its origin on that host, in https, ssh and scp form; owner/name matches only github.com', () => {
   const sub = 'gitlab.com/group/sub/name';
   for (const url of [
     'git@gitlab.com:group/sub/name.git', 'https://gitlab.com/group/sub/name', 'https://GitLab.com/Group/Sub/Name.git/', 'ssh://git@gitlab.com/group/sub/name.git', 'gitlab.com:group/sub/name',
@@ -376,7 +376,7 @@ test('578 C1: with no note the passed value holds no note key', () => {
 });
 
 // This proves the maximal fields fit and that the old cap could not hold them; it does not pin the cap's exact value.
-test('0046 S2.4: with every field at its maximum, the lead\'s name included, the prompt stays inside its 1,400 characters', () => {
+test('with every field at its maximum, the lead\'s name included, the prompt stays inside its 1,400 characters', () => {
   const note = `${'z'.repeat(99)} ${'y'.repeat(99)}.`;
   assert.equal(note.length, 200);
   const issue = `https://x.io/${'p'.repeat(287)}`;
@@ -472,12 +472,12 @@ test('578 C7 rule 5: a note naming a live session or a card title is refused, a 
   assert.equal(refused(pass('Work with delta here.', ['delta'], [])), R.names);
 });
 
-// --- spec 0046: any tracker's key, number or link, or none --------------------------------------
+// --- brigade-service C74: any tracker's key, number or link, or none --------------------------------------
 
 const ISSUE = issue => ({ ...GOOD, issue });
 const ISSUE_WHY = S.ISSUE_REASONS.shape;
 
-test('0046 C5: a key, a number or a link from any tracker passes, whole and unchanged', () => {
+test('brigade-service C74: a key, a number or a link from any tracker passes, whole and unchanged', () => {
   for (const good of [
     'PROJ-123', 'PACT-12', 'pact-12', 'ab_c-7', 'P-12', `A${'b'.repeat(19)}-987654321`, '543', '#543', '123456789', '#1',
     'https://jira.example.com/browse/PROJ-123', 'https://gitlab.com/g/p/-/issues/7', 'https://linear.app/acme/issue/PACT-12/title', 'http://tracker.local:8080/x?id=5&a=b#c',
@@ -485,7 +485,7 @@ test('0046 C5: a key, a number or a link from any tracker passes, whole and unch
   ]) assert.equal(ok(check(ISSUE(good))).issue, good, good);
 });
 
-test('0046 C5: a malformed issue is refused in fixed words that never echo it; an empty one is told to leave it out', () => {
+test('brigade-service C74: a malformed issue is refused in fixed words that never echo it; an empty one is told to leave it out', () => {
   assert.equal(refused(check(ISSUE(''))), S.ISSUE_REASONS.empty);
   for (const bad of [
     'PACT-', 'PACT', '-12', 'PACT-012', 'PACT-0', 'PACT--12', 'PACT-12 ', ' PACT-12', 'PACT-12\n', 'PACT\n-12', `A${'b'.repeat(20)}-1`, 'PACT-1234567890', '1ACT-12', 'PA CT-12',
@@ -498,20 +498,20 @@ test('0046 C5: a malformed issue is refused in fixed words that never echo it; a
   }
 });
 
-test('0046 C5, C6: the prompt writes the issue as given, once', () => {
+test('brigade-service C74: the prompt writes the issue as given, once', () => {
   for (const issue of ['PROJ-123', '#543', 'https://jira.example.com/browse/PROJ-123']) {
     assert.equal(S.startPrompt(ok(check(ISSUE(issue)))).split(issue).length, 2, issue);
   }
 });
 
-test('0046 S2.4: a note rides after the prompt with no note, last, under a label that does not repeat the lead\'s name', () => {
+test('a note rides after the prompt with no note, last, under a label that does not repeat the lead\'s name', () => {
   const p = S.startPrompt(ok(check(NOTED('Build from the spec.'))));
   assert.ok(p.startsWith(`${PLAIN} `) && p.endsWith('Build from the spec.'));
   assert.ok(!p.slice(PLAIN.length).includes('head-chef'));
 });
 
 
-// --- spec 0008: the install after a start ------------------------------------------------
+// --- brigade-service C75 and C14: the install after a start ------------------------------------------------
 
 const WT = 'C:\\src\\grimoire\\.claude\\worktrees\\build-543';
 const NODE = 'C:\\bin\\node.exe';
@@ -584,7 +584,7 @@ function world(opts = {}) {
 const full = w => S.installAfterStart(w.ports, GOOD, 'win32');
 const after = async w => (await full(w)).sentence;
 
-test('0008 C1: a ready worktree with pnpm-lock.yaml runs git status in it, then spawns the wrapper with pnpm, the worktree as an argument, cwd outside it and a 250 s cap', async () => {
+test('brigade-service C14: a ready worktree with pnpm-lock.yaml runs git status in it, then spawns the wrapper with pnpm, the worktree as an argument, cwd outside it and a 250 s cap', async () => {
   const w = world({ files: ['pnpm-lock.yaml'] });
   const sentence = await after(w);
   assert.deepEqual(w.calls.run, [
@@ -607,7 +607,7 @@ test('GRIM-285 F7: a manager found only as a .cmd shim hands the wrapper the scr
   assert.deepEqual(own.calls.spawn.map(s => s.argv), [[NODE, '-e', S.INSTALL_WRAPPER, WT, 'C:\\bin\\npm.exe', 'ci', '--no-audit', '--no-fund']], 'a program of its own wins over a script');
 });
 
-test('0008 C2: each lockfile row maps to exactly its argv, and no argv holds a script flag', async () => {
+test('brigade-service C75: each lockfile row maps to exactly its argv, and no argv holds a script flag', async () => {
   const rows = [
     [['pnpm-lock.yaml'], ['pnpm', 'install', '--frozen-lockfile']],
     [['package-lock.json'], ['npm', 'ci', '--no-audit', '--no-fund']],
@@ -629,7 +629,7 @@ test('0008 C2: each lockfile row maps to exactly its argv, and no argv holds a s
   }
 });
 
-test('0008 C3: no lockfile spawns nothing and answers that there is no lockfile', async () => {
+test('brigade-service C75: no lockfile spawns nothing and answers that there is no lockfile', async () => {
   for (const files of [[], ['.yarnrc.yml']]) {
     const w = world({ files });
     assert.equal(await after(w), S.INSTALL_SENTENCES.none);
@@ -637,7 +637,7 @@ test('0008 C3: no lockfile spawns nothing and answers that there is no lockfile'
   }
 });
 
-test('0008 C4: each Not installed case answers its own sentence and the fixed tail, and quotes no path, error or output', async () => {
+test('brigade-service C75: each Not installed case answers its own sentence and the fixed tail, and quotes no path, error or output', async () => {
   const failed = S.notInstalled({ install: PNPM });
   const cases = [
     [world({ files: ['pnpm-lock.yaml'], aborts: [true] }), S.notInstalled('abandoned')],
@@ -664,7 +664,7 @@ test('0008 C4: each Not installed case answers its own sentence and the fixed ta
   }
 });
 
-test('0008 C4: a plain http address in a settings file or the chosen lockfile installs nothing; https, a link and a failed read do not', async () => {
+test('brigade-service C75: a plain http address in a settings file or the chosen lockfile installs nothing; https, a link and a failed read do not', async () => {
   const http = S.notInstalled('http');
   const at = name => `${WT}\\${name}`;
   for (const [files, name, text] of [
@@ -693,7 +693,7 @@ test('0008 C4: a plain http address in a settings file or the chosen lockfile in
   assert.equal(await after(world({ files: ['pnpm-lock.yaml'], throws: 'read' })), S.notInstalled('read'));
 });
 
-test('0008 C5: aborted() true before the worktree check, or before the install, spawns nothing', async () => {
+test('brigade-service C75: aborted() true before the worktree check, or before the install, spawns nothing', async () => {
   const early = world({ files: ['pnpm-lock.yaml'], aborts: [true] });
   assert.equal(await after(early), S.notInstalled('abandoned'));
   assert.equal(early.calls.stat.length + early.calls.run.length + early.calls.spawn.length, 0);
@@ -703,7 +703,7 @@ test('0008 C5: aborted() true before the worktree check, or before the install, 
   assert.ok(late.calls.run.length > 0, 'the second check is the one after the worktree');
 });
 
-test('0008 C6: a worktree that is a link, resolves elsewhere or is not clean in 30 s, a git run that rejects, and one holding node_modules, spawns nothing', async () => {
+test('brigade-service C75: a worktree that is a link, resolves elsewhere or is not clean in 30 s, a git run that rejects, and one holding node_modules, spawns nothing', async () => {
   const wait = S.notInstalled('worktree');
   const dirAt = realPath => ({ found: { kind: 'dir', size: 0, isLink: false, realPath } });
   const notReady = [
@@ -729,7 +729,7 @@ test('0008 C6: a worktree that is a link, resolves elsewhere or is not clean in 
   }
 });
 
-test('0008 C7: a throw in any port gives reason install, in fixed words', async () => {
+test('brigade-service C14: a throw in any port gives reason install, in fixed words', async () => {
   // The reason install, with whatever the install part names, as notInstalled builds it.
   const [head, tail] = S.notInstalled({ install: '\u0000' }).split('\u0000');
   const isInstall = sentence => sentence.startsWith(head) && sentence.endsWith(tail);
@@ -743,15 +743,15 @@ test('0008 C7: a throw in any port gives reason install, in fixed words', async 
   assert.ok(isInstall(sentence));
 });
 
-// --- spec 0010: the fetch before the start, and the base commit ------------------------------
+// --- ADR 0043: the fetch before the start, and the base commit ------------------------------
 
-test('0010 C1: the fetch is exactly git -C <folder> fetch --quiet origin, 30 s, with the two prompt stoppers and no other variable', () => {
+test('ADR 0043: the fetch is exactly git -C <folder> fetch --quiet origin, 30 s, with the two prompt stoppers and no other variable', () => {
   assert.deepEqual(S.fetchArgv('G', 'F'), ['G', '-C', 'F', 'fetch', '--quiet', 'origin']);
   assert.equal(S.FETCH_TIMEOUT_MS, 30000);
   assert.deepEqual(S.FETCH_INIT, { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: 30000 });
 });
 
-test('0010 C5: a ready worktree gives the first 12 hex digits of its HEAD, read before any install step, for a 40 or 64 digit id', async () => {
+test('ADR 0043: a ready worktree gives the first 12 hex digits of its HEAD, read before any install step, for a 40 or 64 digit id', async () => {
   const w = world({ files: ['pnpm-lock.yaml'] });
   const seen = [];
   const { run, stat } = w.ports;
@@ -764,7 +764,7 @@ test('0010 C5: a ready worktree gives the first 12 hex digits of its HEAD, read 
   }
 });
 
-test('0010 C5: a base of another shape, a cut output, a failed run or a rejected one is not read, and the install goes on as before', async () => {
+test('ADR 0043: a base of another shape, a cut output, a failed run or a rejected one is not read, and the install goes on as before', async () => {
   const bad = [
     null,
     'reject',
@@ -779,7 +779,7 @@ test('0010 C5: a base of another shape, a cut output, a failed run or a rejected
   }
 });
 
-test('0010 C5: with the call abandoned, no git, or a worktree not ready, no base is read; a later abort or throw keeps the one read', async () => {
+test('ADR 0043: with the call abandoned, no git, or a worktree not ready, no base is read; a later abort or throw keeps the one read', async () => {
   for (const opts of [{ aborts: [true] }, { missingProgram: 'git' }, { status: { exitCode: 1, stdout: '', isStdoutTruncated: false } }, { throws: 'stat' }]) {
     const w = world({ files: ['pnpm-lock.yaml'], ...opts });
     assert.equal((await full(w)).base, undefined, JSON.stringify(opts));
@@ -790,14 +790,14 @@ test('0010 C5: with the call abandoned, no git, or a worktree not ready, no base
   }
 });
 
-test('0010 C6: the fetch sentence tells a fetch from none, and the base sentence carries the base or says none was read, quoting nothing else', () => {
+test('ADR 0043: the fetch sentence tells a fetch from none, and the base sentence carries the base or says none was read, quoting nothing else', () => {
   assert.notEqual(S.fetchSentence(true), S.fetchSentence(false));
   assert.ok(S.baseSentence('0123456789ab').includes('0123456789ab'));
   assert.doesNotMatch(S.baseSentence(undefined), /[0-9a-f]{7}/);
   for (const t of [S.fetchSentence(true), S.fetchSentence(false), S.baseSentence('0123456789ab'), S.baseSentence(undefined)]) assert.doesNotMatch(t, /[\r\n\\/]/, t);
 });
 
-test('0008 C9: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed variables and the six fixed words and no other, and exits with its status', () => {
+test('brigade-service C75: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed variables and the six fixed words and no other, and exits with its status', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grim34-'));
   try {
     const stand = path.join(dir, 'stand-in.cjs');

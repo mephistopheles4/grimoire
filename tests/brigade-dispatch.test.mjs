@@ -68,7 +68,7 @@ test('claim 19: a record the service wrote is read whole but for what the member
   assert.equal((await load(memory)).members[0].state, 'waiting');
 });
 
-test('0046 C9: a record with no issue is read, with no issue key; an issue that is not text leaves the record unread', async () => {
+test('a record with no issue is read, with no issue key; an issue that is not text leaves the record unread', async () => {
   const { id } = save({ issue: undefined, name: 'no-issue' });
   const member = (await load()).members.find(m => m.id === id);
   assert.ok(member, 'a record with no issue is read');

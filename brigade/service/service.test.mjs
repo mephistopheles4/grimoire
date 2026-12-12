@@ -239,7 +239,7 @@ test('S3.2: a test copy has one place by whichever link it is reached, and the p
   assert.deepEqual([records(root), records()], [join(own.folder, 'records'), join(installed.folder, 'records')]);
 });
 
-test('spec 0039 claim 10: a copy with a .git at its root, outside the folders where Antigravity and Codex install plugins, is a test copy', () => {
+test('brigade-service C2: a copy with a .git at its root, outside the folders where Antigravity and Codex install plugins, is a test copy', () => {
   const at = (...path) => join(work, 'copies-0039', ...path);
   const copies = {
     // Claude Code's installed copy keeps no .git; Antigravity's and Codex's do.

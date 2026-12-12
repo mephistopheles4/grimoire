@@ -321,7 +321,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   // The answer is undefined when a file got other capital letters: version 6 keeps the old ones
   // for as long as it runs, and takes each import by the new ones for an error. It is undefined too
   // when a TypeScript file went while another came, as in a move by another program: after that,
-  // version 6 no longer finds the uses of its names in files of another settings file or of none (M21).
+  // version 6 no longer finds the uses of its names in files of another settings file or of none.
   // GRIM-179 saw it with version 7 too, so its server starts again as well.
   async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<{ isPartial: boolean } | undefined> {
     const { client, known } = server
@@ -452,7 +452,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     return run
   }
 
-  /** As `ask`, with the service's own TypeScript where the project's own is broken (S5.6). */
+  /** As `ask`, with the service's own TypeScript where the project's own is broken. */
   async function askEither<T>(asked: Project, file: string, work: (server: Ready) => Promise<T>, isLate: () => boolean): Promise<{ value: T } | { not: NotRun }> {
     const { own } = asked
     const install = own && installOf(asked, own)

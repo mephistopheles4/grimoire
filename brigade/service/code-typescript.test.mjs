@@ -1,6 +1,6 @@
-// Which TypeScript answers (docs/spec/0025-code-tools-in-every-chat.md, S5), through the
+// Which TypeScript answers (brigade-service C43 and C76), through the
 // service's pipe against the fake language servers. A planted TypeScript leaves the file
-// `ran` when any of its code runs. The claim numbers are that spec's S9. No test reads the
+// `ran` when any of its code runs. The claim numbers are spec 0025's, which Git keeps (docs/spec/README.md). No test reads the
 // real list of trusted folders, nor the real settings of Claude Code.
 
 import { after, beforeEach, test as nodeTest } from 'node:test';
@@ -371,7 +371,7 @@ test("claim 18: one that does not start, or that ends before its first answer, i
   assert.match(await look(lead), /\(7\)$/);
 });
 
-test("S5.4: version 7 sees a package that was installed, and a change outside the project, as it has no watch of its own", async () => {
+test("version 7 sees a package that was installed, and a change outside the project, as it has no watch of its own", async () => {
   await serve();
   trust(repo);
   const inner = join(repo, 'packages', 'one');

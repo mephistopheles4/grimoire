@@ -1,7 +1,7 @@
 # Spec: the lead is in the brigade, version 1
 
 Status: Draft, revision 4. In force when the owner merges it. Revision 2 answers the spec pair's first round (executability and unstated lenses) and the owner's answer on delivery (the lead's decision 117). Revision 3 answers the pair's second and final round. Revision 4 (T2) writes S3.5 and S3.6 as built. The security pair did not run: the one high finding of the final round is the owner's accepted trade-off (S1).
-Request: GRIM-351. It reopens [spec 0042](0042-brigade-inbox-for-every-member.md), S10's "a lasting name for a lead" and S11.5. It changes [spec 0046](0046-start-for-any-lead-and-tracker.md), S2.1 and S2.4, [spec 0049](0049-brigade-panel-wake-notes.md)'s Antigravity-only wake, and [spec 0022](0022-brigade-panel-codex.md)'s rule that the Codex page sends nothing into the chat (M7 and S4). Anything this spec does not name stays as those specs say.
+Request: GRIM-351. It reopens [spec 0042](0042-brigade-inbox-for-every-member.md), S10's "a lasting name for a lead" and S11.5. It changes spec 0046, S2.1 and S2.4, [spec 0049](0049-brigade-panel-wake-notes.md)'s Antigravity-only wake, and [spec 0022](0022-brigade-panel-codex.md)'s rule that the Codex page sends nothing into the chat (M7 and S4). Anything this spec does not name stays as those specs say.
 Tier: Thorough, the lead's pick (decisions 116 and 117). It is cut into five tickets (S9).
 
 <!-- toc -->
