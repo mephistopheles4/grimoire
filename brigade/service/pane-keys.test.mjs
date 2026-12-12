@@ -135,6 +135,27 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   assert.equal(await one.pane({ look: { asked: state, mac: signed('report', state) } }), refused(PANE_KEY_REFUSALS.look));
 });
 
+test("brigade-panel C99: a report of another session gives the pane's snapshot another number, also when both draw the same", async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  const signed = (word, text) => createHmac('sha256', Buffer.from(key, 'hex')).update(`${word}\n${sha(text)}`).digest('hex');
+  const report = session => {
+    const state = JSON.stringify({ session, name: 'lead', roster: null, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } });
+    return one.pane({ report: { state, mac: signed('report', state) } });
+  };
+  const numberNow = async () => {
+    const asked = JSON.stringify({ page: 'pane' });
+    return (await one.pane({ look: { asked, mac: signed('look', asked) } })).header.version;
+  };
+  const [before, after] = ['0a1b2c3d-0000-4000-8000-000000000001', '0a1b2c3d-0000-4000-8000-000000000002'];
+  assert.deepEqual(await report(before), {});
+  const first = await numberNow();
+  assert.equal(await numberNow(), first, 'nothing changed');
+  assert.deepEqual(await report(after), {});
+  assert.notEqual(await numberNow(), first);
+});
+
 test("C98: a press on Open that the pane's key signed opens the link found for that card, by its title alone", async t => {
   const was = process.env.CLAUDE_CONFIG_DIR;
   const engine = join(work, 'engine');

@@ -1249,7 +1249,7 @@ async function drawAnew($: EngineInterface) {
 
 /** Asks for the snapshot, one call after another, while the reads go on (docs/adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md). */
 async function followLead($: EngineInterface, live: () => boolean) {
-  const [view, lack] = [leadView, viewLack]
+  const [view, lack, sid] = [leadView, viewLack, viewSid]
   const isHeard = await lookOnce($, live).catch(() => false)
   if (!live()) return
   if (view !== leadView || lack !== viewLack) {
@@ -1259,7 +1259,7 @@ async function followLead($: EngineInterface, live: () => boolean) {
       await prunePutAway($, loadedCards).catch(() => undefined)
     }
     await redraw($).catch(() => undefined)
-  }
+  } else if (sid !== viewSid) await redraw($).catch(() => undefined)
   $.clock.after(isHeard ? LOOK_GAP_MS : LOOK_AGAIN_MS, () => void (live() && followLead($, live)))
 }
 

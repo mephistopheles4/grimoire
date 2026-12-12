@@ -1206,6 +1206,18 @@ test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', 
   assert.doesNotMatch(cut.seen(), /Show 50 more/);
 });
 
+test('C65: flagged decisions cut for room are counted whole, and a line says that the older ones are left out', async () => {
+  const given = full();
+  const decisions = { ...given.decisions, counts: { ...given.decisions.counts, flagged: 399 } };
+  const LINE = /Older flagged decisions are left out until you unflag some\./;
+  for (const [omitted, isTold] of [[[], false], [[{ at: 'decisions.flagged', kept: 1, total: 399, why: 'cap' }], true]]) {
+    const { press, seen } = await openPage({ ...given, decisions, header: { ...headerOf(), omitted } });
+    await press('tab-decisions');
+    await press('Flagged to revisit399');
+    assert.equal(LINE.test(seen()), isTold);
+  }
+});
+
 test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {
   const { press, passed, root, isOff, seen } = await openPage(full(), DOCKED);
   await passed(HALF);

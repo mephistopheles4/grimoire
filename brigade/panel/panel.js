@@ -1356,7 +1356,7 @@
     if (!snap.decisions) return [damaged(`Decisions can't be shown: ${snap.header.errors.decisions}.`)];
     const { flagged, history, counts, hasMoreHistory } = snap.decisions;
     const isSearching = ui.search.trim() !== '';
-    const isCut = snap.header.omitted.some(({ at, why }) => at === 'decisions.history' && why === 'cap');
+    const isCut = part => snap.header.omitted.some(({ at, why }) => at === part && why === 'cap');
     if (counts.history === 0 && !isSearching) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const loaded = [...history, ...flagged];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
@@ -1380,13 +1380,14 @@
         h('input', { id: 'search', type: 'text', placeholder: 'Search decisions', 'aria-label': 'Search decisions', autocomplete: 'off', value: ui.search, oninput: ({ target }) => search(target.value) }),
         ui.search !== '' && h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Clear the search', onclick: clear }, icon('cross'))),
       review(snap.decisions),
-      group('flagged', 'Flagged to revisit', flagged.length, { folds: true, beside: choosing.beside },
+      group('flagged', 'Flagged to revisit', counts.flagged ?? flagged.length, { folds: true, beside: choosing.beside },
         choosing.bar, noteAt('flagged'),
-        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : none),
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : !isCut('decisions.flagged') && none,
+        isCut('decisions.flagged') && h('p', { class: 'empty' }, 'Older flagged decisions are left out until you unflag some.')),
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
         // Older rows that were cut for room come with no press: asking for more pages gives the same.
-        isCut ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
+        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
     ];
   }
 

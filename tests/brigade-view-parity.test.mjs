@@ -217,7 +217,7 @@ test('C64: a status that the head chef wrote after the snapshot was made holds o
   assert.deepEqual([moves.get('session-1'), moves.get('session-2')], [undefined, 'not answering']);
 });
 
-test('C100: a report whose roster, log, marks and archive are each at their cap is one the service keeps', () => {
+test("C100: the caps of a report's roster, log, marks and archive leave room in it for the 50 reports drawn", () => {
   // The room left is for the reports drawn on the Sessions tab: 50 of them, each a line of at most 300 characters.
   const room = MAX_STATE_BYTES - MAX_ROSTER_BYTES - MAX_LOG_BYTES - MAX_MARKS_BYTES - MAX_REPORTED_ARCHIVE_BYTES;
   assert.ok(room >= 50 * 1024, `${room} bytes are left`);

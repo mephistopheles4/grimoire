@@ -916,7 +916,8 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
   }
   const newSnapshot = (wanted: any) => {
     const sections = sectionsOf(w.clock.now(), wanted)
-    const text = JSON.stringify(sections)
+    // As the service numbers it: another session's report is another snapshot, also when it draws the same.
+    const text = JSON.stringify([state?.session, sections])
     if (text !== before) [version, before] = [version + 1, text]
     const header = { schema: w.viewSchema, epoch: 'e1', version, lead: LEAD_ID, audience: 'page', builtAt: w.clock.now(), omitted: [], errors: sections.decisions ? {} : { decisions: LOG_DAMAGED } }
     return { header, autonomy: { level: 1, setAt: 0 }, todos: [], requests: [], ownerList: [], usage: [], ...sections }
@@ -7770,8 +7771,10 @@ test('C99: decisions that the size left out are told of, in their fold or for th
   expect(await lines()).toEqual([false, false, false])
   const { header, decisions } = w.lastView as any
   const omitted = ['decisions.flagged', 'decisions.history'].map(at => ({ at, kept: 0, total: 2, why: 'cap' }))
-  w.lookSays = { ...(w.lastView as any), header: { ...header, omitted }, decisions: { ...decisions, flagged: [], history: [] } }
+  w.lookSays = { ...(w.lastView as any), header: { ...header, omitted }, decisions: { ...decisions, flagged: [], history: [], hasMoreHistory: true } }
   expect(await lines()).toEqual([true, true, false])
+  // Asking for more pages would give the same.
+  expect(await mounted.find({ key: 'dmore' })).toBeUndefined()
   w.lookSays = { ...(w.lastView as any), header: { ...header, errors: { decisions: 'too long' } }, decisions: null }
   expect(await lines()).toEqual([false, false, true])
 })
@@ -7779,17 +7782,35 @@ test('C99: decisions that the size left out are told of, in their fold or for th
 test('C99: after a clear with the service gone, the decisions of the session before are not drawn, and they are the new one\'s once it answers', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
   expect(await shows(/^Question 1\?$/)).toBe(true)
-  w.lookSays = UNREACHED
-  const served = w.pane as NonNullable<World['pane']>
-  w.pane = (asked, config) => (asked.report !== undefined ? UNREACHED : served(asked, config))
+  w.pane = asked => (asked.report !== undefined ? UNREACHED : w.serve(asked))
+  // First the new session's report alone does not arrive, so a snapshot still comes, and it is of the session before.
+  w.lookSays = { ...(w.lastView as any) }
   await switchTo($, w, NEW_SID, 'clear')
-  await w.clock.advance(15000)
-  expect([await shows(/^Question 1\?$/), await shows(/^1 decision/), await shows(/^Decisions unavailable$/)]).toEqual([false, false, true])
+  for (const says of [w.lookSays, UNREACHED]) {
+    w.lookSays = says
+    await w.clock.advance(15000)
+    expect([await shows(/^Question 1\?$/), await shows(/^1 decision/), await shows(/^Decisions unavailable$/)]).toEqual([false, false, true])
+  }
   w.lookSays = undefined
-  w.pane = served
+  w.pane = undefined
   seed(w, `${DECISIONS}${SEP}${NEW_SID}.json`, logText([kept(1, 900, { question: 'Question of the new one?' })]))
   await w.clock.advance(15000)
   expect([await shows(/^Question of the new one\?$/), await shows(/^Decisions unavailable$/)]).toEqual([true, false])
+})
+
+test('C99: after a clear between two sessions with no decisions, a service that sees no change has the line that they are unavailable gone within two seconds', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  expect(await shows(/^No decisions logged yet\.$/)).toBe(true)
+  w.lookSays = { unchanged: true }
+  await switchTo($, w, NEW_SID, 'clear')
+  let told = 0
+  for (let i = 0; i < 30; i++) {
+    await w.clock.advance(500)
+    if (await shows(/^Decisions unavailable$/)) told++
+  }
+  // From the read of the new session to the first answer after its report, and not until something else draws.
+  expect(told).toBeLessThan(4)
+  expect(await shows(/^No decisions logged yet\.$/)).toBe(true)
 })
 
 test('C99: a search, a skip and more of History go with the ask, and no session id does', async ($, on) => {

@@ -457,7 +457,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
-    const view = snapshots.seal(members.leadIdOf(who, press || isPane ? undefined : lead), 'page', gathered, { ...beside, linearSlug })
+    // `lead` counts in its number: after a clear the pane must hear of the new session's snapshot, also when it draws the same.
+    const view = snapshots.seal(members.leadIdOf(who, press || isPane ? undefined : lead), 'page', gathered, { ...beside, linearSlug, lead })
     // A page that was open before the snapshot had a header reads `errors` here.
     return done({ ...beside, activeLead: lead, linearSlug, errors: view.header.errors, ...view })
   }
