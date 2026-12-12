@@ -13,10 +13,12 @@
 // adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
 // (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
+// `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
+// folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension, and `cancels` ends a turn under way at `session/cancel`.
 
-import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -43,6 +45,21 @@ if (plan.swaps) {
   survivor.unref();
   note({ pid: survivor.pid });
 }
+const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
+const LEAVES = {
+  file: () => writeFileSync('left.txt', ''),
+  change: () => writeFileSync('file.txt', 'changed'),
+  link: () => (mkdirSync(join('node_modules', 'inner'), { recursive: true }), symlinkSync(folder, join('node_modules', 'inner', 'linked'), 'junction')),
+  commit: () => git('commit', '--quiet', '--allow-empty', '-m', 'its own'),
+  detach: () => git('checkout', '--quiet', '--detach'),
+  program: () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true });
+    child.unref();
+    note({ pid: child.pid });
+  },
+  lock: () => (git('worktree', 'unlock', '.'), git('worktree', 'lock', '--reason', 'another', '.')),
+};
+if (plan.leaves) LEAVES[plan.leaves]();
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) setInterval(() => {}, 1000);
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
@@ -106,8 +123,9 @@ let queued;
 
 /** The adapter's own answer to `/remote-control <name>`, or what `plan.remote` makes of it: a tool call, usage or a change of mode in its turn, other text, an error, a late answer or no answer. */
 function remote(id, name) {
-  const { hangs, error, tool, usage, mode, text, late } = plan.remote ?? {};
+  const { hangs, error, tool, usage, mode, text, late, exits } = plan.remote ?? {};
   if (hangs) return;
+  if (exits) return process.exit(1);
   if (late && queued === undefined) {
     queued = [];
     // The late answer and what the messages held behind it bring go out in one write, as a slow reader takes them:
