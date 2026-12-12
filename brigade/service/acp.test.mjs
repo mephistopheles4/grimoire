@@ -1564,7 +1564,8 @@ const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Cl
 const claudeModes = (current = 'default') => ({ currentModeId: current, availableModes: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map(id => ({ id, name: id })) });
 const RC_TEXT = 'Remote Control is active.';
 const RC_URL = 'https://claude.ai/code/session_';
-const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false } } };
+const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }] };
+const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false }, ...STATES } };
 
 /** Claude Code's list of trusted folders, in the `.claude.json` of `where`: the home folder, or the config folder. */
 const claudeTrust = (value, where = home) =>
@@ -1751,7 +1752,7 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   mkdirSync(join(home, '.claude'));
   writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }));
   assert.match(await runClaude(lead, { name: 'bypass' }), /^Started bypass/);
-  assert.equal(got('session/new')[1].params._meta, undefined);
+  assert.deepEqual(got('session/new')[1].params._meta, { claudeCode: STATES });
 
   // A config folder holds the settings that count, and the account: the mod's start from another is refused.
   const config = join(work, `claude-config-${count}`);
@@ -1942,6 +1943,58 @@ test('0043 S5.3: a turn the agent starts by itself goes working at its first upd
   await becomes('working');
   writeFileSync(join(seat, 'thought-end'), '');
   await becomes('idle');
+});
+
+test("GRIM-452: a compaction that the adapter runs in an idle member makes it working, then idle at Claude Code's own word, and what was held goes out", LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'compacts' });
+  await becomes('idle');
+  writeFileSync(join(seat, 'compact'), '');
+  await becomes('working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'));
+  writeFileSync(join(seat, 'compact-end'), '');
+  await until('the held message went out', () => prompts().at(-1)?.endsWith('say After.'));
+  await becomes('idle');
+
+  // Within a prompt only its answer ends the turn: the word on an earlier turn can come late.
+  await lead.call('send', { member: 'worker', message: 'late' });
+  await until('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Late.'));
+  assert.equal(recordOf().state, 'working');
+  writeFileSync(join(seat, 'late-end'), '');
+  await becomes('idle');
+
+  // The end of a call that an earlier turn began starts no turn, which nothing would end.
+  await lead.call('send', { member: 'worker', message: 'stray' });
+  await becomes('idle');
+  writeFileSync(join(seat, 'stray'), '');
+  await until('the mode that follows it was heard', async () => /bypass/i.test(await lead.call('status')));
+  assert.equal(recordOf().state, 'idle');
+});
+
+test("GRIM-452: a compaction leaves a paused member paused, and a turn of its own that follows ends the pause", LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'compacts' });
+  await becomes('idle');
+  await lead.call('pause', { member: 'worker' });
+  const other = await connect(at, { folder });
+  assert.equal(await other.call('send', { member: 'worker', message: 'say Other.' }), INBOX_SAYS.paused('worker'));
+  const isPaused = async () => /"paused":true/.test(await lead.call('status'));
+  writeFileSync(join(seat, 'compact'), '');
+  await becomes('working');
+  writeFileSync(join(seat, 'compact-end'), '');
+  await becomes('idle');
+  writeFileSync(join(seat, 'compact-on'), '');
+  await becomes('working');
+  assert.deepEqual([await isPaused(), prompts().at(-1).endsWith('compacts')], [true, true], 'nothing was handed to it');
+
+  writeFileSync(join(seat, 'compact-turn'), '');
+  await until('it is paused no more', async () => !(await isPaused()));
+  writeFileSync(join(seat, 'compact-turn-end'), '');
+  await until('the held message went out', () => prompts().at(-1)?.endsWith('say Other.'));
 });
 
 test("0043 claim 7: a Claude Code member's request is held, denied with a reason, never allowed by the lead, and one the agent cancels ends answered elsewhere", LIMIT, async t => {

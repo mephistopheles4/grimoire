@@ -123,6 +123,8 @@ export const FIRST_LINES = {
   otherLead: 'A message from a lead session that does not lead you, not from the owner:',
   /** To a lead from another lead, by the id the service knows, so the receiver can answer it with send (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.2 and S7.2). */
   fromLead: (id: string) => `A message from Brigade lead ${id}, a lead session that does not lead you, not from the owner:`,
+  /** To a lead, from the service itself (GRIM-452). */
+  serviceToLead: 'A message from the Brigade service, not from the owner:',
 } as const
 
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (spec 0042, S6). */
@@ -137,6 +139,8 @@ export const INBOX_SAYS = {
   // A message to a lead (docs/spec/0055-brigade-lead-in-the-brigade.md, S4 and S5.4).
   toLead: (id: string) => `held: in the inbox of Brigade lead ${id}. It gets the message beside its next answer from the Brigade service, or at once while it waits on its inbox.`,
   leadCapped: (id: string) => `held: Brigade lead ${id} has been handed as many messages from members this hour as the cap allows. It gets the message once one leaves the hour.`,
+  /** Told to a member's lead once in a turn of the member's, when a message has waited in it for `LATE_MS` (GRIM-452). */
+  late: (name: string, n: number, since: string) => `${name} has not taken ${n === 1 ? 'a message' : `${n} messages`} for over 15 minutes: its turn under way began at ${since} and has not ended. If it works on, they go out when it is idle next. If its turn is over, interrupt it; when that clears nothing, stop it and resume it.`,
   /** What a lead's wait answers when a message came to its inbox, which follows beside the answer. */
   came: 'A message came to your inbox: it follows.',
   none: 'No message came to your inbox.',

@@ -65,7 +65,8 @@ export type Events = {
   settings(value: string): void
   context(used: number, full: number): void
   burned(tokens: number): void
-  state(state: 'working' | 'idle' | 'done'): void
+  /** `isCompaction` when it works only to compact its context, which its harness began and not the member: that ends no pause. */
+  state(state: 'working' | 'idle' | 'done', isCompaction?: boolean): void
   /** A piece of the member's message to its lead, and whether a new message begins with it. Never a thought, tool-call content or terminal output. */
   text(piece: string, isNew?: boolean): void
   asks(ask: Ask): void
@@ -219,6 +220,12 @@ type Member = {
   notices: string[]
   /** Its lead paused it: no message is handed to it until its lead's next send (docs/spec/0052-brigade-message-mid-work.md, S4). In memory alone. */
   paused?: boolean
+  /** Looks again at what waits in it, to tell its lead of a message held for long (GRIM-452). */
+  late?: NodeJS.Timeout
+  /** When its turn under way began. */
+  turnAt?: number
+  /** When the turn began of which its lead was told so. */
+  lateTold?: number
   /** Its harness answered that it takes no message mid-work (0052, S3.3). */
   noSteer?: boolean
   /** The held message being steered into its turn just now, which a delivery leaves alone. */
@@ -278,7 +285,7 @@ type Reported = { at: number; by: Tie['by']; text: string; isCut: boolean }
 
 /** A message in a member's inbox, with the first line that names who sent it. */
 /** `isUrgent` marks the lead's interrupt and its unpausing send: never steered, and handed ahead of a service notice (docs/spec/0052-brigade-message-mid-work.md, S4). */
-type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean }
+type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean; at?: number }
 
 /**
  * A lead's inbox, in memory alone (docs/spec/0055-brigade-lead-in-the-brigade.md, S4.3 to S4.5): the messages in order,
@@ -430,6 +437,8 @@ type Pass = { member: string; kind: string; digest: string; until: number }
 
 const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
+/** How long a turn holds a message before the member's lead is told (GRIM-452). */
+const LATE_MS = 15 * 60 * 1000
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
 const WAIT_MS = 50000
 /** A deliverer is one from its call until this long after its last (0055, S5.2). */
@@ -646,7 +655,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   // --- a member's life ---
 
-  function move(member: Member, state: State, reason?: FailedReason): void {
+  function move(member: Member, state: State, reason?: FailedReason, isCompaction = false): void {
     const { record } = member
     // A member that has ended changes only by a stop that works after one that failed, or by claude stop on one from
     // before the move to ACP that ended `done` (docs/spec/0043-brigade-claude-on-acp.md, S8.1).
@@ -660,6 +669,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const prevState = record.state
     record.state = state
     record.stateAt = Date.now()
+    // A request in the middle of a turn begins no other.
+    if (state === 'working' && prevState !== 'waiting') member.turnAt = record.stateAt
     // A turn whose last word was routine text, or a message to its lead, says so in the record, for the mod's
     // quiet-member watch (GRIM-425): the lead heard from it, or will at its next turn.
     if (state === 'idle' && member.last !== undefined && isRoutineWord(member.last, member.isLastSent === true)) record.routineEnd = record.stateAt
@@ -668,8 +679,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.last = undefined
       member.isLastSent = false
     }
-    // A member that works again, at its lead's word or its own, is no longer paused (0052, S4).
-    if (state === 'working') member.paused = false
+    // A member that works again, at its lead's word or its own, is no longer paused (0052, S4). A compaction is neither.
+    if (state === 'working') {
+      if (!isCompaction) member.paused = false
+      watchHeld(member)
+    }
     if (reason) record.reason = reason
     else delete record.reason
     if (!isLive(record)) {
@@ -677,6 +691,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.notices = []
       member.paused = false
       clearTimeout(member.waking)
+      clearTimeout(member.late)
       ownerList.ended(record.id)
       // The lead that steers it now is the one that may let a session rejoin as it (0038, S5.3).
       member.endedLead = member.takenBy ?? (record.depth === 1 ? record.starter : undefined)
@@ -817,6 +832,35 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     })
   }
 
+  /**
+   * Tells the member's lead, once in a turn, of messages that the turn has held for `LATE_MS`, so that a member stuck in one
+   * does not stall in silence (GRIM-452). One that its lead paused, or that only the cap on wakes holds, is no news.
+   */
+  function watchHeld(member: Member): void {
+    clearTimeout(member.late)
+    member.late = undefined
+    const { record } = member
+    if (!isInTurn(member) || member.paused || member.held.length === 0) return
+    const began = member.turnAt ?? record.stateAt
+    if (member.lateTold === began) return
+    const left = Math.min(...member.held.map(({ at = began }) => Math.max(at, began))) + LATE_MS - Date.now()
+    if (left > 0) return void (member.late = setTimeout(watchHeld, left, member).unref())
+    const late = member.held.filter(({ at = began }) => Date.now() - Math.max(at, began) >= LATE_MS).length
+    if (tellLead(member, INBOX_SAYS.late(record.name, late, new Date(began).toISOString()))) member.lateTold = began
+    else member.late = setTimeout(watchHeld, LATE_MS, member).unref()
+  }
+
+  /** Puts the service's own message in the inbox of the member's lead. False when that lead has gone. */
+  function tellLead(member: Member, text: string): boolean {
+    const key = ownerLeadKey(member)
+    const lead = leadIds.all().find(({ keys }) => key !== undefined && keys.includes(key))
+    if (!lead) return false
+    const inbox = inboxOf(lead.id)
+    inbox.held.push({ text, firstLine: FIRST_LINES.serviceToLead, isPeer: false, n: inbox.next++, tries: 0 })
+    for (const wake of [...inbox.waits]) wake()
+    return true
+  }
+
   // Shows the oldest request a member still waits on, or lets it work on.
   function showAsk(member: Member): void {
     const next = member.asks[0]
@@ -866,9 +910,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.figures.burn = { at, columns }
     },
     // A member that waits on an answer goes on by that answer, and not before.
-    state: state => {
+    state: (state, isCompaction) => {
       if (state === 'done') member.running = undefined
-      if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state)
+      // It may go on from a compaction to a turn of its own.
+      if (state === 'working' && !isCompaction) member.paused = false
+      if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state, undefined, isCompaction)
     },
     text: (piece, isNew = false) => {
       member.kept ??= { messages: [], isCut: false }
@@ -1167,6 +1213,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isFirst = isInterrupt || (isLead && member.paused === true)
     const held: Held = { text: message, firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}) }
     if (isLead) member.paused = false
+    held.at = Date.now()
     if (isFirst) member.held.unshift(held)
     else member.held.push(held)
     changed()
@@ -1175,6 +1222,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       await member.running.cancel()
       // A steer under way when the turn ended settles first, and hands the interrupt on.
       await member.steers
+      watchHeld(member)
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
     const isCapped = held.isPeer && wakesOf(member) >= settings.maxWakesPerHour
@@ -1182,6 +1230,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!member.held.includes(held)) return { text: 'delivered' }
     await steerHeld(member)
     if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
+    watchHeld(member)
     if (member.paused) return { text: INBOX_SAYS.paused(record.name) }
     if (isInTurn(member) && member.noSteer) return { text: INBOX_SAYS.noSteer(record.name) }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }

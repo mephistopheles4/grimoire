@@ -291,9 +291,20 @@ hooks (P6), and anything on macOS or Linux.
    itself (R2), for a peer's `SendMessage`, a task notification or a wakeup,
    makes the member `working` at its first update while no prompt is open,
    and `idle` at the `usage_update` that carries `cost`, which P3 showed ends
-   every turn; a `usage_update` mid-turn carries none and changes nothing. Its text
+   such a turn, or at Claude Code's own word that its session is idle, whichever
+   comes first; a `usage_update` mid-turn carries no cost and changes nothing. Its text
    goes to the member's messages, as a prompt's does. If P3 shows that turn
    ending with no `usage_update`, the ticket stops and asks the lead (S13).
+   - **What has no costed usage** (GRIM-452). The adapter compacts the context of
+     a session long idle by itself: a `tool_call` and a `usage_update` with no
+     cost. So the service asks for Claude Code's `session_state_changed` messages,
+     and those alone, in the `_meta.claudeCode.emitRawSDKMessages` of a start and
+     a resume. The adapter sends each as `_claude/sdkMessage`. `idle` ends a turn
+     of the member's own. Within a prompt it changes nothing, since the prompt's
+     answer ends that. It names no turn, so a late one can end the member's next
+     turn early; the next update that begins a turn makes it `working` again. An
+     adapter that does not know the field sends none. A `tool_call_update` alone
+     begins no turn: it can close a call after its turn has ended.
 4. **`stop`** is an ACP stop: `session/cancel`, then the end of the child and
    every program under it.
 5. **A permission request** takes spec 0033's ACP route: `session/request_permission`,

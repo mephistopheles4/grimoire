@@ -249,7 +249,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
         ...(ownerSkips(home) ? {} : { allowDangerouslySkipPermissions: false }),
         ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
       }
-      return Object.keys(options).length > 0 ? { claudeCode: { options } } : undefined
+      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }] } }
     },
     notices: true,
     namesMode: true,
@@ -593,22 +593,36 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   let isPrompted = false
   /** A turn the agent started by itself is under way (0043, S5.3). */
   let isOwnTurn = false
+  /** Whether all that its own turn did so far is compact the session's context. */
+  let isCompacting = false
 
   const agent = talk(child, ended, events, (kind, fields) => {
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
     if (!own.peerTurns || !isOpen || isStopped || isPrompted) return
-    // Its first update that is not a setting or usage starts the turn, a thought or a plan included (0043, S5.3).
-    if (!SETTING.has(kind) && !QUIET.has(kind)) {
-      if (isOwnTurn) return
-      isOwnTurn = true
-      isIdle = false
-      events.state('working')
-    } else if (kind === 'usage_update' && isOwnTurn && typeof fields.cost === 'object' && fields.cost !== null) {
-      // Claude Code ends such a turn at its result, whose usage alone carries the cost (R2, P3): one of the turn's middle has none.
+    const endOwnTurn = () => {
       isOwnTurn = false
       isIdle = true
       events.state('idle')
       toIdle()
+    }
+    // Claude Code says itself that its session is idle, as the plugin's own idle check reads it. What the adapter runs
+    // unasked, such as the compaction of a session long idle, ends with that alone (GRIM-452).
+    if (kind === SESSION_STATE) {
+      if (isOwnTurn && fields.state === 'idle') endOwnTurn()
+      return
+    }
+    // Its first update that is not a setting or usage starts the turn, a thought or a plan included (0043, S5.3).
+    if (!SETTING.has(kind) && !QUIET.has(kind)) {
+      // A compaction is the adapter's doing. What the member does after it in the same turn is its own.
+      const isCompaction = object(object(fields._meta).claudeCode).toolName === 'compact'
+      if (isOwnTurn && (isCompaction || !isCompacting)) return
+      isCompacting = isCompaction
+      isOwnTurn = true
+      isIdle = false
+      events.state('working', isCompaction)
+    } else if (kind === 'usage_update' && isOwnTurn && typeof fields.cost === 'object' && fields.cost !== null) {
+      // Claude Code ends such a turn at its result, whose usage alone carries the cost (R2, P3): one of the turn's middle has none.
+      endOwnTurn()
     }
   }, allows)
 
@@ -971,8 +985,11 @@ type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () 
 
 /** The updates that change the session's mode or settings, which a capture does not hold. */
 const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update'])
-/** The other updates that say nothing of a turn: its usage, and what the session offers or is called. */
-const QUIET = new Set<unknown>(['usage_update', 'available_commands_update', 'session_info_update'])
+/** The other updates that begin no turn: its usage, the end of a call that an earlier turn began, and what the session offers or is called. */
+const QUIET = new Set<unknown>(['usage_update', 'tool_call_update', 'available_commands_update', 'session_info_update'])
+
+/** Claude Code's own word for whether its session works or is idle, which its adapter passes on when the session asks for it (0043, S5.3). */
+const SESSION_STATE = 'session_state_changed'
 
 /** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
 type Heard = (kind: unknown, fields: Message) => void
@@ -1082,6 +1099,10 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
       const ask = held.get(requestId)
       held.delete(requestId)
       if (ask) events.withdrawn(ask)
+    } else if (method === '_claude/sdkMessage') {
+      const { sessionId, message: told } = object(message.params)
+      const { subtype, state } = object(told)
+      if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
     } else if (id !== undefined) {
       write({ id, error: { code: -32601, message: 'The Brigade service offers no such method.' } })
     }
