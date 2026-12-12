@@ -37,7 +37,7 @@ import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, POLICY_SAYS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, POLICY_SAYS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
 
@@ -53,6 +53,8 @@ export type Panel = {
   view(who: Caller, from: { lead?: string } | { refused: string }, args: Args): Answer
   /** Answers one call of a page in a browser, `{ tool, inputs }` as it came. With no data nobody can tell what it did. */
   callInBrowser(body: unknown, page: object): Promise<{ data?: object } | { refused: string }>
+  /** Answers the ask of a Claude Code lead's own pane for its snapshot. ./pane-keys.ts takes only one that the pane's key signed. */
+  lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer>
   /** How many calls wait for a change of what they show. They hold up no restart. */
   held(kind: HeldFor): number
   /** Answers each of those now. */
@@ -127,6 +129,8 @@ export type Asker = {
   sources: Sources
   /** Takes what is pressed, for a Claude Code lead, whose mod keeps its state. */
   press?: SeatLead['press']
+  /** The lead's own pane looks. It presses nothing here. */
+  isPane?: true
   /** The chat's model presses, as the lead: what it does is the lead's, not the owner's. */
   isModel?: boolean
 }
@@ -314,6 +318,16 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
   }
 
+  /** Of the lead that the connection's mod reports, looked up at each look. Its calls name no conversation. */
+  async function lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
+    const asked = askedInApp.get(who) ?? new Map()
+    askedInApp.set(who, asked)
+    return holds.ask('app', who, args, signal, () => {
+      const report = reports.of(who)
+      return report ? snapshot({ lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, isPane: true }, args, {}) : { refused: PANE_KEY_REFUSALS.noReport }
+    })
+  }
+
   /**
    * The pane's pop-out sign (spec 0021, S3.6): the page opens in the default browser on the lead it shows, and that new
    * page ends this one. Its seat, if a Claude Code lead's, stays. Only the page in the pane has it.
@@ -415,12 +429,12 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       const none = { ...beside, activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
       return done({ ...none, ...snapshots.mark(none) })
     }
-    const { lead, who, sources, press } = asker
+    const { lead, who, sources, press, isPane } = asker
     const gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
     const reading = new Set(Array.isArray(args.reading) ? args.reading.slice(0, MAX_ENTRIES) : [])
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
-    const view = snapshots.seal(members.leadIdOf(who, press ? undefined : lead), 'page', gathered, { ...beside, linearSlug })
+    const view = snapshots.seal(members.leadIdOf(who, press || isPane ? undefined : lead), 'page', gathered, { ...beside, linearSlug })
     // A page that was open before the snapshot had a header reads `errors` here.
     return done({ ...beside, activeLead: lead, linearSlug, errors: view.header.errors, ...view })
   }
@@ -558,6 +572,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
 
   return {
     read,
+    lookOfPane,
     held: holds.count,
     letGo: holds.letGo,
     view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),

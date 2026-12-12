@@ -9,7 +9,7 @@
 // key; until then it is dim text with the reason, which no press reaches.
 
 // @ts-ignore TS5097: Node needs the extension.
-import { hmacSha256Hex, inputDigest, keyOf, pressMessage, renewMessage, reportMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, keyOf, lookMessage, pressMessage, renewMessage, reportMessage, viewMessage } from './pane-key.ts'
 
 /** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service's own words, as ./service/owner-list.ts has them. */
 const ELSEWHERE = 'answered elsewhere or cancelled'
@@ -119,6 +119,9 @@ export const signView = (key: Uint8Array, nonce: string, id: string): string => 
 
 /** The HMAC a report of the lead's state carries: under the pane's key, of the SHA-256 of its text. */
 export const signReport = (key: Uint8Array, digest: string): string => hmacSha256Hex(key, reportMessage(digest))
+
+/** The HMAC an ask for the lead's snapshot carries: under the pane's key, of the SHA-256 of its text. */
+export const signLook = (key: Uint8Array, asked: string): string => hmacSha256Hex(key, lookMessage(inputDigest(asked)))
 
 /** The proof a renewal carries (spec 0048, S3.5): under the renewal secret, in hex, of the list's nonce. The secret is never sent. */
 export const signRenew = (secret: string, nonce: string): string => hmacSha256Hex(keyOf(secret) as Uint8Array, renewMessage(nonce))

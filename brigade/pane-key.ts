@@ -26,6 +26,10 @@ export const viewMessage = (nonce: string, id: string): string => `show\n${nonce
  *  SHA-256 of the state's text. No press message starts with `report`, as a nonce is hex, nor a view's or a renewal's. */
 export const reportMessage = (digest: string): string => `report\n${digest}`
 
+/** What the pane's ask for its lead's snapshot signs: the word and the SHA-256 of the ask's text. The snapshot holds the inputs
+ *  that wait on the owner, so it goes to the mod alone. No press message starts with `look`, as a nonce is hex, nor another one here. */
+export const lookMessage = (digest: string): string => `look\n${digest}`
+
 /** What a renewal proof signs after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md,
  *  S3.5): the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
 export const renewMessage = (nonce: string): string => `renew\n${nonce}`
