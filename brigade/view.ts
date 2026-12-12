@@ -8,7 +8,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import type { Meter, Pair, PrState, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
-import type { View as LeadView, ViewRow } from './view-shape.mjs'
+import type { View as LeadView, ViewCard, ViewMember, ViewRow } from './view-shape.mjs'
 // The rules both the pane and the panel draw by (docs/spec/0032-brigade-shared-view.md, S3).
 import { SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
 
@@ -726,6 +726,9 @@ export const IDLE_LOOK: StatusLook = STATUS.get('idle') as StatusLook
  *  stopped. */
 export const LOOK_ORDER: readonly StatusLook[] = [...STATUS.values()]
 
+/** The looks of a card whose member failed or is not answering, under Working (`cardLook` in ./view-model.mjs). */
+const LACK_LOOKS: ReadonlyMap<string, StatusLook> = new Map((['failed', 'not answering'] as const).map(word => [word, { glyph: '!', word, color: 'error', cls: 'hot', group: 'working' }]))
+
 /** A card and its place in the roster. Every button a card draws keys on that
  *  place, never its place inside a group: the press handler finds a card by
  *  roster place and title slug, and the slug folds many titles to one. */
@@ -747,8 +750,8 @@ export function groupCards<T>(cards: readonly T[], hidden: ReadonlySet<unknown>,
   return out
 }
 
-/** Where the live poll moved cards, by card title. */
-export type Moves = ReadonlyMap<string, Move>
+/** Where each card stands when that is not its status, by card title: what moved it, or what its member lacks. */
+export type Moves = ReadonlyMap<string, Move | 'failed' | 'not answering'>
 
 /** The moves the stored live entries hold, by card title. */
 export function movesFrom(list: readonly Live[]): Moves {
@@ -763,6 +766,9 @@ export function movesFrom(list: readonly Live[]): Moves {
 export function movedLook(c: unknown, moves: Moves | undefined): StatusLook | undefined {
   if (moves === undefined || !isRecord(c) || typeof c.title !== 'string') return undefined
   const move = moves.get(c.title)
+  // A member's own row is its state and no status the head chef wrote, so a failed one has ended and draws here all the same.
+  const lack = LACK_LOOKS.get(move ?? '')
+  if (lack !== undefined) return c.status === 'working' || c.status === 'idle' || 'member' in c ? lack : undefined
   // A member that ended moves a working or idle card to its end (GRIM-292).
   if ((move === 'done' || move === 'stopped') && (c.status === 'working' || c.status === 'idle')) return STATUS.get(move)
   if (c.status !== 'working') return undefined
@@ -1148,6 +1154,48 @@ export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | und
   }
 }
 
+/** A member with no roster card, as the pane draws it. Its title is the member's id, which no roster card has. */
+export type MemberRow = { title: string; status: 'working' | 'idle' | 'done' | 'stopped'; member: ViewMember & { stateAt: number } }
+
+/** What the lead's snapshot says of its cards' sessions, for the pane, which draws its own roster. */
+export type SessionsSaid = {
+  of(c: { title: string }): ViewCard | undefined
+  /** With the word of each card that is not its own status's. A status the head chef wrote since the snapshot was made holds. */
+  moves: Moves
+  members: MemberRow[]
+}
+
+export function sessionsSaidBy(view: Pick<LeadView, 'cards'> | undefined, cards: readonly { title: string; status: string; bgId?: string }[]): SessionsSaid {
+  const held = new Map<string, ViewCard>()
+  // The roster's cards come first, and a member with no card can have the title of one.
+  for (const card of view?.cards ?? []) if (!held.has(card.title)) held.set(card.title, card)
+  const of = (c: { title: string }) => held.get(drawnTitle(c.title))
+  const taken = new Set(cards.flatMap(c => [c.bgId, of(c)?.member?.id]))
+  const members = (view?.cards ?? []).flatMap(({ word, since, member }): MemberRow[] =>
+    // One that the lead stopped is its own doing, and gets no row when its card goes.
+    member === undefined || taken.has(member.id) || word === undefined || word === 'stopped' ? [] : [{ title: member.id, status: ROW_STATUS.get(word) ?? 'working', member: { ...member, stateAt: since ?? Number.NaN } }])
+  const moves = new Map<string, Move | 'failed' | 'not answering'>()
+  for (const c of cards) {
+    const { status = c.status, word } = of(c) ?? {}
+    if (status === c.status && word !== status && isMove(word)) moves.set(c.title, word)
+  }
+  for (const { title, member: { state } } of members) if (LACK_LOOKS.has(state) && isMove(state)) moves.set(title, state)
+  return { of, moves, members }
+}
+const ROW_STATUS: ReadonlyMap<string, MemberRow['status']> = new Map([['idle', 'idle'], ['done', 'done'], ['failed', 'stopped']])
+const MOVE_WORDS: ReadonlySet<unknown> = new Set(['waiting', 'idle', 'done', 'stopped', 'failed', 'not answering'])
+const isMove = (word: unknown): word is Move | 'failed' | 'not answering' => MOVE_WORDS.has(word)
+
+/** The figures that a snapshot's card holds, checked as the drawing takes them, under the card's title. */
+export function figuresOf(title: string, { cache, meter, model }: Pick<ViewCard, 'cache' | 'meter' | 'model'> = {}): { warmth?: Warmth; meter?: Meter; compactAt?: number; model?: string } {
+  return {
+    warmth: cache && warmthFrom([{ ...cache, name: title }])[0],
+    meter: meter && metersFrom([{ ...meter, name: title }])[0],
+    compactAt: meter?.compactAt,
+    model: modelLines([{ name: title, value: model }]).get(title),
+  }
+}
+
 /** The repository of a card's pull request as it is known, spelled as `gh` spells it once it answered. */
 export const pullRepo = (p: CardPr, said: PullSaid | undefined): string | undefined =>
   said?.title !== undefined || p.repo === undefined ? said?.repo : cardRepo(p) === undefined ? undefined : p.repo
@@ -1351,7 +1399,7 @@ export function statusCounts(cards: unknown, hidden: ReadonlySet<unknown>, moves
       if (look !== undefined) counts.set(look, (counts.get(look) ?? 0) + 1)
     }
   }
-  return LOOK_ORDER.flatMap(look => {
+  return [...LOOK_ORDER, ...LACK_LOOKS.values()].flatMap(look => {
     const count = counts.get(look) ?? 0
     return count > 0 ? [{ look, count }] : []
   })
@@ -1510,7 +1558,6 @@ const MAX_COUNT = 10000000
 const MAX_ENTRIES = 50
 /** The cap on a card's title and on a session's name as kept in the live state. */
 export const MAX_NAME = 300
-const MAX_LIVE = 40
 
 /** The last real model call in a transcript: its time, its context tokens,
  *  and its cache window when a call that wrote cache says it. */
@@ -1717,26 +1764,6 @@ const WINDOWS = new Set([SHORT_MS, HOUR_MS])
 /** One live entry: a roster card's title, its session's live word, the
  *  session's own name and what the poll did to the card (see `Move`). */
 export type Live = { name: string; value: string; shown?: string; move?: Move }
-
-/** The stored live entries, checked again: a name, value or shown name that
- *  is not text within its cap is dropped (a bad shown name leaves the entry
- *  with none), a move outside its two words reads as absent, an entry of
- *  today's two-field shape reads as no engine name and no move, and at most
- *  50 stay. */
-export function liveFrom(stored: unknown): Live[] {
-  const out: Live[] = []
-  if (!Array.isArray(stored)) return out
-  for (const e of stored) {
-    if (out.length >= MAX_ENTRIES) break
-    if (!isRecord(e) || typeof e.name !== 'string' || e.name === '' || e.name.length > MAX_NAME) continue
-    if (typeof e.value !== 'string' || e.value.length > MAX_LIVE) continue
-    const live: Live = { name: e.name, value: e.value }
-    if (typeof e.shown === 'string' && e.shown !== '' && e.shown.length <= MAX_NAME) live.shown = e.shown
-    if (e.move === 'waiting' || e.move === 'idle' || e.move === 'done' || e.move === 'stopped') live.move = e.move
-    out.push(live)
-  }
-  return out
-}
 
 /** The stored warmth records, checked again: a record of the wrong shape
  *  goes, a repeated name keeps the first, and at most 50 stay. */
@@ -2593,53 +2620,16 @@ export async function listInstalls(config: string, own: string, io: FinderIo): P
   return [...names].sort().slice(0, MAX_OTHER_INSTALLS)
 }
 
-// The two kinds of refusal a card can draw, and their lines. A stored word
-// outside these draws nothing. No ◆: the ◆ line is the cache warmth's.
-const REFUSAL_LINES: ReadonlyMap<unknown, string> = new Map<unknown, string>([
-  ['path', 'summary path refused'],
-  ['file', 'not a summary file'],
-])
-const MAX_REFUSALS = 50
 // At most this many stored entries are looked at, kept or not, so a long list
 // costs a bounded walk.
-const MAX_REFUSALS_LOOKED = 200
-
-/** The stored refusal pairs, checked again. A pair goes unless its name is
- *  text of 1 to 300 characters not seen before and its value one of the two kind words;
- *  at most 50 stay, each copied into a new pair, and at most the first 200
- *  entries are looked at. */
-export function refusalsFrom(stored: unknown): Pair[] {
-  const out: Pair[] = []
-  if (!Array.isArray(stored)) return out
-  const names = new Set<string>()
-  for (const p of stored.slice(0, MAX_REFUSALS_LOOKED)) {
-    if (out.length >= MAX_REFUSALS) break
-    if (!isRecord(p) || typeof p.name !== 'string' || p.name === '' || p.name.length > MAX_NAME || names.has(p.name)) continue
-    if (typeof p.value !== 'string' || !REFUSAL_LINES.has(p.value)) continue
-    out.push({ name: p.name, value: p.value })
-    names.add(p.name)
-  }
-  return out
-}
-
-/** The cards' dim refusal lines, by card title, read once per render and only
- *  through the two kind words: "summary path refused" or "not a summary
- *  file". */
-export function refusalLines(stored: unknown): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const p of refusalsFrom(stored)) {
-    const line = REFUSAL_LINES.get(p.value)
-    if (line !== undefined) out.set(p.name, line)
-  }
-  return out
-}
+const MAX_LOOKED = 200
 
 /** The members' model ids from their summary files, by card title, read once per
  *  render, from the stored name and family pairs; only a family from the fixed list counts (issue 598). */
 export function modelLines(stored: unknown): Map<string, string> {
   const out = new Map<string, string>()
   if (!Array.isArray(stored)) return out
-  for (const p of stored.slice(0, MAX_REFUSALS_LOOKED)) {
+  for (const p of stored.slice(0, MAX_LOOKED)) {
     if (!isRecord(p) || typeof p.name !== 'string' || typeof p.value !== 'string' || !MODEL_FAMILIES.includes(p.value)) continue
     out.set(p.name, p.value)
   }
@@ -2971,13 +2961,6 @@ export function linkStep(found: string | undefined, from: string | undefined, st
   return from !== undefined || stored ? 'drop' : 'skip'
 }
 
-/** The stored links whose name is a card on the roster: a link for a card
- *  that left the roster goes (#281). The same list when none goes. */
-export function linksOnRoster<T extends { name: string }>(list: T[], titles: readonly string[]): T[] {
-  const kept = list.filter(p => titles.includes(p.name))
-  return kept.length === list.length ? list : kept
-}
-
 // Whether two transcript paths end in the same file name, the session id,
 // compared as the path rule compares.
 const sameFile = (a: string, b: string): boolean => {
@@ -3005,9 +2988,6 @@ export type PollIo = FinderIo & { read: (path: string) => Promise<string> }
 // are under 1 KiB). A hard link is not caught, as in the finder; nothing from
 // a file that is not a session row is kept.
 
-/** The one line the pane draws when a session file fails its check or the
- *  sessions folder cannot be read. Fixed words: never a path or a reason. */
-export const SESSIONS_UNREAD = 'Cannot read the session files.'
 /** A session file larger than this is not read. */
 export const MAX_SESSION_FILE_BYTES = 8192
 // The engine names each session's file by its process id.

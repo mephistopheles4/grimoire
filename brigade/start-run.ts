@@ -80,8 +80,6 @@ export type LeadState = {
   /** The entries the pane draws, and null when there is no log. */
   log?: DecisionLog | null
   marks: MarksFile
-  /** Where the pane moved a working card, by its title. */
-  moves: Pair[]
   /** The last reports that came into the lead's chat, the newest last: who sent each, its line and its time. A mod from before GRIM-442 sends none. */
   reports?: Report[]
 }

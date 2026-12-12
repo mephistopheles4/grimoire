@@ -24,7 +24,6 @@ import {
 } from './start-run.ts'
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
 import type { Pair, Report, Roster } from './types'
-import type { Moves } from './view.ts'
 
 /** What `/brigade browser` answers the owner, beside the service's own words. */
 export const BROWSER_SAYS = {
@@ -109,7 +108,6 @@ export type PaneNow = {
   /** The entries the pane draws, null with no log, and undefined when the file could not be read. */
   log: DecisionLog | null | undefined
   marks: readonly MarksFile[]
-  moves: Moves
   /** What came into the lead's chat from other sessions, the newest last. */
   reports: Report[]
 }
@@ -119,7 +117,6 @@ export function stateOf(pane: PaneNow): LeadState {
   const { roster, log, level } = pane
   const todos = new Set(roster?.todos.map(({ id }) => id))
   const entries = new Set(log?.entries.map(({ id, at }) => markKey(pane.sid, id, at)))
-  const cards = roster?.cards ?? []
   return {
     session: pane.sid,
     name: oneLine(pane.name ?? '', 80),
@@ -128,7 +125,6 @@ export function stateOf(pane: PaneNow): LeadState {
     level: { level: level.level, setAt: isWhole(level.at) && level.at >= 0 ? level.at : 0, ...(level.goal === undefined ? {} : { goal: level.goal }) },
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),
     marks: { kind: 'marks', v: 1, marks: pane.marks.flatMap(file => file.marks).filter(mark => entries.has(markKey(mark.log, mark.id, mark.entryAt))) },
-    moves: [...pane.moves].filter(([title]) => cards.some(card => card.title === title)).map(([name, value]) => ({ name, value })),
     reports: pane.reports,
   }
 }

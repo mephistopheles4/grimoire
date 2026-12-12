@@ -1216,8 +1216,6 @@ export function report(raw: string): { from: string; line: string } {
   return { from: oneLine(m?.[1] ?? 'a session', MAX_TITLE), line: oneLine(line, 200) }
 }
 
-/** A lookup over pairs that never reaches a prototype: a Map, built per read. */
-export const lookup = (pairs: readonly Pair[]) => new Map(pairs.map(p => [p.name, p.value]))
 
 // --- a head-chef load where the security default is seated (#380) -----------
 //

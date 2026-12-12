@@ -84,20 +84,20 @@ session id and folder, and its Desktop id and job id only to match a card to its
 session, never kept. It never opens the key file
 beside each by name; a hard link to it is not caught, as for transcripts, and
 nothing is kept from a file that is not a session file. The files are the
-engine's and undocumented, read as Claude Code 2.1.304 writes them (the background-session fields were measured on 2.1.302); when one
-fails its checks the pane says it cannot read the session files. Since 0.67.0
+engine's and undocumented, read as Claude Code 2.1.304 writes them (the background-session fields were measured on 2.1.302); one that
+fails its checks gives nothing. Since 0.67.0
 the pane no longer runs `claude agents --json`, which made every running session do
 work at once. Since 0.209.0 it also reads the Brigade service's dispatch records, one file a member in
 `.grimoire/brigade-service/records` in your home folder (a checkout loaded as a plugin: its own `.grimoire/brigade-test-<id>/records`), for each member's name, harness, repository, issue and state, whichever session started it,
-and keeps nothing of a permission request in them. For a Claude Code member it also keeps the
-session id and worktree path on the record, in memory alone, to find that member's transcript
-for its card's figures and Remote Control link; neither goes into plugin state, a tool answer or text. It also reads the lead session's roster file from the plugin's
-data folder, and reads other sessions' transcripts to find a session's link
+and keeps nothing of a permission request in them. It also reads the lead session's roster file from the plugin's
+data folder.
+What the cards say of their sessions comes from the Brigade service (GRIM-442): while the pane or the panel shows a lead, or its `view` tool is called, the service reads
+the same session files, each member's session id and worktree path from its record, the summary files below, and those sessions' transcripts, to find a session's Remote Control link, which it keeps in memory and opens only on your press,
 and its model calls' usage, which gives each card its cache-warmth line and,
 since 0.55.0, its context meter, and since 0.56.0, its burn rate and context
 trend; of the model id it keeps only the window
 size a fixed table gives the model's family.
-Since 0.127.0 the pane also reads the one whole number `autoCompactWindow` from
+Since 0.127.0 the cards' reads also take the one whole number `autoCompactWindow` from
 `settings.json` in the config folder (a file of at most 1 MiB; nothing else of it
 is kept or shown) to place the context view's compaction tick.
 To find a transcript that moved into a worktree folder, it lists the config
@@ -106,7 +106,7 @@ where a resolving `stat` places it inside that folder.
 For warmth and the context meter, a transcript is read again only when it
 changes, and never when it is over 4 MiB. A working session's transcript is
 read at most once a minute, and at most 5 of them a poll. For the link, a
-transcript is read again only when its found path changes. It also reads this session's own usage, its rate limits and context, when the
+transcript is read again only when its found path changes. The pane also reads this session's own usage, its rate limits and context, when the
 pane opens and, while it stays open, each time the engine measures the
 session, and once more for a typed head-chef load where the security default
 skips `skill.prompt`, to read the skill list; it asks only for
@@ -262,7 +262,7 @@ What follows from the summary file:
   so a link planted under the config folder moves them; that is the machine's.
   A hard link at the file's place is not caught: the write lands on whatever file
   it names.
-- **Since 0.61.0 the lead's pane reads the files** (issue #312): a summary
+- **Since 0.61.0 the lead's cards are drawn from the files** (issue #312), which the Brigade service reads for them: a summary
   file that passes its checks outranks the transcript at every size, with no
   check against it. A forged file from another process running as the owner can show any
   warmth, on members whose transcript is over 4 MiB too; the threat model leaves this to the machine: a forged file from a program

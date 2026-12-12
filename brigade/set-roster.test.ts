@@ -25,11 +25,14 @@ import { test } from './test-kit.ts'
 import { RECORDED } from './recorded-stats.ts'
 import { QUIET_MAX_MS, WAKE_HEAD } from './lead-relay.ts'
 import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
-import { recordsFolder } from './dispatch.ts'
-import { answerFor, parsePrList, statRejection } from './roster.ts'
+import { movesOf, namedMember, newCardMemory, readCardSessions, sessionOfCard } from './card-sessions.ts'
+import { liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } from './dispatch.ts'
+import type { Member } from './dispatch.ts'
+import { answerFor, appLink, openerArgv, parsePrList, statRejection } from './roster.ts'
 import type { GhPr } from './roster.ts'
 import { quickAction, quickDigest } from './quick.ts'
-import { cardPrs, cardRepo, movesFrom, prRows, shownPulls, shownRows } from './view.ts'
+import { cardPrs, cardRepo, drawnTitle, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
@@ -302,6 +305,11 @@ type World = ReturnType<typeof makeFs> & {
   usage: unknown
   /** Another plugin that rewrites the pane's state as it is set, as row 15 names. */
   plant?: (key: string, value: any) => any
+  /** What the stand-in service read of the cards' sessions at each read: `live`, `warmth`, `meters` and `links`, each a list by card title. */
+  said: [string, string][]
+  /** What the pane asked the stand-in service to open, and what it answers in place of opening it: a refusal, nothing, or a wait. */
+  opens: string[]
+  openSays?: (asked: string) => unknown
   /** While set, no state write lands, so no drawing is drawn again. */
   noRedraw?: boolean
   /** With `noRedraw`, the level's own write still lands, for a test that reads
@@ -455,6 +463,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     order: [] as string[],
     usage: undefined as unknown,
     states: [] as [string, string][],
+    said: [] as [string, string][],
+    opens: [] as string[],
     listings: 0,
     shown: true,
     listDeny: '',
@@ -520,7 +530,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       if ('reject' in p) return { deny: p.reject }
       return { value: p }
     }
-    w.log.push(`stat ${e.path}`)
+    if (e.isService !== true) w.log.push(`stat ${e.path}`)
     const s = w.stat(e.path)
     return s === undefined ? { deny: ENOENT } : { value: e.resolve ? s : { ...s, realPath: undefined } }
   }
@@ -534,12 +544,13 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     w.write(e.path, e.text)
     return { value: undefined }
   })
-  on('fs.read', ($, e: any) => {
+  const read = ($: unknown, e: any) => {
     w.log.push(`read ${e.path}`)
     const t = w.text(e.path)
     return t === undefined ? { deny: ENOENT } : { value: t }
-  })
-  on('fs.list', ($, e: any) => {
+  }
+  on('fs.read', read as any)
+  const list = ($: unknown, e: any) => {
     // The sessions folder, the plugins' data folder (issue 507: where the
     // other installs' folders are found, listed when a member's summary is
     // read) and the decision log's and marks' folders (spec 402),
@@ -552,7 +563,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     const l = w.list(e.path)
     const ghosts = at.endsWith('\\sessions') ?w.ghosts.map(name => ({ name, kind: RECORDED.list.entries.file.kind as FsEntry['kind'], isLink: RECORDED.list.entries.file.isLink, size: 10, mtimeMs: 1 })) : []
     return l === undefined ? { deny: ENOENT } : { value: [...l, ...ghosts] }
-  })
+  }
+  on('fs.list', list as any)
   on('fs.exists', ($, e: any) => {
     w.existsCalls.push(e.path)
     return { deny: 'the mod must not ask exists' }
@@ -772,16 +784,76 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     return { value: { exitCode: e.argv[0] === 'explorer.exe' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   }
   on('process.run', run as any)
-  const paneAnswer = snapshotStandIn(w)
+  const paneAnswer = snapshotStandIn(w, { stat, read, list, run })
   const service = serviceStandIn(w, stat, run)
   return w
 }
 
 // A stand-in for the service's snapshot of a lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md), from its
-// mod's last report and what `gh` would print: the pull requests and the quick actions, which are what the pane takes
-// from it, formed by the service's own rules in view.ts. `leadRepo` is the repository of the lead's folder. What the service
+// mod's last report and what `gh` would print: the pull requests, the quick actions and each card's session and member, which are what the pane takes
+// from it, formed by the service's own rules in view.ts and card-sessions.ts. The sessions and records are read from this
+// world's files, as often as the service reads them. `leadRepo` is the repository of the lead's folder. What the service
 // asks `gh`, and how often, is tested in brigade/service/pulls.test.mjs and members.test.mjs.
-function snapshotStandIn(w: World) {
+const CHECKOUT = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
+function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', (_: unknown, e: any) => any>) {
+  const answered = async (call: any) => {
+    const answer = await call
+    if ('deny' in answer) throw new Error(answer.deny)
+    return answer.value
+  }
+  const files = {
+    live: () => true,
+    now: async () => w.clock.now(),
+    stat: (path: string) => answered(on.stat(undefined, { path, resolve: true, isService: true })),
+    read: (path: string) => answered(on.read(undefined, { path })),
+    list: (path: string) => answered(on.list(undefined, { path })),
+  }
+  const memory = newCardMemory()
+  const records = new Map()
+  let own: Member[] = []
+  let readAt = -Infinity
+  const readSessionsNow = async () => {
+    if (w.clock.now() - readAt < 10_000) return
+    readAt = w.clock.now()
+    const folder = recordsFolder(CONFIG, { profile: HOME, home: HOME }, w.stat(`${CHECKOUT}${SEP}.git`) && CHECKOUT)
+    if (folder !== undefined) own = (await readMembers(folder, files as any, records)).members
+    const cards: any[] = state.roster?.cards ?? []
+    await readCardSessions(memory, cards, own, CONFIG, files as any).catch(() => undefined)
+    const compactAt = await readCompactWindow(CONFIG, files)
+    // A list that the test plants is what the service found in its place.
+    const found = [...memory.found]
+    const lists = {
+      live: cards.flatMap(c => {
+        const its = memory.found.get(c.title)
+        const said = its?.session ? { value: its.session.state, shown: its.session.name, move: its.move } : liveOf(c, own, w.clock.now())
+        return said ? [{ name: c.title, ...said }] : []
+      }),
+      warmth: found.flatMap(([name, { cache }]) => (cache ? [{ name, ...cache }] : [])),
+      meters: found.flatMap(([name, { meter }]) => (meter ? [{ name, ...meter }] : [])),
+      links: [...memory.links].map(([name, value]) => ({ name, value })),
+    }
+    const its = new Map(found)
+    for (const [key, list] of Object.entries(lists)) {
+      const planted: any = w.plant?.(key, list) ?? list
+      w.said.push([key, JSON.stringify(planted)])
+      if (planted === list) continue
+      const field = { live: 'session', warmth: 'cache', meters: 'meter' }[key] as string
+      for (const [title, one] of its) its.set(title, { ...one, [field]: undefined, ...(key === 'live' ? { move: undefined } : {}) })
+      for (const { name, ...one } of Array.isArray(planted) ? planted.filter(p => typeof p?.name === 'string') : []) {
+        its.set(name, { ...its.get(name), ...(key === 'live' ? { session: { state: one.value, name: one.shown ?? name }, move: one.move } : { [field]: { ...(key === 'meters' ? { compactAt } : {}), ...one } }) } as any)
+      }
+    }
+    memory.found = its
+  }
+  const shownMember = (m: Member, now: number) => ({ member: { ...namedMember(m, now), acts: m.chat === undefined ? [] : ['open' as const] } })
+  /** A press on Open, with the opener this world's host has. */
+  const opened = async ({ card: title, member: id }: any): Promise<unknown> => {
+    const card = state.roster.cards.find((c: any) => drawnTitle(c.title) === title)
+    const link = id === undefined ? card && appLink(card, memory.links.get(title)) : own.find(m => m.id === id)?.chat
+    if (link === undefined) return 'Refused: no chat.'
+    const ran = await on.run(undefined, { argv: openerArgv(w.env.OS === 'Windows_NT' ? 'windows' : w.probes[MAC_PROBE] === A_FILE ? 'macos' : 'linux', link) })
+    return 'deny' in ran ? 'Refused: the app could not be opened on this machine.' : {}
+  }
   let state: any
   let stateText = ''
   let [version, before] = [0, '']
@@ -809,21 +881,22 @@ function snapshotStandIn(w: World) {
     }
     // The service answers its first look from what it knows, and asks `gh` after it.
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
-    const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesFrom(state.moves)]
+    const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
     const groups = prRows(cards, new Set(), base, now, moves, known, undefined, pinned)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
     return {
-      cards: cards.map((c, i) => {
+      cards: [...cards.map((c, i) => {
         const quick = quickAction(c, { base, named: known, pinned }, moves)
-        return { title: c.title, work: c.work, pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
-      }),
+        const member = memberOf(c, own, now)
+        return { title: c.title, work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
+      }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, work: member.issue ?? '', ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, ...shownMember(member, now) }))],
       pullRequests: { ...shownRows(groups), ...(isDown ? { unavailable: true } : {}) },
     }
   }
   /** The snapshot, numbered by what it holds. */
   const snapshot = () => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
-    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema])
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.viewSchema, [...memory.found], [...memory.links], own])
     if (from === madeFrom) return made
     madeFrom = from
     made = newSnapshot()
@@ -844,6 +917,11 @@ function snapshotStandIn(w: World) {
       state = JSON.parse(stateText)
       return {}
     }
+    if (asked.open !== undefined) {
+      expect(asked.open.mac).toBe(hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `open\n${sha256Hex(asked.open.asked)}`))
+      w.opens.push(asked.open.asked)
+      return w.openSays ? w.openSays(asked.open.asked) : opened(JSON.parse(asked.open.asked))
+    }
     if (asked.look === undefined) return undefined
     if (w.lookSays !== undefined) return w.lookSays
     if (state === undefined) return 'Refused: no report of this lead.'
@@ -852,6 +930,7 @@ function snapshotStandIn(w: World) {
     signed.add(`${asked.look.mac} ${asked.look.asked}`)
     if (w.holdLook) await new Promise<void>(res => { const before = w.releaseLook; w.releaseLook = () => { before(); res() } })
     const wanted = JSON.parse(asked.look.asked)
+    await readSessionsNow()
     const view = snapshot()
     // The service holds this one until something changes. A held call slows the mock clock's every step, so it is answered here.
     return wanted.epoch === 'e1' && wanted.version === version ? { unchanged: true } : view
@@ -1669,19 +1748,56 @@ const BG_LINK = 'claude://claude.ai/code/session_BG1'
 const NO_OPENER = 'Open in app has no opener on this system.'
 const openers = (w: World) => w.procs.filter(p => OPENERS.includes(p[0]))
 
-// The pane, with a background card whose Remote Control link the pane's poll
-// finds in its transcript, as a head chef's `claude --bg` session has.
-async function background(on: On, $: any) {
+// The pane, with a card whose Remote Control link the roster holds: the mod opens that one itself. A link found in a
+// transcript is the service's to open (GRIM-442), and its opener is tested in brigade/service/panel.test.mjs.
+const background = (on: On, $: any) =>
+  pane(on, $, 'desktop', w => w.put(FILE, { type: 'file', data: { text: JSON.stringify({ ...SEEDED, cards: SEEDED.cards.map(c => (c.title === 'gamma' ? card('gamma', { url: 'https://claude.ai/code/session_BG1' }) : c)) }) } }))
+// A card whose link is in its session's transcript: the service finds it, and the pane asks for it by the card's title.
+async function linkFound(on: On, $: any) {
   const w = await pane(on, $)
   liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: BG_ID, cwd: 'C:\\work', jobId: 'ab12cd34' }])
-  w.put(`${CONFIG}${SEP}projects${SEP}C--work${SEP}${BG_ID}.jsonl`, {
-    type: 'file',
-    data: { text: JSON.stringify({ type: 'system', subtype: 'bridge_status', url: 'https://claude.ai/code/session_BG1' }) },
-  })
   w.dirs(`${CONFIG}${SEP}projects${SEP}C--work`)
-  await w.clock.advance(10000)
+  w.put(`${CONFIG}${SEP}projects${SEP}C--work${SEP}${BG_ID}.jsonl`, { type: 'file', data: { text: bridge('BG1') } })
+  await w.clock.advance(11000)
+  await w.clock.settle()
   return w
 }
+
+test('C98: Open of a card whose link the service found asks the service, and the link is nowhere in the pane', async ($, on) => {
+  const w = await linkFound(on, $)
+  await act(mounted, 'desktop', 'open-2-gamma')
+  expect(w.opens).toEqual([JSON.stringify({ card: 'gamma' })])
+  expect(openers(w)).toEqual([['explorer.exe', BG_LINK]])
+  expect(w.toasts.at(-1)).toBe('Opening gamma in the app')
+  expect(`${JSON.stringify(w.states)}${await textOf(mounted)}`.includes('BG1')).toBe(false)
+  // The mod's own opener was not asked for: it looks for its host first.
+  expect(w.probed).toEqual([])
+})
+
+test('C98: what the service refuses, or never answers, is told as that', async ($, on) => {
+  const w = await linkFound(on, $)
+  w.openSays = () => 'Refused: the app could not be opened on this machine.'
+  await act(mounted, 'desktop', 'open-2-gamma')
+  expect(w.toasts.at(-1)).toContain('the app could not be opened on this machine')
+  w.openSays = () => UNREACHED
+  await act(mounted, 'desktop', 'open-2-gamma')
+  expect(w.toasts.at(-1)).toBe('The Brigade service did not answer, so gamma may not have opened.')
+  expect(openers(w)).toEqual([])
+})
+
+test('C98: a second press while the service opens the same chat asks for nothing', async ($, on) => {
+  const w = await linkFound(on, $)
+  let release = () => {}
+  w.openSays = () => new Promise(res => (release = () => res({})))
+  const first = act(mounted, 'desktop', 'open-2-gamma')
+  await w.clock.settle()
+  await act(mounted, 'desktop', 'open-2-gamma')
+  expect(w.opens.length).toBe(1)
+  release()
+  await first
+  expect(w.toasts.at(-1)).toBe('Opening gamma in the app')
+})
+
 // A Unix host has HOME, which names the owner's own gh folder (GRIM-204); a made-up path.
 const UNIX_HOME = { HOME: '/fake/home' }
 const macos = (w: World) => {
@@ -2364,10 +2480,9 @@ const HOSTILE_TITLE = 'a<b>&amp;"q"\'s\'</svg><script>x</script>z'
 
 // Plants the live states and warmth records once the clock is known, then
 // runs one more poll so they are stored. Resolves the render's clock.
-async function cached(on: On, $: any, roster: unknown, records: (now: number) => unknown[], live: Record<string, string> = LIVE, rosterPlant?: (value: any) => any) {
+async function cached(on: On, $: any, roster: unknown, records: (now: number) => unknown[], live: Record<string, string> = LIVE) {
   let now: number | undefined
   const w = await grouped(on, $, roster, (key, value) => {
-    if (key === 'roster' && rosterPlant !== undefined) return rosterPlant(value)
     if (now === undefined) return value
     if (key === 'warmth') return records(now)
     if (key === 'live') return Object.entries(live).map(([name, v]) => ({ name, value: v }))
@@ -2555,10 +2670,9 @@ for (const surface of SURFACES) {
     await cached(
       on,
       $,
-      { cards: [card('plain', { status: 'idle' })], todos: [] },
+      { cards: [card('plain', { status: 'idle' }), card(HOSTILE_TITLE, { status: 'idle' })], todos: [] },
       now => [warmCall(HOSTILE_TITLE, 48 * MINUTE, now), warmCall('plain', 10 * MINUTE, now)],
       { [HOSTILE_TITLE]: 'idle', plain: 'idle' },
-      value => ({ ...value, cards: [...(value?.cards ?? []), card(HOSTILE_TITLE, { status: 'idle' })] }),
     )
     const m = await mountOn($, surface)
     const all = await nodes(m)
@@ -2906,7 +3020,6 @@ test('a rejected listing counts as no hit: the card says not found, and its mess
   expect(texts(all, '◆ transcript not found').length).toBe(1)
   const text = await textOf(m)
   for (const piece of ['abc123', 'EACCES', 'claude-worktrees']) expect(text.includes(piece)).toBe(false)
-  expect(w.states.filter(([k]) => k === 'liveError').every(([, v]) => v === '""')).toBe(true)
   holdsNoPath(w, 'abc123', 'EACCES')
 })
 
@@ -2961,7 +3074,7 @@ test('a card dropped by set_roster leaves no stored link, and when it returns it
   const m = await mountOn($, 'desktop')
   await act(m, 'desktop', 'open-0-gamma')
   expect(explorer(w)).toEqual([['explorer.exe', 'claude://claude.ai/code/session_HOME1']])
-  const stored = () => w.states.filter(([k]) => k === 'links').map(([, v]) => v).at(-1) ?? ''
+  const stored = () => w.said.filter(([k]) => k === 'links').map(([, v]) => v).at(-1) ?? ''
   expect(stored().includes('HOME1')).toBe(true)
   // The roster now has no gamma: the next poll leaves no link for it.
   await call($, { cards: [card('delta', { status: 'idle' })], todos: [] })
@@ -3033,10 +3146,9 @@ const METERS = (now: number) => [
 
 // Plants the live states, warmth records and meters once the clock is known,
 // then runs one more poll so they are stored.
-async function metered(on: On, $: any, roster: { cards: { title: string }[]; todos?: unknown[] }, meters: (now: number) => unknown, live: Record<string, string> = METER_LIVE, rosterPlant?: (value: any) => any) {
+async function metered(on: On, $: any, roster: { cards: { title: string }[]; todos?: unknown[] }, meters: (now: number) => unknown, live: Record<string, string> = METER_LIVE) {
   let now: number | undefined
   const w = await grouped(on, $, roster, (key, value) => {
-    if (key === 'roster' && rosterPlant !== undefined) return rosterPlant(value)
     if (now === undefined) return value
     if (key === 'meters') return meters(now)
     if (key === 'warmth') return Object.keys(live).map(name => warmCall(name, 10 * MINUTE, now as number))
@@ -3127,18 +3239,17 @@ for (const surface of SURFACES) {
     await metered(
       on,
       $,
-      { cards: [card('need-low', { status: 'idle' }), card('need-over', { status: 'idle' }), card('work-amber', { status: 'working' })], todos: [] },
+      { cards: [card('need-low', { status: 'idle' }), card('need-over', { status: 'idle' }), card('work-amber', { status: 'working' }), card(HOSTILE_TITLE, { status: 'idle' })], todos: [] },
       now => [
         meterRec('need-low', now, 1e12),
         { ...meterRec('need-over', now, 1), context: Array.from({ length: 31 }, () => 1) },
-        { ...meterRec('work-amber', now, 1), at: 'soon' },
+        { ...meterRec('work-amber', now, 1), window: 5 },
         5,
         null,
         { name: '__proto__', at: now, window: 1000000, context: [1] },
         meterRec(HOSTILE_TITLE, now, 30000000),
       ],
       { 'need-low': 'idle', 'need-over': 'idle', 'work-amber': 'busy', [HOSTILE_TITLE]: 'idle' },
-      value => ({ ...value, cards: [...(value?.cards ?? []), card(HOSTILE_TITLE, { status: 'idle' })] }),
     )
     const m = await mountOn($, surface)
     expect(await m.drawn()).toBeDefined()
@@ -3191,7 +3302,7 @@ test('no folder path, transcript text, model text or message id reaches any valu
   const all = await nodes(m)
   expect(texts(all, '151k of 1M').length).toBe(1)
   expect(all.some(n => n.type === 'Svg' && n.props.alt === 'Context 151k of 1M, compacts at about 967k')).toBe(true)
-  expect(w.states.some(([k]) => k === 'meters')).toBe(true)
+  expect(w.said.some(([k, v]) => k === 'meters' && v !== '[]')).toBe(true)
   // The lead's own transcript path, which the pane keeps from its start, is
   // the one path in its values; no piece of the member's transcript is.
   holdsNoPath(w, 'someone', 'sk-ant', 'SECRET', 'secret', 'tok_', 'id_rsa', 'opus-5-c', 'msg_')
@@ -4868,8 +4979,12 @@ test('desktop, C8: the poll showing the card not waiting ends the dismissal, and
   expect(await isShown(mounted, FULL)).toBe(false)
   // A poll that cannot read the sessions folder clears nothing: when the
   // folder is back and the session waits again, the card is still dismissed.
+  // Nor does a snapshot that the pane cannot read.
   w.drop(SESSIONS)
   await poll(w)
+  w.viewSchema = 'brigade.view/2'
+  await poll(w)
+  w.viewSchema = VIEW_SCHEMA
   liveRows(w, [idRow({ status: 'waiting', waitingFor: 'permission prompt' })])
   await poll(w)
   expect(await isShown(mounted, FULL)).toBe(false)
@@ -5645,10 +5760,7 @@ for (const surface of SURFACES) {
     await n.press({ key: 'view-prs' })
     const text = await textOf(n)
     expect(text.includes('Roster not shown')).toBe(true)
-    // The poll's line too, and both above the groups.
-    expect(text.includes('Cannot read the session files.')).toBe(true)
     expect(text.indexOf('Roster not shown')).toBeLessThan(text.indexOf('▾ Open'))
-    expect(text.indexOf('Cannot read the session files.')).toBeLessThan(text.indexOf('▾ Open'))
     expect(bad.errors.at(-1)).toContain('Roster not shown')
   })
 
@@ -6030,9 +6142,7 @@ test('the editor and mobile show Open, Dismiss and the full settings without a p
 const S1 = 'aaaaaaaa-1111-4222-8333-444444444444'
 const S2 = 'bbbbbbbb-1111-4222-8333-444444444444'
 const claudeRuns = (w: World) => w.procs.filter(p => p[0] === 'claude').length
-const lastLive = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'live').at(-1)?.[1] ?? '[]')
-const lastLiveError = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'liveError').at(-1)?.[1] ?? '""')
-const UNREAD = 'Cannot read the session files.'
+const lastLive = (w: World) => JSON.parse(w.said.filter(([k]) => k === 'live').at(-1)?.[1] ?? '[]')
 
 test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
@@ -6047,7 +6157,6 @@ test('the live state follows the session files at every poll, and the pane never
   await w.clock.advance(300000)
   await w.clock.settle()
   expect(claudeRuns(w)).toBe(0)
-  expect(lastLiveError(w)).toBe('')
   // A session that ended took its file with it.
   liveRows(w, [])
   await w.clock.advance(10000)
@@ -6055,7 +6164,7 @@ test('the live state follows the session files at every poll, and the pane never
   expect(lastLive(w)).toEqual([])
 })
 
-test('a session file that fails its check draws the one fixed line and no row from it; the good file still draws, and a fixed file clears the line', async ($, on) => {
+test('a session file that fails its check leaves its card the roster\'s own word, and the good file still draws', async ($, on) => {
   const w = await pane(on, $, 'desktop', w =>
     liveRows(w, [
       { name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' },
@@ -6066,29 +6175,23 @@ test('a session file that fails its check draws the one fixed line and no row fr
   await w.clock.advance(10000)
   await w.clock.settle()
   expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
-  expect(lastLiveError(w)).toBe(UNREAD)
-  const text = await textOf(mounted)
-  expect(text.includes(UNREAD)).toBe(true)
   w.put(`${SESSIONS}${SEP}101.json`, { type: 'file', data: { text: JSON.stringify({ name: 'beta', status: 'idle', sessionId: S2 }) } })
   await w.clock.advance(10000)
   await w.clock.settle()
-  expect(lastLiveError(w)).toBe('')
   expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }, { name: 'beta', value: 'idle', shown: 'beta', move: 'idle' }])
 })
 
-test('a sessions folder that cannot be read draws the fixed line and no rows, and keeps the cards\' last cache and meter values', async ($, on) => {
+test('a sessions folder that cannot be read leaves each card what was last known of its session', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
+  const known = lastLive(w)
   w.drop(`${SESSIONS}${SEP}100.json`)
   w.drop(`${SESSIONS}${SEP}100.0123abcd.key`)
   w.drop(SESSIONS)
-  const kept = w.states.filter(([k]) => k === 'warmth' || k === 'meters').length
   await w.clock.advance(10000)
   await w.clock.settle()
-  expect(lastLive(w)).toEqual([])
-  expect(lastLiveError(w)).toBe(UNREAD)
+  expect(known).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
+  expect(lastLive(w)).toEqual(known)
   expect(claudeRuns(w)).toBe(0)
-  // Nothing the transcripts gave is redrawn from no rows.
-  expect(w.states.filter(([k]) => k === 'warmth' || k === 'meters').length).toBe(kept)
 })
 
 // The Brigade service's dispatch records (docs/spec/0017-brigade-service.md, S5.7), as it writes them.
@@ -6137,7 +6240,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     w.put(`${SERVICE_RECORDS}${SEP}${'4'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
     await w.clock.advance(10000)
     await w.clock.settle()
-    await draws("Cannot read the Brigade service's records.", 'Working and idle 3')
+    await draws('Working and idle 3')
   })
 }
 
@@ -6291,7 +6394,7 @@ for (const surface of SURFACES) {
     // Its context and burn, from the transcript its record's session id names. The terminal and desktop pane draw a
     // Claude Code card's model and effort from the card's settings, as for a Codex card; the browser panel takes them
     // from the program's configOptions (S5.6 and S7.3).
-    const last = (key: string) => JSON.parse(w.states.filter(([k]) => k === key).at(-1)?.[1] ?? '[]')
+    const last = (key: string) => JSON.parse(w.said.filter(([k]) => k === key).at(-1)?.[1] ?? '[]')
     expect(last('meters').map((x: any) => x.name)).toEqual(['cc-member'])
     expect(last('meters')[0].burn.reduce((sum: number, tokens: number) => sum + tokens, 0)).toBeGreaterThan(0)
     expect(texts(await nodes(m), '◆ transcript not found').length).toBe(0)
@@ -6325,7 +6428,7 @@ test("0043 claim 11: a Claude Code card that a session file names takes that row
   await w.clock.settle()
   await w.clock.advance(10000)
   await w.clock.settle()
-  const meters = JSON.parse(w.states.filter(([k]) => k === 'meters').at(-1)?.[1] ?? '[]')
+  const meters = JSON.parse(w.said.filter(([k]) => k === 'meters').at(-1)?.[1] ?? '[]')
   expect(meters.map((x: any) => x.name)).toEqual(['cc-member'])
   // Each call is 1,306 new tokens: two of them are the row's.
   expect(meters[0].burn.reduce((sum: number, tokens: number) => sum + tokens, 0)).toBe(2 * 1306)
@@ -6388,25 +6491,6 @@ test('GRIM-292 C1 and C6: a working card whose member is done counts under Done 
   expect(JSON.parse(w.states.filter(([k]) => k === 'dismissed').at(-1)?.[1] ?? '[]')).toEqual(['ended-card'])
 })
 
-test('GRIM-292 C3: once the service lists its own members, the pane draws them and none of another lead\'s', async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.dirs(SERVICE_RECORDS)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card')], todos: [] }) } })
-  })
-  w.pane = given => (given.waiting === true ? { hasKey: false, items: [], own: [AWAY_ID(1)] } : 'Refused: no.')
-  putRecord(w, 1, { name: 'mine-alone', harness: 'some-agent', state: 'working' })
-  putRecord(w, 2, { name: 'theirs-alone', harness: 'some-agent', state: 'working', lead: 'OTHER' })
-  await start($)
-  await brigade($)
-  await w.clock.settle()
-  const m = await mountOn($, 'desktop')
-  await w.clock.advance(13000)
-  await w.clock.settle()
-  const text = await textOf(m)
-  expect([text.includes('mine-alone'), text.includes('theirs-alone')]).toEqual([true, false])
-})
-
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`GRIM-170 claims 1 and 5, ${surface}: one press on a finished member's row puts it away, and it is back when it works again and stays when it then ends`, async ($, on) => {
     const { w, m, shown, poll } = await awayPane(on, $, surface)
@@ -6464,15 +6548,17 @@ for (const surface of ['terminal', 'desktop'] as const) {
   test(`GRIM-170 claims 3 and 4, ${surface}: Dismiss all empties Done and stopped and no other group, and it stays empty after a reload`, async ($, on) => {
     const { w, m, shown, poll } = await awayPane(on, $, surface)
     await m.press({ key: 'dismissall' })
-    expect(await shown()).toEqual(BUSY)
+    // A member that failed stands under Working, and stays (GRIM-442).
+    const left = ['second-alone', ...BUSY]
+    expect(await shown()).toEqual(left)
     expect((await textOf(m)).includes('Done and stopped 0')).toBe(true)
     expect(await m.find({ key: 'dismissall' })).toBeUndefined()
     // The list is in plugin state, which a reload keeps; the module's own memory goes with it.
-    expect(JSON.parse(w.states.filter(([k]) => k === 'putAway').at(-1)?.[1] ?? '[]')).toEqual(['done-card', 'carded', AWAY_ID(1), AWAY_ID(2), AWAY_ID(3)])
+    expect(JSON.parse(w.states.filter(([k]) => k === 'putAway').at(-1)?.[1] ?? '[]')).toEqual(['done-card', 'carded', AWAY_ID(1), AWAY_ID(2)])
     await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
     await w.clock.settle()
     await poll()
-    expect(await shown()).toEqual(BUSY)
+    expect(await shown()).toEqual(left)
   })
 }
 
@@ -6493,22 +6579,6 @@ test('S3.2: the pane of a test copy draws the members of its own service, and no
   await w.clock.settle()
   const text = await textOf(await mountOn($, 'desktop'))
   expect([text.includes('of-the-copy'), text.includes('of-the-installed')]).toEqual([true, false])
-})
-
-test('a close while the session files are being read stores no live state', async ($, on) => {
-  const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
-  liveRows(w, [{ name: 'alpha', status: 'idle', sessionId: S1, cwd: 'C:\\work' }])
-  w.holdStat = true
-  await w.clock.advance(10000)
-  // The pane goes from the engine's list; the next roster tick sees it and
-  // stops every read, while the session read still waits on its stat.
-  w.open = false
-  await w.clock.advance(5000)
-  const from = w.states.length
-  w.holdStat = false
-  w.releaseStat()
-  await w.clock.settle()
-  expect(w.states.slice(from).filter(([k]) => k === 'live' || k === 'liveError')).toEqual([])
 })
 
 test('the pane keeps nothing from a session file but the name and status: no socket, bridge id or folder in any value it set', async ($, on) => {
@@ -6688,21 +6758,14 @@ test('a card the head chef marked done stays where it is whatever its session fi
   liveRows(w, [idRow({ status: 'waiting', waitingFor: 'input needed' })])
   await poll(w)
   expect(lastLive(w)[0].move).toBeUndefined()
-  expect(w.states.filter(([k]) => k === 'live').length).toBeGreaterThan(0)
+  expect(w.said.filter(([k]) => k === 'live').length).toBeGreaterThan(0)
 })
 
-test('live holds entries only for roster cards and no id from a session file; a planted move or name over its cap draws nothing', async ($, on) => {
+test('what is said of the sessions holds entries only for roster cards and no id from a session file', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [idRow({ jobId: BG_JOB, bridgeSessionId: 'session_X' }), idRow({ name: 'Not a card', sessionId: S2, hostSessionId: 'local_aaaa' })]))
   expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: FULL }])
   for (const [k, v] of w.states) for (const piece of [BG_JOB, 'session_X', 'Not a card', 'C:\\\\work']) expect(`${k} ${v}`.includes(piece)).toBe(false)
-  for (const [k, v] of w.states.filter(([k]) => k === 'live')) expect(`${k} ${v}`.includes(DESKTOP)).toBe(false)
-  w.plant = (key: string, value: any) =>
-    key === 'live' ? [{ name: 'alpha', value: 'busy', shown: 'y'.repeat(500), move: 'sideways' }] : value
-  await poll(w)
-  const text = await textOf(mounted)
-  // A name over its cap is dropped whole, so even the 80 characters a drawn title keeps are absent.
-  expect(text.includes('y'.repeat(80))).toBe(false)
-  expect((await groupText(mounted, 'Waiting on you')).includes('alpha')).toBe(false)
+  for (const [k, v] of w.said.filter(([k]) => k === 'live')) expect(`${k} ${v}`.includes(DESKTOP)).toBe(false)
 })
 
 test('a background card is found by its job id and shows the session\'s name, live word and link source', async ($, on) => {
@@ -11913,7 +11976,8 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
   expect(first.marks.marks).toEqual([{ log: SID, id: '1', entryAt: 100, state: 'flagged', at: 150 }])
   // What gh said is the service's to ask (GRIM-443).
   expect('pulls' in first).toBe(false)
-  expect(first.moves).toEqual([{ name: 'alpha', value: 'idle' }])
+  // Where the sessions move the cards is the service's to find (GRIM-442).
+  expect('moves' in first).toBe(false)
   await w.clock.advance(30000)
   await w.clock.settle()
   const still = s.states.length
@@ -12230,18 +12294,6 @@ test("C4: read_context answers the poll's figure for each card between its fixed
   expect(r.ok).toBe(true)
   expect(r.text).toMatch(CONTEXT_FIGURE)
   for (const piece of ['SECRET', 'vault', 'someone', MID]) expect(r.text.includes(piece)).toBe(false)
-})
-
-test('C4: a meters plugin state another plugin rewrites after a poll never reaches the answer', async ($, on) => {
-  const w = await withMeter(on, $)
-  w.plant = (key, value) => (key === 'meters' ? [{ name: 'gamma', at: w.clock.now(), window: 1000000, context: [999999] }] : value)
-  // The next poll sets the meters, and the plant takes their place in plugin state.
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  expect(w.states.some(([k, v]) => k === 'meters' && JSON.stringify(v).includes('999999'))).toBe(true)
-  const r = await readContext($)
-  expect(r.text).toMatch(CONTEXT_FIGURE)
-  expect(r.text.includes('999999')).toBe(false)
 })
 
 test('C4: a roster plugin state another plugin rewrites never puts its titles in the answer', async ($, on) => {

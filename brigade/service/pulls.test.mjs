@@ -305,7 +305,7 @@ test("GRIM-443: a Claude Code lead's pull requests are those of its reported car
   const reports = openReports({ members: { of: () => [], leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: async folder => (asked.push(folder), 'owner/repo') });
   const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
   const tell = cards => assert.ok(reports.keep(who, JSON.stringify({
-    session: A, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [],
+    session: A, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] },
   })));
   const view = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false);
   const drawn = () => view().pullRequests.open.map(({ cardTitle, title, repo }) => [cardTitle, title, repo]);
@@ -331,7 +331,7 @@ test("GRIM-443: until the repository of a Claude Code lead's folder is known, a 
   let tellOrigin;
   const reports = openReports({ members: { of: () => own, leftovers: () => [], figures: () => undefined }, pullRequests: pulls, repositoryOf: () => new Promise(done => (tellOrigin = done)) });
   const who = { connection: 'c-claude', isOpen: true, folder: '/srv/harbour' };
-  const state = { session: A, name: 'lead', roster: { cards: [card('one', { pr: '7' }), card('two', { pr: '8' })], todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [] };
+  const state = { session: A, name: 'lead', roster: { cards: [card('one', { pr: '7' }), card('two', { pr: '8' })], todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } };
   assert.ok(reports.keep(who, JSON.stringify(state)));
   const drawn = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false).pullRequests.open.map(({ cardTitle, repo }) => [cardTitle, repo]);
   assert.deepEqual(drawn(), [['one', undefined], ['two', undefined]]);

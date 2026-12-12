@@ -74,7 +74,7 @@ function forLead(view: View): void {
   leaveOutInputs({ ...view, omitted })
   strip(omitted, 'cards.graph.burn', 'audience', view.cards.flatMap(({ graph }) => (graph ? [graph] : [])), 'burn')
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
-  for (const field of ['session', 'model', 'cache', 'meter', 'report'] as const) strip(omitted, `cards.${field}`, 'audience', view.cards, field)
+  for (const field of ['status', 'session', 'model', 'cache', 'meter', 'report', 'canOpen'] as const) strip(omitted, `cards.${field}`, 'audience', view.cards, field)
 }
 
 type Cut = (view: View, over: number) => void

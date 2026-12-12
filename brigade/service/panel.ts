@@ -11,6 +11,8 @@ import { LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry } from '../decisions.ts'
 import { assemblePage, HOST_MARK } from '../panel/assemble.ts'
 import { chatLink } from '../dispatch.ts'
+import { appLink } from '../roster.ts'
+import { drawnTitle } from '../view.ts'
 import type { Kept } from '../messages.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
@@ -56,6 +58,8 @@ export type Panel = {
   callInBrowser(body: unknown, page: object): Promise<{ data?: object } | { refused: string }>
   /** Answers the ask of a Claude Code lead's own pane for its snapshot. ./pane-keys.ts takes only one that the pane's key signed. */
   lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer>
+  /** Opens a chat on a press in that pane: `card` is a card's title as the snapshot has it and `member` a member's id. ./pane-keys.ts takes only one that the pane's key signed. */
+  openOfPane(who: Caller, args: Args): Promise<PanelAnswer>
   /** How many calls wait for a change of what they show. They hold up no restart. */
   held(kind: HeldFor): number
   /** Answers each of those now. */
@@ -392,17 +396,31 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
   }
 
+  async function openOfPane(who: Caller, { card: title, member: id }: Args): Promise<PanelAnswer> {
+    const held = reports.of(who)?.sources
+    if (!held) return { refused: PANE_KEY_REFUSALS.noReport }
+    if (id !== undefined) return openChat(held.members.of(who.connection).find(one => one.id === id))
+    const list = held.leads.roster('')
+    const card = 'value' in list ? list.value?.cards.find(one => drawnTitle(one.title) === title) : undefined
+    const link = card && appLink(card, held.sessions?.look().links.get(card.title))
+    return link === undefined || !opener.canOpen() ? { refused: PANEL_REFUSALS.noLink } : opened(link, 'app link', PANEL_REFUSALS.unopenedLink)
+  }
+
   /** Opens a Codex member's chat in the Codex app, as the link there. The page never has the chat's id, only whether there is one. */
   async function openChat(member: DispatchRecord | undefined): Promise<PanelAnswer> {
     if (!member) return { refused: REFUSALS.member }
     const link = chatLink(member)
-    if (link === undefined || !opener.canOpenApp()) return { refused: PANEL_REFUSALS.noChat }
+    return link === undefined || !opener.canOpenApp() ? { refused: PANEL_REFUSALS.noChat } : opened(link, 'codex app', PANEL_REFUSALS.unopened)
+  }
+
+  async function opened(link: string, what: string, refused: string): Promise<PanelAnswer> {
     try {
       await opener.open(link)
       return done({})
     } catch (problem) {
-      files.error('codex app', problem)
-      return { refused: PANEL_REFUSALS.unopened }
+      // The problem's own text can hold the link, which no log gets.
+      files.error(what, Object.assign(new Error('the opener did not start'), { code: (problem as { code?: unknown } | undefined)?.code }))
+      return { refused }
     }
   }
 
@@ -578,6 +596,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   return {
     read,
     lookOfPane,
+    openOfPane,
     held: holds.count,
     letGo: holds.letGo,
     view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),

@@ -1415,7 +1415,6 @@ const shown = fields => ({
   level: { level: 1, setAt: 0 },
   log: null,
   marks: { kind: 'marks', v: 1, marks: [] },
-  moves: [],
   ...fields,
 });
 
@@ -1576,7 +1575,6 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
     level: { level: 3, setAt: 3000, goal: 'GRIM-1' },
     log: logOf(decided(), decided({ id: '2', at: 2000 })),
     marks: { kind: 'marks', v: 1, marks: [{ log: ONE, id: '2', entryAt: 2000, state: 'flagged', at: 2500 }] },
-    moves: [{ name: 'build-1', value: 'idle' }, { name: '\u{1F525}'.repeat(80), value: 'idle' }],
   });
   const page = await web.signIn();
   const second = await seated(web, TWO, { name: '' });
@@ -1594,7 +1592,7 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
 
   const drawn = await now.snapshot({ lead: ONE });
   assert.deepEqual(drawn.cards.map(({ title, word, member }) => [title, word, member?.name]), [
-    ['build-1', 'idle', undefined], ['left', 'working', 'left'], ['other', 'working', undefined], ['of-one', 'working', 'of-one'],
+    ['build-1', 'working', undefined], ['left', 'working', 'left'], ['other', 'working', undefined], ['of-one', 'working', 'of-one'],
   ]);
   assert.deepEqual(drawn.cards.map(({ settings, graph }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: 35432, full: 100000 }]);
   assert.doesNotMatch(JSON.stringify(drawn.cards), /99000/);
@@ -1619,7 +1617,7 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
     pulls: { base: [{ ...row, title: 'Not from gh' }], named: [], isDown: false },
   }), {});
   const lenient = await now.snapshot({ lead: ONE });
-  assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title)], [{}, { level: 2, setAt: 3000 }, 'idle', ['A pull request']]);
+  assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title)], [{}, { level: 2, setAt: 3000 }, 'working', ['A pull request']]);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
   assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat) && !onDisk.includes('35432'));
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
@@ -1826,7 +1824,7 @@ test("C66: a Claude Code lead's view has what its own mod reported, and no other
   const text = await lead.call('view');
   const view = JSON.parse(text.split('\n')[1]);
   assert.deepEqual([view.cards.map(one => one.title), view.todos.length, view.decisions.history.length, view.autonomy], [['build-1'], 1, 1, { level: 2, setAt: 3000, goal: 'Ship it' }]);
-  assert.deepEqual([view.header.errors, view.header.omitted.map(({ at }) => at), view.pullRequests.open.map(({ number }) => number)], [{}, ['pullRequests.title'], ['7']]);
+  assert.deepEqual([view.header.errors, view.header.omitted.map(({ at }) => at), view.pullRequests.open.map(({ number }) => number)], [{}, ['pullRequests.title', 'cards.status'], ['7']]);
   assert.ok(!text.includes(row.title));
   assert.equal(await other.call('view'), `Refused: ${REFUSALS.viewNothing}.`);
   // Two connections under one session id, each with its own report.

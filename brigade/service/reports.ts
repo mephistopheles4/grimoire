@@ -6,15 +6,14 @@
 
 import { checkLog, checkMarks, GOAL_MAX, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withLeadFlags } from '../decisions.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, SESSION_ID } from '../roster.ts'
-import type { Move } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { LeadState } from '../start-run.ts'
-import { movesFrom } from '../view.ts'
 import { holdingWorktree, originRepository } from './checkout.ts'
 import { isAutonomy, isLine, isTicks } from './leads.ts'
 import type { Autonomy, Checked, Leads, Ticks } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
-import type { Said, Sources } from './panel-view.ts'
+import type { Said } from '../card-sessions.ts'
+import type { Sources } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Sessions } from './sessions.ts'
 import { LEAD_REFUSALS } from './words.ts'
@@ -25,19 +24,22 @@ export type Report = {
   name: string
   /** When it came. The panel lists the last one first. */
   at: number
-  sources: Pick<Sources, 'leads' | 'members' | 'pullRequests' | 'moves' | 'sessions' | 'reports'>
+  sources: Pick<Sources, 'leads' | 'members' | 'pullRequests' | 'sessions' | 'reports'>
 }
 
 export type Reports = {
   /** Keeps a state's text as the connection's last report. False, and nothing changes, for one that is too long, names no session or names no level. */
   keep(who: Caller, text: string): boolean
   of(who: Caller): Report | undefined
-  /** Waits until the repository of the lead's folder is known, or known to be none. */
+  /**
+   * Waits until the repository of the lead's folder is known, or known to be none, and its sessions were read once: a
+   * snapshot made before that says of each card that its session is gone, which ends the owner's dismissals in the pane.
+   */
   settled(who: Caller): Promise<void>
   release(who: Caller): void
 }
 
-type Shown = Pick<LeadState, 'session' | 'name' | 'moves'> & {
+type Shown = Pick<LeadState, 'session' | 'name'> & {
   reports: Said[]
   roster: ReturnType<Leads['roster']>
   ticks: Checked<Ticks>
@@ -55,7 +57,6 @@ const isText = (v: unknown) => typeof v === 'string'
 /** The items of a list that the panel can draw. */
 const only = <T>(v: unknown, fits: (one: Args) => boolean) => (Array.isArray(v) ? v.filter(one => fits(object(one))) : []) as T[]
 const isSaid = ({ from, line, at }: Args) => isText(from) && isText(line) && isText(at) && (at as string).length <= MAX_TIME
-const isMove = ({ name, value }: Args) => typeof name === 'string' && ['waiting', 'idle', 'done', 'stopped'].includes(value as string)
 
 /** One list as its file is checked, or the words of a file that failed. */
 function part<T>(value: unknown, max: number, check: (body: string) => Checked<T>, words: string): Checked<T> {
@@ -75,7 +76,7 @@ function parsed(text: string): unknown {
 /** What a snapshot draws of a state's text, or undefined for one that `keep` takes not. */
 function shownOf(text: string): Shown | undefined {
   if (Buffer.byteLength(text) > MAX_STATE_BYTES) return undefined
-  const { session, name, roster, ticks, level, log, marks, moves, reports } = object(parsed(text))
+  const { session, name, roster, ticks, level, log, marks, reports } = object(parsed(text))
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return undefined
   const { level: number, setAt, goal } = object(level)
   const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
@@ -87,7 +88,6 @@ function shownOf(text: string): Shown | undefined {
   return {
     session,
     name: typeof name === 'string' ? name : '',
-    moves: only(moves, isMove),
     reports: only<Said>(reports, isSaid).slice(-MAX_SAID).map(({ from, line, at }) => ({ from, line: oneLine(line, MAX_LINE), at })),
     roster: part(roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
     ticks: isTicks(kept) ? { value: kept as Ticks } : { error: LEAD_REFUSALS.ticks },
@@ -107,7 +107,7 @@ function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadSt
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
-export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
+export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; repositoryOf?: typeof repositoryAt }): Reports {
   const reports = new WeakMap<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
   const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()
@@ -121,7 +121,7 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
     return undefined
   }
 
-  function sourcesOf(who: Caller, { roster, ticks, review, level, moves, reports: said }: Shown): Report['sources'] {
+  function sourcesOf(who: Caller, { roster, ticks, review, level, reports: said }: Shown): Report['sources'] {
     const cards = 'value' in roster ? (roster.value?.cards ?? []) : []
     const own = () => members.of(who.connection, undefined, 'value' in roster ? roster.value?.cards : undefined)
     return {
@@ -131,7 +131,6 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
       pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, own: [], pinnedRepo: pinnedOf(who) }) },
       ...(sessions ? { sessions: { look: () => sessions.look(who, cards, own()) } } : {}),
       reports: said,
-      moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as Move }))),
     }
   }
 
@@ -144,7 +143,10 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
       return true
     },
     of: who => reports.get(who),
-    settled: async who => pinned.get(who)?.done,
+    async settled(who) {
+      reports.get(who)?.sources.sessions?.look()
+      await Promise.all([pinned.get(who)?.done, sessions?.first(who)])
+    },
     release: who => void reports.delete(who),
   }
 }

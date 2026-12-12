@@ -48,9 +48,9 @@ function plantTranscript(name, sessionId, lines) {
 /** Looks until the first read is in. */
 async function looked(sessions, cards, own = [], is = found => found.size > 0) {
   const lead = {};
-  const look = () => sessions.look(lead, cards, own);
+  const look = () => sessions.look(lead, cards, own).found;
   await until(() => is(look()), 'the sessions were read');
-  return { found: look(), look };
+  return { found: look(), look, links: sessions.look(lead, cards, own).links };
 }
 
 test("C97: a card has its session's live word and name, its cache and its context and burn, by the pane's rules", async () => {
@@ -59,13 +59,15 @@ test("C97: a card has its session's live word and name, its cache and its contex
   plantTranscript('one', S1, [JSON.stringify({ type: 'system', subtype: 'bridge_status', url: 'https://claude.ai/code/session_01SECRETLINK' }), call('a', now - 5 * MINUTE, 10), call('b', now - 2 * MINUTE, 20)]);
   writeFileSync(join(config, 'settings.json'), JSON.stringify({ autoCompactWindow: 150_000, env: { TOKEN: 'SECRET-TEXT' } }));
   plantSession(12, 'elsewhere', S2);
-  const { found } = await looked(openSessions({ config }), [card('one'), card('none')]);
+  const { found, links } = await looked(openSessions({ config }), [card('one'), card('none')]);
   assert.deepEqual([...found.keys()], ['one'], 'a session that is on no card is not told of');
   const { session, cache, meter } = found.get('one');
   assert.deepEqual(session, { state: 'waiting · permission prompt', name: 'one' });
   assert.deepEqual(cache, { kind: 'call', at: now - 2 * MINUTE, tokens: 21_020, windowMs: 60 * MINUTE });
   assert.deepEqual([meter.context, meter.compactAt, meter.window], [[21_010, 21_020], 150_000, 1_000_000]);
   assert.equal(meter.burn.reduce((sum, one) => sum + one, 0), 2 * 1500 + 30);
+  // The link is beside what is told, for the opener alone.
+  assert.deepEqual([...links], [['one', 'https://claude.ai/code/session_01SECRETLINK']]);
   const said = JSON.stringify([...found]);
   assert.doesNotMatch(said, /SECRET|projects|jsonl|repo/);
   assert.ok(!said.includes(S1));
@@ -127,9 +129,9 @@ const figures = { session: { state: 'busy', name: 'own name' }, model: 'opus', c
 function viewed(cards, reports, found) {
   const members = { of: () => [], leftovers: () => [], figures: () => undefined };
   const pullRequests = { look: () => ({ cards: [], answers: { base: new Map() }, isDown: false }) };
-  const opened = openReports({ members, pullRequests, sessions: { look: (_lead, given) => new Map(given.flatMap(({ title }) => (found[title] ? [[title, found[title]]] : []))) } });
+  const opened = openReports({ members, pullRequests, sessions: { look: (_lead, given) => ({ found: new Map(given.flatMap(({ title }) => (found[title] ? [[title, found[title]]] : []))), links: new Map([['one', 'https://claude.ai/code/session_01SECRETLINK']]) }) } });
   const who = { connection: 'c1' };
-  const state = { session: LEAD, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, moves: [], reports };
+  const state = { session: LEAD, name: 'lead', roster: { cards, todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, reports };
   assert.ok(opened.keep(who, JSON.stringify(state)));
   const gathered = viewOf({ usage: { plans: () => [] }, ...opened.of(who).sources }, 'c1', LEAD, {}, false);
   return audience => openSnapshots((what, problem) => assert.fail(problem)).seal(LEAD, audience, { ...structuredClone(gathered), requests: [], ownerList: [] });
@@ -140,8 +142,11 @@ test("C97: a page's snapshot has a card's session figures and its last report, a
   const [one, two] = seal('page').cards;
   assert.deepEqual({ session: one.session, model: one.model, cache: one.cache, meter: one.meter }, figures);
   assert.deepEqual([one.report, two.report], [{ line: 'newest', at: '10:05' }, undefined]);
+  // Open is there for a card whose link was found, and the link itself is nowhere.
+  assert.deepEqual([one.canOpen, two.canOpen], [true, undefined]);
+  assert.doesNotMatch(JSON.stringify(seal('page')), /SECRETLINK/);
   const lead = seal('lead');
-  for (const field of ['session', 'model', 'cache', 'meter', 'report']) {
+  for (const field of ['session', 'model', 'cache', 'meter', 'report', 'canOpen']) {
     assert.equal(lead.cards[0][field], undefined, field);
     assert.deepEqual(lead.header.omitted.find(({ at }) => at === `cards.${field}`), { at: `cards.${field}`, kept: 0, total: 1, why: 'audience' });
   }

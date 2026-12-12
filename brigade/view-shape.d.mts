@@ -29,6 +29,7 @@ export type ViewCard = {
   title: string
   work: string
   settings?: string
+  status?: string
   word?: string
   group?: string
   since?: number
@@ -42,6 +43,7 @@ export type ViewCard = {
   cache?: ViewCache
   meter?: ViewMeter
   report?: ViewReport
+  canOpen?: boolean
 }
 export type ViewTodo = { id: string; text: string; session?: string; label?: string; url?: string; isDone: boolean; tickedAt?: number }
 export type ViewAsked = { id: string; member: string; name: string; kind: string; title: string; input?: string; fullLength: number; detailLoaded?: boolean; firstSeenAt?: number; canAllow: boolean }

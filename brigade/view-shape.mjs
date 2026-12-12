@@ -63,7 +63,8 @@ const ROW = { number: TEXT, state: TEXT, title: maybe(TEXT), url: maybe(TEXT), r
 const ROWS = list(shape({ ...ROW, stack: maybe(list(shape(ROW))) }))
 
 const CARD = {
-  title: TEXT, work: TEXT, settings: maybe(TEXT),
+  // `status` is the one the head chef wrote, which this snapshot was made from. Only a roster's card has it, and a page or the pane, not the lead.
+  title: TEXT, work: TEXT, settings: maybe(TEXT), status: maybe(TEXT),
   // The card's final look, from `cardLook`. A card of no known status has none, and is drawn nowhere.
   word: maybe(TEXT), group: maybe(TEXT),
   since: maybe(NUMBER), waitsOnLead: maybe(FLAG),
@@ -84,6 +85,8 @@ const CARD = {
   meter: maybe(shape({ at: NUMBER, window: maybe(NUMBER), burn: maybe(list(NUMBER)), context: maybe(list(NUMBER)), compactAt: maybe(NUMBER) })),
   // The last report it sent into its lead's chat: its first line, and the time as the pane shows it.
   report: maybe(shape({ line: TEXT, at: TEXT })),
+  // Whether the service has a link that opens its session in the app. The link itself is in no snapshot.
+  canOpen: maybe(FLAG),
 }
 const TODO = { id: TEXT, text: TEXT, session: maybe(TEXT), label: maybe(TEXT), url: maybe(TEXT), isDone: FLAG, tickedAt: maybe(NUMBER) }
 /** What a waiting request and an entry on the owner's list both have. `detailLoaded` and `firstSeenAt` say what one page did with it, so the lead's has neither. */
