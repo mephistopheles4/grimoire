@@ -19,10 +19,10 @@ whose member got a prompt is cleaned up outside the service, as before.
 **What it costs.** The service now deletes a worktree with files in it. It still
 deletes nothing in a member's temp folder, because a program that outlived the
 member could swap a folder there for a link and lead the deletion outside. The
-same race exists here, and the threat model lists it as an open issue for the
-owner to rule on. The reason to take it: no prompt was sent, so no model's
-command has run. What can be left is a program that the repository's install,
-its hooks or its servers started, and those already run with the owner's rights.
+same race exists here. The threat model puts it out of scope, on the owner's word
+that the "machine is trusted". No prompt was sent, so no model's command has run.
+What can be left is a program that the repository's install, its hooks or its
+servers started, and those already run with the owner's rights.
 
 On Windows git can stop partway, at a program that only runs from a file in the
 folder or at a path of over 260 characters. The project's files are then gone and
