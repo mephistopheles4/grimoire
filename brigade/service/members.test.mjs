@@ -825,6 +825,71 @@ test("GRIM-403: a member's message the same as one it sent this lead in the last
   assert.deepEqual(going(), ['Done: PR 13.'], "another member's");
 });
 
+const QUARTER = 15 * 60 * 1000;
+test("GRIM-452: a message that a member's turn has held for 15 minutes is told to its lead, once in that turn", async t => {
+  const { members, lead, going } = await leadAndWorker();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const { events } = harness.members.get('worker');
+  const send = message => members.call('send', lead, { member: 'worker', message });
+  events.state('idle');
+  events.state('working');
+  const began = new Date().toISOString();
+  t.mock.timers.tick(5 * 60 * 1000);
+  await send('One.');
+  t.mock.timers.tick(14 * 60 * 1000);
+  await send('Two.');
+  assert.deepEqual(going(), [], 'not before');
+  let woken = 0;
+  members.onQueue(lead, undefined, () => woken++);
+  t.mock.timers.tick(60 * 1000);
+  assert.equal(woken, 1, 'a lead that waits hears it');
+  assert.deepEqual(going(), [INBOX_SAYS.late('worker', 1, began)]);
+  // The entry stays out to the chat for 30 seconds, and nothing new joins it.
+  await send('Three.');
+  t.mock.timers.tick(20 * 1000);
+  assert.deepEqual(going(), []);
+  for (let tries = 0; tries < 3; tries++) t.mock.timers.tick(QUARTER), going();
+  assert.deepEqual(members.inbox(lead, undefined, new AbortController().signal).length, 1, 'once in a turn');
+
+  // Its next turn, on the first of them, holds the other two, and counts from its own start.
+  events.state('idle');
+  const next = new Date().toISOString();
+  t.mock.timers.tick(QUARTER - 1);
+  assert.deepEqual(going(), []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(going(), [INBOX_SAYS.late('worker', 2, next)]);
+});
+
+test('GRIM-452: a message that waited before the turn began counts too, and one that a pause or the cap on wakes alone holds does not', async t => {
+  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, changed: () => {} });
+  harness.midWork = true;
+  const lead = members.caller({ folder });
+  await members.call('status', lead, {});
+  for (const name of ['worker', 'peer']) await members.call('start', lead, request({ folder, name }));
+  const peer = members.caller({ folder, member: harness.members.get('peer').id });
+  const worker = harness.members.get('worker');
+  const send = message => members.call('send', peer, { member: 'worker', message });
+  const going = () => members.deliverable(lead, undefined, 20).map(({ text }) => text.split('\n\n').at(-1));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  worker.events.state('idle');
+  await send('One.');
+  worker.events.state('idle');
+  assert.equal((await send('Two.')).text, INBOX_SAYS.cappedHeld('worker'));
+  t.mock.timers.tick(QUARTER);
+  assert.deepEqual(going(), [], 'only the cap holds it');
+  worker.events.state('working');
+  const began = new Date().toISOString();
+  t.mock.timers.tick(QUARTER);
+  assert.deepEqual(going(), [INBOX_SAYS.late('worker', 1, began)]);
+
+  worker.events.state('idle');
+  worker.events.state('working');
+  worker.cancelHangs = true;
+  await members.call('pause', lead, { member: 'worker' });
+  t.mock.timers.tick(QUARTER);
+  assert.equal(going().filter(text => text !== INBOX_SAYS.late('worker', 1, began)).length, 0, 'its lead paused it');
+});
+
 test('GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then', async t => {
   const { members, lead, say, going } = await leadAndWorker();
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });

@@ -108,6 +108,10 @@ function setOption(id, { configId, value }) {
   write({ id, result: { configOptions: configOptions() } });
 }
 
+/** Claude Code's own word for its session, as the adapter passes it on to a session that asked for it. */
+let isStateAsked = false;
+const state = said => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
+
 let turn;
 let isAskingIdle = false;
 /** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
@@ -175,6 +179,38 @@ const acts = {
       whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } }));
     }, 100);
   },
+  // The adapter compacts a session long idle by itself: a tool call, and a usage with no cost. Then Claude Code says that
+  // its session is idle, once the test makes `compact-end`.
+  compacts() {
+    endTurn();
+    whenMade('compact', () => {
+      state('running');
+      update({ sessionUpdate: 'tool_call', toolCallId: 'k1', status: 'in_progress', title: 'Compact conversation', kind: 'think', _meta: { claudeCode: { toolName: 'compact' } } });
+      state('running');
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'k1', status: 'completed' });
+      update({ sessionUpdate: 'usage_update', used: 20, size: 100 });
+    });
+    whenMade('compact-end', () => state('idle'));
+    // Another, which a turn of the member's own follows.
+    whenMade('compact-on', () => {
+      update({ sessionUpdate: 'tool_call', toolCallId: 'k2', status: 'in_progress', title: 'Compact conversation', kind: 'think', _meta: { claudeCode: { toolName: 'compact' } } });
+      whenMade('compact-turn', () => (say('A peer wrote.'), whenMade('compact-turn-end', () => state('idle'))));
+    });
+  },
+  // After a turn's end, the adapter closes a call that the turn left open.
+  stray() {
+    endTurn();
+    whenMade('stray', () => {
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'c0', status: 'failed' });
+      update({ sessionUpdate: 'current_mode_update', currentModeId: 'bypassPermissions' });
+    });
+  },
+  // A prompted turn in which Claude Code's word of an earlier turn's end comes late, and which ends once the test makes `late-end`.
+  late() {
+    state('idle');
+    say('Late.');
+    whenMade('late-end', endTurn);
+  },
   // A prompted turn whose usage carries a cost before its answer, which comes once the test makes `costed-end`.
   costed() {
     say('Costed.');
@@ -235,6 +271,9 @@ function onLine(line) {
   if (method === 'session/cancel' && plan.cancels && isInTurn) {
     isInTurn = false;
     return write({ id: turn, result: { stopReason: 'cancelled' } });
+  }
+  if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
+    isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some(one => one.type === 'system' && one.subtype === 'session_state_changed');
   }
   if (method === 'session/load' || method === 'session/resume') {
     // The session goes on: no turn of this program is its first.
