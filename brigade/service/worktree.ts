@@ -4,17 +4,22 @@
 // The fetch and the install (ADR 0043, brigade-service C76) go by the mod's own
 // rules in ../start.ts.
 
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync, realpathSync, renameSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import { StartFailed } from './words.ts'
+import type { KeptReason } from './words.ts'
 
 const GIT_MS = 15000
-/** Making the worktree writes every file of the repository. */
-const ADD_MS = 120000
+/** Making the worktree writes every file of the repository, and removing it deletes them. */
+const FILES_MS = 120000
+/** How long a program that its agent started gets to leave the folder, and how long the move back may take. */
+const HELD_MS = 3000
 /** Git asks nothing, as in the fetch. */
 const QUIET = FETCH_INIT.env
 
@@ -33,8 +38,8 @@ export async function nameRefusal(folder: string, name: string): Promise<string 
   return held === undefined ? undefined : NAME_REASONS.branch
 }
 
-/** Fetches origin and makes the member's worktree, locked under its id. Answers what the start's answer says of the fetch. */
-export async function makeWorktree(input: Inputs, id: string, signal: AbortSignal): Promise<string> {
+/** Fetches origin and makes the member's worktree, locked under its id. Answers what the start's answer says of the fetch, and the commit it was made from. */
+export async function makeWorktree(input: Inputs, id: string, signal: AbortSignal): Promise<{ said: string; base: string }> {
   const { folder, name } = input
   const worktree = worktreeFolder(folder, name, PLATFORM)
   const program = programPath('git', folder)
@@ -48,9 +53,64 @@ export async function makeWorktree(input: Inputs, id: string, signal: AbortSigna
     if (found && !found.isDirectory()) throw new StartFailed('worktree')
   }
   const add = ['worktree', 'add', '--quiet', '--no-track', '--lock', '--reason', lockReason(id), '-b', worktreeBranch(name), worktree, base]
-  const made = await git(folder, add, ADD_MS, signal)
+  const made = await git(folder, add, FILES_MS, signal)
   if (made === undefined || !samePath(realpathSync.native(worktree), worktree, PLATFORM)) throw new StartFailed('worktree')
-  return fetchSentence(fetched)
+  return { said: fetchSentence(fetched), base }
+}
+
+/**
+ * Removes the worktree and the branch of a start that failed before any prompt, once its agent has ended and its lock
+ * is off (brigade-service C72 and C73, docs/adr/0078). `base` is the commit it was made from. It forces nothing and
+ * runs each git command once. Undefined when both are gone, else why something stayed.
+ */
+export async function takeBack({ folder, name }: Inputs, base: string): Promise<KeptReason | undefined> {
+  const worktree = worktreeFolder(folder, name, PLATFORM)
+  const branch = `refs/heads/${worktreeBranch(name)}`
+  const isFolder = lstatSync(worktree, { throwIfNoEntry: false })?.isDirectory() === true && samePath(realpathSync.native(worktree), worktree, PLATFORM)
+  const isAsMade = isFolder && (await git(worktree, ['symbolic-ref', 'HEAD']))?.trim() === branch && (await git(worktree, ['rev-parse', '--verify', 'HEAD']))?.trim() === base
+  if (!isAsMade) return 'changed'
+  if (await holdsLink(worktree)) return 'link'
+  if (PLATFORM === 'win32') {
+    const held = await heldFolder(worktree)
+    if (held) return held
+  }
+  // Git looks for untracked files as the owner's settings say, and they may say not to.
+  const removed = await git(folder, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)
+  if (removed === undefined || lstatSync(worktree, { throwIfNoEntry: false })) return 'git'
+  // Git deletes it only while it is still at that commit.
+  return (await git(folder, ['update-ref', '-d', branch, base])) === undefined ? 'branch' : undefined
+}
+
+/** Whether a folder holds anything but files and folders, at any depth, or cannot be read. It stops at the first. */
+async function holdsLink(folder: string): Promise<boolean> {
+  try {
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      if (entry.isDirectory() ? await holdsLink(join(folder, entry.name)) : !entry.isFile()) return true
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Whether a program still works in a folder after its time, on Windows, which refuses to move such a folder. A removal
+ * there would stop partway. So it is moved to a name beside it and back, with nothing in between.
+ */
+async function heldFolder(folder: string): Promise<'held' | 'aside' | undefined> {
+  const aside = `${folder}.moving`
+  const moves = async (from: string, to: string) => {
+    for (const deadline = Date.now() + HELD_MS; ; await sleep(100)) {
+      try {
+        renameSync(from, to)
+        return true
+      } catch {
+        if (Date.now() >= deadline) return false
+      }
+    }
+  }
+  if (lstatSync(aside, { throwIfNoEntry: false }) || !(await moves(folder, aside))) return 'held'
+  return (await moves(aside, folder)) ? undefined : 'aside'
 }
 
 const lockReason = (id: string) => `grimoire-brigade member ${id}`

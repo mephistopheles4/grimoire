@@ -453,6 +453,24 @@ export class StartFailed extends Error {
   }
 }
 
+/** Why a start that failed left something of its worktree or branch (docs/adr/0078): for the service log and the caller. */
+export const KEPT = {
+  cut: 'a stop cut its start short',
+  prompted: 'a prompt was already sent to it',
+  changed: 'its folder or branch is not as the start made it',
+  link: 'it holds a link, or a folder that could not be read',
+  held: 'a program still works in its folder, or a folder with .moving after its name is in the way',
+  aside: 'its folder could not be moved back, and has .moving after its name',
+  git: 'git would not remove it, or stopped partway',
+  branch: 'its folder is gone, but git would not delete its branch',
+} as const
+
+export type KeptReason = keyof typeof KEPT
+
+/** The next step of a start that failed once its worktree was made: the reason's own, and whether the name is free. */
+export const startNext = (reason: FailedReason, kept: KeptReason | undefined): string =>
+  `${FAILED_NEXTS[reason]} ${kept === undefined ? 'Its worktree and branch were removed, so its name is free.' : `Its worktree or branch stays, because ${KEPT[kept]}, so give it another name.`}`
+
 /** What to do instead, one for each key of a table of refusals: the type requires every key and no other (AGENTS.md, "Every refusal names its way out"). */
 type Nexts<T> = { readonly [K in keyof T]: string }
 
@@ -659,22 +677,20 @@ export const CODE_REFUSAL_NEXTS = {
   halfWritten: 'Look at what changed, and put it right by hand.',
 } as const satisfies Nexts<typeof CODE_REFUSALS>
 
-const AGAIN_ELSEWHERE = 'Its worktree and branch stay, so start it again under another name.'
-
 export const FAILED_NEXTS = {
   start: 'Start it again, and tell the owner when it fails again.',
   abandoned: 'Start it again.',
   claude: 'Tell the owner, who can look for it among their Claude Code sessions, and retry nothing.',
   none: 'Start it again.',
   signIn: 'Ask the owner to sign in to the harness, then start it again.',
-  model: AGAIN_ELSEWHERE,
-  effort: AGAIN_ELSEWHERE,
-  unset: AGAIN_ELSEWHERE,
-  mode: AGAIN_ELSEWHERE,
+  model: 'Start it again with a model it offers.',
+  effort: 'Start it again with an effort it offers.',
+  unset: 'Start it again.',
+  mode: 'Start it again, and tell the owner when it fails again.',
   base: 'Run git remote set-head origin --auto in the folder, then start it again.',
   worktree: 'Start it again under another name, and tell the owner when it fails again.',
   turn: 'Read its last messages, then send it the next step or stop it.',
-  crash: AGAIN_ELSEWHERE,
+  crash: 'Its worktree and branch stay, so start it again under another name.',
   send: 'Send it again, or stop it.',
   stop: 'Ask the owner to end it in the app it runs in.',
   ended: 'Start a new member when the work is not done.',
