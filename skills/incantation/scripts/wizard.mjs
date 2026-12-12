@@ -1,4 +1,4 @@
-// `setup.mjs wizard <act>`: what the voice page's setup wizard asks of this computer (docs/spec/0054, S12).
+// `setup.mjs wizard <act>`: what the voice page's setup wizard asks of this computer (incantation C57).
 // Each act prints one JSON object on a line, or, for `level`, one per closed bucket, for the voice
 // server alone, which passes it to the page. A mic's name and a heard line go there and nowhere
 // else: no file, no log. A refusal is a plain line and its NEXT step, as every setup.mjs refusal is.

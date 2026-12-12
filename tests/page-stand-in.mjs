@@ -127,7 +127,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   };
   parent.postMessage = message => {
     const { id, method, params } = structuredClone(message);
-    // A page whose test says nothing of setup finds it done (docs/spec/0054, S12), and that look is not counted.
+    // A page whose test says nothing of setup finds it done (incantation C57), and that look is not counted.
     if (method === 'tools/call' && params.name === 'voice_setup' && typeof app.tools?.voice_setup !== 'function') {
       return void setImmediate(() => app.deliver({ jsonrpc: '2.0', id, result: { content: [], structuredContent: { set: true, runtime: true } } }));
     }

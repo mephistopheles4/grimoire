@@ -9,8 +9,8 @@
 //                                                       checks all three, pins ffmpeg, writes the settings
 //   node setup.mjs runtime plan | install | verify [parakeet | cohere]
 //                                                       the speech runtime (docs/spec/incantation/03-modules.md), with the
-//                                                       hearing model named, else the settings' (docs/spec/0054)
-//   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (docs/spec/0054, S12; wizard.mjs)
+//                                                       hearing model named, else the settings' (incantation C59)
+//   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (incantation C57; wizard.mjs)
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (incantation C45)
 
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
@@ -113,7 +113,7 @@ function kept(home) {
 }
 
 // The settings' hearing model, read as kept() reads its keys: a missing or
-// unreadable file, or a value out of range, is Parakeet (docs/spec/0054, S4).
+// unreadable file, or a value out of range, is Parakeet (incantation C59).
 function keptHearing(home) {
   try {
     return hearingOf(JSON.parse(readText(settingsPath(home))));
@@ -309,7 +309,7 @@ export async function runSetup(argv, o) {
     return { lines: [LINES.state], code: 1 };
   }
   if (command === 'runtime') return runtimeCommand(args, o, platform);
-  // The engine of the hearing model being chosen: named, else kept (docs/spec/0054, S4).
+  // The engine of the hearing model being chosen: named, else kept (incantation C59).
   const hearing = command === 'choose' && HEARING.includes(args[3]) ? args[3] : keptHearing(o.home);
   const engine = o.engine ?? (await (o.loadEngine ?? loadEngine)(FRESH_ENGINE, { home: o.home, platform, arch: o.arch ?? process.arch, hearing }));
   const recorderOf = () => resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });

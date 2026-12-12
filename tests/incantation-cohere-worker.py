@@ -1,4 +1,4 @@
-# Claim 7 of docs/spec/0054: cohere-worker.py's decode loop, with a fake decoder in place of the
+# incantation C61: cohere-worker.py's decode loop, with a fake decoder in place of the
 # model. No numpy, no onnxruntime, no model. Run by tests/incantation-sherpa.test.mjs as
 #   python3 -I tests/incantation-cohere-worker.py <cohere-worker.py>
 import importlib.util

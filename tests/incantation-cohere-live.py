@@ -1,4 +1,4 @@
-# Claims 6 and 7 of docs/spec/0054 on the real model: cohere-worker.py, loaded
+# incantation C60 and C61 on the real model: cohere-worker.py, loaded
 # from the installed runtime, hears one line in each language and names it. It
 # runs in check.yml, on Linux and macOS, after `runtime install cohere`.
 #   <runtime python> -I incantation-cohere-live.py <cohere-worker.py> <model dir> <code>=<wav> ...

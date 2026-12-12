@@ -326,7 +326,7 @@ export class Joiner {
     if (this.hold && (this.hold.tag ?? null) !== (item.tag ?? null)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
-    // A joined turn keeps the languages of both its parts (docs/spec/0054, S5).
+    // A joined turn keeps the languages of both its parts (incantation C61).
     const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])] } : { ...item, joins: 0, cut: !!item.cut };
     if (item.cut && merged.joins < MAX_CUT_JOINS) {
       this.hold = merged;

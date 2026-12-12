@@ -151,7 +151,7 @@ test('claim 16: a Phonon voice runs in a worker started with no shell, -I, the r
   }
 });
 
-test('claim 16 and 0054 claim 29: health and profiles require all six runtime parts, the runtime interpreter and the voice\'s own file', async () => {
+test('claim 16 and incantation C65: health and profiles require all six runtime parts, the runtime interpreter and the voice\'s own file', async () => {
   const f = fixture();
   try {
     const engine = (exists = () => true) => makeEngine({ profile: 'everly', home: f.home, pins: PINS, exists });
@@ -401,7 +401,7 @@ test('makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phon
   }
 });
 
-// ---- Cohere hears (docs/spec/0054, S4 and S5) ------------------------------
+// ---- Cohere hears (incantation C60 and C61) ------------------------------
 
 // A fake spawn for both workers: Phonon answers a line of sound, Cohere the reply `answer` gives
 // (null: no reply, the worker dies). `ready` false: Cohere never says it is ready.
@@ -430,7 +430,7 @@ function twoWorkers({ calls = [], sent = [], answer = () => ({ ok: true, text: '
   };
 }
 
-test('0054 claim 6: with Cohere, the worker starts with no shell, -I, the runtime interpreter, its model folder, the state folder and a named environment', async () => {
+test('incantation C60: with Cohere, the worker starts with no shell, -I, the runtime interpreter, its model folder, the state folder and a named environment', async () => {
   const f = fixture();
   try {
     const calls = [];
@@ -461,7 +461,7 @@ test('0054 claim 6: with Cohere, the worker starts with no shell, -I, the runtim
   }
 });
 
-test('0054 claim 6: a failed turn or a dead worker resolves to null, warm waits for a worker never ready, and a language out of shape is dropped', async () => {
+test('incantation C60: a failed turn or a dead worker resolves to null, warm waits for a worker never ready, and a language out of shape is dropped', async () => {
   const f = fixture();
   try {
     const make = o => makeEngine({ profile: 'everly', hearing: 'cohere', home: f.home, spawn: twoWorkers(o) });
@@ -482,7 +482,7 @@ test('0054 claim 6: a failed turn or a dead worker resolves to null, warm waits 
   }
 });
 
-test('0054 claim 5: health with Cohere checks Cohere\'s files, not Parakeet\'s', async () => {
+test('incantation C59: health with Cohere checks Cohere\'s files, not Parakeet\'s', async () => {
   const f = fixture();
   try {
     const pins = { ...PINS, FILES: [...PINS.FILES.map(g => (g.part === 'hearing' ? { ...g, model: 'parakeet' } : g)), { part: 'hearing', model: 'cohere', src: 'hf', base: '/o/c/resolve/abc/', dest: 'cohere-nano/', files: [['c.bin', 4, '0'.repeat(64)]] }] };
@@ -499,7 +499,7 @@ test('0054 claim 5: health with Cohere checks Cohere\'s files, not Parakeet\'s',
 });
 
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0);
-test('0054 claim 7: the worker\'s decode loop takes the language from the slot, feeds it, and decodes to the end', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
+test('incantation C61: the worker\'s decode loop takes the language from the slot, feeds it, and decodes to the end', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
   const worker = fileURLToPath(new URL('../skills/incantation/scripts/engines/cohere-worker.py', import.meta.url));
   const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-cohere-worker.py', import.meta.url)), worker], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);

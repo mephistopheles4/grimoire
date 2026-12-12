@@ -1079,7 +1079,7 @@ test('the command line start pipe writes nothing but the holder\'s lines, when t
   assert.deepEqual(await run(hung, close, { PATH: `${bin}:${process.env.PATH}` }), [0, '{"ended":"stopped"}\n', '']);
 });
 
-test('0054 claims 8 and 9: a turn in another language than the voice\'s tells the model the answer language; an English turn, or one with no language, does not', async t => {
+test('incantation C61: a turn in another language than the voice\'s tells the model the answer language; an English turn, or one with no language, does not', async t => {
   const { answerLanguage, spokenLine, voiceLanguage, VOICES } = await import('../skills/incantation/scripts/lib.mjs');
   assert.ok(Object.keys(VOICES).every(id => voiceLanguage(id) === 'en'), 'every Phonon voice offered speaks English');
   assert.equal(answerLanguage('fr', ['en'], 'en'), 'en');

@@ -1,4 +1,4 @@
-# The pull request title is the release (spec 0040, S4 and S5).
+# The pull request title is the release (checks-and-release C14 to C16).
 #
 # The repository squash-merges, so a pull request's title becomes the commit
 # subject on main, and release-please reads those subjects to choose the next
@@ -26,8 +26,7 @@ name: pr-title
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
-  # By hand, it judges each open pull request whose head is the commit
-  # (spec 0040, S6).
+  # By hand, it judges each open pull request whose head is the commit.
   workflow_dispatch:
 
 permissions: {}

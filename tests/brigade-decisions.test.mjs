@@ -1269,7 +1269,7 @@ test('630 C6b: no option is dropped unread: 100 copies of one option then six mo
 });
 
 // --- GRIM-25: log_decision says what it changed ------------------------------------------
-// Each test names the claim of spec 0011 (S8) it backs. Each note is the module's own, so a test checks
+// Each test's number is its claim in GRIM-25's own spec (brigade-panel C7, C68 and C69). Each note is the module's own, so a test checks
 // which notes a call gets, and in what order.
 
 const TEXT = {
@@ -1368,7 +1368,7 @@ const plainCall = (m = 'x') => ({
   undo: `u${m}`, revisit: `r${m}`, [`k${m}`]: `v${m}`,
 });
 
-test('GRIM-25 claim 4: two calls give all eleven notes, each in S4\'s order', () => {
+test('GRIM-25 claim 4: two calls give all eleven notes, each in MAP_NOTES\' order', () => {
   assert.deepEqual(notesOf(waitingCall()), [TEXT.unused1, TEXT.source, TEXT.given('question'), TEXT.cleared, TEXT.merged, TEXT.cleaned, TEXT.answers, TEXT.flag]);
   assert.deepEqual(notesOf(plainCall()), [TEXT.unused1, TEXT.waiting, TEXT.pick, TEXT.joined]);
 });

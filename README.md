@@ -437,8 +437,8 @@ sends or writes:
   your browser. The page opens no microphone: it shows and switches your chat's
   listener, and its **Start listening** runs `/incantation` in that chat.
   `/incantation browser off` stops it from opening.
-- It turns speech into text, and text into speech, on your own machine with Parakeet
-  and Phonon (`uv` Python). It keeps its runtime, settings and state under
+- It turns speech into text, and text into speech, on your own machine with Parakeet,
+  or Cohere Transcribe when you choose it, and Phonon (`uv` Python). It keeps its runtime, settings and state under
   `~/.grimoire/incantation`.
 - When friends join from their phones, each phone's mic audio comes over your local
   network to your PC and is transcribed there, the same as yours.

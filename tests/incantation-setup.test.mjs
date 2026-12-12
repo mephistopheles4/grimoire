@@ -387,15 +387,15 @@ test('setup preview --stdin refuses pre-install without mkdir and synthesizes+pl
   assert.equal(closed, true);
 });
 
-// ---- the hearing model (docs/spec/0054, S4) -------------------------------
+// ---- the hearing model (incantation C59) -------------------------------
 
-test('0054 claim 4: hearing is a known settings key whose only value is cohere', () => {
+test('incantation C59: hearing is a known settings key whose only value is cohere', () => {
   const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: STAMP }, recorder: RECORDER };
   assert.equal(parseSettings(JSON.stringify({ ...base, hearing: 'cohere' })).hearing, 'cohere');
   for (const bad of ['parakeet', 'whisper', '', 1, null]) assert.throws(() => parseSettings(JSON.stringify({ ...base, hearing: bad })), /settings/, String(bad));
 });
 
-test('0054 claim 4: choose writes cohere when named, keeps it, and removes it on parakeet', async t => {
+test('incantation C59: choose writes cohere when named, keeps it, and removes it on parakeet', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly', 'cohere']);
   t.after(r.remove);
   assert.deepEqual(r.lines, [LINES.saved]);
@@ -410,7 +410,7 @@ test('0054 claim 4: choose writes cohere when named, keeps it, and removes it on
   assert.equal(Object.hasOwn(read(), 'hearing'), false);
 });
 
-test('0054 claim 4: choose loads the engine with the model being chosen', async t => {
+test('incantation C59: choose loads the engine with the model being chosen', async t => {
   const asked = [];
   const loadEngine = async (_name, opts) => (asked.push(opts.hearing), engine);
   const r = await setup(['choose', '1', STAMP, 'everly', 'cohere'], { engine: undefined, loadEngine });
@@ -421,7 +421,7 @@ test('0054 claim 4: choose loads the engine with the model being chosen', async 
   assert.deepEqual(asked, ['cohere', 'cohere', 'parakeet']);
 });
 
-test('0054 claim 4: runtime and choose refuse another model word with the usage line and its next step', async () => {
+test('incantation C59: runtime and choose refuse another model word with the usage line and its next step', async () => {
   for (const argv of [['runtime', 'plan', 'whisper'], ['runtime', 'install', 'Cohere'], ['runtime', 'verify', 'cohere', 'x'], ['choose', '1', STAMP, 'everly', 'whisper'], ['choose', '1', STAMP, 'everly', 'cohere', 'x']]) {
     const r = await setup(argv, { fs: fsUv, arch: ARCH });
     r.remove();
@@ -433,7 +433,7 @@ test('0054 claim 4: runtime and choose refuse another model word with the usage 
   assert.match(LINES.usage, /\nNEXT: /);
 });
 
-test('0054 claim 5: runtime plan takes the model named, else the settings\' model, else Parakeet', async t => {
+test('incantation C59: runtime plan takes the model named, else the settings\' model, else Parakeet', async t => {
   const size = model => {
     const g = FILES.find(g => g.part === 'hearing' && g.model === model);
     return `hearing missing ${Math.ceil(g.files.reduce((n, [, b]) => n + b, 0) / 1e6)} MB`;

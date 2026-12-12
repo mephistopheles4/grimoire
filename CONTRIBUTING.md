@@ -580,18 +580,9 @@ belongs in an ADR, a change log or a dated log (`docs/logs/`), never in the doc.
 
 ## Specs
 
-At Design, propose the edit to the [part's documents](docs/spec/README.md) in a
-draft pull request for the owner to review. Keep the change's acceptance
-claims, measurements and ticket cut on Linear. Build in the same pull request
-or stack the code above it.
-
-Edit only what the change makes false, in the present tense. When a document
-disagrees with the code, fix it in the change at hand or file it on Linear.
-Record a choice that is hard to reverse or rejects a likely alternative in an
-ADR in the same pull request, and link it from the part's documents.
-
-The check validates claim IDs where someone cites them. A code change needs a
-spec edit only when it changes what the documents say.
+[`docs/spec/`](docs/spec/README.md) holds four documents for each part, which say
+what it does today. The check fails a citation of a claim that its part does not
+define.
 
 ## What a good patch looks like
 
@@ -845,7 +836,7 @@ or none.
    job, `.github/workflows/release.yml`, runs release-please, which keeps one
    release pull request open that moves the version and nothing else; merging
    it is the release. The check fails any other change that moves the version
-   ([spec 0040](docs/spec/0040-release-after-the-merge.md)). Title the pull
+   ([ADR 0055](docs/adr/0055-a-pull-request-leaves-the-version-alone.md)). Title the pull
    request as a Conventional Commit with the issue key as its scope:
    `fix(GRIM-<n>): ...` releases a patch, `feat(GRIM-<n>): ...` a minor, and
    `docs`, `test`, `chore`, `ci`, `build`, `refactor`, `perf`, `style` or

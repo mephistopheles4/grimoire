@@ -171,7 +171,7 @@ test('a machine where setup has not run is missing its settings, not an unsafe f
   assert.equal(await guard(f), LINES.settings);
 });
 
-test('0054 claim 5: with hearing cohere, the guard checks the runtime for Cohere\'s files, and refuses a hearing value out of range', async t => {
+test('incantation C59: with hearing cohere, the guard checks the runtime for Cohere\'s files, and refuses a hearing value out of range', async t => {
   const f = fixture({ settings: { hearing: 'cohere' } });
   t.after(f.remove);
   const root = runtimeDir(f.home);

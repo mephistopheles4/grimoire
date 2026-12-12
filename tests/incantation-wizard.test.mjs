@@ -1,4 +1,4 @@
-// Tests of `setup.mjs wizard` (docs/spec/0054, S12, claims 11, 15 and 16): what the voice page's
+// Tests of `setup.mjs wizard` (incantation C58, C62, C65 and C66): what the voice page's
 // setup wizard asks of this computer, with a made-up listing, a fake mic, a fake engine and player.
 
 import { test } from 'node:test';
@@ -53,7 +53,7 @@ async function wizard(args, over = {}) {
   return { ...r, home, emitted, json: r.code === 0 && r.lines.length ? JSON.parse(r.lines.at(-1)) : undefined, remove: () => rmSync(home, { recursive: true, force: true }) };
 }
 
-test('0054 claim 11: wizard plan answers each part, its state and size, the total and the minutes, and no host', async t => {
+test('incantation C58: wizard plan answers each part, its state and size, the total and the minutes, and no host', async t => {
   const r = await wizard(['plan', 'cohere']);
   t.after(r.remove);
   assert.equal(r.code, 0);
@@ -77,7 +77,7 @@ test('wizard plan run from the home folder finds a uv on a PATH entry inside hom
   assert.equal(atHome.json.ok, true, atHome.json.why);
 });
 
-test('0054 claim 11: with no uv the plan is not ok and says why with the plan\'s own line', async t => {
+test('incantation C58: with no uv the plan is not ok and says why with the plan\'s own line', async t => {
   const r = await wizard(['plan', 'cohere'], { fs: { isFile: p => p === RECORDER, realpath: p => p } });
   t.after(r.remove);
   assert.equal(r.json.ok, false);
@@ -88,7 +88,7 @@ test('0054 claim 11: with no uv the plan is not ok and says why with the plan\'s
   assert.deepEqual(bad.lines, [WIZARD_LINES.usage]);
 });
 
-test('0054 claim 15: devices lists the mics by name with the stamp, and marks the kept one once chosen', async t => {
+test('incantation C62: devices lists the mics by name with the stamp, and marks the kept one once chosen', async t => {
   const r = await wizard(['devices']);
   t.after(r.remove);
   // `listing` is for the voice server, which strips it before the page (GRIM-386): the list with its ids.
@@ -101,7 +101,7 @@ test('0054 claim 15: devices lists the mics by name with the stamp, and marks th
   assert.deepEqual(state.json, { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two' });
 });
 
-test('0054 claim 15: level answers digits alone while the page asks, and ends its capture when it stops asking', async t => {
+test('incantation C62: level answers digits alone while the page asks, and ends its capture when it stops asking', async t => {
   const mic = fakeMic(40, 8000, false);
   const asked = new Promise(done => setTimeout(done, 100));
   const began = Date.now();
@@ -147,7 +147,7 @@ test('GRIM-386: level listed takes the list the voice server sends on stdin when
   assert.deepEqual([gone.code, gone.lines], [1, [WIZARD_LINES.stale]]);
 });
 
-test('0054 claim 15: hear records one line into the named mic and answers its words and language', async t => {
+test('incantation C62: hear records one line into the named mic and answers its words and language', async t => {
   const mic = fakeMic(200);
   let heard;
   let loaded;
@@ -165,7 +165,7 @@ test('0054 claim 15: hear records one line into the named mic and answers its wo
   assert.deepEqual([missing.code, missing.lines], [1, [WIZARD_LINES.hearing]]);
 });
 
-test('0054 claims 16, 29 and 31: play says Wisp\'s hello in the named voice and tells when it sounds, fetches a voice not on disk first, and refuses a voice that is not offered', async t => {
+test('incantation C65 and C66: play says Wisp\'s hello in the named voice and tells when it sounds, fetches a voice not on disk first, and refuses a voice that is not offered', async t => {
   const said = [];
   // A WAV of one second at 24 kHz: the 44-byte header, its rate at byte 24, and 48,000 bytes of samples.
   const wav = Buffer.alloc(44 + 48_000);
@@ -226,7 +226,7 @@ test('0054 claims 16, 29 and 31: play says Wisp\'s hello in the named voice and 
   assert.deepEqual([other.code, other.lines], [1, [WIZARD_LINES.voice]]);
 });
 
-test('0054 claim 29: voices lists all 37 of Phonon\'s English voices, Everly first, each with its language, and every wizard refusal names its next step', async t => {
+test('incantation C65: voices lists all 37 of Phonon\'s English voices, Everly first, each with its language, and every wizard refusal names its next step', async t => {
   const r = await wizard(['voices']);
   t.after(r.remove);
   assert.equal(r.json.kept, null);
