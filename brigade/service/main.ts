@@ -1,7 +1,7 @@
 // The one entry file of the Brigade service (docs/spec/0017-brigade-service.md).
 //
 //   node main.ts [--member=<id>] [--host=codex]  the shim, as a harness starts it
-//   node main.ts launch <folder> <address>  starts the service and exits
+//   node main.ts launch <folder> <address>  starts the service and exits. An older copy's shim runs it too (GRIM-227), so it keeps its meaning across versions
 //   node main.ts service <folder> <address> the service
 //   node main.ts edited                     what Antigravity's hook after an edit runs
 
