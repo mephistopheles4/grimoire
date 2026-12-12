@@ -1,6 +1,7 @@
-import { describe, expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { test } from './test-kit.ts'
 import { advanceLine, commandFile, fullWidth, levelsFile, spokenFile, voiceFile } from './mic-view.ts'
 import { orbSvg, phase } from './mic-svg.ts'
 

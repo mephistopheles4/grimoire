@@ -650,7 +650,7 @@ test('0055 claim 8: wait with no member and nothing in the inbox answers within 
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   let answered;
   const waited = members.call('wait', lead, {}).then(given => (answered = given));
   t.mock.timers.tick(49999);

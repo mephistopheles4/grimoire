@@ -1,6 +1,7 @@
-import { describe, expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { test } from './test-kit.ts'
 import { PHONE_WHY_SAYS, parsePhoneBand, phoneBandLines, phoneFile } from './mic-view.ts'
 import { PHONE_BAND_MS, onNote } from './phone-band.tsx'
 

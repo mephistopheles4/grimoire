@@ -18,9 +18,10 @@
 // tool list, verdict, Desktop tool, processes, environment and host probes
 // answered by the hooks below.
 
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
 import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 
+import { test } from './test-kit.ts'
 import { RECORDED } from './recorded-stats.ts'
 import { QUIET_MAX_MS, WAKE_HEAD } from './lead-relay.ts'
 import { PANE_TOOL, SHOW_TOOL } from './browser-panel.ts'
@@ -1233,7 +1234,7 @@ test('a forced error inside the tool comes back as a refusal, and nothing is wri
   expect(w.text(FILE)).toBeUndefined()
 })
 
-test("a call that outlasts the hook's budget is answered by the engine's .catch, and writes nothing when its turn comes", { timeoutMs: 30000 }, async ($, on) => {
+test("a call that outlasts the hook's budget is answered by the engine's .catch, and writes nothing when its turn comes", async ($, on) => {
   const w = world(on)
   await start($)
   await brigade($)
@@ -3835,7 +3836,11 @@ test('no step and no turn end waits on an engine call: with the clock, the sessi
   })
   on('turn.complete', async (_$: any, e: any) => ({ text: e.answer, usage: undefined }))
   for (let i = 0; i < 40; i++) expect((await raiseStep($)).result.usage).toEqual(usage)
+  // A hook that waits is ended by the engine, at its budget (10 s on 2.1.332, 40 s on 2.1.345), and the turn end then returns the same words.
+  // So the claim needs this bound, which is under either budget; the slowest pass of the whole test seen here was 0.2 s.
+  const begun = performance.now()
   expect((await turnEnd($)).text).toBe('done')
+  expect(performance.now() - begun).toBeLessThan(9000)
 })
 
 test('a plain file at the summary path is overwritten, whatever it holds, with no toast', async ($, on) => {
@@ -6029,9 +6034,7 @@ const lastLive = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'live')
 const lastLiveError = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'liveError').at(-1)?.[1] ?? '""')
 const UNREAD = 'Cannot read the session files.'
 
-// A Windows tail: median 2.67 s, slowest pass 4.52 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
-// 2026-12-07). 45 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
-test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', { timeoutMs: 45_000 }, async ($, on) => {
+test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
   expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
   liveRows(w, [{ name: 'alpha', status: 'idle', sessionId: S1, cwd: 'C:\\work' }])
@@ -6829,7 +6832,7 @@ test('C4: a second load with the pane open resets nothing, offers the tool again
   for (const k of ['picked', 'dismissed', 'reports']) expect(mine(k).at(-1)?.[1]).toBe('[]')
 })
 
-test('C5: the load returns while the first roster read is unanswered, and the pane shows the roster once it is', { timeoutMs: 15000 }, async ($, on) => {
+test('C5: the load returns while the first roster read is unanswered, and the pane shows the roster once it is', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(GOOD) } })
@@ -13870,8 +13873,7 @@ async function movedWorld(on: On, $: any) {
   return { w, seen }
 }
 
-// Its 20 minutes of polls take up to 5 s on a slow Windows machine, so it gets longer than the 5 s of the others.
-test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes', { timeoutMs: 30000 }, async ($, on) => {
+test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes', async ($, on) => {
   const { w, seen } = await movedWorld(on, $)
   expect(prNotes(seen)).toEqual([])
   // The reminder goes a read or two after the move; 15 minutes on from it, it wakes the lead.
