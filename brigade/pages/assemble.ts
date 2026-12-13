@@ -76,9 +76,10 @@ function isAsciiSpaceOnly(s: string): boolean {
 export type HtmlTagBlock = { start: number; end: number; attrs: string; body: string }
 
 export function scanHtmlTagBlocks(html: string, tagName: string): HtmlTagBlock[] {
-  const lower = html.toLowerCase()
-  const openToken = `<${tagName.toLowerCase()}`
-  const closeToken = `</${tagName.toLowerCase()}`
+  const asciiLower = (s: string) => s.replace(/[A-Z]/g, ch => ch.toLowerCase())
+  const lower = asciiLower(html)
+  const openToken = `<${asciiLower(tagName)}`
+  const closeToken = `</${asciiLower(tagName)}`
   const blocks: HtmlTagBlock[] = []
   let pos = 0
   while (pos < html.length) {

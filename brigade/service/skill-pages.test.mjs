@@ -163,6 +163,19 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     const hash = `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
     assert.ok(app.cspMeta.includes(hash), `missing hash ${hash}`);
   }
+
+  // ASCII-only lowercasing in scanHtmlTagBlocks preserves offsets when multi-code-unit uppercase Unicode (\u0130) precedes <script>
+  const uniTemplate = `<!doctype html><html><head><title>İ Unicode</title></head><body><p>İ</p><script>window.__UNICODE=1;</script></body></html>`;
+  const uni = assembleSkillPageBrowser(uniTemplate, {
+    pageId: 'p-uni',
+    wsPort: 45124,
+    skill: 'eagle-eye',
+    title: 'İ Unicode Title',
+    kind: 'eagle-eye',
+  });
+  const expectedUniHash = `'sha256-${createHash('sha256').update('window.__UNICODE=1;', 'utf8').digest('base64')}'`;
+  assert.ok(uni.cspMeta.includes(expectedUniHash), 'İ before <script> must not shift CSP hash offsets');
+  assert.ok(uni.html.includes('<p>İ</p><script>window.__UNICODE=1;</script>'));
 });
 
 test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDRINUSE, enforces Host/Origin/CSP/auth/maxPayload', async () => {
