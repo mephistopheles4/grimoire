@@ -25,7 +25,8 @@ its release pull request. The check fails when either names another version.
   release. Codex 0.173.0 then calls the marketplace up to date and keeps the old
   version until the next merge to `main`, or until `codex plugin add` is run
   again.
-- Installs now trust a tag, and the `main` ruleset does not cover tags. See
+- Installs now trust a tag. A ruleset on `v*` tags blocks moving and deleting
+  one, for every account but an admin's. See
   [Merges and acts](../security/threat-model.md#merges-and-acts).
 - `npx skills` and a plain `git clone` still take `main`.
 
