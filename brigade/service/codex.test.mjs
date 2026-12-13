@@ -26,6 +26,7 @@ const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
 const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
 const PAGES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } };
@@ -132,13 +133,13 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the tools and no 
   for (const capabilities of [{}, ANTIGRAVITY, { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html'] } } }]) {
     lead = await connect(at, { folder });
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: { listChanged: true } });
-    assert.deepEqual(await lead.tools(), TODAY);
-    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'view', ...LOOKS]);
+    assert.deepEqual(await lead.tools(), [...TODAY, ...OF_SKILL_PAGE]);
+    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'view', ...LOOKS, ...OF_SKILL_PAGE]);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
   await lead.ask('initialize', { capabilities: ANTIGRAVITY, clientInfo: { name: 'other' } });
-  assert.deepEqual(await lead.tools(), TODAY);
+  assert.deepEqual(await lead.tools(), [...TODAY, ...OF_SKILL_PAGE]);
   assert.equal(await lead.call('status'), `Refused: ${REFUSALS.codexForm}.`);
 });
 
@@ -223,14 +224,14 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
   const lead = await app();
   assert.deepEqual(lead.greeted.capabilities, { tools: { listChanged: true }, resources: {} });
   const { tools } = await lead.ask('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
+  assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
   const { title, inputSchema, _meta } = tools.find(({ name }) => name === 'open_brigade');
   assert.deepEqual([title, inputSchema.properties, _meta], ['Brigade', {}, { ui: { resourceUri: PAGE }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } }]);
-  for (const name of OF_PANEL) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
+  for (const name of [...OF_PANEL, 'skill_page_sync']) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
-  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, set_roster: own, log_decision: own };
+  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, view: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, set_roster: own, log_decision: own, skill_page_open: own, skill_page_read: reads, skill_page_act: own, skill_page_wait: reads, skill_page_close: own };
   assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : []))), hints);
   assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
 
@@ -276,11 +277,11 @@ test('claim 2: the shim tells the service that replaces its own that the app can
   const lead = shim(['--host=codex']);
   await lead.ask('initialize', { capabilities: PAGES, clientInfo: { name: 'renamed' } });
   const names = async () => (await lead.ask('tools/list')).result.tools.map(tool => tool.name);
-  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
+  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
   await first.close();
   await serve();
   await reachesNext(lead);
-  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
+  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL, ...OF_SKILL_PAGE, 'skill_page_sync']);
   assert.equal((await lead.ask('resources/read', { uri: PAGE })).result.contents[0].uri, PAGE);
 });
 
@@ -464,7 +465,7 @@ test("claim 4: the shim's --host=codex makes a client of any name Codex's, also 
   const first = await serve();
   const lead = shim(['--host=codex']);
   const isCodex = async () => {
-    assert.deepEqual((await lead.ask('tools/list')).result.tools.map(tool => tool.name), TODAY);
+    assert.deepEqual((await lead.ask('tools/list')).result.tools.map(tool => tool.name), [...TODAY, ...OF_SKILL_PAGE]);
     assert.match(await lead.call('status', {}, ofChat(A)), /^You are Brigade lead [0-9a-f]{32}\.(?: Other live leads: [^\n]*\.)? No members\.$/);
     assert.equal(await lead.call('status', {}, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
     assert.equal(await lead.call('status'), `Refused: ${REFUSALS.codexForm}.`);

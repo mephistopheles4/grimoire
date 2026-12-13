@@ -295,8 +295,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs"
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
-which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the
-service's npm install, which its tests answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code adapter and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mjs` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -437,11 +436,7 @@ tests run the page in headless Chrome, and are skipped or fail where the one abo
 `tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, to erasable syntax (no enums, namespaces or parameter properties), so
-Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
-brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
-tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are
-skipped where there is no Chrome; the container has Chromium, so they run there. When you change how a page is opened, or the script that is added to it, also open a
-made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
+Node can strip their types. Skill pages' seams are `brigade/service/skill-pages.ts`, `brigade/service/skill-web.ts`, `brigade/service/skill-page-tools.ts`, `brigade/pages/assemble.ts`, and the pure non-CLI `page.mjs` builders (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`, `skills/groundtrack/scripts/page.mjs`). `brigade/service/skill-pages.test.mjs` tests the service, WebSocket, MCP App sync, Codex vouching, and relay integration; `tests/skill-pages-browser.test.mjs` drives headless Chromium over CDP against all three skills in browser and sandboxed MCP App iframe modes (skipped where there is no Chrome; the container has Chromium, so it runs there). When you change how a page is opened, or `brigade/pages/page-bridge.js`, also open a made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own
 scripts on a small stand-in document, picks its controls by the keys the page

@@ -692,7 +692,7 @@ test('hiring.md names each script under the skill base directory, as a single-qu
   // relative to the working folder, which a stranger's repository can supply.
   const commands = [...md.matchAll(/```text\n(node [^\n]*)\n```/g)];
   assert.ok(commands.length >= 5, 'every command is in a text fence');
-  for (const c of commands) assert.match(c[1], /^node '<skill base directory>\/scripts\/(render|page-link)\.mjs'/);
+  for (const c of commands) assert.match(c[1], /^node '<skill base directory>\/scripts\/render\.mjs'/);
   assert.ok(!/node scripts\//.test(md), 'no command names a script relative to the working folder');
   // Every file of the skill is named under its base directory, kinds.json too.
   for (const m of md.matchAll(/scripts\/[a-z.]+/g)) assert.equal(md.slice(m.index - 23, m.index), '<skill base directory>/', `${m[0]} is named under the skill base directory`);

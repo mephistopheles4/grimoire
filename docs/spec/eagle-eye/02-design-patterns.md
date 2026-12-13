@@ -22,12 +22,14 @@ the chosen set and try a different one. A box can also carry a tour.
 
 ## The person confirms a change to the box in chat
 
-Page edits change the tab's working selection. The send button gives the
-agent the set over the page link, or copies it for the person to paste from
-a standalone file. The agent reads the changed rows back by name and waits
-for the person to confirm the set before editing the box.
+Page edits change the pane or tab's working selection. When hosted via
+`skill_page_open` (in an MCP App pane or on `127.0.0.1` at `/p/<pageId>`),
+the send button delivers the set back to the agent; on a static `.html`
+fallback from `render.mjs`, it copies the restore code for the person to paste
+into chat. The agent reads the changed rows back by name and waits for the
+person to confirm the set before editing the box.
 [Skill procedure](../../../skills/eagle-eye/SKILL.md#when-to-stop-and-ask) ·
-[Page link decision](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md)
+[Skill pages on Brigade MCP](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) (superseding [ADR 0022](../../adr/0022-a-skills-page-may-be-linked-to-its-agent.md))
 
 ## The audit ranks edges for rereading
 

@@ -56,6 +56,18 @@ ENV PATH="$PATH:/opt/claude/package" \
     DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
+# Pinned runtime packages for the Brigade service (@modelcontextprotocol/sdk,
+# @modelcontextprotocol/ext-apps, ws), installed with --ignore-scripts and
+# --omit=optional so athanor's --network=none runs load them without network access.
+COPY deps-package.json /tmp/grimoire-deps/package.json
+COPY deps-package-lock.json /tmp/grimoire-deps/package-lock.json
+RUN mkdir -p /opt/grimoire-deps \
+ && npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix /tmp/grimoire-deps \
+ && mv /tmp/grimoire-deps/node_modules /opt/grimoire-deps/node_modules \
+ && rm -rf /tmp/grimoire-deps \
+ && npm cache clean --force
+ENV GRIMOIRE_DEPS_DIR=/opt/grimoire-deps
+
 # SkillSpector, for the `scan` command: the commit skillspector.pin names, which
 # .github/workflows/skillspector.yml installs too, with its dependencies from
 # skillspector-deps.txt, as wheels held to their sha256. docs/security/scanners.md

@@ -406,6 +406,8 @@ export type Members = {
    * `queue` `{ wait: true }`, which answers within 50 seconds the entries waiting, numbered, or none, or `{ took: <number> }`.
    */
   queue(caller: Caller, lead: string | undefined, engine: Args, signal: AbortSignal): Promise<Answer>
+  /** Enqueues a non-member notice (such as a skill-page submission) into a lead's inbox and wakes its queue. */
+  enqueueLeadNotice(leadId: string, notice: { firstLine: string; text: string; folder?: string }): void
   /** Attaches the Antigravity wake tracker after service startup. */
   setWakes?(wakes: Wakes): void
 }
@@ -2346,6 +2348,19 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     left,
     setWakes(nextWakes) {
       wakes = nextWakes
+    },
+    enqueueLeadNotice(leadId, notice) {
+      const box = inboxOf(leadId)
+      const held: LeadHeld = {
+        text: notice.text,
+        firstLine: notice.firstLine,
+        isPeer: false,
+        n: box.next++,
+        tries: 0,
+        ...(notice.folder === undefined ? {} : { folder: notice.folder }),
+      }
+      box.held.push(held)
+      for (const wake of [...box.waits]) wake()
     },
     reachOf,
     reset: who => reset(who),

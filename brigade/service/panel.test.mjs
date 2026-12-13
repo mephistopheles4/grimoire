@@ -30,6 +30,7 @@ const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } }
 const TODAY = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -99,7 +100,7 @@ test('claim 1: a client that cannot show the panel gets what it got before, and 
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   const stranger = await connect(at, { folder, member: 'nobody' });
   const ofMember = TODAY.filter(name => !['view', 'answer', 'take_over', 'join_as_lead', 'admit', 'restart'].includes(name));
-  for (const [who, params, tools] of [[lead, { capabilities: {} }, TODAY], [member, UI, ofMember], [stranger, UI, ofMember]]) {
+  for (const [who, params, tools] of [[lead, { capabilities: {} }, [...TODAY, ...OF_SKILL_PAGE]], [member, UI, ofMember], [stranger, UI, ofMember]]) {
     assert.deepEqual((await who.ask('initialize', params)).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await who.tools(), tools);
     for (const method of ['resources/list', 'resources/read']) assert.equal((await who.ask(method, { uri: PAGE })).error.code, -32601);
@@ -116,7 +117,7 @@ test('claim 1: an app is told of the panel and its tools, and server/discover is
   for (const capabilities of [UI.capabilities, { 'com.google.antigravity/ui': {} }]) {
     assert.deepEqual((await early.ask('initialize', { capabilities })).capabilities, { tools: { listChanged: true }, resources: {} });
   }
-  assert.deepEqual(await early.tools(), [...TODAY, ...OF_LEAD, ...OF_PAGE]);
+  assert.deepEqual(await early.tools(), [...TODAY, ...OF_LEAD, ...OF_PAGE, ...OF_SKILL_PAGE, 'skill_page_sync']);
 });
 
 // --- the page ---

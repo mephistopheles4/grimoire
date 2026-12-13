@@ -21,7 +21,7 @@ These documents say what each part does today and the intent behind it. See the
 - [groundtrack](groundtrack/01-philosophy.md) — a call graph for a plan or change. See the [patterns](groundtrack/02-design-patterns.md), [modules](groundtrack/03-modules.md) and [claims](groundtrack/04-claims.md).
 - [Eagle-eye](eagle-eye/01-philosophy.md) — coupled decisions in a morphological box. See the [patterns](eagle-eye/02-design-patterns.md), [modules](eagle-eye/03-modules.md) and [claims](eagle-eye/04-claims.md).
 - [contract](contract/01-philosophy.md) — agree the terms for a reusable skill, agent or CLAUDE.md, then build from them. See the [patterns](contract/02-design-patterns.md), [modules](contract/03-modules.md) and [claims](contract/04-claims.md).
-- [Page link](page-link/01-philosophy.md) — joins a page a skill made to the agent that made it. See the [patterns](page-link/02-design-patterns.md), [modules](page-link/03-modules.md) and [claims](page-link/04-claims.md).
+- [Page link](page-link/01-philosophy.md) — hosts interactive skill pages (`eagle-eye`, `contract`, `groundtrack`) on the Brigade MCP service and MCP Apps. See the [patterns](page-link/02-design-patterns.md), [modules](page-link/03-modules.md) and [claims](page-link/04-claims.md).
 - [Checks and release](checks-and-release/01-philosophy.md) — the one command, the local runs, CI, the skill scan and how a release is made. See the [patterns](checks-and-release/02-design-patterns.md), [modules](checks-and-release/03-modules.md) and [claims](checks-and-release/04-claims.md).
 
 ## A part's four documents

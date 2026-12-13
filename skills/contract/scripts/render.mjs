@@ -17,23 +17,33 @@
 // two. The page's logic, the block check included, sits in interview.js; this
 // script requires it, so the page and the script run one copy.
 
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
+import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import {
+  VERSION,
+  SCRATCH,
+  FILES,
+  MARKER,
+  sha256,
+  escaped,
+  homes,
+  pathFault,
+  named,
+  kindsBytes,
+  unfence,
+  inScratch,
+  inWorkTree,
+  defaultParent,
+  readJsonData,
+  renderStaticHtml,
+  validateContractAnswers,
+} from './page.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const Interview = createRequire(import.meta.url)(resolve(here, 'interview.js'));
-
-/** The script's own version: the contract skill's version it ships with. */
-const VERSION = '0.20.0';
-
-/** SHA-256 over the exact bytes of a file, as the page and the block carry it.
- *  It binds a block to its draft and its kinds table, and proves nothing
- *  about who made either. */
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const USAGE =
   'usage:\n' +
@@ -51,10 +61,6 @@ const USAGE =
  * character, each character Unicode draws as nothing, and the line and
  * paragraph separators as a `\uXXXX` escape: a string cannot split a line,
  * fake a refusal, move the cursor or hide text. */
-const UNSAFE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}]/gu;
-const unit = u => `\\u${u.toString(16).padStart(4, '0')}`;
-const escaped = s => s.replace(UNSAFE, c => [...c].map(ch => unit(ch.charCodeAt(0)) + (ch.length > 1 ? unit(ch.charCodeAt(1)) : '')).join(''));
-/** A line to standard error: refusals and the `ok:` line. */
 const say = line => console.error(escaped(line));
 /** A refusal: what failed, then on a `NEXT:` line what to do instead
  *  (AGENTS.md, "Refusals"). */
@@ -65,97 +71,20 @@ const refuse = (what, next) => {
 /** A line to standard output: warnings, the change list and the push-back list. */
 const tell = line => console.log(escaped(line));
 
-/* The home folders a draft string is checked against: this account's, and
- * the folder that holds it followed by a separator, so another account's home
- * on the same layout is found too, unless that folder is the file system's
- * root. Read from the system, never written in a shipped file. */
-const homes = () => {
-  const home = homedir();
-  if (!home) return { homes: [], fold: false };
-  const up = dirname(home);
-  const list = [home];
-  if (up !== parse(up).root) list.push(up + sep);
-  return { homes: list, fold: process.platform === 'win32' };
-};
-
-/* A path the script is given. Every path in a command is single-quoted, and a
- * quote mark inside is written for the shell (hiring.md), so a home folder such
- * as O'Brien works. A control character could still split the command, and no
- * quoting holds it: hiring.md refuses such a path before composing a command,
- * and the script refuses it again. */
-const pathFault = p => (/\p{Cc}/u.test(p) ? 'a control character' : null);
-
-/* The file a `cannot read` line names: as given, with a home folder shortened
- * to `~`, so the user name stays off the line. */
-const named = file => {
-  const home = homedir();
-  if (!home || !isAbsolute(file)) return file;
-  // A fold that keeps the length, so the slice below cuts where it matched.
-  const fold = process.platform === 'win32' ? Interview.folded : s => s;
-  if (fold(file) === fold(home)) return '~';
-  return fold(file).startsWith(fold(home + sep)) ? `~${file.slice(home.length)}` : file;
-};
-
 /** A draft or a block read from disk: its bytes and its parsed value, or the
  *  exit code after saying why not. `label` names it in every line. The size
  *  limit is checked before the file is read. A file that is not JSON is named
  *  with where it broke and none of its text: the parser's message can quote
  *  it. */
 function readJson(file, label, strip = s => s) {
-  let bytes;
-  try {
-    const size = statSync(file).size;
-    if (size > Interview.LIMITS.bytes) {
-      say(`${label}: file: larger than the limit of ${Interview.LIMITS.bytes.toLocaleString('en-US')} bytes`);
-      refuse(`${label}: 1 refusal(s)`, `Make the ${label} smaller than the limit, then run the command again.`);
-      return { code: 1 };
-    }
-    bytes = readFileSync(file);
-  } catch (e) {
-    refuse(`cannot read ${named(file)}: ${e.code || e.name}`, `Check that the ${label} is at that path and readable, then run the command again.`);
-    return { code: 2 };
+  const res = readJsonData(file, label, strip);
+  if (!res.ok) {
+    for (const line of res.lines) say(line);
+    refuse(res.error, res.next);
+    return { code: res.code };
   }
-  try {
-    return { bytes, value: JSON.parse(strip(bytes.toString('utf8'))) };
-  } catch (e) {
-    const at = e instanceof SyntaxError && /\(line (\d+) column (\d+)\)/.exec(e.message);
-    refuse(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`, `Fix the ${label}'s JSON there, then run the command again.`);
-    return { code: 2 };
-  }
+  return { bytes: res.bytes, value: res.value };
 }
-
-const kindsBytes = () => readFileSync(resolve(here, 'kinds.json'));
-
-/* -- the scratch folder -----------------------------------------------------
- *
- * One interview's draft, page and answers file live in a folder this script
- * makes, named `contract-interview-` and 16 random lowercase hex digits. The
- * script sets no file mode in it or on it. */
-const SCRATCH = /^contract-interview-[0-9a-f]{16}$/;
-const FILES = { page: 'interview.html', answers: 'answers.json', fill: 'fill.txt', draft: 'draft.interview.json' };
-const inScratch = file => SCRATCH.test(basename(dirname(resolve(file))));
-
-/** The folder a new scratch folder goes in when the person names none: the
- *  per-user temp folder on Windows and macOS, and on Linux and other POSIX
- *  systems a cache folder of the account's own, never a shared /tmp. */
-function defaultParent() {
-  if (process.platform === 'win32' || process.platform === 'darwin') return tmpdir();
-  const cache = process.env.XDG_CACHE_HOME || join(homedir(), '.cache');
-  const dir = join(cache, 'contract-interview');
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-  }
-  return dir;
-}
-
-/** The git work tree a folder sits in, found by a `.git` entry in it or any
- *  folder above it. A linked worktree holds a `.git` file, not a folder. */
-const inWorkTree = folder => {
-  for (let dir = resolve(folder); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, '.git'))) return true;
-    if (dirname(dir) === dir) return false;
-  }
-};
 
 function newFolder(parentArg) {
   const parent = parentArg === undefined ? defaultParent() : resolve(parentArg);
@@ -210,10 +139,9 @@ function clean(folder, withDraft) {
 /* A sent block is the file that the page link keeps, and a pasted one is
  * written verbatim, fence and all. One surrounding code fence is stripped;
  * anything else is read as the block. */
-const unfence = text => {
-  const m = /^\s*```[A-Za-z]*\r?\n([\s\S]*?)\r?\n```\s*$/.exec(text);
-  return m ? m[1] : text;
-};
+function page(draft, draftBytes, opts) {
+  return renderStaticHtml({ data: draft, draftBytes, site: opts.site, shared: opts.shared, folder: opts.folder });
+}
 
 /** `--answers`: check a block against its draft, then print the change list,
  *  the push-back list and the warnings. */
@@ -222,125 +150,16 @@ function answers(draftFile, blockFile, shared) {
   if (!d.bytes) return d.code;
   const b = readJson(blockFile, 'block', unfence);
   if (!b.bytes) return b.code;
-  const kb = kindsBytes();
-  const kinds = JSON.parse(kb.toString('utf8'));
-  const draftCheck = Interview.checkDraft(d.value, kinds, homes());
-  if (draftCheck.refusals.length) {
-    for (const [path, why] of draftCheck.refusals) say(`draft: ${path}: ${why}`);
-    refuse(`draft: ${draftCheck.refusals.length} refusal(s)`, 'Fix the draft where each line above says, and check it with --check.');
+  const res = validateContractAnswers({ draftData: d.value, draftBytes: d.bytes, blockData: b.value, shared });
+  if (!res.ok) {
+    const lines = res.error.split('\n');
+    for (const line of lines.slice(0, -1)) console.error(line);
+    refuse(lines.at(-1), res.next);
     return 1;
   }
-  const { refusals } = Interview.checkBlock(b.value, d.value, kinds, { draft: sha256(d.bytes), kinds: sha256(kb) });
-  if (refusals.length) {
-    for (const [path, why] of refusals) say(`block: ${path}: ${why}`);
-    refuse(`block: ${refusals.length} refusal(s)`, 'Copy the block again from the page, or send it again, then run the command again.');
-    return 1;
-  }
-  const { changes, pushback, warnings } = Interview.readBack(b.value, d.value, kinds, { ...homes(), shared });
-  tell('Changes:');
-  for (const line of changes.length ? changes : ['  none']) tell(line);
-  tell('Push back on:');
-  for (const line of pushback.length ? pushback : ['  none']) tell(line);
-  for (const [name, why] of warnings) tell(`warning: ${name}: ${why}`);
-  const h = homes();
-  say(`ok: the block matches its draft, sha256 ${sha256(d.bytes)} — ${Interview.quoted(d.value.title, h.homes, h.fold)}`);
+  for (const line of res.stdoutLines) console.log(line);
+  console.error(res.okLine);
   return 0;
-}
-
-/* -- the page ----------------------------------------------------------------
- *
- * One self-contained file: the template, Vellum's stylesheet,
- * behaviours and fonts as data, the module and the draft, with nothing loaded from the network. */
-
-/** The page's first line. `--out` overwrites a file only when its first line
- *  is this one, so it never replaces a page or file it did not write. A
- *  comment after the doctype keeps the page in standards mode. */
-const MARKER = "<!doctype html><!-- the contract skill's interview page, written by render.mjs -->";
-
-/* Vellum's faces: each file holds every weight, and each is given the range
- * Vellum declares for it, so a character outside it falls to the system's. */
-const LATIN =
-  'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, ' +
-  'U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
-const FONTS = [
-  ['Archivo', 'archivo-latin.woff2'],
-  ['Public Sans', 'public-sans-latin.woff2'],
-  ['Chivo Mono', 'chivo-mono-latin.woff2'],
-];
-
-const cspHash = text => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
-
-/** The page for a draft that passed its check. `opts.folder` is the scratch
- *  folder's name, or null; `opts.site` and `opts.shared` are the flags. */
-function page(draft, draftBytes, opts) {
-  const assets = resolve(here, '..', 'assets');
-  const template = readFileSync(join(assets, 'template.html'), 'utf8');
-  const kb = kindsBytes();
-  // The module ends with its Node export line, which the page has no use for.
-  const moduleSource = readFileSync(resolve(here, 'interview.js'), 'utf8').replace(/\nif \(typeof module[^\n]*\n?$/, '\n');
-  /* The Vellum design system, vendored whole: assets/VELLUM.md names the
-   * commit, and a test holds each file to its hash. */
-  const vellum = readFileSync(join(assets, 'vellum.bundle.css'), 'utf8');
-  const behaviours = readFileSync(join(assets, 'vellum.behaviours.js'), 'utf8');
-  const faces = FONTS.map(([family, file]) => {
-    const b64 = readFileSync(join(assets, file)).toString('base64');
-    return `@font-face{font-family:'${family}';font-style:normal;font-weight:100 900;font-display:block;unicode-range:${LATIN};src:url(data:font/woff2;base64,${b64}) format('woff2')}`;
-  }).join('\n');
-
-  /* JSON inside a script block: every "<" is written as its escape, so no
-   * draft string can close the block or open a comment in it. A script reads
-   * the escape as "<". */
-  const data = JSON.stringify({
-    draft,
-    kinds: JSON.parse(kb.toString('utf8')),
-    hashes: { draft: sha256(draftBytes), kinds: sha256(kb) },
-    site: opts.site,
-    shared: opts.shared,
-    folder: opts.folder,
-  }).replace(/</g, '\\u003c');
-
-  /* The policy line comes before every slot, so the template splits there:
-   * the head above it holds no slot, and everything below is filled first and
-   * then hashed. */
-  const [head, tail] = template.split('/*CSP*/');
-  if (tail === undefined || /\/\*[A-Z]+\*\//.test(head)) throw new Error('template: the policy slot must come before every other slot');
-
-  /* One pass, with function replacements. A string replacement reads $& and
-   * its kin as patterns, so draft text holding one would splice in a slab of
-   * the template; filling slot after slot would let a title that spells a
-   * later slot take that slot's fill. One regex over the template fills each
-   * slot where the template has it, and never searches what a fill put in. */
-  const fills = {
-    '/*TITLE*/': () => draft.title.replace(/[<>&]/g, ''),
-    '/*VELLUM*/': () => vellum,
-    '/*BEHAVIOURS*/': () => behaviours,
-    '/*FONTS*/': () => faces,
-    '/*DATA*/': () => data,
-    '/*MODULE*/': () => moduleSource,
-  };
-  const filled = tail.replace(/\/\*(?:TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\//g, slot => fills[slot]());
-
-  /* The content security policy: nothing from the network, the page's own
-   * scripts and styles allowed by their hashes, fonts and images from inline
-   * data only. The template uses no style attribute and no inline handler. */
-  const hashesOf = tag => [...filled.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map(m => cspHash(m[1]));
-  // The policy hashes what the filled page holds, so it would allow a block a
-  // fill slipped in. A page whose script and style blocks are not exactly the
-  // template's own is never written.
-  const blocks = (text, tag) => (text.match(new RegExp(`<${tag}\\b`, 'gi')) || []).length;
-  for (const tag of ['script', 'style']) {
-    if (blocks(filled, tag) !== blocks(tail, tag)) throw new Error(`template: the filled page holds ${blocks(filled, tag)} ${tag} blocks, not the template's ${blocks(tail, tag)}`);
-  }
-  const csp = [
-    "default-src 'none'",
-    `script-src ${hashesOf('script').join(' ')}`,
-    `style-src ${hashesOf('style').join(' ')}`,
-    'font-src data:',
-    'img-src data:',
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join('; ');
-  return head + csp + filled;
 }
 
 /** The first line of a file, read from its first bytes only. */

@@ -38,6 +38,7 @@ const WINDOWS = process.platform === 'win32';
 const TOOLS = [
   'start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume',
   'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart',
+  'skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close',
 ];
 
 // For the tests that wait for a service to end: one that never does fails them.
@@ -219,7 +220,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   await until('the shared service has ended', async () => !(await answers(owners[0])), IDLE_MS + 500);
   const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
   assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);
-  const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
+  const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...(env.GRIMOIRE_DEPS_DIR ? ['GRIMOIRE_DEPS_DIR'] : []), ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
   const chat = shimOf(args, short, join(copies.codex, cwd));
   assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
   // A call with none of Codex's marks is refused, so the registration made it Codex's.

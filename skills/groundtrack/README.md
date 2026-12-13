@@ -93,8 +93,12 @@ can:
   run and a move, frames one region, and says what it is and what you see in
   it now. The arrow keys step it; escape ends it.
 
-The page makes no network request. Three monospace faces ship with the skill
-and are inlined into it.
+The static `--out` page makes no network request. Three monospace faces ship with
+the skill and are inlined into it. When opened through the Brigade MCP service
+(`skill_page_open`), the page runs inside your app's MCP App pane or on
+`127.0.0.1` (`skill-web.ts`) so you can send a view and optional note back to
+your agent and ask the agent to step moves, views, tabs, layers, or tour stops
+live.
 
 ## Run the renderer by hand
 
@@ -125,6 +129,7 @@ second artifact that can silently disagree with the first is not worth having.
 | --- | --- |
 | [`SKILL.md`](SKILL.md) | The skill. The prose an agent follows. |
 | [`scripts/render.mjs`](scripts/render.mjs) | The renderer, the validator, and the text output. |
+| [`scripts/page.mjs`](scripts/page.mjs) | The non-CLI builder shared between `render.mjs` and the Brigade MCP skill-page host (`skill_page_*` and MCP Apps). |
 | [`scripts/groundtrack.js`](scripts/groundtrack.js) | The one module the page and the tests both run. |
 | [`references/flightpath-file.md`](references/flightpath-file.md) | The shape of a flightpath file. |
 | [`references/writing-traces.md`](references/writing-traces.md) | How to write a trace, and the two mistakes measurement says you will make. |

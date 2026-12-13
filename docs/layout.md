@@ -10,7 +10,9 @@ the checkout's own code, on a Brigade service of its own, for a live try in a br
 Claude Desktop's Browser pane. `skills/groundtrack/scripts/` holds that skill's renderer and the one
 module it inlines into the page. `skills/contract/scripts/` holds the contract
 skill's interview script, the one module it shares with the hiring page,
-the kinds table both read, and its copy of `page-link.mjs`. `skills/incantation/scripts/` holds
+the kinds table both read, and its non-CLI `page.mjs` builder shared with the
+Brigade MCP skill-page host (`skills/eagle-eye/lib/page.mjs` and
+`skills/groundtrack/scripts/page.mjs` do the same). `skills/incantation/scripts/` holds
 that skill's scripts. The path says which.
 
 ## `docs/decisions/`

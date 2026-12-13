@@ -232,28 +232,91 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
    that holds it. */
 const D = /*DATA*/;
 const draft = D.draft;
-const kinds = D.kinds;
-const hashes = D.hashes;
+let render;
+((initD, initDraft) => {
+let D = initD;
+let draft = initDraft;
+let kinds = D.kinds;
+let hashes = D.hashes;
 const PARTS = kinds.parts;
-const KIND = new Map(kinds.kinds.map(k => [k.id, k]));
-const QUESTION = new Map(draft.questions.map(q => [q.clause, q]));
-const DRAFTED = new Map();
-for (const part of PARTS) for (const c of draft.parts[part]) DRAFTED.set(c.id, { c, part });
-const PLAIN = draft.type === 'CLAUDE.md';
-const FRAME = PLAIN ? 'plain' : 'hiring';
-const ASKED = new Set(kinds.levels[draft.level]);
+let activeParts = PARTS;
+let KIND = new Map(kinds.kinds.map(k => [k.id, k]));
+let QUESTION = new Map(draft.questions.map(q => [q.clause, q]));
+let DRAFTED = new Map();
+for (const part of activeParts) for (const c of draft.parts[part]) DRAFTED.set(c.id, { c, part });
+let PLAIN = draft.type === 'CLAUDE.md';
+let FRAME = PLAIN ? 'plain' : 'hiring';
+let ASKED = new Set(kinds.levels[draft.level]);
 /* Kinds the letter carries even without a question: the name, the job, why
    we are hiring, and great work. Every clause with a question is a term of the
    letter too; every other clause sits in its kind's schedule. */
 const LETTER_KINDS = new Set(['name', 'job', 'why', 'example']);
-const HEADS = PLAIN
-  ? Object.fromEntries(PARTS.map(p => [p, p]))
+let HEADS = PLAIN
+  ? Object.fromEntries(activeParts.map(p => [p, p]))
   : { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation' };
+function bindDraft(nextD) {
+  D = nextD;
+  draft = D.draft;
+  kinds = D.kinds;
+  hashes = D.hashes;
+  activeParts = kinds.parts;
+  KIND = new Map(kinds.kinds.map(k => [k.id, k]));
+  QUESTION = new Map(draft.questions.map(q => [q.clause, q]));
+  DRAFTED = new Map();
+  for (const part of activeParts) for (const c of draft.parts[part]) DRAFTED.set(c.id, { c, part });
+  PLAIN = draft.type === 'CLAUDE.md';
+  FRAME = PLAIN ? 'plain' : 'hiring';
+  ASKED = new Set(kinds.levels[draft.level]);
+  HEADS = PLAIN
+    ? Object.fromEntries(activeParts.map(p => [p, p]))
+    : { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation' };
+}
 
 /* The store: the browser's local storage on a page opened from disk, and
    nothing on the published example. Any read or write may throw; the module
-   survives that, and so does this. */
+   survives that, and so does this. In an opaque hosted iframe where
+   localStorage is unavailable, an in-memory Map-backed Storage shim holds
+   answers and syncs through pageLink.saveState. */
 const store = D.site ? null : (() => { try { const s = window.localStorage; void s.length; return s; } catch (e) { return null; } })();
+const INTERVIEW_PREFIX = 'contract-interview:';
+const memMap = new Map();
+const memStore = {
+  get length() { return memMap.size; },
+  key(i) { return Array.from(memMap.keys())[i] ?? null; },
+  getItem(k) { return memMap.has(k) ? memMap.get(k) : null; },
+  setItem(k, v) { memMap.set(String(k), String(v)); },
+  removeItem(k) { memMap.delete(String(k)); },
+  clear() { memMap.clear(); },
+};
+const activeStore = () => (D.site ? null : (store || (window.pageLink?.on ? memStore : null)));
+function snapshotStore() {
+  const st = activeStore();
+  if (!st) return null;
+  const entries = Object.create(null);
+  try {
+    for (let i = 0; i < st.length; i++) {
+      const k = st.key(i);
+      if (typeof k === 'string' && k.startsWith(INTERVIEW_PREFIX)) {
+        const v = st.getItem(k);
+        if (typeof v === 'string') entries[k] = v;
+      }
+    }
+  } catch (e) {}
+  return { entries };
+}
+function applyStoreSnapshot(snap) {
+  const st = activeStore();
+  if (!st) return;
+  const entries = snap && typeof snap === 'object' && snap.entries && typeof snap.entries === 'object' ? snap.entries : null;
+  if (!entries) return;
+  for (const k of Object.keys(entries)) {
+    if (!k.startsWith(INTERVIEW_PREFIX)) continue;
+    const v = entries[k];
+    if (typeof v === 'string') {
+      try { st.setItem(k, v); } catch (e) {}
+    }
+  }
+}
 
 const S = {
   answers: new Map(),
@@ -285,18 +348,21 @@ const describe = id => {
   if (!d) return id;
   return `${KIND.get(d.c.kind).kind} (${id})`;
 };
-{
-  const rd = Interview.redraft(store, draft, kinds, hashes, { shared: D.shared });
+function hydrateFromStore() {
+  notes.length = 0;
+  const st = activeStore();
+  const rd = Interview.redraft(st, draft, kinds, hashes, { shared: D.shared });
   if (rd.adopted.length) notes.push(['Carried over from the earlier draft, unchanged:', rd.adopted.map(describe)]);
   if (rd.dropped.length) notes.push(['Dropped, because the clause, the option you picked or the reason you tapped changed:', rd.dropped.map(describe)]);
   if (rd.note) notes.push([rd.note, []]);
-  const rs = Interview.restore(store, draft, kinds, hashes);
+  const rs = Interview.restore(st, draft, kinds, hashes);
   S.answers = rs.state.answers;
   S.edits = rs.state.edits;
   if (rs.count) notes.push([`${rs.count} ${rs.count === 1 ? 'answer came' : 'answers came'} back from this browser. Each shows a dotted line, even as you type in it, until you press its Keep; Agree or a new pick replaces it.`, []]);
   if (rs.state.edits.length) notes.push([`${rs.state.edits.length} ${rs.state.edits.length === 1 ? 'change' : 'changes'} to the schedules came back too, each with a dotted edge. Keep each one below, or it stays a proposal.`, []]);
   if (rs.dropped) notes.push(['Answers saved in this browser did not fit this draft, so they were dropped.', []]);
 }
+hydrateFromStore();
 
 /* -- small helpers ------------------------------------------------------------ */
 const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -359,7 +425,10 @@ let cleared = false;
 function persist() {
   if (cleared && !S.answers.size && !S.edits.length) return;
   if (cleared) { cleared = false; disarmUndo(); }
-  Interview.save(store, draft, kinds, hashes, S);
+  Interview.save(activeStore(), draft, kinds, hashes, S);
+  if (window.pageLink?.on && typeof window.pageLink.saveState === 'function') {
+    window.pageLink.saveState(snapshotStore());
+  }
 }
 /** A change that redraws the page. */
 function act(fn) {
@@ -458,7 +527,7 @@ function kindOrder(part) {
 /** Every schedule, in page order, each with its letter. */
 function schedules() {
   const out = [];
-  for (const part of PARTS) for (const k of kindOrder(part)) {
+  for (const part of activeParts) for (const k of kindOrder(part)) {
     const entries = V.parts.get(part).filter(x => x.kind.id === k && !inLetter(x));
     if (entries.length) out.push({ part, kind: KIND.get(k), entries, key: `${part}/${k}` });
   }
@@ -496,7 +565,7 @@ function putCaret(el, [from, to]) {
 /** Redraw everything, and put the focus back on the element that had it. The
  *  agent can press something while the person types: the caret then stays
  *  where they type, and does not go where the press would take it. */
-function render() {
+render = function render() {
   const active = document.activeElement && document.activeElement.pageKey;
   const sel = active && caretOf(document.activeElement);
   refreshers.length = 0;
@@ -603,7 +672,7 @@ function noticesEl() {
   const box = h('section', { class: 'notices fade-in', id: 'notices', aria: { label: 'Notices' } });
   if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
   else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
-  if ('pageLink' in window) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
+  if (window.pageLink?.on) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
   box.append(h('p', null, 'Dictation sends your speech to your system\'s maker. A copied block stays on your clipboard, and in its history or sync if you turned them on. Your browser\'s online spell check, if on, sends what you type.'));
   return box;
 }
@@ -658,8 +727,11 @@ function resetButton() {
       }
       const had = S.answers.size + S.edits.length > 0;
       const before = { answers: new Map([...S.answers].map(([k, v]) => [k, { ...v }])), edits: S.edits.map(e => ({ ...e })), own: new Set(S.own), picked: new Map(S.picked) };
-      Interview.forget(store, draft);
+      Interview.forget(activeStore(), draft);
       cleared = true;
+      if (window.pageLink?.on && typeof window.pageLink.saveState === 'function') {
+        window.pageLink.saveState(null, { reset: true, cleared: true });
+      }
       S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
       notes.length = 0;
       S.status = 'Reset: every answer is cleared from this page, and from what this browser keeps for its address.';
@@ -725,7 +797,7 @@ function letter() {
   /* The letter is prose: each part one paragraph, or one per kind where a
    * kind has a lead-in of its own, each term a blank inside it. A part with
    * no terms in the letter still points to its schedules. */
-  for (const part of PARTS) {
+  for (const part of activeParts) {
     const terms = V.parts.get(part).filter(x => inLetter(x) && !(x.kind.id === 'name' && !PLAIN && !QUESTION.has(x.id)));
     const refs = all.filter(s => s.part === part);
     if (!terms.length && !refs.length) continue;
@@ -1086,7 +1158,7 @@ function schedulesSheet() {
   const sheet = h('section', { class: 'vl-sheet vl-sheet--fanned', aria: { label: 'Schedules attached to the letter' } });
   sheet.append(h('div', { class: 'doc-head' }, h('h2', { class: 'vl-h3', tabIndex: -1, key: 'sheet-head' }, 'Schedules attached to the letter')));
   const all = schedules();
-  for (const part of PARTS) {
+  for (const part of activeParts) {
     if (part === 'why') continue; // its one term is in the letter
     const box = h('div', { class: 'sched-part' }, h('h3', null, HEADS[part]));
     const mine = all.filter(s => s.part === part);
@@ -1308,7 +1380,13 @@ function signing() {
    * block and selects it. */
   const send = h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--on', key: 'send', data: { send: '' }, on: { click: async () => {
     says('');
-    if (window.pageLink?.on && await window.pageLink.send(block)) return;
+    if (window.pageLink?.on) {
+      const res = await window.pageLink.send(block, { kind: 'contract', block });
+      if (res === true || (res && typeof res === 'object' && res.ok)) {
+        says('Sent to your agent.');
+        return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(block);
       says('Copied. Paste it in the chat.');
@@ -1336,6 +1414,79 @@ function signing() {
     h('div', { class: 'group' }, send),
     fold);
 }
+
+window.__skillPageHost = {
+  getState() {
+    return {
+      name: draft.name,
+      type: draft.type,
+      level: draft.level,
+      signing: S.signing,
+      all: S.all,
+      step: S.step,
+      open: S.open,
+      modal: S.modal,
+      schedOpen: [...S.schedOpen],
+      answers: Array.from(S.answers.entries(), ([id, a]) => [id, { ...a }]),
+      edits: S.edits.map(e => ({ ...e })),
+      own: [...S.own],
+      picked: [...S.picked],
+      tally: Interview.tally(draft, S),
+      entries: snapshotStore()?.entries || null,
+    };
+  },
+  setState(next) {
+    if (!next || typeof next !== 'object') return;
+    if (next.entries && typeof next.entries === 'object') {
+      applyStoreSnapshot(next);
+      hydrateFromStore();
+    }
+    if (Array.isArray(next.answers)) S.answers = new Map(next.answers);
+    if (Array.isArray(next.edits)) S.edits = next.edits.map(e => ({ ...e }));
+    if (Array.isArray(next.own)) S.own = new Set(next.own);
+    if (Array.isArray(next.picked)) S.picked = new Map(next.picked);
+    if (Array.isArray(next.schedOpen)) S.schedOpen = new Set(next.schedOpen);
+    if (typeof next.signing === 'boolean') S.signing = next.signing;
+    if (typeof next.all === 'boolean') S.all = next.all;
+    if (next.step === null || Number.isInteger(next.step)) S.step = next.step;
+    if (next.open === null || typeof next.open === 'string') S.open = next.open;
+    if (next.modal === null || typeof next.modal === 'string') S.modal = next.modal;
+    render();
+  },
+  onReload(arg) {
+    const newD = arg && arg.data && arg.data.draft ? arg.data : (arg && arg.draft ? arg : null);
+    if (!newD || typeof newD !== 'object' || !newD.draft) return;
+    if (!cleared && (S.answers.size || S.edits.length)) {
+      Interview.save(activeStore(), draft, kinds, hashes, S);
+    }
+    bindDraft(newD);
+    cleared = false;
+    disarmUndo();
+    S.open = null;
+    S.modal = null;
+    S.renaming = null;
+    S.rekinding = null;
+    S.adding = null;
+    S.step = null;
+    S.signing = false;
+    S.own = new Set();
+    S.picked = new Map();
+    hydrateFromStore();
+    render();
+  },
+  onHydrateState(savedSnapshot) {
+    if (!savedSnapshot || typeof savedSnapshot !== 'object') return;
+    if (savedSnapshot.cleared) return;
+    if (savedSnapshot.entries && typeof savedSnapshot.entries === 'object') {
+      if (!store || (!S.answers.size && !S.edits.length)) {
+        applyStoreSnapshot(savedSnapshot);
+        hydrateFromStore();
+        render();
+      }
+    }
+  },
+};
+})(D, draft);
 
 render();
 </script>

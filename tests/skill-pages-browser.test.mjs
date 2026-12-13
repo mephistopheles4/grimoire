@@ -1,0 +1,740 @@
+// End-to-end headless Chromium + MCP stdio integration suite for GRIM-465 (M3).
+// Drives the real skill `page.mjs` builders, real `assemble.ts`, real `skill-web.ts`,
+// real `skill-pages.ts`, real `skill-page-tools.ts`, and `/usr/bin/chromium` over CDP.
+// Uses event-driven waits and injected short service timeouts (zero multi-second sleeps).
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, afterEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { loadBrigadeDeps } from '../brigade/service/deps.ts';
+import { DEFAULTS } from '../brigade/service/names.ts';
+import { startService } from '../brigade/service/service.ts';
+import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
+import { connect, standIn } from '../brigade/service/stand-in.mjs';
+import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
+import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
+import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
+
+const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
+const EXAMPLE_CONTRACT = join(ROOT, 'skills', 'contract', 'examples', 'release-notes.interview.json');
+const EXAMPLE_FLIGHTPATH = join(ROOT, 'skills', 'groundtrack', 'examples', 'greet.flightpath.json');
+
+const CHROMES = [
+  process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+];
+const chrome = CHROMES.find(p => p && existsSync(p));
+const IN_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+
+const deps = await loadBrigadeDeps();
+const WebSocketClient = deps.ws.WebSocket;
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'spb-')));
+let seq = 0;
+const nextDir = () => {
+  const dir = join(work, `run-${seq++}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+const cleanups = [];
+let stopChrome = null;
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop();
+    await fn?.();
+  }
+});
+after(async () => {
+  await stopChrome?.();
+  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+async function until(fn, timeoutMs = 10_000, msg = 'timed out waiting for condition') {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr;
+  while (Date.now() < deadline) {
+    try {
+      const val = await fn();
+      if (val) return val;
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise(r => setTimeout(r, 25));
+  }
+  throw new Error(lastErr ? `${msg}: ${lastErr.message}` : msg);
+}
+
+let chromePromise;
+async function getBrowser() {
+  assert.ok(chrome, 'the runner has a Chrome');
+  return (chromePromise ??= (async () => {
+    const profile = join(work, 'chrome-profile');
+    mkdirSync(profile, { recursive: true });
+    const child = spawn(
+      chrome,
+      ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+      { stdio: 'ignore' },
+    );
+    const exited = new Promise(done => child.once('exit', done));
+    const portFile = join(profile, 'DevToolsActivePort');
+    const portLines = await until(() => {
+      if (!existsSync(portFile)) return null;
+      const lines = readFileSync(portFile, 'utf8').split(/\r?\n/);
+      return lines[0] && lines[1] ? lines : null;
+    }, 15_000, 'Chrome DevToolsActivePort did not appear');
+
+    const socket = new WebSocketClient(`ws://127.0.0.1:${portLines[0]}${portLines[1]}`);
+    await new Promise((resolveOpen, rejectOpen) => {
+      socket.once('open', resolveOpen);
+      socket.once('error', rejectOpen);
+    });
+    stopChrome = async () => {
+      try { socket.close(); } catch {}
+      try { child.kill(); } catch {}
+      await exited;
+    };
+
+    let nextId = 0;
+    const pending = new Map();
+    const events = [];
+    socket.on('message', raw => {
+      const msg = JSON.parse(String(raw));
+      if (msg.id && pending.has(msg.id)) {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) p.reject(new Error(msg.error.message));
+        else p.resolve(msg.result ?? {});
+      } else {
+        events.push(msg);
+      }
+    });
+    const cdp = (method, params = {}, sessionId) =>
+      new Promise((resolveCall, rejectCall) => {
+        const id = ++nextId;
+        pending.set(id, { resolve: resolveCall, reject: rejectCall });
+        socket.send(JSON.stringify({ id, method, params, sessionId }));
+      });
+
+    return async url => {
+      const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+      const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+      const exceptions = [];
+      const consoleErrors = [];
+      const contexts = [];
+      let mainFrameId = null;
+      let childSessionId = null;
+      const onMessage = raw => {
+        const msg = JSON.parse(String(raw));
+        if (msg.method === 'Target.attachedToTarget' && msg.sessionId === sessionId && msg.params?.targetInfo?.type === 'iframe') {
+          childSessionId = msg.params.sessionId;
+          void cdp('Runtime.enable', {}, childSessionId);
+          return;
+        }
+        if (msg.sessionId !== sessionId && msg.sessionId !== childSessionId) return;
+        if (msg.sessionId === sessionId && msg.method === 'Runtime.executionContextCreated' && msg.params?.context) {
+          contexts.push(msg.params.context);
+        }
+        if (msg.method === 'Runtime.exceptionThrown') {
+          exceptions.push(msg.params?.exceptionDetails?.exception?.description || msg.params?.exceptionDetails?.text || 'exception');
+        }
+        if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
+          consoleErrors.push((msg.params.args || []).map(a => a.value ?? a.description ?? '').join(' '));
+        }
+      };
+      socket.on('message', onMessage);
+      try {
+        await cdp('Runtime.enable', {}, sessionId);
+        await cdp('Network.enable', {}, sessionId);
+        await cdp('Page.enable', {}, sessionId);
+        await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
+        const ft = await cdp('Page.getFrameTree', {}, sessionId);
+        mainFrameId = ft?.frameTree?.frame?.id || null;
+        let onMsg;
+        let onSocketClose;
+        const loaded = new Promise((resolveLoad, rejectLoad) => {
+          onMsg = raw => {
+            const msg = JSON.parse(String(raw));
+            if (msg.sessionId === sessionId && msg.method === 'Page.loadEventFired') {
+              resolveLoad();
+            }
+          };
+          onSocketClose = () => rejectLoad(new Error('CDP socket closed before page loaded'));
+          socket.on('message', onMsg);
+          socket.once('close', onSocketClose);
+        });
+        try {
+          await cdp('Page.navigate', { url }, sessionId);
+          await loaded;
+        } finally {
+          if (onMsg) socket.off('message', onMsg);
+          if (onSocketClose) socket.off('close', onSocketClose);
+        }
+      } catch (err) {
+        socket.off('message', onMessage);
+        try { await cdp('Target.closeTarget', { targetId }); } catch {}
+        throw err;
+      }
+
+      const js = async (expression, userGesture = false) => {
+        const answer = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, sessionId);
+        assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
+        return answer.result?.value;
+      };
+      const iframeJs = async (expression, userGesture = false) => {
+        const target = await until(() => {
+          if (childSessionId) return { targetSession: childSessionId };
+          const ctx = [...contexts].reverse().find(c => c.origin === 'null' || (mainFrameId && c.auxData?.frameId && c.auxData.frameId !== mainFrameId));
+          return ctx ? { targetSession: sessionId, contextId: ctx.id } : null;
+        }, 5_000, 'sandboxed iframe execution context did not appear');
+        const params = { expression, awaitPromise: true, returnByValue: true, userGesture };
+        if (target.contextId !== undefined) params.contextId = target.contextId;
+        const answer = await cdp('Runtime.evaluate', params, target.targetSession);
+        assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
+        return answer.result?.value;
+      };
+      const click = async selector => {
+        const at = await js(`(() => {
+          const el = document.querySelector(${JSON.stringify(selector)});
+          if (!el) return null;
+          el.scrollIntoView({ block: 'center' });
+          const b = el.getBoundingClientRect();
+          return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+        })()`);
+        assert.ok(at, `click selector not found: ${selector}`);
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }, sessionId);
+        }
+      };
+      const requests = () =>
+        events
+          .filter(e => e.sessionId === sessionId && e.method === 'Network.requestWillBeSent')
+          .map(e => e.params.request.url);
+      const close = async () => {
+        socket.off('message', onMessage);
+        try { await cdp('Target.closeTarget', { targetId }); } catch {}
+      };
+      return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp };
+    };
+  })());
+}
+
+async function openServiceAndClient() {
+  const dir = nextDir();
+  const pipe = process.platform === 'win32'
+    ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
+    : join(dir, 'service.sock');
+  const harness = standIn();
+  const openedUrls = [];
+  const service = await startService({
+    place: { folder: dir, address: pipe },
+    version: '1.0.0',
+    settings: DEFAULTS,
+    harnesses: new Map([['stand-in', harness]]),
+    skillPages: {
+      opener: url => { openedUrls.push(url); },
+      holdMs: 5_000,
+      ackTimeoutMs: 2_000,
+      waitTimeoutMs: 2_000,
+    },
+  });
+  cleanups.push(() => service.close());
+  const client = await connect({ folder: dir, address: pipe }, { folder: dir });
+  cleanups.push(() => client.close());
+  await client.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  return { dir, service, client, openedUrls };
+}
+
+test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:, and validateContractAnswers checks hashes and masks secrets', async () => {
+  const eeBad = await loadEagleEye({ sourcePath: join(work, 'missing.box.json') });
+  assert.equal(eeBad.ok, false);
+  assert.ok(eeBad.next && eeBad.next.length > 0);
+
+  const eeProto = await loadEagleEye({ data: '{"title":"T","dims":[{"id":"d","name":"D","opts":[{"id":"o","name":"O"}]}],"rel":{},"presets":[],"__proto__":{}}' });
+  assert.equal(eeProto.ok, false);
+  assert.match(eeProto.error, /__proto__/);
+  assert.ok(eeProto.next.length > 0);
+
+  const gtBad = await loadGroundtrack({ data: '{"id":"g","title":"T","blurb":"B","env":{},"nodes":{},"graphs":[],"__proto__":{}}' });
+  assert.equal(gtBad.ok, false);
+  assert.match(gtBad.error, /__proto__/);
+  assert.ok(gtBad.next.length > 0);
+
+  const cBad = await loadContract({ sourcePath: join(work, 'missing.interview.json') });
+  assert.equal(cBad.ok, false);
+  assert.ok(cBad.next.length > 0);
+
+  // Static groundtrack HTML must NEVER include hosted [data-send]
+  const gtLoaded = await loadGroundtrack({ sourcePath: EXAMPLE_FLIGHTPATH });
+  assert.equal(gtLoaded.ok, true);
+  const gtHtml = renderGroundtrackStatic({ data: gtLoaded.data });
+  assert.ok(!/<[a-z]+[^>]*\bdata-send\b/i.test(gtHtml), 'static groundtrack HTML must not emit [data-send] element');
+
+  const eeLoaded = await loadEagleEye({ sourcePath: EXAMPLE_BOX });
+  assert.equal(eeLoaded.ok, true);
+  const eeHtml = renderEagleStatic({ data: eeLoaded.data });
+  assert.ok(eeHtml.includes('const BOX ='), 'static eagle-eye HTML preserves const BOX =');
+
+  // validateContractAnswers checks draft hash and masks secret-shaped fields
+  const cLoaded = await loadContract({ sourcePath: EXAMPLE_CONTRACT });
+  assert.equal(cLoaded.ok, true);
+  const badHash = validateContractAnswers({
+    draftPath: EXAMPLE_CONTRACT,
+    answersText: JSON.stringify({
+      format: 1,
+      draft: '0'.repeat(64),
+      kinds: cLoaded.extra.kindsHash,
+      answers: [],
+      edits: [],
+    }),
+  });
+  assert.equal(badHash.ok, false);
+  assert.ok(badHash.next.length > 0);
+
+  const secretTok = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
+  const goodBlock = validateContractAnswers({
+    draftPath: EXAMPLE_CONTRACT,
+    answersText: JSON.stringify({
+      format: 1,
+      draft: cLoaded.extra.draftHash,
+      kinds: cLoaded.extra.kindsHash,
+      answers: [{ id: 'why', mark: 'Decided', fields: { text: `secret ${secretTok}` } }],
+      edits: [],
+    }),
+  });
+  assert.equal(goodBlock.ok, true, goodBlock.error);
+  assert.ok(!goodBlock.summary.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
+});
+
+test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Host/Origin/secret/size rejection', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
+  });
+  assert.equal(openRes.isError, undefined, JSON.stringify(openRes));
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  assert.ok(browserUrl && /#[0-9a-f]{16,}/i.test(browserUrl), `browser URL includes #secret hash: ${browserUrl}`);
+
+  const u = new URL(browserUrl);
+  const pageUrlNoHash = `${u.origin}${u.pathname}`;
+  const httpRes = await fetch(pageUrlNoHash);
+  assert.equal(httpRes.status, 200);
+  assert.equal(httpRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(httpRes.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(httpRes.headers.get('cache-control'), 'no-store');
+  const hdrCsp = httpRes.headers.get('content-security-policy') || '';
+  assert.match(hdrCsp, /frame-ancestors 'none'/);
+  assert.match(hdrCsp, /require-trusted-types-for 'script'/);
+  const htmlBody = await httpRes.text();
+  assert.match(htmlBody, /<meta http-equiv="Content-Security-Policy"/i);
+
+  // Host header check over raw TCP/HTTP
+  const badHost = await new Promise((resolveRes, rejectRes) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: Number(u.port), path: u.pathname, headers: { Host: 'evil.example:9999' } },
+      res => { res.resume(); resolveRes(res.statusCode); },
+    );
+    req.on('error', rejectRes);
+    req.end();
+  });
+  assert.equal(badHost, 403);
+
+  // WS checks: bad Origin -> rejected; bad secret -> 4401; >1 MiB payload -> 1009
+  const wsUrl = `ws://127.0.0.1:${u.port}/ws`;
+  const badOriginErr = await new Promise(resolveWs => {
+    const ws = new WebSocketClient(wsUrl, { headers: { Origin: 'https://evil.example' } });
+    ws.once('unexpected-response', (_req, res) => resolveWs(res.statusCode));
+    ws.once('error', () => resolveWs(403));
+  });
+  assert.equal(badOriginErr, 403);
+
+  const badSecretCode = await new Promise(resolveWs => {
+    const ws = new WebSocketClient(wsUrl, { headers: { Origin: u.origin } });
+    ws.once('open', () => ws.send(JSON.stringify({ type: 'hello', pageId, secret: 'wrong-secret' })));
+    ws.once('close', code => resolveWs(code));
+  });
+  assert.equal(badSecretCode, 4401);
+
+  const secret = u.hash.replace(/^#(?:secret=)?/, '');
+  const bigFrameCode = await new Promise(resolveWs => {
+    const ws = new WebSocketClient(wsUrl, { headers: { Origin: u.origin } });
+    ws.once('open', () => {
+      ws.send(JSON.stringify({ type: 'hello', pageId, secret }));
+    });
+    ws.on('message', raw => {
+      const m = JSON.parse(String(raw));
+      if (m.type === 'hello-ok') {
+        ws.send('x'.repeat(1024 * 1024 + 32));
+      }
+    });
+    ws.once('close', code => resolveWs(code));
+  });
+  assert.equal(bigFrameCode, 1009);
+
+  // Real Chromium load: hash scrubbed immediately & external fetch blocked by CSP
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.equal(await tab.js(`location.hash`), '', 'bridge scrubbed #secret from location.hash');
+  assert.deepEqual(tab.exceptions, [], `unexpected runtime exceptions: ${tab.exceptions.join('; ')}`);
+
+  const fetchBlocked = await tab.js(`fetch('https://example.com/').then(() => false, () => true)`);
+  assert.equal(fetchBlocked, true, 'CSP connect-src blocks external fetch');
+  const reqs = tab.requests().filter(r => !r.startsWith('data:') && !r.startsWith('blob:'));
+  assert.ok(reqs.every(r => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
+});
+
+test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot reload preserves valid picks, person send wakes wait', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
+  });
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.deepEqual(tab.exceptions, [], `eagle-eye Chrome exceptions: ${tab.exceptions.join('; ')}`);
+
+  const readRes = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
+  assert.equal(readRes.isError, undefined);
+  assert.ok(readRes.content[0].text.includes('<skill_page_data untrusted="true"'));
+
+  // Model cannot click [data-send]
+  const sendAttempt = await client.ask('tools/call', {
+    name: 'skill_page_act',
+    arguments: { pageId, op: 'press', label: 'Send to your agent' },
+  });
+  assert.equal(sendAttempt.isError, true);
+  assert.match(sendAttempt.content[0].text, /NEXT:/);
+
+  // Pick a second option on the first decision via browser click
+  const boxObj = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
+  const firstDim = boxObj.dims[0];
+  const altOpt = firstDim.opts.find(o => o.id !== (firstDim.chosen || firstDim.opts[0].id)) || firstDim.opts[0];
+  await tab.click('#viewSheet');
+  await until(async () => (await tab.js(`window.__skillPageHost?.getState()?.view`)) === 'sheet');
+  await tab.js(`document.querySelector('[data-cell="${altOpt.id}"]')?.click()`);
+  await until(async () => (await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`)) === altOpt.id);
+
+  // Hot-reload with an updated box that keeps altOpt.id and drops or modifies another dim
+  const updatedBox = structuredClone(boxObj);
+  updatedBox.title = `${boxObj.title} (Reloaded)`;
+  const reloadRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', data: updatedBox, pageId, surface: 'browser' },
+  });
+  assert.equal(reloadRes.isError, undefined, JSON.stringify(reloadRes));
+  await until(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === updatedBox.title);
+  assert.equal(await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`), altOpt.id, 'hot reload preserved valid selection');
+
+  // Person clicks [data-send] -> skill_page_wait wakes with untrusted envelope
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
+  await tab.click('[data-send]');
+  const waitRes = await waitP;
+  assert.equal(waitRes.isError, undefined);
+  assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
+});
+
+test('contract browser flow: high-stakes reveal, Reset/Undo protected, send validates answers, hot reload carries over', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
+  });
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.deepEqual(tab.exceptions, [], `contract Chrome exceptions: ${tab.exceptions.join('; ')}`);
+
+  // Both [data-send] and Reset must be protected from skill_page_act
+  const resetAct = await client.ask('tools/call', {
+    name: 'skill_page_act',
+    arguments: { pageId, op: 'press', label: 'Reset' },
+  });
+  assert.equal(resetAct.isError, true);
+  assert.match(resetAct.content[0].text, /NEXT:/);
+
+  // Switch to Signing, click [data-send] as person -> server validates answers
+  await tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Sign'); if (b) b.click(); })()`);
+  await until(async () => Boolean(await tab.js(`document.querySelector('[data-send]')`)));
+
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
+  await tab.click('[data-send]');
+  const waitRes = await waitP;
+  assert.equal(waitRes.isError, undefined, JSON.stringify(waitRes));
+  assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
+});
+
+test('groundtrack browser flow: schema getState/setState, hot reload, hosted-only [data-send] delivers view + note', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' },
+  });
+  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  assert.deepEqual(tab.exceptions, [], `groundtrack Chrome exceptions: ${tab.exceptions.join('; ')}`);
+  assert.ok(await tab.js(`Boolean(document.querySelector('[data-send]'))`), 'hosted groundtrack mounts [data-send]');
+
+  // skill_page_act set_state updates view & tab & move cleanly
+  const actRes = await client.ask('tools/call', {
+    name: 'skill_page_act',
+    arguments: { pageId, op: 'set_state', state: { view: 'tree', tab: 'files', move: 1 } },
+  });
+  assert.equal(actRes.isError, undefined, JSON.stringify(actRes));
+
+  const state = await tab.js(`window.__skillPageHost.getState()`);
+  assert.equal(state.view, 'tree');
+  assert.equal(state.tab, 'files');
+  assert.equal(state.move, 1);
+  assert.equal(typeof state.maxMove, 'number');
+  assert.equal(typeof state.graphId, 'string');
+  assert.equal(typeof state.runIndex, 'number');
+  assert.equal(typeof state.runName, 'string');
+  assert.equal(typeof state.tourAt, 'number');
+  assert.equal(typeof state.tourLength, 'number');
+
+  // Hot reload updates title while keeping connection alive
+  const fp = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
+  fp.title = `${fp.title} (Reloaded)`;
+  const reloadRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', data: fp, pageId, surface: 'browser' },
+  });
+  assert.equal(reloadRes.isError, undefined);
+  await until(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
+
+  // Select a node cleanly, enter optional note & press [data-send] -> skill_page_wait receives activeNodeId + view + note
+  const expectedNodeId = await tab.js(`(() => {
+    const nodes = [...document.querySelectorAll('[data-node]')];
+    const target = nodes[nodes.length - 1];
+    if (target) target.click();
+    return target ? target.getAttribute('data-node') : null;
+  })()`);
+  assert.ok(typeof expectedNodeId === 'string' && expectedNodeId.length > 0, 'groundtrack has a selectable [data-node]');
+  await tab.js(`(() => { const n = document.querySelector('[data-send-note]'); if (n) n.value = 'check edge at step 1'; })()`);
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
+  await tab.click('[data-send]');
+  const waitRes = await waitP;
+  assert.equal(waitRes.structuredContent.status, 'submitted');
+  assert.equal(waitRes.structuredContent.submission?.payload?.activeNodeId, expectedNodeId);
+  assert.match(waitRes.content[0].text, /check edge at step 1/);
+});
+
+test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const resOut = await client.ask('resources/read', { uri: SKILL_PAGE_URI });
+  const appHtml = resOut.contents[0].text;
+
+  // Open contract, eagle-eye, and groundtrack sessions in mcp-app mode
+  const cOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' },
+  });
+  const eeOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' },
+  });
+  const gtOpen = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'mcp-app' },
+  });
+
+  const payloads = new Map([
+    [cOpen.structuredContent.pageId, cOpen.structuredContent],
+    [eeOpen.structuredContent.pageId, eeOpen.structuredContent],
+    [gtOpen.structuredContent.pageId, gtOpen.structuredContent],
+  ]);
+
+  const hostCalls = [];
+  let failSyncSubmit = false;
+  const bridgeServer = http.createServer(async (req, res) => {
+    const reqUrl = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'GET' && reqUrl.pathname === '/host') {
+      const pid = reqUrl.searchParams.get('pageId');
+      const toolResultPayload = payloads.get(pid);
+      if (!toolResultPayload) {
+        res.writeHead(404).end();
+        return;
+      }
+      const hostHtml = `<!doctype html><html><body>
+        <iframe id="app" sandbox="allow-scripts"></iframe>
+        <script>
+          const appHtml = ${JSON.stringify(appHtml).replace(/</g, '\\u003c')};
+          const toolResult = ${JSON.stringify(toolResultPayload).replace(/</g, '\\u003c')};
+          const frame = document.getElementById('app');
+          window.__uiMessages = [];
+          window.addEventListener('message', async ev => {
+            const msg = ev.data;
+            if (!msg || typeof msg !== 'object') return;
+            window.__uiMessages.push(msg);
+            if (msg.method === 'ui/initialize' && msg.id !== undefined) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' } } }, '*');
+            } else if (msg.method === 'ui/notifications/initialized') {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: toolResult } }, '*');
+            } else if (msg.method === 'tools/call' && msg.id !== undefined) {
+              const r = await fetch('/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg.params) });
+              const out = await r.json();
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: out }, '*');
+            } else if (msg.method === 'ui/message' && msg.id !== undefined) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { ok: true } }, '*');
+            }
+          });
+          frame.srcdoc = appHtml;
+        </script>
+      </body></html>`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(hostHtml);
+      return;
+    }
+    if (req.method === 'POST' && reqUrl.pathname === '/sync') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      hostCalls.push(body);
+      if (failSyncSubmit && body.arguments?.op === 'submit') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ structuredContent: { ok: false, error: 'Blocked in test' } }));
+        return;
+      }
+      const rpcRes = await client.ask('tools/call', { name: body.name, arguments: body.arguments });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(rpcRes));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(resolveListen => bridgeServer.listen(0, '127.0.0.1', resolveListen));
+  cleanups.push(() => new Promise(r => bridgeServer.close(() => r())));
+  const addr = bridgeServer.address();
+  const openTab = await getBrowser();
+
+  // 1. Contract inside opaque sandboxed iframe: localStorage throws, memStore hydrates via skill_page_sync(init), Reset/Undo sync immediately
+  const cTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
+  cleanups.push(() => cTab.close());
+  await until(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  assert.equal(await cTab.iframeJs(`(() => { try { void window.localStorage.length; return false; } catch { return true; } })()`), true, 'sandboxed iframe localStorage throws');
+
+  const cRead1 = await client.ask('tools/call', {
+    name: 'skill_page_read',
+    arguments: { pageId: cOpen.structuredContent.pageId },
+  });
+  assert.equal(cRead1.isError, undefined, JSON.stringify(cRead1));
+  assert.ok(cRead1.content[0].text.includes('<skill_page_data untrusted="true"'));
+
+  // Pick a high-stakes option on `job` inside the opaque iframe -> saved asynchronously via skill_page_sync(state)
+  await cTab.iframeJs(`(() => {
+    const b = [...document.querySelectorAll('button, [role="button"]')].find(x => x.pageKey === 'blank:job');
+    if (b) b.click();
+    const r = [...document.querySelectorAll('input')].find(x => x.pageKey === 'opt:job-b');
+    if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+  })()`);
+  await until(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'state' && c.arguments?.state?.entries));
+
+  // Re-open contract in a SECOND fresh opaque iframe for the SAME pageId -> verify savedState hydrates memStore via onHydrateState
+  const cTab2 = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
+  cleanups.push(() => cTab2.close());
+  await until(() => hostCalls.filter(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'init').length >= 2);
+  await until(async () => (await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length || 0`)) >= 1);
+
+  // Press Reset inside iframe -> skill_page_sync(state, reset: true, state: null) sent immediately; then Undo restores it!
+  const beforeResetCalls = hostCalls.length;
+  await cTab2.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
+  await until(() => hostCalls.slice(beforeResetCalls).some(c => c.arguments?.op === 'state' && c.arguments?.reset === true && c.arguments?.state === null));
+  assert.equal(await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`), 0);
+
+  const beforeUndoCalls = hostCalls.length;
+  await cTab2.iframeJs(`(() => {
+    const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset');
+    if (r) {
+      r.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      r.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      r.click();
+    }
+  })()`);
+  await until(() => hostCalls.slice(beforeUndoCalls).some(c => c.arguments?.op === 'state' && !c.arguments?.reset && c.arguments?.state?.entries));
+  assert.ok((await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`)) >= 1);
+
+  assert.deepEqual(cTab.exceptions, [], `contract iframe 1 exceptions: ${cTab.exceptions.join('; ')}`);
+  assert.deepEqual(cTab2.exceptions, [], `contract iframe 2 exceptions: ${cTab2.exceptions.join('; ')}`);
+
+  // 2. Eagle-eye inside opaque sandboxed iframe: mounts, responds to read, and falls back to exportBox/exportDetails on send+clipboard failure
+  const eeTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(eeOpen.structuredContent.pageId)}`);
+  cleanups.push(() => eeTab.close());
+  await until(() => hostCalls.some(c => c.arguments?.pageId === eeOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  const eeRead = await client.ask('tools/call', {
+    name: 'skill_page_read',
+    arguments: { pageId: eeOpen.structuredContent.pageId },
+  });
+  assert.equal(eeRead.isError, undefined, JSON.stringify(eeRead));
+  assert.ok(eeRead.content[0].text.includes('Findings'));
+  failSyncSubmit = true;
+  await eeTab.iframeJs(`(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
+    document.querySelector('[data-send]')?.click();
+  })()`);
+  await until(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
+  failSyncSubmit = false;
+  assert.deepEqual(eeTab.exceptions, [], `eagle-eye iframe exceptions: ${eeTab.exceptions.join('; ')}`);
+
+  // 3. Groundtrack inside opaque sandboxed iframe: mounts and responds to skill_page_read
+  const gtTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(gtOpen.structuredContent.pageId)}`);
+  cleanups.push(() => gtTab.close());
+  await until(() => hostCalls.some(c => c.arguments?.pageId === gtOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  const gtRead = await client.ask('tools/call', {
+    name: 'skill_page_read',
+    arguments: { pageId: gtOpen.structuredContent.pageId },
+  });
+  assert.equal(gtRead.isError, undefined, JSON.stringify(gtRead));
+  assert.ok(gtRead.content[0].text.includes('Send view to agent'));
+  assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
+});
+
+test('browser mode surfaces rejected submit_ack error instead of lying "Sent to chat."', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', {
+    name: 'skill_page_open',
+    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
+  });
+  const { url: browserUrl } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const tab = await openTab(browserUrl);
+  cleanups.push(() => tab.close());
+
+  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+
+  const sendResult = await tab.js(`window.pageLink.send('{"bad":"answers"}')`);
+  assert.equal(sendResult, false, 'browser window.pageLink.send must resolve false when server submit_ack rejects');
+
+  await until(async () => {
+    const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
+    return notice.length > 0 && notice !== 'Sent to chat.';
+  }, 2_000).catch(() => {});
+  const finalNotice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
+  assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
+  assert.match(finalNotice, /block:|refus|invalid|copy/i);
+});
