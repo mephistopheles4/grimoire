@@ -176,9 +176,11 @@ plugin's name, so you type `/grimoire:head-chef` where the installer route has
 
 **Antigravity:**
 
+<!-- x-release-please-start-version -->
 ```text
-agy plugin install https://github.com/mephistopheles4/grimoire
+agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.318.0
 ```
+<!-- x-release-please-end -->
 
 **Codex**, then restart the Codex app:
 
@@ -186,6 +188,9 @@ agy plugin install https://github.com/mephistopheles4/grimoire
 codex plugin marketplace add mephistopheles4/grimoire
 codex plugin add grimoire@mephistopheles4
 ```
+
+Each of these installs the latest release. A change merged to `main` reaches you with the
+next one. Antigravity has no marketplace to ask, so its command names the release.
 
 All three share one background process, the Brigade service, so keep their
 plugins on the same version. Read these before you rely on it:
@@ -203,7 +208,7 @@ with `/brigade browser`.
 
 To talk with a chat by voice, type `/incantation` in it
 ([more](skills/incantation/README.md#in-the-antigravity-app)). To update, run the
-install again.
+install command above again, as it stands then: it names the latest release.
 
 Most of head-chef's text describes a lead in Claude Desktop. Its section on these apps
 says what differs, starting and stopping members included.
@@ -246,7 +251,7 @@ says what differs, starting and stopping members included.
   `codex plugin marketplace upgrade mephistopheles4`, and open the app again. On
   Windows an open chat holds the plugin's folder, so an update can fail while the app
   runs. Going by its code, Codex also fetches the marketplace when it starts and
-  installs whatever changed.
+  installs again when that changed, which brings the latest release.
 - **To remove it,** run `codex plugin remove grimoire@mephistopheles4` and
   `codex plugin marketplace remove mephistopheles4`, take the two hooks of
   [Errors after an edit](#errors-after-an-edit) out of your `hooks.json` if you added
@@ -610,7 +615,9 @@ it.
 - **Test copies.** A checkout you load as a plugin, one with a `.git` at its root, gets
   a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try
   a version beside the installed one. That folder stays until you delete it. A checkout
-  you install with `agy plugin install` or `codex plugin add` counts as installed. So
+  you install with `agy plugin install` counts as installed. A checkout added as a
+  marketplace, in Claude Code or Codex, installs the release its listing names and not
+  the checkout. So
   does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its
   service replaces the one your sessions share.
 - **Where members' words go.** What a member writes and asks for goes to the model
@@ -713,8 +720,8 @@ has the detail and the accepted risks.
 <summary><strong>How the repository is put together</strong></summary>
 
 The repository **is** the plugin. `.claude-plugin/plugin.json` names it `grimoire`,
-and `.claude-plugin/marketplace.json` is the shelf that lists it with
-`"source": "./"`. Skills sit at `skills/<name>/`, the one level the default scan reads
+and `.claude-plugin/marketplace.json` is the shelf that lists it, at the tag of the
+latest release ([why](docs/adr/0082-installs-follow-the-latest-release.md)). Skills sit at `skills/<name>/`, the one level the default scan reads
 and the layout the `skills` installer finds first.
 
 The shelf and the book have different names on purpose: the shelf is

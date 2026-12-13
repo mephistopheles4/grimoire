@@ -558,7 +558,7 @@ or holds cases and has no budget. A case is a subfolder of `evals/<skill>/` with
 a `prompt.md`; a folder with none, such as the git-ignored `evals/results/` an
 eval run writes, is not counted. To add a case past the budget, merge or cut
 another one in the same change. Raising a budget is an edit to the part's
-claims. It needs the owner's yes in the issue, and only review holds that line.
+claims, and the pull request says why. The owner's approval of it is the yes.
 
 A case is added only when all three hold:
 
@@ -842,8 +842,12 @@ or none.
    skill produces no artifact and needs no row.
 3. Leave `version` alone in all three manifests. After each merge the release
    job, `.github/workflows/release.yml`, runs release-please, which keeps one
-   release pull request open that moves the version and nothing else; merging
-   it is the release. The check fails any other change that moves the version
+   release pull request open that moves the version, and the release's tag in
+   `marketplace.json` and the README, and nothing else; merging it is the
+   release. Plugin installs follow that tag
+   ([ADR 0082](docs/adr/0082-installs-follow-the-latest-release.md)), so a
+   checkout added as a marketplace installs the release and not your change. To
+   try a change in Claude Code, start it with `claude --plugin-dir .`. The check fails any other change that moves the version
    ([ADR 0055](docs/adr/0055-a-pull-request-leaves-the-version-alone.md)). Title the pull
    request as a Conventional Commit with the issue key as its scope:
    `fix(GRIM-<n>): ...` releases a patch, `feat(GRIM-<n>): ...` a minor, and

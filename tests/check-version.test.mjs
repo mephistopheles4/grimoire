@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, codexManifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead } from './check-fixture.mjs';
+import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, codexManifest, listing, readme, setVersion, assertPasses, assertFails, repo, baseMovesAhead } from './check-fixture.mjs';
 
 test('a skill change that leaves the version alone passes', () => {
   const dir = tree();
@@ -107,6 +107,30 @@ test('a release commit that also changes another field of a manifest fails', () 
   writeJson(manifest(dir), { ...readJson(manifest(dir)), description: 'slipped in with the release' });
   git('commit', '-aqm', 'Release 99.0.0, and a description');
   assertFails(dir, /\.claude-plugin\/plugin\.json: version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
+});
+
+test('a release moves its tag in the listing and the README, and any other change to either fails', () => {
+  const slips = [
+    dir => {
+      const m = readJson(listing(dir));
+      m.plugins[0].description = 'slipped in with the release';
+      writeJson(listing(dir), m);
+    },
+    dir => appendFileSync(readme(dir), '\nslipped in with the release\n'),
+  ];
+  for (const slip of slips) {
+    const dir = tree();
+    const git = repo(dir);
+    setVersion(dir, '99.0.0');
+    git('commit', '-aqm', 'Release 99.0.0');
+    const changed = git('diff', '--name-only', 'origin/main', 'HEAD').toString();
+    assert.match(changed, /^README\.md$/m);
+    assert.match(changed, /^\.claude-plugin\/marketplace\.json$/m);
+    assertPasses(dir);
+    slip(dir);
+    git('commit', '-aqm', 'one change more');
+    assertFails(dir, /version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
+  }
 });
 
 test('a release branch with any other commit on it fails, however its commits split the change', () => {

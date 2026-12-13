@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from './helpers.mjs';
-import { tree, checkIn, readJson, writeJson, skillMd, fixtureMd, assertPasses, assertFails, repo } from './check-fixture.mjs';
+import { tree, checkIn, readJson, writeJson, skillMd, fixtureMd, manifest, listing, readme, assertPasses, assertFails, repo } from './check-fixture.mjs';
 
 test('a marketplace entry that names a different plugin fails', () => {
   const dir = tree();
@@ -28,13 +28,40 @@ test('a marketplace entry that carries its own version fails', () => {
   assertFails(dir, /drop "version"/);
 });
 
-test('a marketplace entry that points somewhere other than the repo root fails', () => {
-  const dir = tree();
-  const p = join(dir, '.claude-plugin', 'marketplace.json');
-  const m = readJson(p);
-  m.plugins[0].source = './skills/eagle-eye';
-  writeJson(p, m);
-  assertFails(dir, /the plugin at the root is one plugin, so its entry must be "\.\/"/);
+test('a marketplace entry that is not the latest release of this repository fails and names the source it wants', () => {
+  // Each of these would install something other than the last release: what is
+  // on main, another repository, another version, a commit, or part of the tree.
+  const version = readJson(manifest(tree())).version;
+  const good = { source: 'url', url: 'https://github.com/mephistopheles4/grimoire.git', ref: `v${version}` };
+  const wrong = [
+    './',
+    './skills/eagle-eye',
+    { ...good, ref: 'main' },
+    { ...good, ref: 'v0.0.1' },
+    { ...good, ref: undefined },
+    { ...good, url: 'https://github.com/someone-else/grimoire.git' },
+    { ...good, sha: 'a'.repeat(40) },
+    { source: 'github', repo: 'mephistopheles4/grimoire', ref: `v${version}` },
+  ];
+  for (const source of wrong) {
+    const dir = tree();
+    const m = readJson(listing(dir));
+    m.plugins[0].source = source;
+    writeJson(listing(dir), m);
+    const r = assertFails(dir, /marketplace\.json "grimoire": source is .*, and installs follow the latest release/);
+    assert.ok(r.stderr.includes(`NEXT: Set it to ${JSON.stringify(good)}`), JSON.stringify(source));
+  }
+});
+
+test('a README whose Antigravity command names no release, or another one, fails', () => {
+  const command = /agy plugin install https:\/\/github\.com\/mephistopheles4\/grimoire\/tree\/v\d+\.\d+\.\d+/;
+  for (const instead of ['agy plugin install https://github.com/mephistopheles4/grimoire', 'agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.0.1', '']) {
+    const dir = tree();
+    const text = readFileSync(readme(dir), 'utf8');
+    assert.match(text, command);
+    writeFileSync(readme(dir), text.replace(command, instead));
+    assertFails(dir, /README\.md: each `agy plugin install` command must name the latest release/);
+  }
 });
 
 test('a shelf and a book with the same name fail', () => {
