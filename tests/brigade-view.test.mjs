@@ -2767,6 +2767,7 @@ test('five parses of a 4 MiB transcript finish within 1 s, with no early stop to
   let s;
   const tries = [];
   for (let attempt = 0; attempt < 5 && !(tries.at(-1) < 1000); attempt++) {
+    // wall-clock: retry spacing (500 ms) between timed 4 MiB parse attempts so a busy runner can settle (GRIM-331).
     if (attempt) await new Promise(resolve => setTimeout(resolve, 500));
     const started = performance.now();
     for (let i = 0; i < 5; i++) s = callSeries(text, MTIME, NOW);

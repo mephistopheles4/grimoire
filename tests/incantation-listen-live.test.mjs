@@ -125,6 +125,7 @@ test('claim 4: a kept turn plays one spinner word within 100 ms, never the same 
 });
 
 test('follow-up 1: the spinner word plays when the gate hears the end of speech, before the turn is transcribed', async t => {
+  // wall-clock: simulates slow STT (400 ms) so spinner plays before transcript arrives.
   const r = await live(t, { engineOptions: { text: () => new Promise(res => setTimeout(() => res('Run the tests.'), 400)) } });
   await wordsMade(r, 120);
   r.turn();
@@ -655,6 +656,7 @@ test('GRIM-53: a line already waiting when a kept turn lands is held, and a held
 });
 
 test('GRIM-53: a line whose audio is still being made when a kept turn lands is held, and nothing plays', async t => {
+  // wall-clock: simulates slow TTS synth (300 ms) so an arriving turn overtakes and holds the line.
   const slow = () => new Promise(res => setTimeout(() => res(Buffer.from('RIFF-slow-audio')), 300));
   const r = await live(t, { engineOptions: { text: 'Wait, not that one.', synth: slow } });
   const line = say(readChannel(r.home), 'Deleting it now.', 3000);
@@ -694,7 +696,7 @@ const stubbornRecorder = endsOn => {
   child.signals = [];
   child.kill = (signal = 'SIGTERM') => {
     child.signals.push(signal);
-    if (endsOn.includes(signal)) setTimeout(() => child.emit('exit', null, signal), 5);
+    if (endsOn.includes(signal)) setImmediate(() => child.emit('exit', null, signal));
     return true;
   };
   return child;

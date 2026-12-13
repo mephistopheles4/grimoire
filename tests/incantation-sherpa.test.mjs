@@ -474,6 +474,7 @@ test('incantation C60: a failed turn or a dead worker resolves to null, warm wai
     engine.close();
     const never = make({ ready: false });
     const warm = never.warm();
+    // wall-clock: proves absence — warm() stays pending while worker never sends ready.
     const late = Promise.race([warm.then(() => 'warm', () => 'failed'), new Promise(r => setTimeout(() => r('waiting'), 50))]);
     assert.equal(await late, 'waiting', 'warm waits for ready; the listener times it out with warmMs');
     never.close();

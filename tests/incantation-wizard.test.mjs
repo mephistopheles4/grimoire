@@ -12,6 +12,7 @@ import { PARTS, runtimeDir } from '../skills/incantation/scripts/runtime/install
 import { HOSTS } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { runSetup } from '../skills/incantation/scripts/setup.mjs';
 import { LEVEL_METER, PLAY_ASKS, PLAY_GREETINGS, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
+import { until } from '../brigade/service/wait.mjs';
 
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
@@ -103,6 +104,7 @@ test('incantation C62: devices lists the mics by name with the stamp, and marks 
 
 test('incantation C62: level answers digits alone while the page asks, and ends its capture when it stops asking', async t => {
   const mic = fakeMic(40, 8000, false);
+  // wall-clock: keeps stdin open 100 ms so level streams frames before closing cleanly.
   const asked = new Promise(done => setTimeout(done, 100));
   const began = Date.now();
   const r = await wizard(['level', '1', STAMP], { capture: mic.capture, stdinEnded: () => asked, levelMs: 20_000, clock: (() => { let t = 0; return () => (t += 30); })() });
@@ -129,6 +131,7 @@ test('incantation C62: level answers digits alone while the page asks, and ends 
 test('GRIM-386: level listed takes the list the voice server sends on stdin when its stamp matches, and lists the mics itself when not', async t => {
   let listings = 0;
   const list = async () => (listings++, LISTING);
+  // wall-clock: keeps stdin open 100 ms while level listed streams frames.
   const listed = (line, mic) => wizard(['level', '1', STAMP, 'listed'], { capture: mic.capture, list, stdinFirst: async () => line, stdinEnded: () => new Promise(done => setTimeout(done, 100)), clock: (() => { let at = 0; return () => (at += 30); })() });
   const good = fakeMic(20, 8000, false);
   const r = await listed(JSON.stringify({ row: 0, devices: DEVICES }), good);
@@ -210,10 +213,11 @@ test('incantation C65 and C66: play says Wisp\'s hello in the named voice and te
   }
   // GRIM-388: `held`, the voice server's run, stops at the end of its stdin: mid-line, the player is stopped at once.
   let stopNow;
+  let playing = false;
   let stoppedPlayer = false;
-  const longPlayer = { play: () => ({ done: new Promise(() => {}), stop() { stoppedPlayer = true; } }) };
+  const longPlayer = { play: () => ((playing = true), { done: new Promise(() => {}), stop() { stoppedPlayer = true; } }) };
   const midLine = wizard(['play', 'everly', 'held'], { home: r.home, loadEngine, player: longPlayer, fetchOptional, stdinEnded: () => new Promise(done => (stopNow = done)) });
-  await new Promise(done => setTimeout(done, 20));
+  await until(() => playing && Boolean(stopNow), 'wizard started playing before stdin ended');
   stopNow();
   const stoppedRun = await midLine;
   assert.deepEqual([stoppedRun.json, stoppedPlayer], [{ stopped: true }, true]);
