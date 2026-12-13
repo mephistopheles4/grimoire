@@ -558,7 +558,7 @@ or holds cases and has no budget. A case is a subfolder of `evals/<skill>/` with
 a `prompt.md`; a folder with none, such as the git-ignored `evals/results/` an
 eval run writes, is not counted. To add a case past the budget, merge or cut
 another one in the same change. Raising a budget is an edit to the part's
-claims. It needs the owner's yes in the issue, and only review holds that line.
+claims, and the pull request says why. The owner's approval of it is the yes.
 
 A case is added only when all three hold:
 

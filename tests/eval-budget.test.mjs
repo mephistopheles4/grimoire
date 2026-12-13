@@ -3,8 +3,8 @@
 // folder under evals/ that holds at least one case. A folder with no case in
 // it, such as the git-ignored evals/results/ that an eval run writes, is
 // neither. Adding a case past a budget fails here unless a case goes out with
-// it. Raising a number is a spec change: the owner's yes in the issue. Only
-// review enforces that. CONTRIBUTING.md, "Eval cases", gives the rule for when
+// it. Raising a number is a spec change: the pull request says why, and the
+// owner's approval of it is the yes. CONTRIBUTING.md, "Eval cases", gives the rule for when
 // a case earns its place.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ function faults(found, budget) {
   const out = [];
   for (const [skill, n] of Object.entries(found)) {
     if (!(skill in budget)) out.push(`evals/${skill}/ holds ${n} ${n === 1 ? 'case' : 'cases'} and has no budget; add it to BUDGET in tests/eval-budget.test.mjs, which is a spec change (CONTRIBUTING.md, "Eval cases")`);
-    else if (n > budget[skill]) out.push(`evals/${skill}/ holds ${n} cases, over its budget of ${budget[skill]}; merge or cut a case, or ask the owner to raise the budget (CONTRIBUTING.md, "Eval cases")`);
+    else if (n > budget[skill]) out.push(`evals/${skill}/ holds ${n} cases, over its budget of ${budget[skill]}; merge or cut a case, or raise the budget and say why in the pull request (CONTRIBUTING.md, "Eval cases")`);
   }
   return out;
 }
