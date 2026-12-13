@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { SHAPE_TAIL } from '../brigade/decisions.ts';
 import { engineAnswer } from '../brigade/start-run.ts';
 import { REFUSED } from '../brigade/voice/tools.ts';
-import { NEXT_LINE, NEXT_UNNAMED, nextOf, REFUSAL_NEXTS, REFUSAL_TABLES, refusalText, REFUSALS } from '../brigade/service/words.ts';
+import { NEXT_LINE, NEXT_UNNAMED, nextOf, REFUSAL_NEXTS, REFUSAL_TABLES, refusalText, REFUSALS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 
 const root = join(import.meta.dirname, '..');
 const source = file => readFileSync(join(root, file), 'utf8');
@@ -34,7 +34,10 @@ test('each refusal of a Claude Code start over ACP has its own next step', () =>
     assert.equal(nextOf(REFUSALS[key]), REFUSAL_NEXTS[key], key);
     assert.match(REFUSAL_NEXTS[key], STEP, key);
   }
-  assert.equal(new Set(keys.map(key => REFUSAL_NEXTS[key])).size, keys.length, 'six steps of their own');
+  assert.ok(REFUSAL_TABLES.some(([name]) => name === 'SKILL_PAGE_REFUSALS'), 'SKILL_PAGE_REFUSALS is in REFUSAL_TABLES');
+  for (const key of Object.keys(SKILL_PAGE_REFUSALS)) {
+    assert.match(refusalText({ refused: SKILL_PAGE_REFUSALS[key] }), /\nNEXT: [A-Z][^\n]*\.$/, `SKILL_PAGE_REFUSALS.${key}`);
+  }
 });
 
 test('GRIM-285 F6: npm\'s launcher with no native program beside it names the missing .exe, and the next step reinstalls the npm package', () => {
@@ -174,9 +177,6 @@ test('a refusal from each skill script says what failed, then its next step on t
   const cases = [
     ['skills/contract/scripts/render.mjs', []],
     ['skills/contract/scripts/render.mjs', [missing, '--check']],
-    ['skills/contract/scripts/page-link.mjs', []],
-    ['skills/contract/scripts/page-link.mjs', ['open', join(scratch, 'missing.html')]],
-    ['skills/eagle-eye/lib/page-link.mjs', []],
     ['skills/eagle-eye/render.mjs', []],
     ['skills/eagle-eye/render.mjs', [missing]],
     ['skills/eagle-eye/audit.mjs', []],

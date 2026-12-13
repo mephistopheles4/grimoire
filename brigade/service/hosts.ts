@@ -6,7 +6,7 @@
 import { SESSION_ID } from '../roster.ts'
 import type { Args, Caller } from './members.ts'
 import type { Host, Message } from './wire.ts'
-import { REFUSALS } from './words.ts'
+import { REFUSALS, SKILL_PAGE_REFUSALS } from './words.ts'
 
 const CONVERSATION = 'antigravity.google/conversation_id'
 const ROOT = 'antigravity.google/root_conversation_id'
@@ -71,6 +71,11 @@ const isOfPanel = (tool: string | undefined) => tool?.startsWith('panel_') === t
 export function leadOfTool(tool: string | undefined, meta: unknown): { lead?: string } | { refused: string } {
   const from = formOf(object(meta))
   if (tool?.startsWith('code_')) return from.form === 'chat' ? { lead: from.lead } : {}
+  if (tool === 'skill_page_sync') {
+    if (from.form === 'page') return { lead: from.lead }
+    if (from.form === 'chat') return { refused: SKILL_PAGE_REFUSALS.modelForbidden }
+    return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }
+  }
   if (from.form === 'chat' || (from.form === 'page' && (isOfPanel(tool) || tool === 'open_brigade'))) return { lead: from.lead }
   if (tool === 'open_brigade') return {}
   return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }

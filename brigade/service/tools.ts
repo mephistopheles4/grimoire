@@ -1,7 +1,9 @@
 // The service's side of the Model Context Protocol: the handshake, the tool list, the
-// tool calls and the panel's page. The steering tools go to ./members.ts, the code tools to
-// ./code.ts and the panel's to ./panel.ts, for a caller whose client can show it. Which
-// conversations a connection speaks for is told to ./leads.ts.
+// tool calls and the panel's page, dispatched through @modelcontextprotocol/sdk Server
+// over BrigadeTransport (preserving pre-initialize, repeated initialize, raw _meta,
+// exact JSON-RPC error codes, and C51 socket write-flush commit).
+// The steering tools go to ./members.ts, the code tools to ./code.ts and the panel's to ./panel.ts,
+// for a caller whose client can show it. Which conversations a connection speaks for is told to ./leads.ts.
 
 import { SESSION_ID } from '../roster.ts'
 import { CODE_TOOLS } from './code.ts'
@@ -11,6 +13,7 @@ import { isCodexLead, isOfModel, senderOf } from './hosts.ts'
 import { hasPanel } from './leads.ts'
 import type { EditsCheck } from './edits-check.ts'
 import type { Leads } from './leads.ts'
+import type { JsonRpcMessage, RequestHandlerExtra, SdkModule } from './mcp-types.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
@@ -22,14 +25,47 @@ import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import type { Wakes } from './wakes.ts'
-import { clientName, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
+import { BrigadeTransport, clientName, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
 import type { Host, Message } from './wire.ts'
 import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
 
 /** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
 export const ERRORS_SINCE_EDIT = 'errors_since_edit'
 
-type Tool = { name: string; description: string; inputSchema: object; annotations?: object }
+export type Tool = { name: string; description: string; inputSchema: object; title?: string; annotations?: object; _meta?: object }
+
+export type ExtraToolCallResult = {
+  content: { type: 'text'; text: string }[]
+  isError?: boolean
+  structuredContent?: Record<string, unknown>
+  /** When true, the service appends pending lead inbox notices for non-engine lead calls (C51). */
+  includeInbox?: boolean
+}
+
+export type ExtraResource = {
+  uri: string
+  name: string
+  description?: string
+  mimeType: string
+  _meta?: Record<string, unknown>
+}
+
+export type ExtraResourceContent = {
+  uri: string
+  mimeType: string
+  text: string
+  _meta?: Record<string, unknown>
+}
+
+/** Registration hook for additive MCP tool/resource modules (such as skill pages in M2). */
+export type ToolRegistryExtension = {
+  tools(who: Caller): Tool[]
+  handlesTool(name: string, who: Caller): boolean
+  callTool(name: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<ExtraToolCallResult>
+  resources?(who: Caller): ExtraResource[]
+  readResource?(who: Caller, uri: string): ExtraResourceContent[] | undefined
+  close?(): void
+}
 
 const tool = (name: string, description: string, required: { [input: string]: string } = {}, optional: { [input: string]: string } = {}): Tool => ({
   name,
@@ -153,16 +189,390 @@ export type Restart = {
   now(): void
 }
 
+export type McpService = {
+  version: string
+  restart: Restart
+  members: Members
+  code: Code
+  edits: EditsCheck
+  leads: Leads
+  panel: Panel
+  seats: Seats
+  paneKeys: PaneKeys
+  voice: VoiceBrowser
+  phone: PhoneCalls
+  wakes: Wakes
+  newerCopy: (version: string) => string | undefined
+  extensions?: readonly ToolRegistryExtension[]
+}
+
 // Codex asks the owner before a call of a tool that says nothing of itself. These change nothing, or what is the lead's alone.
 const CODEX_HINTS = new Map<string, object>([['status', READS_ONLY], ['view', READS_ONLY], ['wait', READS_ONLY], ['read', OWN_STATE]])
 const steeringOf = (who: Caller): Tool[] => (isCodexLead(who) ? STEERING.map(one => (CODEX_HINTS.has(one.name) ? { ...one, annotations: CODEX_HINTS.get(one.name) } : one)) : STEERING)
 
-const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
+const said = (text: string, isError = false) => ({ content: [{ type: 'text' as const, text }], ...(isError ? { isError } : {}) })
+
+function handleInitialize(params: Message, service: McpService, who: Caller): Record<string, unknown> {
+  // A client that starts over has let go of its conversations.
+  service.leads.release(who)
+  service.seats.release(who)
+  service.wakes.release(who)
+  // And of its ties and requests to rejoin (brigade-service C35).
+  service.members.reset(who)
+  who.host = hostOf(params, who.host)
+  who.hasPage = showsPages(params)
+  who.client = clientName(params)
+  who.offersRoots = offersRoots(params)
+  who.isGreeted = true
+  const notes = [
+    ...(service.restart.waits ? [RESTART_SAYS.waits(service.version, service.restart.newer)] : []),
+    ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : who.client)] : []),
+  ]
+  const hasAnyResource = hasPanel(who) || (service.extensions?.some(ext => (ext.resources?.(who).length ?? 0) > 0) ?? false)
+  return {
+    protocolVersion: protocolOf(params),
+    capabilities: { tools: { listChanged: true }, ...(hasAnyResource ? { resources: {} } : {}) },
+    serverInfo: { name: SERVER_NAME, version: service.version },
+    ...(notes.length > 0 ? { instructions: notes.join(' ') } : {}),
+  }
+}
+
+function listToolsFor(service: McpService, who: Caller): { tools: Tool[] } {
+  const isLead = !who.member && !who.isStranger
+  const extraTools = service.extensions?.flatMap(ext => ext.tools(who)) ?? []
+  return {
+    tools: [
+      ...[...steeringOf(who), ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)),
+      ...(isLead ? [RESTART] : []),
+      ...panelTools(who),
+      ...extraTools,
+    ],
+  }
+}
+
+function listResourcesFor(service: McpService, who: Caller): { resources: Record<string, unknown>[] } | undefined {
+  const extra = service.extensions?.flatMap(ext => ext.resources?.(who) ?? []) ?? []
+  if (!hasPanel(who) && extra.length === 0) return undefined
+  return { resources: [...(hasPanel(who) ? panelResources(who) : []), ...extra] }
+}
+
+function readResourceFor(service: McpService, who: Caller, uri: unknown): { contents: Record<string, unknown>[] } | 'no-resources' | undefined {
+  const hasExtra = service.extensions?.some(ext => (ext.resources?.(who).length ?? 0) > 0) ?? false
+  if (!hasPanel(who) && !hasExtra) return 'no-resources'
+  if (hasPanel(who)) {
+    const contents = service.panel.read(who, uri)
+    if (contents) return { contents: contents as Record<string, unknown>[] }
+  }
+  if (typeof uri === 'string' && service.extensions) {
+    for (const ext of service.extensions) {
+      const contents = ext.readResource?.(who, uri)
+      if (contents) return { contents }
+    }
+  }
+  return undefined
+}
+
+type ToolCallOutcome = { result: Record<string, unknown> } | { error: { code: number; message: string } }
+
+async function callToolFor(
+  toolName: string,
+  rawArgs: unknown,
+  rawMeta: unknown,
+  service: McpService,
+  who: Caller,
+  signal: AbortSignal,
+): Promise<ToolCallOutcome> {
+  // Ahead of all that sorts a call by whose it is: it acts for no lead.
+  if (toolName === ERRORS_SINCE_EDIT) {
+    const editArgs = (rawArgs ?? {}) as Args
+    const isRecord = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
+    if (
+      !who.isStranger &&
+      !who.member &&
+      who.host === 'antigravity' &&
+      !isOfModel(rawMeta) &&
+      editArgs.step === 'after' &&
+      typeof editArgs.session === 'string' &&
+      SESSION_ID.test(editArgs.session) &&
+      isRecord(editArgs.made)
+    ) {
+      service.wakes.ping(editArgs.session)
+    }
+    return { result: { content: (await service.edits.call(who, rawArgs, rawMeta)).map(text => ({ type: 'text', text })) } }
+  }
+  const isCode = CODE_TOOLS.some(({ name }) => name === toolName)
+  const isPanel = panelTools(who).some(({ name }) => name === toolName)
+  const extension = service.extensions?.find(ext => ext.handlesTool(toolName, who))
+  if (!isCode && !isPanel && !extension && toolName !== RESTART.name && !STEERING.some(({ name }) => name === toolName)) {
+    return { error: { code: -32602, message: 'The Brigade service has no such tool.' } }
+  }
+  const args = (rawArgs ?? {}) as Args
+  const name = toolName
+  const from = service.members.leadOf(who, rawMeta, name)
+  // It acts for nobody, so it installs nothing either.
+  if (isCodexLead(who) && 'refused' in from) return { result: toResult(from) }
+  if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
+  const isAppTool = name.startsWith('panel_') || name === 'skill_page_sync'
+  const isTrackedLeadCall =
+    !isAppTool &&
+    !who.isStranger &&
+    !who.member &&
+    (who.host === 'antigravity' || who.host === 'codex') &&
+    !('refused' in from) &&
+    from.lead !== undefined &&
+    !args.engine
+  const trackActivity = isTrackedLeadCall && senderOf(who.host as Host, rawMeta).by === 'model'
+  const leadUuid = !('refused' in from) ? from.lead : undefined
+  if (trackActivity && leadUuid) service.wakes.activity(leadUuid, 'start')
+  try {
+    if (name === 'open_brigade' && isTrackedLeadCall && leadUuid) service.wakes.opened(leadUuid)
+    if (name === RESTART.name) return { result: toResult(restart(who, from, args.confirm, service)) }
+    if (isPanel) {
+      const { data, ...given } = await service.panel.call(name, who, args, signal, rawMeta)
+      return { result: { ...toResult(given), ...(data ? { structuredContent: data } : {}) } }
+    }
+    if (extension) {
+      const { includeInbox, ...given } = await extension.callTool(name, who, args, signal, rawMeta)
+      if (includeInbox && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
+        for (const text of service.members.inbox(who, from.lead, signal)) given.content.push({ type: 'text', text })
+      }
+      return { result: given }
+    }
+    // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
+    const engine = args.engine as Args | null | undefined
+    if (name === 'status' && engine?.browser !== undefined) return { result: toResult(await service.seats.call(who, engine, signal, rawMeta)) }
+    // And for Waiting on you in its pane, by the pane's key. ./pane-keys.ts says whose it takes.
+    if (name === 'status' && engine?.pane !== undefined) return { result: toResult(await service.paneKeys.call(who, engine, signal, rawMeta)) }
+    // And for the Incantation page in a browser.
+    if (name === 'status' && engine?.voice !== undefined) return { result: toResult(await service.voice.call(who, engine, rawMeta)) }
+    // And for phone access (docs/spec/incantation/03-modules.md).
+    if (name === 'status' && engine?.phone !== undefined) return { result: toResult(await service.phone.call(who, engine, rawMeta)) }
+    // And for its Claude Code lead's queue, which it takes into the chat (brigade-service C54).
+    if (name === 'status' && engine?.queue !== undefined) return { result: toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)) }
+    // And its question for the pane: what the owner reads of this chat's copy.
+    if (name === 'status' && engine?.copy !== undefined) {
+      const words = who.olderCopy ? chatCopyIsOld(who.olderCopy) : who.version !== undefined ? service.newerCopy(who.version) : undefined
+      return { result: said(JSON.stringify(words === undefined ? {} : { said: words })) }
+    }
+    const given = toResult(await (isCode ? service.code.call(name, who, args) : name === 'view' ? service.panel.view(who, from, args) : service.members.call(name, who, args, signal, rawMeta)))
+    // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
+    if (who.olderCopy && !who.isGreeted && !args.engine) {
+      who.isGreeted = true
+      given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : undefined) })
+    }
+    // A lead tied to its connection alone loses its members when that ends, and is told so beside its next steering answer.
+    if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from) && from.lead === undefined) {
+      const left = service.members.untold(who)
+      if (left.length > 0) given.content.push({ type: 'text', text: leftToTakeBack(left.map(({ name }) => name)) })
+    }
+    // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (brigade-service C34).
+    if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
+      for (const text of service.members.rejoinNotes(who, from.lead)) given.content.push({ type: 'text', text })
+      // And of each member it steers that a confirmed restart resumed, or could not, once (brigade-service C98).
+      for (const text of service.members.resumeNotes(who, from.lead)) given.content.push({ type: 'text', text })
+    }
+    // A lead's inbox goes beside its next answer of any tool, the code tools' too. A call that carries engine is the
+    // mod's or a page's, whose answer reaches code and no model, so it takes none (brigade-service C51).
+    if (!args.engine && !who.member && !who.isStranger && !('refused' in from)) {
+      for (const text of service.members.inbox(who, from.lead, signal)) given.content.push({ type: 'text', text })
+    }
+    return { result: given }
+  } finally {
+    if (trackActivity && leadUuid) service.wakes.activity(leadUuid, 'end')
+  }
+}
+
+export type McpConnection = {
+  handleMessage(message: Message | undefined): Promise<void>
+  notifyWritten(message: JsonRpcMessage, isWritten: boolean): void
+  close(): Promise<void>
+}
+
+export type OpenMcpConnectionOptions = {
+  sdk: SdkModule
+  transport: BrigadeTransport
+  service: McpService
+  who: Caller
+  onRequestStart?: () => void
+  onRequestEnd?: () => void
+}
+
+/**
+ * Opens one MCP connection backed by `@modelcontextprotocol/sdk` `Server` over
+ * `BrigadeTransport`, keeping pre-`initialize`, repeated `initialize`, dynamic
+ * `hasPanel(who)`, raw `_meta` forwarding, and C51 write-flush commit intact.
+ */
+export function openMcpConnection({ sdk, transport, service, who, onRequestStart, onRequestEnd }: OpenMcpConnectionOptions): McpConnection {
+  const server = new sdk.Server(
+    { name: SERVER_NAME, version: service.version },
+    { capabilities: { tools: { listChanged: true }, resources: {} } },
+  )
+  const inFlight = new Map<unknown, { signal?: AbortSignal; settle: (isWritten: boolean) => void }>()
+
+  function trackRequest(id: unknown): (isWritten: boolean) => void {
+    const existing = inFlight.get(id)
+    if (existing) existing.settle(false)
+    let done = false
+    onRequestStart?.()
+    const settle = (isWritten: boolean) => {
+      if (done) return
+      done = true
+      inFlight.delete(id)
+      transport.dropRawMeta(id)
+      const entrySignal = entry.signal
+      if (entrySignal) service.members.written(entrySignal, isWritten)
+      onRequestEnd?.()
+    }
+    const entry: { signal?: AbortSignal; settle: (isWritten: boolean) => void } = { settle }
+    inFlight.set(id, entry)
+    return settle
+  }
+
+  function attachSignal(extra: RequestHandlerExtra): boolean {
+    const entry = inFlight.get(extra.requestId)
+    if (entry) {
+      entry.signal = extra.signal
+      if (extra.signal.aborted) {
+        entry.settle(false)
+        return false
+      }
+      extra.signal.addEventListener('abort', () => entry.settle(false), { once: true })
+    }
+    return !extra.signal.aborted
+  }
+
+  server.setRequestHandler(sdk.ListToolsRequestSchema, (_req, extra) => {
+    if (extra.signal.aborted) {
+      inFlight.get(extra.requestId)?.settle(false)
+      throw new sdk.McpError(sdk.ErrorCode.ConnectionClosed, 'Request cancelled.')
+    }
+    return listToolsFor(service, who)
+  })
+
+  server.setRequestHandler(sdk.ListResourcesRequestSchema, (_req, extra) => {
+    if (extra.signal.aborted) {
+      inFlight.get(extra.requestId)?.settle(false)
+      throw new sdk.McpError(sdk.ErrorCode.ConnectionClosed, 'Request cancelled.')
+    }
+    const listed = listResourcesFor(service, who)
+    if (!listed) throw new sdk.McpError(sdk.ErrorCode.MethodNotFound, 'The Brigade service does not know this method.')
+    return listed
+  })
+
+  server.setRequestHandler(sdk.ReadResourceRequestSchema, (req: { params: { uri: string } }, extra) => {
+    if (extra.signal.aborted) {
+      inFlight.get(extra.requestId)?.settle(false)
+      throw new sdk.McpError(sdk.ErrorCode.ConnectionClosed, 'Request cancelled.')
+    }
+    const out = readResourceFor(service, who, req.params.uri)
+    if (out === 'no-resources') throw new sdk.McpError(sdk.ErrorCode.MethodNotFound, 'The Brigade service does not know this method.')
+    if (out === undefined) throw new sdk.McpError(-32002, 'The Brigade service has no such resource.')
+    return out
+  })
+
+  server.setRequestHandler(sdk.CallToolRequestSchema, async (req: { params: { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> } }, extra) => {
+    if (!attachSignal(extra)) throw new sdk.McpError(sdk.ErrorCode.ConnectionClosed, 'Request cancelled.')
+    const meta = transport.takeRawMeta(extra.requestId) ?? req.params._meta
+    const out = await callToolFor(req.params.name, req.params.arguments, meta, service, who, extra.signal)
+    if ('error' in out) throw new sdk.McpError(out.error.code, out.error.message)
+    return out.result
+  })
+
+  function settleAllInFlight(): void {
+    for (const entry of [...inFlight.values()]) entry.settle(false)
+  }
+
+  const prevOnError = transport.onerror
+  transport.onerror = error => {
+    settleAllInFlight()
+    prevOnError?.(error)
+  }
+  const prevOnClose = transport.onclose
+  transport.onclose = () => {
+    settleAllInFlight()
+    prevOnClose?.()
+  }
+  const sdkProtocol = server as { onerror?: (error: Error) => void }
+  const prevServerOnError = sdkProtocol.onerror
+  sdkProtocol.onerror = error => {
+    settleAllInFlight()
+    prevServerOnError?.(error)
+  }
+
+  // Connect synchronously attaches transport.onmessage before awaiting transport.start().
+  const connected = server.connect(transport)
+
+  const invalidRequest = async (id: unknown) => {
+    const replyId = typeof id === 'string' || typeof id === 'number' || id === null ? id : null
+    await transport.send({ jsonrpc: '2.0', id: replyId, error: { code: -32600, message: 'Invalid Request.' } })
+  }
+
+  return {
+    async handleMessage(message) {
+      if (!message) {
+        await transport.send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not a JSON object.' } })
+        return
+      }
+      if (message.jsonrpc !== '2.0') {
+        if ('id' in message && message.id !== undefined) await invalidRequest(message.id)
+        return
+      }
+      const { id, method } = message
+      if ('params' in message && message.params !== undefined && message.params !== null && (typeof message.params !== 'object' || Array.isArray(message.params))) {
+        if (id !== undefined) await invalidRequest(id)
+        return
+      }
+      if (id === undefined && typeof method === 'string') {
+        await connected
+        try {
+          transport.receive(message)
+        } catch {
+          settleAllInFlight()
+        }
+        return
+      }
+      if (id !== undefined && typeof id !== 'string' && typeof id !== 'number') {
+        await invalidRequest(id)
+        return
+      }
+      if (id === undefined || typeof method !== 'string') return
+
+      const settle = trackRequest(id)
+      if (method === 'initialize') {
+        try {
+          const params = (message.params && typeof message.params === 'object' && !Array.isArray(message.params) ? message.params : {}) as Message
+          const result = handleInitialize(params, service, who)
+          await transport.send({ jsonrpc: '2.0', id, result })
+        } finally {
+          settle(false)
+        }
+        return
+      }
+      await connected
+      try {
+        transport.receive(message)
+      } catch {
+        settle(false)
+      }
+    },
+    notifyWritten(message, isWritten) {
+      if (!('id' in message) || message.id === undefined) return
+      const entry = inFlight.get(message.id)
+      if (!entry) return
+      const isOkResult = 'result' in message && message.result !== undefined && !('error' in message)
+      entry.settle(isWritten && isOkResult)
+    },
+    async close() {
+      settleAllInFlight()
+      await server.close()
+    },
+  }
+}
 
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restart: Restart; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser; phone: PhoneCalls; wakes: Wakes; newerCopy: (version: string) => string | undefined },
+  service: McpService,
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -174,132 +584,26 @@ export async function answer(
   const error = (code: number, text: string) => ({ jsonrpc: '2.0', id, error: { code, message: text } })
 
   switch (method) {
-    case 'initialize': {
-      // A client that starts over has let go of its conversations.
-      service.leads.release(who)
-      service.seats.release(who)
-      service.wakes.release(who)
-      // And of its ties and requests to rejoin (brigade-service C35).
-      service.members.reset(who)
-      who.host = hostOf(params, who.host)
-      who.hasPage = showsPages(params)
-      who.client = clientName(params)
-      who.offersRoots = offersRoots(params)
-      who.isGreeted = true
-      const notes = [
-        ...(service.restart.waits ? [RESTART_SAYS.waits(service.version, service.restart.newer)] : []),
-        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : who.client)] : []),
-      ]
-      return result({
-        protocolVersion: protocolOf(params),
-        capabilities: { tools: { listChanged: true }, ...(hasPanel(who) ? { resources: {} } : {}) },
-        serverInfo: { name: SERVER_NAME, version: service.version },
-        ...(notes.length > 0 ? { instructions: notes.join(' ') } : {}),
-      })
-    }
+    case 'initialize':
+      return result(handleInitialize(params, service, who))
     case 'ping':
       return result({})
-    case 'tools/list': {
-      const isLead = !who.member && !who.isStranger
-      return result({ tools: [...[...steeringOf(who), ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)), ...(isLead ? [RESTART] : []), ...panelTools(who)] })
-    }
-    case 'resources/list':
-      if (hasPanel(who)) return result({ resources: panelResources(who) })
+    case 'tools/list':
+      return result(listToolsFor(service, who))
+    case 'resources/list': {
+      const listed = listResourcesFor(service, who)
+      if (listed) return result(listed)
       break
+    }
     case 'resources/read': {
-      if (!hasPanel(who)) break
-      const contents = service.panel.read(who, params.uri)
-      return contents ? result({ contents }) : error(-32002, 'The Brigade service has no such resource.')
+      const out = readResourceFor(service, who, params.uri)
+      if (out === 'no-resources') break
+      return out ? result(out) : error(-32002, 'The Brigade service has no such resource.')
     }
     case 'tools/call': {
-      // Ahead of all that sorts a call by whose it is: it acts for no lead.
-      if (params.name === ERRORS_SINCE_EDIT) {
-        const editArgs = (params.arguments ?? {}) as Args
-        const isRecord = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
-        if (
-          !who.isStranger &&
-          !who.member &&
-          who.host === 'antigravity' &&
-          !isOfModel(params._meta) &&
-          editArgs.step === 'after' &&
-          typeof editArgs.session === 'string' &&
-          SESSION_ID.test(editArgs.session) &&
-          isRecord(editArgs.made)
-        ) {
-          service.wakes.ping(editArgs.session)
-        }
-        return result({ content: (await service.edits.call(who, params.arguments, params._meta)).map(text => ({ type: 'text', text })) })
-      }
-      const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
-      const isPanel = panelTools(who).some(({ name }) => name === params.name)
-      if (!isCode && !isPanel && params.name !== RESTART.name && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
-      const args = (params.arguments ?? {}) as Args
-      const name = params.name as string
-      const from = service.members.leadOf(who, params._meta, name)
-      // It acts for nobody, so it installs nothing either.
-      if (isCodexLead(who) && 'refused' in from) return result(toResult(from))
-      if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
-      const isAppPanelTool = name.startsWith('panel_')
-      const isTrackedLeadCall =
-        !isAppPanelTool &&
-        !who.isStranger &&
-        !who.member &&
-        (who.host === 'antigravity' || who.host === 'codex') &&
-        !('refused' in from) &&
-        from.lead !== undefined &&
-        !args.engine
-      const trackActivity = isTrackedLeadCall && senderOf(who.host as Host, params._meta).by === 'model'
-      const leadUuid = !('refused' in from) ? from.lead : undefined
-      if (trackActivity && leadUuid) service.wakes.activity(leadUuid, 'start')
-      try {
-        if (name === 'open_brigade' && isTrackedLeadCall && leadUuid) service.wakes.opened(leadUuid)
-        if (name === RESTART.name) return result(toResult(restart(who, from, args.confirm, service)))
-      if (isPanel) {
-        const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
-        return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
-      }
-      // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
-      const engine = args.engine as Args | null | undefined
-      if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
-      // And for Waiting on you in its pane, by the pane's key. ./pane-keys.ts says whose it takes.
-      if (name === 'status' && engine?.pane !== undefined) return result(toResult(await service.paneKeys.call(who, engine, signal, params._meta)))
-      // And for the Incantation page in a browser.
-      if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
-      // And for phone access (docs/spec/incantation/03-modules.md).
-      if (name === 'status' && engine?.phone !== undefined) return result(toResult(await service.phone.call(who, engine, params._meta)))
-      // And for its Claude Code lead's queue, which it takes into the chat (brigade-service C54).
-      if (name === 'status' && engine?.queue !== undefined) return result(toResult('refused' in from ? from : await service.members.queue(who, from.lead, engine, signal)))
-      // And its question for the pane: what the owner reads of this chat's copy.
-      if (name === 'status' && engine?.copy !== undefined) {
-        const words = who.olderCopy ? chatCopyIsOld(who.olderCopy) : who.version !== undefined ? service.newerCopy(who.version) : undefined
-        return result(said(JSON.stringify(words === undefined ? {} : { said: words })))
-      }
-      const given = toResult(await (isCode ? service.code.call(name, who, args) : name === 'view' ? service.panel.view(who, from, args) : service.members.call(name, who, args, signal, params._meta)))
-      // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
-      if (who.olderCopy && !who.isGreeted && !args.engine) {
-        who.isGreeted = true
-        given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : undefined) })
-      }
-      // A lead tied to its connection alone loses its members when that ends, and is told so beside its next steering answer.
-      if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from) && from.lead === undefined) {
-        const left = service.members.untold(who)
-        if (left.length > 0) given.content.push({ type: 'text', text: leftToTakeBack(left.map(({ name }) => name)) })
-      }
-      // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (brigade-service C34).
-      if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
-        for (const text of service.members.rejoinNotes(who, from.lead)) given.content.push({ type: 'text', text })
-        // And of each member it steers that a confirmed restart resumed, or could not, once (brigade-service C98).
-        for (const text of service.members.resumeNotes(who, from.lead)) given.content.push({ type: 'text', text })
-      }
-      // A lead's inbox goes beside its next answer of any tool, the code tools' too. A call that carries engine is the
-      // mod's or a page's, whose answer reaches code and no model, so it takes none (brigade-service C51).
-      if (!args.engine && !who.member && !who.isStranger && !('refused' in from)) {
-        for (const text of service.members.inbox(who, from.lead, signal)) given.content.push({ type: 'text', text })
-      }
-      return result(given)
-      } finally {
-        if (trackActivity && leadUuid) service.wakes.activity(leadUuid, 'end')
-      }
+      if (typeof params.name !== 'string') return error(-32602, 'The Brigade service has no such tool.')
+      const out = await callToolFor(params.name, params.arguments, params._meta, service, who, signal)
+      return 'error' in out ? error(out.error.code, out.error.message) : result(out.result)
     }
   }
   return error(-32601, 'The Brigade service does not know this method.')
@@ -313,10 +617,11 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open())
   // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
+  const wasWaiting = restart.waits
   // The next service resumes the members this one ends now (brigade-service C98).
   members.forRestart()
   restart.now()
-  return { text: restart.waits ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }
+  return { text: wasWaiting ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }
 }
 
 function toResult(given: Answer) {

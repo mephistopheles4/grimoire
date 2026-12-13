@@ -30,12 +30,18 @@ import { openSessions } from './sessions.ts'
 import type { Sessions } from './sessions.ts'
 import { openWakes } from './wakes.ts'
 import type { WakeOptions, Wakes } from './wakes.ts'
-import { answer } from './tools.ts'
+import { loadBrigadeDeps } from './deps.ts'
+import type { BrigadeDeps } from './mcp-types.ts'
+import { openMcpConnection } from './tools.ts'
+import type { McpConnection, McpService, ToolRegistryExtension } from './tools.ts'
 import { openPaneKeys } from './pane-keys.ts'
 import type { PaneKeys } from './pane-keys.ts'
 import { openReports } from './reports.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
+import { openSkillPageTools, type SkillPageToolsExtension } from './skill-page-tools.ts'
+import type { SkillPagesOptions } from './skill-pages.ts'
+import { openSkillWeb, type SkillWeb } from './skill-web.ts'
 import { openUsage } from './usage.ts'
 import type { ReadAgyUsage, ReadCodexUsage } from './usage.ts'
 import { openWeb } from './web.ts'
@@ -54,7 +60,7 @@ import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
 import type { OpenerOptions } from './opener.ts'
-import { onLines, parse, send } from './wire.ts'
+import { BrigadeTransport, onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
 
 /** `copy`: the service's own copy changed on disk since it started, so it ends for the one that starts from that copy (GRIM-273). */
@@ -96,6 +102,11 @@ export type ServiceOptions = {
   wake?: WakeOptions
   /** Here for the tests: overrides `gh` runs across pull requests and wake polling. */
   runs?: typeof run
+  /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
+  deps?: BrigadeDeps | Promise<BrigadeDeps>
+  extensions?: readonly ToolRegistryExtension[]
+  /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
+  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs'>
 }
 
 /** The folder of the code this service runs. */
@@ -129,10 +140,16 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
+  const mcpConnections = new Set<McpConnection>()
+  const depsAbort = new AbortController()
+  let deps: BrigadeDeps
+  let isReady = false
+  let markReady!: () => void
+  const ready = new Promise<void>(resolve => (markReady = resolve))
   let restartWanted = false
   /** The version of the newest shim that asked for the restart, when it said one. */
   let newer: string | undefined
@@ -158,6 +175,8 @@ export async function startService({ place, version, settings, harnesses = new M
   let sessions: Sessions
   let wakes: Wakes
   let panel: Panel
+  let skillWeb: SkillWeb
+  let skillPageExt: SkillPageToolsExtension
   let web: Web
   let seats: Seats
   let paneKeys: PaneKeys
@@ -173,11 +192,11 @@ export async function startService({ place, version, settings, harnesses = new M
 
   const server = net.createServer(socket => {
     connections.add(socket)
-    endOrWait()
+    if (isReady) endOrWait()
+    else send(socket, { brigade: 'preparing' })
     socket.on('error', () => {})
     let who: Caller | undefined
-    /** The calls under way, by request id. Cancelling one is up to its tool. */
-    const calls = new Map<unknown, AbortController>()
+    let mcp: McpConnection | undefined
     /** The service's own requests to the client, by id, each waiting for its answer. */
     const asked = new Map<string, (result: unknown) => void>()
     let asks = 0
@@ -191,20 +210,46 @@ export async function startService({ place, version, settings, harnesses = new M
     socket.on('close', () => {
       for (const done of asked.values()) done(undefined)
       connections.delete(socket)
+      if (mcp) {
+        mcpConnections.delete(mcp)
+        void mcp.close()
+      }
       if (who) {
         members.left(who)
         seats.release(who)
         paneKeys.release(who)
       }
       // The next service puts every level back, so one that is ending leaves the files to it.
-      if (who && !ending) {
+      if (who && !ending && isReady) {
         leads.release(who)
         wakes.release(who)
       }
-      endOrWait()
+      if (isReady) endOrWait()
     })
-    onLines(socket, async line => {
-      if (ending) return
+    const mcpServiceFor = (): McpService => ({
+      version,
+      restart: {
+        get waits() { return restartWanted },
+        get newer() { return newer },
+        get otherBuild() { return !!who?.build && !!ownBuild && who.build !== ownBuild },
+        open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(),
+        now: () => restartFrom(socket),
+      },
+      members,
+      code,
+      edits,
+      leads,
+      panel,
+      seats,
+      paneKeys,
+      voice,
+      phone: phoneCalls,
+      wakes,
+      newerCopy: v => (installed ? newerCopyIsInstalled(v, installed.home) : undefined),
+      extensions: [skillPageExt, ...extensions],
+    })
+    const handleLine = async (line: string) => {
+      if (ending || socket.destroyed || !connections.has(socket)) return
       const message = parse(line)
       if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
@@ -215,6 +260,23 @@ export async function startService({ place, version, settings, harnesses = new M
         who.takesRenew = message.paneKey === 1 && message.renews === 1
         who.mayRenew = who.takesRenew && message.again === true && message.canRenew === true
         callers.set(who, socket)
+        const transport = new BrigadeTransport(socket, {
+          onWritten: (reply, isWritten) => mcp?.notifyWritten(reply, isWritten),
+        })
+        mcp = openMcpConnection({
+          sdk: deps.sdk,
+          transport,
+          service: mcpServiceFor(),
+          who,
+          onRequestStart: () => {
+            answering++
+          },
+          onRequestEnd: () => {
+            answering--
+            endOrWait()
+          },
+        })
+        mcpConnections.add(mcp)
         send(socket, { brigade: 'welcome', version, hosts: ['codex'] })
         // A shim that another service served before holds that service's tool list for its session, which may be another version's.
         if (message.again === true) send(socket, { jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
@@ -231,27 +293,23 @@ export async function startService({ place, version, settings, harnesses = new M
         seats.letGo()
         wakes.letGo()
         panel.letGo()
+        skillPageExt.letGo()
         if (isWaiting) send(socket, { brigade: 'waits' })
         endOrWait()
       } else if (message && message.method === undefined && typeof message.id === 'string' && asked.has(message.id)) {
         // An answer to the service's own request: an error answers nothing.
         asked.get(message.id)!(message.error === undefined ? message.result : undefined)
-      } else if (message?.method === 'notifications/cancelled') {
-        calls.get((message.params as Message | undefined)?.requestId)?.abort()
       } else {
-        const cancel = new AbortController()
-        calls.set(message?.id, cancel)
-        answering++
-        try {
-          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls, wakes, newerCopy: version => (installed ? newerCopyIsInstalled(version, installed.home) : undefined) }, who, cancel.signal)
-          // The lead's inbox entries an answer carries leave only once it is written (brigade-service C51).
-          writeAnswer(socket, reply, isWritten => members.written(cancel.signal, isWritten))
-        } finally {
-          answering--
-          calls.delete(message?.id)
-          endOrWait()
-        }
+        await mcp!.handleMessage(message)
       }
+    }
+    let queue: Promise<void> | undefined
+    onLines(socket, line => {
+      if (isReady && !queue) {
+        void handleLine(line)
+        return
+      }
+      queue = (queue ?? ready).then(() => handleLine(line))
     })
   })
 
@@ -263,7 +321,7 @@ export async function startService({ place, version, settings, harnesses = new M
   }
 
   /** The calls over the pipe that wait for a press, a wake or a change of the view. Each is answered as the service ends, so none is cut off and none holds a restart up. */
-  const waiting = () => seats.held() + wakes.held() + panel.held('app')
+  const waiting = () => seats.held() + wakes.held() + panel.held('app') + skillPageExt.held('app')
   /** What a restart waits for. */
   const isBusy = () => answering > waiting() || web.answering() > panel.held('browser') || voice.answering() > 0 || members.held() > 0
 
@@ -285,14 +343,18 @@ export async function startService({ place, version, settings, harnesses = new M
   function end(why: Ended): void {
     if (ending) return
     ending = true
+    depsAbort.abort()
     clearTimeout(idle)
     clearInterval(copyLooks)
+    for (const ext of [skillPageExt, ...extensions]) ext.close?.()
     code.close()
     wakes.close()
     pullRequests.close()
     sessions.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
     panel.letGo()
+    skillPageExt.letGo()
+    void skillWeb.close()
     web.close()
     voice.close()
     phone.close()
@@ -315,6 +377,21 @@ export async function startService({ place, version, settings, harnesses = new M
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
+  try {
+    deps = givenDeps ? await givenDeps : await loadBrigadeDeps({ folder: place.folder, signal: depsAbort.signal, noted: openFiles(place.folder).noted })
+  } catch (problem) {
+    ending = true
+    const message = problem instanceof Error ? problem.message : String(problem)
+    for (const socket of connections) {
+      if (!socket.destroyed) {
+        send(socket, { brigade: 'refused', message })
+        socket.end()
+      }
+    }
+    setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
+    server.close()
+    throw problem
+  }
   members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
@@ -397,6 +474,20 @@ export async function startService({ place, version, settings, harnesses = new M
   })
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
+  skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })
+  skillPageExt = openSkillPageTools({
+    dataDir: place.folder,
+    skillWeb,
+    members,
+    isRestarting: () => restartWanted,
+    opener: skillPagesOptions?.opener ?? (async url => {
+      if (opener.canOpen()) await opener.open(url)
+    }),
+    ...(skillPagesOptions?.skillLoaders ? { skillLoaders: skillPagesOptions.skillLoaders } : {}),
+    ...(skillPagesOptions?.holdMs !== undefined ? { holdMs: skillPagesOptions.holdMs } : {}),
+    ...(skillPagesOptions?.ackTimeoutMs !== undefined ? { ackTimeoutMs: skillPagesOptions.ackTimeoutMs } : {}),
+    ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
+  })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
@@ -421,11 +512,14 @@ export async function startService({ place, version, settings, harnesses = new M
       seats.letGo()
       wakes.letGo()
       panel.letGo()
+      skillPageExt.letGo()
       endOrWait()
     }
     lastPrint = print
   }, copy.lookMs ?? COPY_LOOK_MS)
   copyLooks.unref()
+  isReady = true
+  markReady()
   endOrWait()
   return {
     done,

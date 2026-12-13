@@ -307,9 +307,10 @@ const BOX = /*DATA*/;
 </script>
 <script>
 // ---- shell: reads BOX, calls EagleEye.analyse, paints. No grid logic in here. ----
-const { optById, chosenOf } = EagleEye.index(BOX);
+let box = BOX;
+let { optById, chosenOf } = EagleEye.index(box);
 const sel = { ...chosenOf }, touched = new Set();
-let view = 'findings', openRow = null, coach = false, pending = null;
+let view = 'findings', openRow = null, coach = false, pending = null, hydrating = false;
 // Reset throws away every override at once. The button keeps the pre-reset state and offers it back
 // while the pointer rests on it; the pointer leaving starts a ten-second fuse rather than dropping
 // the offer, so a slip of the mouse does not cost the work.
@@ -317,16 +318,27 @@ const UNDO_GRACE_MS = 10000;
 const HOT_SETTLE_MS = 260;   // how long the Undo label holds after the pointer leaves. See resetHover.
 let undoSnap = null, undoFuse = null, resetHot = false, hotFuse = null;
 const $ = id => document.getElementById(id);
+const ttMarkup = (() => {
+  if (window.__grimoireSkillMarkupPolicy) return window.__grimoireSkillMarkupPolicy;
+  try {
+    if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
+      window.__grimoireSkillMarkupPolicy = window.trustedTypes.createPolicy('grimoire-skill-markup', { createHTML: s => s });
+      return window.__grimoireSkillMarkupPolicy;
+    }
+  } catch (e) {}
+  return null;
+})();
+const setHtml = (el, html) => { el.innerHTML = ttMarkup ? ttMarkup.createHTML(html) : html; };
 const S = id => optById[id].short || optById[id].label;
-const ref = d => String(BOX.dims.indexOf(d) + 1).padStart(2, '0');
-const edgesOf = id => (BOX.rel[id]?.rel || []).map(([to, kind, why, tier, src]) => ({ from: id, to, kind, why, tier: tier || 'argued', src }));
+const ref = d => String(box.dims.indexOf(d) + 1).padStart(2, '0');
+const edgesOf = id => (box.rel[id]?.rel || []).map(([to, kind, why, tier, src]) => ({ from: id, to, kind, why, tier: tier || 'argued', src }));
 const esc = EagleEye.esc; // defined in lib/eagle-eye.js, inlined above, covered by tests/esc.test.mjs
 const tierTag = t => `<span class="tier ${t}">${t}</span>`;
 const nm = id => `<b>${ref(optById[id].dim)} ${esc(optById[id].dim.name)}: ${esc(S(id))}</b>`;
-const COLS = Math.max(...BOX.dims.map(d => d.opts.length));
+let COLS = Math.max(1, ...box.dims.map(d => d.opts.length));
 document.documentElement.style.setProperty('--cols', COLS);
-$('title').textContent = BOX.title;
-$('eyebrow').textContent = BOX.eyebrow || `Morphological box · ${BOX.dims.length} decisions · ${Object.values(BOX.rel).reduce((n, r) => n + (r.rel || []).length, 0)} edges`;
+$('title').textContent = box.title;
+$('eyebrow').textContent = box.eyebrow || `Morphological box · ${box.dims.length} decisions · ${Object.values(box.rel).reduce((n, r) => n + (r.rel || []).length, 0)} edges`;
 
 function resetAll(){ Object.assign(sel, chosenOf); touched.clear(); pending = null; openRow = null; disarmUndo(); }
 // Opening a row counts as looking at it. Every path that opens one goes through here.
@@ -376,13 +388,13 @@ function rowDot(r, d){
 // preset built: a preset chip sets it, and the reader's own pick clears it. Without that flag a
 // sentence written for one configuration would sit over another and describe nothing on screen.
 function briefBlock(){
-  const p = BOX.presets?.[preset];
+  const p = box.presets?.[preset];
   const frame = presetOwned && p?.reframe;
-  const facts = [BOX.who ? `<span><b>Who.</b> ${esc(BOX.who)}</span>` : '', BOX.when ? `<span><b>When.</b> ${esc(BOX.when)}</span>` : ''].join('');
+  const facts = [box.who ? `<span><b>Who.</b> ${esc(box.who)}</span>` : '', box.when ? `<span><b>When.</b> ${esc(box.when)}</span>` : ''].join('');
   // The reframe follows the problem it changes, and the facts come last. Who and when never move,
   // and the block is bounded in height, so a reader on a short screen must not scroll past two
   // static lines to reach the one sentence that answers the configuration in front of them.
-  return `<div class="brief"><div class="vl-label">The problem</div><p class="vl-body">${esc(BOX.problem)}</p>`
+  return `<div class="brief"><div class="vl-label">The problem</div><p class="vl-body">${esc(box.problem)}</p>`
     + (frame ? `<p class="reframe vl-callout vl-callout--caution"><b>${esc(p.title)}.</b> ${esc(p.reframe)}</p>` : '')
     + (facts ? `<div class="facts vl-body">${facts}</div>` : '')
     + '</div>';
@@ -391,7 +403,7 @@ function briefBlock(){
 // ---- findings view ----
 function renderFindings(r){
   const veil = pending && !pending.revealed;
-  const rows = BOX.dims.map(d => {
+  const rows = box.dims.map(d => {
     const id = sel[d.id], isOver = id !== chosenOf[d.id];
     const cls = ['vl-tool-index-row', isOver && !pending ? 'over' : ''];
     if (pending) { if (!pending.revealed) { if (pending.predicted.has(d.id)) cls.push('predicted'); }
@@ -403,9 +415,9 @@ function renderFindings(r){
   if (veil) {
     const o = optById[sel[pending.dimId]];
     right += `<div class="body"><div class="coach vl-cutaway"><div class="vl-cutaway-tag">Coach · predict, then reveal</div><p>You changed <b>${esc(o.dim.name)}</b> to “${esc(S(o.id))}”. Which rows does this change affect? Click those rows in the index. Then click Reveal.</p><p class="vl-label">${pending.predicted.size} row${pending.predicted.size === 1 ? '' : 's'} predicted</p><div class="group"><button class="vl-tool-chip vl-tool-chip--on" id="reveal">Reveal</button><button class="vl-tool-chip" id="skipPredict">Skip</button></div></div><p class="vl-body">The index shows no colours and the findings are hidden until you predict. You remember more when you predict first.</p></div>`;
-  } else if (openRow) right += renderRowDetail(r, BOX.dims.find(d => d.id === openRow));
+  } else if (openRow) right += renderRowDetail(r, box.dims.find(d => d.id === openRow));
   else right += renderFindList(r);
-  $('view').innerHTML = `<div class="findings"><div class="index">${rows}${legend}</div><div class="right">${right}</div></div>`;
+  setHtml($('view'), `<div class="findings"><div class="index">${rows}${legend}</div><div class="right">${right}</div></div>`);
   $('view').querySelectorAll('[data-row]').forEach(b => b.addEventListener('click', () => {
     const d = b.dataset.row;
     if (pending && !pending.revealed) { if (d !== pending.dimId) { pending.predicted.has(d) ? pending.predicted.delete(d) : pending.predicted.add(d); update(); } return; }
@@ -420,8 +432,8 @@ function renderFindList(r){
   // The brief goes under the lead block's title, so the reader meets what the box decides before the
   // findings that argue about it. It is here and not above the verdict bar because that band showed on
   // every view, the open row included, where it pushed the option cards down the page.
-  if (r.overrides.length) h += `<div class="lede"><h2 class="vl-h3">Options you changed: ${r.overrides.map(id => esc(S(id))).join(' + ')}</h2>${briefBlock()}<p class="vl-body">${r.overrides.map(id => `<b>${esc(optById[id].dim.name)}.</b> ${esc(BOX.rel[id]?.why || '')}`).join(' ')}</p></div>`;
-  else h += `<div class="lede"><h2 class="vl-h3">Start here: ${BOX.dims.length} rows, one chosen option in each</h2>${briefBlock()}<p class="vl-body">Click a row in the index. You see its options and the effect of each one. Change an option there, or in the Sheet view. The findings below describe a set that nobody tested.</p></div>`;
+  if (r.overrides.length) h += `<div class="lede"><h2 class="vl-h3">Options you changed: ${r.overrides.map(id => esc(S(id))).join(' + ')}</h2>${briefBlock()}<p class="vl-body">${r.overrides.map(id => `<b>${esc(optById[id].dim.name)}.</b> ${esc(box.rel[id]?.why || '')}`).join(' ')}</p></div>`;
+  else h += `<div class="lede"><h2 class="vl-h3">Start here: ${box.dims.length} rows, one chosen option in each</h2>${briefBlock()}<p class="vl-body">Click a row in the index. You see its options and the effect of each one. Change an option there, or in the Sheet view. The findings below describe a set that nobody tested.</p></div>`;
   const finds = [];
   r.conflicts.forEach(e => finds.push({ tag: 'conflict', caution: true, txt: `${nm(e.from)} vs ${nm(e.to)}. ${esc(e.why)} ${tierTag(e.tier)}` }));
   r.unmet.forEach(e => finds.push({ tag: 'requirement not met', caution: true, txt: `${nm(e.from)} requires ${nm(e.to)}. ${esc(e.why)} ${tierTag(e.tier)} <i>That option is not selected.</i>` }));
@@ -430,7 +442,7 @@ function renderFindList(r){
   if (r.overrides.length) {
     if (r.closed.size) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Options ruled out (${r.closed.size})</summary><div class="vl-disclosure-body"><ul>${[...r.closed.entries()].map(([tid, es]) => `<li>${nm(tid)} — ${es.map(e => esc(e.why) + ' ' + tierTag(e.tier)).join(' ')}</li>`).join('')}</ul></div></details>`;
     if (r.met.length) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Requirements met (${r.met.length})</summary><div class="vl-disclosure-body"><ul>${r.met.map(e => `<li>${nm(e.from)} requires ${nm(e.to)} ${tierTag(e.tier)}</li>`).join('')}</ul></div></details>`;
-    const notes = r.overrides.flatMap(id => (BOX.rel[id]?.notes || []).map(n => `<li><b>${esc(optById[id].dim.name)}.</b> ${esc(n)}</li>`));
+    const notes = r.overrides.flatMap(id => (box.rel[id]?.notes || []).map(n => `<li><b>${esc(optById[id].dim.name)}.</b> ${esc(n)}</li>`));
     if (notes.length) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Notes (${notes.length})</summary><div class="vl-disclosure-body"><ul>${notes.join('')}</ul></div></details>`;
   }
   if (r.suspected?.length) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Suspected edges, not in the grid (${r.suspected.length})</summary><div class="vl-disclosure-body"><ul>${r.suspected.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div></details>`;
@@ -443,7 +455,7 @@ function rowSummary(r, d){
   const id = sel[d.id], isChosen = id === chosenOf[d.id];
   const straw = d.opts.filter(o => o.strawman).length;
   const tag = oid => `<b>${ref(optById[oid].dim)} ${esc(S(oid))}</b>`;
-  const rowTag = did => { const x = BOX.dims.find(y => y.id === did); return `<b>${ref(x)} ${esc(x.name)}</b>`; };
+  const rowTag = did => { const x = box.dims.find(y => y.id === did); return `<b>${ref(x)} ${esc(x.name)}</b>`; };
 
   const inbound = [];
   [...r.selected].filter(s => optById[s].dim.id !== d.id)
@@ -465,7 +477,7 @@ function rowSummary(r, d){
     ? `${needThis.length} selected option${needThis.length > 1 ? 's require' : ' requires'} it: ${list(needThis.map(e => tag(e.from)))}.`
     : `No selected option requires it. Nothing downstream is holding this row in place.`);
   L.push(reach.size
-    ? `Its options carry edges to ${reach.size} other row${reach.size > 1 ? 's' : ''}: ${list([...reach].sort((a, b) => BOX.dims.findIndex(x => x.id === a) - BOX.dims.findIndex(x => x.id === b)).map(rowTag))}. Change this row and those are the rows to read next.`
+    ? `Its options carry edges to ${reach.size} other row${reach.size > 1 ? 's' : ''}: ${list([...reach].sort((a, b) => box.dims.findIndex(x => x.id === a) - box.dims.findIndex(x => x.id === b)).map(rowTag))}. Change this row and those are the rows to read next.`
     : `Its options carry no edges. Decide this row alone, or add the edge that is missing.`);
   if (conf.length) L.push(`<span class="hot">Your pick conflicts with ${tag(conf[0].from === id ? conf[0].to : conf[0].from)}.</span> ${esc(conf[0].why)}`);
   if (unmet.length) L.push(`<span class="hot">It requires ${unmet.length} option${unmet.length > 1 ? 's' : ''} you have not selected.</span> Read the card below for each one.`);
@@ -476,7 +488,7 @@ function rowSummary(r, d){
 function renderRowDetail(r, d){
   const cards = d.opts.map(o => {
     const id = o.id, isSel = sel[d.id] === id, isChosen = chosenOf[d.id] === id, st = cellState(r, id);
-    const what = EagleEye.analyse(BOX, { ...sel, [d.id]: id }, touched);
+    const what = EagleEye.analyse(box, { ...sel, [d.id]: id }, touched);
     const out = edgesOf(id).filter(e => optById[e.to].dim.id !== d.id);
     const inbound = [];
     [...r.selected].filter(s => optById[s].dim.id !== d.id).forEach(s => edgesOf(s).forEach(e => { if (e.to === id) inbound.push(e); }));
@@ -485,8 +497,8 @@ function renderRowDetail(r, d){
     const cls = ['card vl-cutaway', isSel ? (isChosen ? 'chosen' : 'over') : '', o.strawman ? 'straw' : '', st.includes('out') ? 'closed' : ''].join(' ');
     return `<div class="${cls}" data-card="${id}"><span class="vl-cutaway-tag">${o.strawman ? 'strawman' : isChosen ? 'chosen' : isSel ? 'your change' : 'option'}${o.src ? ' · ' + esc(o.src) : ''}</span>
       <div class="ttl">${esc(o.label)}</div>
-      <div class="muted">${esc(BOX.rel[id]?.why || '')}</div>
-      ${(BOX.rel[id]?.notes || []).map(n => `<div class="vl-callout">${esc(n)}</div>`).join('')}
+      <div class="muted">${esc(box.rel[id]?.why || '')}</div>
+      ${(box.rel[id]?.notes || []).map(n => `<div class="vl-callout">${esc(n)}</div>`).join('')}
       <div class="cons"><div class="if"><span class="vl-label">${isSel ? 'Verdict with this option' : 'Verdict if you pick this option'}</span> <span class="${vcls(what.verdict)}">${what.verdict}</span></div>${out.map(line).join('')}${inbound.map(inl).join('')}${!out.length && !inbound.length ? '<div class="muted">This option has no edges. It is independent, or an edge is missing.</div>' : ''}</div>
       <div class="act"><span class="muted">rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length} · ${inbound.length} edge${inbound.length === 1 ? '' : 's'} in</span><button class="vl-tool-chip ${isSel ? 'vl-tool-chip--on' : ''}" data-pick="${id}">${isSel ? (isChosen ? 'Chosen' : 'Undo change') : 'Pick'}</button></div></div>`;
   }).join('');
@@ -498,7 +510,7 @@ function renderRowDetail(r, d){
 // ---- sheet view ----
 function renderSheet(r){
   const hd = ['Ref', 'Decision', ...Array.from({ length: COLS }, (_, i) => String.fromCharCode(65 + i))].map(h => `<div class="hd vl-label">${h}</div>`).join('');
-  const rows = BOX.dims.map(d => {
+  const rows = box.dims.map(d => {
     let h = `<div class="ref vl-label vl-num">${ref(d)}</div><button class="dim" data-open="${d.id}" data-vl-help="Read this row in Findings">${esc(d.name)}</button>`;
     for (let i = 0; i < COLS; i++) { const o = d.opts[i]; if (!o) { h += '<div class="cell empty"></div>'; continue; }
       const st = cellState(r, o.id), mark = st.includes('conf') ? 'conflict' : st.includes('req') ? 'required' : '';
@@ -509,11 +521,11 @@ function renderSheet(r){
   const tb = `<div class="vl-titleblock">${[
     tbCell('Verdict', `<span class="${vcls(r.verdict)}">${r.verdict}</span>`),
     tbCell('Active edges', val(r.overrides.length ? r.basis.map(([t, n]) => `${n} ${t}`).join(' · ') : '—')),
-    tbCell('Changed', val(`${r.overrides.length} of ${BOX.dims.length}${r.overrides.length ? ' · rows ' + r.overrides.map(id => ref(optById[id].dim)).join(', ') : ''}`)),
+    tbCell('Changed', val(`${r.overrides.length} of ${box.dims.length}${r.overrides.length ? ' · rows ' + r.overrides.map(id => ref(optById[id].dim)).join(', ') : ''}`)),
     tbCell('Problems', val(`${r.conflicts.length} conflict${r.conflicts.length === 1 ? '' : 's'} · ${r.unmet.length} not met`)),
     tbCell('Findings', `<button class="vl-tool-chip" data-tofind>Read ${r.moves.length + r.conflicts.length + r.unmet.length} →</button>`),
   ].join('')}</div>`;
-  $('view').innerHTML = `<div class="sheetview"><div class="grid">${hd}${rows}</div>${tb}</div>`;
+  setHtml($('view'), `<div class="sheetview"><div class="grid">${hd}${rows}</div>${tb}</div>`);
   $('view').querySelectorAll('[data-cell]').forEach(b => {
     const o = optById[b.dataset.cell];
     b.addEventListener('click', () => override(o.dim, o));
@@ -527,8 +539,8 @@ function showTip(r, o, el){
   const out = edgesOf(o.id).filter(e => optById[e.to].dim.id !== o.dim.id);
   const st = cellState(r, o.id);
   const status = st.includes('conf') ? '<span class="vl-state vl-state--caution">conflict</span>' : st.includes('out') ? '<span class="vl-state vl-state--caution">ruled out</span>' : st.includes('req') ? '<span class="vl-state vl-state--normal">required</span>' : st.includes('over') ? '<span class="vl-state">your change</span>' : st.includes('chosen') ? '<span class="vl-state">chosen</span>' : '';
-  const why = (BOX.rel[o.id]?.why || '').split(/(?<=\.)\s/)[0];
-  $('tip').innerHTML = `<div class="ttl">${esc(o.label)}</div><div>${esc(why)}</div><div class="foot"><span>rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length}</span>${status}</div><div class="muted">Click the option to pick it. Click the row name to read the row.</div>`;
+  const why = (box.rel[o.id]?.why || '').split(/(?<=\.)\s/)[0];
+  setHtml($('tip'), `<div class="ttl">${esc(o.label)}</div><div>${esc(why)}</div><div class="foot"><span>rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length}</span>${status}</div><div class="muted">Click the option to pick it. Click the row name to read the row.</div>`);
   const t = $('tip');
   t.style.left = t.style.top = '0px'; t.hidden = false;
   const at = vellum.helpAt(el.getBoundingClientRect(), t.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
@@ -538,16 +550,16 @@ function showTip(r, o, el){
 function hideTip(){ $('tip').hidden = true; }
 
 // ---- export / restore: the round trip. Format is specified in SKILL.md; change both together. ----
-function encodeSel(){ return BOX.dims.filter(d => sel[d.id] !== chosenOf[d.id]).map(d => sel[d.id]).join(', '); }
+function encodeSel(){ return box.dims.filter(d => sel[d.id] !== chosenOf[d.id]).map(d => sel[d.id]).join(', '); }
 function exportMarkdown(){
-  const r = EagleEye.analyse(BOX, sel, touched), strip = s => { let p, o = String(s); do { p = o; o = o.replace(/<[^>]+>/g, ''); } while (o !== p); return o; };
-  const L = [`## eagle-eye · ${BOX.title} · ${r.overrides.length} change${r.overrides.length === 1 ? '' : 's'} · ${r.verdict}`, ''];
+  const r = EagleEye.analyse(box, sel, touched), strip = s => { let p, o = String(s); do { p = o; o = o.replace(/<[^>]+>/g, ''); } while (o !== p); return o; };
+  const L = [`## eagle-eye · ${box.title} · ${r.overrides.length} change${r.overrides.length === 1 ? '' : 's'} · ${r.verdict}`, ''];
   // The pasted block describes itself. Without this line the reader of a paste sees a table of row
   // names and a verdict, and nothing says what was being decided — the failure this brief exists for,
   // moved from the page to the clipboard. Specified in SKILL.md, "Export format"; change both together.
-  L.push(`**Problem.** ${BOX.problem}`, '');
+  L.push(`**Problem.** ${box.problem}`, '');
   L.push('| # | Decision | Chosen | My choice |', '| --- | --- | --- | --- |');
-  BOX.dims.forEach(d => L.push(`| ${ref(d)} | ${d.name} | ${S(chosenOf[d.id])} | ${sel[d.id] === chosenOf[d.id] ? '— (keep)' : '**' + S(sel[d.id]) + '**'} |`));
+  box.dims.forEach(d => L.push(`| ${ref(d)} | ${d.name} | ${S(chosenOf[d.id])} | ${sel[d.id] === chosenOf[d.id] ? '— (keep)' : '**' + S(sel[d.id]) + '**'} |`));
   if (r.conflicts.length) { L.push('', '### Conflicts'); r.conflicts.forEach(e => L.push(`- ${strip(nm(e.from))} vs ${strip(nm(e.to))} — ${e.why} [${e.tier}]`)); }
   if (r.unmet.length) { L.push('', '### Requirements not met'); r.unmet.forEach(e => L.push(`- ${strip(nm(e.from))} requires ${strip(nm(e.to))} — ${e.why} [${e.tier}]`)); }
   if (r.closed.size) { L.push('', '### Ruled out'); [...r.closed.entries()].forEach(([tid, es]) => L.push(`- ${strip(nm(tid))} — ${es.map(e => e.why).join(' ')}`)); }
@@ -567,7 +579,12 @@ function loadCode(raw){
 const LINKED = 'pageLink' in window, PICKS = 'eagle-eye-picks';
 function keepPicks(){
   const s = encodeSel().replace(/,\s*/g, ',');
-  if (LINKED) { try { sessionStorage.setItem(PICKS, s); } catch { /* the picks last until a reload */ } }
+  if (LINKED) {
+    try { sessionStorage.setItem(PICKS, s); } catch { /* the picks last until a reload */ }
+    if (window.pageLink?.on && !hydrating && typeof window.pageLink.saveState === 'function') {
+      window.pageLink.saveState({ sel: { ...sel }, touched: [...touched], view, coach, tourAt });
+    }
+  }
   else history.replaceState(null, '', s ? `#sel=${s}` : location.pathname + location.search);
 }
 function restorePicks(){
@@ -604,7 +621,7 @@ function update(){
   hideTip();
   // A repaint removes the focused control. Blurring it first lets Vellum close a help note it opened.
   if ($('view').contains(document.activeElement)) document.activeElement.blur();
-  const r = EagleEye.analyse(BOX, sel, touched);
+  const r = EagleEye.analyse(box, sel, touched);
   // Presets and the tour move the view too, so the tabs follow `view` and not only the click.
   [['viewFind', 'findings'], ['viewSheet', 'sheet']].forEach(([id, v]) => { $(id).setAttribute('aria-selected', view === v); $(id).tabIndex = view === v ? 0 : -1; });
   view === 'sheet' ? renderSheet(r) : renderFindings(r);
@@ -654,7 +671,7 @@ $('reset').addEventListener('blur', () => resetHover(false));
 $('reset').addEventListener('click', () => {
   if (undoSnap && resetHot) { const s = undoSnap; disarmUndo(); restoreState(s); update(); return; }
   const before = snapshotState();
-  const hadOverrides = BOX.dims.some(d => sel[d.id] !== chosenOf[d.id]);
+  const hadOverrides = box.dims.some(d => sel[d.id] !== chosenOf[d.id]);
   // A preset with no step run yet has no override, so overrides alone would leave that reset
   // with no way back. Arm the undo for the preset too.
   const hadPreset = preset >= 0;
@@ -670,7 +687,16 @@ const showCode = on => { $('exportBox').hidden = !on; $('codeBtn').setAttribute(
 $('exportBtn').addEventListener('click', async () => {
   const text = exportMarkdown();
   $('sendStatus').textContent = '';
-  if (window.pageLink?.on && await pageLink.send(text)) return;
+  if (window.pageLink?.on) {
+    let res;
+    try {
+      res = await window.pageLink.send(text, { sel: { ...sel }, restoreCode: `eagle-eye: ${encodeSel() || 'none'}` });
+    } catch { res = false; }
+    if (res === true || res?.ok) {
+      if (res?.message) $('sendStatus').textContent = res.message;
+      return;
+    }
+  }
   try { await navigator.clipboard.writeText(text); $('sendStatus').textContent = 'Copied. Paste it in the chat.'; }
   catch { showCode(true); $('exportDetails').open = true; $('exportText').value = text; $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C, then paste it in the chat.'; }
 });
@@ -682,7 +708,7 @@ $('loadBtn').addEventListener('click', () => loadCode($('loadCode').value));
 $('loadCode').addEventListener('keydown', e => { if (e.key === 'Enter') loadCode($('loadCode').value); });
 
 // ---- presets: declarative, from the box file. step = { label, set?: {dimId: optId}, open?: dimId|null, view?: 'findings'|'sheet', coach?: bool, reset?: true, predict?: true } ----
-const PRESETS = BOX.presets || [];
+let PRESETS = box.presets || [];
 // `presetOwned` says the grid still holds what the preset built, so its reframe sentence still
 // describes what is on screen. A step never re-arms it: a step sets only the rows it names, so a
 // grid the reader has already changed by hand is a blend, and the sentence would describe neither.
@@ -701,7 +727,7 @@ function runStep(s){
 function clearPreset(){ preset = -1; stepIdx = 0; presetOwned = false; paintPresets(); }
 function paintPresets(){
   if (!PRESETS.length) { $('presetGroup').hidden = true; return; }
-  $('presets').innerHTML = PRESETS.map((p, i) => `<button class="vl-tool-chip ${i === preset ? 'vl-tool-chip--on' : ''}" data-p="${i}">${esc(p.title)}</button>`).join('') + `<button class="vl-tool-chip vl-tool-chip--ghost" data-p="-1">Free</button>`;
+  setHtml($('presets'), PRESETS.map((p, i) => `<button class="vl-tool-chip ${i === preset ? 'vl-tool-chip--on' : ''}" data-p="${i}">${esc(p.title)}</button>`).join('') + `<button class="vl-tool-chip vl-tool-chip--ghost" data-p="-1">Free</button>`);
   // Picking a preset starts it from the baseline. Every preset used to open with a Reset step that did this
   // by hand, which spent the reader's first click on housekeeping and left the grid stale until they made it.
   // "Free" is not a preset — it means stop guiding me — so it changes no option.
@@ -709,8 +735,8 @@ function paintPresets(){
   $('presetNote').hidden = preset < 0;
   // No preset means no steps. Emptying the list rather than hiding it stops a stale "next" mark
   // from surviving inside the hidden note and reappearing with the next preset.
-  if (preset < 0) { $('presetText').textContent = ''; $('presetSteps').innerHTML = ''; }
-  else { $('presetText').textContent = PRESETS[preset].text || ''; $('presetSteps').innerHTML = PRESETS[preset].steps.map((s, i) => `<button class="vl-tool-chip vl-tool-chip--ghost" data-i="${i}">${i + 1}. ${esc(s.label)}</button>`).join('');
+  if (preset < 0) { $('presetText').textContent = ''; $('presetSteps').textContent = ''; }
+  else { $('presetText').textContent = PRESETS[preset].text || ''; setHtml($('presetSteps'), PRESETS[preset].steps.map((s, i) => `<button class="vl-tool-chip vl-tool-chip--ghost" data-i="${i}">${i + 1}. ${esc(s.label)}</button>`).join(''));
     $('presetSteps').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.i; runStep(PRESETS[preset].steps[i]); stepIdx = i + 1; update(); })); }
   markSteps();
 }
@@ -721,7 +747,7 @@ function markSteps(){ $('presetSteps').querySelectorAll('button').forEach((b, i)
 // opens, and the view. What it leaves out is the default, so a stop shows the same page from either
 // direction. Coach is off while the tour runs, and ending the tour puts back what the reader had,
 // coach included. The card's text is set as text: `now` is the box's.
-const TOUR = BOX.tour || [];
+let TOUR = box.tour || [];
 const REGION_EL = {
   views: () => $('viewFind').parentNode, presets: () => $('presetGroup'), coach: () => $('coachToggle'),
   export: () => $('exportBtn'), reset: () => $('reset'),
@@ -734,9 +760,9 @@ const REGION_EL = {
 const tourFrame = document.createElement('div'); tourFrame.className = 'vl-tour-frame'; tourFrame.hidden = true;
 const tourCard = document.createElement('div'); tourCard.className = 'vl-tour'; tourCard.hidden = true;
 tourCard.setAttribute('role', 'dialog'); tourCard.setAttribute('aria-label', 'Tour of this page');
-tourCard.innerHTML = '<div class="tour-head"><span class="vl-label" id="tourRegion"></span><span class="vl-label vl-num" id="tourCount"></span></div>'
+setHtml(tourCard, '<div class="tour-head"><span class="vl-label" id="tourRegion"></span><span class="vl-label vl-num" id="tourCount"></span></div>'
   + '<p id="tourWhat" class="vl-tour-text"></p><p id="tourNow" class="now" aria-live="polite"></p>'
-  + '<div class="vl-tour-nav"><button class="vl-tool-chip" id="tourPrev" type="button">Back</button><button class="vl-tool-chip vl-tool-chip--on" id="tourNext" type="button">Next</button><button class="vl-tool-chip vl-tool-chip--ghost vl-tour-end" id="tourEnd" type="button">End</button></div>';
+  + '<div class="vl-tour-nav"><button class="vl-tool-chip" id="tourPrev" type="button">Back</button><button class="vl-tool-chip vl-tool-chip--on" id="tourNext" type="button">Next</button><button class="vl-tool-chip vl-tool-chip--ghost vl-tour-end" id="tourEnd" type="button">End</button></div>');
 document.body.append(tourFrame, tourCard);
 let tourAt = -1, tourFrom = null;
 function placeTour(){
@@ -777,21 +803,31 @@ function endTour(){
   tourAt = -1; tourFrame.hidden = true; tourCard.hidden = true;
   $('coachToggle').removeAttribute('aria-disabled');
   restoreState(tourFrom.state); setCoach(tourFrom.coach); update();
-  $('tour').setAttribute('aria-pressed', 'false'); $('tour').focus();
+  const tourBtn = $('tour');
+  if (tourBtn) { tourBtn.setAttribute('aria-pressed', 'false'); tourBtn.focus(); }
 }
 const nextStop = () => (tourAt === TOUR.length - 1 ? endTour() : showStop(tourAt + 1));
-if (TOUR.length) {
-  $('tour').setAttribute('aria-pressed', 'false');
-  $('tour').addEventListener('click', () => {
+let tourWired = false;
+function wireTourButton() {
+  const tourBtn = $('tour');
+  if (!tourBtn || tourWired) return;
+  tourWired = true;
+  tourBtn.addEventListener('click', () => {
+    if (!TOUR.length) return;
     if (tourAt >= 0) return endTour();
     tourFrom = { state: snapshotState(), coach };
     setCoach(false);
     $('coachToggle').setAttribute('aria-disabled', 'true');
-    $('tour').setAttribute('aria-pressed', 'true');
+    tourBtn.setAttribute('aria-pressed', 'true');
     showStop(0); $('tourNext').focus();
   });
-  $('tourPrev').addEventListener('click', () => showStop(tourAt - 1));
-  $('tourNext').addEventListener('click', nextStop);
+  if (TOUR.length) {
+    tourBtn.setAttribute('aria-pressed', 'false');
+  }
+}
+wireTourButton();
+  $('tourPrev').addEventListener('click', () => { if (TOUR.length) showStop(tourAt - 1); });
+  $('tourNext').addEventListener('click', () => { if (TOUR.length) nextStop(); });
   $('tourEnd').addEventListener('click', endTour);
   addEventListener('resize', placeTour);
   addEventListener('scroll', placeTour, true);
@@ -803,7 +839,6 @@ if (TOUR.length) {
     else if (e.key === 'ArrowRight') { e.preventDefault(); nextStop(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); showStop(tourAt - 1); }
   });
-}
 
 // The zone border's labels, counted from the frame: about 240px a zone, as the system asks, because a page
 // has no fixed size to count from. Letters skip I and O, as drawing sheets do, and run out at X, so a very
@@ -826,6 +861,99 @@ if (TOUR.length) {
   count();
 })();
 
+function getHostState() {
+  return { sel: { ...sel }, touched: [...touched], view, coach, tourAt };
+}
+function applyHostState(next, skipSync) {
+  if (!next || typeof next !== 'object') return;
+  hydrating = !!skipSync;
+  try {
+    if (next.sel && typeof next.sel === 'object') {
+      for (const d of box.dims) {
+        const pick = Object.hasOwn(next.sel, d.id) ? next.sel[d.id] : chosenOf[d.id];
+        sel[d.id] = d.opts.some(o => o.id === pick) ? pick : chosenOf[d.id];
+      }
+    }
+    if (Array.isArray(next.touched)) {
+      touched.clear();
+      for (const dId of next.touched) {
+        if (box.dims.some(d => d.id === dId)) touched.add(dId);
+      }
+    }
+    if (next.view === 'findings' || next.view === 'sheet') view = next.view;
+    if (typeof next.coach === 'boolean') setCoach(next.coach);
+    if (typeof next.tourAt === 'number' && Number.isInteger(next.tourAt)) {
+      if (next.tourAt >= 0 && next.tourAt < TOUR.length) {
+        if (tourAt < 0) {
+          tourFrom = { state: snapshotState(), coach };
+          setCoach(false);
+          $('coachToggle').setAttribute('aria-disabled', 'true');
+          const tb = $('tour');
+          if (tb) tb.setAttribute('aria-pressed', 'true');
+        }
+        showStop(next.tourAt);
+        return;
+      } else if (next.tourAt < 0 && tourAt >= 0) {
+        endTour();
+        return;
+      }
+    }
+    update();
+  } finally {
+    hydrating = false;
+  }
+}
+function reloadBox(arg) {
+  const newBox = arg && arg.data && Array.isArray(arg.data.dims) ? arg.data : arg;
+  if (!newBox || typeof newBox !== 'object' || !Array.isArray(newBox.dims)) return;
+  const prevSel = { ...sel };
+  const prevTouched = new Set(touched);
+  box = newBox;
+  ({ optById, chosenOf } = EagleEye.index(box));
+  PRESETS = box.presets || [];
+  TOUR = box.tour || [];
+  COLS = Math.max(1, ...box.dims.map(d => d.opts.length));
+  document.documentElement.style.setProperty('--cols', COLS);
+  $('title').textContent = box.title;
+  document.title = `${box.title.replace(/[<>&]/g, '')} — eagle-eye`;
+  $('eyebrow').textContent = box.eyebrow || `Morphological box · ${box.dims.length} decisions · ${Object.values(box.rel).reduce((n, r) => n + (r.rel || []).length, 0)} edges`;
+  for (const k of Object.keys(sel)) delete sel[k];
+  touched.clear();
+  for (const d of box.dims) {
+    const prev = Object.hasOwn(prevSel, d.id) ? prevSel[d.id] : chosenOf[d.id];
+    sel[d.id] = d.opts.some(o => o.id === prev) ? prev : chosenOf[d.id];
+    if (prevTouched.has(d.id)) touched.add(d.id);
+  }
+  if (openRow && !box.dims.some(d => d.id === openRow)) openRow = null;
+  if (preset >= PRESETS.length) { preset = -1; stepIdx = 0; presetOwned = false; }
+  if (tourAt >= TOUR.length) { tourAt = -1; tourFrame.hidden = true; tourCard.hidden = true; $('coachToggle').removeAttribute('aria-disabled'); }
+  const tourBtn = $('tour');
+  if (tourBtn) {
+    wireTourButton();
+    tourBtn.classList.toggle('vl-tool-chip--disabled', !TOUR.length);
+    if (TOUR.length) {
+      tourBtn.removeAttribute('aria-disabled');
+      tourBtn.setAttribute('aria-pressed', tourAt >= 0 ? 'true' : 'false');
+      tourBtn.dataset.vlHelp = `Walk this page with the box's own tour: ${TOUR.length} stops. The arrow keys step it. Escape ends it.`;
+    } else {
+      tourBtn.setAttribute('aria-disabled', 'true');
+      tourBtn.removeAttribute('aria-pressed');
+      tourBtn.dataset.vlHelp = 'This box carries no tour.';
+    }
+  }
+  pending = null;
+  disarmUndo();
+  paintPresets();
+  update();
+}
+if (window.pageLink?.on) {
+  window.__skillPageHost = {
+    getState: getHostState,
+    setState: next => applyHostState(next, false),
+    onReload: reloadBox,
+    onHydrateState: saved => applyHostState(saved, true),
+  };
+}
 paintPresets(); paintReset(); restorePicks(); update();
 </script>
 </body>

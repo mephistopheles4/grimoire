@@ -48,14 +48,36 @@ const MAX_WAKE_LINE = 120
 export function wakeLine(text: string): string {
   // The blocks after an inbox entry's head are the sender's own text, up to the next entry: none of it is shown.
   let isBody = false
+  let inSkillData = false
   const said = text.slice(WAKE_HEAD.length).split(/\n\n/).flatMap(block => {
+    if (inSkillData) {
+      if (block.includes('</skill_page_data>')) inSkillData = false
+      return []
+    }
     const first = block.trim().split('\n')[0] ?? ''
+    if (isBody && /^<skill_page_data\b/.test(first)) {
+      if (!block.includes('</skill_page_data>')) inSkillData = true
+      return []
+    }
     if (isBody && !first.startsWith('[brigade] ')) return []
     isBody = false
     const wrote = /^\[brigade\] Brigade inbox, message \d+\..*member\("([^"]{1,80})"/.exec(first)
     if (wrote) {
       isBody = true
       return [`${wrote[1]} wrote`]
+    }
+    const skillInbox = /^\[brigade\] Brigade inbox, message \d+\..*?(Skill page submission: [^\n]+)/.exec(first)
+    if (skillInbox) {
+      isBody = true
+      if (block.includes('<skill_page_data') && !block.includes('</skill_page_data>')) inSkillData = true
+      return [skillInbox[1]]
+    }
+    if (/^\[brigade\] <skill_page_data\b/.test(first)) {
+      isBody = true
+      if (!block.includes('</skill_page_data>')) inSkillData = true
+      const kind = /\bkind="([^"]{1,40})"/.exec(first)?.[1]
+      const title = /\btitle="([^"]{1,100})"/.exec(first)?.[1]
+      return [kind && title ? `Skill page submission: ${kind} — ${title}` : 'Skill page submission']
     }
     const quiet = /^Brigade \(plugin note\): (.{1,400}?) went idle or stopped/.exec(first)
     if (quiet) return [`${quiet[1]} went quiet`]

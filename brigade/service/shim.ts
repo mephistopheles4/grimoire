@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { nextRenewSecret, renewMessage } from '../pane-key.ts'
 import { NO_SERVICE } from '../start-run.ts'
 import { copyPrint, isNewer, newerCopy } from './copies.ts'
+import { DEPS_INSTALL_MS } from './deps.ts'
 import { isTestCopy, MEMBER_VARIABLE, ownPlace, VERSION, versionAt } from './names.ts'
 import type { Place } from './names.ts'
 import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
@@ -26,6 +27,15 @@ export type ShimOptions = {
   version?: string
   /** The print of this copy. Here for the tests: the shim's own `brigade` folder when not given. */
   build?: string
+  /** Test hooks for deterministic stream/timing verification. */
+  input?: NodeJS.ReadableStream
+  output?: NodeJS.WritableStream
+  patienceMs?: number
+  greetingMs?: number
+  startAgainMs?: number
+  prepareMs?: number
+  launch?: (place: Place, main: string) => void
+  onPreparing?: () => void
 }
 
 /**
@@ -59,7 +69,11 @@ const PATIENCE_MS = 20000
 const GREETING_MS = 5000
 /** How long a started service gets before the shim starts another. If both run, the one without the pipe exits. */
 const START_AGAIN_MS = 5000
+/** How long a shim waits while a live service reports it is preparing pinned dependencies. */
+const PREPARE_MS = DEPS_INSTALL_MS + GREETING_MS
 const RETRY_MS = 50
+
+class ServiceRefused extends Error {}
 
 const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.'
 
@@ -86,7 +100,21 @@ function launch(place: Place, main: string): void {
 }
 
 /** Serves one harness session. Settles when the harness closes standard input. */
-export function runShim({ member, host, place = ownPlace(), version = VERSION, build }: ShimOptions): Promise<void> {
+export function runShim({
+  member,
+  host,
+  place = ownPlace(),
+  version = VERSION,
+  build,
+  input = process.stdin,
+  output = process.stdout,
+  patienceMs = PATIENCE_MS,
+  greetingMs = GREETING_MS,
+  startAgainMs = START_AGAIN_MS,
+  prepareMs = PREPARE_MS,
+  launch: launchFn = launch,
+  onPreparing,
+}: ShimOptions): Promise<void> {
   /** Read once, as an app may remove this copy while the shim runs. */
   const isTest = isTestCopy()
   /** What the harness sent and no service has been given yet. */
@@ -94,6 +122,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
   /** The ids of the requests with no answer yet. */
   const open = new Set<unknown>()
   let service: net.Socket | undefined
+  let activeGreet: (() => void) | undefined
+  let closed = false
   let connecting = false
   let restartAsked = false
   /** Whether a service answered this shim before. */
@@ -104,7 +134,7 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
   /** The pane key's renewal secret, in this process's memory only, never written anywhere (brigade-service C30). */
   let secret: string | undefined
 
-  const say = (line: string) => process.stdout.write(`${line}\n`)
+  const say = (line: string) => output.write(`${line}\n`)
   const failAll = (text: string) => {
     for (const id of open) say(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32000, message: text } }))
     open.clear()
@@ -123,20 +153,27 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
   }
 
   async function pass(): Promise<void> {
-    if (!service && !connecting) {
+    let refusedReason: string | undefined
+    if (!service && !connecting && !closed) {
       connecting = true
       try {
         service = await reach()
-      } catch {
-        // The data folder cannot be made, say: the same as a service that did not start.
+      } catch (problem) {
+        if (problem instanceof ServiceRefused) refusedReason = problem.message
+        // Otherwise the data folder cannot be made, say: the same as a service that did not start.
       }
       connecting = false
       if (!service) {
         queue = []
-        failAll(NO_SERVICE)
+        failAll(refusedReason ?? NO_SERVICE)
       }
     }
     if (!service) return
+    if (closed) {
+      service.destroy()
+      service = undefined
+      return
+    }
     for (const line of queue) service.write(`${line}\n`)
     queue = []
   }
@@ -146,12 +183,22 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
   async function reach(): Promise<net.Socket | undefined> {
     let started = 0
     let isFirstStart = true
-    for (const deadline = Date.now() + PATIENCE_MS; Date.now() < deadline; await sleep(RETRY_MS)) {
-      const socket = await greet()
+    for (let deadline = Date.now() + patienceMs; !closed && Date.now() < deadline; await sleep(RETRY_MS)) {
+      let preparing = false
+      const socket = await greet(() => {
+        preparing = true
+        onPreparing?.()
+      })
       if (socket) return socket
-      if (Date.now() - started > START_AGAIN_MS) {
+      if (closed) return undefined
+      if (preparing) {
+        deadline = Math.max(deadline, Date.now() + patienceMs)
+        started = 0
+        continue
+      }
+      if (Date.now() - started > startAgainMs) {
         started = Date.now()
-        launch(place, (isFirstStart && !isTest && newerCopy(versionAt())?.main) || MAIN)
+        launchFn(place, (isFirstStart && !isTest && newerCopy(versionAt())?.main) || MAIN)
         isFirstStart = false
       }
     }
@@ -160,8 +207,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
 
   // One try: connect, say hello, and ask an older service to restart. Answers
   // the connection, or undefined when nobody answered or the service is ending.
-  function greet(): Promise<net.Socket | undefined> {
-    return new Promise(resolve => {
+  function greet(markPreparing: () => void): Promise<net.Socket | undefined> {
+    return new Promise((resolve, reject) => {
       const socket = net.connect(place.address)
       let settled = false
       let ended = false
@@ -172,12 +219,15 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
       const settle = (reached: boolean) => {
         if (settled) return
         settled = true
+        if (activeGreet === cancelGreet) activeGreet = undefined
         clearTimeout(timer)
         if (!reached) socket.destroy()
         if (reached) hadService = true
         resolve(reached ? socket : undefined)
       }
-      const timer = setTimeout(() => settle(false), GREETING_MS)
+      const cancelGreet = () => settle(false)
+      activeGreet = cancelGreet
+      let timer = setTimeout(() => settle(false), greetingMs)
       // `paneKey`: this copy's mod asks for the pane's key as it loads; `again`: a service served this
       // session before, so the mod asked it already and will not again (brigade-service C29). `renews`: this
       // shim takes the renewal's lines; `canRenew`: it holds a secret, which the hello never carries (brigade-service C30).
@@ -192,10 +242,22 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
       })
       onLines(socket, line => {
         const message = parse(line)
-        if (message?.brigade === 'welcome') {
+        if (message?.brigade === 'preparing') {
+          markPreparing()
+          clearTimeout(timer)
+          timer = setTimeout(() => settle(false), prepareMs)
+        } else if (message?.brigade === 'refused') {
+          if (settled) return
+          settled = true
+          if (activeGreet === cancelGreet) activeGreet = undefined
+          clearTimeout(timer)
+          socket.destroy()
+          const why = typeof message.message === 'string' && message.message ? message.message : NO_SERVICE
+          reject(new ServiceRefused(why))
+        } else if (message?.brigade === 'welcome') {
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
-          else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
+          else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', ...(page ? { page } : {}), name })
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart', version })
           else settle(true)
@@ -233,9 +295,17 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION, b
   }
 
   return new Promise(resolve => {
-    process.stdin.on('end', resolve)
-    process.stdin.on('error', () => resolve())
-    process.stdout.on('error', () => resolve())
-    onLines(process.stdin, fromHarness)
+    const finish = () => {
+      if (closed) return
+      closed = true
+      activeGreet?.()
+      service?.destroy()
+      service = undefined
+      resolve()
+    }
+    input.on('end', finish)
+    input.on('error', finish)
+    output.on('error', finish)
+    onLines(input, fromHarness)
   })
 }

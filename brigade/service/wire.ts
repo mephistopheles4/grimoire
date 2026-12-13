@@ -25,6 +25,7 @@
 // `check` only to a shim whose hello said `renews: 1`.
 
 import type { Socket } from 'node:net'
+import type { JsonRpcMessage, Transport, TransportSendOptions } from './mcp-types.ts'
 
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
@@ -128,4 +129,85 @@ export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => u
     rest = lines.pop() as string
     for (const line of lines) if (line.trim()) each(line)
   })
+}
+
+const isRecord = (v: unknown): v is Message => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * Custom MCP Transport over Brigade's newline-framed IPC socket.
+ * Preserves socket write-flush commit semantics (brigade-service C51) and
+ * forwards raw `_meta` values (including malformed non-object `_meta` for Codex
+ * refusal checks) without allowing SDK JSON-RPC framing to drop them silently.
+ */
+export class BrigadeTransport implements Transport {
+  onmessage?: (message: JsonRpcMessage, extra?: Record<string, unknown>) => void
+  onerror?: (error: Error) => void
+  onclose?: () => void
+  sessionId?: string
+
+  private readonly socket: Pick<Socket, 'write'>
+  private readonly onWritten?: (message: JsonRpcMessage, isWritten: boolean) => void
+  private readonly rawMetaById = new Map<unknown, unknown>()
+  private closed = false
+
+  constructor(socket: Pick<Socket, 'write'>, options?: { onWritten?: (message: JsonRpcMessage, isWritten: boolean) => void }) {
+    this.socket = socket
+    this.onWritten = options?.onWritten
+  }
+
+  async start(): Promise<void> {}
+
+  send(message: JsonRpcMessage, _options?: TransportSendOptions): Promise<void> {
+    if (this.closed) {
+      this.onWritten?.(message, false)
+      return Promise.resolve()
+    }
+    return new Promise(resolve => {
+      this.socket.write(`${JSON.stringify(message)}\n`, problem => {
+        this.onWritten?.(message, !problem)
+        resolve()
+      })
+    })
+  }
+
+  /** Hands an incoming parsed JSON-RPC object (post `brigade:` control interception) to the MCP Server. */
+  receive(message: Message): void {
+    if (this.closed) return
+    let wireMessage: JsonRpcMessage = message
+    if (isRecord(message.params)) {
+      if ('_meta' in message.params) {
+        if (message.id !== undefined) this.rawMetaById.set(message.id, message.params._meta)
+        if (!isRecord(message.params._meta)) {
+          const params = { ...message.params }
+          delete params._meta
+          wireMessage = { ...message, params }
+        }
+      }
+    } else if (message.params === null) {
+      const rest = { ...message }
+      delete rest.params
+      wireMessage = rest
+    }
+    this.onmessage?.(wireMessage)
+  }
+
+  /** Consumes the raw `_meta` value received on request `id`, if any. */
+  takeRawMeta(id: unknown): unknown {
+    if (!this.rawMetaById.has(id)) return undefined
+    const meta = this.rawMetaById.get(id)
+    this.rawMetaById.delete(id)
+    return meta
+  }
+
+  /** Discards any stashed raw `_meta` if a request was cancelled before handling. */
+  dropRawMeta(id: unknown): void {
+    this.rawMetaById.delete(id)
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return
+    this.closed = true
+    this.rawMetaById.clear()
+    this.onclose?.()
+  }
 }

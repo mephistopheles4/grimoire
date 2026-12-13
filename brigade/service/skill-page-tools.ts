@@ -1,0 +1,444 @@
+// MCP tool and resource registry extension for skill pages (GRIM-465).
+// Exposes skill_page_{open,read,act,wait,close}, app-only skill_page_sync, and
+// the unified MCP App resource ui://brigade/pages/skill-page.html.
+
+import { randomBytes } from 'node:crypto'
+import { assembleSkillPageApp } from '../pages/assemble.ts'
+import { conversationOf, isCodexLead, isOfModel, leadOfTool } from './hosts.ts'
+import { hasPanel } from './leads.ts'
+import type { Args, Caller, Members } from './members.ts'
+import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
+import {
+  openSkillPages,
+  SKILL_KINDS,
+  type SkillPages,
+  type SkillPagesOptions,
+} from './skill-pages.ts'
+import type { ExtraResource, ExtraResourceContent, ExtraToolCallResult, Tool, ToolRegistryExtension } from './tools.ts'
+import type { Host } from './wire.ts'
+import { refusalText, sentenceOf, SKILL_PAGE_REFUSALS } from './words.ts'
+
+export const SKILL_PAGE_URI = 'ui://brigade/pages/skill-page.html'
+
+export const MODEL_TOOL_NAMES = [
+  'skill_page_open',
+  'skill_page_read',
+  'skill_page_act',
+  'skill_page_wait',
+  'skill_page_close',
+] as const
+
+export const ALL_SKILL_PAGE_TOOL_NAMES = [...MODEL_TOOL_NAMES, 'skill_page_sync'] as const
+
+const textProp = { type: 'string' }
+
+const MODEL_TOOLS: Tool[] = [
+  {
+    name: 'skill_page_open',
+    description:
+      'Opens or reloads an interactive skill page (eagle-eye, contract, or groundtrack) in the MCP App pane or local browser. Pass `skill`, and `path` (or `sourcePath` / `data`), plus optional `title`, `sel`, `graph`, `surface` (`mcp-app` or `browser`), or `pageId` to reload an open page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        skill: { type: 'string', enum: [...SKILL_KINDS] },
+        path: textProp,
+        sourcePath: textProp,
+        data: { description: 'Inline JSON object or JSON string for the skill.' },
+        title: textProp,
+        sel: textProp,
+        graph: textProp,
+        shared: { type: 'boolean' },
+        folder: textProp,
+        surface: { type: 'string', enum: ['mcp-app', 'browser'] },
+        pageId: textProp,
+      },
+      required: ['skill'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'skill_page_read',
+    description:
+      'Reads the live accessible control tree and current state of an open skill page, wrapped in untrusted <skill_page_data>. Controls marked [only for the person] cannot be triggered by skill_page_act.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pageId: textProp,
+      },
+      required: ['pageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'skill_page_act',
+    description:
+      'Performs an interactive UI action (`press`, `pick`, `fill`, `scroll`, or `set_state`) on an open skill page. Refuses `[data-send]` and `Reset` controls, which only the person may press.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pageId: textProp,
+        action: { type: 'object', additionalProperties: true },
+        op: { type: 'string', enum: ['press', 'pick', 'fill', 'scroll', 'set_state'] },
+        index: { type: 'integer', minimum: 0 },
+        id: textProp,
+        label: textProp,
+        target: textProp,
+        value: {},
+        option: textProp,
+        state: {},
+        direction: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] },
+        amount: { type: 'number' },
+        x: { type: 'number' },
+        y: { type: 'number' },
+      },
+      required: ['pageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'skill_page_wait',
+    description:
+      'Waits for the person to submit on an open skill page (or returns immediately if an unread submission is ready), returning its untrusted <skill_page_data> envelope.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pageId: textProp,
+        timeoutMs: { type: 'integer', minimum: 1 },
+      },
+      required: ['pageId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'skill_page_close',
+    description: 'Closes an open skill page and shuts down its loopback socket if it was the last browser page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pageId: textProp,
+      },
+      required: ['pageId'],
+      additionalProperties: false,
+    },
+  },
+]
+
+const SYNC_TOOL: Tool = {
+  name: 'skill_page_sync',
+  description: 'For the hosted skill-page MCP App alone. Synchronizes init, poll, ack, state, submit, popout, and detach.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      op: { type: 'string', enum: ['init', 'poll', 'ack', 'state', 'submit', 'popout', 'detach'] },
+      pageId: textProp,
+      lead: textProp,
+      epoch: textProp,
+      version: { type: 'integer', minimum: 0 },
+      requestId: textProp,
+      ok: { type: 'boolean' },
+      result: {},
+      control: {},
+      state: {},
+      reset: { type: 'boolean' },
+      error: textProp,
+      code: textProp,
+      next: textProp,
+      text: textProp,
+      payload: {},
+    },
+    required: ['op', 'pageId'],
+    additionalProperties: false,
+  },
+  _meta: { ui: { visibility: ['app'] } },
+}
+
+const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
+  skill_page_open: {
+    annotations: OWN_STATE,
+    _meta: { ui: { resourceUri: SKILL_PAGE_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
+  },
+  skill_page_read: { annotations: READS_ONLY },
+  skill_page_act: { annotations: OWN_STATE },
+  skill_page_wait: { annotations: READS_ONLY },
+  skill_page_close: { annotations: OWN_STATE },
+}
+
+const ANTIGRAVITY_OPEN_META = {
+  ui: { resourceUri: SKILL_PAGE_URI },
+  'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Skill Page' }] },
+}
+
+function errorResult(refused: string): ExtraToolCallResult {
+  return {
+    content: [{ type: 'text', text: refusalText({ refused }) }],
+    isError: true,
+    includeInbox: true,
+  }
+}
+
+function appErrorResult(refused: string): ExtraToolCallResult {
+  return {
+    content: [{ type: 'text', text: refusalText({ refused }) }],
+    isError: true,
+    includeInbox: false,
+  }
+}
+
+export type SkillPageToolsExtension = ToolRegistryExtension & {
+  pages: SkillPages
+  held: (kind?: 'app' | 'all') => number
+  letGo: () => void
+  vouchOf: (leadId: string) => string | undefined
+}
+
+export type OpenSkillPageToolsOptions = Omit<SkillPagesOptions, 'members' | 'vouchOf'> & {
+  members: Pick<Members, 'enqueueLeadNotice' | 'leadIdOfCall'>
+}
+
+export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPageToolsExtension {
+  const codexTags = new Map<string, string>()
+  const vouchGiven = new Set<string>()
+
+  const getOrCreateVouch = (leadId: string): { code: string; sentence?: string } => {
+    let code = codexTags.get(leadId)
+    if (!code) {
+      code = randomBytes(3).toString('hex')
+      codexTags.set(leadId, code)
+    }
+    if (vouchGiven.has(leadId)) return { code }
+    vouchGiven.add(leadId)
+    return { code, sentence: sentenceOf(code) }
+  }
+
+  const pages = openSkillPages({
+    ...options,
+    vouchOf: leadId => codexTags.get(leadId),
+  })
+
+  function resolveLead(name: string, who: Caller, meta: unknown): { leadId: string } | { refused: string } {
+    if (isCodexLead(who)) {
+      const check = leadOfTool(name, meta)
+      if ('refused' in check) return check
+      return { leadId: options.members.leadIdOfCall(who, check.lead) }
+    }
+    const conv = conversationOf(meta)
+    if ('refused' in conv) return conv
+    return { leadId: options.members.leadIdOfCall(who, conv.lead) }
+  }
+
+  function toolsForCaller(who: Caller): Tool[] {
+    if (who.member || who.isStranger) return []
+    const panelOn = hasPanel(who)
+    const modelTools = MODEL_TOOLS.map(tool => {
+      if (who.host === 'codex') {
+        const extra = CODEX_TOOL_META[tool.name]
+        if (!panelOn && tool.name === 'skill_page_open') return { ...tool, annotations: OWN_STATE }
+        return { ...tool, ...extra }
+      }
+      if (tool.name === 'skill_page_open' && panelOn) {
+        return { ...tool, _meta: ANTIGRAVITY_OPEN_META }
+      }
+      return tool
+    })
+    return panelOn ? [...modelTools, SYNC_TOOL] : modelTools
+  }
+
+  function resourceMetaForHost(host: Host | undefined) {
+    return {
+      ui: { csp: { connectDomains: [] as string[], resourceDomains: [] as string[] } },
+      ...(host === 'codex' ? { 'openai/ui': { csp: { connect_domains: [] as string[], resource_domains: [] as string[] } } } : {}),
+    }
+  }
+
+  return {
+    pages,
+    held: kind => pages.held(kind),
+    letGo: () => pages.letGo(),
+    vouchOf: leadId => codexTags.get(leadId),
+
+    tools: who => toolsForCaller(who),
+
+    handlesTool(name, who) {
+      if (who.member || who.isStranger) return false
+      if (name === 'skill_page_sync') return hasPanel(who)
+      return (MODEL_TOOL_NAMES as readonly string[]).includes(name)
+    },
+
+    resources(who): ExtraResource[] {
+      if (who.member || who.isStranger || !hasPanel(who)) return []
+      return [
+        {
+          uri: SKILL_PAGE_URI,
+          name: 'Skill Page',
+          description: 'Hosted skill page view for eagle-eye, contract, and groundtrack.',
+          mimeType: 'text/html;profile=mcp-app',
+          _meta: resourceMetaForHost(who.host),
+        },
+      ]
+    },
+
+    readResource(who, uri): ExtraResourceContent[] | undefined {
+      if (who.member || who.isStranger || !hasPanel(who) || uri !== SKILL_PAGE_URI) return undefined
+      const { html } = assembleSkillPageApp()
+      return [
+        {
+          uri: SKILL_PAGE_URI,
+          mimeType: 'text/html;profile=mcp-app',
+          text: html,
+          _meta: resourceMetaForHost(who.host),
+        },
+      ]
+    },
+
+    async callTool(name, who, args: Args, signal, meta): Promise<ExtraToolCallResult> {
+      if (name === 'skill_page_sync') {
+        if (!hasPanel(who)) return appErrorResult(SKILL_PAGE_REFUSALS.surfaceForbidden)
+        if (isOfModel(meta)) return appErrorResult(SKILL_PAGE_REFUSALS.modelForbidden)
+        const resolved = resolveLead(name, who, meta)
+        if ('refused' in resolved) return appErrorResult(resolved.refused)
+        const res = await pages.syncApp({
+          leadId: resolved.leadId,
+          op: args.op,
+          pageId: args.pageId,
+          epoch: args.epoch,
+          version: args.version,
+          requestId: args.requestId,
+          ok: args.ok,
+          result: args.result,
+          control: args.control,
+          state: args.state,
+          reset: args.reset,
+          error: args.error,
+          code: args.code,
+          next: args.next,
+          text: args.text,
+          payload: args.payload,
+          signal,
+        })
+        if ('refused' in res && typeof res.refused === 'string') return appErrorResult(res.refused)
+        return {
+          content: [{ type: 'text', text: JSON.stringify(res) }],
+          structuredContent: res as Record<string, unknown>,
+          includeInbox: false,
+        }
+      }
+
+      const resolved = resolveLead(name, who, meta)
+      if ('refused' in resolved) return errorResult(resolved.refused)
+
+      if (name === 'skill_page_open') {
+        const sourcePath = args.sourcePath ?? args.path
+        const res = await pages.open({
+          leadId: resolved.leadId,
+          host: who.host,
+          hasPanel: hasPanel(who),
+          skill: args.skill,
+          sourcePath,
+          data: args.data,
+          title: args.title,
+          sel: args.sel,
+          graph: args.graph,
+          shared: args.shared,
+          folder: args.folder,
+          surface: args.surface,
+          pageId: args.pageId,
+        })
+        if ('refused' in res && typeof res.refused === 'string') return errorResult(res.refused)
+
+        let vouchSentence: string | undefined
+        if (isCodexLead(who)) {
+          vouchSentence = getOrCreateVouch(resolved.leadId).sentence
+        }
+        const surfaceNote = res.url ? `surface=${res.surface}, url=${res.url}` : `surface=${res.surface}`
+        const lines = [
+          `${res.reloaded ? 'Skill page reloaded' : 'Skill page opened'}: ${res.title} (${res.skill}, pageId=${res.pageId}, ${surfaceNote}).`,
+          res.summary,
+        ]
+        if (vouchSentence) {
+          lines.push(`Codex delivery sentence (paste once if not yet vouched): ${vouchSentence}`)
+        }
+        return {
+          content: [{ type: 'text', text: lines.join('\n') }],
+          structuredContent: {
+            ...res.structuredContent,
+            surface: res.surface,
+            ...(res.url ? { url: res.url } : {}),
+            ...(vouchSentence ? { vouchSentence } : {}),
+          },
+          includeInbox: true,
+        }
+      }
+
+      if (name === 'skill_page_read') {
+        const res = await pages.read({ leadId: resolved.leadId, pageId: args.pageId })
+        if ('refused' in res) return errorResult(res.refused)
+        return {
+          content: [{ type: 'text', text: res.envelope }],
+          structuredContent: { pageId: args.pageId, result: res.raw },
+          includeInbox: true,
+        }
+      }
+
+      if (name === 'skill_page_act') {
+        const action =
+          args.action && typeof args.action === 'object'
+            ? args.action
+            : {
+                op: args.op,
+                ...(args.index !== undefined ? { index: args.index } : {}),
+                ...(args.id !== undefined ? { id: args.id } : {}),
+                ...(args.label !== undefined ? { label: args.label } : {}),
+                ...(args.target !== undefined ? { target: args.target } : {}),
+                ...(args.value !== undefined ? { value: args.value } : {}),
+                ...(args.option !== undefined ? { option: args.option } : {}),
+                ...(args.state !== undefined ? { state: args.state } : {}),
+                ...(args.direction !== undefined ? { direction: args.direction } : {}),
+                ...(args.amount !== undefined ? { amount: args.amount } : {}),
+                ...(args.x !== undefined ? { x: args.x } : {}),
+                ...(args.y !== undefined ? { y: args.y } : {}),
+              }
+        const res = await pages.act({ leadId: resolved.leadId, pageId: args.pageId, action })
+        if ('refused' in res) return errorResult(res.refused)
+        return {
+          content: [{ type: 'text', text: res.envelope }],
+          structuredContent: { pageId: args.pageId, result: res.raw },
+          includeInbox: true,
+        }
+      }
+
+      if (name === 'skill_page_wait') {
+        const timeoutMs = typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined
+        const res = await pages.wait({ leadId: resolved.leadId, pageId: args.pageId, timeoutMs, signal })
+        if ('refused' in res) return errorResult(res.refused)
+        if (res.status === 'submitted') {
+          return {
+            content: [{ type: 'text', text: `${res.submission.firstLine}\n${res.submission.envelope}` }],
+            structuredContent: { status: 'submitted', pageId: args.pageId, submission: res.submission },
+            includeInbox: true,
+          }
+        }
+        return {
+          content: [{ type: 'text', text: `Skill page ${res.status} (pageId=${String(args.pageId)}).` }],
+          structuredContent: { status: res.status, pageId: args.pageId },
+          includeInbox: true,
+        }
+      }
+
+      if (name === 'skill_page_close') {
+        const res = await pages.closePage({ leadId: resolved.leadId, pageId: args.pageId })
+        if ('refused' in res) return errorResult(res.refused)
+        return {
+          content: [{ type: 'text', text: `Skill page closed (pageId=${res.pageId}).` }],
+          structuredContent: { closed: true, pageId: res.pageId },
+          includeInbox: true,
+        }
+      }
+
+      return errorResult(SKILL_PAGE_REFUSALS.noPage)
+    },
+
+    close() {
+      void pages.close()
+    },
+  }
+}

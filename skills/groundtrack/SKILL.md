@@ -121,8 +121,16 @@ logs it. The debugging session drops where the data was worth having. The
    [`references/flightpath-file.md`](references/flightpath-file.md). Validate
    again.
 
-8. **Render the page**, and say where it is. Tell the reader that AI drew it,
-   that it can be wrong, and to check it against the change.
+8. **Open or render the page**, and say where it is. When Brigade MCP
+   skill-page tools are available, open it via `skill_page_open` (`skill:
+   'groundtrack'`, `path: '<scratch>/<topic>.flightpath.json'`, plus optional
+   `pageId` to hot-reload) in an MCP App pane or 127.0.0.1 browser; use
+   `skill_page_read` and `skill_page_act` (`set_state` / `press` / `pick` /
+   `scroll`) when the reader asks to step moves, switch tabs or views, or walk
+   the tour, and `skill_page_close` when done. When Brigade MCP is unavailable,
+   or the reader asks for a standalone file, run `render.mjs --out <page>.html`
+   for a zero-network static file. Tell the reader that AI drew it, that it can
+   be wrong, and to check it against the change.
 
 9. **State the limit.** The validator proves the trace is a legal path. It
    cannot prove which branch an `if` took or what an effect returned. Those
@@ -223,8 +231,13 @@ region is and what the reader sees there now. The arrow keys step the tour while
 starts a tour but the control. A file with no tour switches the control off and
 says why.
 
-The page makes no network request. Open it by double-clicking, or send it to
-somebody else.
+The static `--out` page makes no network request. Open it by double-clicking,
+or send it to somebody else. When hosted through Brigade MCP (`skill_page_open`),
+the page opens in an MCP App pane or on 127.0.0.1 via the Brigade service, adds
+a **Send view to agent** bar (with an optional note) that sends the active graph,
+run, move, node, and note back as `<skill_page_data untrusted="true">` data, and
+lets `skill_page_act` step moves, tabs (`source`, `files`, `contract`), views
+(`plan`, `tree`), layers, and tour stops on the reader's request.
 
 ## Cutting a large change
 

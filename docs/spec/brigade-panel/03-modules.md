@@ -15,7 +15,7 @@ what the lead does with the tools. The code defines runtime behaviour.
 | Lead reports | [`reports.ts`](../../../brigade/service/reports.ts), [`browser-panel.ts`](../../../brigade/browser-panel.ts), [`service-client.ts`](../../../brigade/service-client.ts) | Holds the last state each Claude Code lead's mod reported, in memory while its connection lasts, and gives a snapshot, for a page or for that lead's own `view`, its sources. The mod sends it through one client, which also carries what the pane and the pages ask of the service. That client gives no service, a refusal and an answer that does not parse one outcome each. Leaves the signature to the [pane keys](../brigade-service/03-modules.md). |
 | Sessions on cards | [`sessions.ts`](../../../brigade/service/sessions.ts), [`card-sessions.ts`](../../../brigade/card-sessions.ts) | Reads Claude Code's own session files and transcripts for the cards of a Claude Code lead, every 10 s while its snapshot is looked at: a session's live word and name, its model, its cache, its context, its burn and its Remote Control link. Holds them in memory alone, and gives out no text of a transcript, path or link: the link goes to the opener, on a press. |
 | Pull requests and wakes | [`pulls.ts`](../../../brigade/service/pulls.ts), [`wakes.ts`](../../../brigade/service/wakes.ts) | Asks `gh` about the pull requests on the rosters of leads whose panels are looked at or that call `view`. Puts a `[brigade]` wake note that `status` can verify in an idle Antigravity or Codex lead's queue, with state in memory alone. |
-| Lead relay | [`lead-relay.ts`](../../../brigade/lead-relay.ts) | Holds a Claude Code lead's queue call, puts each entry into the chat as a prompt between turns or on the next tool result while the lead works, and acknowledges it. Carries the mod's own notes too. Leaves what an entry says to the service. |
+| Lead relay | [`lead-relay.ts`](../../../brigade/lead-relay.ts) | Holds a Claude Code lead's queue call, puts each entry (member messages and skill-page submissions from `enqueueLeadNotice`) into the chat as a prompt between turns or on the next tool result while the lead works, and acknowledges it. Carries the mod's own notes too. Leaves what an entry says to the service. |
 | Usage | [`usage.ts`](../../../brigade/service/usage.ts), [`writer.ts`](../../../brigade/writer.ts), [`recorded-stats.ts`](../../../brigade/recorded-stats.ts) | Writes and reads the account's plan limits and each member's figures for the plan usage line. Names no costly breakdown. |
 | Mod and pane | [`register.tsx`](../../../brigade/register.tsx), [`view.ts`](../../../brigade/view.ts), [`footer-levels.tsx`](../../../brigade/footer-levels.tsx), [`command-hint.ts`](../../../brigade/command-hint.ts), [`messages.ts`](../../../brigade/messages.ts), [`quick.ts`](../../../brigade/quick.ts) | Keeps a Claude Code lead's state, reports it to the service when it changed, and draws the pane: its own roster with what the snapshot says of each session, member and pull request, the decisions as the snapshot has them, and the level and this session's usage from its own state. Registers `/brigade`, the lead's tools (`set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`) and the pane, and draws the cards, the slider and the tabs in Claude Code. |
 | Decision log | [`decisions.ts`](../../../brigade/decisions.ts) | Appends entries with ids, times and levels the mod sets, keeps marks and the archive, and picks what the tab draws for this session alone. |
@@ -27,7 +27,10 @@ what the lead does with the tools. The code defines runtime behaviour.
 Incantation's files in `brigade/` (`voice-page.ts`, `voice-relay.ts`,
 `mic-*`, `phone-*` and `brigade/voice/`) belong to
 [`incantation`](../incantation/03-modules.md). The page's mic line calls into
-them.
+them. Skill-page hosting (`brigade/pages/`, `skill-pages.ts`,
+`skill-page-tools.ts`, `skill-web.ts`) belongs to
+[`page-link`](../page-link/03-modules.md) and
+[`brigade-service`](../brigade-service/03-modules.md).
 
 ## Boundaries
 

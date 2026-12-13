@@ -27,7 +27,8 @@ Both skills pair two guards.
   every `<` as `\u003c`.** A string that contains `</script>` cannot close
   the block, and one that contains `<!--` cannot open a comment that keeps the
   page's own `</script>` from closing it. See
-  `skills/eagle-eye/render.mjs` and `skills/groundtrack/scripts/render.mjs`.
+  `skills/eagle-eye/lib/page.mjs` / `skills/eagle-eye/render.mjs` and
+  `skills/groundtrack/scripts/page.mjs` / `skills/groundtrack/scripts/render.mjs`.
 - **Before author text reaches `innerHTML`, the page escapes `&` and `<`, and
   not the double quote.** The function is `esc` in
   `skills/eagle-eye/lib/eagle-eye.js` and in
@@ -128,46 +129,75 @@ in the test rather than exempted by a wildcard.
 
 ## The page link
 
-`skills/eagle-eye/lib/page-link.mjs`, and the same file in `skills/contract/scripts/`,
-gives a page to the browser from a server on
-`127.0.0.1`, for as long as the agent works on it. One server serves one page. The
-file on disk is not changed. Its [part documents](../spec/page-link/01-philosophy.md) have the design,
-and `tests/page-link.test.mjs` holds what this section says.
+Interactive skill pages (`eagle-eye`, `contract`, and `groundtrack`) are hosted
+by the Brigade MCP service (`brigade/service/skill-pages.ts`,
+`skill-page-tools.ts`, `skill-web.ts`, and `brigade/pages/{assemble.ts,page-bridge.js}`),
+replacing the retired per-skill `page-link.mjs` scripts ([ADR 0081](../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)).
+The static file emitted by `render.mjs --out` on disk stays untouched and
+makes zero network requests. Its [part documents](../spec/page-link/01-philosophy.md)
+have the design, and `brigade/service/skill-pages.test.mjs` and
+`tests/skill-pages-browser.test.mjs` hold what this section says.
 
-**What crosses.** Text from the page goes to a session, as data: what the person
-sends, and what the agent reads, which can be text that was not sent. Actions go from
-the session to the page: press, pick, fill and scroll, by the names that the page
-shows. No command runs script in the page.
+**What crosses.** Text from a hosted page goes to the session wrapped in
+`<skill_page_data untrusted="true" ...>` as data: what the person sends via
+`[data-send]`, and what the agent reads via `skill_page_read` (which can include
+unsent text). On Codex MCP Apps, submissions carry the chat's `[brigade <code>]`
+vouch prefix outside and before `<skill_page_data>`. Actions go from the
+session to the page via `skill_page_act` (`press`, `pick`, `fill`, `scroll`,
+and `set_state`). No command runs arbitrary script in the page (`eval` and
+`new Function` are forbidden).
 
 **What holds it:**
 
-- **The address.** The server listens on `127.0.0.1` only. Each request needs `Host`
-  to be exactly that address and its port. A page's address has a random secret of
-  256 bits, new at each start, and the agent's route takes the same one, in a header. It
-  is in nothing that a command prints.
-- **Who may ask.** A `POST` from a page needs the page's own `Origin` and a JSON type.
-  The stream needs `Sec-Fetch-Site: same-origin`. The agent's route refuses every
-  request with an `Origin`, so no browser can use it. No answer has a CORS header.
-- **The policy.** The page's own content security policy goes out as a header, with the
-  link's script added by its hash and `connect-src 'self'`. A page with no policy gets
-  one that allows the scripts in its file by hash, and nothing from outside. So a
-  linked page can reach its own server and no other address.
-- **The send button is the person's.** The agent's commands do not press a control
-  under `data-send`.
-- **The end.** When the stream breaks, the browser connects again by itself. The
-  server ends at `close`, after 30 minutes with no tab and no `wait`, and after 12 hours
-  with no send and no command.
-- **What a command prints** has control and invisible characters as escapes. One send is
-  printed at a time, its text last, so no text in it can pass for another send.
+- **Host-adaptive surfaces.** In Antigravity (`com.google.antigravity/ui`) and
+  Codex (`io.modelcontextprotocol/ui`) UI apps, `skill_page_open` renders inside
+  the host's MCP App pane (`ui://brigade/pages/skill-page.html`,
+  `connect-src 'none'`, `require-trusted-types-for 'script'`, `'sha256-...'`
+  script hashes), synced through app-only `skill_page_sync`. In Claude Code,
+  CLI hosts, and pop-outs from an MCP App pane, `skill-web.ts` serves
+  concurrent pages on `127.0.0.1` on a kept port (`<data>/skill-pages-port.json`,
+  falling back to port `0` on `EADDRINUSE`).
+- **The address and secret.** `skill-web.ts` listens strictly on `127.0.0.1`
+  and rejects any HTTP request or WebSocket upgrade whose `Host` header is not
+  `127.0.0.1:<port>` (`403`). Every browser URL puts a 256-bit secret in the
+  `#<secret>` URL fragment (never in query parameters or HTML).
+  `page-bridge.js` scrubs `location.hash` via `history.replaceState` on load and
+  sends the secret over WebSocket `hello` within `2000ms`, verified by
+  `crypto.timingSafeEqual` on SHA-256 digests (`4401` on failure).
+- **Origin, frame cap, and CSP intersection.** HTTP routes and WebSocket
+  upgrades reject any foreign `Origin` (`403`), enforce `maxPayload: 1 MiB`
+  (`1009`), and send `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
+  `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Resource-Policy: same-origin`, and HTTP
+  `Content-Security-Policy: ...; frame-ancestors 'none'`. Because browsers
+  enforce the intersection of `<meta http-equiv="Content-Security-Policy">`
+  and HTTP `Content-Security-Policy`, `assemble.ts` replaces template `<meta>`
+  CSP tags with the matching browser policy (`connect-src 'self'
+  ws://127.0.0.1:<port>`, `'sha256-...'` hashes, and
+  `require-trusted-types-for 'script'`).
+- **Member, stranger, and send/Reset protection.** Brigade members and
+  strangers see no `skill_page_*` tools or `ui://` resource. Model calls
+  (`isOfModel`) cannot call `skill_page_sync`, and Codex `form === 'page'`
+  calls cannot call model tools. `skill_page_read` tags `[data-send]` controls
+  `[only for the person]`, and `skill_page_act` refuses `[data-send]` and
+  `Reset` (`NEXT: Ask the person to press that button themselves.`).
+- **Escaping and end.** Embedded `</skill_page_data>` tags, control characters,
+  and line/paragraph separators are escaped as `\uXXXX` / `\u003c/skill_page_data>`.
+  `skill_page_close` closes the hosted page and stops `skill-web.ts` when the
+  last browser page closes; if an MCP App pane closes while popped out,
+  `skill-web.ts` sends `pane_detached` to warn the browser tab.
 
-**What nothing holds.** An extension that may read every site, and a model that drives
-the browser, can read a linked page, type in it and press its button. With a file, Chrome
-keeps extensions out until the owner allows it. A sandbox that reads the owner's files
-and reaches `127.0.0.1` can use the link too: its folder has the sends and the secret,
-not encrypted, until `close`, or until an `open` after 7 days.
-[hiring-interview.md](hiring-interview.md) says what the contract skill's page keeps in
-the browser. The browser keeps the page's title and address in its history, and may sync them. The picks on
-eagle-eye's page and the answers on the contract skill's are not in that address.
+**What nothing holds.** An extension that may read every site, and a model that
+drives the browser, can read a hosted browser page, type in it, and press its
+button. With a static file, Chrome keeps extensions out until the owner allows
+it. A sandbox or program of the owner's account that reaches `127.0.0.1` or reads
+`<data>/skill-pages/` (mode `0600`) can interact with or read saved page state.
+[hiring-interview.md](hiring-interview.md) says what the contract skill's page
+keeps in the browser and `<data>/skill-pages/`. The browser keeps a popped-out
+or browser-hosted page's title and address (without `#secret` after scrub) in
+its history, and may sync them. Picks on eagle-eye's page and answers on the
+contract skill's are not in that address.
 
 ## Row 5, measured
 
