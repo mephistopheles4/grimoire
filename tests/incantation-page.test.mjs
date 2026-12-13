@@ -832,6 +832,7 @@ async function beTheApp(html, steps) {
     }
     if (step.press) say({ press: step.press });
     if (step.line) give({ state: 'on', line: step.line });
+    // wall-clock: real Chrome sandboxed iframe step pacing (virtual time does not hold across sandboxed frames).
     await new Promise(done => setTimeout(done, step.wait ?? 650));
     seen.shown.push(await new Promise(done => {
       show = done;
@@ -856,6 +857,7 @@ async function runInChrome(html, steps, flags) {
   const browser = spawn(chrome, ['--headless=new', ...flags, '--no-sandbox', `--user-data-dir=${folder}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
   const isOver = once(browser, 'exit');
   isOver.then(() => seen.reject(new Error('Chrome ended before the page was done')));
+  // wall-clock: 60 s deadline guard so a wedged headless Chrome fails instead of hanging.
   const patience = setTimeout(() => seen.reject(new Error('the page was not done in a minute')), 60_000);
   try {
     return await seen.promise;

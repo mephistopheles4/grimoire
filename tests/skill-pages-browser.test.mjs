@@ -16,6 +16,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mjs';
+import { until as wait } from '../brigade/service/wait.mjs';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -59,20 +60,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-async function until(fn, timeoutMs = 10_000, msg = 'timed out waiting for condition') {
-  const deadline = Date.now() + timeoutMs;
-  let lastErr;
-  while (Date.now() < deadline) {
-    try {
-      const val = await fn();
-      if (val) return val;
-    } catch (e) {
-      lastErr = e;
-    }
-    await new Promise(r => setTimeout(r, 25));
-  }
-  throw new Error(lastErr ? `${msg}: ${lastErr.message}` : msg);
-}
+const waitFor = (fn, timeoutMs = 10_000, msg = 'timed out waiting for condition') => wait(fn, msg, timeoutMs, 25);
 
 let chromePromise;
 async function getBrowser() {
@@ -87,7 +75,7 @@ async function getBrowser() {
     );
     const exited = new Promise(done => child.once('exit', done));
     const portFile = join(profile, 'DevToolsActivePort');
-    const portLines = await until(() => {
+    const portLines = await waitFor(() => {
       if (!existsSync(portFile)) return null;
       const lines = readFileSync(portFile, 'utf8').split(/\r?\n/);
       return lines[0] && lines[1] ? lines : null;
@@ -191,7 +179,7 @@ async function getBrowser() {
         return answer.result?.value;
       };
       const iframeJs = async (expression, userGesture = false) => {
-        const target = await until(() => {
+        const target = await waitFor(() => {
           if (childSessionId) return { targetSession: childSessionId };
           const ctx = [...contexts].reverse().find(c => c.origin === 'null' || (mainFrameId && c.auxData?.frameId && c.auxData.frameId !== mainFrameId));
           return ctx ? { targetSession: sessionId, contextId: ctx.id } : null;
@@ -386,7 +374,7 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
   assert.equal(await tab.js(`location.hash`), '', 'bridge scrubbed #secret from location.hash');
   assert.deepEqual(tab.exceptions, [], `unexpected runtime exceptions: ${tab.exceptions.join('; ')}`);
 
@@ -407,7 +395,7 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
   assert.deepEqual(tab.exceptions, [], `eagle-eye Chrome exceptions: ${tab.exceptions.join('; ')}`);
 
   const readRes = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
@@ -427,9 +415,9 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
   const firstDim = boxObj.dims[0];
   const altOpt = firstDim.opts.find(o => o.id !== (firstDim.chosen || firstDim.opts[0].id)) || firstDim.opts[0];
   await tab.click('#viewSheet');
-  await until(async () => (await tab.js(`window.__skillPageHost?.getState()?.view`)) === 'sheet');
+  await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.view`)) === 'sheet');
   await tab.js(`document.querySelector('[data-cell="${altOpt.id}"]')?.click()`);
-  await until(async () => (await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`)) === altOpt.id);
+  await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`)) === altOpt.id);
 
   // Hot-reload with an updated box that keeps altOpt.id and drops or modifies another dim
   const updatedBox = structuredClone(boxObj);
@@ -439,7 +427,7 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
     arguments: { skill: 'eagle-eye', data: updatedBox, pageId, surface: 'browser' },
   });
   assert.equal(reloadRes.isError, undefined, JSON.stringify(reloadRes));
-  await until(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === updatedBox.title);
+  await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === updatedBox.title);
   assert.equal(await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`), altOpt.id, 'hot reload preserved valid selection');
 
   // Person clicks [data-send] -> skill_page_wait wakes with untrusted envelope
@@ -462,7 +450,7 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
   assert.deepEqual(tab.exceptions, [], `contract Chrome exceptions: ${tab.exceptions.join('; ')}`);
 
   // Both [data-send] and Reset must be protected from skill_page_act
@@ -475,7 +463,7 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
 
   // Switch to Signing, click [data-send] as person -> server validates answers
   await tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Sign'); if (b) b.click(); })()`);
-  await until(async () => Boolean(await tab.js(`document.querySelector('[data-send]')`)));
+  await waitFor(async () => Boolean(await tab.js(`document.querySelector('[data-send]')`)));
 
   const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
   await tab.click('[data-send]');
@@ -496,7 +484,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
   assert.deepEqual(tab.exceptions, [], `groundtrack Chrome exceptions: ${tab.exceptions.join('; ')}`);
   assert.ok(await tab.js(`Boolean(document.querySelector('[data-send]'))`), 'hosted groundtrack mounts [data-send]');
 
@@ -526,7 +514,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
     arguments: { skill: 'groundtrack', data: fp, pageId, surface: 'browser' },
   });
   assert.equal(reloadRes.isError, undefined);
-  await until(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
+  await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
 
   // Select a node cleanly, enter optional note & press [data-send] -> skill_page_wait receives activeNodeId + view + note
   const expectedNodeId = await tab.js(`(() => {
@@ -636,7 +624,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   // 1. Contract inside opaque sandboxed iframe: localStorage throws, memStore hydrates via skill_page_sync(init), Reset/Undo sync immediately
   const cTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
   cleanups.push(() => cTab.close());
-  await until(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
   assert.equal(await cTab.iframeJs(`(() => { try { void window.localStorage.length; return false; } catch { return true; } })()`), true, 'sandboxed iframe localStorage throws');
 
   const cRead1 = await client.ask('tools/call', {
@@ -653,18 +641,18 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
     const r = [...document.querySelectorAll('input')].find(x => x.pageKey === 'opt:job-b');
     if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
   })()`);
-  await until(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'state' && c.arguments?.state?.entries));
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'state' && c.arguments?.state?.entries));
 
   // Re-open contract in a SECOND fresh opaque iframe for the SAME pageId -> verify savedState hydrates memStore via onHydrateState
   const cTab2 = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(cOpen.structuredContent.pageId)}`);
   cleanups.push(() => cTab2.close());
-  await until(() => hostCalls.filter(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'init').length >= 2);
-  await until(async () => (await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length || 0`)) >= 1);
+  await waitFor(() => hostCalls.filter(c => c.arguments?.pageId === cOpen.structuredContent.pageId && c.arguments?.op === 'init').length >= 2);
+  await waitFor(async () => (await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length || 0`)) >= 1);
 
   // Press Reset inside iframe -> skill_page_sync(state, reset: true, state: null) sent immediately; then Undo restores it!
   const beforeResetCalls = hostCalls.length;
   await cTab2.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
-  await until(() => hostCalls.slice(beforeResetCalls).some(c => c.arguments?.op === 'state' && c.arguments?.reset === true && c.arguments?.state === null));
+  await waitFor(() => hostCalls.slice(beforeResetCalls).some(c => c.arguments?.op === 'state' && c.arguments?.reset === true && c.arguments?.state === null));
   assert.equal(await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`), 0);
 
   const beforeUndoCalls = hostCalls.length;
@@ -676,7 +664,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
       r.click();
     }
   })()`);
-  await until(() => hostCalls.slice(beforeUndoCalls).some(c => c.arguments?.op === 'state' && !c.arguments?.reset && c.arguments?.state?.entries));
+  await waitFor(() => hostCalls.slice(beforeUndoCalls).some(c => c.arguments?.op === 'state' && !c.arguments?.reset && c.arguments?.state?.entries));
   assert.ok((await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`)) >= 1);
 
   assert.deepEqual(cTab.exceptions, [], `contract iframe 1 exceptions: ${cTab.exceptions.join('; ')}`);
@@ -685,7 +673,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   // 2. Eagle-eye inside opaque sandboxed iframe: mounts, responds to read, and falls back to exportBox/exportDetails on send+clipboard failure
   const eeTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(eeOpen.structuredContent.pageId)}`);
   cleanups.push(() => eeTab.close());
-  await until(() => hostCalls.some(c => c.arguments?.pageId === eeOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === eeOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
   const eeRead = await client.ask('tools/call', {
     name: 'skill_page_read',
     arguments: { pageId: eeOpen.structuredContent.pageId },
@@ -697,14 +685,14 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
     document.querySelector('[data-send]')?.click();
   })()`);
-  await until(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
+  await waitFor(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
   failSyncSubmit = false;
   assert.deepEqual(eeTab.exceptions, [], `eagle-eye iframe exceptions: ${eeTab.exceptions.join('; ')}`);
 
   // 3. Groundtrack inside opaque sandboxed iframe: mounts and responds to skill_page_read
   const gtTab = await openTab(`http://127.0.0.1:${addr.port}/host?pageId=${encodeURIComponent(gtOpen.structuredContent.pageId)}`);
   cleanups.push(() => gtTab.close());
-  await until(() => hostCalls.some(c => c.arguments?.pageId === gtOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
+  await waitFor(() => hostCalls.some(c => c.arguments?.pageId === gtOpen.structuredContent.pageId && c.arguments?.op === 'poll'));
   const gtRead = await client.ask('tools/call', {
     name: 'skill_page_read',
     arguments: { pageId: gtOpen.structuredContent.pageId },
@@ -725,12 +713,12 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
 
-  await until(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
 
   const sendResult = await tab.js(`window.pageLink.send('{"bad":"answers"}')`);
   assert.equal(sendResult, false, 'browser window.pageLink.send must resolve false when server submit_ack rejects');
 
-  await until(async () => {
+  await waitFor(async () => {
     const notice = await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-notice')?.textContent?.trim() || ''`);
     return notice.length > 0 && notice !== 'Sent to chat.';
   }, 2_000).catch(() => {});

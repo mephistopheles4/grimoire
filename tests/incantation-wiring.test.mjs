@@ -13,6 +13,7 @@ import { PassThrough } from 'node:stream';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { ask, readChannel, say, startListener } from '../skills/incantation/scripts/listen.mjs';
 import { ensureState, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { within } from './incantation-listen-fixture.mjs';
 
 const RECORDER = process.platform === 'win32' ? 'C:\\fake\\bin\\ffmpeg.exe' : '/fake/bin/ffmpeg';
 const LISTINGS = {
@@ -29,8 +30,7 @@ const frame = amp => {
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
-const tick = ms => new Promise(r => setTimeout(r, ms));
-const raced = (p, ms = 300) => Promise.race([p, tick(ms).then(() => 'still waiting')]);
+const raced = (p, ms = 300) => within(p, ms, 'still waiting');
 const wait = home => ask(readChannel(home), 'wait', 5000);
 
 async function rig(t, { text = 'hello there', ...layers } = {}) {
@@ -47,7 +47,7 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
   };
   const child = new EventEmitter();
   child.stdout = new PassThrough();
-  child.kill = () => setTimeout(() => child.emit('exit', 0), 10);
+  child.kill = () => setImmediate(() => child.emit('exit', 0));
   const recorder = { path: RECORDER, list: async () => listing, spawn: () => child };
   const plays = [];
   const player = {

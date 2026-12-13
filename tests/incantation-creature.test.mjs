@@ -43,8 +43,8 @@ async function openPage(view, { isCalm = false, colours = LIGHT, card = 'ANGLE (
     window.devicePixelRatio = 1;
     window.matchMedia = query => ({ matches: isCalm && query.includes('reduced-motion'), addEventListener() {} });
     window.performance = { now: () => Date.now() };
-    window.requestAnimationFrame = act => setTimeout(() => act(Date.now()), 16);
-    window.cancelAnimationFrame = clearTimeout;
+    window.requestAnimationFrame = act => window.setTimeout(() => act(Date.now()), 16);
+    window.cancelAnimationFrame = window.clearTimeout;
   };
   const server = { view };
   const tools = { voice_view: () => server.view, voice_next: () => new Promise(() => {}) };

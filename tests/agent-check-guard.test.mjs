@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decide, MERGE_REFUSAL, REFUSAL } from '../scripts/agent-check-guard.mjs';
+import { untilEnded } from '../brigade/service/wait.mjs';
 
 const present = async () => true;
 const missing = async () => false;
@@ -288,9 +289,7 @@ test('a hang ends at the limit, and the child and its tree are gone', async () =
   const pidFile = join(dir, 'pid.txt');
   assert.ok(existsSync(pidFile), 'the fake started');
   const pid = Number(readFileSync(pidFile, 'utf8'));
-  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  for (let i = 0; i < 100 && alive(); i++) await new Promise(r => setTimeout(r, 100));
-  assert.equal(alive(), false, 'the hung child is gone');
+  await untilEnded(pid, 'the hung child is gone', 10000);
 });
 
 // The working folder is the branch, so a file there is outside input. On

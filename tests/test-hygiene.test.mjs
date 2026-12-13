@@ -7,9 +7,8 @@
 //   2. No local copies of `until`, `shortTmp`, or setTimeout-based `sleep`/`tick`/`settle`/`settled`.
 //      Import `until`, `untilEnded`, `shortTmp` from brigade/service/wait.mjs instead.
 //   3. No bare real-clock `setTimeout(`, `setInterval(`, or `sleep(` unless:
-//      - the file enables fake timers (`mock.timers.enable(`), OR
-//      - the line (or immediately preceding line) carries `// wall-clock: <non-empty reason>`, OR
-//      - the file is in LEGACY_RATCHET (strictly shrinking until removed in GRIM-301 T2-T4).
+//      - the file enables fake timers (`beforeEach(() => mock.timers.enable(`), OR
+//      - the line (or immediately preceding line) carries `// wall-clock: <non-empty reason>`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,23 +18,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = 'tests/test-hygiene.test.mjs';
-
-// Temporary shrinking ratchet for GRIM-301 T2-T4 (GRIM-312, GRIM-311, GRIM-310).
-// Every unlisted file must have 0 violations. Every listed file must match its exact
-// count so new violations fail immediately and fixes must shrink the list.
-const LEGACY_RATCHET = {
-  // PR 4 (GRIM-310): Incantation and remaining tests
-  'tests/agent-check-guard.test.mjs': 1,
-  'tests/brigade-view.test.mjs': 1,
-  'tests/incantation-creature.test.mjs': 1,
-  'tests/incantation-listen-live.test.mjs': 3,
-  'tests/incantation-page.test.mjs': 2,
-  'tests/incantation-phone.test.mjs': 1,
-  'tests/incantation-sherpa.test.mjs': 1,
-  'tests/incantation-wiring.test.mjs': 2,
-  'tests/incantation-wizard.test.mjs': 3,
-  'tests/skill-pages-browser.test.mjs': 2,
-};
 
 function collectTestFiles(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -206,27 +188,11 @@ test('test files avoid untimed spawnSync, duplicate wait helpers, and unapproved
   assert.ok(files.length > 0, 'found test files to scan');
 
   const failures = [];
-  const counts = {};
 
   for (const { rel, full } of files) {
     const issues = scanFile(rel, full);
-    const allowed = LEGACY_RATCHET[rel] ?? 0;
-    if (issues.length > 0) counts[rel] = issues.length;
-
-    if (issues.length > allowed) {
-      failures.push(
-        `${rel}: found ${issues.length} violation(s) (allowed ${allowed}):\n  - ${issues.join('\n  - ')}`,
-      );
-    } else if (issues.length < allowed) {
-      failures.push(
-        `${rel}: violation count dropped to ${issues.length} (ratchet is ${allowed}) — shrink or remove its entry in LEGACY_RATCHET.`,
-      );
-    }
-  }
-
-  for (const rel of Object.keys(LEGACY_RATCHET)) {
-    if (!files.some(f => f.rel === rel)) {
-      failures.push(`${rel}: listed in LEGACY_RATCHET but file no longer exists — remove it.`);
+    if (issues.length > 0) {
+      failures.push(`${rel}: found ${issues.length} violation(s):\n  - ${issues.join('\n  - ')}`);
     }
   }
 

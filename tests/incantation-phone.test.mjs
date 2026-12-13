@@ -157,6 +157,7 @@ test('claim 18: the PC\'s mic and two phones talking at once each reach the chat
 test('claim 18: a turn whose words are slower to find still comes in before a turn that ended after it', async t => {
   // The PC's turn ends first and its words take 600 ms; Ana's ends later and her words come at once.
   const slow = [
+    // wall-clock: simulates slow PC STT (600 ms) so Ana's faster turn finishes first and ordering is verified.
     () => new Promise(resolve => setTimeout(() => resolve('From the PC.'), 600)),
     () => 'From Ana.',
   ];
