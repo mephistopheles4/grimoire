@@ -318,7 +318,10 @@ process has ended with `untilEnded`, never once right after the act, since
 Windows reports a child's exit late; and put a socket under `shortTmp()`, since
 macOS caps a socket path at 104 bytes. Import them rather than copy them. A
 sleep stays only where the time is the claim ("nothing arrives within 300 ms"),
-with a comment saying so. A bound on time, a `timeoutMs` or a deadline that is a
+with a `// wall-clock: <reason>` comment beside it saying so. `tests/test-hygiene.test.mjs`
+enforces this rule across every test file (no untimed `spawnSync`, no local copies of
+`until`/`shortTmp` or `setTimeout`-based `sleep`/`tick`/`settle` helpers, and no
+unapproved real-clock timers). A bound on time, a `timeoutMs` or a deadline that is a
 claim, names in a comment what it guards and the slowest pass seen, and keeps
 about ten times that; raising one to pass a red test cites the measured times
 (GRIM-301). The mod's tests, `brigade/*.test.ts` and `*.test.tsx`, share one limit:
