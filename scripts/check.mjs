@@ -50,6 +50,7 @@
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join, posix, relative, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { walk } from './lib/tree.mjs';
@@ -1876,11 +1877,31 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // --test-timeout: no test here needs 5 minutes, and node's own default is none, so a hung test held the whole
       // step with no name in the log until the job's limit; four Linux runs on 2026-12-07 sat 6 hours in
       // brigade/voice/browser.test.mjs that way (GRIM-331). A test that sets its own timeout keeps it.
-      execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', '--test-timeout=300000', ...tests], {
-        cwd: root,
-        env: { ...process.env, GRIMOIRE_IN_TEST: '1' },
-        stdio: 'inherit',
-      });
+      // --test-concurrency: locally (outside CI) cap parallel test files so one check
+      // leaves headroom for other sessions and avoids parallel spawnSync futex storms
+      // inside Docker/WSL2 containers (GRIM-373, GRIM-468). Override with GRIMOIRE_TEST_CONCURRENCY.
+      const envConcurrency = Number(process.env.GRIMOIRE_TEST_CONCURRENCY);
+      const testConcurrency =
+        Number.isInteger(envConcurrency) && envConcurrency > 0
+          ? envConcurrency
+          : !process.env.CI
+            ? Math.max(2, Math.min(4, Math.floor(availableParallelism() / 2)))
+            : null;
+      execFileSync(
+        process.execPath,
+        [
+          '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+          '--test',
+          '--test-timeout=300000',
+          ...(testConcurrency ? [`--test-concurrency=${testConcurrency}`] : []),
+          ...tests,
+        ],
+        {
+          cwd: root,
+          env: { ...process.env, GRIMOIRE_IN_TEST: '1' },
+          stdio: 'inherit',
+        },
+      );
     } catch {
       fail('the test suite failed — the run is printed above');
     }

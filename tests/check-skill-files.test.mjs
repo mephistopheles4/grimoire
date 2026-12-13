@@ -187,12 +187,17 @@ test('a file under skills/ with a line separator fails', () => {
 
 test('each refused character kind fails', () => {
   // Both ends of every range, and a point inside each.
-  for (const cp of [0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0e, 0x1b, 0x1f, 0x7f, 0x80, 0x84, 0x85, 0x9f, 0x2028, 0x2029, 0xfffe, 0xffff]) {
-    const dir = tree();
-    const at = skill(dir, 'kinds', front(...named('kinds')));
-    writeFileSync(join(at, 'notes.txt'), `before ${String.fromCodePoint(cp)} after\n`);
+  const cps = [0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0e, 0x1b, 0x1f, 0x7f, 0x80, 0x84, 0x85, 0x9f, 0x2028, 0x2029, 0xfffe, 0xffff];
+  const dir = tree();
+  const at = skill(dir, 'kinds', front(...named('kinds')));
+  for (const cp of cps) {
     const hex = cp.toString(16).toUpperCase().padStart(4, '0');
-    assertFails(dir, new RegExp(`skills/kinds/notes\\.txt:1 holds U\\+${hex}`));
+    writeFileSync(join(at, `notes-${hex}.txt`), `before ${String.fromCodePoint(cp)} after\n`);
+  }
+  const r = assertFails(dir, /skills\/kinds\/notes-0000\.txt:1 holds U\+0000/);
+  for (const cp of cps) {
+    const hex = cp.toString(16).toUpperCase().padStart(4, '0');
+    assert.match(r.stderr, new RegExp(`skills/kinds/notes-${hex}\\.txt:1 holds U\\+${hex}`));
   }
 });
 
@@ -200,12 +205,17 @@ test('each invisible or direction-changing character fails', () => {
   // Tag characters a model reads as letters, zero-width characters, the soft
   // hyphen, a variation selector, bidi controls, and a BOM anywhere but the
   // very start of a file.
-  for (const cp of [0xe0041, 0xe007f, 0x200b, 0x200d, 0x00ad, 0xfe0f, 0x202e, 0x2066, 0x061c, 0x200e, 0xfeff]) {
-    const dir = tree();
-    const at = skill(dir, 'invisible', front(...named('invisible')));
-    writeFileSync(join(at, 'notes.md'), `before ${String.fromCodePoint(cp)} after\n`);
+  const cps = [0xe0041, 0xe007f, 0x200b, 0x200d, 0x00ad, 0xfe0f, 0x202e, 0x2066, 0x061c, 0x200e, 0xfeff];
+  const dir = tree();
+  const at = skill(dir, 'invisible', front(...named('invisible')));
+  for (const cp of cps) {
     const hex = cp.toString(16).toUpperCase().padStart(4, '0');
-    assertFails(dir, new RegExp(`skills/invisible/notes\\.md:1 holds U\\+${hex}\\b`));
+    writeFileSync(join(at, `notes-${hex}.md`), `before ${String.fromCodePoint(cp)} after\n`);
+  }
+  const r = assertFails(dir, /skills\/invisible\/notes-200B\.md:1 holds U\+200B\b/);
+  for (const cp of cps) {
+    const hex = cp.toString(16).toUpperCase().padStart(4, '0');
+    assert.match(r.stderr, new RegExp(`skills/invisible/notes-${hex}\\.md:1 holds U\\+${hex}\\b`));
   }
 });
 
@@ -224,11 +234,15 @@ test('a lone CR as the last character of a file fails', () => {
 });
 
 test('a hidden character fails in every text kind a skill ships', () => {
-  for (const name of ['data.json', 'run.mjs', 'page.html', 'shape.svg', 'style.css', 'list.yaml']) {
-    const dir = tree();
-    const at = skill(dir, 'kinds', front(...named('kinds')));
+  const names = ['data.json', 'run.mjs', 'page.html', 'shape.svg', 'style.css', 'list.yaml'];
+  const dir = tree();
+  const at = skill(dir, 'kinds', front(...named('kinds')));
+  for (const name of names) {
     writeFileSync(join(at, name), `one${LS}two\n`);
-    assertFails(dir, new RegExp(`skills/kinds/${literal(name)}:1 holds U\\+2028`));
+  }
+  const r = assertFails(dir, /skills\/kinds\/data\.json:1 holds U\+2028/);
+  for (const name of names) {
+    assert.match(r.stderr, new RegExp(`skills/kinds/${literal(name)}:1 holds U\\+2028`));
   }
 });
 

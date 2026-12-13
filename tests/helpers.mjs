@@ -371,13 +371,18 @@ export function callGraph(prog, entry, calls, errors = []) {
 // tests/ directory; against this one it recurses.
 export function run(script, args = [], opts = {}) {
   const env = childEnv(opts.env);
+  const timeout = opts.timeout ?? 60_000;
   const r = spawnSync(process.execPath, [script, ...args], {
     cwd: opts.cwd || root,
     env,
     encoding: 'utf8',
+    timeout,
     ...(opts.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}),
     ...(opts.input !== undefined ? { input: opts.input } : {}),
   });
+  if (r.error?.code === 'ETIMEDOUT') {
+    throw new Error(`run(${script}) timed out after ${timeout}ms`, { cause: r.error });
+  }
   if (r.error) throw r.error;
   return { code: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 }

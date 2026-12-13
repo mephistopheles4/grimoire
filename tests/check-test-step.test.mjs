@@ -57,3 +57,27 @@ test('a tree with no tests directory says so instead of failing', () => {
   assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /no tests\//);
 });
+
+test('GRIM-468: run() fails fast when a child script outlasts its timeout', () => {
+  const dir = tree();
+  const sleeper = join(dir, 'sleep.mjs');
+  writeFileSync(sleeper, 'setTimeout(() => {}, 10_000);\n');
+  const started = Date.now();
+  assert.throws(
+    () => run(sleeper, [], { cwd: dir, timeout: 250 }),
+    /timed out after 250ms/,
+  );
+  assert.ok(Date.now() - started < 5_000, 'timeout should fail fast rather than waiting for the child');
+});
+
+test('GRIM-373: GRIMOIRE_TEST_CONCURRENCY runs the test step cleanly', () => {
+  const dir = tree();
+  mkdirSync(join(dir, 'tests'));
+  writeFileSync(
+    join(dir, 'tests', 'green.test.mjs'),
+    "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('green', () => assert.equal(1, 1));\n",
+  );
+  const r = run(checkIn(dir), [], { cwd: dir, env: { GRIMOIRE_IN_TEST: null, GRIMOIRE_TEST_CONCURRENCY: '2' } });
+  assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /running 1 test file\(s\)/);
+});
