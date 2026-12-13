@@ -314,7 +314,7 @@ test("claim 17: after an upgrade the new one answers and the old one ends, and t
 
 test("claim 18: a project's own version 7 ends after its short time with no call, and the others stay", async () => {
   assert.equal(DEFAULTS.nativeServerIdleMs, 2 * 60000);
-  await serve({ nativeServerIdleMs: 1000 });
+  await serve({ nativeServerIdleMs: 350 });
   trust(repo);
   const lead = await session(CLAUDE);
   plant('7.0.2');

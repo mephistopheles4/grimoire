@@ -359,14 +359,14 @@ test('claim 26: a seventh server stops the one idle longest', async () => {
 });
 
 test('claim 29: a language server stops after its idle limit, counted from its last call', async () => {
-  await serve({ languageServerIdleMs: 2000 });
+  await serve({ languageServerIdleMs: 600 });
   write(repo, TS);
   const lead = await connect(at, { folder: repo });
   const call = () => lead.call('code_diagnostics', { file: 'a.ts' });
   await call();
   const [{ pid }] = started();
   for (let calls = 0; calls < 2; calls++) {
-    await new Promise(done => setTimeout(done, 1200));
+    await new Promise(done => setTimeout(done, 350));
     assert.ok(runs(pid));
     await call();
   }
@@ -616,7 +616,7 @@ test('while npm works, its language waits and no second install starts; one that
   registry.publish('typescript', '6.0.3');
   registry.publish('@types/node', '26.6.11');
   registry.publish('pyright', '1.1.414');
-  await serve({ installMs: 10000 });
+  await serve({ installMs: 2500 });
   write(repo, { ...TS, ...PY });
   const lead = await connect(at, { folder: repo });
   const install = language => lead.call('install_language_server', { language });
