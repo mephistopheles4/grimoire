@@ -52,12 +52,18 @@ boundaries first.
 - **List items** with `list_issues`, team `GRIM`, filtered by `state`,
   `label` or `query`; follow the cursor while `hasNextPage` is true.
 - **Post** through the connector, as its app, Mephisto's Homunculus: new items
-  and comments, never a rewrite of posted text. You may update `assignee` and
-  the workflow `state` with `save_issue`, and edit a spec's document. Without
-  the connector, post nothing to Linear.
+  and comments, never a rewrite of posted text. You may update `assignee`,
+  `delegate` and the workflow `state` with `save_issue`, and edit a spec's
+  document. Without the connector, post nothing to Linear.
 - **Create an item** with `save_issue`, team `GRIM`, project `grimoire`. Check
   with `list_issues` first that no matching item exists.
 - **Comment** with `save_comment`.
+- **Delegate:** when you take an item, set your own Linear app as its `delegate`
+  in the same `save_issue` call that assigns the owner, with the user id the
+  connector's `whoami` gives. Leave it set when the work finishes, so a done
+  item shows who did it; clear it (`null`) if work stops before that. It is no
+  claim. If Linear refuses the delegate, make the call again without it and
+  tell the owner.
 - **Labels:** `save_issue` with `addLabels` or `removeLabels`; `labels`
   replaces the whole set. The triage and tier labels exist on team `GRIM`.
 - **Workflow states:** move states autonomously with `save_issue` as under
@@ -79,7 +85,7 @@ if not):
 - **`Todo`:** when queued for an active run or orchestration (optional; starting
   from `Backlog` is fine).
 - **`In Progress`:** as soon as a session claims or starts work on the item
-  (alongside assigning the owner, if not already set).
+  (alongside assigning the owner, if not already set, and setting the delegate).
 - **`In Review`:** as soon as the PR is marked Ready for review (waiting on the
   owner's review and merge).
 - **`Done`:** when the PR merges (or work finishes with no PR), if GitHub–Linear
@@ -171,8 +177,8 @@ check the ruleset requires. So, for a session that merges:
 ## Claim the item before you work it
 
 **Before the first edit to a file, set the item's `state` to `In Progress`
-(alongside assigning the owner) and comment that your session took it,
-signed.** The connector's app itself cannot be an assignee, so the state and
+(alongside assigning the owner and setting the delegate) and comment that your
+session took it, signed.** The connector's app itself cannot be an assignee, so the state and
 the comment are the claim. This holds for any item anybody starts work on.
 
 The item is the only place the work is visible. A session that opens a branch
