@@ -239,7 +239,28 @@ test('release-please bumps the three root manifests from one record of the versi
   const root = join(import.meta.dirname, '..');
   const config = JSON.parse(readFileSync(join(root, 'release-please-config.json'), 'utf8'));
   const pkg = config.packages['.'];
-  assert.deepEqual(pkg['extra-files'].map(f => [f.path, f.jsonpath]), ROOT_MANIFESTS.map(m => [m, '$.version']));
+  assert.deepEqual(pkg['extra-files'].slice(0, 3).map(f => [f.path, f.jsonpath]), ROOT_MANIFESTS.map(m => [m, '$.version']));
   const record = JSON.parse(readFileSync(join(root, '.release-please-manifest.json'), 'utf8'));
   assert.equal(record['.'], JSON.parse(readFileSync(join(root, ROOT_MANIFESTS[0]), 'utf8')).version);
+});
+
+test('release-please moves the release tag in the listing and in the README\'s Antigravity command, and nothing else there', () => {
+  const root = join(import.meta.dirname, '..');
+  const config = JSON.parse(readFileSync(join(root, 'release-please-config.json'), 'utf8'));
+  assert.deepEqual(config.packages['.']['extra-files'].slice(3), [
+    { type: 'json', path: '.claude-plugin/marketplace.json', jsonpath: '$.plugins[0].source.ref' },
+    { type: 'generic', path: 'README.md' },
+  ]);
+  // It writes a JSON file anew, so one that is not laid out its way would change past the tag.
+  const listing = readFileSync(join(root, '.claude-plugin', 'marketplace.json'), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(listing, `${JSON.stringify(JSON.parse(listing), null, 2)}\n`);
+  // In a text file it changes the first version on each line of a marked block, and on a line that holds a mark.
+  const lines = readFileSync(join(root, 'README.md'), 'utf8').split(/\r?\n/);
+  const start = lines.findIndex(l => l.includes('x-release-please-start-version'));
+  const end = lines.findIndex(l => l.includes('x-release-please-end'));
+  assert.ok(start >= 0 && end > start, 'the README has one marked block');
+  assert.equal(lines.filter(l => l.includes('x-release-please-')).length, 2);
+  const moved = lines.slice(start + 1, end).filter(l => /\d+\.\d+\.\d+/.test(l));
+  assert.equal(moved.length, 1);
+  assert.match(moved[0], /^agy plugin install https:\/\/github\.com\/mephistopheles4\/grimoire\/tree\/v\d+\.\d+\.\d+$/);
 });

@@ -64,7 +64,7 @@ const copied = src => notEngineTypes(src) && !(src.endsWith('.flightpath.json') 
 export function tree({ renderers = false } = {}) {
   const dir = join(work, `case-${n++}`);
   mkdirSync(dir);
-  for (const part of ['scripts', 'skills', '.claude-plugin', '.antigravity-plugin', '.codex-plugin', 'mcp_config.json', 'hooks.json']) {
+  for (const part of ['scripts', 'skills', '.claude-plugin', '.antigravity-plugin', '.codex-plugin', 'mcp_config.json', 'hooks.json', 'README.md']) {
     cpSync(join(root, part), join(dir, part), { recursive: true, filter: copied });
   }
   if (!renderers) for (const { renderer } of ARTIFACTS) writeFileSync(join(dir, renderer), '// A stand-in for the renderer: it passes whatever it is given.\n');
@@ -122,9 +122,18 @@ export const antigravityManifest = dir => join(dir, '.antigravity-plugin', 'plug
 
 export const codexManifest = dir => join(dir, '.codex-plugin', 'plugin.json');
 
-// A release moves all three manifests, which the check holds to one version.
+export const listing = dir => join(dir, '.claude-plugin', 'marketplace.json');
+
+export const readme = dir => join(dir, 'README.md');
+
+// A release moves all three manifests, which the check holds to one version,
+// and the release's tag in the listing and in the README's Antigravity command.
 export const setVersion = (dir, v) => {
   for (const file of [manifest(dir), antigravityManifest(dir), codexManifest(dir)]) writeJson(file, { ...readJson(file), version: v });
+  const m = readJson(listing(dir));
+  m.plugins[0].source.ref = `v${v}`;
+  writeJson(listing(dir), m);
+  writeFileSync(readme(dir), readFileSync(readme(dir), 'utf8').replace(/(grimoire\/tree\/v)\d+\.\d+\.\d+/, `$1${v}`));
 };
 
 // A file of the mod, or any other file a test puts in the copy, written at run

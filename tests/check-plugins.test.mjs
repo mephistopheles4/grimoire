@@ -78,13 +78,13 @@ test('a second entry that carries a version fails', () => {
   assertFails(dir, /"fixture-plugin": drop "version"/);
 });
 
-test('the entry named like the root plugin keeps source ./', () => {
+test('the entry named like the root plugin names the release, not a folder under plugins/', () => {
   const dir = tree();
   fixturePlugin(dir);
   const m = readJson(market(dir));
   m.plugins[0].source = './plugins/grimoire';
   writeJson(market(dir), m);
-  assertFails(dir, /"grimoire": source is "\.\/plugins\/grimoire"; the plugin at the root is one plugin, so its entry must be "\.\/"/);
+  assertFails(dir, /"grimoire": source is \.\/plugins\/grimoire, and installs follow the latest release/);
 });
 
 test('a plugins/<name> folder with no manifest fails, listed or not', () => {

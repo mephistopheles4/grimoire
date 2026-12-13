@@ -17,7 +17,8 @@
 //    holds a hidden control or line-separator character.
 // 3. The single-pass tag strip does not come back, and no code fence in any
 //    markdown file declares no language.
-// 4. Every plugin in the marketplace manifest exists on disk with a manifest.
+// 4. Every plugin in the marketplace manifest exists on disk with a manifest, and
+//    the listing and the README's Antigravity command name the latest release.
 // 5. A branch leaves the version in every manifest alone (checks-and-release C12).
 // 6. Nothing in the tree takes a dependency: no manifest, no lockfile,
 //    no package-manager settings file (.npmrc, .yarnrc.yml),
@@ -544,9 +545,12 @@ for (const md of files.filter(f => f.endsWith('.md'))) {
 
 // 4. The two manifests agree, and each listed skill exists.
 //
-// The repo is one plugin. marketplace.json is the shelf and names the source
-// "./"; plugin.json is the book and sits at the same root. That pairing is not
-// in the docs, and mattpocock/skills ships it, which is the evidence it works.
+// The repo is one plugin. marketplace.json is the shelf; plugin.json is the book
+// and sits at the same root. The shelf names this repository at the tag of the
+// latest release, so an install gets that release and not what is on main
+// (checks-and-release C21). It is a `url` source because Codex finds no plugin
+// behind a `github` one. Antigravity reads no shelf, so the README's command
+// names the tag itself.
 //
 // The version lives in the three plugin.json files, Claude Code's, Antigravity's
 // and Codex's, which rule 6c holds equal. A version in a marketplace entry
@@ -558,7 +562,7 @@ const plugin = JSON.parse(readFileSync(pluginManifestPath, 'utf8'));
 //
 // A second plugin sits at plugins/<name>/ with a manifest of its own, and the
 // entry that lists it names that folder exactly. The entry named like the root
-// plugin keeps source "./". Each plugin folder's manifest is read once, here,
+// plugin names the release. Each plugin folder's manifest is read once, here,
 // from the disk: a folder with no marketplace entry is read too.
 const PLUGIN_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const manifestOf = name => `${PLUGINS_DIR}/${name}/.claude-plugin/plugin.json`;
@@ -577,22 +581,25 @@ for (const name of pluginNames) {
   }
   pluginManifests.set(name, parsed);
 }
+const REPOSITORY = 'https://github.com/mephistopheles4/grimoire';
+const releaseSource = version => ({ source: 'url', url: `${REPOSITORY}.git`, ref: `v${version}` });
+const sourceText = source => (typeof source === 'string' ? source : JSON.stringify(source) ?? 'missing');
 for (const p of mkt.plugins) {
   const said = shown(String(p.name));
-  const rootEntry = p.source === './' || p.name === plugin.name;
+  const wanted = JSON.stringify(releaseSource(plugin.version));
+  const rootEntry = p.source === './' || p.name === plugin.name || p.source?.url === `${REPOSITORY}.git`;
   if (rootEntry) {
-    if (p.source !== './') {
-      fail(`marketplace.json "${said}": source is "${shown(String(p.source))}"; the plugin at the root is one plugin, so its entry must be "./"`);
-      continue;
-    }
     if (p.name !== plugin.name) {
       fail(`marketplace.json calls the plugin "${said}", plugin.json calls it "${shown(String(plugin.name))}"`);
+    }
+    if (sourceText(p.source) !== wanted) {
+      fail(`marketplace.json "${said}": source is ${shown(sourceText(p.source))}, and installs follow the latest release (checks-and-release C21).\nNEXT: Set it to ${wanted}, and leave the version to the release pull request.`);
     }
   } else {
     if (typeof p.name !== 'string' || !PLUGIN_NAME.test(p.name)) {
       fail(`marketplace.json "${said}": a plugin's name holds lowercase letters, digits and hyphens only, since its folder is plugins/<name>`);
     } else if (p.source !== `./${PLUGINS_DIR}/${p.name}`) {
-      fail(`marketplace.json "${said}": source is "${shown(String(p.source))}"; a plugin other than the root one must be at "./${PLUGINS_DIR}/${said}"`);
+      fail(`marketplace.json "${said}": source is "${shown(sourceText(p.source))}"; a plugin other than the root one must be at "./${PLUGINS_DIR}/${said}"`);
     } else if (!pluginManifests.has(p.name)) {
       fail(`${shown(manifestOf(p.name))} is missing or is not JSON — marketplace.json "${said}" points at a folder with no manifest`);
     } else if (pluginManifests.get(p.name) && pluginManifests.get(p.name).name !== p.name) {
@@ -602,6 +609,14 @@ for (const p of mkt.plugins) {
   if (p.version !== undefined) {
     fail(`marketplace.json "${said}": drop "version" — plugin.json is where it lives, and two copies drift`);
   }
+}
+const AGY_INSTALL = 'agy plugin install ';
+const agyCommands = existsSync(join(root, 'README.md'))
+  ? readFileSync(join(root, 'README.md'), 'utf8').split(/\r?\n/).filter(l => l.startsWith(AGY_INSTALL))
+  : [];
+const agyWanted = `${AGY_INSTALL}${REPOSITORY}/tree/v${plugin.version}`;
+if (!agyCommands.length || agyCommands.some(l => l !== agyWanted)) {
+  fail(`README.md: each \`agy plugin install\` command must name the latest release, as Antigravity reads no marketplace.json (checks-and-release C21).\nNEXT: Write it as \`${agyWanted}\` on a line of its own, between the two x-release-please marks.`);
 }
 if (mkt.name === plugin.name) {
   fail(`the marketplace and the plugin are both named "${shown(String(mkt.name))}" — give the shelf and the book different names`);
@@ -676,13 +691,23 @@ if (!mergeBase) {
   // one of the manifests, and each differs in the top-level `version` alone.
   // release-please's record of the version, and the text file its `simple`
   // release type keeps, may move with them, holding the version and nothing
-  // else (checks-and-release C13).
+  // else (checks-and-release C13). So may the release's tag in the listing and
+  // in the README, with the rest of each file as it was: rule 4 holds what the
+  // tag is.
   const RELEASE_RECORDS = {
     '.release-please-manifest.json': text => {
       const o = JSON.parse(text);
       return Object.keys(o).length === 1 && typeof o['.'] === 'string';
     },
     'version.txt': text => /^\d+\.\d+\.\d+$/.test(text.trim()),
+  };
+  const RELEASE_TAGS = {
+    '.claude-plugin/marketplace.json': text => {
+      const o = JSON.parse(text);
+      o.plugins[0].source.ref = null;
+      return JSON.stringify(o);
+    },
+    'README.md': text => text.replaceAll(/^(agy plugin install \S+\/tree\/v)\d+\.\d+\.\d+(?=\r?$)/gm, '$1'),
   };
   const versionOnly = ([from, to]) => {
     const changed = (git('diff', '--name-only', '--no-renames', from, to) ?? '').split('\n').filter(Boolean);
@@ -691,6 +716,14 @@ if (!mergeBase) {
       if (RELEASE_RECORDS[f]) {
         try {
           if (!RELEASE_RECORDS[f](git('show', `${to}:${f}`) ?? '')) return false;
+        } catch {
+          return false;
+        }
+        continue;
+      }
+      if (RELEASE_TAGS[f]) {
+        try {
+          if (RELEASE_TAGS[f](git('show', `${from}:${f}`)) !== RELEASE_TAGS[f](git('show', `${to}:${f}`))) return false;
         } catch {
           return false;
         }
@@ -733,7 +766,7 @@ if (!mergeBase) {
     }
     if (was !== now) {
       fail(
-        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but manifest versions, moves it (checks-and-release C12).\nNEXT: Put it back to ${shown(String(was))}, and title the pull request feat(GRIM-<n>): for a minor; only the owner marks a major with !.`,
+        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but the version and the release's tag, moves it (checks-and-release C12).\nNEXT: Put it back to ${shown(String(was))}, and title the pull request feat(GRIM-<n>): for a minor; only the owner marks a major with !.`,
       );
     }
   }
