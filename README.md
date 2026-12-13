@@ -61,10 +61,10 @@ can break and what it needs, before you trust it. **Live:
 
 **A calm place to hold the big picture.**
 
-A read-only thinking and queueing partner that checks primary sources directly,
-surfaces priority drift or wasted effort, and sends rare 1-to-2 line nudges to a
-`head-chef` brigade when it drifts or stalls—working standalone or alongside a
-brigade. More in [its README](skills/oracle).
+A read-only partner for stepping back and deciding what to queue next. It reads
+the tracker and open pull requests directly, works on its own or beside a
+`head-chef` brigade, and sends the lead a short note only when work drifts or
+gets stuck. More in [its README](skills/oracle).
 
 ## The whole grimoire, for power users
 
