@@ -651,7 +651,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   on('skill.prompt', ($, e: any) => ({ text: e.text }))
   // A row a plugin appends: kept as the engine keeps it, its text recorded.
   on('session.append', async ($, e: any, next: any) => {
-    // A row takes `appendMs` to be stored, so a caller that does not wait for its append is seen.
+    // wall-clock: simulates slow session.append (20 ms) so a caller that skips awaiting append is caught.
     if (w.appendMs > 0) await new Promise<void>(res => setTimeout(res, w.appendMs))
     for (const block of e.message?.content ?? []) w.notes.push(String(block.text))
     return next(e)
@@ -11495,7 +11495,7 @@ const refusedStart = (rule: string) => `start_background_session refused: ${rule
 const wtFolder = (name: string) => `${REPO_DIR}${SEP}.claude${SEP}worktrees${SEP}${name}`
 // Lets the events run until the condition holds (a pending start has reached its run).
 const settleUntil = async (cond: () => boolean) => {
-  for (let i = 0; i < 1000 && !cond(); i++) await new Promise<void>(res => setTimeout(res, 0))
+  for (let i = 0; i < 1000 && !cond(); i++) await Promise.resolve()
   expect(cond()).toBe(true)
 }
 
@@ -11875,8 +11875,8 @@ for (const [label, change, rule] of QUEUED) {
     const first = startTool($, { name: 'one' })
     await settleUntil(() => w.osAsked > asked)
     const second = startTool($, { name: 'two' })
-    // Long enough for a call that checks before it queues to have checked.
-    await new Promise<void>(res => setTimeout(res, 20))
+    // Let the queued second start run up to its queue turn before changing the host rule.
+    await w.clock.settle()
     change(w)
     release()
     const [a, b] = await Promise.all([first, second])

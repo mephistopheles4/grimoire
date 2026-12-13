@@ -95,8 +95,6 @@ const turnStart = ($: any, extra: object = {}) => $.turn.start({ text: '', turnI
 const turnEnd = ($: any, extra: object = {}) => $.turn.complete({ turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false, ...extra } as any)
 const shell = ($: any, command: string, extra: object = {}) => $.tool.call({ tool: 'Bash', command, ...extra } as any)
 // A call a hook refused: the errored result a session's hooks see, or the deny itself.
-// A short real-time wait for the relay's own async steps to settle (the mocked clock is for timers).
-const tick = () => new Promise<void>(res => setTimeout(res, 40))
 const refused = (r: any): boolean => r?.isError === true || typeof r?.deny === 'string'
 const wait = (w: World, out: string) => {
   w.waits.push(out)
@@ -108,7 +106,7 @@ async function bind($: any, w: World, tool = 'Bash') {
   const started = await shell($, startCommand($), { tool })
   expect(refused(started)).toBe(false)
   await turnEnd($)
-  await tick()
+  await w.clock.settle()
   return started
 }
 // What a reload is to the module: the wait it held is killed, and session.start is raised again, where
@@ -117,12 +115,12 @@ async function reload($: any, w: World) {
   w.load++
   w.wake?.()
   await $.session.start({ cwd: HOME, surface: null, isInteractive: false })
-  await tick()
+  await w.clock.settle()
 }
 async function finish($: any, w: World) {
   await $.session.end({ reason: 'other' } as any)
   await turnEnd($)
-  await tick()
+  await w.clock.settle()
   w.waits.length = 0
 }
 
@@ -156,12 +154,12 @@ describe('voice relay', () => {
     const w = world(on)
     await turnStart($)
     await shell($, `echo ${startCommand($)}`)
-    await tick()
+    await w.clock.settle()
     expect(w.spawns).toEqual([])
     for (const result of [{ result: 'declined', text: 'declined', isError: true }, { deny: 'no' }]) {
       w.result = result
       expect(refused(await shell($, startCommand($)))).toBe(true)
-      await tick()
+      await w.clock.settle()
       expect(w.spawns).toEqual([])
     }
     await turnEnd($)
@@ -186,12 +184,12 @@ describe('voice relay', () => {
     const w = world(on)
     await turnStart($)
     expect(refused(await shell($, startCommand($), { agentId: 'a1' }))).toBe(false)
-    await tick()
+    await w.clock.settle()
     expect(w.spawns).toEqual([])
     await bind($, w)
     await turnStart($)
     wait(w, 'Heard: "hello"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     const sub: any = await shell($, 'ls', { agentId: 'a1' })
     expect(sub.context).toBeUndefined()
     await turnEnd($, { agentId: 'a1' })
@@ -205,7 +203,7 @@ describe('voice relay', () => {
     await turnStart($)
     expect(refused(await shell($, startCommand($)))).toBe(false)
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.spawns).toEqual([])
     await finish($, w)
   })
@@ -214,7 +212,7 @@ describe('voice relay', () => {
     const w = world(on)
     await bind($, w)
     wait(w, 'Heard (after reply): "go ahead"\ntiming: wait 2500 stt 300\nplays 1\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([{ text: '[voice] Heard (after reply): "go ahead" · plays 1', asUser: true }])
     await finish($, w)
   })
@@ -224,12 +222,12 @@ describe('voice relay', () => {
     await bind($, w)
     await turnStart($)
     wait(w, 'Heard: "a"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     wait(w, 'Heard: "b"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([{ text: '[voice] Heard: "a" · plays 0 | then: Heard: "b" · plays 0', asUser: true }])
     await finish($, w)
   })
@@ -239,16 +237,16 @@ describe('voice relay', () => {
     await bind($, w)
     await turnStart($)
     wait(w, 'Heard: "wait"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     const r: any = await shell($, 'ls')
     expect(r.context).toEqual(['[voice] Heard: "wait" · plays 0 (heard while you worked)'])
     // Heard after that tool step: it waits for the turn's end, and goes as a prompt.
     wait(w, 'Heard: "and then"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([{ text: '[voice] Heard: "and then" · plays 0', asUser: true }])
     await finish($, w)
   })
@@ -258,13 +256,13 @@ describe('voice relay', () => {
     await bind($, w)
     w.refuse = 100
     wait(w, 'Heard: "one"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     await w.clock.advance(25_000)
     expect(w.submits.length).toBe(20)
     expect(w.submits.every(s => s.text === '[voice] Heard: "one" · plays 0')).toBe(true)
     w.refuse = 0
     wait(w, 'Heard: "two"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits.at(-1)?.text).toBe('[voice] dropped 1 | then: Heard: "two" · plays 0')
     await finish($, w)
   })
@@ -273,13 +271,13 @@ describe('voice relay', () => {
     const w = world(on)
     await bind($, w)
     wait(w, 'Heard: "a private thing"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     await turnStart($)
     wait(w, 'Heard: "another"\nplays 0\n')
-    await tick()
+    await w.clock.settle()
     await shell($, 'ls')
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.writes).toEqual([])
     await finish($, w)
   })
@@ -288,7 +286,7 @@ describe('voice relay', () => {
     const w = world(on)
     await bind($, w)
     wait(w, 'stopped\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([{ text: '[voice] stopped', asUser: true }])
     const before = w.spawns.length
     await w.clock.advance(5000)
@@ -319,14 +317,14 @@ describe('GRIM-181: a reload', () => {
     const w = world(on)
     await bind($, w)
     wait(w, 'ready 42 voice everly\n')
-    await tick()
+    await w.clock.settle()
     for (const said of ['after one', 'after two']) {
       w.submits.length = w.spawns.length = 0
       await reload($, w)
       expect(w.spawns.map(argv => argv[2])).toEqual(['wait'])
       expect(w.submits).toEqual([]) // no greeting
       wait(w, `Heard: "${said}"\nplays 0\n`)
-      await tick()
+      await w.clock.settle()
       expect(w.submits).toEqual([{ text: `[voice] Heard: "${said}" · plays 0`, asUser: true }])
     }
     await finish($, w)
@@ -338,7 +336,7 @@ describe('GRIM-181: a reload', () => {
     expect(w.spawns).toEqual([])
     await bind($, w)
     wait(w, 'stopped\n')
-    await tick()
+    await w.clock.settle()
     w.spawns.length = 0
     await reload($, w)
     expect(w.spawns).toEqual([])
@@ -365,12 +363,12 @@ describe('GRIM-181: a reload', () => {
     await bind($, w)
     await reload($, w)
     wait(w, 'listener error ended\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([]) // within the start's grace
     await w.clock.advance(100_000)
     await reload($, w)
     wait(w, 'listener error ended\n')
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([{ text: ENDED_AT_RELOAD, asUser: true }])
     w.spawns.length = 0
     await w.clock.advance(60_000)
@@ -385,14 +383,14 @@ describe('GRIM-181: a reload', () => {
     await bind($, w)
     await reload($, w)
     await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
-    await tick()
+    await w.clock.settle()
     expect(w.runs.length).toBe(1)
     await turnStart($)
     await shell($, 'npm test', { description: 'Run the tests' })
     wait(w, 'progress-due\n')
-    await tick()
+    await w.clock.settle()
     await w.clock.advance(10_500)
-    await tick()
+    await w.clock.settle()
     expect(w.runs[1].slice(2)).toEqual(['progress', 'last'])
     expect(w.stdins[1]).toBe('run the tests')
     await turnEnd($)
@@ -407,7 +405,7 @@ describe('permission nudge and progress', () => {
     await bind($, w)
     const answer = await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
     expect(answer).toEqual({ hookSpecificOutput: { decision: { behavior: 'allow' } } })
-    await tick()
+    await w.clock.settle()
     expect(w.runs.length).toBe(1)
     expect(w.runs[0][0]).toBe('node')
     expect(w.runs[0][1].replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/nudge\.mjs$/)
@@ -418,7 +416,7 @@ describe('permission nudge and progress', () => {
   test('with no binding a permission prompt runs nothing', async ($, on) => {
     const w = world(on)
     await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
-    await tick()
+    await w.clock.settle()
     expect(w.runs).toEqual([])
     await finish($, w)
   })
@@ -428,7 +426,7 @@ describe('permission nudge and progress', () => {
     await bind($, w)
     await turnStart($)
     wait(w, 'progress-due\n')
-    await tick()
+    await w.clock.settle()
     await w.clock.advance(10_500)
     expect(w.runs.length).toBe(1)
     expect(w.runs[0][2]).toBe('progress')
@@ -436,7 +434,7 @@ describe('permission nudge and progress', () => {
     const r: any = await shell($, 'ls')
     expect(r.context).toBeUndefined()
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     await finish($, w)
   })
@@ -445,9 +443,9 @@ describe('permission nudge and progress', () => {
   async function beat(w: World) {
     w.runs.length = w.stdins.length = 0
     wait(w, 'progress-due\n')
-    await tick()
+    await w.clock.settle()
     await w.clock.advance(10_500)
-    await tick()
+    await w.clock.settle()
     expect(w.runs.length).toBe(1)
     expect(w.runs[0][2]).toBe('progress')
     return [...w.runs[0].slice(3), w.stdins[0]]
@@ -461,13 +459,13 @@ describe('permission nudge and progress', () => {
     let open = () => {}
     w.gate = new Promise<void>(res => (open = res))
     const running = shell($, 'npm test', { description: 'Run the whole test suite.' })
-    await tick()
+    await w.clock.settle()
     expect(await beat(w)).toEqual(['now', 'run the whole test suite'])
     // A call beside it takes the step, and the first one's end does not touch it while it still runs.
     let openRead = () => {}
     w.gate = new Promise<void>(res => (openRead = res))
     const reading = call($, 'Read', { file_path: '/x/secret.txt' })
-    await tick()
+    await w.clock.settle()
     open()
     await running
     expect(await beat(w)).toEqual(['now', 'read some files'])
@@ -523,7 +521,7 @@ describe('permission nudge and progress', () => {
     await $.session.end({ reason: 'other' } as any)
     w.waits.length = 0
     await shell($, startCommand($))
-    await tick()
+    await w.clock.settle()
     expect(await beat(w)).toEqual([undefined])
     await turnEnd($)
     await finish($, w)
@@ -534,7 +532,7 @@ describe('permission nudge and progress', () => {
     await bind($, w)
     await turnStart($)
     wait(w, 'progress-due\n')
-    await tick()
+    await w.clock.settle()
     const r: any = await shell($, 'ls')
     expect(r.context).toEqual(['[voice] progress-due (heard while you worked)'])
     await w.clock.advance(11_000)
@@ -547,7 +545,7 @@ describe('permission nudge and progress', () => {
     const w = world(on)
     await bind($, w)
     wait(w, 'progress-due\n')
-    await tick()
+    await w.clock.settle()
     await w.clock.advance(11_000)
     expect(w.submits).toEqual([])
     expect(w.runs).toEqual([])

@@ -58,7 +58,6 @@ function world(on: On) {
   return w
 }
 const mount = ($: any, surface: string, props: Record<string, unknown> = {}) => $.ui.mount({ plugin: 'grimoire', surface, ...BAND, props: { ...BAND.props, ...props } })
-const settle = () => new Promise<void>(done => setTimeout(done, 40))
 
 describe('phone access in the band', () => {
   test('S4.6: the file in its one shape, and anything else is no line', () => {
@@ -95,19 +94,19 @@ describe('phone access in the band', () => {
     test(`S4.6: with no file no line; the line once the switch is on, with voice off; a join shows; no file again is no line (${surface})`, async ($, on) => {
       const w = world(on)
       const ui = await mount($, surface)
-      await settle()
+      await w.clock.settle()
       expect(await ui.find({ key: 'phone-band' })).toBeUndefined()
       w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
       await w.clock.advance(PHONE_BAND_MS)
-      await settle()
+      await w.clock.settle()
       expect(await ui.find({ type: 'Text', text: `Multiplayer is on: ${LINK} · No phone has joined.` } as any)).toBeDefined()
       w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }] }))
       await w.clock.advance(PHONE_BAND_MS)
-      await settle()
+      await w.clock.settle()
       expect(await ui.find({ type: 'Text', text: /Maya joined on "Pixel 8"/ } as any)).toBeDefined()
       w.files.delete(PHONE)
       await w.clock.advance(PHONE_BAND_MS)
-      await settle()
+      await w.clock.settle()
       expect(await ui.find({ key: 'phone-band' })).toBeUndefined()
       expect(await ui.find({ key: 'engine' })).toBeDefined()
       await ui.unmount()
@@ -119,7 +118,7 @@ describe('phone access in the band', () => {
     w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
     const ui = await mount($, 'desktop', { hasSurvey: true })
     await w.clock.advance(PHONE_BAND_MS)
-    await settle()
+    await w.clock.settle()
     expect(await ui.find({ key: 'phone-band' })).toBeUndefined()
     await ui.unmount()
   })
@@ -129,7 +128,7 @@ describe('the note in the conversation', () => {
   const turnOn = async (w: ReturnType<typeof world>) => {
     w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
     await w.clock.advance(PHONE_BAND_MS)
-    await settle()
+    await w.clock.settle()
   }
 
   test('S4.6: the switch turned on by the page, or by any route but a typed command, notes it once in the chat that holds voice', async ($, on) => {
@@ -137,38 +136,38 @@ describe('the note in the conversation', () => {
     const sid = '0b8f2c1e-0000-4000-8000-0000000000b1'
     await $.classic.SessionStart({ source: 'startup', session_id: sid, transcript_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}${sid}.jsonl` } as any)
     const ui = await mount($, 'desktop')
-    await settle()
+    await w.clock.settle()
     await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
-    await settle()
+    await w.clock.settle()
     await turnOn(w)
     expect(w.notes).toEqual([`Brigade (plugin note): ${onNote(LINK)}`])
     w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }] }))
     await w.clock.advance(PHONE_BAND_MS)
-    await settle()
+    await w.clock.settle()
     expect(w.notes.length).toBe(1)
     // Nothing listens for a while, then it does again: that is news once more.
     w.files.set(PHONE, JSON.stringify({ why: 'unread', joined: [] }))
     await w.clock.advance(PHONE_BAND_MS)
-    await settle()
+    await w.clock.settle()
     expect(w.notes.length).toBe(1)
     w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
     await w.clock.advance(PHONE_BAND_MS)
-    await settle()
+    await w.clock.settle()
     expect(w.notes.length).toBe(2)
     // Voice ends, and the chat with it, as a chat's own end.
     w.end?.()
-    await settle()
+    await w.clock.settle()
     await w.clock.advance(2250)
-    await settle()
+    await w.clock.settle()
     await ui.unmount()
     await $.session.end({ reason: 'other' } as any)
-    await settle()
+    await w.clock.settle()
   })
 
   test('S4.6: a chat that does not hold voice notes nothing; its band says it', async ($, on) => {
     const w = world(on)
     const ui = await mount($, 'desktop')
-    await settle()
+    await w.clock.settle()
     await turnOn(w)
     expect(w.notes).toEqual([])
     expect(await ui.find({ key: 'phone-band' })).toBeDefined()

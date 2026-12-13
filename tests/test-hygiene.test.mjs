@@ -24,12 +24,6 @@ const SELF = 'tests/test-hygiene.test.mjs';
 // Every unlisted file must have 0 violations. Every listed file must match its exact
 // count so new violations fail immediately and fixes must shrink the list.
 const LEGACY_RATCHET = {
-  // PR 2 (GRIM-312): mod tests
-  'brigade/lead-relay.test.ts': 1,
-  'brigade/phone-band.test.tsx': 1,
-  'brigade/set-roster.test.ts': 3,
-  'brigade/voice-page.test.ts': 1,
-  'brigade/voice-relay.test.ts': 1,
   // PR 3 (GRIM-311): Brigade service and voice tests
   'brigade/service/acp.test.mjs': 3,
   'brigade/service/code-typescript.test.mjs': 2,

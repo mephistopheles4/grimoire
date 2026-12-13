@@ -75,7 +75,6 @@ function world(on: On) {
 }
 
 type World = ReturnType<typeof world>
-const tick = () => new Promise<void>(res => setTimeout(res, 40))
 const offer = (w: World, ...entries: { n: number; text: string; folder?: string }[]) => {
   w.queue.push(entries)
   w.wake?.()
@@ -88,12 +87,12 @@ async function begin($: any, w: World) {
   await $.classic.SessionStart({ source: 'startup', session_id: SID, transcript_path: TRANSCRIPT })
   // The loop's first look found no config folder yet, and looks again after its rest.
   await w.clock.advance(2_000)
-  await tick()
+  await w.clock.settle()
 }
 async function finish($: any, w: World) {
   await $.session.end({ reason: 'other' } as any)
   offer(w)
-  await tick()
+  await w.clock.settle()
 }
 
 describe('lead relay', () => {
@@ -102,16 +101,16 @@ describe('lead relay', () => {
     await begin($, w)
     expect(w.asks[0]).toEqual({ wait: true, ride: false })
     offer(w, { n: 1, text: ENTRY(1, 'Done: PR 12.') }, { n: 2, text: ENTRY(2, 'One more.') })
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([{ text: `${WAKE_HEAD}\n\n${ENTRY(1, 'Done: PR 12.')}\n\n${ENTRY(2, 'One more.')}`, asUser: undefined }])
     expect(tooks(w)).toEqual([1, 2])
     // An entry the engine refused goes again after its rest, once, even though the service offers it again meanwhile.
     offer(w, { n: 3, text: ENTRY(3, 'Third.') })
     w.refuse = 1
-    await tick()
+    await w.clock.settle()
     offer(w, { n: 3, text: ENTRY(3, 'Third.') })
     await w.clock.advance(1_000)
-    await tick()
+    await w.clock.settle()
     expect(w.submits.map(s => s.text).filter(t => t.includes('Third.'))).toEqual(Array(2).fill(`${WAKE_HEAD}\n\n${ENTRY(3, 'Third.')}`))
     expect(tooks(w)).toEqual([1, 2, 3])
     await finish($, w)
@@ -122,16 +121,16 @@ describe('lead relay', () => {
     await begin($, w)
     await turnStart($)
     offer(w, { n: 1, text: ENTRY(1, 'Mid-turn.') })
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     const own = (await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__status', engine: { copy: true } } as any)) as any
     expect(own.context ?? []).toEqual([])
     const r = (await $.tool.call({ tool: 'Bash', command: 'ls' } as any)) as any
     expect(r.context).toEqual([`${ENTRY(1, 'Mid-turn.')} ${SAID_WHILE_WORKING}`])
-    await tick()
+    await w.clock.settle()
     expect(tooks(w)).toEqual([1])
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     await finish($, w)
   })
@@ -142,7 +141,7 @@ describe('lead relay', () => {
     await begin($, w)
     const asked = w.asks.length
     await w.clock.advance(60_000)
-    await tick()
+    await w.clock.settle()
     expect(asked).toBe(1)
     expect(w.asks.length).toBe(asked)
     await finish($, w)
@@ -155,11 +154,11 @@ describe('lead relay', () => {
     w.refuse = 100
     leadPost($, 'Brigade (plugin note): a fixed note.', ok => landed.push(ok))
     await w.clock.advance(25_000)
-    await tick()
+    await w.clock.settle()
     expect(landed).toEqual([false])
     w.refuse = 0
     leadPost($, 'Brigade (plugin note): another.', ok => landed.push(ok))
-    await tick()
+    await w.clock.settle()
     expect(landed).toEqual([false, true])
     // Each went into the chat once: a dropped note is let go at once, for the mod's own watch to send again.
     const said = (part: string) => w.submits.filter(s => s.text.includes(part)).length
@@ -175,13 +174,13 @@ describe('lead relay', () => {
     await turnStart($)
     await $.tool.call({ tool: 'Bash', command: start } as any)
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     w.waits.push('Heard: "what is next"')
     w.listen?.()
     offer(w, { n: 1, text: ENTRY(1, 'From the brigade.') })
-    await tick()
+    await w.clock.settle()
     await w.clock.advance(1_000)
-    await tick()
+    await w.clock.settle()
     const texts = w.submits.map(s => s.text)
     expect(texts.some(t => t.startsWith('[voice] Heard: "what is next"'))).toBe(true)
     expect(texts).toContain(`${WAKE_HEAD}\n\n${ENTRY(1, 'From the brigade.')}`)
@@ -192,7 +191,7 @@ describe('lead relay', () => {
     w.waits.push('Heard: "and then"')
     w.listen?.()
     offer(w, { n: 2, text: ENTRY(2, 'Again.') })
-    await tick()
+    await w.clock.settle()
     const r = (await $.tool.call({ tool: 'Bash', command: 'ls' } as any)) as any
     expect(r.context.length).toBe(2)
     expect(r.context[0]).toMatch(/^\[voice\] Heard: "and then"/)
@@ -210,7 +209,7 @@ describe('lead relay', () => {
     await begin($, w)
     await turnStart($)
     await turnEnd($)
-    await tick()
+    await w.clock.settle()
     expect(w.asks.filter((q: any) => q.ride !== undefined && q.wait === undefined)).toEqual([{ ride: true }, { ride: false }])
     await finish($, w)
   })
@@ -219,12 +218,12 @@ describe('lead relay', () => {
     const w = world(on)
     await begin($, w)
     offer(w, { n: 1, text: ENTRY(1, 'moving'), routine: true } as any)
-    await tick()
+    await w.clock.settle()
     expect(w.submits).toEqual([])
     expect(w.asks.filter((q: any) => q.back !== undefined)).toEqual([{ back: 1 }])
     expect(tooks(w)).toEqual([])
     offer(w, { n: 2, text: ENTRY(2, 'Blocked.') }, { n: 1, text: ENTRY(1, 'moving'), routine: true } as any)
-    await tick()
+    await w.clock.settle()
     expect(w.submits.map(s => s.text)).toEqual([`${WAKE_HEAD}\n\n${ENTRY(2, 'Blocked.')}\n\n${ENTRY(1, 'moving')}`])
     expect(tooks(w)).toEqual([2, 1])
     await finish($, w)

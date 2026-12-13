@@ -143,11 +143,9 @@ function world(on: On, { hasPane = false } = {}) {
 }
 type World = ReturnType<typeof world>
 
-// A short real-time wait for steps that no timer holds.
-const settle = () => new Promise<void>(done => setTimeout(done, 40))
 async function pass(w: World, ms: number) {
   await w.clock.advance(ms)
-  await settle()
+  await w.clock.settle()
 }
 const typed = ($: any, args: string, kind = 'composer') => $.command.run({ command: 'grimoire:incantation', args, origin: { kind } })
 
@@ -168,7 +166,7 @@ async function startVoice($: any, w: World) {
 async function hear(w: World, out: string) {
   w.outs.push(out)
   w.wake?.()
-  await settle()
+  await w.clock.settle()
 }
 /** The listener goes on for `ms`, its levels line kept fresh a second at a time. One settle at the end
  *  is enough, as the band's reads and asks all run on the clock; one each second spent a real second
@@ -178,18 +176,18 @@ async function goOn(w: World, ms: number) {
     w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
     await w.clock.advance(1000)
   }
-  await settle()
+  await w.clock.settle()
 }
 async function stopVoice(w: World) {
   w.files.delete(LEVELS)
   w.end?.()
-  await settle()
+  await w.clock.settle()
   await pass(w, 2250)
 }
 async function finish($: any, w: World, band: any) {
   await band.unmount()
   await $.session.end({ reason: 'other' } as any)
-  await settle()
+  await w.clock.settle()
 }
 
 describe('the Incantation page', () => {
@@ -547,7 +545,7 @@ describe('the Incantation page', () => {
     expect(w.heard).toEqual([])
     const r: any = await $.tool.call({ tool: 'Bash', command: 'ls' } as any)
     expect(String(r.context)).toContain('while you work')
-    await settle()
+    await w.clock.settle()
     expect(w.heard).toEqual([{ session: w.sid, text: '[voice] while you work' }])
     await $.turn.complete({ turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false } as any)
     await stopVoice(w)
