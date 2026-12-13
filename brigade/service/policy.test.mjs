@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
+import { until as wait } from './wait.mjs';
 import { PANEL_REFUSALS, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -78,10 +79,7 @@ function asks(name, fields = {}) {
   });
   return { id: recordOf(name).request?.id, given };
 }
-async function until(holds) {
-  for (const end = Date.now() + 10000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (await holds()) return;
-  assert.fail('timed out');
-}
+const waitFor = holds => wait(holds, 'condition holds', 10000);
 /** The lead's status, by member name. */
 const seen = async lead => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map(line => JSON.parse(line)).map(member => [member.name, member]));
 
@@ -164,7 +162,7 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   const shown = (await seen(lead)).worker.request;
   assert.ok(Math.abs(Date.parse(shown.deadline) - Date.now() - 300) < 300, shown.deadline);
   assert.deepEqual([shown.kind, shown.title, shown.lines, shown.inputLength, shown.input], ['execute', 'Run npm test', 1, JSON.stringify({ rawInput: { command: 'npm test' } }).length, undefined]);
-  await until(() => asked.given.length > 0);
+  await waitFor(() => asked.given.length > 0);
   assert.deepEqual(asked.given, [false]);
   assert.deepEqual(sent, [`Run npm test was denied. ${POLICY_SAYS.timedOut}`]);
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
@@ -173,6 +171,7 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   // An answer in time stops the clock; the next request has its own.
   const second = asks('worker', { title: 'Second' });
   await lead.call('answer', { request: second.id, decision: 'deny', reason: REASON });
+  // wall-clock: proves absence — wait past the 300 ms answerMs timeout to confirm the answered request never times out.
   await new Promise(done => setTimeout(done, 500));
   assert.deepEqual(second.given, [false]);
   assert.equal(JSON.parse(readFileSync(listFile(), 'utf8')).length, 1);
@@ -185,7 +184,7 @@ test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and 
   await run(lead, 'other');
   for (const name of ['worker', 'other']) harness.members.get(name).events.state('idle');
   const timed = asks('worker');
-  await until(() => timed.given.length > 0);
+  await waitFor(() => timed.given.length > 0);
   await lead.call('answer', { request: asks('other').id, decision: 'owner' });
   assert.deepEqual((await lead.snapshot()).ownerList.map(({ name, why }) => [name, why]), [['worker', 'timed out'], ['other', 'passed']]);
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
@@ -300,6 +299,7 @@ test('claim 9: a pass lasts its 24 hours and no longer', async () => {
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
   await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
+  // wall-clock: wait past the 300 ms passMs lifetime to verify the pass expires.
   await new Promise(done => setTimeout(done, 400));
   const late = asks('worker');
   assert.deepEqual(late.given, [], 'an expired pass allows nothing');
@@ -338,7 +338,7 @@ test('claim 12: the record keeps no reason text, and the logs no input, title, r
   await lead.call('answer', { request: asks('worker', fields).id, decision: 'deny', reason: `Reason ${SECRET}` });
   await lead.call('answer', { request: asks('worker', fields).id, decision: 'owner', note: `Note ${SECRET}` });
   const late = asks('worker', fields);
-  await until(() => late.given.length > 0);
+  await waitFor(() => late.given.length > 0);
   const failing = asks('worker', { ...fields, answer: () => { throw new Error('the harness broke'); } });
   assert.match(await lead.call('answer', { request: failing.id, decision: 'deny', reason: `Reason ${SECRET}` }), /^Refused: the service failed/);
   const entryId = (await seen(lead)).worker.ownerList[0].id;

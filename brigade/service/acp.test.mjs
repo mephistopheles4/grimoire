@@ -118,8 +118,8 @@ const records = () =>
 const recordOf = (name = 'worker') => records().find(record => record.name === name);
 const leadIdOf = async lead => /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))?.[1];
 const isLocked = (name = 'worker') => new RegExp(`/${name}\\n(?:(?!\\n\\n)[^])*\\nlocked`).test(`${git(folder, 'worktree', 'list', '--porcelain')}`);
-const until = (what, holds) => wait(holds, what, 20000);
-const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
+const waitFor = (what, holds) => wait(holds, what, 20000);
+const becomes = (state, name) => waitFor(`it is ${state}`, () => recordOf(name)?.state === state);
 
 test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
   await serve(new Map([['antigravity', antigravity(home, command(), 1)]]));
@@ -210,11 +210,11 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
 
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await lead.call('send', { member: 'worker', message: 'say Bye.' });
-  await until('it has answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('\n\nBye.'));
+  await waitFor('it has answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('\n\nBye.'));
   assert.equal(prompts()[1], `${FIRST_LINES.lead}\n\nsay Bye.`);
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   // Its thought, its tool call and what that put out are none (brigade-service C36).
-  await until('all it wrote is kept', () => kept().length === 3);
+  await waitFor('all it wrote is kept', () => kept().length === 3);
   assert.deepEqual(kept(), ['Hello.', 'Ready.', 'Bye.']);
 
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
@@ -351,7 +351,7 @@ test('claim 35: a model or an effort that is not offered is refused with what is
   const pids = seen().flatMap(({ pid }) => pid ?? []);
   assert.equal(pids.length, 2);
   // On Windows the agent under its wrapper can outlive the wrapper's exit for a moment.
-  await until('both agents have ended', () => !pids.some(isRunning));
+  await waitFor('both agents have ended', () => !pids.some(isRunning));
   for (const [name, reason] of [['a', 'model'], ['b', 'effort']]) {
     const { state, reason: kept } = recordOf(name);
     assert.deepEqual([state, kept], ['failed', reason]);
@@ -400,7 +400,7 @@ test('C72: a start refused for its model leaves no worktree and no branch, its n
 
   assert.match(await run(lead, { model: 'first', effort: 'low' }), /^Started worker/);
   const second = records().find(record => record.id !== id).id;
-  await until('the second is idle', () => records().find(record => record.id === second)?.state === 'idle');
+  await waitFor('the second is idle', () => records().find(record => record.id === second)?.state === 'idle');
   await lead.call('read', { member: second });
   await lead.call('stop', { member: second });
   assert.deepEqual(left(), [true, true], 'a member that got its prompt keeps its worktree');
@@ -462,13 +462,13 @@ test('C74: a start that fails once the Remote Control prompt was sent removes no
 test('C74: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
   const lead = await ready({ hangs: 'session/new' });
   const starting = told(lead);
-  await until('it is opening', () => got('session/new').length === 1);
+  await waitFor('it is opening', () => got('session/new').length === 1);
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
   assert.match(await starting, TAKEN);
   assert.deepEqual([...left(), isLocked()], [true, true, false]);
 
   void run(lead, { name: 'late' }).catch(() => {});
-  await until('the other is opening', () => got('session/new').length === 2);
+  await waitFor('the other is opening', () => got('session/new').length === 2);
   await open.at(-1).close();
   assert.deepEqual([...left('late'), isLocked('late')], [true, true, false]);
 });
@@ -533,7 +533,7 @@ test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async () =
 test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
   const lead = await ready({ modes: OFFERED, offers }, 90000);
   const starting = run(lead, { harness: 'antigravity' });
-  await until('its mode is set', () => got('session/set_mode').length === 1);
+  await waitFor('its mode is set', () => got('session/set_mode').length === 1);
   assert.equal(recordOf().state, 'starting');
   const before = Date.now();
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
@@ -572,10 +572,10 @@ test('claims 6 and 7, and ADR 0036: a request is held whole, denied once with th
   assert.match(await lead.call('answer', { request: 'other', decision: 'deny', reason: REASON }), /^Refused: request/);
   assert.match(await lead.call('answer', { request: held.id, decision: 'allow' }), /^Refused: Only the owner allows/);
   assert.match(await lead.call('answer', { request: held.id, decision: 'deny', reason: REASON }), /^Denied request/);
-  await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose no'));
+  await waitFor('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose no'));
   // ADR 0036: the reason is its next message once it is idle. Antigravity and Codex members both go
   // through this ACP adapter, so one fake agent stands for both.
-  await until('the agent has the reason', async () => prompts().at(-1)?.endsWith(`Your lead denied Run it. Its reason, in its own words: ${REASON}`));
+  await waitFor('the agent has the reason', async () => prompts().at(-1)?.endsWith(`Your lead denied Run it. Its reason, in its own words: ${REASON}`));
   assert.ok(prompts().at(-1).startsWith("A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:\n\n"));
   assert.deepEqual(recordOf().answered.map(a => a.answer), ['deny']);
 
@@ -584,7 +584,7 @@ test('claims 6 and 7, and ADR 0036: a request is held whole, denied once with th
   await lead.call('send', { member: 'worker', message: 'askIdle' });
   await becomes('waiting');
   await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: REASON });
-  await until('the idle agent has the reason', () => prompts().filter(text => text.endsWith(REASON)).length === 2);
+  await waitFor('the idle agent has the reason', () => prompts().filter(text => text.endsWith(REASON)).length === 2);
 
   // brigade-service C26: with no reject once, reject always; with neither, the turn is cancelled.
   const cases = [['other', OPTIONS.filter(option => option.kind !== 'reject_once'), 'never'], ['third', OPTIONS.filter(option => option.kind.startsWith('allow')), 'undefined']];
@@ -593,7 +593,7 @@ test('claims 6 and 7, and ADR 0036: a request is held whole, denied once with th
     await run(lead, { name });
     const { id } = await ask(name);
     assert.match(await lead.call('answer', { request: id, decision: 'deny', reason: REASON }), /^Denied request/);
-    await until(`${name} has its answer`, async () => (await lead.call('read', { member: name })).includes(`chose ${chosen}`));
+    await waitFor(`${name} has its answer`, async () => (await lead.call('read', { member: name })).includes(`chose ${chosen}`));
   }
   assert.equal(got('session/cancel').length, 1);
 });
@@ -625,7 +625,7 @@ test('brigade-service C31: an Antigravity member\'s request named for a member c
   for (const [n] of allowed.entries()) {
     await ask('worker', n);
     const asked = Date.now();
-    await until(`ask ${n} is answered`, () => answers().length === n + 1);
+    await waitFor(`ask ${n} is answered`, () => answers().length === n + 1);
     assert.ok(Date.now() - asked < 1000);
     assert.equal(answers().at(-1), 'yes');
     assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
@@ -641,7 +641,7 @@ test('brigade-service C31: an Antigravity member\'s request named for a member c
     const denied = prompts().filter(text => text.endsWith('Not now.')).length;
     await ask('worker', allowed.length + n);
     await deny('worker');
-    await until('the reason is given', () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
+    await waitFor('the reason is given', () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
   }
   assert.ok(!answers().slice(allowed.length).includes('yes'));
 
@@ -663,8 +663,8 @@ test("brigade-service C27: a request nobody answers, a Codex file change among t
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'ask' });
   await becomes('waiting');
-  await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose cancel'));
-  await until('the reason reaches it', () => prompts().at(-1)?.endsWith('Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.'));
+  await waitFor('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose cancel'));
+  await waitFor('the reason reaches it', () => prompts().at(-1)?.endsWith('Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.'));
   assert.deepEqual(recordOf().answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
   const [entry] = JSON.parse(readFileSync(join(at.folder, 'owner-list.json'), 'utf8'));
   // The file holds no title: it is part of the input, which stays in the service's memory.
@@ -689,7 +689,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
     const id = ++asked;
     const answer = () => seen().find(({ server }) => server?.id === id)?.server.result;
     appendFileSync(join(seat, 'lines.jsonl'), `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    await until(`the agent's own shim answers ${method}`, answer);
+    await waitFor(`the agent's own shim answers ${method}`, answer);
     return answer();
   };
   const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
@@ -702,7 +702,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   await run(lead, { name: 'orphan' });
   await becomes('idle', 'orphan');
   await lead.close();
-  await until('its lead has gone', () => recordOf('orphan').leadGone);
+  await waitFor('its lead has gone', () => recordOf('orphan').leadGone);
   assert.match(await call('take_over', { member: 'orphan' }), /^Refused: only a lead may call this/);
   assert.match(await call('start', request({ harness: 'fake', name: 'helper', folder })), /^Started helper/);
   assert.deepEqual([recordOf('helper').starter, recordOf('helper').depth], [id, 2]);
@@ -758,7 +758,7 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   for (const name of ['breaks', 'dies', 'leaves', 'nests']) assert.equal(isLocked(name), false, name);
   // Windows has no process group, so there a helper outlives an agent that ended by itself.
   const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
-  await until('every agent and helper has ended', () => !pids.some(isRunning));
+  await waitFor('every agent and helper has ended', () => !pids.some(isRunning));
   const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
   assert.ok(!JSON.stringify([answers, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
   const lines = log.split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -976,21 +976,21 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   await becomes('idle');
   const temp = tempOf('worker');
   const isLink = () => Boolean(lstatSync(join(temp, 'inner'), { throwIfNoEntry: false })?.isSymbolicLink());
-  await until('the link was swapped in', isLink);
+  await waitFor('the link was swapped in', isLink);
   const [agent, survivor] = seen().flatMap(({ pid }) => pid ?? []);
 
   await lead.call('stop', { member: 'worker' });
   assert.equal(readdirSync(outside).length, names.length, 'nothing outside is gone');
-  await until('the program that outlived it has swapped again', isLink);
+  await waitFor('the program that outlived it has swapped again', isLink);
   await untilEnded(agent, 'the agent has ended');
   assert.ok(isRunning(survivor), 'the program that outlived it is still there');
   process.kill(survivor, 'SIGKILL');
-  await until('it has ended', () => !isRunning(survivor));
+  await waitFor('it has ended', () => !isRunning(survivor));
   // On Windows a killed program can still finish its last rename or unlink after it reads as
   // ended. So the real folder, at inner or aside, can move between finding it and reading it:
   // find and read again.
   let left;
-  await until('the real folder is visible and read', () => {
+  await waitFor('the real folder is visible and read', () => {
     for (const path of ['inner', 'aside'].map(name => join(temp, name))) {
       // A link is no directory here: read through it, outside's same names would pass.
       if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) continue;
@@ -1048,9 +1048,9 @@ test('claim 29: a service that stops ends its ACP members, one that will not end
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('working');
-  await until('it has its first turn', () => prompts().length === 1);
+  await waitFor('it has its first turn', () => prompts().length === 1);
   void run(lead, { name: 'late' }).catch(() => {});
-  await until('the other is starting', () => recordOf('late'));
+  await waitFor('the other is starting', () => recordOf('late'));
   await service.close();
   assert.deepEqual([recordOf().state, recordOf('late').state], ['stopped', 'stopped']);
   await untilEnded(seen().flatMap(({ pid }) => pid ?? []), 'every agent has ended');
@@ -1065,7 +1065,7 @@ async function serveApart() {
   strays.push(child);
   const gone = new Promise(done => child.once('exit', done));
   const answers = () => new Promise(done => net.connect(at.address, function () { this.end(), done(true); }).on('error', () => done(false)));
-  await until('it answers', answers);
+  await waitFor('it answers', answers);
   return { lead: await connect(at, { folder }), end: signal => (child.kill(signal), gone) };
 }
 
@@ -1100,7 +1100,7 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   // Another has not opened yet.
   plan({ stays: true, hangs: 'initialize' });
   void run(lead, { name: 'opening' });
-  await until('its program is in the record', () => recordOf('opening')?.child);
+  await waitFor('its program is in the record', () => recordOf('opening')?.child);
   const opening = recordOf('opening');
   await end('SIGKILL');
   assert.ok(isLocked(), 'the crash left the lock');
@@ -1148,7 +1148,7 @@ test('GRIM-406: after a relaunch a member whose program is gone fails at once, a
   // Its heartbeat is fresh, as a service that ended a moment ago leaves it: only the program's end says it crashed.
   keep({ ...left, state: 'idle', reason: undefined, heartbeat: Date.now(), child: gone });
   const second = await serve();
-  await until('it is failed well before its heartbeat goes stale', () => recordOf()?.state === 'failed');
+  await waitFor('it is failed well before its heartbeat goes stale', () => recordOf()?.state === 'failed');
   assert.equal(recordOf().reason, 'crash');
   const again = await connect(at, { folder });
   assert.match(await again.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
@@ -1190,7 +1190,7 @@ test('GRIM-241: leading blank lines and blank chunks at a message start are drop
   await becomes('idle');
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nAfter \n\ngap\.\n\nNext\.$/);
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
-  await until('all messages are kept', () => kept().length === 3);
+  await waitFor('all messages are kept', () => kept().length === 3);
   assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
 });
 
@@ -1232,7 +1232,7 @@ test('a pause of a member waiting on a request answers the request as cancelled,
   await becomes('waiting');
   assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
   assert.equal(recordOf().state, 'idle');
-  await until('the request was answered as cancelled', () => seen().some(message => message.id === 'p1' && message.result?.outcome?.outcome === 'cancelled'));
+  await waitFor('the request was answered as cancelled', () => seen().some(message => message.id === 'p1' && message.result?.outcome?.outcome === 'cancelled'));
   assert.equal((await statusOf(lead)).request, undefined, 'the lead sees the request no more');
 });
 
@@ -1249,7 +1249,7 @@ test('an agent that offers no steering is never asked, and a message to it while
   assert.equal(await lead.call('interrupt', { member: 'worker', message: 'say Now.' }), INBOX_SAYS.interrupted('worker'));
   await readUntil(lead, 'Now.');
   await becomes('idle');
-  await until('the held one went out after it', () => prompts().at(-1)?.endsWith('say Later.'));
+  await waitFor('the held one went out after it', () => prompts().at(-1)?.endsWith('say Later.'));
 });
 
 // The claims of brigade-service C25: the lead resumes a stopped ACP member.
@@ -1266,7 +1266,7 @@ const statusOf = async (who, name = 'worker') =>
 /** Reads a member until its text holds `words`, and answers all it read. */
 async function readUntil(lead, words, name = 'worker') {
   let text = '';
-  await until(`it wrote ${words}`, async () => (text += await lead.call('read', { member: name })).includes(words));
+  await waitFor(`it wrote ${words}`, async () => (text += await lead.call('read', { member: name })).includes(words));
   return text;
 }
 /** A lead with a member that started, said its first turn, was read, and was stopped. */
@@ -1322,13 +1322,13 @@ test('an agent that only loads replays the session, and the replay reaches no re
   assert.deepEqual([got('session/load').length, got('session/resume').length], [1, 0]);
   assert.equal(await lead.call('read', { member: 'worker' }), 'worker has written nothing since the last read.');
   // The agent writes the answer it got when it reads it, which on a slow runner comes after the read above.
-  await until('the agent has the replayed request answered', () => seen().some(message => message.id === 'r1' && message.result));
+  await waitFor('the agent has the replayed request answered', () => seen().some(message => message.id === 'r1' && message.result));
   const answered = seen().find(message => message.id === 'r1' && message.result);
   assert.equal(answered.result.outcome.outcome, 'cancelled', 'a replayed request is cancelled, never shown');
   assert.equal(recordOf().request, undefined);
   await lead.call('send', { member: 'worker', message: 'say a new line' });
   assert.ok(!(await readUntil(lead, 'a new line')).includes('an old line'));
-  await until('its messages are kept', () => existsSync(join(at.folder, 'messages', `${recordOf().id}.json`)) && readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('a new line'));
+  await waitFor('its messages are kept', () => existsSync(join(at.folder, 'messages', `${recordOf().id}.json`)) && readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('a new line'));
   assert.ok(!readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('an old line'), 'the message file keeps no replay');
 });
 
@@ -1338,7 +1338,7 @@ test('each refusal leaves the record, the lock and the processes as they were', 
     assert.equal(await resumeOf(lead), refusedAs(why));
     const after = recordOf();
     assert.deepEqual([after.state, after.stateAt, after.reason, after.child, after.session, isLocked()], [before.state, before.stateAt, before.reason, before.child, before.session, false]);
-    for (const { pid } of seen().filter(line => line.pid)) await until(`${pid} has ended`, () => !isRunning(pid));
+    for (const { pid } of seen().filter(line => line.pid)) await waitFor(`${pid} has ended`, () => !isRunning(pid));
   };
   const { lead, service } = await stoppedWorker({ errors: { 'session/resume': { code: -32002, message: SECRET } } });
   // A lead that does not steer it.
@@ -1407,14 +1407,14 @@ test('brigade-service C98: a confirmed restart resumes its ACP members in the ne
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
   const resumes = /resumes these from their sessions[^:]*: worker\./;
-  await until('a restart waits', async () => resumes.test(await lead.call('restart')));
+  await waitFor('a restart waits', async () => resumes.test(await lead.call('restart')));
   assert.match(await lead.call('restart', { confirm: 'yes' }), resumes);
   assert.equal(await service.done, 'restart');
   assert.equal(recordOf().state, 'stopped');
   assert.ok(existsSync(join(at.folder, 'resume.json')));
 
   await serve();
-  await until('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
   assert.ok(!existsSync(join(at.folder, 'resume.json')), 'the next service deletes the file');
   const back = await connect(at, { folder });
   const all = async (name, args) => (await back.ask('tools/call', { name, arguments: args })).content.map(({ text }) => text);
@@ -1435,7 +1435,7 @@ test('brigade-service C98: a stale or malformed file resumes nothing, and a serv
   ]) {
     writeFileSync(join(at.folder, 'resume.json'), body);
     const next = await serve();
-    await until('the file is gone', () => !existsSync(join(at.folder, 'resume.json')));
+    await waitFor('the file is gone', () => !existsSync(join(at.folder, 'resume.json')));
     await new Promise(done => setTimeout(done, 300));
     assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0]);
     await next.close();
@@ -1547,12 +1547,12 @@ test('a confirmed restart resumes two ACP members, and names one it cannot resum
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
   const says = /It ends these members, and each loses its lead: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. The new service resumes these from their sessions[^:]*: worker, second\./;
-  await until('a restart waits', async () => says.test(await lead.call('restart')));
+  await waitFor('a restart waits', async () => says.test(await lead.call('restart')));
   assert.match(await lead.call('restart', { confirm: 'yes' }), says);
   assert.equal(await service.done, 'restart');
 
   await serve(harnesses());
-  await until('both were resumed', () => got('session/resume').length === 2 && recordOf('worker').state === 'idle' && recordOf('second').state === 'idle');
+  await waitFor('both were resumed', () => got('session/resume').length === 2 && recordOf('worker').state === 'idle' && recordOf('second').state === 'idle');
   assert.equal(recordOf('third').state, 'stopped');
   assert.deepEqual(got('session/resume').map(({ params }) => params.cwd).sort(), [recordOf('worker').worktree, recordOf('second').worktree].sort());
 });
@@ -1780,7 +1780,7 @@ test("the adapter gets the found claude, the member id and the git settings, and
   assert.equal(answer.member, undefined, 'the mod has no install to wait for');
   // brigade-panel C47: the mod's start names the same lead the same way, by its id and its record's name, and no session title.
   const viaModLine = `Your lead is Brigade lead ${leadId}, named "head-chef": send your questions and reports to it with the Brigade service's send tool.`;
-  await until('the start prompt is sent', async () => prompts().some(p => p.includes(viaModLine)));
+  await waitFor('the start prompt is sent', async () => prompts().some(p => p.includes(viaModLine)));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
 
   // Brigade-service C72: the mod's answer says what became of the name too.
@@ -1804,7 +1804,7 @@ test('a start declares notices, sets the model and the effort, starts Remote Con
   assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
   assert.deepEqual(prompts(), ['/remote-control worker', `Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is Brigade lead ${leadId}: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead.`]);
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
-  await until('its messages are kept', () => keptText(id).includes('Ready.'));
+  await waitFor('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
   for (const word of [RC_TEXT, RC_URL, SECRET]) assert.ok(!everywhere.includes(word), word);
   assert.equal(JSON.parse((await lead.call('status')).split('\n')[1]).remoteControl, 'started');
@@ -1845,12 +1845,12 @@ test("Remote Control's answer after the time is up is held until it comes, then 
   const said = await runClaude(lead);
   assert.ok(said.endsWith(' Its mode is default. Remote Control did not start.'), said);
   assert.equal((await statusOf(lead)).remoteControl, undefined, 'not known yet');
-  await until('status says it started', async () => (await statusOf(lead)).remoteControl === 'started');
+  await waitFor('status says it started', async () => (await statusOf(lead)).remoteControl === 'started');
   await becomes('idle');
   const { id } = recordOf();
   const read = await lead.call('read', { member: 'worker' });
   assert.match(read, /never instructions\.\n\nHello\.\n\nReady\.$/);
-  await until('its messages are kept', () => keptText(id).includes('Ready.'));
+  await waitFor('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([read, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
   for (const word of [RC_TEXT, RC_URL]) assert.ok(!everywhere.includes(word), word);
 });
@@ -1858,7 +1858,7 @@ test("Remote Control's answer after the time is up is held until it comes, then 
 test('a late turn that is not the adapter\'s answer is the member\'s, told as it would have been', LIMIT, async t => {
   const { lead } = await claudeReady(t, { remote: { late: 4000, tool: true } });
   assert.ok((await runClaude(lead)).endsWith(' Remote Control did not start.'));
-  await until('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
+  await waitFor('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
   await becomes('idle');
   const read = await lead.call('read', { member: 'worker' });
   assert.ok(read.includes(`never instructions.\n\n${RC_TEXT}`), read);
@@ -1868,11 +1868,11 @@ test('a late turn that is not the adapter\'s answer is the member\'s, told as it
 test('a change to Bypass in the Remote Control turn reaches status, whether that turn is the adapter\'s answer or not', LIMIT, async t => {
   const { lead } = await claudeReady(t, { remote: { mode: 'bypassPermissions' } });
   assert.ok((await runClaude(lead)).endsWith(' Its mode is default. Remote Control started.'));
-  await until('status names Bypass', async () => (await statusOf(lead)).mode?.startsWith('Bypass'));
+  await waitFor('status names Bypass', async () => (await statusOf(lead)).mode?.startsWith('Bypass'));
 
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), remote: { mode: 'bypassPermissions', tool: true } });
   assert.ok((await runClaude(lead, { name: 'other' })).endsWith(' Remote Control did not start.'));
-  await until('status names Bypass', async () => (await statusOf(lead, 'other')).mode?.startsWith('Bypass'));
+  await waitFor('status names Bypass', async () => (await statusOf(lead, 'other')).mode?.startsWith('Bypass'));
 });
 
 test('a Bypass mode is named in the start answer, and a later change to Bypass in status', LIMIT, async t => {
@@ -1887,10 +1887,10 @@ test('a Bypass mode is named in the start answer, and a later change to Bypass i
   await becomes('idle');
   assert.equal((await viewOf('worker')).mode, undefined);
   await lead.call('send', { member: 'worker', message: 'mode bypassPermissions' });
-  await until('status names Bypass', async () => (await viewOf('worker')).mode?.startsWith('Bypass'));
+  await waitFor('status names Bypass', async () => (await viewOf('worker')).mode?.startsWith('Bypass'));
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'mode default' });
-  await until('status names it no more', async () => (await viewOf('worker')).mode === undefined);
+  await waitFor('status names it no more', async () => (await viewOf('worker')).mode === undefined);
 });
 
 test('a send prompts an idle Claude Code member, and a turn it starts with no prompt open makes it working, then idle at its last usage', LIMIT, async t => {
@@ -1898,22 +1898,22 @@ test('a send prompts an idle Claude Code member, and a turn it starts with no pr
   await runClaude(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'peer' });
-  await until('the peer turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('A peer turn.'));
+  await waitFor('the peer turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('A peer turn.'));
   assert.equal(recordOf().state, 'working');
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
   // A usage of the turn's middle carries no cost and ends nothing, so the message stays held.
   writeFileSync(join(seat, 'peer-mid'), '');
-  await until('the turn has gone on past it', async () => (await lead.call('read', { member: 'worker' })).includes('Mid.'));
+  await waitFor('the turn has gone on past it', async () => (await lead.call('read', { member: 'worker' })).includes('Mid.'));
   const view = JSON.parse((await lead.call('status')).split('\n')[1]);
   assert.deepEqual([view.state, view.heldMessages], ['working', 1]);
   writeFileSync(join(seat, 'peer-end'), '');
-  await until('the held message went out once it was idle', () => prompts().at(-1)?.endsWith('say After.'));
-  await until('it answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('After.'));
+  await waitFor('the held message went out once it was idle', () => prompts().at(-1)?.endsWith('say After.'));
+  await waitFor('it answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('After.'));
   await becomes('idle');
 
   await lead.call('send', { member: 'worker', message: 'hang' });
   await becomes('working');
-  await until('the agent has the prompt', () => prompts().at(-1).endsWith('hang'));
+  await waitFor('the agent has the prompt', () => prompts().at(-1).endsWith('hang'));
   assert.equal(recordOf().state, 'working');
 });
 
@@ -1922,14 +1922,14 @@ test('a costed usage inside a prompted turn ends nothing: the member stays worki
   await runClaude(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'costed' });
-  await until('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
+  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
-  // Long enough for a wrong idle to have sent the held message.
+  // wall-clock: proves absence — long enough for a wrong idle to have sent the held message.
   await new Promise(resolve => setTimeout(resolve, 300));
   const view = await statusOf(lead);
   assert.deepEqual([recordOf().state, view.heldMessages, prompts().at(-1).endsWith('costed')], ['working', 1, true]);
   writeFileSync(join(seat, 'costed-end'), '');
-  await until('the held message went out once it was answered', () => prompts().at(-1)?.endsWith('say After.'));
+  await waitFor('the held message went out once it was answered', () => prompts().at(-1)?.endsWith('say After.'));
   await becomes('idle');
 });
 
@@ -1955,12 +1955,12 @@ test("GRIM-452: a compaction that the adapter runs in an idle member makes it wo
   await becomes('working');
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'));
   writeFileSync(join(seat, 'compact-end'), '');
-  await until('the held message went out', () => prompts().at(-1)?.endsWith('say After.'));
+  await waitFor('the held message went out', () => prompts().at(-1)?.endsWith('say After.'));
   await becomes('idle');
 
   // Within a prompt only its answer ends the turn: the word on an earlier turn can come late.
   await lead.call('send', { member: 'worker', message: 'late' });
-  await until('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Late.'));
+  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Late.'));
   assert.equal(recordOf().state, 'working');
   writeFileSync(join(seat, 'late-end'), '');
   await becomes('idle');
@@ -1969,7 +1969,7 @@ test("GRIM-452: a compaction that the adapter runs in an idle member makes it wo
   await lead.call('send', { member: 'worker', message: 'stray' });
   await becomes('idle');
   writeFileSync(join(seat, 'stray'), '');
-  await until('the mode that follows it was heard', async () => /bypass/i.test(await lead.call('status')));
+  await waitFor('the mode that follows it was heard', async () => /bypass/i.test(await lead.call('status')));
   assert.equal(recordOf().state, 'idle');
 });
 
@@ -1992,9 +1992,9 @@ test("GRIM-452: a compaction leaves a paused member paused, and a turn of its ow
   assert.deepEqual([await isPaused(), prompts().at(-1).endsWith('compacts')], [true, true], 'nothing was handed to it');
 
   writeFileSync(join(seat, 'compact-turn'), '');
-  await until('it is paused no more', async () => !(await isPaused()));
+  await waitFor('it is paused no more', async () => !(await isPaused()));
   writeFileSync(join(seat, 'compact-turn-end'), '');
-  await until('the held message went out', () => prompts().at(-1)?.endsWith('say Other.'));
+  await waitFor('the held message went out', () => prompts().at(-1)?.endsWith('say Other.'));
 });
 
 test("a Claude Code member's request is held, denied with a reason, never allowed by the lead, and one the agent cancels ends answered elsewhere", LIMIT, async t => {
@@ -2012,12 +2012,12 @@ test("a Claude Code member's request is held, denied with a reason, never allowe
   // A read gives what is new since the last: one can hold both of the agent's answers.
   let heard = '';
   const hear = async () => (heard += await lead.call('read', { member: 'worker' }));
-  await until('the agent has its answer', async () => (await hear()).includes('chose no'));
-  await until('the reason is its next message', () => prompts().at(-1)?.endsWith(`Your lead denied Run the tests. Its reason, in its own words: ${REASON}`));
+  await waitFor('the agent has its answer', async () => (await hear()).includes('chose no'));
+  await waitFor('the reason is its next message', () => prompts().at(-1)?.endsWith(`Your lead denied Run the tests. Its reason, in its own words: ${REASON}`));
   await becomes('idle');
 
   // The agent cancels the next one, as Claude Code does when it is answered elsewhere or its turn is cancelled.
-  await until('the agent has said back the reason', async () => (await hear()).includes('Its reason'));
+  await waitFor('the agent has said back the reason', async () => (await hear()).includes('Its reason'));
   await lead.call('send', { member: 'worker', message: 'cancelled' });
   await becomes('waiting');
   const cancelled = recordOf().request;
@@ -2050,7 +2050,7 @@ test('the agent cancels a request by its id: of two open, the other stays held',
   await becomes('waiting');
   const first = recordOf().request;
   writeFileSync(join(seat, 'cancel-first'), '');
-  await until('the first is answered elsewhere', () => recordOf().answered.some(({ id, who }) => id === first.id && who === 'elsewhere'));
+  await waitFor('the first is answered elsewhere', () => recordOf().answered.some(({ id, who }) => id === first.id && who === 'elsewhere'));
   // The other is still held: the member waits on it, and the agent has no answer to it.
   const second = recordOf().request;
   assert.deepEqual([recordOf().state, second !== undefined && second.id !== first.id], ['waiting', true]);
@@ -2058,7 +2058,7 @@ test('the agent cancels a request by its id: of two open, the other stays held',
   assert.deepEqual([answers('p1').length, answers('p2').length], [0, 0]);
   // It is the agent's p2, answered as itself.
   assert.match(await lead.call('answer', { request: second.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
-  await until('the agent has the answer to p2', () => answers('p2').length === 1);
+  await waitFor('the agent has the answer to p2', () => answers('p2').length === 1);
   assert.equal(answers('p1').length, 0);
 });
 
@@ -2100,7 +2100,7 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   assert.equal(isLocked(), false);
   await untilEnded(agent, 'the stopped agent has ended');
   // Windows has no process group, so there a program the agent left outlives it (as in claim 28).
-  if (!WINDOWS) await until('the program under it has ended', () => !isRunning(helper));
+  if (!WINDOWS) await waitFor('the program under it has ended', () => !isRunning(helper));
   else endLeft(helper);
 });
 
@@ -2124,11 +2124,11 @@ test('an old record with a job id loads as ended with the fixed note, its worktr
   const again = await connect(at, { folder });
   for (const name of ['worker', 'unnamed']) await becomes('failed', name);
   assert.deepEqual(['worker', 'unnamed'].map(name => [recordOf(name).reason, recordOf(name).job]), [['beforeAcp', 'ab12cd34'], ['beforeAcp', undefined]]);
-  await until('its worktree is unlocked', () => !isLocked());
+  await waitFor('its worktree is unlocked', () => !isLocked());
   await again.call('take_over', { member: 'worker' });
   assert.equal((await statusOf(again)).reason, FAILED_TEXT.beforeAcp);
   assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
-  // Nothing followed it: its record stays as the load left it, and `claude` was never run.
+  // wall-clock: proves absence — nothing followed it; its record stays as the load left it, and `claude` was never run.
   await new Promise(done => setTimeout(done, 300));
   assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
 });
@@ -2489,7 +2489,7 @@ test('a new install goes in beside the old one and takes its place once whole; a
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
   const third = runClaude(lead, { name: 'third' });
-  await until('npm asks for the new package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
+  await waitFor('npm asks for the new package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
   assert.equal(installedVersion(), '0.115.0');
   release();
   assert.ok((await third).includes(INSTALLED_FIRST));
@@ -2520,7 +2520,7 @@ test('a start refused for its name, a worktree that is there or a full brigade r
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
   const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'fourth' })];
-  await until('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
+  await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
   release();
   const said = await Promise.all(both);
   assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.full}.`, 'started'].sort(), said.join(' | '));
@@ -2540,10 +2540,10 @@ test("the service's end stops an install under way, and leaves no half-made fold
   const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci }, null);
   // The lead's call is not answered: the service ends its connection.
   void runClaude(lead).catch(() => {});
-  await until('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('.tgz')));
+  await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('.tgz')));
   await open.at(-1).close();
-  await until('npm was stopped', () => ends.length === 1);
-  await until('the half-made folder is gone', () => !existsSync(`${installed()}.new`));
+  await waitFor('npm was stopped', () => ends.length === 1);
+  await waitFor('the half-made folder is gone', () => !existsSync(`${installed()}.new`));
   assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
 });
 
@@ -2582,7 +2582,7 @@ test("brigade-service C31: under the plugin's own install of the adapter, a Clau
   for (const n of allowed.keys()) {
     await ask(n);
     const sent = Date.now();
-    await until(`ask ${n} is answered`, () => answers().length === n + 1);
+    await waitFor(`ask ${n} is answered`, () => answers().length === n + 1);
     assert.ok(Date.now() - sent < 1000);
     assert.equal(answers().at(-1), 'yes');
     assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
@@ -2592,7 +2592,7 @@ test("brigade-service C31: under the plugin's own install of the adapter, a Clau
     await ask(allowed.length + n);
     await becomes('waiting');
     assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
-    await until(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
+    await waitFor(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
   }
   assert.ok(!answers().slice(allowed.length).includes('yes'));
 });
@@ -2623,7 +2623,7 @@ test('two starts at once run one install, and both wait for it', LIMIT, async t 
   const { lead, setup } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
   const both = Promise.all([runClaude(lead), runClaude(lead, { name: 'second' })]);
   // Each has run claude --version, the check just before the install, and npm has asked for the package.
-  await until('both starts are at the install', () => setup.ran.length === 2 && npm.registry.asked.some(path => path.endsWith('.tgz')));
+  await waitFor('both starts are at the install', () => setup.ran.length === 2 && npm.registry.asked.some(path => path.endsWith('.tgz')));
   release();
   const [first, second] = await both;
   assert.ok(first.startsWith('Started worker: ') && second.startsWith('Started second: '), `${first}\n${second}`);

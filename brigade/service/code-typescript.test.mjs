@@ -14,6 +14,7 @@ import { installFakes, plantTypescript, PROGRAM } from './fake-language-server.m
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mjs';
+import { until as wait } from './wait.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const CLAUDE = 'claude-code';
@@ -78,10 +79,7 @@ const runs = pid => {
     return false;
   }
 };
-async function until(holds) {
-  for (const end = Date.now() + 20000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (holds()) return;
-  assert.fail('timed out');
-}
+const waitFor = holds => wait(holds, 'condition holds', 20000);
 
 /** A lead or a member whose client gives itself this name, launched in `folder`. */
 async function session(name, folder = repo, capabilities = {}) {
@@ -287,7 +285,7 @@ test("claim 16: the service's copy loads no plugin of the project, and no versio
   assert.deepEqual(started().map(({ given }) => given), [services(), serverOf(repo)].map(path => ({ tsserver: { path, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true, plugins: path === services() ? [ours()] : [] })));
   plant('7.0.2');
   await look(lead);
-  await until(() => log().some(line => 'startsNpm' in line));
+  await waitFor(() => log().some(line => 'startsNpm' in line));
   assert.deepEqual(log().filter(line => 'startsNpm' in line).map(line => line.startsNpm), [false]);
 });
 
@@ -308,7 +306,7 @@ test("claim 17: after an upgrade the new one answers and the old one ends, and t
   await look(lead);
   assert.equal(started().length, 4);
   const pids = started().map(({ pid }) => pid);
-  await until(() => !runs(pids[0]) && !runs(pids[2]));
+  await waitFor(() => !runs(pids[0]) && !runs(pids[2]));
   assert.ok(runs(pids[1]) && runs(pids[3]));
 });
 
@@ -321,7 +319,7 @@ test("claim 18: a project's own version 7 ends after its short time with no call
   await look(await session('another'));
   await look(lead);
   const [six, seven] = started().map(({ pid }) => pid);
-  await until(() => !runs(seven));
+  await waitFor(() => !runs(seven));
   assert.ok(runs(six));
   assert.match(await look(lead), /\(7\)$/);
 });

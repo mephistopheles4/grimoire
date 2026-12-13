@@ -13,6 +13,7 @@ import { MARK, openRegistry } from './fake-registry.mjs';
 import { DEFAULTS, readSettings } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { until as wait } from './wait.mjs';
 import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -63,10 +64,7 @@ const runs = pid => {
     return false;
   }
 };
-async function until(holds) {
-  for (const end = Date.now() + 20000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (holds()) return;
-  assert.fail('timed out');
-}
+const waitFor = holds => wait(holds, 'condition holds', 20000);
 
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
 const PY = { 'pyproject.toml': '', 'a.py': 'foo = 1\nb = foo + BAD\n', 'lib/b.py': 'from a import foo\n' };
@@ -218,7 +216,7 @@ test("claim 24: no code and no interpreter of the worktree's runs", async () => 
     assert.deepEqual(started()[0].ofSession, []);
 
     assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
-    await until(() => log().some(line => 'interpreter' in line));
+    await waitFor(() => log().some(line => 'interpreter' in line));
     for (const folder of ['.', '.venv/Scripts', '.venv/bin']) assert.ok(!existsSync(join(repo, folder, 'ran')), 'a planted program ran');
     // The interpreter pyright is given leads nowhere, and lies in the tools folder.
     const [{ interpreter }] = log().filter(line => 'interpreter' in line);
@@ -252,7 +250,7 @@ test('S6.5: pyright gets the interpreter the settings name, and only a full path
   write(repo, PY);
   const lead = await connect(at, { folder: repo });
   assert.equal(await lead.call('code_diagnostics', { file: 'lib/b.py' }), 'lib/b.py has no problems.');
-  await until(() => log().some(line => 'interpreter' in line));
+  await waitFor(() => log().some(line => 'interpreter' in line));
   assert.equal(log().find(line => 'interpreter' in line).interpreter, process.execPath);
   write(at.folder, { 'settings.json': '{"pythonInterpreter": "python"}' });
   assert.equal(readSettings(at.folder).pythonInterpreter, undefined);
@@ -280,7 +278,7 @@ test("claim 47: pyright is told of the packages in the project's own virtual env
   const lead = await connect(at, { folder: repo });
   ends(await lead.call('code_diagnostics', { file: 'a.py' }), FROM('.venv'));
   ends(await lead.call('code_diagnostics', { file: 'other/a.py' }), FROM('venv'));
-  await until(() => packages().length === 2);
+  await waitFor(() => packages().length === 2);
   assert.deepEqual(packages(), [
     { path: [join(repo, SITE), join(repo, 'lib'), away, link], prefix: join(repo, '.venv') },
     { path: [join(repo, 'other', other)], prefix: join(repo, 'other', 'venv') },
@@ -305,7 +303,7 @@ test('claim 47: an environment made, or a package installed, after the server st
   const pids = started().map(({ pid }) => pid);
   assert.equal(pids.length, 3);
   // The ones that know less do not stay.
-  await until(() => !runs(pids[0]) && !runs(pids[1]));
+  await waitFor(() => !runs(pids[0]) && !runs(pids[1]));
   assert.ok(runs(pids[2]));
 });
 
@@ -320,12 +318,12 @@ test('claim 47: an environment is taken through a link, and none from a folder w
   symlinkSync(join(away, '.venv'), join(repo, '.venv'), 'junction');
   ends(await call(), FROM('.venv'));
   // The server may ask after its first answer. It has to ask before the link goes, and before the next server takes its place.
-  await until(() => packages().length === 1);
+  await waitFor(() => packages().length === 1);
   rmSync(join(repo, '.venv'));
   write(repo, VENV);
   rmSync(join(repo, '.venv/pyvenv.cfg'));
   ends(await call(), UNKNOWN);
-  await until(() => packages().length === 2);
+  await waitFor(() => packages().length === 2);
   assert.deepEqual(packages(), [{ path: [join(repo, SITE)], prefix: join(repo, '.venv') }, null]);
 
   write(repo, VENV);
@@ -335,7 +333,7 @@ test('claim 47: an environment is taken through a link, and none from a folder w
   await serve({ pythonInterpreter: process.execPath });
   const set = await connect(at, { folder: repo });
   assert.equal(await set.call('code_diagnostics', { file: 'lib/b.py' }), 'lib/b.py has no problems.');
-  await until(() => packages().length === 1);
+  await waitFor(() => packages().length === 1);
   assert.deepEqual(packages(), [null]);
 });
 
@@ -350,12 +348,12 @@ test('claim 26: a seventh server stops the one idle longest', async () => {
   const pids = started().map(({ pid }) => pid);
   assert.ok(pids.length === 6 && pids.every(runs));
   await call('p6');
-  await until(() => !runs(pids[1]));
+  await waitFor(() => !runs(pids[1]));
   assert.deepEqual(pids.map(runs), [true, false, true, true, true, true]);
   assert.ok(runs(started()[6].pid));
   // Their idle limit is far off, so the service's end is what stops them.
   await open.at(-1).close();
-  await until(() => !started().some(({ pid }) => runs(pid)));
+  await waitFor(() => !started().some(({ pid }) => runs(pid)));
 });
 
 test('claim 29: a language server stops after its idle limit, counted from its last call', async () => {
@@ -366,11 +364,12 @@ test('claim 29: a language server stops after its idle limit, counted from its l
   await call();
   const [{ pid }] = started();
   for (let calls = 0; calls < 2; calls++) {
+    // wall-clock: subprocess language server idle limit is 600 ms; 350 ms keeps it alive across calls.
     await new Promise(done => setTimeout(done, 350));
     assert.ok(runs(pid));
     await call();
   }
-  await until(() => !runs(pid));
+  await waitFor(() => !runs(pid));
   assert.match(await call(), /^a\.ts has 1 problem/);
   assert.equal(started().length, 2);
 });
@@ -390,7 +389,7 @@ test('a program that a language server started ends with it, even one that hangs
   const pids = hung(t);
   assert.ok(pids.length > 0 && pids.every(runs));
   await open.at(-1).close();
-  await until(() => !pids.some(runs));
+  await waitFor(() => !pids.some(runs));
 });
 
 test('a server that ends by itself is refused in fixed words, the service log has what it wrote last, and the next call starts another', async t => {
@@ -400,7 +399,7 @@ test('a server that ends by itself is refused in fixed words, the service log ha
   assert.equal(await lead.call('code_diagnostics', { file: 'crash.ts' }), 'Refused: the language server ended before it answered.');
   const pids = hung(t);
   assert.ok(pids.length > 0);
-  await until(() => !pids.some(runs));
+  await waitFor(() => !pids.some(runs));
   const kept = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
   const { code, output } = kept.find(({ what }) => what === 'language server typescript');
   assert.deepEqual([code, output], [3, 'CRASH why']);
@@ -585,7 +584,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   assert.equal(await install('typescript'), 'Installed for TypeScript and JavaScript: typescript-language-server 7.0.0, typescript 6.0.3, @types/node 27.0.0.');
   assert.equal(version('pyright'), '1.1.414');
   // The server of the old version is gone, and the next call starts the new one.
-  await until(() => !runs(typescript));
+  await waitFor(() => !runs(typescript));
   assert.ok(runs(python));
   assert.match(await coder.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.equal(started().length, 3);
@@ -628,7 +627,7 @@ test('while npm works, its language waits and no second install starts; one that
   let release;
   registry.held = new Promise(done => (release = done));
   const stopped = install('python');
-  await until(() => registry.asked.some(path => path === '/pyright/-/1.1.415.tgz'));
+  await waitFor(() => registry.asked.some(path => path === '/pyright/-/1.1.415.tgz'));
   // The mark is there before npm is done, for a service that dies now.
   assert.ok(existsSync(join(tools, 'unfinished-python')));
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: a language server is being installed/);
@@ -655,7 +654,7 @@ test('npm that is ended from outside was cut short, whatever it had written', as
   await serve();
   const lead = await connect(at, { folder: repo });
   const stopped = lead.call('install_language_server', { language: 'python' });
-  await until(() => registry.asked.some(path => path.endsWith('.tgz')));
+  await waitFor(() => registry.asked.some(path => path.endsWith('.tgz')));
   // The service runs in this process, so npm is a child of it.
   const npm = process._getActiveHandles().find(handle => handle.spawnargs?.some(arg => arg.endsWith('npm-cli.js')));
   // By another program, as this process would know of a signal it sent itself.
@@ -671,10 +670,10 @@ test('an install ends with the service', async t => {
   await serve();
   const lead = await connect(at, { folder: repo });
   void lead.call('install_language_server', { language: 'python' });
-  await until(() => registry.asked.some(path => path.endsWith('.tgz')));
+  await waitFor(() => registry.asked.some(path => path.endsWith('.tgz')));
   assert.equal(registry.dropped, 0);
   await open.at(-1).close();
-  await until(() => registry.dropped > 0);
+  await waitFor(() => registry.dropped > 0);
   assert.ok(existsSync(join(tools, 'unfinished-python')));
 });
 

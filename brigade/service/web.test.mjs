@@ -115,16 +115,12 @@ const takes = (port, host = '127.0.0.1') =>
     socket.on('error', () => done(false));
   });
 
-async function closes(port) {
-  for (const end = Date.now() + 10000; Date.now() < end; await sleep(50)) if (!(await takes(port))) return;
-  assert.fail('the port is still open');
-}
+const closes = port => until(async () => !(await takes(port)), 'the port is still open', 10000, 50);
 
 /** Waits until this process listens on so many network ports. A pipe is none. */
 async function listensOn(ports) {
   const listening = () => process.getActiveResourcesInfo().filter(kind => kind === 'TCPServerWrap').length;
-  for (const end = Date.now() + 2000; listening() !== ports && Date.now() < end; ) await sleep(20);
-  assert.equal(listening(), ports);
+  await until(() => listening() === ports, `listening on ${ports} port(s)`, 2000, 20);
 }
 
 /** A connection that sends nothing. `ended` is for its end. */
@@ -136,6 +132,7 @@ async function hold(port) {
   return { socket, ended };
 }
 
+// wall-clock: deadline guard so held connections close promptly (< 3 s) instead of waiting for idle timeout.
 const soon = wanted => Promise.race([wanted, sleep(3000, undefined, { ref: false }).then(() => assert.fail('it took over 3 seconds'))]);
 
 test('claim 1: the service listens on 127.0.0.1 alone, from a link until no page and no link is left, or its own end', async t => {
@@ -188,10 +185,12 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   const { link, open, opened } = await serve();
   const before = await link();
   const { token } = await signIn(before);
+  // wall-clock: lets sign-in socket close before opening 31 held connections against the 32-connection cap.
   await sleep(100);
   const held = [];
   for (let i = 0; i < 31; i++) held.push(await hold(before.port));
   await says(200, '{}', ask(before.port, '/call', { token }));
+  // wall-clock: lets the /call socket close before opening the 32nd held connection.
   await sleep(100);
   held.push(await hold(before.port));
   await assert.rejects(ask(before.port, '/call', { token }), UNCONNECTED, 'a 33rd connection is closed');
@@ -226,8 +225,7 @@ test('claim 6: a connection carries one request, so none is left waiting behind 
     await soon(ended);
   }
   for (const release of releases) release({});
-  await sleep(100);
-  assert.equal(service.web.answering(), 0);
+  await until(() => service.web.answering() === 0, 'in-flight web answers drained');
   // The second one was not done.
   assert.equal(await takes(port), true);
 });
@@ -390,8 +388,10 @@ test('claim 6: a signed-in page neither keeps the service alive nor holds up a r
   const { token } = await signIn(made);
   let ended;
   idle.service.done.then(why => (ended = why));
-  for (const end = Date.now() + 10000; !ended && Date.now() < end; await sleep(50)) await ask(made.port, '/call', { token }).catch(() => {});
-  assert.equal(ended, 'idle');
+  await until(async () => {
+    await ask(made.port, '/call', { token }).catch(() => {});
+    return ended === 'idle';
+  }, 'signed-in page does not keep idle service alive', 10000, 50);
 
   const old = await serve();
   await signIn(await old.link());
@@ -408,14 +408,15 @@ test('claim 6: a call from the page that is being answered holds up a restart, a
   const made = await link();
   const { token } = await signIn(made);
   const call = ask(made.port, '/call', { token });
-  while (!release) await sleep(10);
+  await until(() => Boolean(release), 'handler received /call');
   let ended;
   service.done.then(why => (ended = why));
   const newer = await connect(at, { folder: work });
   newer.restart();
+  await until(() => newer.told.at(-1) === 'waits', 'restart reports waiting for in-flight call');
+  // wall-clock: proves absence — service stays alive while /call is held open.
   await sleep(500);
   assert.equal(ended, undefined);
-  assert.equal(newer.told.at(-1), 'waits');
   release();
   assert.equal(JSON.parse((await call).text).long, long);
   assert.equal(await service.done, 'restart');

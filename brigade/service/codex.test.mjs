@@ -13,6 +13,7 @@ import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mjs';
+import { until } from './wait.mjs';
 import { CODE_REFUSALS, MIC_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -388,7 +389,7 @@ test("P7: the level goes back to 1 when the app's connection ends, though the co
   const level = setLevel(A, 2);
   await line.call('status', {}, ofChat(A));
   await lead.close();
-  for (const end = Date.now() + 10000; level() !== 1 && Date.now() < end; ) await new Promise(done => setTimeout(done, 20));
+  await until(() => level() === 1, 'level returns to 1', 10000);
   assert.equal(level(), 1);
 });
 

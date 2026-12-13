@@ -23,6 +23,7 @@ import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
+import { shortTmp, until as wait } from './wait.mjs';
 import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions } from './shim.ts';
 import { createHmac } from 'node:crypto';
@@ -46,16 +47,14 @@ const LIMIT = { timeout: 60000 };
 const IDLE_MS = 1000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
 // The home folder of the copies of the plugin below. Its path is short, because a socket's is at most 103 bytes on macOS.
-const home = realpathSync.native(mkdtempSync(join(WINDOWS ? tmpdir() : '/tmp', 'gbh-')));
+const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbh-')));
 const homePlaces = [];
 const shims = new Set();
 let places = 0;
 
+// wall-clock: real-subprocess idle/restart/outlive tests over pipes and shims.
 const sleep = ms => new Promise(done => setTimeout(done, ms));
-async function until(what, holds, gap = 50) {
-  for (const end = Date.now() + 20000; Date.now() < end; await sleep(gap)) if (await holds()) return;
-  assert.fail(`timed out waiting until ${what}`);
-}
+const waitFor = (what, holds, gap = 50) => wait(holds, what, 20000, gap);
 
 function place() {
   const folder = join(work, String(places++));
@@ -101,6 +100,7 @@ function shimOf(args, env, cwd = work) {
   const ask = (method, params = {}) => {
     const mine = ++id;
     const answer = new Promise((done, failed) => {
+      // wall-clock: deadline guard so a wedged shim RPC fails cleanly instead of hanging.
       const timer = setTimeout(() => failed(new Error(`no answer to ${method}`)), 25000);
       waiting.set(mine, message => (clearTimeout(timer), done(message)));
     });
@@ -121,13 +121,14 @@ after(async () => {
   for (const child of shims) child.kill();
   // The services the shims started end by themselves. Each look is a connection,
   // which starts the idle time again, so the looks are further apart than it is.
+  // wall-clock: let subprocess services pass their 1000 ms idle exit before polling so probing doesn't reset idle timers.
   await sleep(IDLE_MS + 500);
   for (let i = 0; i < places; i++) {
     const folder = join(work, String(i));
     const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-test-${process.pid}-${i + 1}` : join(folder, 's');
-    await until(`service ${i} has ended`, async () => !(await answers({ address })), IDLE_MS + 500);
+    await waitFor(`service ${i} has ended`, async () => !(await answers({ address })), IDLE_MS + 500);
   }
-  for (const at of homePlaces) await until('the service of a copy has ended', async () => !(await answers(at)), IDLE_MS + 500);
+  for (const at of homePlaces) await waitFor('the service of a copy has ended', async () => !(await answers(at)), IDLE_MS + 500);
   rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
@@ -217,7 +218,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'codex', 'desktop'], ['checkout'], ['worktree']]);
 
   // As Codex starts it, with no service running: by its registration, in the plugin's folder, with a short environment.
-  await until('the shared service has ended', async () => !(await answers(owners[0])), IDLE_MS + 500);
+  await waitFor('the shared service has ended', async () => !(await answers(owners[0])), IDLE_MS + 500);
   const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
   assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);
   const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...(env.GRIMOIRE_DEPS_DIR ? ['GRIMOIRE_DEPS_DIR'] : []), ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
@@ -281,7 +282,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, paneKey: 1, renews: 1, member: 'abc123', build: copyPrint(join(HERE, '..')) });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
-  await until('the last message arrives', () => seen.length === 4);
+  await waitFor('the last message arrives', () => seen.length === 4);
   assert.deepEqual(seen.slice(1), [
     '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"odd":"é"}}',
     '{"jsonrpc":"2.0","id":2,"method":"ping","params":{}}',
@@ -303,6 +304,7 @@ test('S3.12: the service outlives the shim that started it, when the whole proce
   if (WINDOWS) execFileSync('taskkill', ['/PID', String(lead.child.pid), '/T', '/F'], { stdio: 'ignore' });
   else process.kill(-lead.child.pid, 'SIGKILL');
   await gone;
+  // wall-clock: proves the detached service outlives its killed shim process tree.
   await sleep(500);
   assert.equal(await answers(at), true);
 });
@@ -316,11 +318,13 @@ test('claim 29: the service exits when idle, and a connection or a live member k
   service.done.then(why => (ended = why));
 
   const lead = await connect(at, { folder: work });
+  // wall-clock: proves a live connection keeps the service alive past its 150 ms idleExitMs.
   await sleep(450);
   assert.equal(ended, undefined, 'a connection keeps it');
 
   await lead.call('start', request({ folder, name: 'idler' }));
   await lead.close();
+  // wall-clock: proves a live member keeps the service alive past its 150 ms idleExitMs.
   await sleep(450);
   assert.equal(ended, undefined, 'a live member keeps it');
 
@@ -396,18 +400,19 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   const lead = await connect(at, { folder: work });
   await lead.call('start', request({ folder: checkout(join(work, 'copy-waits')), name: 'keeper' }));
   const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
+  // wall-clock: proves absence — unchanged print triggers no restart across several 50 ms copy polls.
   await sleep(200);
   assert.equal(await lead.call('restart'), nothing);
   // A print that can't be read, and one that has not held still, restart nothing.
   for (const state of ['unread', 'changing']) {
     print = state;
     const from = looks;
-    await until(`a few looks at a print ${state}`, () => looks >= from + 4);
+    await waitFor(`a few looks at a print ${state}`, () => looks >= from + 4);
     assert.equal(await lead.call('restart'), nothing, state);
   }
 
   print = 'rewritten';
-  await until('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./.test(await lead.call('restart')));
+  await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./.test(await lead.call('restart')));
   assert.ok(await answers(at), 'it serves while a member lives');
   const same = shim(at, { version: '0.0.2' });
   assert.match((await same.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
@@ -436,15 +441,16 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   const lead = shim(at, { version: '0.0.2', build: other });
   assert.equal((await lead.open()).result.instructions, undefined, 'another build alone restarts nothing by itself');
   assert.match(await restart(lead), /^The Brigade service is version 0\.0\.2, and this chat's copy of the plugin is another build of that version\. Nothing restarts until you call restart again with confirm yes\. It ends no member\./);
+  // wall-clock: proves absence — unconfirmed restart leaves service answering.
   await sleep(200);
   assert.ok(await answers(at), 'nothing restarts without confirm');
 
   assert.match(await restart(lead, { confirm: 'yes' }), /^The Brigade service restarts now from this chat's copy, or from a newer one that is installed\. It ends no member\./);
   assert.equal(await old.done, 'restart');
-  await until('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
+  await waitFor('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
   assert.ok([...older.controls, ...odd.controls].every(said => said.start === undefined), 'only the lead that confirmed starts the next service');
   // The lead's shim starts the next service at once, from its own copy, before any call of its own.
-  await until('the new service answers', () => answers(at));
+  await waitFor('the new service answers', () => answers(at));
   assert.equal((await lead.open()).result.serverInfo.version, VERSION);
   // The two connections without a shim ended with the old service.
   await Promise.all([same.close(), lead.close()]);
@@ -481,7 +487,7 @@ test('claim 30: with a live member the older service stays and says a restart wa
   assert.match(waited, /^Changed./);
   assert.match(stopped, /keeper is stopped/);
   assert.equal(await old.done, 'restart');
-  await until('the new service answers', () => answers(at));
+  await waitFor('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
 });
@@ -504,12 +510,13 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
 
   const asked = await lead.call('restart');
   assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./);
+  // wall-clock: proves absence — unconfirmed restart leaves service answering.
   await sleep(200);
   assert.ok(await answers(at), 'nothing restarts without confirm');
 
   assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members, and each loses its lead: keeper\./);
   assert.equal(await old.done, 'restart');
-  await until('the new service answers', () => answers(at));
+  await waitFor('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
 });
@@ -583,7 +590,7 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   assert.match(again[0], NO_MEMBERS);
   // A Codex chat, by a call with each mark of its model, is told Codex's command alone.
   // Its shim's first message can still go to the service that has ended, and gets an error then.
-  await until("Codex's shim has reached the second service", async () => !(await codex.ask('ping')).error);
+  await waitFor("Codex's shim has reached the second service", async () => !(await codex.ask('ping')).error);
   const id = '0199a000-0000-7000-8000-000000000001';
   const _meta = { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't' } };
   const { content } = (await codex.ask('tools/call', { name: 'status', arguments: {}, _meta })).result;
@@ -742,14 +749,17 @@ test('brigade-service C30: the shim takes a secret on its first connection only,
     const own = sockets.at(-1);
     const before = own.lines.filter(line => line.brigade === 'checked').length;
     tell({ brigade: 'check', nonce, mac: signed });
-    await until('the shim answers the check', () => own.lines.filter(line => line.brigade === 'checked').length > before);
+    await waitFor('the shim answers the check', () => own.lines.filter(line => line.brigade === 'checked').length > before);
     return own.lines.filter(line => line.brigade === 'checked').at(-1).ok;
   };
   /** The service goes, as at a restart, and the next message reaches a new connection. */
   const reconnect = async () => {
+    const before = sockets.length;
     sockets.at(-1).socket.destroy();
-    await sleep(100);
-    await lead.ask('ping');
+    await waitFor('shim reconnects', async () => {
+      await lead.ask('ping').catch(() => {});
+      return sockets.length > before;
+    }, 20);
   };
   const [s1, x, y] = ['1', '2', '3'].map(c => c.repeat(64));
 
@@ -811,7 +821,7 @@ test('brigade-service C30, a real shim and service: the mod renews its key throu
     await service.close();
     service = await serve();
     let listed;
-    await until('the shim has reached the new service', async () => {
+    await waitFor('the shim has reached the new service', async () => {
       listed = await pane({ waiting: true }).catch(() => undefined);
       return listed?.hasKey === false;
     });
@@ -881,7 +891,7 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   assert.equal(await served(older), '0.0.3');
   assert.equal(await served(checkout), '0.0.2');
 
-  await until('the shared service has ended', async () => !(await answers(ownPlace(older, at))), IDLE_MS + 500);
+  await waitFor('the shared service has ended', async () => !(await answers(ownPlace(older, at))), IDLE_MS + 500);
   writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), 'process.exit(1)');
   assert.equal(await served(older), '0.0.1');
 });

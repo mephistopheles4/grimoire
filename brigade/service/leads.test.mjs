@@ -13,6 +13,7 @@ import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { until as wait } from './wait.mjs';
 import { LEAD_REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -405,10 +406,7 @@ const waitsOn = (name, given = []) => {
   harness.members.get(name).events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: allow => (given.push(allow), true) });
   return { request: recordOf(name).request.id, given };
 };
-async function until(holds) {
-  for (const end = Date.now() + 10000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (holds()) return;
-  assert.fail('timed out');
-}
+const waitFor = holds => wait(holds, 'condition holds', 10000);
 
 test('claim 5: a lead is its own conversation id, and a root id beside another one or none is a subagent', () => {
   assert.deepEqual(conversationOf({ [CONVERSATION]: A.toUpperCase(), [ROOT]: A }), { lead: A });
@@ -459,7 +457,7 @@ test('claim 6: two conversations on one connection steer their own members alone
   const next = await connect(at, { folder });
   await run(next, 'other', from(A));
   await app.close();
-  await until(() => ['ofa', 'ofb', 'plain'].every(name => recordOf(name).leadGone));
+  await waitFor(() => ['ofa', 'ofb', 'plain'].every(name => recordOf(name).leadGone));
   assert.equal(recordOf('other').leadGone, false);
   assert.match(await next.call('take_over', { member: 'ofa' }, from(A)), /^You are now the lead of ofa/);
   assert.ok(recordOf('ofa').lead.endsWith(`:${A}`) && !recordOf('ofa').lead.startsWith(connection));
@@ -515,7 +513,7 @@ test('claim 7: a connection that ends or starts over puts back the levels of its
   assert.equal(stored(B, 'autonomy').goal, undefined);
   assert.equal(stored(B, 'decisions').entries.at(-1).source, 'pane');
   await two.close();
-  await until(() => levelOf(A) === 1);
+  await waitFor(() => levelOf(A) === 1);
   assert.equal(levelOf(C), 3);
 });
 

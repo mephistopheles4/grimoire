@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { quickAction } from '../quick.ts';
 import { GH_ARGV } from '../roster.ts';
 import { prRows } from '../view.ts';
@@ -19,6 +18,7 @@ import { openPullRequests } from './pulls.ts';
 import { openReports } from './reports.ts';
 import { startService } from './service.ts';
 import { checkout, request, standIn } from './stand-in.mjs';
+import { until as wait } from './wait.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -408,9 +408,7 @@ async function serving(t, script) {
   return service;
 }
 
-const until = async isSo => {
-  for (const deadline = Date.now() + 20000; !isSo(); await sleep(20)) assert.ok(Date.now() < deadline, 'it took too long');
-};
+const waitFor = isSo => wait(isSo, 'condition holds', 20000);
 
 // GRIM-204: an agent identity's gh folder in the session's environment is left out too, so gh reads the owner's own.
 test('claim 10: gh runs in the service\'s folder, for one named repository on github.com, without the session\'s variables', async t => {
@@ -420,7 +418,7 @@ test('claim 10: gh runs in the service\'s folder, for one named repository on gi
   const rows = JSON.stringify([pull('owner/repo', 1)]);
   const { pullRequests } = await serving(t, `require('node:fs').writeFileSync('got', JSON.stringify({ env: process.env, args: process.argv.slice(2) })); console.log(${JSON.stringify(rows)})`);
   pullRequests.look(APP, A);
-  await until(() => pullRequests.look(APP, A).answers.named.size === 1);
+  await waitFor(() => pullRequests.look(APP, A).answers.named.size === 1);
   const { env, args } = JSON.parse(readFileSync(join(data, 'got'), 'utf8'));
   assert.equal(env.GH_REPO, 'github.com/owner/repo');
   for (const name of Object.keys(unwanted)) assert.equal(env[name], undefined, name);
@@ -450,11 +448,11 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
       return false;
     }
   };
-  await until(() => pids().length === 1);
+  await waitFor(() => pids().length === 1);
   assert.ok(isRunning());
   const closedAt = Date.now();
   await service.close();
-  await until(() => !isRunning());
+  await waitFor(() => !isRunning());
   // Well before the run's own limit would end it.
   assert.ok(Date.now() - closedAt < 10000);
   assert.deepEqual(warnings(), []);
