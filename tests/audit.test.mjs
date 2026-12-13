@@ -935,7 +935,7 @@ test('C6: when Clef is not ready or ensure answers oddly, the run exits 3, sends
     [{ out: `${JSON.stringify({ state: 'ready', url: [svc.base] })}\n` }, /not a loopback/],
   ];
   try {
-    for (const [opts, want] of cases) {
+    await Promise.all(cases.map(async ([opts, want]) => {
       const { home } = clefHome(opts);
       const r = await runClef([decisions], home);
       assert.equal(r.code, 3, `${JSON.stringify(opts)}: ${r.stderr}`);
@@ -944,7 +944,7 @@ test('C6: when Clef is not ready or ensure answers oddly, the run exits 3, sends
       assert.ok(!r.stderr.includes(PRIVATE), 'the output of ensure reached the message');
       assert.ok(!r.stderr.includes(home), 'the home path reached the message');
       assert.equal(r.stdout, '');
-    }
+    }));
     assert.equal(svc.seen.length, 0);
   } finally {
     await svc.close();
@@ -952,26 +952,27 @@ test('C6: when Clef is not ready or ensure answers oddly, the run exits 3, sends
 });
 
 test('C5: ensure runs from the caller\'s folder, again while Clef is starting, three times at most, and never stop', async () => {
-  const svc = await clefFake();
+  const [svcLate, svcNever] = await Promise.all([clefFake(), clefFake()]);
   const starting = `${JSON.stringify({ state: 'starting' })}\n`;
   try {
     // Only the last line of stdout is the answer.
-    const late = clefHome({ out: [starting, starting, `clef: a log line\n${ready(svc.base)}`] });
-    const r = await runClef([decisions], late.home);
+    const late = clefHome({ out: [starting, starting, `clef: a log line\n${ready(svcLate.base)}`] });
+    const never = clefHome({ out: starting });
+    const [r, r2] = await Promise.all([
+      runClef([decisions], late.home),
+      runClef([decisions], never.home),
+    ]);
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(late.calls(), Array(3).fill(['ensure', '--wait', '60']));
     // From the audit's own working folder (runAsync uses the repository root),
     // so Clef's check on a Claude home folder inside it still judges the run.
     assert.ok(late.records().every(c => realpathSync(c.cwd) === realpathSync(root)), 'ensure ran outside the caller\'s folder');
 
-    const never = clefHome({ out: starting });
-    const sent = svc.seen.length;
-    const r2 = await runClef([decisions], never.home);
     assert.equal(r2.code, 3, r2.stderr);
     assert.equal(never.calls().length, 3);
-    assert.equal(svc.seen.length, sent);
+    assert.equal(svcNever.seen.length, 0);
   } finally {
-    await svc.close();
+    await Promise.all([svcLate.close(), svcNever.close()]);
   }
 });
 
@@ -997,7 +998,7 @@ test('C7: a Clef answer that lacks a pattern, adds a key or leaves 0 to 1 is ref
     body => ({ model: 'x', answers: bare(body) }),
     () => [],
   ];
-  for (const make of bad) {
+  await Promise.all(bad.map(async make => {
     const svc = await clefFake(body => ({ body: make(body) }));
     const { home } = clefHome({ out: ready(svc.base) });
     try {
@@ -1008,5 +1009,5 @@ test('C7: a Clef answer that lacks a pattern, adds a key or leaves 0 to 1 is ref
     } finally {
       await svc.close();
     }
-  }
+  }));
 });

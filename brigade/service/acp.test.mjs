@@ -520,9 +520,9 @@ const gap = () => got('session/prompt')[0].at - seen().findLast(({ method }) => 
 const offers = { efforts: { opus: ['low'] } };
 
 test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMIT, async () => {
-  await opened('antigravity', { modes: OFFERED, offers }, {}, 3000);
+  await opened('antigravity', { modes: OFFERED, offers }, {}, 600);
   // A timer may come a little early.
-  assert.ok(gap() >= 2950, `${gap()} ms`);
+  assert.ok(gap() >= 550, `${gap()} ms`);
 });
 
 test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async () => {
@@ -657,7 +657,7 @@ test("brigade-service C27: a request nobody answers, a Codex file change among t
   // Codex's adapter offers a file change one option alone, cancel, of kind reject_once (M6).
   const call = { kind: 'edit', title: 'Edit file.txt', rawInput: { path: 'file.txt' }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
   plan({ ask: { call, options: [{ optionId: 'cancel', name: 'No, and tell Codex what to do differently', kind: 'reject_once' }] } });
-  await serve(undefined, { ...DEFAULTS, answerMs: 1000 });
+  await serve(undefined, { ...DEFAULTS, answerMs: 300 });
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
@@ -2446,7 +2446,7 @@ test('an install that fails, or runs past its time, refuses with claudeInstall, 
   const entry = npm.publish('0.115.0');
   // A package whose hash is not the lockfile's: npm ci fails on it.
   npm.ship({ ...entry, integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
-  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 8000 }, null);
+  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 2500 }, null);
   // The refusal names its next step.
   assert.match(refusalText({ refused: REFUSALS.claudeInstall }), /\nNEXT: \S/);
   const refusal = `Refused: ${REFUSALS.claudeInstall}.`;

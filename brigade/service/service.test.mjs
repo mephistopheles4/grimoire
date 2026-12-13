@@ -43,7 +43,7 @@ const TOOLS = [
 
 // For the tests that wait for a service to end: one that never does fails them.
 const LIMIT = { timeout: 60000 };
-const IDLE_MS = 3000;
+const IDLE_MS = 1000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
 // The home folder of the copies of the plugin below. Its path is short, because a socket's is at most 103 bytes on macOS.
 const home = realpathSync.native(mkdtempSync(join(WINDOWS ? tmpdir() : '/tmp', 'gbh-')));
@@ -311,17 +311,17 @@ test('claim 29: the service exits when idle, and a connection or a live member k
   const at = place();
   const harness = standIn();
   const folder = checkout(join(work, 'idle'));
-  const service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, idleExitMs: 300 }, harnesses: new Map([['stand-in', harness]]) });
+  const service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, idleExitMs: 150 }, harnesses: new Map([['stand-in', harness]]) });
   let ended;
   service.done.then(why => (ended = why));
 
   const lead = await connect(at, { folder: work });
-  await sleep(900);
+  await sleep(450);
   assert.equal(ended, undefined, 'a connection keeps it');
 
   await lead.call('start', request({ folder, name: 'idler' }));
   await lead.close();
-  await sleep(900);
+  await sleep(450);
   assert.equal(ended, undefined, 'a live member keeps it');
 
   harness.members.get('idler').events.state('done');
