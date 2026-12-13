@@ -64,21 +64,22 @@ export const olderCopy = (version: unknown, service: string): OlderCopy | undefi
 
 const CLAUDE =
   'For Claude Code in a terminal and its background sessions: run `claude plugin marketplace update mephistopheles4`, then `claude plugin update grimoire@mephistopheles4`. The Claude Desktop app has a copy of its own, which it updates when it restarts.'
-const ANTIGRAVITY = 'For Antigravity: run `agy plugin install https://github.com/mephistopheles4/grimoire`.'
+/** Antigravity reads no marketplace listing, so its command names the release: without one it installs what is on main. */
+const antigravity = (version: string) => `For Antigravity: run \`agy plugin install https://github.com/mephistopheles4/grimoire/tree/v${version}\`.`
 
 const CODEX =
   'For Codex: close the Codex app, run `codex plugin marketplace upgrade mephistopheles4`, then open the app again.'
 
 /** The app, by a member's harness, by its connection's host or by the name a client gives when it initializes. Any other name gets the words for all. */
-function howTo(app: unknown): string {
+function howTo(app: unknown, version: string): string {
   if (app === CLAUDE_CODE) return CLAUDE
-  if (app === 'antigravity' || app === 'antigravity-client') return ANTIGRAVITY
+  if (app === 'antigravity' || app === 'antigravity-client') return antigravity(version)
   if (app === 'codex') return CODEX
-  return `${CLAUDE} ${ANTIGRAVITY} ${CODEX}`
+  return `${CLAUDE} ${antigravity(version)} ${CODEX}`
 }
 
 const told = (whose: string, { version, service }: OlderCopy, app: unknown) =>
-  `${whose} grimoire plugin is version ${version}, older than the Brigade service's ${service}. Tell the owner, and do not update it yourself. ${howTo(app)} Sessions that are open keep the old version.`
+  `${whose} grimoire plugin is version ${version}, older than the Brigade service's ${service}. Tell the owner, and do not update it yourself. ${howTo(app, service)} Sessions that are open keep the old version.`
 
 /** What a session on an older copy is told. */
 export const ownCopyIsOld = (copy: OlderCopy, app?: unknown): string => told("This session's", copy, app)

@@ -1,7 +1,7 @@
 # Checks and release philosophy
 
 What grimoire ships is prose that an agent obeys and code that runs on other
-people's machines, with no build step between `main` and an installer. The
+people's machines, with no build step between a release and an installer. The
 checks stand in that gap, for anyone who sends a patch: one command that says
 whether the tree keeps its contract, on their own machine, before a push. The
 release then costs one merge.
@@ -25,6 +25,9 @@ each, and a tool that already exists over one of our own.
 - **Nothing stored can publish.** The release runs on the workflow's own token,
   and a release reaches `main` only as a pull request that someone merges.
   [release-please](../../adr/0023-releases-come-from-conventional-titles.md)
+- **A plugin install gets a release.** The listing names the latest release's
+  tag and not `main`, so a merge reaches people when it is released.
+  [The decision](../../adr/0082-installs-follow-the-latest-release.md)
 
 **Limits the owner relies on.** The release merge and the repository's settings
 are the owner's. The title check tells accounts apart and not people. A pull

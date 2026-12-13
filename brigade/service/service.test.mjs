@@ -541,6 +541,8 @@ test('GRIM-123: a session on an older copy is told once, with its app\'s update 
   const antigravity = await greet('0.9.0', 'antigravity-client');
   assert.match(antigravity, OLD);
   assert.deepEqual(updates(antigravity), ['agy plugin install']);
+  // Antigravity reads no listing, so the command itself names the service's release and not main.
+  assert.match(antigravity, /`agy plugin install https:\/\/github\.com\/mephistopheles4\/grimoire\/tree\/v0\.10\.0`/);
   const codex = await greet('0.9.0', 'codex-mcp-client');
   assert.match(codex, OLD);
   assert.deepEqual(updates(codex), ['codex plugin marketplace upgrade']);
