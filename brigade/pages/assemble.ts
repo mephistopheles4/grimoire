@@ -45,18 +45,103 @@ const HOSTED_BAR_CSS = `
 `.trim()
 
 const META_CSP_RE = /<meta\b[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>\s*/gi
-const SCRIPT_TAG_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
+
+function findTagOpenEnd(html: string, afterName: number): number {
+  let quote = ''
+  for (let i = afterName; i < html.length; i++) {
+    const ch = html[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '>') {
+      return i
+    }
+  }
+  return -1
+}
+
+function isTagBoundary(ch: string | undefined): boolean {
+  return ch === '>' || ch === '/' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f'
+}
+
+function isAsciiSpaceOnly(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r' && c !== '\f') return false
+  }
+  return true
+}
+
+export type HtmlTagBlock = { start: number; end: number; attrs: string; body: string }
+
+export function scanHtmlTagBlocks(html: string, tagName: string): HtmlTagBlock[] {
+  const lower = html.toLowerCase()
+  const openToken = `<${tagName.toLowerCase()}`
+  const closeToken = `</${tagName.toLowerCase()}`
+  const blocks: HtmlTagBlock[] = []
+  let pos = 0
+  while (pos < html.length) {
+    const openStart = lower.indexOf(openToken, pos)
+    if (openStart < 0) break
+    const afterName = openStart + openToken.length
+    if (!isTagBoundary(html[afterName])) {
+      pos = afterName
+      continue
+    }
+    const openEnd = findTagOpenEnd(html, afterName)
+    if (openEnd < 0) break
+    let searchClose = openEnd + 1
+    let closeStart = -1
+    let closeEnd = -1
+    while (searchClose < html.length) {
+      const candidate = lower.indexOf(closeToken, searchClose)
+      if (candidate < 0) break
+      const candidateEnd = lower.indexOf('>', candidate + closeToken.length)
+      if (candidateEnd < 0) break
+      if (isAsciiSpaceOnly(html.slice(candidate + closeToken.length, candidateEnd))) {
+        closeStart = candidate
+        closeEnd = candidateEnd
+        break
+      }
+      searchClose = candidate + closeToken.length
+    }
+    if (closeStart < 0 || closeEnd < 0) break
+    blocks.push({
+      start: openStart,
+      end: closeEnd + 1,
+      attrs: html.slice(afterName, openEnd),
+      body: html.slice(openEnd + 1, closeStart),
+    })
+    pos = closeEnd + 1
+  }
+  return blocks
+}
+
+function stripHtmlTagBlocks(html: string, tagName: string): string {
+  let current = html
+  for (;;) {
+    const blocks = scanHtmlTagBlocks(current, tagName)
+    if (blocks.length === 0) break
+    let out = ''
+    let cursor = 0
+    for (const b of blocks) {
+      out += current.slice(cursor, b.start)
+      cursor = b.end
+    }
+    out += current.slice(cursor)
+    current = out
+  }
+  return current
+}
 
 function executableScriptHashes(html: string): string[] {
   const hashes: string[] = []
-  SCRIPT_TAG_RE.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = SCRIPT_TAG_RE.exec(html)) !== null) {
-    const attrs = match[1] ?? ''
-    const typeMatch = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)
+  for (const block of scanHtmlTagBlocks(html, 'script')) {
+    const typeMatch = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(block.attrs)
     const type = typeMatch?.[1]?.toLowerCase()
     if (type && type !== 'text/javascript' && type !== 'application/javascript' && type !== 'module') continue
-    hashes.push(sha256Csp(match[2] ?? ''))
+    hashes.push(sha256Csp(block.body))
   }
   return hashes
 }
@@ -150,20 +235,20 @@ export type SkillTemplateView = {
 }
 
 function extractOwnStyles(template: string): string {
-  const styles = [...template.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1] ?? '')
+  const styles = scanHtmlTagBlocks(template, 'style').map(b => b.body)
   return styles.filter(s => !s.includes('/*FONTS*/') && !s.includes('/*VELLUM*/')).join('\n')
 }
 
 function extractBodyWithoutScripts(template: string): string {
   const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(template)
   const rawBody = bodyMatch ? (bodyMatch[1] ?? '') : template
-  return rawBody.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').trim()
+  return stripHtmlTagBlocks(rawBody, 'script').trim()
 }
 
 function extractShellBootScript(template: string): string {
   const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(template)
   const body = bodyMatch ? (bodyMatch[1] ?? '') : template
-  const scripts = [...body.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1] ?? '')
+  const scripts = scanHtmlTagBlocks(body, 'script').map(b => b.body)
   return scripts.filter(s => !/^\s*\/\*(?:BEHAVIOURS|VELLUM_JS|MODULE)\*\/\s*$/.test(s)).join('\n')
 }
 

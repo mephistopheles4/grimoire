@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
-import { assembleSkillPageApp, assembleSkillPageBrowser } from '../pages/assemble.ts';
+import { assembleSkillPageApp, assembleSkillPageBrowser, scanHtmlTagBlocks } from '../pages/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { leadOfTool } from './hosts.ts';
 import { openMembers } from './members.ts';
@@ -157,9 +157,9 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     assert.ok(app.html.includes(`id="skill-tpl-${kind}"`), `missing template ${kind}`);
     assert.ok(app.html.includes(`window.__skillMounts['${kind}']`), `missing mount ${kind}`);
   }
-  const scriptMatches = [...app.html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-  assert.ok(scriptMatches.length >= 2);
-  for (const [, body] of scriptMatches) {
+  const scriptBlocks = scanHtmlTagBlocks(app.html, 'script');
+  assert.ok(scriptBlocks.length >= 2);
+  for (const { body } of scriptBlocks) {
     const hash = `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
     assert.ok(app.cspMeta.includes(hash), `missing hash ${hash}`);
   }

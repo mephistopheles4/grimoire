@@ -210,8 +210,14 @@
       if (parts.length) return parts.join(' ');
     }
     if ((node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.tagName === 'SELECT') && node.id) {
-      var lbl = document.querySelector('label[for="' + String(node.id).replace(/"/g, '\\"') + '"]');
-      if (lbl && collapseWs(lbl.textContent)) return collapseWs(lbl.textContent);
+      var targetId = String(node.id);
+      var labels = document.querySelectorAll('label[for]');
+      for (var li = 0; li < labels.length; li++) {
+        if (labels[li].getAttribute('for') === targetId) {
+          var lblText = collapseWs(labels[li].textContent);
+          if (lblText) return lblText;
+        }
+      }
     }
     if (node.tagName === 'INPUT' && (node.type === 'button' || node.type === 'submit' || node.type === 'reset')) {
       return collapseWs(node.value || node.title || node.name || node.id);
