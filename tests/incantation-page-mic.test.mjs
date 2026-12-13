@@ -538,7 +538,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   t.after(() => compatSound.close());
   // Trigger a pipe connection via takePage so we verify `k` + `v` arrive without `u`.
   const takeP = compatSound.takePage('page');
-  await until(() => compatFrames.includes('v') && compatFrames.includes('g'), 'compat pipe sent k, v, g', 2000);
+  await until(() => compatFrames.includes('v') && compatFrames.includes('g'), 'compat pipe sent k, v, g');
   compatSound.room(2);
   compatSound.syncRoom();
   // Time is the claim: wait 40 ms after room()/syncRoom() to confirm no `u` frame is written.
@@ -559,9 +559,9 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   t.after(() => preL.stop());
   assert.match(await wait(preR.home), /^ready /m);
   preShared.syncRoom();
-  await until(() => preSpy.state.peers === 1, 'C10: syncRoom pushes pre-joined peer count once listener starts', 2000);
+  await until(() => preSpy.state.peers === 1, 'C10: syncRoom pushes pre-joined peer count once listener starts');
   preShared.close();
-  await until(() => preSpy.state.lost >= 1 && preSpy.state.peers === 0, 'C10: pipe lost resets roomPeers to 0', 2000);
+  await until(() => preSpy.state.lost >= 1 && preSpy.state.peers === 0, 'C10: pipe lost resets roomPeers to 0');
 
   // C10 & C13 & C14 & C15: live listener with room: 1 pipe, SharedSound room/syncRoom, name-gated cues, and room: group*.
   const mainSpy = spyRoom();
@@ -580,7 +580,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const meta = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
   assert.equal(meta.room, 1, 'C10: run/phone advertises room: 1');
   assert.equal(meta.pipe_version, 2, 'C10: PIPE_VERSION stays 2');
-  await until(() => r.engine.spun === 5, 'default Wisp cues synthesized', 2000);
+  await until(() => r.engine.spun === 5, 'default Wisp cues synthesized');
 
   const shared = openSharedSound({ home: r.home });
   t.after(() => shared.close());
@@ -589,7 +589,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   // Push 1 non-host peer -> group mode (2+ people).
   phoneView.room(1);
   shared.syncRoom();
-  await until(() => mainSpy.state.peers === 1, 'listener received room(1)', 2000);
+  await until(() => mainSpy.state.peers === 1, 'listener received room(1)');
 
   // 1) Unaddressed turn in group mode with nameGatedCues ON: zero cue, delivers with `room: group`.
   r.t += 5000;
@@ -605,8 +605,8 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const out2 = await wait(r.home);
   assert.match(out2, /^room: group$/m);
   assert.match(out2, /^Heard: "Wisp, check the logs\."$/m);
-  await until(() => r.player.spinners.length === 1, 'C13: addressed turn plays one post-STT cue', 1000);
-  await until(() => r.player.spinners[0].ended, 'cue finishes', 500);
+  await until(() => r.player.spinners.length === 1, 'C13: addressed turn plays one post-STT cue');
+  await until(() => r.player.spinners[0].ended, 'cue finishes');
 
   // 3) C13: custom cue heard back within 4 s on clock() (past 1.5 s echoHoldMs, non-overlap) is dropped as cue echo.
   const echoSpy = spyRoom();
@@ -618,17 +618,21 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
       synth: line => Buffer.from(`RIFF-spin-${line}`),
     },
   });
-  await until(() => echoRig.r.engine.synthesized.includes('Custom echo.'), 'single custom cue synthesized', 2000);
+  await until(() => echoRig.r.engine.synthesized.includes('Custom echo.'), 'single custom cue synthesized');
   const echoShared = openSharedSound({ home: echoRig.r.home });
   t.after(() => echoShared.close());
   echoShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
-  await until(() => echoSpy.state.peers === 1, 'echoRig received room(1)', 2000);
+  await until(() => echoSpy.state.peers === 1, 'echoRig received room(1)');
   echoRig.r.t += 5000;
   echoRig.r.turn(); // "Wisp, check it." -> plays "Custom echo."
   assert.match(await wait(echoRig.r.home), /^Heard: "Wisp, check it\."$/m);
-  await until(() => echoRig.r.player.spinners.length === 1 && echoRig.r.player.spinners[0].ended, 'custom cue played', 1000);
+  await until(() => echoRig.r.player.spinners.length === 1 && echoRig.r.player.spinners[0].ended, 'custom cue played');
+  // Wait for STT to consume "Custom echo." at +2 s before advancing r.t to +7 s, or the async
+  // transcribe callback can read the later clock and miss the 4 s recentCueEcho window (GRIM-412).
+  const callsBeforeEcho = echoRig.r.engine.calls;
   echoRig.r.t += 2000; // past 1.5 s echoHoldMs, still within 4 s clock() window
   echoRig.r.turn(); // "Custom echo." -> must be dropped as recentCueEcho!
+  await until(() => echoRig.r.engine.calls > callsBeforeEcho, 'custom echo transcribed within 4 s window');
   echoRig.r.t += 5000;
   echoRig.r.turn(); // "Real follow up." -> delivered directly, proving "Custom echo." was dropped
   const afterEcho = await wait(echoRig.r.home);
@@ -648,7 +652,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
 
   // 5) C10 & C15: reset room(0) -> back to 1-on-1 (omits `room:` line).
   phoneView.room(0);
-  await until(() => mainSpy.state.peers === 0, 'listener received room(0)', 2000);
+  await until(() => mainSpy.state.peers === 0, 'listener received room(0)');
   r.t += 5000;
   r.turn();
   const out5 = await wait(r.home);
@@ -662,7 +666,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     settings: { cues: ['One sec.'], customCues: [] },
     engineOptions: { text: texts('Owner phone line.', 'Guest banter line.') },
   });
-  await until(() => ownerRig.r.engine.spun === 1, 'ownerRig cue synthesized', 2000);
+  await until(() => ownerRig.r.engine.spun === 1, 'ownerRig cue synthesized');
   const ownerTag = '[voice from the owner on "Pixel"]';
   const tone = amp => {
     const b = Buffer.alloc(960);
@@ -682,7 +686,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
 
   const beforeGuestSpinners = ownerRig.r.player.spinners.length;
   ownerRig.s.send('u', numberOf(1));
-  await until(() => phoneSpy.state.peers === 1, 'ownerRig received room(1)', 2000);
+  await until(() => phoneSpy.state.peers === 1, 'ownerRig received room(1)');
   ownerRig.s.send('o', Buffer.concat([numberOf(8), Buffer.from(TAG)]));
   for (const [amp, n] of [[1000, 34], [3163, 15], [1000, 15]]) {
     for (let i = 0; i < n; i++) {
@@ -698,7 +702,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   // 7) C15: notice-only delivery (rename) in a group room omits `room: group`.
   const curName = readSettings(r.home);
   phoneView.room(1);
-  await until(() => mainSpy.state.peers === 1, 'listener received room(1) for notice-only check', 2000);
+  await until(() => mainSpy.state.peers === 1, 'listener received room(1) for notice-only check');
   writeFileSync(settingsPath(r.home), JSON.stringify({ ...curName, name: 'Nova', preset: 'quiet', cues: [], customCues: [] }));
   const noticeWait = wait(r.home);
   assert.equal(await reloadMic(r.home), true);
