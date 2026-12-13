@@ -1,0 +1,39 @@
+# SkillSpector baseline for this skill.
+#
+# You are reading this because you scanned this directory before installing
+# what is in it, which is the right thing to do with a skill. Two of
+# SkillSpector's rules fire on the files here, both false positives:
+#
+# P2, Hidden Instructions, fires on the begin and end comment lines that fence
+# each generated part of SKILL.md (the contract skill's part fences). A fence
+# names its part and nothing else; the text between two fences is the skill's
+# ordinary, visible instructions. Review holds SKILL.md for P2.
+#
+# EA2, Autonomous Decision Making, fires on the phrase "without checking" in
+# SKILL.md and references/CONTRACT.md, inside the sentence describing what
+# so-so output looks like ("rubber-stamps the current plan without checking
+# ground truth"). It warns against acting without checking ground truth; it
+# does not tell an agent to act without asking. Each EA2 entry narrows to its
+# file and the exact matched phrase "without checking".
+#
+# Nothing here was reworded to satisfy a pattern matcher.
+#
+# The repository this skill comes from carries the same rules at its root,
+# rule-wide, for a scan of the whole repository. `node scripts/check.mjs` holds
+# each repeated entry to the root's exact reason and allows a narrower scope.
+
+version: 2
+fingerprints: []
+
+rules:
+  - rule_id: "P2"
+    file: "SKILL.md"
+    reason: "False positive, two kinds. The rule reads get inside any HTML comment with no word boundary, so the word together in a page-template comment about two buttons wrapping as one group matches it; those comments are notes on layout for a maintainer, and no agent reads the rendered page as instructions. And the contract skill's part fences: one begin and one end comment line around each generated part of a SKILL.md, naming the part so an amendment can regenerate it alone. The fence holds a part's name and nothing else, and the text between two fences is the skill's ordinary, visible instructions."
+  - rule_id: "EA2"
+    file: "SKILL.md"
+    message: "without checking"
+    reason: "False positive. Texts that describe what an agent may do on its own and give no such instruction: the why text on an edge in an example box file, which a renderer prints for a reader; the labels, headings and comments in a format check, its bindings and its README that name the settings the check warns on because they let an agent act without asking; a step that lists unconfirmed drafts as Proposed without asking about each one, which keeps them unconfirmed until the person agrees; eagle-eye's rule that when the person asks for the box by name, it builds the box without asking again, because the request is the go-ahead; head-chef's cleanup, which at levels 1 and 2 acts at once on the owner's words naming each session, without a second yes; and head-chef's level 3, which acts toward a goal without a per-act word once a press of the slider or the level command sets level 3, and follows the owner's user-level instructions file for what waits: that part is no false positive, and is accepted on the owner's word (2026-10-28; reworded on 2026-11-04 for a press or a level command that sets level 3 at once, on the owner's word, relayed by the lead). And head-chef's README, which tells the owner that a session it starts takes its model and effort on the command line, so there is no approval card to accept: it describes the start the owner asks for, and the head chef starts a session only on the owner's ask, or toward a goal of the owner's that names the work. And the contract skill's README, which tells the person that the skill writes its interview scratch files and renders the hiring page without asking: that part is no false positive, and is accepted on the owner's word (GRIM-49, 2026-11-22), since those are the skill's own scratch files on the person's machine. None of the rest tells an agent to act without the person's say-so."
+  - rule_id: "EA2"
+    file: "references/CONTRACT.md"
+    message: "without checking"
+    reason: "False positive. Texts that describe what an agent may do on its own and give no such instruction: the why text on an edge in an example box file, which a renderer prints for a reader; the labels, headings and comments in a format check, its bindings and its README that name the settings the check warns on because they let an agent act without asking; a step that lists unconfirmed drafts as Proposed without asking about each one, which keeps them unconfirmed until the person agrees; eagle-eye's rule that when the person asks for the box by name, it builds the box without asking again, because the request is the go-ahead; head-chef's cleanup, which at levels 1 and 2 acts at once on the owner's words naming each session, without a second yes; and head-chef's level 3, which acts toward a goal without a per-act word once a press of the slider or the level command sets level 3, and follows the owner's user-level instructions file for what waits: that part is no false positive, and is accepted on the owner's word (2026-10-28; reworded on 2026-11-04 for a press or a level command that sets level 3 at once, on the owner's word, relayed by the lead). And head-chef's README, which tells the owner that a session it starts takes its model and effort on the command line, so there is no approval card to accept: it describes the start the owner asks for, and the head chef starts a session only on the owner's ask, or toward a goal of the owner's that names the work. And the contract skill's README, which tells the person that the skill writes its interview scratch files and renders the hiring page without asking: that part is no false positive, and is accepted on the owner's word (GRIM-49, 2026-11-22), since those are the skill's own scratch files on the person's machine. None of the rest tells an agent to act without the person's say-so."
