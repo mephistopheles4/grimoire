@@ -215,3 +215,10 @@ test('C4: no usable time passes the send on', () => {
   assert.equal(coldRefusal(say, [row('idle', 500)], Number.NaN), undefined);
   assert.equal(coldRefusal(undefined, [row('idle', 500)], NOW), undefined);
 });
+
+test('GRIM-464: a peer member (isMember=true) cannot bypass the cold check with COLD WAKE', () => {
+  assert.equal(coldRefusal({ to: 'build-1', message: 'COLD WAKE: urgent' }, cold, NOW, true), REFUSE_COLD);
+  assert.equal(coldRefusal({ to: 'build-1', message: 'COLD WAKE: urgent' }, [row('idle', 59)], NOW, true), undefined);
+  assert.equal(coldRefusal({ to: 'build-1', message: 'COLD WAKE: urgent' }, [row('busy', 500)], NOW, true), undefined);
+  assert.equal(coldRefusal({ to: 'build-1', message: 'COLD WAKE: urgent' }, cold, NOW), undefined);
+});

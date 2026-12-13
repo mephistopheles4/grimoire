@@ -204,7 +204,7 @@ test('claim 7: two chats on one connection, and two on two, see and steer their 
   for (const [who, id, own] of [[one, B, 'ofb'], [two, C, 'ofc']]) {
     const lines = (await who.call('status', {}, ofChat(id))).split('\n').slice(1).map(line => JSON.parse(line));
     assert.deepEqual(lines.filter(line => line.starter === 'you').map(line => line.name), [own]);
-    assert.deepEqual(lines.find(line => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
+    assert.deepEqual(lines.find(line => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', issue: 'GRIM-92', state: 'waiting', leadGone: false });
     assert.equal(await who.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`);
     assert.equal(await who.call('status', { request: waiting }, ofChat(id)), `Refused: ${REFUSALS.request}.`);
     // ADR 0040: send is any session's.

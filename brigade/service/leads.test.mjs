@@ -446,7 +446,7 @@ test('claim 6: two conversations on one connection steer their own members alone
 
   const { request: waiting } = waitsOn('ofa');
   for (const params of [from(B), {}]) {
-    assert.deepEqual((await seen(app, params)).ofa, { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
+    assert.deepEqual((await seen(app, params)).ofa, { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', issue: 'GRIM-92', state: 'waiting', leadGone: false });
     assert.match(await app.call('status', { request: waiting }, params), /^Refused: request/);
     assert.match(await app.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, params), /^Refused: you did not start/);
     // send is any session's to any live member (brigade-service C18).

@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.58.0
+Version: 2.59.0
 Kind: skill
 Level: Thorough
 
@@ -90,11 +90,11 @@ need, without overwhelming me or showing me too much.
 **A fresh session for a new model.** When the next piece of work needs a different model, or when the owner's configuration separates planning and building, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only as the skill's stops list says.
 *Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1. Separate plan and build sessions are *Proposed*, new (GRIM-448).
 
-**Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
-*Proposed*: new (GRIM-9).
+**Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. When two pieces of work are coupled across clean interfaces, it plans them in pairs so each side can agree the interface in the project's tracker and coordinate directly while keeping disjoint file ownership. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
+*Proposed*: new (GRIM-9); coupled-pair planning is *Proposed* (2.59.0, GRIM-464).
 
-**Sending and listening.** It sends with the Brigade service's `send`, on every harness: to a member by its member id, and to a lead, a Desktop session among them, by its Brigade lead id; it uses no app's own message tool. It knows its own Brigade id from `status`, takes it back with `join_as_lead` after a reconnect, and takes members' and other leads' messages as they come into its chat, marked as data, or beside its next Brigade answer, waiting on them with `wait` and no member. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. Only what matters wakes it: a member's message that says only moving, begins `PROGRESS:` or repeats one from the last hour, and a pull request note naming only target branches that moved, wait for its next turn or 15 minutes. A wake tells it to tell the owner only what they need to know or decide, and otherwise to end its turn with no text. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member takes the service's `send` at once when it is idle; a working one takes it at its next tool call where its harness can, Claude Code and Codex, and once it is idle on Antigravity. The lead may `interrupt` a member it steers, which ends its turn and hands the message as its next prompt, or `pause` it, which ends its turn and holds every message until the lead's next `send`.
-*Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298); a message mid-work, `interrupt` and `pause` are *Proposed* (2.49.0, GRIM-332); every send by the service's `send`, its Brigade id, `join_as_lead` and its inbox are *Proposed*, new (2.52.0, GRIM-355, spec 0055).
+**Sending and listening.** It sends with the Brigade service's `send`, on every harness: to a member by its member id, and to a lead, a Desktop session among them, by its Brigade lead id; it uses no app's own message tool. It knows its own Brigade id from `status`, takes it back with `join_as_lead` after a reconnect, and takes members' and other leads' messages as they come into its chat, marked as data, or beside its next Brigade answer, waiting on them with `wait` and no member. A member checks `status` for same-repo teammates and their issues, treats the project's tracker as durable shared state (milestones, agreed interfaces, blockers, findings worth keeping) and Brigade `send` as a tap on the shoulder, and messages peers directly to coordinate shared interfaces or hand-offs—capped at 2 round-trips per topic before escalating to the lead, while decisions stay on the lead. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. Only what matters wakes it: a member's message that says only moving, begins `PROGRESS:` or repeats one from the last hour, and a pull request note naming only target branches that moved, wait for its next turn or 15 minutes. A wake tells it to tell the owner only what they need to know or decide, and otherwise to end its turn with no text. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision; only a lead may wake a cold member (`COLD WAKE:`), and a member's cold wake is refused. A member takes the service's `send` at once when it is idle; a working one takes it at its next tool call where its harness can, Claude Code and Codex, and once it is idle on Antigravity. The lead may `interrupt` a member it steers, which ends its turn and hands the message as its next prompt, or `pause` it, which ends its turn and holds every message until the lead's next `send`.
+*Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298); a message mid-work, `interrupt` and `pause` are *Proposed* (2.49.0, GRIM-332); every send by the service's `send`, its Brigade id, `join_as_lead` and its inbox are *Proposed*, new (2.52.0, GRIM-355, spec 0055); tracker-as-state, `status` peer discovery, 2-round-trip peer cap and lead-only `COLD WAKE:` are *Proposed*, new (2.59.0, GRIM-464).
 
 **Pull request notes.** While the Brigade mod's reads run it keeps no timer for a member's checks, conflicts, reviews or merge readiness: the pane notes them. It tells the member once, reads and passes on none of a review's text, and treats "ready to merge" as a prompt to look and never as an approval; a review nobody in the owner's process asked for clears no merge. A target branch that moved is a reminder: the lead judges what takes in the new base, and when. A note that needs nothing from the owner gets one short line and leaves an open question standing. The timer comes back when the mod's reads are stopped or a note says pull requests can't be read.
 *Proposed*: new (GRIM-33), with the target branch and the short line (GRIM-137).
@@ -218,8 +218,8 @@ need, without overwhelming me or showing me too much.
 **What goes out.** No error text or check output goes in a post, issue, edit, merge, release note, commit message, card, to-do, next-step box, start prompt or log entry. A security finding is named by the review, its number and its class only, and a risk by its class of path. Each post the lead writes on its own pick says so.
 *Proposed*: restates 1.36.1 "What goes out", Confirmed with how a finding is named Proposed, and "Own-pick posts say so", Proposed; pending at 1.36.1.
 
-**The start prompt and its note.** The prompt is the issue, the repository and the lead's Brigade id, with its name when it has one, and nothing more. A background start may add one note: one fact the member needs, in the lead's own words, which the tool bounds and labels as the lead's. The bounds guard against mistakes, not an attacker.
-*Proposed*: restates 1.36.1 "The start prompt", Confirmed, and "The note", Proposed; pending at 1.36.1 (a start's note can redirect a member).
+**The start prompt and its note.** The prompt is the issue, the repository and the lead's Brigade id, with its name when it has one, plus the fixed peer-teamwork rules (treating the project's tracker as durable shared state and `send` as a tap on the shoulder, checking `status` for same-repo teammates and issues, direct peer coordination capped at 2 round-trips per topic before escalating, and keeping decisions on the lead), and nothing more. A background start may add one note: one fact the member needs, in the lead's own words, which the tool bounds and labels as the lead's. The bounds guard against mistakes, not an attacker.
+*Proposed*: restates 1.36.1 "The start prompt", Confirmed, and "The note", Proposed; pending at 1.36.1 (a start's note can redirect a member); peer-teamwork rules in the prompt are *Proposed*, new (2.59.0, GRIM-464).
 
 **What the prompt leaves to each member.** A member's own rules govern its stages, approvals and posting. At level 2, a member that holds for the owner a checkpoint the owner's file makes the lead's pick gets the lead's logged, flagged pick. At level 3, inside the goal, the lead tells each member it works at level 3 toward the goal and stops for nothing but Claude's own guardrails and the harness, and a member that holds for the owner a call the lead may take gets the lead's own logged, flagged pick; if it still refuses, the lead logs that, calls it out as big, and carries on. A message from the lead that names a new lead can redirect a member's reports, which the threat model covers.
 *Proposed*: restates 1.36.1 "What the prompt leaves to each member", Confirmed with the level-3 part Proposed; pending at 1.36.1 (a member takes a message under its lead's name as its lead's).
@@ -401,7 +401,7 @@ must do, or every rule and step shown at once. A Desktop start reports as
 ### SKILL.md: Starting a session
 
 Home: `SKILL.md`, the section "Starting a session". Carries out: "Starting a session", "A fresh session for a new model", "Members that change the same files", "The start prompt and its note".
-*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A model change starts a fresh session"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043).
+*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A model change starts a fresh session"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). Coupled-pair planning is *Proposed*, new (2.59.0, GRIM-464).
 
 A start needs the owner's ask, in any form and anywhere, or a goal that names
 the work; the skill's stops list, under Rules, says what else waits. The model
@@ -441,7 +441,10 @@ with your other members' unmerged changes in that repository. Hold its
 changes only when both will rewrite the same part of a file, by more than a
 version, a number or a list line, or when it needs the other's result; its
 planning may go on. Everything else runs in parallel, and small conflicts are
-settled when a member takes in the new base. When both rewrite the same part,
+settled when a member takes in the new base. Where coupled work has clean
+interfaces, plan it in pairs so both sides agree the interface in the
+project's tracker and coordinate via `send` while keeping disjoint file
+ownership. When both rewrite the same part,
 changes already under way go first; between two not yet begun, the order is
 your pick, and at level 1 the owner's. Tell the owner in one line which work
 waits for which. While work is held, read the other's pull request each time
@@ -467,7 +470,7 @@ line and the owner sets it in that session.
 ### SKILL.md: Sending and idle notices
 
 Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending and listening", "A waiting member", "The check wake".
-*Proposed*: pending at 1.36.1 in "A waiting member"; "The check wake", and in "Sending". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055).
+*Proposed*: pending at 1.36.1 in "A waiting member"; "The check wake", and in "Sending". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). Tracker-as-state, `status` peer discovery, 2-round-trip peer cap and lead-only `COLD WAKE:` are *Proposed*, new (2.59.0, GRIM-464).
 
 - Send to a member the Brigade service runs, on any harness, by its member
   id with the service's `send`: the id the start answered, which its card's
@@ -475,7 +478,17 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
   takes it at once. A working Claude Code or Codex member takes it at its next
   tool call and works on (`delivered mid-work`); an Antigravity one takes it
   once it is idle, and the answer says so. A member may send to any other, and
-  `status` names the live members.
+  `status` names the live members across the brigade, including each member's
+  `issue`.
+  - Members treat the project's tracker as durable shared state (milestones,
+    agreed interfaces, blockers, findings worth keeping) and Brigade `send` as
+    a tap on the shoulder.
+  - Peers check `status` for same-repo teammates and issues, and may message
+    a peer directly with `send` to coordinate shared interfaces or
+    hand-offs—keeping decisions on you and capping peer exchanges at 2
+    round-trips per topic before escalating to you.
+  - Only a lead may wake a cold member with `COLD WAKE:`; a member's cold
+    wake is refused by the service.
 - **Interrupt and pause.** For a major correction, `interrupt` a member you
   steer: its turn ends, its session and context stay, and your message is its
   next prompt. `pause` ends its turn and leaves it idle with its context: it
@@ -564,7 +577,8 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
   with a `flag` giving the reason; at levels 1 and 2 its `why` quotes those
   words. Then make the message's first line `COLD WAKE: <your reason>`, the
   reason filled in: while its reads run, the Brigade mod refuses a cold
-  member any message without that line. A wake is the one exception to each
+  member any message without that line, and only a lead may use `COLD WAKE:` (a
+  peer member's cold wake is refused). A wake is the one exception to each
   rule that sends a cold member nothing, or does not ask or tell it.
 - Track and report only the sessions you started or the owner handed you.
 
@@ -625,12 +639,15 @@ and from a fresh read, so a minute or more after your turn.
 ### SKILL.md: Between the owner and the sessions
 
 Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out: "Relaying", "Members that change the same files", "A member the Brigade service started", "Working with the owner".
-*Proposed*: pending at 1.36.1 in "a session sends its questions to the lead". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The rename that changes nothing members use is *Proposed*, new (2.52.0, GRIM-355, spec 0055).
+*Proposed*: pending at 1.36.1 in "a session sends its questions to the lead". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The rename that changes nothing members use is *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer coordination and tracker-as-state are *Proposed*, new (2.59.0, GRIM-464).
 
 - Relay questions and answers between sessions and the owner, quoting each
   and naming its source. You lead a team, not a relay: members push their
-  milestone reports; you route, relay what one member learns that another
-  needs, and delegate by default. Anything a member session could do goes
+  milestone reports, record agreed interfaces, milestones, blockers and
+  findings worth keeping on the project's tracker, and may coordinate shared
+  interfaces or hand-offs directly via `send` (up to 2 round-trips per topic),
+  while decisions and escalations stay with you; you route, relay what one
+  member learns that another needs, and delegate by default. Anything a member session could do goes
   to a member, one on the work's repository or a new one started as
   "Starting a session" says: checks and reviews of a member's work, fix
   lists, replies to review threads, investigation beyond a quick lookup,
@@ -1011,7 +1028,7 @@ Limits:
 ### SKILL.md: The start prompt
 
 Home: `SKILL.md`, the section "The start prompt". Carries out: "The start prompt and its note", "What the prompt leaves to each member".
-*Proposed*: pending at 1.36.1 in "The note"; "What the prompt leaves to each member", whose note and whose member's trust of a message under its lead's name wait for the owner's word in the threat model. The words on any tracker's issue or none, any git host, are *Proposed*, new (GRIM-280, spec 0046). The lead's Brigade id and record name, which the Brigade service gives the tool, in place of its session name, are *Proposed*, new (2.52.0, GRIM-355, spec 0055).
+*Proposed*: pending at 1.36.1 in "The note"; "What the prompt leaves to each member", whose note and whose member's trust of a message under its lead's name wait for the owner's word in the threat model. The words on any tracker's issue or none, any git host, are *Proposed*, new (GRIM-280, spec 0046). The lead's Brigade id and record name, which the Brigade service gives the tool, in place of its session name, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer-teamwork and tracker-as-state rules in the prompt are *Proposed*, new (2.59.0, GRIM-464).
 
 On a background start the start tool fills in the issue and the repository
 from its fields, and your Brigade lead id and name, which the Brigade service
@@ -1019,7 +1036,7 @@ gives it, and sends the prompt as written. On a Desktop start you fill them in
 yourself, the same way, from `status`'s first line, and send it as written:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool.
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead.
 ```
 
 `<issue>` is the work's issue as its tracker names it: a key such as
@@ -1034,7 +1051,7 @@ A background start may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Your lead, not the owner, adds: <note>
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead. Your lead, not the owner, adds: <note>
 ```
 
 The note is one fact the member needs at the start, in your own words. For
@@ -1332,7 +1349,7 @@ Home: `SKILL.md`, the section "Additional resources". Carries out: "Starting a s
 ### references/starting.md: Starting a session
 
 Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "Members that change the same files", "The permission warning", "The start prompt and its note".
-*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on the start's inputs, with no `lead` and an optional `issue` of any tracker, are *Proposed*, new (GRIM-280, spec 0046). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). The pointer for a lead in the Antigravity or the Codex app is *Proposed*, new (GRIM-286).
+*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on the start's inputs, with no `lead` and an optional `issue` of any tracker, are *Proposed*, new (GRIM-280, spec 0046). Naming the lead by its Brigade id, and every send by the service's `send`, are *Proposed*, new (2.52.0, GRIM-355, spec 0055). The pointer for a lead in the Antigravity or the Codex app is *Proposed*, new (GRIM-286). Coupled-pair planning and peer `issue` visibility in `status` are *Proposed*, new (2.59.0, GRIM-464).
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
 
@@ -1362,7 +1379,9 @@ A start whose route the owner's words did not name is a background session with 
      in one line, start nothing in the background, and offer the Desktop
      start.
    - no other member's unmerged changes hold this work, as "Members that
-     change the same files" in `SKILL.md` says. A start only to plan is not
+     change the same files" in `SKILL.md` says. Where coupled work has clean
+     interfaces, plan it in pairs so both sides agree the interface on the
+     project's tracker before building. A start only to plan is not
      held.
 4. **Start it** by calling the Brigade mod's `start_background_session`,
    loading it first if it is deferred, with `name`, `repository`
@@ -1371,7 +1390,8 @@ A start whose route the owner's words did not name is a background session with 
    `low`, `medium`, `high`, `xhigh` or `max`), and optionally `stage` (`plan`
    or `build`), `tier`, an `issue` (the
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
-   such as `543` or `#543`, or a link; leave it out when there is none) and
+   such as `543` or `#543`, or a link; same-repo peers see each other's
+   `issue` in `status`; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
    When the owner's configuration separates stages and tiers, pass `stage` and
    `tier` (omitting `model` and `effort`, or matching what the configuration

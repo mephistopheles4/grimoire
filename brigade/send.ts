@@ -149,23 +149,23 @@ const wakes = (call: unknown): boolean => {
   return typeof m === 'string' && WAKE.test(m)
 }
 
-/** The refusal for a lead's send, or undefined to pass it on. Only a call that
- *  carries a message with no wake line to a session name, bare or with its ref,
- *  is judged: it is refused when the session files' rows hold exactly one row
- *  with that name (in another letter case when none is spelled as sent), its status is
- *  `idle` and its update time is more than `COLD_MS` before `now`. No rows (the
- *  folder was not read), no row or two for the name, no update time, or one
- *  more than `AHEAD_MS` ahead of `now` (as matchRows reads it) is no
- *  judgment. */
+/** The refusal for a lead's or member's send, or undefined to pass it on. Only a call that
+ *  carries a message (with no wake line when `isMember` is false; a member's wake line never bypasses
+ *  the check) to a session name, bare or with its ref, is judged: it is refused when the session files'
+ *  rows hold exactly one row with that name (in another letter case when none is spelled as sent), its
+ *  status is `idle` and its update time is more than `COLD_MS` before `now`. No rows (the folder was
+ *  not read), no row or two for the name, no update time, or one more than `AHEAD_MS` ahead of `now`
+ *  (as matchRows reads it) is no judgment. */
 export const coldRefusal = (
   call: unknown,
   rows: readonly { name: string; status: string; updatedAt?: number }[] | undefined,
   now: number,
+  isMember = false,
 ): string | undefined => {
   const sent = typeof call === 'object' && call !== null ? (call as { to?: unknown }).to : undefined
   // A name sent with its ref is judged by the name.
   const to = typeof sent === 'string' ? sent.replace(/\s*\[[^\]]*\]\s*$/, '').trim() : sent
-  if (!needsListing(to) || !sendsMessage(call) || wakes(call) || rows === undefined || !Number.isFinite(now)) return undefined
+  if (!needsListing(to) || !sendsMessage(call) || (!isMember && wakes(call)) || rows === undefined || !Number.isFinite(now)) return undefined
   const exact = rows.filter(r => r.name === to)
   const named = exact.length > 0 ? exact : rows.filter(r => r.name.toLowerCase() === to.toLowerCase())
   const only = named.length === 1 ? named[0] : undefined

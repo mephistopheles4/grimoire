@@ -47,7 +47,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C9.** A member is taken over only once its lead has gone, and a lead whose connection restarted is told once which members it can take back. A service that has ended writes no more to a record. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L349), "a member is taken over only once its lead has gone, by a logged call, and then…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L390), "a lead whose connection restarted is told once, by name, which members it can…" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L753), "GRIM-453: a service that has closed writes no more to a record, which the next service may have written".
 
-**C10.** `status` shows a lead its own members in full and other live members barely. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L948), "status shows a lead its own members in full, others barely, and a member…".
+**C10.** `status` shows a lead its own members in full and other live members with `name`, `harness`, `repository`, `issue`, `state` and `leadGone`. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L948), "status shows a lead its own members in full, others barely, and a member…".
 
 **C11.** In Codex, two chats on one connection each see and steer their own members alone, and a call without the chat's model marks is refused every tool but the code tools. Test: [`brigade/service/codex.test.mjs`](../../../brigade/service/codex.test.mjs#L193), "two chats on one connection, and two on two, see and steer their own members alone" · [`brigade/service/codex.test.mjs`](../../../brigade/service/codex.test.mjs#L176), "a call that lacks one mark of the chat's model, or has one of something else…".
 
@@ -87,7 +87,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1000), "any session sends to any live member, whose first line names the sender…".
 
-**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only with the cold-wake line. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L972), "messages to a working member are held in order, the 21st is refused, and an idle…".
+**C19.** Messages to a working member are held in order, the 21st is refused, and a member idle for an hour takes a send only from a lead with the cold-wake line (a peer member's `COLD WAKE:` is refused). Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L972), "messages to a working member are held in order, the 21st is refused, and an idle…" · [`tests/brigade-send.test.mjs`](../../../tests/brigade-send.test.mjs).
 
 **C20.** Past the hourly wake cap another member's message waits and its sender is told, while a lead's goes at once. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1025), "past the cap another member's message waits and its sender is told, a lead's…".
 
