@@ -16,6 +16,8 @@
   <a href="skills/eagle-eye"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/eagle-eye/eagle-eye-sigil-dark.svg"><img src="docs/brand/eagle-eye/eagle-eye-sigil-light.svg" width="112" alt="eagle-eye"></picture></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="skills/groundtrack"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/groundtrack/groundtrack-sigil-dark.svg"><img src="docs/brand/groundtrack/groundtrack-sigil-light.svg" width="112" alt="groundtrack"></picture></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="skills/oracle"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/oracle/oracle-sigil-dark.svg"><img src="docs/brand/oracle/oracle-sigil-light.svg" width="112" alt="oracle"></picture></a>
 </p>
 
 ---
@@ -54,6 +56,15 @@ See the shape of a plan or a finished piece of work, meaning what calls what, wh
 can break and what it needs, before you trust it. **Live:
 [a pull request, stepped through][track-demo]**, and
 [a larger one with 88 nodes][track-complex]. More in [its README](skills/groundtrack).
+
+### <img src="docs/brand/oracle/oracle-mark-solid.svg" width="32" align="absmiddle" alt=""> [oracle](skills/oracle)
+
+**A calm place to hold the big picture.**
+
+A read-only thinking and queueing partner that checks primary sources directly,
+surfaces priority drift or wasted effort, and sends rare 1-to-2 line nudges to a
+`head-chef` brigade when it drifts or stalls—working standalone or alongside a
+brigade. More in [its README](skills/oracle).
 
 ## The whole grimoire, for power users
 
@@ -102,11 +113,11 @@ npx skills@latest add mephistopheles4/grimoire
 
 [`skills`](https://github.com/vercel-labs/skills) is Vercel's installer. It asks
 which skills you want and which agents to put them in, then copies each skill's
-whole folder, scripts included. For the light half, pick contract, eagle-eye and
-groundtrack, or name them up front:
+whole folder, scripts included. For the light half, pick contract, eagle-eye,
+groundtrack and oracle, or name them up front:
 
 ```bash
-npx skills@latest add mephistopheles4/grimoire --skill contract --skill eagle-eye --skill groundtrack
+npx skills@latest add mephistopheles4/grimoire --skill contract --skill eagle-eye --skill groundtrack --skill oracle
 ```
 
 head-chef and incantation install this way too, but only as skill folders: you get
@@ -124,6 +135,7 @@ cp -r grimoire/skills/head-chef ~/.claude/skills/
 cp -r grimoire/skills/contract ~/.claude/skills/
 cp -r grimoire/skills/eagle-eye ~/.claude/skills/
 cp -r grimoire/skills/groundtrack ~/.claude/skills/
+cp -r grimoire/skills/oracle ~/.claude/skills/
 ```
 
 **Pinned to one commit**, if you want a copy that changes only when you choose.
@@ -141,7 +153,7 @@ plugin install, and a copy made by `skills`.
 
 Every route gives you each skill's folder, with its `SKILL.md` and its scripts.
 Each skill has its own README, and that is where it is documented. head-chef,
-contract and eagle-eye also carry the `CONTRACT.md` their `SKILL.md` is generated
+contract, eagle-eye and oracle also carry the `CONTRACT.md` their `SKILL.md` is generated
 from.
 
 ### Install the whole grimoire

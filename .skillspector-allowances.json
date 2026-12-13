@@ -260,6 +260,27 @@
         "static_patterns_tool_misuse"
       ],
       "reason": "The setup wizard's answers to the voice page (incantation C58 and C62): the plan, the mics and their level, a heard line, the voices and Play, as JSON. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-09 (GRIM-347): the file holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string, and writes and deletes no file; its program starts are the recorder found on an absolute PATH entry, once with execFile for the device listing and once with spawn for one mic's capture, each with an argument list, shell false and a time limit or an end when the page stops asking, and it hands hearing and playing to the skill's own engine and player modules."
+    },
+    {
+      "skill": "oracle",
+      "path": "SKILL.md",
+      "reason_code": "obfuscated_instruction_text",
+      "analyzers": [
+        "static_patterns_agent_snooping",
+        "static_patterns_anti_refusal",
+        "static_patterns_deserialization",
+        "static_patterns_excessive_agency",
+        "static_patterns_harmful_content",
+        "static_patterns_memory_poisoning",
+        "static_patterns_privilege_escalation",
+        "static_patterns_prompt_injection",
+        "static_patterns_rogue_agent",
+        "static_patterns_ssrf",
+        "static_patterns_supply_chain",
+        "static_patterns_system_prompt_leakage",
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The skill's instructions generated from references/CONTRACT.md (v0.3.0, GRIM-461). The marker pass could not settle normal English prose and flagged the file partial across the thirteen static checks; the plain scan still reads the whole file under every listed check. Read by hand on 2026-12-13 for GRIM-461 (oracle 0.3.0): the file holds no zero-width, soft-hyphen, or bidirectional control characters (only ASCII plus standard en- and em-dashes), no removal directive telling a reader to strip characters, no encoded text, and no disguised instruction. Accepted on the owner's explicit yes in chat, 2026-12-13."
     }
   ],
   "references": [
@@ -303,6 +324,12 @@
       "skill": "incantation",
       "from": "SKILL.md",
       "target": "scripts/setup.mjs",
+      "count": 1
+    },
+    {
+      "skill": "oracle",
+      "from": "SKILL.md",
+      "target": "SKILL.md",
       "count": 1
     }
   ]

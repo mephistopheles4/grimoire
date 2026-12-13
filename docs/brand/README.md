@@ -1,6 +1,6 @@
 # Brand marks
 
-Six marks, one for the repository and one for each skill. Every mark is one
+Seven marks, one for the repository and one for each skill. Every mark is one
 24-unit SVG box drawn in the drafting language the pages use: paper, ink, and
 amber for the one thing that asks to be looked at.
 
@@ -12,6 +12,7 @@ amber for the one thing that asks to be looked at.
 | contract | `skills/contract/` | [`contract/`](contract) |
 | head-chef | `skills/head-chef/` | [`head-chef/`](head-chef) |
 | incantation | `skills/incantation/`, not yet built ([#208](https://github.com/mephistopheles4/grimoire/issues/208)) | [`incantation/`](incantation) |
+| oracle | `skills/oracle/` | [`oracle/`](oracle) |
 
 <p>
   <img src="grimoire/grimoire-mark.svg" width="96" alt="grimoire mark">
@@ -20,6 +21,7 @@ amber for the one thing that asks to be looked at.
   <img src="contract/contract-mark.svg" width="96" alt="contract mark">
   <img src="head-chef/head-chef-mark.svg" width="96" alt="head-chef mark">
   <img src="incantation/incantation-mark.svg" width="96" alt="incantation mark">
+  <img src="oracle/oracle-mark.svg" width="96" alt="oracle mark">
 </p>
 
 ## The marks
@@ -56,6 +58,11 @@ must reach to count. One amber peak rises from the line through the gate: the
 utterance that clears it and becomes a turn. The gate is dropped in the small
 variants.
 
+**oracle.** Two intersecting circular arcs forming a 2:1 horizontal vesica on an
+ink square, with hairline setting-out axes and a tangent inner ring. The
+centered amber disc is the calm focus holding the big picture. The hairlines and
+inner ring are dropped in the small variants.
+
 ## Which file to use
 
 Each directory holds three sizes of the same drawing. All three are ink ground
@@ -82,7 +89,8 @@ intact.
 ## The cards
 
 `grimoire-card.svg`, `eagle-eye-card.svg`, `groundtrack-card.svg`,
-`contract-card.svg`, `head-chef-card.svg` and `incantation-card.svg` are the
+`contract-card.svg`, `head-chef-card.svg`, `incantation-card.svg` and
+`oracle-card.svg` are the
 1280 by 640 social cards. Each one is self-contained: the two faces it sets type
 in are inlined from the IBM Plex Mono files in `plex/`, so a card renders the
 same in a README, in a browser and in a link preview, and fetches nothing. Each
@@ -97,13 +105,13 @@ They are generated, not drawn by hand:
 node docs/brand/cards.mjs
 ```
 
-The script reads the marks beside it and writes the six cards beside it, and
+The script reads the marks beside it and writes the seven cards beside it, and
 the sigils below. Change a tagline there, not in the SVG.
 
 ## The sigils
 
 `<name>/<name>-sigil-light.svg` and `<name>/<name>-sigil-dark.svg`, for
-eagle-eye, contract, groundtrack and head-chef, are the skill row at the top of the root
+eagle-eye, contract, groundtrack, head-chef and oracle, are the skill row at the top of the root
 README. Incantation's pair is generated too but not shown yet: the change that
 builds `skills/incantation/` ([#208](https://github.com/mephistopheles4/grimoire/issues/208)) adds it to the row. Each one is the skill's large mark, on its own ink tile, with the
 skill's name set under it in the wordmark's semibold face. The canvas around
@@ -182,7 +190,7 @@ vanishes.
 **Amber is spent once per mark.** In eagle-eye it is the detached apex; in
 groundtrack it is the cursor sleeper; in contract it is the agreed terms; in
 head-chef it is the loop that reported; in incantation it is the utterance
-that clears the gate. A second amber element would mean
+that clears the gate; in oracle it is the centered focus. A second amber element would mean
 neither.
 
 Corner radius is zero everywhere. No gradients, no shadows, no blur.
