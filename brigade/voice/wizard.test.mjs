@@ -50,7 +50,9 @@ function wizard(answers) {
   };
   return { it, calls, delays, tick, frame, shown: () => textOf(shown) };
 }
-const settle = () => new Promise(done => setTimeout(done, 5));
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await new Promise(done => setImmediate(done));
+};
 
 /** All the words a drawing holds, and its nodes, as a person would see and press them. */
 const textOf = node => (typeof node === 'string' ? node : node ? node.kids.map(textOf).join(' ') : '');

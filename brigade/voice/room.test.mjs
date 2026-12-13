@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { fakeCertificate } from '../service/fake-certificate.mjs';
 import { HOST_LOCK, openHostLock } from '../service/phone.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
+import { until } from '../service/wait.mjs';
 import { openRoom } from './room.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
@@ -150,9 +151,8 @@ test('the room\'s errors are fixed words: no error text, address, port, path, na
   const { room: made, told } = await room({ load: async () => { throw new Error(secret); }, recheckMs: 20 });
   // The owner's press fails; each recheck after it fails too, and goes to stderr in fixed words.
   await made.multiplayer({ isOn: true }).catch(() => {});
-  await new Promise(done => setTimeout(done, 150));
+  await until(() => told.failed.length > 0, 'a failed recheck is told');
   made.access().close();
-  assert.ok(told.failed.length > 0, 'a failed recheck is told');
   for (const line of told.failed) {
     assert.match(line, /^phone room: (a call failed|a check failed|it did not close cleanly)$/, line);
   }

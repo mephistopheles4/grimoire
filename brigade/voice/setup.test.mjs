@@ -6,11 +6,11 @@ import assert from 'node:assert/strict';
 import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS, SETUP_INPUTS } from './setup.ts';
 import { OPENED, PAGE_TOOLS, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mjs';
+import { until } from '../service/wait.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const STAMP = '0123456789abcdef';
 const MICS = { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }, { index: 1, name: 'Headset Mic Two' }], kept: 1 };
-const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 /** setup.mjs as a fake: each act's answer, and every run it was asked for. */
 function fakeSetup(answers = {}) {
@@ -97,8 +97,7 @@ test('incantation C62: level keeps one capture of the mic named while the page a
   assert.equal(fake.starts.length, 1, 'one capture while the page asks');
   assert.deepEqual(fake.starts[0].args, ['wizard', 'level', '1', STAMP]);
   clock += LEVEL_IDLE_MS + 1;
-  await sleep(600);
-  assert.ok(fake.starts[0].stdinEnded && fake.starts[0].stopped, 'the capture ended when the page stopped asking');
+  await until(() => fake.starts[0].stdinEnded && fake.starts[0].stopped, 'the capture ended when the page stopped asking');
   // Another mic ends the first capture at once.
   await ask();
   await setup.answer({ act: 'level', mic: '0', stamp: STAMP });
@@ -177,7 +176,7 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
   const waiting = ask('0');
   let answered;
   void waiting.then(got => (answered = got));
-  await sleep(20);
+  await new Promise(done => setImmediate(done));
   assert.equal(answered, undefined, 'no newer digit yet');
   fake.starts[0].line('{"digits":"000000000000000000000004"}');
   assert.deepEqual(await waiting, { data: { digits: '000000000000000000000004', seq: 1, live: true } });

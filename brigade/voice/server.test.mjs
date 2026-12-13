@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
+import { until } from '../service/wait.mjs';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
@@ -1242,8 +1243,7 @@ test('the room opens on the starter page\'s press, gives no join code, tells the
     await page.stop();
     await settle();
     await page.view();
-    for (let n = 0; n < 50 && existsSync(join(folder, 'phone-host.lock')); n++) await new Promise(done => setTimeout(done, 20));
-    assert.equal(existsSync(join(folder, 'phone-host.lock')), false, 'voice stopping closed the room and let the lock go');
+    await until(() => !existsSync(join(folder, 'phone-host.lock')), 'voice stopping closed the room and let the lock go', 10000, 20);
     app.close();
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -1419,7 +1419,7 @@ test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s
     assert.ok((await page.call('voice_mute', { act: 'mute' })).data, 'it mutes as the PC\'s page does');
     await page.call('voice_stop');
     await settle();
-    for (let n = 0; n < 50 && (await page.call('voice_view').then(() => true, () => false)); n++) await new Promise(done => setTimeout(done, 20));
+    await until(() => page.call('voice_view').then(() => false, () => true), 'pop-out closes after Stop', 10000, 20);
     await assert.rejects(page.call('voice_view'), 'its Stop ends voice, and the pop-out with it: the next voice needs a new press');
   } finally {
     await app.close();

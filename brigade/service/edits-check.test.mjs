@@ -15,6 +15,7 @@ import { installFakes, plantTypescript } from './fake-language-server.mjs';
 import { DEFAULTS, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mjs';
+import { until } from './wait.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -149,7 +150,7 @@ test('claim 5: after a check, and after one that was late or failed with the old
   assert.equal(await edit('a.ts', OLD), undefined);
   renameSync(path('a.ts'), path('away'));
   release();
-  // Nothing says when that has failed.
+  // wall-clock: nothing reports when restoring a moved file fails; wait past the async restore.
   await new Promise(done => setTimeout(done, 300));
   renameSync(path('away'), path('a.ts'));
   assert.deepEqual(await problems(), [bad('a.ts', 1)]);
@@ -214,7 +215,7 @@ test('claim 7: the call before an edit does not wait for a language server', asy
 test('claim 7: the call before an edit starts the language server', async () => {
   write({ 'a.ts': OLD });
   await before('a.ts');
-  for (const end = Date.now() + 20000; !log().some(line => line.root) && Date.now() < end; ) await new Promise(done => setTimeout(done, 20));
+  await until(() => log().some(line => line.root), 'language server started', 20000);
   assert.equal(log().filter(line => line.root).length, 1);
 });
 

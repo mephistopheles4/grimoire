@@ -24,26 +24,6 @@ const SELF = 'tests/test-hygiene.test.mjs';
 // Every unlisted file must have 0 violations. Every listed file must match its exact
 // count so new violations fail immediately and fixes must shrink the list.
 const LEGACY_RATCHET = {
-  // PR 3 (GRIM-311): Brigade service and voice tests
-  'brigade/service/acp.test.mjs': 3,
-  'brigade/service/code-typescript.test.mjs': 2,
-  'brigade/service/code.test.mjs': 3,
-  'brigade/service/codex.test.mjs': 1,
-  'brigade/service/edits-check.test.mjs': 2,
-  'brigade/service/leads.test.mjs': 2,
-  'brigade/service/members.test.mjs': 4,
-  'brigade/service/panel.test.mjs': 8,
-  'brigade/service/phone.test.mjs': 15,
-  'brigade/service/policy.test.mjs': 4,
-  'brigade/service/pulls.test.mjs': 2,
-  'brigade/service/service.test.mjs': 12,
-  'brigade/service/wakes.test.mjs': 1,
-  'brigade/service/web.test.mjs': 9,
-  'brigade/voice/browser.test.mjs': 17,
-  'brigade/voice/room.test.mjs': 1,
-  'brigade/voice/server.test.mjs': 5,
-  'brigade/voice/setup.test.mjs': 3,
-  'brigade/voice/wizard.test.mjs': 1,
   // PR 4 (GRIM-310): Incantation and remaining tests
   'tests/agent-check-guard.test.mjs': 1,
   'tests/brigade-view.test.mjs': 1,
@@ -181,7 +161,7 @@ function scanFile(rel, full) {
   const rawLines = raw.split(/\r?\n/);
   const code = stripStringsAndComments(raw);
   const codeLines = code.split(/\r?\n/);
-  const usesMockTimers = /\bbeforeEach\s*\([^)]*mock\.timers\.enable\s*\(/.test(code);
+  const usesMockTimers = /\bbeforeEach\s*\([^;\n]*mock\.timers\.enable\s*\(/.test(code);
   const issues = [];
 
   for (let i = 0; i < codeLines.length; i++) {

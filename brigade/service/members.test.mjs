@@ -17,6 +17,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
+import { until as wait } from './wait.mjs';
 import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -61,10 +62,7 @@ const ask = (name, fields = {}) => {
   });
   return given;
 };
-async function until(holds) {
-  for (const end = Date.now() + 10000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (holds()) return;
-  assert.fail('timed out');
-}
+const waitFor = holds => wait(holds, 'condition holds', 10000);
 const NOT_YOURS = /^Refused: you did not start that member/;
 const REASON = 'Run the unit tests alone, with npm run unit.';
 const deny = (who, request, reason = REASON) => who.call('answer', { request, decision: 'deny', reason });
@@ -206,7 +204,7 @@ test('S3.6: a member that cannot be handed a message is ended, and a stop that f
   const [deaf, busy, stuck] = ['deaf', 'busy', 'stuck'].map(name => harness.members.get(name));
   deaf.problem = new Error('no pipe');
   await lead.call('send', { member: 'deaf', message: 'x' });
-  await until(() => recordOf('deaf').state === 'failed');
+  await waitFor(() => recordOf('deaf').state === 'failed');
   assert.deepEqual([deaf.stops, recordOf('deaf').reason], [1, 'send']);
   assert.match(await lead.call('stop', { member: 'deaf' }), /^Refused: that member has ended/);
 
@@ -263,7 +261,7 @@ test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, an
   t.mock.timers.tick(90000);
   assert.equal(recordOf('worker').state, 'idle');
   t.mock.timers.tick(60000);
-  for (let tries = 0; recordOf('worker').state === 'idle' && tries < 200; tries++) await new Promise(done => setTimeout(done, 50));
+  await wait(() => recordOf('worker').state !== 'idle', 'worker marked failed after missed heartbeat', 10000);
   assert.deepEqual([recordOf('worker').state, recordOf('worker').reason], ['failed', 'crash']);
   await next.close();
 });
@@ -358,7 +356,7 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   // A lead may go while a start of its own is still under way.
   void run(lead, 'late');
   await lead.close();
-  await until(() => harness.members.has('late') && recordOf('late').leadGone);
+  await waitFor(() => harness.members.has('late') && recordOf('late').leadGone);
   assert.equal(recordOf('worker').leadGone, true);
   assert.equal((await seen(next)).worker.leadGone, true);
   assert.match(await next.call('read', { member: 'worker' }), NOT_YOURS, 'no other call takes a member over');
@@ -393,7 +391,7 @@ test('claim 48: a lead whose connection restarted is told once, by name, which m
   for (const name of ['worker', 'side']) await run(lead, name);
   await run(await connect(at, { folder, member: harness.members.get('worker').id }), 'helper');
   await lead.close();
-  await until(() => ['worker', 'side', 'helper'].every(name => recordOf(name).leadGone));
+  await waitFor(() => ['worker', 'side', 'helper'].every(name => recordOf(name).leadGone));
 
   const next = await asLead();
   const texts = async () => (await next.ask('tools/call', { name: 'status', arguments: {} })).content.map(item => item.text);
@@ -412,7 +410,7 @@ test('claim 48: no member of a conversation or that has ended is named, and only
   await lead.call('stop', { member: 'ended' });
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   await Promise.all([chat.close(), lead.close()]);
-  await until(() => ['of-chat', 'worker'].every(name => recordOf(name).leadGone));
+  await waitFor(() => ['of-chat', 'worker'].every(name => recordOf(name).leadGone));
 
   const texts = async (who, name, args = {}, params = {}) => (await who.ask('tools/call', { ...params, name, arguments: args })).content.map(item => item.text);
   assert.equal((await texts(member, 'status')).length, 1, "a member's own connection");
@@ -477,7 +475,7 @@ test('brigade-service C49: a lead with no conversation takes its id back with jo
   const id = idOf(await lead.call('status'));
   await lead.call('join_as_lead', { name: 'gone-1' });
   await lead.close();
-  await until(() => recordOf('worker').leadGone);
+  await waitFor(() => recordOf('worker').leadGone);
   assert.match(await (await asLead()).call('join_as_lead', { name: 'gone-1' }), /named "gone-1"/, "a lead that left holds no name");
 
   const next = await asLead();
@@ -496,7 +494,7 @@ test('brigade-service C49: a lead whose conversation comes back on a new connect
   await chat.call('start', request({ folder, name: 'of-chat' }), CHAT);
   const id = idOf(await chat.call('status', {}, CHAT));
   await chat.close();
-  await until(() => recordOf('of-chat').leadGone);
+  await waitFor(() => recordOf('of-chat').leadGone);
 
   const again = await asLead();
   assert.equal(idOf(await again.call('status', {}, CHAT)), id);
@@ -1179,9 +1177,9 @@ test('an interrupt while a steer is in flight is never steered, and goes as the 
   let release;
   member.steerHold = new Promise(done => (release = done));
   const first = lead.call('send', { member: 'worker', message: 'm1' });
-  await until(() => member.steerCalls === 1);
+  await waitFor(() => member.steerCalls === 1);
   const urgent = lead.call('interrupt', { member: 'worker', message: 'Major correction.' });
-  await until(() => member.cancels === 1);
+  await waitFor(() => member.cancels === 1);
   release();
   assert.equal(await urgent, INBOX_SAYS.interrupted('worker'));
   assert.equal(await first, INBOX_SAYS.midWork('worker'));
@@ -1244,7 +1242,7 @@ test("brigade-service C36: a member's messages are kept by themselves, and read 
   assert.deepEqual(keptOf('worker').messages, messages);
   events.text(' And on.');
   // While it only writes, they follow within a second or so.
-  await until(() => keptOf('worker').messages[1].text === 'Ready. And on.');
+  await waitFor(() => keptOf('worker').messages[1].text === 'Ready. And on.');
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\n And on\.$/);
 });
 
@@ -1529,7 +1527,7 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.deepEqual(await pane.call('panel_popout', { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
 
   assert.deepEqual(await pane.call('panel_popout', { lead: ONE }), { data: { said: WEB_SAYS.popOut } });
-  await until(() => web.links.length === 2);
+  await waitFor(() => web.links.length === 2);
   const out = await web.signIn();
   assert.equal(out.lead, ONE);
   await assert.rejects(pane.snapshot(), 'the new page ended the one in the pane');
@@ -1650,7 +1648,7 @@ async function withLeft(t) {
   const gone = await asLead();
   for (const name of ['left', 'not-mine']) await run(gone, name);
   await gone.close();
-  await until(() => recordOf('left').leadGone);
+  await waitFor(() => recordOf('left').leadGone);
   return { web };
 }
 
@@ -1895,6 +1893,7 @@ test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, wi
   assert.deepEqual([first.header.schema, first.header.audience, first.autonomy.level], ['brigade.view/1', 'page', 2]);
   const { epoch, version } = first.header;
   const next = lead.look({ page: 'pane', epoch, version });
+  // wall-clock: proves absence — long-poll stays held while no snapshot change arrives.
   assert.equal(await Promise.race([next, sleep(700, 'held')]), 'held');
   await lead.report(ONE, shown({ level: { level: 3, setAt: 4000 } }));
   const second = await next;
@@ -2106,7 +2105,7 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
 
   // A lead that took the member over after it ended may only refuse.
   await lead.close();
-  await until(() => recordOf('worker').leadGone);
+  await waitFor(() => recordOf('worker').leadGone);
   const next = await asLead();
   assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   const late = await asked(await asLead());
@@ -2203,7 +2202,7 @@ test("brigade-service C35: a tie ends with its connection, the lead's stop or re
 
   asker = await tie();
   await asker.close();
-  await until(() => ended() === 3);
+  await waitFor(() => ended() === 3);
 
   asker = await tie();
   await asker.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'again', version: '1' } });
@@ -2212,7 +2211,7 @@ test("brigade-service C35: a tie ends with its connection, the lead's stop or re
   asker = await tie();
   await asker.call('report', { text: 'unread' });
   await lead.close();
-  await until(() => recordOf('worker').leadGone);
+  await waitFor(() => recordOf('worker').leadGone);
   lead = await asLead();
   await lead.call('take_over', { member: 'worker' });
   assert.match(await asker.call('report', {}), /^Refused: Your tie to worker ended/);
@@ -2268,7 +2267,7 @@ test('GRIM-425: a turn that ends on routine text marks its record with the turn 
     events.state('working');
     for (const [i, piece] of pieces.entries()) events.text(piece, i === pieces.length - 1 ? isNewLast : true);
     events.state('idle');
-    await until(() => recordOf('worker').state === 'idle');
+    await waitFor(() => recordOf('worker').state === 'idle');
     return recordOf('worker');
   };
   for (const pieces of [['Looked at it.', 'moving'], ['PROGRESS: tests pass']]) {
@@ -2282,7 +2281,7 @@ test('GRIM-425: a turn that ends on routine text marks its record with the turn 
   const cont = await ends(['PROGRESS: x', ' and more'], false);
   assert.equal(cont.routineEnd, cont.stateAt);
   events.state('working');
-  await until(() => recordOf('worker').state === 'working');
+  await waitFor(() => recordOf('worker').state === 'working');
   assert.equal(recordOf('worker').routineEnd, undefined, 'cleared once it works again');
 });
 
@@ -2295,10 +2294,10 @@ test('GRIM-425: a turn whose last word was a send to its lead marks its record; 
   const { events } = harness.members.get('worker');
   const turn = async (act) => {
     events.state('working');
-    await until(() => recordOf('worker').state === 'working');
+    await waitFor(() => recordOf('worker').state === 'working');
     await act();
     events.state('idle');
-    await until(() => recordOf('worker').state === 'idle');
+    await waitFor(() => recordOf('worker').state === 'idle');
     return recordOf('worker');
   };
   for (const message of ['PROGRESS: step 2', 'Blocked: CI is red.']) {

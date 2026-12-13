@@ -152,6 +152,7 @@ test('claim 4: the page hears within a second that voice started and ended, and 
   await mod({ open: { session: CHAT } });
   const { call, leave } = await signIn();
   const waits = timed(call('voice_next', OFF));
+  // wall-clock: gives voice_next time to park before triggering on() and checking < 1300 ms latency.
   await sleep(300);
   on();
   const [started, ms] = await waits;
@@ -311,6 +312,7 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
   const waits = call('voice_next', OFF).catch(() => 'cut');
+  // wall-clock: gives voice_next time to park before requesting restart.
   await sleep(100);
   const newer = await connect(place, { folder: work });
   const [why, ms] = await timed((newer.restart(), service.done));
@@ -737,7 +739,7 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
 }
 
 const texts = frames => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
-const until = (check, what, ms = 2000) => wait(check, what, ms);
+const waitFor = (check, what, ms = 2000) => wait(check, what, ms);
 
 /** A service with voice on in a Claude Code chat, its page signed in, `pageMic` set, and a listener that knows the page. */
 async function servePageMic() {
@@ -812,17 +814,18 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   const given = await ticket();
   // F1: a ticket, or a refused socket, sends no g; only the open socket does.
   await upgrade(links.at(-1).origin, { ticket: 'x'.repeat(43) });
+  // wall-clock: proves absence — refused WebSocket upgrade sends no g frame to the pipe.
   await sleep(100);
   assert.equal(pipe.takes(), 0);
   const socket = await upgrade(links.at(-1).origin, { ticket: given });
   assert.equal(socket.status, 101);
-  await until(() => pipe.takes() === 1, 'the take');
+  await waitFor(() => pipe.takes() === 1, 'the take');
   const samples = Buffer.alloc(640, 7);
   socket.socket.write(clientFrame(0x2, samples));
-  await until(() => pipe.heard.samples.length === 1, 'the samples');
+  await waitFor(() => pipe.heard.samples.length === 1, 'the samples');
   assert.deepEqual(pipe.heard.samples[0], samples);
   pipe.line(4, Buffer.from('RIFF a line'));
-  await until(() => socket.frames.some(f => f.opcode === 0x2), 'the line');
+  await waitFor(() => socket.frames.some(f => f.opcode === 0x2), 'the line');
   // Its first byte is its kind, 1 a line, as on a phone's socket (docs/spec/incantation/03-modules.md).
   const sent = socket.frames.find(f => f.opcode === 0x2).payload;
   assert.equal(sent[0], 1);
@@ -830,12 +833,12 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   assert.equal(line.readUInt32BE(0), 4);
   assert.equal(line.subarray(4).toString(), 'RIFF a line');
   socket.socket.write(clientFrame(0x1, Buffer.from(JSON.stringify({ played: 4 }))));
-  await until(() => pipe.heard.played.length === 1, 'played');
+  await waitFor(() => pipe.heard.played.length === 1, 'played');
   assert.deepEqual(pipe.heard.played, [['p', 4]]);
   // The page leaves: the listener hears `l`, and the socket closes.
   socket.socket.write(clientFrame(0x1, Buffer.from(JSON.stringify({ leave: true }))));
   await socket.closes('after the page leaves');
-  await until(() => pipe.heard.types.includes('l'), 'the leave');
+  await waitFor(() => pipe.heard.types.includes('l'), 'the leave');
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   assert.equal((await page.call('voice_view')).data.micFrom, 'pc', 'the listener writes page into run/mic, not the service');
 });
@@ -844,12 +847,13 @@ test('docs/spec/incantation/03-modules.md, the page\'s half: the PC\'s page, whi
   const { pipe, ticket, links } = await servePageMic();
   const socket = await upgrade(links.at(-1).origin, { ticket: await ticket() });
   assert.equal(socket.status, 101);
-  await until(() => pipe.takes() === 1, 'the take');
+  await waitFor(() => pipe.takes() === 1, 'the take');
   pipe.voice(0, Buffer.alloc(960, 9));
   pipe.voice(3, Buffer.alloc(3200, 1));
   pipe.voice(5, Buffer.alloc(3200, 2));
   pipe.voice(3, Buffer.alloc(3200, 4));
-  await until(() => socket.frames.filter(f => f.opcode === 0x2).length === 3, 'the phones\' voices');
+  await waitFor(() => socket.frames.filter(f => f.opcode === 0x2).length === 3, 'the phones\' voices');
+  // wall-clock: proves absence — PC mic frame (0) is not forwarded alongside the 3 phone voices.
   await sleep(50);
   const voices = socket.frames.filter(f => f.opcode === 0x2).map(f => f.payload);
   assert.deepEqual(voices.map(v => v[0]), [2, 2, 2], 'each of kind 2');
@@ -866,7 +870,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   const takeIt = async (options = {}) => {
     const socket = await upgrade(origin, { ticket: await ticket(), ...options });
     assert.equal(socket.status, 101);
-    await until(() => pipe.takes() === gs + 1, 'a take');
+    await waitFor(() => pipe.takes() === gs + 1, 'a take');
     gs++;
     return socket;
   };
@@ -875,6 +879,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   pipe.heard.auto = false;
   let socket = await takeIt();
   socket.socket.write(clientFrame(0x2, Buffer.alloc(640, 5)));
+  // wall-clock: proves absence — socket stays open and drops frames while awaiting listener's r.
   await sleep(100);
   assert.equal(socket.socket.destroyed, false, 'nothing before the answer');
   pipe.refuse();
@@ -885,11 +890,13 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   // F1: a frame from a socket that was let go goes nowhere, even once a newer socket holds the mic.
   const old = await takeIt({ halfOpen: true });
   pipe.drop(0);
-  await until(() => texts(old.frames).length === 1, 'the let-go after the quiet time');
+  await waitFor(() => texts(old.frames).length === 1, 'the let-go after the quiet time');
   assert.deepEqual(texts(old.frames), [{ letGo: true }]);
   socket = await takeIt();
+  // wall-clock: lets new socket settle before sending a frame on the already-dropped old socket.
   await sleep(50);
   old.socket.write(clientFrame(0x2, Buffer.alloc(640, 3)));
+  // wall-clock: proves absence — frames from the dropped socket never reach the pipe.
   await sleep(150);
   assert.deepEqual(pipe.heard.samples, [], 'no frame from the socket let go');
   old.socket.destroy();
@@ -898,12 +905,14 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   // A closed socket: the listener hears the page leave.
   socket = await takeIt();
+  // wall-clock: lets WebSocket handshake finish before destroying socket to trigger leave.
   await sleep(50);
   const before = leaves();
   socket.socket.destroy();
-  await until(() => leaves() === before + 1, 'the leave of a closed socket');
+  await waitFor(() => leaves() === before + 1, 'the leave of a closed socket');
   // The listener goes: voice ended.
   socket = await takeIt();
+  // wall-clock: lets WebSocket handshake finish before closing listener pipe.
   await sleep(50);
   pipe.close();
   await socket.closes('after the listener ends');
@@ -974,7 +983,7 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
     assert.equal(socket.status, 101);
     socket.socket.write(frame);
     await socket.closes(`after ${frame.length} bytes of frame ${frame[0] & 0x0f}`);
-    await until(() => refusals(why) === before + 1, `the log notes the refusal for ${why}`);
+    await waitFor(() => refusals(why) === before + 1, `the log notes the refusal for ${why}`);
   }
   // Requests that are no request at all.
   for (const junk of ['GET /sound HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n', 'GARBAGE\r\n\r\n', '\x16\x03\x01\x00']) {
@@ -1025,12 +1034,12 @@ test('claim 7: no sound or ticket is in a file, a log or a run file, and a malfo
   const marker = Buffer.from('a sound no file holds'.padEnd(640, '!'));
   socket.socket.write(clientFrame(0x2, marker));
   socket.socket.write(clientFrame(0x1, Buffer.from('not json {')));
-  await until(() => pipe.heard.samples.length === 1, 'the samples');
+  await waitFor(() => pipe.heard.samples.length === 1, 'the samples');
   socket.socket.destroy();
   // A status answer, as the mod reads it, holds no ticket.
   assert.ok(!JSON.stringify(await mod({ started: { session: CHAT } })).includes(given));
   const log = join(place.folder, 'service.log');
-  await until(() => readFileSync(log, 'utf8').includes('page sound refused: text'), 'the count of the malformed frame');
+  await waitFor(() => readFileSync(log, 'utf8').includes('page sound refused: text'), 'the count of the malformed frame');
   const found = [];
   const look = folder => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -1116,7 +1125,7 @@ async function chromeWithMic(t) {
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill(), gone));
   // Chrome writes its port, then the path, a moment after it starts; a read that throws is a file not there yet or half-written.
-  const lines = await until(() => {
+  const lines = await waitFor(() => {
     const read = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
     return read[1] && read;
   }, 'Chrome has written its DevToolsActivePort', 30000);
@@ -1163,7 +1172,7 @@ async function chromeWithMic(t) {
 
 test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by itself, sends 20 ms frames, plays a line, and stops every track within 2 seconds of a phone\'s take and of voice ending', IN_CHROME, async t => {
   const { mod, pipe, links, run, on, off } = await servePageMic();
-  // The listener's loudness stays fresh, as a running one keeps it.
+  // wall-clock: keeps listener loudness file fresh while real Chrome tab runs.
   const fresh = setInterval(() => on(), 1000);
   t.after(() => clearInterval(fresh));
   const openTab = await chromeWithMic(t);
@@ -1171,8 +1180,8 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await mod({ open: { session: CHAT } });
   const tab = await openTab(links.at(-1).href);
   const tracks = () => tab.run('window.tracks.map(track => track.readyState)');
-  await until(() => pipe.takes() === 1, 'the page takes the mic', 15_000);
-  await until(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic', 5_000).catch(async problem => {
+  await waitFor(() => pipe.takes() === 1, 'the page takes the mic', 15_000);
+  await waitFor(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic', 5_000).catch(async problem => {
     // What the page's audio was doing, for the run's log: its contexts' states, its tracks, and the page's own line.
     const state = await tab.run('JSON.stringify({ contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
     throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}; console ${JSON.stringify(tab.logs.slice(-10))}`);
@@ -1195,25 +1204,26 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   wav.write('data', 36, 'latin1');
   wav.writeUInt32LE(3200, 40);
   pipe.line(1, wav);
-  await until(() => pipe.heard.played.length === 1, 'the line is reported', 5_000);
+  await waitFor(() => pipe.heard.played.length === 1, 'the line is reported', 5_000);
   assert.deepEqual(pipe.heard.played, [['p', 1]]);
 
   // A phone takes the mic: the listener writes `phone`, and the page is told to let go.
   writeFileSync(join(run, 'mic'), 'phone\n');
-  await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take', 2_000);
+  await waitFor(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take', 2_000);
   const sent = pipe.heard.samples.length;
+  // wall-clock: proves absence — real Chrome sends no more audio frames after phone takes mic.
   await sleep(500);
   assert.equal(pipe.heard.samples.length, sent, 'nothing more goes up');
   assert.equal(pipe.takes(), 1, 'no take while a phone holds the mic');
 
   // ffmpeg holds it again: the page takes it back by itself (S4.4), and lets go when voice ends.
   rmSync(join(run, 'mic'));
-  await until(() => pipe.takes() === 2, 'the page takes the mic again', 5_000);
-  await until(async () => (await tracks()).at(-1) === 'live', 'a new live track', 5_000);
+  await waitFor(() => pipe.takes() === 2, 'the page takes the mic again', 5_000);
+  await waitFor(async () => (await tracks()).at(-1) === 'live', 'a new live track', 5_000);
   clearInterval(fresh);
   off();
-  await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended', 2_000);
-  await until(() => pipe.heard.types.at(-1) === 'l', 'the page left', 2_000);
+  await waitFor(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended', 2_000);
+  await waitFor(() => pipe.heard.types.at(-1) === 'l', 'the page left', 2_000);
   await tab.close();
 });
 
@@ -1228,8 +1238,10 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
     constructor() {
       seen.sockets++;
       this.readyState = 1;
-      setTimeout(() => this.onopen?.(), 0);
-      setTimeout(() => onOpen(this), 10);
+      setImmediate(() => {
+        this.onopen?.();
+        setImmediate(() => onOpen(this));
+      });
     }
     send() {}
     close() {
@@ -1273,8 +1285,8 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   for (const why of ['off', 'app', 'engine']) {
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });
     mic.voiceIs(true);
-    await until(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
-    await sleep(30);
+    await waitFor(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
+    await new Promise(done => setImmediate(done));
     assert.equal(seen.mics, 0, why);
     assert.deepEqual(mic.line(), { text: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
     mic.voiceIs(false);
@@ -1285,16 +1297,16 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
     onOpen: socket => socket.hear({ letGo: true, refused: true }),
   });
   mic.see({ state: 'on', micFrom: 'pc' });
-  await until(() => seen.stopped === 1, 'the first take let go');
+  await waitFor(() => seen.stopped === 1, 'the first take let go');
   for (let i = 0; i < 5; i++) mic.see({ state: 'on', micFrom: 'pc' });
-  await sleep(30);
+  await new Promise(done => setImmediate(done));
   assert.deepEqual([seen.mics, seen.sockets], [1, 1], 'no take in the 5 seconds after a refusal');
   t.mock.timers.tick(5000);
   mic.see({ state: 'on', micFrom: 'pc' });
-  await until(() => seen.stopped === 2, 'the second take let go');
+  await waitFor(() => seen.stopped === 2, 'the second take let go');
   t.mock.timers.tick(5000);
   mic.see({ state: 'on', micFrom: 'pc' });
-  await sleep(30);
+  await new Promise(done => setImmediate(done));
   assert.equal(seen.mics, 2, 'the second refusal waits 10 seconds');
   mic.voiceIs(false);
 });
@@ -1312,7 +1324,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
   });
   seen.sound = (ctx, data, state) => kinds.push({ kind: new Uint8Array(data)[0], state });
   mic.see({ state: 'on', micFrom: 'pc' });
-  await until(() => kinds.length === 2, 'both messages read');
+  await waitFor(() => kinds.length === 2, 'both messages read');
   assert.deepEqual(kinds.map(k => k.kind), [1, 2]);
   assert.ok(kinds[0].state.plays instanceof Map && kinds[0].state.voices instanceof Map, 'with the page\'s lines and voices');
   assert.equal(typeof kinds[0].state.tell, 'function');
@@ -1357,7 +1369,7 @@ test('incantation C28, GRIM-326: the page in the Browser pane shows the pop-out 
   assert.equal((await post('/call', { tool: 'voice_view' }, token)).data.inPane, true);
   assert.deepEqual(links, [], 'no browser yet');
   assert.deepEqual(await post('/call', { tool: 'voice_popout' }, token), { data: { said: POP_OUT_SAYS } });
-  await until(() => links.length === 1, 'the default browser opened once');
+  await waitFor(() => links.length === 1, 'the default browser opened once');
   await assert.rejects(post('/call', { tool: 'voice_view' }, token), "the pane's copy is over");
   // The owner's ask: it pops out the host's page, as /incantation browser opens it, never a phone's join page.
   const opened = new URL(links[0].href);

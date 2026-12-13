@@ -25,12 +25,13 @@ import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS, VOICE_PAGE_SAYS } from '.
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { browser, connect } from './stand-in.mjs';
+import { shortTmp, until as wait } from './wait.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
 
 // macOS's temp folder is long, and a unix socket path there is capped at 104 bytes; the fake listener's socket sits under `work`, so on darwin it goes under /tmp.
-const work = realpathSync.native(mkdtempSync(join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'gbp-')));
+const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const opened = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));
@@ -170,6 +171,7 @@ async function socketOf(port, { cookie, key }) {
 }
 
 /** Time for the listener to see a closed connection, as it allows two from one address. */
+// wall-clock: lets the TLS server observe a closed connection before the next check against the 2-per-address cap.
 const settled = () => sleep(30);
 
 const closed = socket => (socket.destroyed || socket.readyState === 'closed' ? Promise.resolve() : new Promise(done => socket.once('close', done)));
@@ -223,13 +225,11 @@ test('claim 1: when the profile or the address changes, the listener and its soc
   assert.equal(status, 101);
   held.network = { refused: 'public' };
   await closed(socket);
-  await sleep(250);
-  assert.equal(access.listening(), undefined);
-  assert.equal(access.status().why, 'public');
+  await wait(() => access.listening() === undefined && access.status().why === 'public', 'listener stops on public network', 2000, 5);
   assert.ok(await isRefused(ask(port, '/')));
   // Back on a Private network, it listens again.
   held.network = { address: ADDRESS, name: NAME };
-  await sleep(250);
+  await wait(() => access.listening()?.port === port, 'listener restarts on private network', 2000, 5);
   assert.deepEqual(access.listening(), { address: ADDRESS, port });
 });
 
@@ -237,7 +237,7 @@ test('claim 1: a change of the interfaces makes it look again at once', async ()
   const { access, held } = await serve({ recheckMs: 60000 });
   held.network = { refused: 'adapter' };
   held.interfaces = 'b';
-  await sleep(200);
+  await wait(() => access.listening() === undefined && access.status().why === 'adapter', 'listener stops on adapter change', 2000, 5);
   assert.equal(access.listening(), undefined);
   assert.equal(access.status().why, 'adapter');
 });
@@ -1103,14 +1103,7 @@ function framesFrom(socket) {
   return got;
 }
 
-async function until(check, what, ms = 2000) {
-  const end = performance.now() + ms;
-  while (performance.now() < end) {
-    if (await check()) return;
-    await sleep(5);
-  }
-  assert.fail(`timed out: ${what}`);
-}
+const waitFor = (check, what, ms = 2000) => wait(check, what, ms, 5);
 
 /** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already. */
 async function phoneWithSocket(port, person, phone, { path = '/socket', keys: given } = {}) {
@@ -1126,7 +1119,7 @@ async function phoneWithSocket(port, person, phone, { path = '/socket', keys: gi
   });
   const frames = framesFrom(socket);
   const call = body => ask(port, '/call', { ...keys, body: JSON.stringify(body) }).then(answer => answer.json);
-  await until(() => frames.started, 'the socket is open');
+  await waitFor(() => frames.started, 'the socket is open');
   return { ...keys, socket, frames, call, send: (opcode, payload) => socket.write(clientFrame(opcode, payload)) };
 }
 
@@ -1144,14 +1137,14 @@ test('claim 6: a joined phone takes the mic under its tag, its samples reach the
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
   assert.deepEqual(await maya.call({ tool: 'phone_take' }), { data: { person: 'Maya', isGuest: false } });
-  await until(() => heard.takes.length === 1, 'the listener hears the take');
+  await waitFor(() => heard.takes.length === 1, 'the listener hears the take');
   assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]']);
   maya.send(0x2, SAMPLES);
-  await until(() => heard.samples.length === 1, 'the samples reach the listener');
+  await waitFor(() => heard.samples.length === 1, 'the samples reach the listener');
   assert.deepEqual(heard.samples[0], SAMPLES);
 
   pipe.play(Buffer.from('RIFF-a-line'));
-  await until(() => linesDown(maya).length === 1, 'the line reaches the phone');
+  await waitFor(() => linesDown(maya).length === 1, 'the line reaches the phone');
   const down = linesDown(maya)[0].payload;
   assert.equal(down.subarray(4).toString(), 'RIFF-a-line');
   // The line ends on the PC (S8.7.1): a phone's played or failed goes no further.
@@ -1159,9 +1152,9 @@ test('claim 6: a joined phone takes the mic under its tag, its samples reach the
   maya.send(0x1, Buffer.from(JSON.stringify({ failed: down.readUInt32BE(0) })));
 
   const cut = pipe.play(Buffer.from('RIFF-cut'));
-  await until(() => linesDown(maya).length === 2, 'the second line reaches the phone');
+  await waitFor(() => linesDown(maya).length === 2, 'the second line reaches the phone');
   cut.stop();
-  await until(() => maya.frames.texts().some(said => said.stop === linesDown(maya)[1].payload.readUInt32BE(0)), 'the phone is told to stop it');
+  await waitFor(() => maya.frames.texts().some(said => said.stop === linesDown(maya)[1].payload.readUInt32BE(0)), 'the phone is told to stop it');
   assert.deepEqual(heard.played, [], 'no p or f for a phone\'s line');
 
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
@@ -1177,12 +1170,13 @@ test('claim 13, S9.1: a mark changed while a phone holds the mic changes the tag
   const [{ id }] = access.status().phones;
   access.mark(id, true);
   await maya.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 1, 'the listener hears the take');
+  await waitFor(() => heard.takes.length === 1, 'the listener hears the take');
   assert.equal(heard.takes[0], '[voice from the owner on "Pixel"]');
   assert.equal(access.mark(id, false), true);
-  await until(() => heard.retags.length === 1, 'the listener hears the new tag');
+  await waitFor(() => heard.retags.length === 1, 'the listener hears the new tag');
   assert.equal(heard.retags[0], '[voice from Maya on "Pixel"]');
   assert.equal(access.mark(id, false), true);
+  // wall-clock: proves absence — an unchanged mark sends no retag frame over the pipe.
   await sleep(100);
   assert.equal(heard.retags.length, 1, 'a mark that changes nothing sends nothing');
   assert.equal(heard.takes.length, 1, 'a new tag is never a take');
@@ -1214,7 +1208,7 @@ test('claim 13, S9.1: a mark changed while the pipe is being joined for a take r
   assert.equal(access.mark(id, true), true);
   letGo();
   assert.deepEqual(await taking, { data: { person: 'Maya', isGuest: false } });
-  await until(() => heard.retags.length === 1, 'the listener hears the tag as it is now');
+  await waitFor(() => heard.retags.length === 1, 'the listener hears the tag as it is now');
   assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]'], 'the take went with the tag read before the join');
   assert.deepEqual(heard.retags, ['[voice from the owner on "Pixel"]']);
 });
@@ -1227,7 +1221,7 @@ test('S7.5: a phone that leaves more than its unread limit of lines unread is cu
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
   await maya.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 1, 'the listener hears the take');
+  await waitFor(() => heard.takes.length === 1, 'the listener hears the take');
   // The phone reads nothing from here on, so what the service sends it piles up unread.
   maya.socket.pause();
   // The service's end of a cut socket lets go of the mic, which the listener hears as a leave. 16 MiB at most,
@@ -1235,9 +1229,10 @@ test('S7.5: a phone that leaves more than its unread limit of lines unread is cu
   const line = Buffer.alloc(256 * 1024, 1);
   for (let i = 0; i < 64 && heard.leaves === 0; i++) {
     pipe.play(line);
+    // wall-clock: paces 256 KiB writes so TCP backpressure accumulates on the paused socket.
     await sleep(5);
   }
-  await until(() => heard.leaves === 1, 'the socket of a phone that reads nothing is cut');
+  await waitFor(() => heard.leaves === 1, 'the socket of a phone that reads nothing is cut');
 });
 
 test('claim 6, S6.7, revision 15: every phone that takes the mic is heard at once under its own number, takes nothing, and no page is told another holds the mic', async t => {
@@ -1253,14 +1248,15 @@ test('claim 6, S6.7, revision 15: every phone that takes the mic is heard at onc
   assert.equal(access.setOwnerName('Ali'), undefined);
   await maya.call({ tool: 'phone_take' });
   await omar.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 2, 'both takes reach the listener');
+  await waitFor(() => heard.takes.length === 2, 'both takes reach the listener');
   assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]', '[voice from the owner on "Galaxy"]']);
   assert.deepEqual(heard.numbers, [1, 2], 'each phone has its own number on the pipe');
   assert.deepEqual(heard.closed, [], 'the second take closes no mic');
   maya.send(0x2, SAMPLES);
   omar.send(0x2, Buffer.alloc(3200));
-  await until(() => heard.samples.length === 2, 'both phones\' samples arrive');
+  await waitFor(() => heard.samples.length === 2, 'both phones\' samples arrive');
   assert.deepEqual(heard.from, [1, 2]);
+  // wall-clock: proves absence — no phone receives a 'taken' frame over WebSocket.
   await sleep(30);
   assert.equal(maya.frames.texts().some(said => 'taken' in said), false, 'no phone is told its mic was taken');
   // No "has the mic" line: a phone's view says only whether its own mic is open (S6.7).
@@ -1278,25 +1274,25 @@ test('claim 7: the holder leaving, its socket closing, or its disconnection lets
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   await maya.call({ tool: 'phone_take' });
   assert.deepEqual(await maya.call({ tool: 'phone_leave' }), { data: {} });
-  await until(() => heard.leaves === 1, 'Leave reaches the listener');
+  await waitFor(() => heard.leaves === 1, 'Leave reaches the listener');
 
   await maya.call({ tool: 'phone_take' });
   maya.socket.destroy();
-  await until(() => heard.leaves === 2, 'a closed socket lets go');
+  await waitFor(() => heard.leaves === 2, 'a closed socket lets go');
   await settled();
 
   const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
   await omar.call({ tool: 'phone_take' });
   access.disconnect(access.status().phones.find(p => p.person === 'Omar').id);
-  await until(() => heard.leaves === 3, 'a disconnection lets go');
+  await waitFor(() => heard.leaves === 3, 'a disconnection lets go');
   await settled();
 
   const ana = await phoneWithSocket(port, 'Ana', 'Fold');
   t.after(() => ana.socket.destroy());
   await ana.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 4, 'the take reaches the listener');
+  await waitFor(() => heard.takes.length === 4, 'the take reaches the listener');
   pipe.close(); // the listener ends, or crashes
-  await until(() => ana.frames.texts().some(said => said.ended), 'the page is told voice ended at the PC');
+  await waitFor(() => ana.frames.texts().some(said => said.ended), 'the page is told voice ended at the PC');
 });
 
 test('claim 7, S8.2: the person\'s mute at the PC is never about a phone: an m changes nothing on a phone\'s page', async t => {
@@ -1307,10 +1303,10 @@ test('claim 7, S8.2: the person\'s mute at the PC is never about a phone: an m c
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
   await maya.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 1, 'the take reaches the listener');
+  await waitFor(() => heard.takes.length === 1, 'the take reaches the listener');
   pipe.muted(true);
   pipe.play(Buffer.from('RIFF-after'));
-  await until(() => linesDown(maya).length === 1, 'a line after the m arrives, so the m was read');
+  await waitFor(() => linesDown(maya).length === 1, 'a line after the m arrives, so the m was read');
   assert.equal(maya.frames.texts().some(said => 'mutedAtPc' in said), false);
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
 });
@@ -1325,19 +1321,20 @@ test('claim 7: a phone the listener let go after the quiet time no longer has it
   t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
   await maya.call({ tool: 'phone_take' });
   await omar.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 2, 'both takes reach the listener');
+  await waitFor(() => heard.takes.length === 2, 'both takes reach the listener');
   pipe.dropped(9); // about no phone
   pipe.play(Buffer.from('RIFF-after'));
-  await until(() => linesDown(omar).length === 1, 'a line after the d arrives, so the d was read');
+  await waitFor(() => linesDown(omar).length === 1, 'a line after the d arrives, so the d was read');
   assert.equal([maya, omar].some(phone => phone.frames.texts().some(said => said.dropped)), false, 'a d about another number is ignored');
   pipe.dropped(1);
-  await until(() => maya.frames.texts().some(said => said.dropped === true), 'the phone is told it was let go');
+  await waitFor(() => maya.frames.texts().some(said => said.dropped === true), 'the phone is told it was let go');
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false });
   assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'the other phone\'s mic stays open');
   assert.equal(omar.frames.texts().some(said => said.dropped), false);
   maya.send(0x2, SAMPLES);
   omar.send(0x2, Buffer.alloc(3200));
-  await until(() => heard.samples.length === 1, 'the open mic\'s samples arrive');
+  await waitFor(() => heard.samples.length === 1, 'the open mic\'s samples arrive');
+  // wall-clock: proves absence — dropped phone's samples do not reach the pipe.
   await sleep(50);
   assert.deepEqual(heard.from, [2], 'the dropped phone\'s samples go no further');
   assert.equal(heard.leaves, 0, 'the listener is not told of a leave it made itself');
@@ -1361,25 +1358,26 @@ test('claim 15: every line plays on every joined phone with an open socket, /soc
   // A phone that only listens has the pipe joined by itself: no take is needed for the lines (S8.7.1).
   const ana = await phoneWithSocket(port, 'Ana', 'Fold', { path: '/listen' });
   t.after(() => ana.socket.destroy());
-  await until(() => pipe.isJoined(), 'a phone that hears has the pipe joined');
+  await waitFor(() => pipe.isJoined(), 'a phone that hears has the pipe joined');
   assert.deepEqual(heard.takes, [], 'and opens no mic');
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
   const line = pipe.play(Buffer.from('RIFF-everyone'));
-  await until(() => linesDown(ana).length === 1 && linesDown(maya).length === 1, 'the line reaches both');
+  await waitFor(() => linesDown(ana).length === 1 && linesDown(maya).length === 1, 'the line reaches both');
   for (const phone of [ana, maya]) {
     assert.equal(linesDown(phone)[0].payload.readUInt32BE(0), line.line);
     assert.equal(linesDown(phone)[0].payload.subarray(4).toString(), 'RIFF-everyone');
   }
   await maya.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 1, 'the take');
+  await waitFor(() => heard.takes.length === 1, 'the take');
   const cut = pipe.play(Buffer.from('RIFF-cut'));
-  await until(() => linesDown(ana).length === 2 && linesDown(maya).length === 2, 'the second line reaches both');
+  await waitFor(() => linesDown(ana).length === 2 && linesDown(maya).length === 2, 'the second line reaches both');
   cut.stop();
-  await until(() => [ana, maya].every(phone => phone.frames.texts().some(said => said.stop === cut.line)), 'the stop reaches both');
+  await waitFor(() => [ana, maya].every(phone => phone.frames.texts().some(said => said.stop === cut.line)), 'the stop reaches both');
   // The line ends on the PC: a played or failed from either kind of socket goes no further.
   ana.send(0x1, Buffer.from(JSON.stringify({ played: line.line })));
   maya.send(0x1, Buffer.from(JSON.stringify({ failed: line.line })));
+  // wall-clock: proves absence — phone played/failed messages are never forwarded to the pipe.
   await sleep(50);
   assert.deepEqual(heard.played, []);
   assert.equal(ana.socket.destroyed, false, 'a played on /listen is taken, and dropped');
@@ -1395,14 +1393,15 @@ test('claim 16: each voice reaches every phone that hears but the one it came fr
   t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
   await maya.call({ tool: 'phone_take' });
   await omar.call({ tool: 'phone_take' });
-  await until(() => heard.numbers.length === 2, 'both takes');
+  await waitFor(() => heard.numbers.length === 2, 'both takes');
   const [mayaN, omarN] = heard.numbers;
   const frame = fill => Buffer.alloc(3200, fill);
   pipe.voice(mayaN, frame(1));
   pipe.voice(omarN, frame(2));
   pipe.voice(0, Buffer.alloc(960, 3));
   pipe.voice(mayaN, frame(4));
-  await until(() => voicesDown(omar).length === 3 && voicesDown(maya).length === 2, 'the voices arrive');
+  await waitFor(() => voicesDown(omar).length === 3 && voicesDown(maya).length === 2, 'the voices arrive');
+  // wall-clock: proves absence — no extra self-echo voice frames arrive on either socket.
   await sleep(30);
   assert.deepEqual(voicesDown(omar).map(v => v.samples[0]), [1, 3, 4], 'Omar hears Maya and the PC, never himself');
   assert.deepEqual(voicesDown(maya).map(v => v.samples[0]), [2, 3], 'Maya hears Omar and the PC, never herself');
@@ -1415,7 +1414,7 @@ test('claim 16: each voice reaches every phone that hears but the one it came fr
   pipe.voice(mayaN, Buffer.alloc(3));
   pipe.voice(mayaN, Buffer.alloc(0));
   pipe.play(Buffer.from('RIFF-after'));
-  await until(() => linesDown(omar).length === 1, 'a line after them arrives');
+  await waitFor(() => linesDown(omar).length === 1, 'a line after them arrives');
   assert.equal(voicesDown(omar).length, 3);
   assert.equal(pipe.isJoined(), true);
 });
@@ -1429,24 +1428,24 @@ test('claim 16, S7.6: a /listen socket opens no mic, takes a played or failed al
   t.after(() => listening.socket.destroy());
   assert.deepEqual(await listening.call({ tool: 'phone_take' }), { refused: PHONE_SAYS.noSocket }, 'no mic goes up a /listen socket');
   listening.send(0x2, SAMPLES);
-  await until(() => listening.socket.destroyed, 'samples up /listen close it');
+  await waitFor(() => listening.socket.destroyed, 'samples up /listen close it');
   await settled();
   assert.deepEqual(heard.samples, []);
   assert.ok(held.counted.includes('refused: listen'));
   const again = await phoneWithSocket(port, 'Ana', 'Fold', { path: '/listen', keys: listening });
   t.after(() => again.socket.destroy());
   again.send(0x1, Buffer.from(JSON.stringify({ hello: true })));
-  await until(() => again.socket.destroyed, 'a text that is not played or failed closes it');
+  await waitFor(() => again.socket.destroyed, 'a text that is not played or failed closes it');
   await settled();
   // A phone whose mic closed goes on hearing on /listen: its new socket takes the place of /socket, and its mic closes.
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   await maya.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 1, 'the take');
+  await waitFor(() => heard.takes.length === 1, 'the take');
   const hearing = await phoneWithSocket(port, 'Maya', 'Pixel', { path: '/listen', keys: maya });
   t.after(() => hearing.socket.destroy());
-  await until(() => heard.leaves === 1, 'the mic closes when /listen takes the place of /socket');
+  await waitFor(() => heard.leaves === 1, 'the mic closes when /listen takes the place of /socket');
   pipe.play(Buffer.from('RIFF-still'));
-  await until(() => linesDown(hearing).length === 1, 'and the phone goes on hearing');
+  await waitFor(() => linesDown(hearing).length === 1, 'and the phone goes on hearing');
 });
 
 test('S8.3: a seventh phone mic is refused with its line; the cap is six', async t => {
@@ -1481,7 +1480,7 @@ test('S6.1, claim 13: a guest who gives a name at Use this phone speaks under it
   assert.deepEqual(await guest.call({ tool: 'phone_take', inputs: { person: 'A-LI' } }), { refused: PHONE_SAYS.ownerName }, 'claim 14, S6.8.4: a Who\'s speaking under the owner\'s display name');
   assert.equal(heard.takes.length, 0);
   assert.deepEqual(await guest.call({ tool: 'phone_take', inputs: { person: 'Ana' } }), { data: { person: 'Ana', isGuest: false } });
-  await until(() => heard.takes.length === 1, 'the take reaches the listener');
+  await waitFor(() => heard.takes.length === 1, 'the take reaches the listener');
   assert.deepEqual(heard.takes, ['[voice from Ana on "Pixel"]']);
 });
 
@@ -1493,12 +1492,12 @@ test('claim 12: the pipe\'s part of the phone path adds little: a frame up and a
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
   await maya.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 1, 'the phone holds the mic');
+  await waitFor(() => heard.takes.length === 1, 'the phone holds the mic');
   const up = [];
   for (let i = 0; i < 20; i++) {
     const sent = performance.now();
     maya.send(0x2, SAMPLES);
-    await until(() => heard.samples.length === i + 1, 'a frame arrives');
+    await waitFor(() => heard.samples.length === i + 1, 'a frame arrives');
     up.push(heard.at[i] - sent);
   }
   const down = [];
@@ -1506,7 +1505,7 @@ test('claim 12: the pipe\'s part of the phone path adds little: a frame up and a
   for (let i = 0; i < 5; i++) {
     const sent = performance.now();
     pipe.play(wav);
-    await until(() => linesDown(maya).length === i + 1, 'a line arrives');
+    await waitFor(() => linesDown(maya).length === i + 1, 'a line arrives');
     down.push(linesDown(maya)[i].at - sent);
   }
   const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -1542,7 +1541,7 @@ test('S7.4: an open socket leaves its address\'s two connections, and one addres
   third.write(`GET /socket HTTP/1.1\r\nHost: ${ADDRESS}:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nOrigin: https://${ADDRESS}:${port}\r\nSec-WebSocket-Protocol: ${json.ticket}\r\nCookie: ${COOKIE}=${keys.cookie}\r\n\r\n`);
   let said = '';
   third.on('data', d => (said += d));
-  await until(() => third.destroyed || third.readableEnded, 'a third socket from one address is refused');
+  await waitFor(() => third.destroyed || third.readableEnded, 'a third socket from one address is refused');
   assert.doesNotMatch(said, /101 Switching/);
   // One closes, and the next is taken.
   maya.socket.destroy();
@@ -1559,7 +1558,7 @@ test('S6.1: a named phone keeps the name it joined with at Use this phone', asyn
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
   assert.deepEqual(await maya.call({ tool: 'phone_take', inputs: { person: 'Omar' } }), { data: { person: 'Maya', isGuest: false } });
-  await until(() => heard.takes.length === 1, 'the take reaches the listener');
+  await waitFor(() => heard.takes.length === 1, 'the take reaches the listener');
   assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]']);
 });
 
@@ -1702,12 +1701,12 @@ test('on the one shared pipe the page and a phone are heard at once, each under 
     page.samples(PAGE_HOLDER, frame(2));
     page.samples('a-phone', frame(3));
     phone.samples(PAGE_HOLDER, frame(4));
-    await until(() => heard.samples.length === 2, 'both sources\' frames');
+    await waitFor(() => heard.samples.length === 2, 'both sources\' frames');
     assert.deepEqual(heard.from, [1, 0], 'the phone under its number, the page under 0');
     assert.deepEqual(heard.samples.map(one => one[0]), [1, 2]);
     // A line goes to both, and a stop too; neither answers for the phone.
     pipe.play(Buffer.from('RIFF'));
-    await until(() => told.filter(([, what]) => what === 'down').length === 2, 'the line to both');
+    await waitFor(() => told.filter(([, what]) => what === 'down').length === 2, 'the line to both');
     assert.deepEqual(told.map(([who, , id]) => [who, id]), [['phone', 'a-phone'], ['page', PAGE_HOLDER]]);
     page.leave('a-phone');
     assert.equal(phone.holds('a-phone'), true, 'the page lets go of no phone');
@@ -1715,11 +1714,11 @@ test('on the one shared pipe the page and a phone are heard at once, each under 
     assert.equal(page.holds(PAGE_HOLDER), true, 'a phone lets go of no page');
     phone.leave('a-phone');
     assert.equal(page.holds(PAGE_HOLDER), true, 'the page keeps the PC\'s mic when the phone closes');
-    await until(() => heard.leaves === 1, 'the phone\'s c');
+    await waitFor(() => heard.leaves === 1, 'the phone\'s c');
     assert.deepEqual(heard.closed, [1]);
     assert.equal(heard.pageLeaves, 0);
     page.leave(PAGE_HOLDER);
-    await until(() => heard.pageLeaves === 1, 'the page\'s l');
+    await waitFor(() => heard.pageLeaves === 1, 'the page\'s l');
     assert.equal(heard.pages, 1, 'one g, the page\'s own');
   } finally {
     shared.close();
@@ -1740,7 +1739,7 @@ test('on pipe version 2: a g counts only once the listener answers a; a refused 
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), 'open');
     heard.auto = false;
     const asked = page.takePage(PAGE_HOLDER);
-    await until(() => heard.pages === 1, 'the g');
+    await waitFor(() => heard.pages === 1, 'the g');
     assert.equal(page.holds(PAGE_HOLDER), false, 'no page before the answer');
     // An m with no page heard is about nothing.
     pipe.muted(true);
@@ -1750,7 +1749,7 @@ test('on pipe version 2: a g counts only once the listener answers a; a refused 
     heard.auto = true;
     assert.equal(await page.takePage(PAGE_HOLDER), true);
     pipe.muted(true);
-    await until(() => told.length === 2, 'the mute');
+    await waitFor(() => told.length === 2, 'the mute');
     assert.deepEqual(told[1], ['page', 'muted', PAGE_HOLDER, true]);
     assert.equal(page.isMutedAtPc(), true);
     assert.equal(phone.isMutedAtPc(), false, 'never about a phone');
@@ -1778,30 +1777,31 @@ test('on pipe version 2: the page\'s frames before the answer go up on a and nev
     phone.leave('warm');
     heard.auto = false;
     const asked = page.takePage(PAGE_HOLDER);
-    await until(() => heard.pages === 1, 'the g');
+    await waitFor(() => heard.pages === 1, 'the g');
     page.samples(PAGE_HOLDER, frame(1));
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), 'open', 'a phone opens its mic while the g waits');
-    await until(() => heard.takes.length === 2, 'the o');
+    await waitFor(() => heard.takes.length === 2, 'the o');
     pipe.refused();
     assert.equal(await asked, false);
+    // wall-clock: proves absence — a refused page's frames never reach the pipe.
     await sleep(30);
     assert.deepEqual(heard.samples, [], 'a refused page\'s frames never reach the pipe');
     const taken = page.takePage(PAGE_HOLDER);
-    await until(() => heard.pages === 2, 'the second g');
+    await waitFor(() => heard.pages === 2, 'the second g');
     page.samples(PAGE_HOLDER, frame(2));
     page.samples(PAGE_HOLDER, frame(3));
     pipe.accepted();
     assert.equal(await taken, true);
     page.samples(PAGE_HOLDER, frame(4));
-    await until(() => heard.samples.length === 3, 'the frames');
+    await waitFor(() => heard.samples.length === 3, 'the frames');
     assert.deepEqual(heard.samples.map(one => one[0]), [2, 3, 4]);
     pipe.dropped(1); // the first phone, closed already
     pipe.dropped(2);
-    await until(() => told.some(([, what]) => what === 'dropped'), 'the phone\'s drop');
+    await waitFor(() => told.some(([, what]) => what === 'dropped'), 'the phone\'s drop');
     assert.deepEqual(told.filter(([, what]) => what === 'dropped'), [['phone', 'dropped', 'a-phone']]);
     assert.equal(page.holds(PAGE_HOLDER), true, 'a phone\'s d leaves the page');
     pipe.dropped(0);
-    await until(() => told.filter(([, what]) => what === 'dropped').length === 2, 'the page\'s drop');
+    await waitFor(() => told.filter(([, what]) => what === 'dropped').length === 2, 'the page\'s drop');
     assert.equal(page.holds(PAGE_HOLDER), false);
   } finally {
     shared.close();
@@ -1819,18 +1819,19 @@ test('docs/spec/incantation/03-modules.md, ticket A: the service keeps the pipe 
   try {
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), 'open');
     phone.leave('a-phone');
-    await until(() => heard.leaves === 1, 'the c');
+    await waitFor(() => heard.leaves === 1, 'the c');
     // No phone now: a line and a voice go nowhere, and nothing is answered.
     pipe.play(Buffer.from('RIFF-nobody'));
     pipe.voice(0, Buffer.alloc(960));
     pipe.voice(1, Buffer.alloc(3200));
+    // wall-clock: proves absence — with no phone attached, lines and voices elicit no p/f reply.
     await sleep(50);
     assert.equal(pipe.isJoined(), true, 'the pipe is still open after a y');
     assert.deepEqual(heard.played, [], 'no p or f');
     assert.deepEqual(lines, []);
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), 'open');
     pipe.play(Buffer.from('RIFF-heard'));
-    await until(() => lines.length === 1, 'a line after the y reaches the phone');
+    await waitFor(() => lines.length === 1, 'a line after the y reaches the phone');
     assert.equal(heard.joins, 1, 'one join throughout');
     assert.deepEqual(heard.versions, [2]);
   } finally {
@@ -2116,6 +2117,7 @@ test('the voice server\'s switch is in memory alone: it starts off, never writes
   killed.close();
   writeFileSync(join(folder, HOST_LOCK), String(DEAD));
   const service = accessWith(folder, port, { lock: openHostLock(folder, { pid: 555, isAlive: aliveBut([DEAD]) }) });
+  // wall-clock: proves absence — stale lock with no phone.on file does not auto-start the listener.
   await sleep(200);
   assert.equal(service.status().isOn, false);
   assert.equal(service.listening(), undefined);

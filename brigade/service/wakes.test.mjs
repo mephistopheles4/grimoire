@@ -95,6 +95,7 @@ const recordOf = name => records().find(r => r.name === name);
 const run = (who, name, params = ofModel(A), extra = {}) => who.call('start', request({ folder, name, ...extra }), params);
 const noteMarkOf = text => /· note ([1-9][0-9]*-[a-z0-9]{4})$/.exec(text)?.[1];
 const serviceLog = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
+// wall-clock: real-time wake debounce, silence, and prPoll timers over the service pipe.
 const waits = ms => new Promise(done => setTimeout(done, ms));
 
 test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (idle, done, failed); pre-existing ended, waitsOnLead, read/send/stop suppression, cross-lead isolation, and leadGone hold', async () => {
