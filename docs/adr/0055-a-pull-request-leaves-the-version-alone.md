@@ -17,9 +17,10 @@ merged in turn.
 **What it costs.** Release-please updates its pull request after every merge, so
 its checks run again each time, and GitHub holds them until the owner approves
 the run. The setting that lets Actions open a pull request also lets any
-workflow with that write permission open or approve one. That opens no gate
-while the ruleset asks for no approving review; turn the setting off before the
-ruleset ever asks for one.
+workflow with that write permission open or approve one. That opens no gate:
+the ruleset asks for the code owner's approval and for no other, and a workflow
+is no code owner. Turn the setting off before the ruleset ever counts anyone
+else's approval.
 
 **What was not chosen:**
 

@@ -842,8 +842,12 @@ or none.
    skill produces no artifact and needs no row.
 3. Leave `version` alone in all three manifests. After each merge the release
    job, `.github/workflows/release.yml`, runs release-please, which keeps one
-   release pull request open that moves the version and nothing else; merging
-   it is the release. The check fails any other change that moves the version
+   release pull request open that moves the version, and the release's tag in
+   `marketplace.json` and the README, and nothing else; merging it is the
+   release. Plugin installs follow that tag
+   ([ADR 0082](docs/adr/0082-installs-follow-the-latest-release.md)), so a
+   checkout added as a marketplace installs the release and not your change. To
+   try a change in Claude Code, start it with `claude --plugin-dir .`. The check fails any other change that moves the version
    ([ADR 0055](docs/adr/0055-a-pull-request-leaves-the-version-alone.md)). Title the pull
    request as a Conventional Commit with the issue key as its scope:
    `fix(GRIM-<n>): ...` releases a patch, `feat(GRIM-<n>): ...` a minor, and

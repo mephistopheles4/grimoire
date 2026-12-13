@@ -29,9 +29,6 @@ export const RELEASE_MANIFEST = '.release-please-manifest.json';
 // these two names count: any other branch is an ordinary pull request.
 export const RELEASE_BRANCH_PREFIX = 'release-please--branches--main';
 export const RELEASE_BRANCHES = [RELEASE_BRANCH_PREFIX, `${RELEASE_BRANCH_PREFIX}--components--grimoire`];
-// release-please's config: what it releases, and how. A change to it can set
-// the next version, so only the owner's account makes one (checks-and-release C15).
-export const RELEASE_CONFIG = 'release-please-config.json';
 
 // The workflows whose jobs the ruleset requires. Each can also be
 // started by hand (workflow_dispatch).
@@ -173,8 +170,6 @@ export async function judge({ api, repo, number, ownerId, read }) {
     const m = forcingMarker(String(c.commit?.message ?? '').split('\n').slice(1).join('\n'));
     if (m) problems.push(`commit ${String(c.sha).slice(0, 12)} carries ${m} in its body, which release-please would read past the title (checks-and-release C15)`);
   }
-  const files = ((await api.files(number)) ?? []).map(f => f.filename);
-  if (files.includes(RELEASE_CONFIG) && pull.user?.id !== ownerId) problems.push(`it changes ${RELEASE_CONFIG}, which can set the next version, and only a pull request the repository owner's account opened changes it (checks-and-release C15)`);
   const moved = await versionMoveProblem({ api, repo, pull, read });
   if (moved) problems.push(moved);
   return { pull, title: t, problems };
@@ -251,7 +246,7 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
         say(`Refused: #${number}: ${p}.`);
         code = 1;
       }
-      if (r.problems.length) say('NEXT: retitle the pull request as <type>(GRIM-<n>): <subject>, leave "!", version moves and release-please-config.json to the owner, and drop any breaking-change note, Release-As footer, override or nested-commit block and "!" line from the body and commits.');
+      if (r.problems.length) say('NEXT: retitle the pull request as <type>(GRIM-<n>): <subject>, leave "!" and version moves to the owner, and drop any breaking-change note, Release-As footer, override or nested-commit block and "!" line from the body and commits.');
     }
     return code;
   }
