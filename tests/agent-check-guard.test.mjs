@@ -322,6 +322,7 @@ const hook = (input, path) => spawnSync(process.execPath, [guard], {
   input: typeof input === 'string' ? input : JSON.stringify(input),
   env: envWith(path),
   encoding: 'utf8',
+  timeout: 10_000,
 });
 const call = (command, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: scratch });
 
@@ -441,7 +442,7 @@ for (const [file, entry, tool, refused, passed, verdict] of wired) {
   test(`${file} refuses in its harness's format, from a folder below the root, and passes the rest silently`, () => {
     const [group] = entry(JSON.parse(readFileSync(join(root, file), 'utf8'))).PreToolUse;
     assert.match(tool, new RegExp(group.matcher));
-    const run = input => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8' });
+    const run = input => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8', timeout: 10_000 });
     const r = run(refused);
     assert.equal(r.status, 0);
     const v = verdict(JSON.parse(r.stdout));

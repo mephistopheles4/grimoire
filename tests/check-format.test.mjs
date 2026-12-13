@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, appendFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './helpers.mjs';
 import { tree, assertPasses, assertFails, modFile, importLine } from './check-fixture.mjs';
@@ -56,8 +56,8 @@ test('a root athanor.json that keeps the image build to tests/container passes',
 test('a root package.json fails whatever it holds, with no exemption, printed safely', () => {
   const bodies = [JSON.stringify({ athanor: athanorOnly }), '{}\n', '[]\n', 'not json at all\n', '/home/zq-acct/oops\n',
     JSON.stringify({ athanor: athanorOnly, 'a\u001bb': {}, '/home/zq-acct/x': {} })];
+  const dir = tree();
   for (const body of bodies) {
-    const dir = tree();
     writeFileSync(join(dir, 'package.json'), body);
     const r = assertFails(dir, /package\.json: a dependency manifest or lockfile — delete it/);
     assert.doesNotMatch(r.stderr, /zq-acct/, `body ${JSON.stringify(body)}`);
@@ -71,8 +71,8 @@ test('a root athanor.json that is not an object, or does not parse, fails withou
     // quotes only a window around the error, which holds the name and no home
     // root for a mask to find.
     `{"p":"/home/zq-acct/x","pad":"${'a'.repeat(400)}" zq-acct}\n`];
+  const dir = tree();
   for (const body of bodies) {
-    const dir = tree();
     writeFileSync(join(dir, 'athanor.json'), body);
     const r = assertFails(dir, /athanor\.json: athanor's configuration (is not a JSON object|does not parse as JSON)/);
     // A parse error can quote the file, and the file is not this check's text.
@@ -96,8 +96,8 @@ test('an athanor.json that widens the image build folder fails, because the buil
     ['inputs', { ...rest, dockerfile, context, inputs: ['.env'] }],
     ['inputs', { ...rest, dockerfile, context, inputs: [] }],
   ];
+  const dir = tree();
   for (const [key, athanor] of widenings) {
-    const dir = tree();
     writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanor));
     const r = assertFails(dir, /athanor\.json: athanor's configuration does not keep the image build/);
     assert.match(r.stderr, new RegExp(`keep the image build[^)]*"${key}"`), JSON.stringify(athanor));
@@ -173,11 +173,16 @@ test('binding.gyp at the root fails, in any case and with or without a manifest,
   // The dotless i upper-cases to I and lower-cases to itself: a folding checkout
   // reads this name as binding.gyp, and only the upper-case half of the match sees it.
   const dotless = String.fromCodePoint(0x131);
+  const dir = tree();
   for (const [name, withManifest] of [['binding.gyp', false], ['Binding.GYP', true], [`b${dotless}nd${dotless}ng.gyp`, true]]) {
-    const dir = tree();
-    if (withManifest) writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanorOnly));
-    writeFileSync(join(dir, name), '{}\n');
-    assertFails(dir, new RegExp(`${name.replace('.', '\\.')}: .*native build`));
+    try {
+      if (withManifest) writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanorOnly));
+      writeFileSync(join(dir, name), '{}\n');
+      assertFails(dir, new RegExp(`${name.replace('.', '\\.')}: .*native build`));
+    } finally {
+      rmSync(join(dir, name), { force: true });
+      rmSync(join(dir, 'athanor.json'), { force: true });
+    }
   }
 });
 
