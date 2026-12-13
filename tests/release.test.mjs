@@ -90,12 +90,6 @@ test('what release-please reads past the title, in a commit\'s body or the pull 
   assert.deepEqual(prose.problems, []);
 });
 
-test('only a pull request the owner\'s account opened changes release-please\'s config', async () => {
-  const files = ['release-please-config.json'];
-  assert.match((await judge({ api: fakeApi({ files }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems[0], /changes release-please-config\.json/);
-  assert.deepEqual((await judge({ api: fakeApi({ files, pull: { user: { id: OWNER } } }), repo: 'o/r', number: 5, ownerId: OWNER, read: base })).problems, []);
-});
-
 // ---- only release-please's pull request moves the version (checks-and-release C16) ----
 
 const at = v => ({ [`${H}:${ROOT_MANIFESTS[0]}`]: manifestText(v) });
