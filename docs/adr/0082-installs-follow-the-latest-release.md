@@ -19,8 +19,12 @@ its release pull request. The check fails when either names another version.
 
 - A fix reaches people at the next release and not at its merge.
 - The release pull request lands before its tag exists. In the last ten
-  releases the tag followed within 12 to 20 seconds. An install in that gap
+  releases the tag followed within 12 to 20 seconds. A new install in that gap
   fails, and if the release job fails, new installs fail until it is run again.
+  An existing install keeps its version. Claude Code's next update brings the
+  release. Codex 0.173.0 then calls the marketplace up to date and keeps the old
+  version until the next merge to `main`, or until `codex plugin add` is run
+  again.
 - Installs now trust a tag, and the `main` ruleset does not cover tags. See
   [Merges and acts](../security/threat-model.md#merges-and-acts).
 - `npx skills` and a plain `git clone` still take `main`.
