@@ -163,16 +163,17 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `#<secret>` URL fragment (never in query parameters or HTML).
   `page-bridge.js` scrubs `location.hash` via `history.replaceState` on load and
   sends the secret over WebSocket `hello` within `2000ms`, verified by
-  `crypto.timingSafeEqual` on SHA-256 digests (`4401` on failure). The link the
-  service gives the opener ends in `-browser`, a mark that tells the page to show
-  no **Open in your browser** icon; it grants nothing.
+  `crypto.timingSafeEqual` on SHA-256 digests (`4401` on failure). The
+  opener gets the same link as the caller.
 - **One copy at a time.** The service takes messages from one copy of a page:
   the one that signed in last. It closes the other with `4409`, and that copy
   waits for a press on **Use it here**, which signs in as before.
-- **Open in your browser.** A signed-in page may ask the service to open that
-  same page in the default browser (`open_in_browser`). It names no address: the
-  service opens the link it already holds, through the same opener. It serves one
-  request at a time for a page, until the new copy signs in or 15 seconds pass.
+- **Open in your browser.** Every live copy in a browser shows this icon, the one
+  in the default browser included. A signed-in page may ask the service to open
+  that same page in the default browser (`open_in_browser`). It names no address:
+  the service opens the link it already holds, through the same opener. It serves
+  one request at a time for a page, until the new copy signs in or 15 seconds
+  pass.
   `skill_page_act` can't press the icon, since the bar is outside the controls it
   reads.
 - **Origin, frame cap, and CSP intersection.** HTTP routes and WebSocket
