@@ -26,8 +26,8 @@ in a container with no network and a stand-in for the model's API.
 - A message waits for a long command to end, where before it moved that command
   to the background.
 - A pause or an interrupt drops a message that the member has taken but not yet
-  read, though its sender was told it was delivered. A longer wait makes that
-  likelier. The service can't see whether a message was read.
+  read. It did before too, but a longer wait makes it likelier. The service can't
+  see whether a message was read, so the sender's answer says it can be dropped.
 - An interrupt or a pause still ends the calls under way in Claude Code's words
   for a person's interrupt. An interrupt's message follows at once as the next
   prompt.
