@@ -61,6 +61,8 @@ export type DispatchRecord = {
   /** The lead at the top of its chain, or the one that took it over: its connection, then `:` and its conversation's id when the call named one. */
   lead: string
   leadGone: boolean
+  /** The lead that took this one member over, named as in `lead`. A helper that came along with its member has none. */
+  takenBy?: string
   /** 1 for a member a lead started, 2 for one that member started. */
   depth: number
   state: State
@@ -124,6 +126,7 @@ const isRecord = shape({
   starter: text,
   lead: text,
   leadGone: v => typeof v === 'boolean',
+  'takenBy?': text,
   depth: count,
   state: v => STATES.includes(v as State),
   stateAt: count,
