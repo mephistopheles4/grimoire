@@ -51,5 +51,5 @@ rules:
     file: "*dip-worker.py"
     reason: "Not a false positive, and accepted. On Linux, Incantation's dip worker runs the sound server's own command-line tool to read and set how loud each program's sound is (GRIM-102). The tool's path is fixed and absolute, there is no shell, each call has a time limit, and each argument is a fixed word or a number the sound server gave."
   - rule_id: "PE2"
-    file: "README.md"
+    file: "*README.md"
     reason: "False positive. Two commands in Incantation's README that tell a person on Linux how to open the multiplayer port in their own firewall, for their home range only, and how to take that back. sudo is there because changing a firewall needs it. No script runs them, and Grimoire changes no firewall."
