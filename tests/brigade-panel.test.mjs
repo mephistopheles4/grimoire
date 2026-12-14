@@ -1921,8 +1921,9 @@ test('C10b: a dismiss from Done and stopped shows Undo under the last group, and
   await press('berth-planner');
   await press('Dismiss');
   assert.doesNotMatch(seen(), /berth-planner does its work/);
-  assert.equal(page.activeElement, find('Undo'));
-  assert.equal(find('Undo').closest('section'), null, 'it stands in no group');
+  assert.ok(find('Undo'), 'Undo is there');
+  assert.equal(page.activeElement.getAttribute('id'), 'undo', 'with the focus');
+  assert.ok(!find('Undo').closest('section'), 'it stands in no group');
   assert.ok(seen().indexOf('Dismissed berth-planner.') > seen().indexOf('quay-lights does its work'), 'and under the last one');
   await press('Undo');
   assert.match(seen(), /berth-planner does its work/);
