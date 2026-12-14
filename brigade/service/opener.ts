@@ -38,6 +38,12 @@ export type Opener = {
 
 const OPENER_MS = 15 * 1000
 
+/**
+ * A link that `explorer.exe` takes only in quotes: at a comma it else cuts the link, and one with an equals sign it opens
+ * not at all (measured on Windows 11, GRIM-482). Node puts none around an argument with no space. Nothing in it can end them.
+ */
+const NEEDS_QUOTES = /^[^"\\\s]*[,=][^"\\\s]*$/
+
 export const MAC_OPEN = '/usr/bin/open'
 export const XDG_OPEN = '/usr/bin/xdg-open'
 /** The only `PATH` an opener off Windows gets. */
@@ -110,7 +116,8 @@ export function makeOpener({ folder, platform = process.platform, start = spawn,
     canOpenApp: () => platform === 'win32' || platform === 'darwin',
     async open(link) {
       const { program, env } = programOn()
-      const opener = start(program, [link], { cwd: folder, env, stdio: 'ignore', timeout: OPENER_MS })
+      const isQuoted = platform === 'win32' && NEEDS_QUOTES.test(link)
+      const opener = start(program, [isQuoted ? `"${link}"` : link], { cwd: folder, env, stdio: 'ignore', timeout: OPENER_MS, ...(isQuoted ? { windowsVerbatimArguments: true } : {}) })
       // Windows' own exits 1 also when it worked, so a start is all there is to know.
       await once(opener, 'spawn')
       opener.on('error', () => {})

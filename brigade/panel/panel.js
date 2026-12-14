@@ -690,14 +690,18 @@
   const facts = (...kids) => h('p', { class: 'facts small soft' }, kids.filter(Boolean).map(kid => (kid.tag ? kid : h('span', { class: 'any' }, kid))));
   const damaged = text => h('div', { key: 'damaged', class: 'notice bad' }, icon('warning'), h('p', { class: 'any' }, text));
 
-  /** A link when its address may be opened, else plain text. An app opens it, never the page itself. */
+  /** Asks the service to open a link in the default browser, which Claude Desktop's Browser pane does not (B6). */
+  const openFromPane = async url => (await host.call('panel_open_link', { lead, url })).data !== undefined;
+
+  /** A link when its address may be opened, else plain text. An app or the service opens it, never the page itself, but in the default browser. */
   const link = (place, url, look, ...kids) => {
     if (!host.isLink(url)) return h('span', { class: look }, kids);
-    if (!host.open) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
+    const openUrl = host.open ?? (snap?.inPane === true ? openFromPane : undefined);
+    if (!openUrl) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
     const open = async event => {
       event.preventDefault();
       const of = ui;
-      if ((await host.open(url)) || of !== ui) return;
+      if ((await openUrl(url)) || of !== ui) return;
       note(place, url, { stays: true }); // E6
       render();
     };

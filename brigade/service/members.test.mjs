@@ -1545,6 +1545,45 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.equal(web.links.length, 2);
 });
 
+test("GRIM-482: the page in the Browser pane opens the service's own copy of a link it was shown, and no other address", { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const lead = await claude();
+  const PULL = 'https://github.com/owner/repo/pull/7';
+  const ISSUE = 'https://github.com/owner/repo/issues/3';
+  const PLAIN = 'https://jira.example/browse/ABC-12';
+  const todo = (id, link) => ({ id, text: id, link });
+  const given = await lead.ask({ open: { session: ONE, isInPane: true } });
+  const roster = todos => ({ roster: { cards: [card({ pr: '7', repo: 'owner/repo' })], todos } });
+  assert.deepEqual(await lead.report(ONE, shown(roster([todo('issue', ISSUE), todo('plain', PLAIN)]))), {});
+  web.links.push(new URL(given.link));
+  const pane = await web.signIn();
+  const opened = () => web.links.slice(1).map(String);
+  const press = (url, more = {}) => pane.call('panel_open_link', { lead: ONE, url, ...more });
+  const refused = async (answer, why) => assert.deepEqual(await answer, { refused: `Refused: ${why}.` });
+
+  await refused(press(PLAIN), PANEL_REFUSALS.notShown);
+  const view = await pane.snapshot({ lead: ONE });
+  assert.deepEqual([view.todos.map(({ url }) => url), view.pullRequests.open.map(({ url }) => url)], [[ISSUE, PLAIN], [PULL]]);
+  for (const url of [PULL, ISSUE, PLAIN]) assert.deepEqual(await press(url), { data: {} });
+  assert.deepEqual(opened(), [PULL, ISSUE, PLAIN]);
+
+  for (const url of ['https://elsewhere.example/', `${PLAIN}?a=b`, PLAIN.replace('https', 'http'), 'javascript:alert(1)', 'file:///etc/hosts', [PLAIN], undefined]) await refused(press(url), PANEL_REFUSALS.notShown);
+  await refused(press(PLAIN, { more: 1 }), PANEL_REFUSALS.input);
+  await refused(pane.call('panel_open_link', { lead: TWO, url: PLAIN }), PANEL_REFUSALS.lead);
+  // A link that left the roster is shown no more.
+  await lead.report(ONE, shown(roster([todo('issue', ISSUE)])));
+  await pane.snapshot({ lead: ONE });
+  await refused(press(PLAIN), PANEL_REFUSALS.notShown);
+  assert.equal(opened().length, 3);
+
+  // In the default browser the page's links are the browser's own.
+  await lead.open(ONE, given.seat);
+  const out = await web.signIn();
+  await out.snapshot({ lead: ONE });
+  await refused(out.call('panel_open_link', { lead: ONE, url: ISSUE }), PANEL_REFUSALS.notInPane);
+  assert.equal(opened().length, 4, 'the new page alone');
+});
+
 test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const old = "This chat runs Brigade 0.0.0, older than the service's 0.0.1: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.";

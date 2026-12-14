@@ -1459,6 +1459,22 @@ test('S4.1: in a browser a link is the page\'s own, only to an https address wit
   assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
 });
 
+test('GRIM-482: in the Browser pane a press on a link asks the service to open it, and shows the address when it does not', async () => {
+  const url = 'https://linear.app/acme/issue/HAR-1';
+  const { app, root, press, callsOf } = await openInBrowser({ inPane: true, todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }, { id: 't2', text: 'No', label: 'odd', url: 'http://github.com/1', isDone: false }] });
+  app.tools.panel_open_link = () => ({});
+  const notes = () => root.querySelectorAll('.note').map(node => node.textContent);
+  let kept = 0;
+  await press('HAR-1', { preventDefault: () => kept++ });
+  assert.equal(kept, 1, 'the page itself goes nowhere');
+  assert.deepEqual(callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url }]);
+  assert.deepEqual(notes(), []);
+  assert.deepEqual(root.querySelectorAll('a').map(node => [node.getAttribute('href'), node.getAttribute('target')]), [[url, null]]);
+  app.tools.panel_open_link = () => PANEL_REFUSALS.notShown;
+  await press('HAR-1');
+  assert.deepEqual(notes(), [url]);
+});
+
 test('S4.3: in a browser the page itself remembers which plan is open', async () => {
   const { seen, press, passed, callsOf } = await openInBrowser({ usage: [plan()] });
   await press('Claudeweek 32%');
