@@ -966,8 +966,8 @@
       icon(isOpen ? 'down' : 'right', 'turn'));
   }
 
-  /** Hides cards in this panel alone (C10), and keeps **Undo** beside them for a while. */
-  function dismiss(chosen, group) {
+  /** Hides cards in this panel alone (C10), and keeps **Undo** for a while at `index`, where the first of them stood in its group. */
+  function dismiss(chosen, group, index) {
     const names = [];
     for (const { uid, title, look, since } of snap.cards) {
       if (!chosen.includes(uid)) continue;
@@ -975,7 +975,7 @@
       names.push(title);
     }
     const said = names.length === 1 ? `Dismissed ${names[0]}.` : `Dismissed ${names.length} sessions.`;
-    ui.undo = { uids: chosen, group, said, until: Date.now() + UNDO_DISMISS };
+    ui.undo = { uids: chosen, group, index, said, until: Date.now() + UNDO_DISMISS };
     speak(`${said} Undo stays for ${UNDO_DISMISS / 1000} seconds.`);
     show('undo');
     render();
@@ -987,8 +987,8 @@
     speak(back.length === 1 ? 'It is back.' : `${back.length} are back.`);
     render();
   }
-  /** What stands where dismissed rows left, with **Undo**, while it lasts. */
-  const undoLine = group => ui.undo?.group === group && isAhead(ui.undo.until) && h('p', { key: 'undo', class: 'undo small soft' },
+  /** What stands where dismissed rows left, with **Undo**, while it lasts: a row of `Working and idle`, or a line under the last group (C10b). */
+  const undoLine = (group, tag) => ui.undo?.group === group && isAhead(ui.undo.until) && h(tag, { key: 'undo', class: 'undo small soft' },
     h('span', { class: 'any' }, ui.undo.said), button('Undo', undoDismiss, { id: 'undo', look: 'text-button inline' }));
 
   function card(one, index, boxFor) {
@@ -1021,7 +1021,7 @@
     const quits = isBad(look.word) && canDismiss(look.word, 'panel');
     return h('li', { key: uid, class: 'card' },
       box || (quits
-        ? h('button', { type: 'button', class: `${dialLook} quit`, 'aria-label': `Dismiss ${title}`, title: 'Dismiss', onclick: () => dismiss([uid], look.group) }, dial(one), icon('cross', 'cross'))
+        ? h('button', { type: 'button', class: `${dialLook} quit`, 'aria-label': `Dismiss ${title}`, title: 'Dismiss', onclick: () => dismiss([uid], look.group, index) }, dial(one), icon('cross', 'cross'))
         : h('span', { class: dialLook, onclick: open }, dial(one))),
       h('div', { class: 'grow' },
         h('div', { class: 'row top' },
@@ -1057,7 +1057,7 @@
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isWaiting(place) }),
             canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), look: 'button main' }),
             canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' }),
-            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group)))),
+            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index)))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -1162,10 +1162,13 @@
     // In Working, the rows that can be dismissed: idle and failed ones (C11).
     const failed = working.filter(({ look }) => isBad(look.word) && canDismiss(look.word, 'panel'));
     const pickingWorking = chooser('working', uidsOf(working.filter(({ look }) => canDismiss(look.word, 'panel'))), 'Dismiss', (chosen, close) => {
-      dismiss(chosen, 'working');
+      dismiss(chosen, 'working', working.findIndex(({ uid }) => chosen.includes(uid)));
       close();
     }, { label: `Choose the failed (${failed.length})`, rows: uidsOf(failed) });
     const asked = listed('requests', [...requests.map((one, index) => request(one, index)), ...entries().map((one, index) => request(one, requests.length + index, true))], [...requests, ...entries()].map(({ id }) => id));
+    const workingRows = working.map((one, index) => card(one, index, pickingWorking.box));
+    const undo = undoLine('working', 'li');
+    if (undo) workingRows.splice(ui.undo.index, 0, undo);
     const gone = view.hidden;
     const showAll = () => {
       ui.dismissed.clear();
@@ -1178,11 +1181,11 @@
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
       group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside },
-        pickingWorking.bar, undoLine('working'),
-        listed('working', working.map((one, index) => card(one, index, pickingWorking.box)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
+        pickingWorking.bar,
+        listed('working', workingRows, uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
-      undoLine('finished'),
+      undoLine('finished', 'p'),
       (leftovers.length > 0 || someLeft) && group('leftovers', 'Worktrees left behind', someLeft?.total ?? leftovers.length, { folds: true },
         small('These sessions ended in the last 30 days and their folders are still on this computer. To clean one up, ask the lead in its chat.'),
         h('ul', { class: 'rows' }, leftovers.map(({ member, name, repository, branch, state, endedAt }) => h('li', { key: member }, h('div', { class: 'grow' },

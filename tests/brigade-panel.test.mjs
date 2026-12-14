@@ -1877,6 +1877,26 @@ test('GRIM-390: a failed row\'s sign dismisses it on one press, in this panel al
   assert.match(seen(), /Show 1 dismissed/, 'and Show dismissed still brings it back');
 });
 
+test('C10b: Undo stands where the dismissed rows left, between the rows around them', async () => {
+  const { root, press } = await openPage({ cards: [card('tide-tables'), card('crane-hours'), failedCard('berth-planner'), failedCard('quay-lights'), card('dock-gates')] });
+  const rows = () => root.querySelectorAll('.card, .undo').map(row => (row.is('.undo') ? 'undo' : row.querySelector('.name').textContent));
+  const before = rows();
+  const without = (...gone) => {
+    const first = before.findIndex(name => gone.includes(name));
+    const left = before.filter(name => !gone.includes(name));
+    return [...left.slice(0, first), 'undo', ...left.slice(first)];
+  };
+  assert.ok(before.indexOf('quay-lights') > before.indexOf('berth-planner') && before.indexOf('berth-planner') > 0, 'the failed rows are not the first');
+  await press('Dismiss berth-planner');
+  assert.deepEqual(rows(), without('berth-planner'));
+  await press('Undo');
+  assert.deepEqual(rows(), before);
+  await press('Select');
+  await press('Choose the failed (2)');
+  await press('Dismiss 2');
+  assert.deepEqual(rows(), without('berth-planner', 'quay-lights'), 'several rows leave it where the first of them stood');
+});
+
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {
   const cards = [card('crane-hours', { word: 'working', member: member('crane-hours', { state: 'working' }) }), card('tide-tables'), failedCard('berth-planner'), failedCard('quay-lights')];
   const { root, find, press, seen } = await openPage({ cards });

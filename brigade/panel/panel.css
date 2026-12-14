@@ -157,6 +157,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .group + .question { margin: 0 0 12px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: var(--r); background: var(--raised); }
 .undo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 6px; }
+.rows > .undo { margin: 0; }
 .view > .text-button { margin-top: 12px; }
 
 /* A session's dial and figures */
