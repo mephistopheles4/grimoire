@@ -111,6 +111,8 @@ export type PhoneStore = {
   mark(id: string, mine: boolean): boolean
   /** Refuses that phone's key from now on. Answers whether it was there. */
   disconnect(id: string): boolean
+  /** Whether a file of joined phones, or one set aside, is there. */
+  hasFile(): boolean
   /** Forgets every phone, and keeps the file. */
   clear(): void
   /** Forgets every phone but the one marked **This is me**: a new room of the voice server's lets in no key of an earlier one (docs/spec/incantation/03-modules.md). */
@@ -221,6 +223,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       write()
       return true
     },
+    hasFile: () => existsSync(file) || existsSync(join(folder, BAD_FILE)),
     clearGuests() {
       if (phones.every(phone => phone.mine)) return
       phones = phones.filter(phone => phone.mine)

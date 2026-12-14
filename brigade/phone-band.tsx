@@ -29,6 +29,8 @@ const bandAtom = atom({ plugin: 'grimoire', key: 'phoneBand' } as const, '')
 let timer: Timer | undefined
 // Whether a read has been made: the switch that was already on when the mod started is no news.
 let hasRead = false
+// Whether this `on` has had its note, or needs none: with the file gone the switch is off, and the next one is news.
+let isNoted = false
 // When a command typed in this chat turned it on.
 let typedOnAt = -Infinity
 const TYPED_MS = 10_000
@@ -56,13 +58,16 @@ async function readBand($: EngineInterface, home: string) {
     if (!/ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e))) return
   }
   const was = String(await read($, bandAtom))
-  if (raw === was) return void (hasRead = true)
-  await update($, bandAtom, () => raw)
-  // News when nothing listened before: the switch was off, or on with a reason why nothing listened.
-  const isNews = hasRead && parsePhoneBand(was)?.link === undefined
+  if (raw === '') isNoted = false
+  else if (!hasRead) isNoted = true
   hasRead = true
+  if (raw === was) return
+  await update($, bandAtom, () => raw)
   const band = parsePhoneBand(raw)
-  if (!isNews || band?.link === undefined || !relayBound() || Number(await $.clock.now()) - typedOnAt < TYPED_MS) return
+  // Once for each `on`, when it first listens: a room that closed and listens again, as after a trip, is no news.
+  if (isNoted || band?.link === undefined) return
+  isNoted = true
+  if (!relayBound() || Number(await $.clock.now()) - typedOnAt < TYPED_MS) return
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `Brigade (plugin note): ${onNote(band.link)}` }] } })
 }
 

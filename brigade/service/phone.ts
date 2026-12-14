@@ -1,5 +1,6 @@
-// The phone listener: the Incantation page for phones on the same network, over HTTPS on one private
-// interface, while the owner's switch is on (docs/spec/incantation/03-modules.md).
+// The phone listener: the Incantation page for phones on the same network, over HTTPS on one interface, while
+// the owner's switch is on (docs/spec/incantation/03-modules.md): on Windows that of a Private network, and
+// elsewhere that of the one network the switch was turned on for (docs/adr/0086).
 // It holds the joined phones and the checks. It hears and says nothing itself: a phone's calls go to the
 // same answers as the page on this computer, but for the ones a phone may not make. It logs counts only.
 
@@ -18,10 +19,15 @@ import type { Down, PhoneSound, SharedSound, SoundRoute } from './phone-sound.ts
 import type { Speakers } from './sound-socket.ts'
 import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
+import { isWithin, samePlace } from './phone-place.ts'
+import type { Place } from './phone-place.ts'
 import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts'
 
-/** The one interface the service may listen on, with this computer's name where the certificate holds one, or why there is none (S4.2). */
-export type Network = { address: string; name?: string } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
+/**
+ * The one interface the service may listen on, or why there is none (S4.2): with this computer's name on Windows, whose
+ * certificate holds it, and with the place on macOS and Linux.
+ */
+export type Network = { address: string; name?: string; place?: Place } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
 
 /** What TLS serves: the PFX and its passphrase, as S5.1 keeps them, or a PEM pair, as the certificate kept in memory has it. */
 export type Tls = { pfx: Buffer; passphrase: string } | { cert: string; key: string }
@@ -35,12 +41,14 @@ export type Certificate = {
   erase(): void
 }
 
-/** Why nothing listens while the switch is on (S4.4, S5.5). */
-export type Why = Extract<Network, { refused: string }>['refused'] | 'port' | 'expired' | 'certificate' | 'renew' | 'host'
+/** Why nothing listens while the switch is on (S4.4, S5.5). `moved`: not on the network it was turned on for. */
+export type Why = Extract<Network, { refused: string }>['refused'] | 'moved' | 'port' | 'expired' | 'certificate' | 'renew' | 'host'
 
 /** What the band and `/incantation phones` show. Addresses go to this computer's own band alone; names also go to the note and the phones reply, which reach the model's provider (S10). */
 export type PhoneStatus = {
   isOn: boolean
+  /** The room holds to the network it was turned on for: the popup and the reply say so. */
+  oneNetwork?: true
   /** The address to open on a phone, while something listens. */
   link?: string
   why?: Why
@@ -87,6 +95,11 @@ export type PhoneOptions = {
    * memory alone: it never reads, writes or deletes that file, and starts with the room off (docs/spec/incantation/03-modules.md).
    */
   keepsSwitch?: boolean
+  /**
+   * Holds the room to the network that `on` found (docs/adr/0086), where no system marks a network Private. The switch,
+   * the place and the certificate are then in memory alone, and the end of this process ends the room as `off` does.
+   */
+  oneNetwork?: boolean
   /** The lock that keeps one room on a computer (docs/spec/incantation/03-modules.md). With none, `phone-host.lock` in `folder`. */
   lock?: HostLock
   /** Why another host's lock refuses this one's commands: the service's words, or the voice server's. */
@@ -128,6 +141,11 @@ const SWITCH_FILE = 'phone.on'
 const RECHECK_MS = 30 * 1000
 const LOOK_MS = 2 * 1000
 const READ_MS = 5 * 1000
+/** A look this late means that the computer slept: it may be on another network now. */
+const SLEPT_MS = 10 * 1000
+/** How long `on` waits for the router's hardware address, and how often it asks. */
+const HARDWARE_MS = 3 * 1000
+const HARDWARE_EVERY_MS = 500
 const HANDSHAKE_MS = 10 * 1000
 const HEADERS_MS = 10 * 1000
 const CALL_MS = 30 * 1000
@@ -342,7 +360,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const now = options.now ?? Date.now
   const store: PhoneStore = openPhoneStore(folder)
   const switchFile = join(folder, SWITCH_FILE)
-  const keepsSwitch = options.keepsSwitch ?? true
+  const oneNetwork = options.oneNetwork ?? false
+  const keepsSwitch = !oneNetwork && (options.keepsSwitch ?? true)
   const lock = options.lock ?? openHostLock(folder)
   const hostSays = options.hostSays ?? PHONE_HOST_SAYS.voice
   /** Whether this process held the lock at the last look: a new take reads the store afresh (docs/spec/incantation/03-modules.md). */
@@ -358,6 +377,13 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   let hosts: string[] = []
   let cert: { endsAt: number; sha256: string } | undefined
   let seenInterfaces = interfaces()
+  /** The network the room was turned on for, with `oneNetwork`: `on` alone sets it. */
+  let kept: Place | undefined
+  /** The place was given up, since nothing could tell its network from another: `moved` until the next `on`. */
+  let isDropped = false
+  /** The wall clock at the last look, and how many sleeps were noticed: a check begun before one opens nothing after it. */
+  let lookedAt = now()
+  let sleeps = 0
   /** One `on`, `off` or check at a time. */
   let turn: Promise<unknown> = Promise.resolve()
   const tickets = new Map<string, { id: string; cookie: Buffer; until: number }>()
@@ -442,8 +468,85 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     hosts = []
   }
 
-  /** Listens when the switch is on and this network allows, and says why not when it doesn't. */
-  async function check(): Promise<void> {
+  /** Gives up the place and its certificate: what was made for one `on` serves no other. */
+  function forgetPlace(): void {
+    kept = undefined
+    certificate.erase()
+    cert = undefined
+  }
+
+  /** With no hardware address of the router, two networks can look the same: the place holds no longer than it is seen. */
+  function dropVague(): void {
+    if (kept && kept.hardware === undefined) {
+      kept = undefined
+      isDropped = true
+    }
+  }
+
+  /**
+   * Whether the computer slept since the last look. Then what listens closes at once, outside the queue, and a new check
+   * waits its turn. Every look, check and new connection asks, since after a sleep any of them can come first.
+   */
+  function hasSlept(): boolean {
+    const gap = Math.abs(now() - lookedAt)
+    lookedAt = now()
+    if (!oneNetwork || !isOn || isClosed || gap <= SLEPT_MS) return false
+    sleeps++
+    stop()
+    dropVague()
+    why = isDropped ? 'moved' : 'unread'
+    void recheck()
+    return true
+  }
+
+  /** The network of this moment, for `on`: read again for up to 3 seconds while the router's hardware address is missing. */
+  async function networkForOn(): Promise<Network> {
+    let isOver = false
+    const patience = setTimeout(() => (isOver = true), HARDWARE_MS)
+    try {
+      for (;;) {
+        const network = await networkNow()
+        if ('refused' in network || network.place?.hardware !== undefined || isOver || isClosed) return network
+        await new Promise(done => setTimeout(done, HARDWARE_EVERY_MS))
+      }
+    } finally {
+      clearTimeout(patience)
+    }
+  }
+
+  /** Why the room may not listen on this network, or undefined when it may. Without `oneNetwork` the reader's word is all. */
+  function refusalOn(network: Network): Why | undefined {
+    const refused = 'refused' in network ? network.refused : undefined
+    if (!oneNetwork) return refused
+    if (!('refused' in network) && samePlace(kept, network.place)) return undefined
+    dropVague()
+    return isDropped ? 'moved' : (refused ?? 'moved')
+  }
+
+  /**
+   * Reads the network that `on` was pressed on, and keeps its place. Another place than before, or a first one, takes a
+   * new certificate, and who joined before joins again with the new code. After a sleep while it read, nobody knows where the press was: no place is kept.
+   */
+  async function placeForOn(): Promise<Network | undefined> {
+    const begun = sleeps
+    const network = await networkForOn()
+    const isSure = !hasSlept() && sleeps === begun
+    const place = isSure && !('refused' in network) ? network.place : undefined
+    // Without the router's hardware address nobody can tell whether it is the same network.
+    if (!samePlace(kept, place) || place?.hardware === undefined) {
+      stop()
+      forgetPlace()
+      forgetPhones()
+      kept = place
+    }
+    isDropped = !isSure
+    return isSure ? network : undefined
+  }
+
+  /** Listens when the switch is on and this network allows, and says why not when it doesn't. `given` is the network that `on` has just read. */
+  async function check(given?: Network): Promise<void> {
+    // Before the wait for the lock: a sleep in it is one that `given` was read before.
+    const begun = sleeps
     if (!isOn || isClosed) {
       stop()
       letGo()
@@ -462,13 +565,19 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       // The voice server's room is new at each press: a guest of a room that ended unclosed, as when the app was
       // killed, joins again with this room's code. The owner's own phone keeps its mark (docs/spec/incantation/03-modules.md).
       // A room taken over from a holder that ended unclosed is new too, in either host: its guests join with this code.
-      if (!keepsSwitch || lock.tookOver?.()) store.clearGuests()
+      // Where the room ends with its host, the owner's own phone goes with the rest.
+      if (oneNetwork) forgetPhones()
+      else if (!keepsSwitch || lock.tookOver?.()) store.clearGuests()
       wasHolder = true
     }
-    const network = await networkNow()
-    if ('refused' in network) {
+    // A sleep since the check began has closed the room and asked for a check of its own.
+    const isStale = () => hasSlept() || sleeps !== begun
+    const network = given ?? (await networkNow())
+    if (isStale()) return
+    const refused = refusalOn(network)
+    if ('refused' in network || refused) {
       stop()
-      why = network.refused
+      why = refused
       return
     }
     if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) {
@@ -478,6 +587,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     stop()
     let loaded = await certificate.load(network)
     if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
+    if (isStale()) return
     if ('refused' in loaded) {
       why = loaded.refused === 'other' ? 'renew' : 'certificate'
       return
@@ -488,32 +598,34 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return
     }
     try {
-      server = await listen(network.address, loaded.tls)
+      server = await listen(network, loaded.tls)
     } catch (problem) {
       why = (problem as { code?: string }).code === 'EADDRINUSE' ? 'port' : 'unread'
       return
     }
-    if (isClosed || !isOn) return stop()
+    if (isClosed || !isOn || isStale()) return stop()
     at = network
     hosts = [`${network.address}:${port}`, ...(network.name === undefined ? [] : [`${network.name}.local:${port}`])]
     why = undefined
     if (nonMineCount() > 0) pushRoom()
   }
 
-  const recheck = () => inTurn(check).then(changed, problem => failed('phone check', problem))
+  const recheck = () => inTurn(() => check()).then(changed, problem => failed('phone check', problem))
 
-  const rechecks = setInterval(recheck, options.recheckMs ?? RECHECK_MS)
+  // A sleep asks for its own check.
+  const rechecks = setInterval(() => void (hasSlept() || recheck()), options.recheckMs ?? RECHECK_MS)
   const looks = setInterval(() => {
+    const isAsked = hasSlept()
     const seen = interfaces()
     if (seen === seenInterfaces) return
     seenInterfaces = seen
-    void recheck()
+    if (!isAsked) void recheck()
   }, options.lookMs ?? LOOK_MS)
   rechecks.unref()
   looks.unref()
   if (isOn) void recheck()
 
-  async function listen(address: string, tls: Tls): Promise<https.Server> {
+  async function listen({ address, place }: { address: string; place?: Place }, tls: Tls): Promise<https.Server> {
     const { handshakeMs = HANDSHAKE_MS, headersMs = HEADERS_MS, perAddress: maxPerAddress = MAX_PER_ADDRESS, socketsPerAddress: maxSockets = MAX_SOCKETS_PER_ADDRESS } = options.limits ?? {}
     const made = https.createServer({ ...tls, handshakeTimeout: handshakeMs, requestTimeout: CALL_MS, headersTimeout: headersMs, requireHostHeader: true, connectionsCheckingInterval: 500 })
     made.maxConnections = MAX_CONNECTIONS
@@ -526,8 +638,18 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     /** Connections, by address and port, that became a phone's one socket: they count toward the 8 and the address's sockets, not its 2. */
     const asSocket = new Set<string>()
     const socketsAt = new Map<string, number>()
+    const begun = sleeps
     made.on('connection', (socket: Socket) => {
       const from = socket.remoteAddress ?? ''
+      // Before TLS, and before it counts: after a sleep nothing is let in until the network is read again, and this
+      // address may be reached from a second link or a VPN, whose devices are not on this network.
+      if (oneNetwork) {
+        const isLate = hasSlept() || sleeps !== begun
+        if (isLate || place === undefined || !isWithin(from, place)) {
+          counted(isLate ? 'refused: sleep' : 'refused: network')
+          return void socket.destroy()
+        }
+      }
       const count = (perAddress.get(from) ?? 0) + 1
       if (count > maxPerAddress || connections.size >= MAX_CONNECTIONS) {
         counted('refused: connections')
@@ -796,6 +918,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const phones = store.list().map(({ id, person, phone, mine, address, seenAt }) => ({ id, person, phone, mine, address, seenAt }))
     return {
       isOn,
+      ...(oneNetwork ? { oneNetwork } : {}),
       ...(server && at ? { link: `https://${at.address}:${port}/` } : {}),
       ...(isOn && why ? { why } : {}),
       ...(cert ? { endsAt: cert.endsAt, sha256: cert.sha256 } : {}),
@@ -822,6 +945,13 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   /** Only the lock's holder writes `phones.json` and `phone-owner.json`; with no live holder, so may this one. */
   const mayWrite = () => !lock.elsewhere()
 
+  /** Forgets every phone that a room which ended left, the owner's own too. Another host's phones are its own. */
+  function forgetPhones(): void {
+    if (mayWrite() && store.hasFile()) store.clear()
+  }
+  // A crash leaves them: a room that holds to one network starts with none.
+  if (oneNetwork) forgetPhones()
+
   function dropPhone(id: string): void {
     sound?.leave(id)
     for (const socket of sockets.get(id) ?? []) socket.destroy()
@@ -834,8 +964,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       inTurn(async () => {
         // Another host's room stays its own: this one writes no switch, and says why (docs/spec/incantation/03-modules.md).
         if (lock.elsewhere()) return { ...status(), why: 'host' as const }
+        hasSlept()
         setSwitch(true)
-        await check()
+        await check(oneNetwork ? await placeForOn() : undefined)
         pushRoom()
         changed()
         return status()
@@ -845,6 +976,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         setSwitch(false)
         stop()
         why = undefined
+        if (oneNetwork) forgetPlace()
         if (mayWrite()) store.clear()
         letGo()
         sound?.room(0)
@@ -853,8 +985,14 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       }),
     renew: () =>
       inTurn(async () => {
-        const network = await networkNow()
-        if (!('refused' in network)) await certificate.make(network)
+        if (oneNetwork) {
+          // For the place that is kept, wherever the computer is now.
+          if (!kept) return status()
+          await certificate.make({ address: kept.address })
+        } else {
+          const network = await networkNow()
+          if (!('refused' in network)) await certificate.make(network)
+        }
         stop()
         cert = undefined
         await check()
@@ -867,10 +1005,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         stop()
         why = undefined
         cert = undefined
-        if (mayWrite()) {
-          store.erase()
-          certificate.erase()
-        }
+        if (mayWrite()) store.erase()
+        // In memory it is this host's own, whoever holds the lock; Windows' is in files that both hosts use.
+        if (oneNetwork) forgetPlace()
+        else if (mayWrite()) certificate.erase()
         letGo()
         sound?.room(0)
         changed()
@@ -920,6 +1058,12 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       clearInterval(rechecks)
       clearInterval(looks)
       stop()
+      if (oneNetwork) {
+        isOn = false
+        code = undefined
+        forgetPlace()
+        forgetPhones()
+      }
       letGo()
       sound?.close()
     },

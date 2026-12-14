@@ -90,8 +90,11 @@ install, and [the Brigade pane's guide](docs/brigade-pane.md) for the pane it op
 **A familiar at your shoulder. Think out loud together.**
 
 Talk with your session out loud, like a familiar on your shoulder, and let friends
-join from their phones. Setup is in [its README](skills/incantation). If you installed
-the older `incantation@mephistopheles4` plugin, uninstall it.
+join from their phones. Joining from phones is experimental on macOS and Linux: nobody
+has tried it there with a real phone yet. Reports are welcome as a
+[GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Setup is in
+[its README](skills/incantation). If you installed the older
+`incantation@mephistopheles4` plugin, uninstall it.
 
 ---
 

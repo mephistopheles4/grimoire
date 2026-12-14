@@ -1196,6 +1196,7 @@ async function roomOptions() {
     room: {
       folder, port,
       phone: {
+        oneNetwork: false,
         readNetwork: async () => ({ address: '127.0.0.1', name: 'testpc' }),
         interfaces: () => 'a',
         newCode: () => 'ABCD-EFGH',

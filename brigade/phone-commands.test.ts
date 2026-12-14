@@ -28,6 +28,7 @@ function world(on: On) {
     skills: [] as object[],
     status: { isOn: false, phones: [] as object[] } as Record<string, unknown>,
     why: undefined as string | undefined, // why nothing listens once on
+    oneNetwork: {} as { oneNetwork?: true }, // the service's answer off Windows
   }
   mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : undefined }))
@@ -43,7 +44,7 @@ function world(on: On) {
     w.asked.push(phone)
     if (phone.on) w.status = w.why ? { isOn: true, why: w.why, phones: [] } : { isOn: true, link: LINK, phones: [], endsAt: Date.now() + 300 * 86400000 }
     if (phone.off || phone.erase) w.status = { isOn: false, phones: [] }
-    return { value: { content: [{ type: 'text', text: JSON.stringify(w.status) }], isError: false } } as any
+    return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, ...w.oneNetwork }) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
     w.skills.push({ args: e.args, kind: e.origin?.kind })
@@ -105,6 +106,16 @@ describe('phone access at the PC', () => {
     await chat($, w)
     w.why = 'public'
     expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.public}`)
+  })
+
+  test('M9: where the room holds to one network, the reply of on that opened it warns, and no other reply does', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.oneNetwork = { oneNetwork: true }
+    expect((await typed($, 'phone on')).text).toBe(`${onNote(LINK)} ${PHONE_COMMAND_SAYS.oneNetwork}`)
+    for (const command of ['phones', 'phone renew', 'phone off']) expect((await typed($, command)).text).not.toContain(PHONE_COMMAND_SAYS.oneNetwork)
+    w.why = 'moved'
+    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.moved}`)
   })
 
   test('S6.2, S9.3: phones lists who joined, and This is me and Disconnect go by its numbers', async ($, on) => {

@@ -1,6 +1,7 @@
 // The phone listener (docs/spec/incantation/03-modules.md), over real TLS connections on
 // 127.0.0.1, which stands in for the one private interface. The interface reader, the interface list,
-// the certificate and the clock are injected. The claim numbers are the spec's S13.
+// the certificate and the clock are injected. The claim numbers are the spec's S13. The room is held to a Private
+// network here, as on Windows; phone-place.test.mjs has the form of macOS and Linux.
 
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -713,8 +714,8 @@ test('claim 1: only the lowest default route, one Ethernet or Wi-Fi adapter on a
   assert.deepEqual(pickNetwork([wifi], 'bad name!'), { refused: 'unread' });
 });
 
-test('S4.8: elsewhere than Windows nothing is read and nothing listens', async () => {
-  assert.deepEqual(await readNetwork('linux'), { refused: 'unsupported' });
+test('S4.8: on a system that is not Windows, macOS or Linux nothing is read and nothing listens', async () => {
+  assert.deepEqual(await readNetwork('freebsd'), { refused: 'unsupported' });
   assert.ok(!NETWORK_SCRIPT.includes('$args'));
 });
 
@@ -831,6 +832,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
@@ -882,6 +884,7 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
@@ -937,6 +940,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
@@ -1650,6 +1654,7 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
@@ -1952,6 +1957,7 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
@@ -2180,6 +2186,7 @@ test('in the service, each phone command is refused with its NEXT line while ano
   const service = await startService({
     place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,

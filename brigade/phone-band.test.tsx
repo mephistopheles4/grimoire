@@ -145,14 +145,21 @@ describe('the note in the conversation', () => {
     await w.clock.advance(PHONE_BAND_MS)
     await w.clock.settle()
     expect(w.notes.length).toBe(1)
-    // Nothing listens for a while, then it does again: that is news once more.
-    w.files.set(PHONE, JSON.stringify({ why: 'unread', joined: [] }))
+    // Nothing listens for a while, as on a trip, then it does again: the same `on`, so no news.
+    w.files.set(PHONE, JSON.stringify({ why: 'moved', joined: [] }))
+    await w.clock.advance(PHONE_BAND_MS)
+    await w.clock.settle()
+    await turnOn(w)
+    expect(w.notes.length).toBe(1)
+    // Off and on again is news, when it first listens.
+    w.files.delete(PHONE)
+    await w.clock.advance(PHONE_BAND_MS)
+    await w.clock.settle()
+    w.files.set(PHONE, JSON.stringify({ why: 'port', joined: [] }))
     await w.clock.advance(PHONE_BAND_MS)
     await w.clock.settle()
     expect(w.notes.length).toBe(1)
-    w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
-    await w.clock.advance(PHONE_BAND_MS)
-    await w.clock.settle()
+    await turnOn(w)
     expect(w.notes.length).toBe(2)
     // Voice ends, and the chat with it, as a chat's own end.
     w.end?.()

@@ -56,6 +56,7 @@ import type { PhoneAccess, PhoneOptions } from './phone.ts'
 import { openPhoneCalls, shownPhones, writePhoneBand } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import { openPhoneCertificate } from './phone-certificate.ts'
+import { openMemoryCertificate } from './phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
@@ -90,8 +91,8 @@ export type ServiceOptions = {
   web?: Partial<WebOptions & OpenerOptions>
   /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
   home?: string
-  /** Here for the tests: the network and the certificate of phone access. */
-  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
+  /** Here for the tests: the network and the certificate of phone access, and whether it holds to one network. */
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'oneNetwork'>>
   /** Here for the tests: the switch of docs/spec/brigade-service/02-design-patterns.md, which ships off. */
   rejoinSends?: boolean
   /** Here for the tests: the print of the service's own copy, and how often it is looked at. The service's own `brigade` folder, once a minute, when not given. */
@@ -185,6 +186,9 @@ export async function startService({ place, version, settings, harnesses = new M
   let paneKeys: PaneKeys
   let voice: VoiceBrowser
   let phone: PhoneAccess
+  const oneNetwork = phoneOptions?.oneNetwork ?? process.platform !== 'win32'
+  /** Whether this service wrote the band's file that is there now. */
+  let hasBand = false
   let phoneCalls: PhoneCalls
   // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (docs/spec/incantation/03-modules.md).
   const phoneRefs = new Map<string, string>()
@@ -363,7 +367,7 @@ export async function startService({ place, version, settings, harnesses = new M
     phone.close()
     sound.close()
     try {
-      writePhoneBand(home ?? homedir(), undefined)
+      if (!oneNetwork || hasBand) writePhoneBand(home ?? homedir(), undefined)
     } catch {
       // The next start writes it again.
     }
@@ -442,6 +446,7 @@ export async function startService({ place, version, settings, harnesses = new M
       const code = phone.joinCode()
       return {
         isOn: status.isOn,
+        ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
         ...(status.link ? { link: status.link } : {}),
         ...(status.link && code ? { code } : {}),
         ...(status.why ? { why: status.why } : {}),
@@ -452,14 +457,16 @@ export async function startService({ place, version, settings, harnesses = new M
     ownerName: () => phone.ownerName(),
     joined: () => phone.status().phones.length,
   })
-  // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one Private network only.
+  // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one network only:
+  // a Private one on Windows, and elsewhere the one it was turned on for (docs/adr/0086).
   phone = openPhoneAccess({
     folder: place.folder,
     port: settings.phonePort,
     readNetwork: phoneOptions?.readNetwork ?? (() => readNetwork()),
     interfaces: phoneOptions?.interfaces ?? interfacesNow,
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
-    certificate: phoneOptions?.certificate ?? openPhoneCertificate(place.folder),
+    certificate: phoneOptions?.certificate ?? (oneNetwork ? openMemoryCertificate() : openPhoneCertificate(place.folder)),
+    oneNetwork,
     page: phoneVoicePage(),
     // The listener's run folder names its pipe there.
     home: home ?? homedir(),
@@ -469,12 +476,24 @@ export async function startService({ place, version, settings, harnesses = new M
     // Every chat's band draws the switch from this file.
     changed: () => {
       try {
+        const { isOn } = phone.status()
+        // Off Windows a service whose switch is off leaves a band alone that another service wrote.
+        if (oneNetwork && !isOn && !hasBand) return
         writePhoneBand(home ?? homedir(), phone.status(), phone.ownerName())
+        hasBand = isOn
       } catch (problem) {
         openFiles(place.folder).error('phone band', problem)
       }
     },
   })
+  // What a crash left: no room of this computer is on until somebody turns one on. Another host's stays.
+  if (oneNetwork && !phone.elsewhere()) {
+    try {
+      writePhoneBand(home ?? homedir(), undefined)
+    } catch (problem) {
+      openFiles(place.folder).error('phone band', problem)
+    }
+  }
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
   skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })

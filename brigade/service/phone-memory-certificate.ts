@@ -1,5 +1,5 @@
 // The phone listener's certificate for macOS and Linux (docs/spec/incantation/03-modules.md): made in Node and
-// kept in memory alone. The key is never in a file, a log, an answer or a command line. No host uses it yet.
+// kept in memory alone. The key is never in a file, a log, an answer or a command line. Both hosts of the room use it there.
 
 import { X509Certificate, createPrivateKey } from 'node:crypto'
 import type { Certificate } from './phone.ts'

@@ -1,5 +1,10 @@
 # Incantation admits phones on a Private network
 
+Changed for macOS and Linux by
+[ADR 0086](0086-off-windows-the-phone-room-holds-to-one-network.md): there
+the room holds to the network it was turned on for, and its certificate stays in
+memory. This ADR stands as it is on Windows.
+
 The owner wants people in the room to join from a browser with no app or
 trust root to install. The PC hosts HTTPS on the selected Windows Private
 interface while multiplayer is enabled, and admits devices by a join code.
