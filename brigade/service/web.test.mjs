@@ -21,7 +21,8 @@ import { WEB_SAYS } from './words.ts';
 const WINDOWS = process.platform === 'win32';
 /** The connection was refused or cut, so no answer came. */
 const UNCONNECTED = { code: /^ECONN/ };
-const LIMIT = { timeout: 60000 };
+// Past HANG_MS, so that a wait that hangs fails by its name before the test is ended.
+const LIMIT = { timeout: 120000 };
 const MINUTE = 60000;
 const LEAD = '0b8f2c1e-0000-4000-8000-000000000001';
 

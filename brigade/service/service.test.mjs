@@ -25,7 +25,7 @@ import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
-import { HANG_MS, comes, isRunning, passing, shortTmp, until as wait, untilEnded } from './wait.mjs';
+import { HANG_MS, comes, cutShort, isRunning, shortTmp, until as wait, untilEnded } from './wait.mjs';
 import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions, runShim } from './shim.ts';
 import { SCRIPT, startApart } from './start-apart.ts';
@@ -46,7 +46,8 @@ const TOOLS = [
 ];
 
 // For the tests that wait for a service to end: one that never does fails them.
-const LIMIT = { timeout: 60000 };
+// Past HANG_MS, so that a wait that hangs fails by its name before the test is ended.
+const LIMIT = { timeout: 120000 };
 // Far off, so that no slow machine meets it. The end of this file ends each service.
 const IDLE_MS = 2 * 60_000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
@@ -1083,10 +1084,10 @@ test('GRIM-460: a service that Windows starts has the environment and folder it 
 });
 
 test('GRIM-460: when Windows does not start the service, it starts as a plain child and one log line says why', ONLY_WINDOWS, async t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const pidFile = join(work, 'hung.pid');
   const writesPid = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))`;
-  const pid = () => wait(() => Number(readFileSync(pidFile, 'utf8')), 'the shell wrote its pid');
+  const pid = () => Number(readFileSync(pidFile, 'utf8'));
   // More than a pipe holds, so a shell that reads nothing leaves some of it unwritten.
   const large = { ...process.env, T_A: 'x'.repeat(30000), T_B: 'x'.repeat(30000), T_C: 'x'.repeat(30000) };
   const cases = {
@@ -1099,13 +1100,16 @@ test('GRIM-460: when Windows does not start the service, it starts as a plain ch
   for (const [name, [options, why]] of Object.entries(cases)) {
     const at = place();
     rmSync(pidFile, { force: true });
+    // Its limit runs out only once the shell has done its part: it hangs, or it has ended. The launcher's sleep is an import
+    // that the mocked clock does not reach, so the one is cut short; the other counts the limit by the date.
+    if (why === 'timeout') cutShort(t, options.limitMs, pid, 'the shell that hangs wrote its pid');
     const started = startApart({ main: MAIN, ...at }, options);
-    // Its limit runs out only once the shell has done its part: it hangs, or it has ended.
-    let shell;
-    if (options.limitMs) shell = await pid();
-    if (why === 'no answer') await untilEnded(shell, 'the shell that says 0 has ended');
-    assert.deepEqual(await (options.limitMs ? passing(t.mock, started, `the start when the shell ${name}`) : started), { isApart: false, why }, name);
-    if (why === 'timeout') await untilEnded(shell, 'the shell that hung was ended');
+    if (why === 'no answer') {
+      await untilEnded(await wait(pid, 'the shell that says 0 wrote its pid'), 'the shell that says 0 has ended');
+      t.mock.timers.tick(options.limitMs);
+    }
+    assert.deepEqual(await comes(started, `the start when the shell ${name}`), { isApart: false, why }, name);
+    if (why === 'timeout') await untilEnded(pid(), 'the shell that hung was ended');
     // The wait is the connection: a service with none exits after a second.
     await waitFor(`the service answers when the shell ${name}`, () => answers(at));
     assert.deepEqual(fellBack(at), [why], name);
