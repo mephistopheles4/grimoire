@@ -158,9 +158,12 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   await run(lead, 'worker');
   const { events, sent } = harness.members.get('worker');
   events.state('idle');
+  const from = Date.now();
   const asked = asks('worker');
+  const to = Date.now();
   const shown = (await seen(lead)).worker.request;
-  assert.ok(Math.abs(Date.parse(shown.deadline) - Date.now() - 300) < 300, shown.deadline);
+  const deadline = Date.parse(shown.deadline);
+  assert.ok(deadline >= from + 300 && deadline <= to + 300, shown.deadline);
   assert.deepEqual([shown.kind, shown.title, shown.lines, shown.inputLength, shown.input], ['execute', 'Run npm test', 1, JSON.stringify({ rawInput: { command: 'npm test' } }).length, undefined]);
   await waitFor(() => asked.given.length > 0);
   assert.deepEqual(asked.given, [false]);

@@ -31,7 +31,10 @@ let at, tools, home, repo, claude, harness, service, count = 0;
 
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
-/** A test with a service, and a chat of Claude Code in a checkout. */
+/**
+ * A test with a service, and a chat of Claude Code in a checkout. The check after an edit has an hour here, so a slow
+ * machine's answer still counts. A test of a late one sets its own limit, or gives the one call `ms: 1` (GRIM-488).
+ */
 const test = (name, run, settings = {}) =>
   nodeTest(name, async t => {
     const before = process.env.CLAUDE_CONFIG_DIR;
@@ -44,7 +47,7 @@ const test = (name, run, settings = {}) =>
     repo = checkout(join(work, `repo-${count}`));
     write({ 'tsconfig.json': '{}' });
     harness = standIn();
-    service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness]]), home });
+    service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, errorsAfterEditMs: HOUR, ...settings }, harnesses: new Map([['stand-in', harness]]), home });
     try {
       claude = await connect(at, { folder: repo });
       await claude.ask('initialize', { capabilities: {}, clientInfo: { name: 'claude-code' } });
@@ -146,7 +149,7 @@ test('claim 5: after a check, and after one that was late or failed with the old
 
   // Its old text is the slow one, so the time is up while that is in place.
   write({ 'a.ts': `SLOW\n${OLD}` });
-  assert.equal(await edit('a.ts', `${OLD}const two = BAD\n`), undefined);
+  assert.equal(await unheld(edit('a.ts', `${OLD}const two = BAD\n`)), undefined);
   const next = problems();
   release();
   assert.deepEqual(await next, [bad('a.ts', 1), bad('a.ts', 2)]);
@@ -173,7 +176,7 @@ test('claim 6: what is not checked in time comes with the next edit of the chat,
   write({ 'a.ts': OLD, 'b.ts': OLD, 'c.ts': 'const ok = 1\n' });
   await claude.call('code_diagnostics', { file: 'a.ts' });
   // The server answers for this text only after `release`, so an answer before it did not wait for the server.
-  assert.equal(await unheld(edit('a.ts', `${OLD}SLOW\nconst two = BAD\n`)), undefined);
+  assert.equal(await unheld(edit('a.ts', `${OLD}SLOW\nconst two = BAD\n`, { ms: 1 })), undefined);
   release();
   // Of another file: its own errors first.
   assert.equal(await edit('b.ts', `${OLD}const two = BAD\n`), said(bad('b.ts', 2), bad('a.ts', 3)));
@@ -181,7 +184,7 @@ test('claim 6: what is not checked in time comes with the next edit of the chat,
 
   // Of that file, where the next edit brings one more.
   rmSync(join(tools, 'go'));
-  assert.equal(await edit('a.ts', `${OLD}SLOW\nconst two = BAD\nconst three = BAD\n`), undefined);
+  assert.equal(await edit('a.ts', `${OLD}SLOW\nconst two = BAD\nconst three = BAD\n`, { ms: 1 }), undefined);
   release();
   assert.equal(await edit('a.ts', `${OLD}const two = BAD\nconst three = BAD\nconst four = BAD\n`), said(bad('a.ts', 3, 15), bad('a.ts', 4, 14)));
 
@@ -191,12 +194,24 @@ test('claim 6: what is not checked in time comes with the next edit of the chat,
   const patch = '*** Begin Patch\n*** Update File: b.ts\n@@\n*** Update File: c.ts\n@@\n*** End Patch\n';
   await codex(patch, 'before');
   write({ 'b.ts': 'const b = BAD\nconst two = BAD\nconst ok = 1\nconst new = BAD\n', 'c.ts': 'SLOW\nconst c = BAD\n' });
-  assert.equal(await codex(patch), said(bad(shown('b.ts'), 4)));
+  assert.equal(await lateAt(2, () => codex(patch)), said(bad(shown('b.ts'), 4)));
   release();
   await codex(patch.replace('*** Update File: c.ts\n@@\n', ''), 'before');
   write({ 'b.ts': 'const b = BAD\n' });
   assert.equal(await codex(patch.replace('*** Update File: c.ts\n@@\n', '')), said(bad(shown('c.ts'), 2, 11)));
-}, { errorsAfterEditMs: 900 });
+});
+
+/** Runs `work`, in which the time is up for the service's check number `n`, as soon as that one starts. The service runs in this process. */
+async function lateAt(n, work) {
+  const real = globalThis.setTimeout;
+  let checks = 0;
+  globalThis.setTimeout = (run, ms, ...rest) => real(run, ms > HOUR / 2 && ms <= HOUR && ++checks === n ? 0 : ms, ...rest);
+  try {
+    return await work();
+  } finally {
+    globalThis.setTimeout = real;
+  }
+}
 
 /** A chat in Codex, which calls as its hooks do: `_meta` has these two and no more. A path in its answers is a full one. */
 async function codexChat(thread = A, session = A) {
@@ -215,7 +230,7 @@ test('claim 7: the call before an edit does not wait for a language server', asy
   assert.deepEqual(await unheld(before('a.ts')), []);
   release();
   await slow;
-}, { errorsAfterEditMs: HOUR });
+});
 
 test('claim 7: the call before an edit starts the language server', async () => {
   write({ 'a.ts': OLD });
@@ -347,8 +362,10 @@ function run(args, input, env = {}) {
   });
 }
 const NOTHING = '{}';
+/** Puts the role's start an hour ahead, so that its 2.5 seconds are not up on a slow machine. */
+const AHEAD = `performance.now = () => -${HOUR};`;
 async function overwritten(input) {
-  const { out, code } = await edited(input);
+  const { out, code } = await edited(input, at, {}, AHEAD);
   assert.equal(code, 0);
   if (out === NOTHING) return undefined;
   const { overwriteResult, ...rest } = JSON.parse(out);
@@ -410,12 +427,14 @@ test('claim 11: where the old text is not certain, Antigravity gets a comparison
 
 test('claim 11: a late check in Antigravity keeps the old text, and another conversation is not told of it', async () => {
   write({ 'a.ts': 'SLOW\nconst x = BAD\n', 'b.ts': 'const ok = 1\n' });
-  assert.equal(await overwritten(replaced('a.ts', 'x = 1', 'x = BAD')), undefined);
+  // The same call as the role's, with no time.
+  const late = { step: 'after', session: A, file: path('a.ts'), made: { edits: [{ target: 'x = 1', replacement: 'x = BAD' }] }, ms: 1 };
+  assert.deepEqual(await hook(claude, late), []);
   release();
   assert.equal(await overwritten({ ...replaced('b.ts', 'ok = 2', 'ok = 1'), conversationId: B }), undefined);
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), said(bad(shown('a.ts'), 2, 11)));
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), undefined);
-}, { errorsAfterEditMs: 700 });
+});
 
 test("claim 11: the hook's own limit ends a late check, and a second edit of that file is told both errors", async () => {
   write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\n' });
@@ -426,7 +445,7 @@ test("claim 11: the hook's own limit ends a late check, and a second edit of tha
   write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\nconst z = BAD\n' });
   const [{ text }] = await hook(claude, { step: 'after', session: B, file: path('a.ts'), made: { edits: [{ target: 'z = 1', replacement: 'z = BAD' }] } });
   assert.equal(text, said(bad('a.ts', 3, 11), bad('a.ts', 4, 11)));
-}, { errorsAfterEditMs: HOUR });
+});
 
 test('claim 12: with no service, a broken input and nothing new, the role prints {} and exits with 0', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
@@ -470,6 +489,8 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   let mute;
   void edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' }, STILL).then(ran => (mute = ran));
   await until(() => lines.length === 3, 'the service is asked', 30_000);
+  // wall-clock: nothing reports that the role still waits, so this gives an early end the time to show.
+  await new Promise(done => setTimeout(done, 300));
   assert.equal(mute, undefined, 'it waits for the answer until its limit');
   // Of the 2.5 seconds 100 ms are gone, and the answer has 200 ms more to get here.
   assert.equal(readFileSync(join(work, 'limit'), 'utf8'), '2600');

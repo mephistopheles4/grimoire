@@ -1511,7 +1511,9 @@ test('claim 12: the pipe\'s part of the phone path adds little: a frame up and a
     down.push(linesDown(maya)[i].at - sent);
   }
   const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  // wall-clock: the delay of a frame is the claim; the median of 20 leaves out a busy moment.
   assert.ok(median(up) < 50, `a frame up takes ${median(up).toFixed(1)} ms`);
+  // wall-clock: the delay of a line is the claim; the median of 5 leaves out a busy moment.
   assert.ok(median(down) < 50, `a line down takes ${median(down).toFixed(1)} ms`);
 });
 

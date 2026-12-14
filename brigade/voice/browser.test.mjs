@@ -77,7 +77,8 @@ async function serve({ platform, web = {} } = {}) {
 /** How long `asked` took, with its answer. */
 async function timed(asked) {
   const from = Date.now();
-  return [await asked, Date.now() - from];
+  const answer = await asked;
+  return { answer, ms: Date.now() - from };
 }
 
 test('claim 1: the page gets what the listener\'s files say, and nothing with no listener', async () => {
@@ -155,13 +156,14 @@ test('claim 4: the page hears within a second that voice started and ended, and 
   // wall-clock: gives voice_next time to park before triggering on() and checking < 1300 ms latency.
   await sleep(300);
   on();
-  const [started, ms] = await waits;
+  const { answer: started, ms } = await waits;
   assert.deepEqual(started, { data: ON });
+  // wall-clock: the claim is "within a second", of the server's real looks at the listener's files.
   assert.ok(ms < 1300, `${ms} ms`);
   assert.deepEqual(await mod({ started: { session: OTHER } }), { isThere: true });
   const ends = timed(call('voice_next', ON));
   off();
-  assert.deepEqual((await ends)[0], { data: OFF });
+  assert.deepEqual((await ends).answer, { data: OFF });
   assert.deepEqual(await call('voice_next', {}), { data: OFF }, 'a page that knows nothing yet is told at once');
   await leave();
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false });
@@ -315,8 +317,9 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
   // wall-clock: gives voice_next time to park before requesting restart.
   await sleep(100);
   const newer = await connect(place, { folder: work });
-  const [why, ms] = await timed((newer.restart(), service.done));
+  const { answer: why, ms } = await timed((newer.restart(), service.done));
   assert.equal(why, 'restart');
+  // wall-clock: the page's call ends by itself too, later, and only the time tells which.
   assert.ok(ms < 4000, `${ms} ms`);
   await waits;
 });

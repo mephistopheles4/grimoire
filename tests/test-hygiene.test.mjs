@@ -10,13 +10,14 @@
 //      - the file enables fake timers (`beforeEach(() => mock.timers.enable(`), OR
 //      - the line (or immediately preceding line) carries `// wall-clock: <non-empty reason>`.
 //   4. No upper limit on elapsed real time: a difference of two clock reads, taken in place or kept in a
-//      name or a field, that must be under something. A slow machine fails it with nothing wrong.
+//      name or a field, each read in place or kept in a name, that must be under something. A slow machine fails it with nothing wrong.
 //      A lower limit ("it waited at least this long") passes on a slow machine and is not caught.
 //   5. No short deadline: `until(check, what, ms)` with a written `ms` of SHORT_MS or less.
 //      Rules 4 and 5 take the same `// wall-clock: <reason>` comment, and fake timers do not lift them.
 //
-// The scan reads text, not meaning. It does not see a limit passed through a variable, or a race such as the
-// `within` of tests/incantation-listen-fixture.mjs, which also proves that nothing came.
+// The scan reads one line at a time, as text. It does not see a deadline passed to until() through a variable, a time
+// that went through a list or a date's text, a comparison split over lines, or a race such as the `within` of
+// tests/incantation-listen-fixture.mjs, which also proves that nothing came. Give such a limit its reason all the same.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -141,13 +142,18 @@ const TIMER_CALL_RE = /(?<!\.)\b(?:setTimeout|setInterval|sleep)\s*\(/;
 const SPAWN_SYNC_RE = /\bspawnSync\s*\(/;
 
 const SHORT_MS = 1000;
-const ELAPSED = String.raw`\b(?:Date|performance)\.now\(\)\s*-\s*[A-Za-z_$][\w$]*\b(?![.(])`;
+const NOW = String.raw`\b(?:Date|performance)\.now\(\)`;
+/** A name that keeps one clock read, such as `const started = Date.now();`. */
+const READ_RE = new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*=\s*${NOW}\s*[;,\n]`, 'g');
+const anyOf = names => `(?:${names.map(name => String.raw`(?<![\w$.])${name.replaceAll('$', String.raw`\$`)}(?![\w$.(])`).join('|')})`;
+/** An elapsed time: this moment less any name or field, or one of `reads` less another. */
+const elapsedOf = reads => String.raw`(?:${NOW}\s*-\s*[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?![\w$.(])${reads.length > 1 ? String.raw`|${anyOf(reads)}\s*-\s*${anyOf(reads)}` : ''})`;
 /** A name or a field that keeps an elapsed time, such as `const took = Date.now() - begun` or `ms: performance.now() - started`. */
-const KEPT_RE = new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*[:=]\s*(?:Math\.\w+\(\s*)?${ELAPSED}`, 'g');
+const keptRe = elapsed => new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*[:=]\s*(?:Math\.\w+\(\s*)?${elapsed}`, 'g');
 
 /** Finds an upper limit on elapsed time in one line: on the difference itself, or on one of `kept`. */
-function limitsElapsed(line, kept) {
-  const given = [ELAPSED, ...kept.map(name => String.raw`(?<![\w$])${name.replaceAll('$', String.raw`\$`)}(?![\w$(])`)].join('|');
+function limitsElapsed(line, elapsed, kept) {
+  const given = [elapsed, ...kept.map(name => String.raw`(?<![\w$])${name.replaceAll('$', String.raw`\$`)}(?![\w$(])`)].join('|');
   const under = new RegExp(String.raw`(?:${given})\s*\)*\s*<(?!<)|(?<![=<>])>=?\s*(?:${given})|\bexpect\((?:.*[^\w$])?(?:${given})\s*\)*\.toBeLessThan(?:OrEqual)?\(`);
   return under.test(line);
 }
@@ -193,7 +199,8 @@ function scan(rel, raw) {
   const codeLines = code.split(/\r?\n/);
   const usesMockTimers = /\bbeforeEach\s*\([^;\n]*mock\.timers\.enable\s*\(/.test(code);
   const issues = [];
-  const kept = [...new Set([...code.matchAll(KEPT_RE)].map(([, name]) => name))];
+  const elapsed = elapsedOf([...new Set([...code.matchAll(READ_RE)].map(([, name]) => name))]);
+  const kept = [...new Set([...code.matchAll(keptRe(elapsed))].map(([, name]) => name))];
   const lineAt = offset => code.slice(0, offset).split('\n').length - 1;
 
   for (const { from, to } of shortDeadlines(code)) {
@@ -204,7 +211,7 @@ function scan(rel, raw) {
     const line = codeLines[i];
     const lineNo = i + 1;
 
-    if (limitsElapsed(line, kept) && !hasWallClockTag(rawLines, i) && !ALLOWED.some(one => one.rel === rel && one.line === rawLines[i].trim())) {
+    if (limitsElapsed(line, elapsed, kept) && !hasWallClockTag(rawLines, i) && !ALLOWED.some(one => one.rel === rel && one.line === rawLines[i].trim())) {
       issues.push(`${rel}:${lineNo} upper limit on elapsed time (${line.trim()})`);
     }
 
@@ -271,6 +278,8 @@ test('the guard catches an upper limit on elapsed time and a short deadline, and
     'a kept name': 'const took = performance.now() - started;\nassert.ok(took < 15000);',
     'a rounded one': 'const took = Math.round(performance.now() - started);\nassert.ok(took <= 500);',
     'a field': 'done({ code, ms: performance.now() - started });\nassert.ok(ran.ms > 2000 && ran.ms < 3000);',
+    'two kept reads': 'const started = Date.now();\nconst end = Date.now();\nassert.ok(end - started < 500);',
+    'a start kept in a field': 'assert.ok(Date.now() - call.at < 1000);',
     "the mod's tests": 'expect(performance.now() - begun).toBeLessThan(9000)',
     'a short deadline': "await until(() => list.length === 1, 'one, and no more', 70);",
     'a short deadline over several lines': "await until(\n  () => f(1, 2),\n  `turn ${i}`,\n  1_000,\n);",
@@ -283,6 +292,8 @@ test('the guard catches an upper limit on elapsed time and a short deadline, and
     'a reason on the line': 'assert.ok(Date.now() - started < 1000); // wall-clock: the parse itself is timed.',
     'a reason above': "// wall-clock: the time is the claim.\nawait until(() => done, 'it', 100);",
     'a deadline that bounds a hang': "await until(() => done, 'it');\nawait until(() => done, 'it', 20_000);",
+    'two other numbers': 'const from = Date.now();\nassert.ok(list.end - list.start < 500);',
+    'a date': 'assert.ok(Date.now() - Date.parse(when) < HOUR);',
     'another number': 'assert.ok(count < 1000);',
     'text': "const line = 'assert.ok(Date.now() - started < 1000)'; // Date.now() - started < 1000",
   };
