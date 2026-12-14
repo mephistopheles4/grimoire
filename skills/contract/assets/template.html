@@ -1474,11 +1474,29 @@ window.__skillPageHost = {
     hydrateFromStore();
     render();
   },
-  onHydrateState(savedSnapshot) {
-    if (!savedSnapshot || typeof savedSnapshot !== 'object') return;
-    if (savedSnapshot.cleared) return;
-    if (savedSnapshot.entries && typeof savedSnapshot.entries === 'object') {
-      if (!store || (!S.answers.size && !S.edits.length)) {
+  /* `handover` says another copy of this page had it until now, so the host's answers are the newer ones: 'new' when this
+     copy was just opened, 'back' when it had the page before. */
+  onHydrateState(savedSnapshot, handover) {
+    const holds = !!store && S.answers.size + S.edits.length > 0;
+    const entries = savedSnapshot && typeof savedSnapshot === 'object' && !savedSnapshot.cleared && savedSnapshot.entries;
+    if (holds && !handover) {
+      /* This browser's own answers stay, and the host gets them, so a copy opened next has them too. */
+      window.pageLink.saveState(snapshotStore());
+      return;
+    }
+    if (handover === 'back' && !entries) {
+      /* They were reset in the other copy. */
+      Interview.forget(activeStore(), draft);
+      cleared = true;
+      disarmUndo();
+      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
+      notes.length = 0;
+      render();
+      return;
+    }
+    if (entries && typeof entries === 'object') {
+      if (!holds || handover) {
+        if (handover) { S.own = new Set(); S.picked = new Map(); }
         applyStoreSnapshot(savedSnapshot);
         hydrateFromStore();
         render();
