@@ -297,8 +297,8 @@ test('the guard catches an upper limit on elapsed time and a short deadline, and
 // The scan finds a read, through `readFile`, `readFileSync`, `createReadStream` or a helper around one, in the file or in
 // the tests/ helpers it imports, whose path names a shipped code file: in its own text, or in a constant, a loop or a list's
 // callback that leads to it. It does not see a path that came from a list of a folder or as a function's argument, a path in a
-// `${...}`, a read by another program, nor a search over a page built from our source: CONTRIBUTING.md's rule holds for those
-// all the same.
+// `${...}`, a read by another program, a search over a page built from our source, nor a read of a Markdown file, such as a
+// skill's prompt: CONTRIBUTING.md's rule holds for those all the same.
 
 const TEXT_ALONE = 'only the text shows the rule';
 const TWO_COPIES = 'two copies of one thing agree';
@@ -321,6 +321,8 @@ const READS_SOURCE = {
     'skills/incantation/scripts/wizard.mjs': RUN,
   },
   'tests/agent-check-guard.test.mjs': { 'scripts/agent-check-guard.mjs': NAMES },
+  // The script names two web hosts and no third, over https: a run shows only the hosts that one path calls.
+  'tests/audit.test.mjs': { 'skills/eagle-eye/audit.mjs': TEXT_ALONE },
   'tests/brigade-panel.test.mjs': { 'brigade/panel/panel.css': PAGE },
   'tests/brigade-test-kit.test.mjs': { 'brigade/test-kit.ts': TEXT_ALONE },
   'tests/check-format.test.mjs': { 'skills/eagle-eye/render.mjs': RUN },

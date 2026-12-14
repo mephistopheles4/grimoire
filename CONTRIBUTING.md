@@ -335,8 +335,8 @@ limit is past the engine's budget for a hook, so a test that a hook never waits 
 the time itself.
 
 **Test what the code does, not how it is written.** A test runs the code and checks what comes of it. It does not
-search our own source, or a page built from it, for a name, a statement or a phrase: such a test fails on a
-change that broke nothing, and passes on a break that kept the words. When the engine's test kit cannot reach a
+search our own source, a skill's prompt, or a page built from them, for a name, a statement or a phrase: such a test
+fails on a change that broke nothing, and passes on a break that kept the words. When the engine's test kit cannot reach a
 case, move the decision into a module that takes the engine's calls as arguments, as `brigade/quick.ts` does, and
 run that. Before you replace a check on the text, break the code and see the new test fail. A test may read a file
 as text to hold two copies of one thing together, to see that a name one file uses exists in another, or when the
