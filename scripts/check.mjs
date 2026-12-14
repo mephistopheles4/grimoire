@@ -48,27 +48,27 @@
 //    dependency and this stays one command.
 
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, join, posix, relative, resolve, sep } from 'node:path';
+import { basename, join, posix, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { isSkillPath, walk } from './lib/tree.mjs';
 import { baselineProblems } from './lib/baselines.mjs';
+import { fixedPathProblems } from './lib/fixed-paths.mjs';
+import { ANTIGRAVITY_DIR, ANTIGRAVITY_HOOKS, ANTIGRAVITY_MCP, CODE, CODEX_DIR, GUARD_FILES, MOD_DIRS, PLUGINS_DIR, foldsTo, isContainerConfig, manifestOf, pathsIn, pluginNamesIn, underMod } from './lib/shipped.mjs';
+import { skillFileProblems } from './lib/skill-files.mjs';
+import { textShapeProblems } from './lib/text-shapes.mjs';
 import { ARTIFACTS, rowFor } from './lib/registry.mjs';
 import { ALLOWANCES, checkAgainstTree, diffAllowances, parseAllowances, readAllowances } from './lib/skillspector-allowances.mjs';
 import { caseTwin, caseTwinPaths } from './lib/case.mjs';
-import { masked, printable, shown } from './lib/printable.mjs';
+import { shown } from './lib/printable.mjs';
 import { routeProblems } from './lib/ci-routes.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 const failures = [];
 const fail = m => failures.push(m);
-const relRaw = p => relative(root, p).split(sep).join('/');
-// Every path a failure names comes through here, so a file name holding a
-// line break prints on one line and a home in it prints masked. The rules
-// below only test a path's prefix and suffix, which neither touches.
-const rel = p => shown(relRaw(p));
+const { rel, relRaw } = pathsIn(root);
 
 // The walk reads .gitignore rather than a hardcoded skip set. scripts/lib/tree.mjs
 // carries why, and it is shared with build-pages.mjs so the two cannot drift.
@@ -88,46 +88,7 @@ const fallbackArg = process.argv.slice(2).find(a => a.startsWith('--host-fallbac
 const fallbackReason = fallbackArg ? shown(fallbackArg.slice('--host-fallback='.length).trim()) : '';
 if (fallbackReason) console.log(`note: host fallback named: ${fallbackReason.length > 200 ? `${fallbackReason.slice(0, 197)}...` : fallbackReason}`);
 
-// What ships besides the skills: the Claude Code mod. The engine loads its
-// hooks module and runs it in every session the plugin is installed in, so it
-// is held to the rules a skill is held to — no fixed path, no dependency, and
-// a version bump on any change. Two folders, because the engine reads
-// hooks/hooks.json at the plugin's root, which is this repository's root, and
-// that file may name a module kept in the mod's own folder beside skills/. A
-// mod kept anywhere else is outside these rules until it is named here.
-//
-// The engine also writes its own type declarations into .claude-plugin/types/
-// at every load from a folder the person owns. Those are the engine's files,
-// not this repository's: .gitignore excludes them, so the walk never sees them.
-const MOD_DIRS = ['brigade', 'hooks'];
-const underMod = src => MOD_DIRS.some(d => src.startsWith(`${d}/`));
-// A second plugin lives at plugins/<name>/, with its own manifest, skills and
-// version, and is listed in the marketplace beside the root plugin. Everything
-// in its folder ships to whoever installs it, so every rule that holds the root
-// plugin's skills holds its folder too (docs/spec/incantation/03-modules.md). It has
-// no mod: the engine's mod places are refused in it by rule 6c.
-const PLUGINS_DIR = 'plugins';
-const underPlugin = src => src.startsWith(`${PLUGINS_DIR}/`);
-// The plugin folders on disk, by name. Read from the disk, as the root's load
-// places are, so a folder no marketplace entry lists is still held.
-const pluginNames = existsSync(join(root, PLUGINS_DIR))
-  ? readdirSync(join(root, PLUGINS_DIR), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
-  : [];
-// What Antigravity reads of the root plugin, which it installs from the same
-// folder: its manifest, its MCP registration and its hooks. Rule 6c holds them.
-const ANTIGRAVITY_DIR = '.antigravity-plugin';
-const ANTIGRAVITY_MCP = 'mcp_config.json';
-const ANTIGRAVITY_HOOKS = 'hooks.json';
-// What Codex reads of the same folder: its manifest and its MCP registration,
-// both in this one. Rule 6c holds them.
-const CODEX_DIR = '.codex-plugin';
-// Every other place the engine loads from is refused by rule 6c, so none of
-// them is read here.
-const isShipped = src => src.startsWith('skills/') || underMod(src) || underPlugin(src);
-// Code: every suffix Node or the engine loads a module from. The rules that
-// read code read all of them, so a suffix is never a way round one. In any
-// case, too: an install that folds case loads x.TS as it loads x.ts.
-const CODE = /\.(ts|tsx|jsx|js|mjs|cjs|mts|cts)$/i;
+const pluginNames = pluginNamesIn(root);
 
 // 1. Artifacts validate, against the renderer their registry row names.
 //
@@ -192,87 +153,8 @@ for (const e of readdirSync(join(root, 'skills'), { withFileTypes: true })) {
   }
 }
 
-// 2. No fixed paths in anything a skill or the mod ships.
-//
-// This read files named SKILL.md, so the three patterns never ran against a
-// skill's lib/, reference/, renderer or schema. A hardcoded home directory
-// anywhere but the skill's own prose passed the gate that exists to catch it.
-//
-// Scoped to skills/ and the mod's folders, plus the two places isContainerConfig
-// names below, and not to the whole tree, because
-// the rule is about what lands on somebody else's computer under an install
-// route nobody here chooses. A repository script is not that, and
-// tests/check-paths.test.mjs
-// carries all five of these patterns on purpose — as the strings that prove
-// the rule works. Counted from the file rather than remembered: an earlier
-// draft of this comment said two, and the third was added in the same change
-// that wrote it.
-//
-// The five, in order: the config folder under a home; a Linux home; a
-// Windows home after any drive letter, with any number of backslashes, a
-// forward slash or VS Code's encoded colon, and the bare root a name is
-// joined to; a Mac home, a file link to one, and the bare root; and the same
-// Windows home as Git Bash, WSL and Cygwin write it. `/Users` is matched
-// case-sensitively, because lowercase /users/42 is a REST route. It must not
-// follow a word character, a dot or a dash, so a URL route such as
-// api/Users/42 passes. A `$` after a root is a template or shell variable
-// joined to it. `\r?$` because a CRLF checkout leaves `\r` on every
-// line split here. The rule reads text as written; what it does not catch,
-// and why, is the threat model's R3 and R9, the one list of those to keep in step.
-const FIXED = [
-  /~\/\.claude/,
-  /\/home\/[a-z$]/i,
-  /(?<![A-Za-z])[A-Za-z](?::|%3A)(?:\\+|\/)Users(?!\w)/i,
-  /(?<![\w.-])\/Users(?:\/[A-Za-z]|\/?(?=['"`$]|\r?$))/,
-  /(?<![\w.-])(?:\/mnt|\/cygdrive)?\/[A-Za-z]\/Users(?:\/[A-Za-z]|\/?(?=['"`$]|\r?$))/,
-];
-// A minified file is one long line, and a refusal nobody can read is a refusal
-// nobody acts on. The CI log is public and outlives a rewritten commit, so the
-// account name is masked before the line is cut; see scripts/lib/printable.mjs.
-const excerpt = s => (s.length > 120 ? `${s.slice(0, 117)}...` : s);
-// Two places are read beyond what ships under skills/ and the mod: the root
-// athanor.json and the folder tests/container/. A whole-repository install
-// carries them to every installer, and the athanor "commands" are where a
-// pasted local path would land. Rule 5 does not take them: isShipped stays as
-// it was, so a change to them asks for no version bump. Rule 2c reads the same
-// two places, through the same predicate, for hidden characters: they are what
-// CONTRIBUTING tells a reader to read before running a branch they did not write.
-// In any case, as the manifests are: a checkout that folds case reads
-// Tests/Container as tests/container, and Linux CI does not, so a spelling that
-// differs only in case would skip these scans while athanor still found it.
-const foldsTo = (name, wanted) => name === wanted || caseTwin(name, wanted);
-const isContainerConfig = src => {
-  if (src === 'athanor.json') return true;
-  const [first, second, ...below] = src.split('/');
-  return below.length > 0 && foldsTo(first, 'tests') && foldsTo(second, 'container');
-};
-const isReadForPaths = src => isShipped(src) || isContainerConfig(src);
-// The two files that run when an agent session opens on a branch (issue 377):
-// the settings file that registers the guard, and the guard. Like the container
-// config, a reader reads them before opening a session on a branch they did not
-// write, so rule 2c holds them to the hidden-character rule too. The match
-// ignores letter case, as the container config's does: a checkout that folds
-// case keeps one of two twins.
-const GUARD_FILES = ['.claude/settings.json', 'scripts/agent-check-guard.mjs', '.codex/hooks.json', '.agents/hooks.json'];
-const isGuardFile = src => GUARD_FILES.includes(src.toLowerCase());
-for (const shipped of files.filter(f => isReadForPaths(rel(f)))) {
-  // The block-quote exemption is markdown only. `>` opens a quotation in prose
-  // and means nothing in JavaScript, JSON or HTML, so honouring it everywhere
-  // would let a fixed path walk through the gate on any line that happened to
-  // start with one. The exemption exists because a quoted example is not an
-  // instruction, and only a markdown file can quote.
-  const quotable = shipped.endsWith('.md');
-  readFileSync(shipped, 'utf8')
-    .split('\n')
-    .forEach((line, i) => {
-      if (quotable && line.trimStart().startsWith('>')) return;
-      // One failure a line: C:/Users/ matches two patterns, and one fix
-      // clears both.
-      if (FIXED.some(re => re.test(line))) {
-        fail(`${rel(shipped)}:${i + 1} holds a fixed path: ${printable(excerpt(masked(line.trim())))}`);
-      }
-    });
-}
+// 2. No fixed paths in anything a skill or the mod ships: scripts/lib/fixed-paths.mjs.
+for (const p of fixedPathProblems(root, files)) fail(p);
 
 // 2b. Every file git tracks is one the walk read.
 //
@@ -367,182 +249,12 @@ if (!isWorkTreeTop()) {
   }
 }
 
-for (const skill of files.filter(f => f.endsWith('SKILL.md'))) {
-  if (!/^---\r?\n[\s\S]*?^name:/m.test(readFileSync(skill, 'utf8'))) {
-    fail(`${rel(skill)} has no frontmatter name — the invocation name would follow the directory`);
-  }
-}
+// 2c. A skill's frontmatter holds a name and only the listed keys, and no file that ships holds a hidden character:
+// scripts/lib/skill-files.mjs.
+for (const p of skillFileProblems(root, files)) fail(p);
 
-// 2c. A skill's frontmatter holds only the keys below, and no file a skill
-// ships holds a hidden character.
-//
-// Claude Code acts on some frontmatter keys: a `hooks` key registers hooks
-// when the skill is invoked. `claude plugin validate --strict` checks that a
-// frontmatter parses and reads no key's name, so a key like that could merge
-// on review alone. This list is the keys the skills here use, decided at
-// triage of issue 305. A key added here is a security change: say in the pull
-// request what Claude Code does with it. `disable-model-invocation` (issue
-// 208): Claude Code then starts the skill only from the person's typed slash
-// command, never on the model's own call, so it narrows, never widens, reach.
-// `argument-hint` (GRIM-172): Claude Code draws its text dim after the typed
-// command's name, and does nothing else with it.
-const SKILL_KEYS = new Set(['name', 'description', 'compatibility', 'license', 'allowed-tools', 'metadata', 'disable-model-invocation', 'argument-hint']);
-//
-// The frontmatter is read by hand, as the baseline reader in rule 7 is: a key
-// at the left margin, bare or quoted, then a colon. Indented lines, list items
-// at the margin, blank lines and comments are values or nothing, and only key
-// names are read. An indented line before the first key at the margin is
-// refused: YAML takes a mapping indented as a whole as the top level, so its
-// keys are top-level keys this reader would skip as values. Any other line at
-// the margin sets keys this reader cannot name — a flow map, a `?` key, a `<<`
-// merge, a tab-indented line — so it is refused rather than skipped. A lone CR
-// breaks a YAML line as a line feed does, so each line is split on it too.
-// Both fences are exactly `---`; a fence with anything after it is refused, as
-// a loader might not close there. Every SKILL.md under skills/ is read, in any
-// case, not only skills/<name>/SKILL.md: an install that folds case loads
-// skill.md, and a nested one costs nothing to hold to the same list.
-//
-// The characters: every C0 control but tab, line feed and carriage return; a
-// CR not followed by a line feed; DEL; every C1 control; the two Unicode line
-// separators; the noncharacters U+FFFE and U+FFFF; and every default
-// ignorable code point and bidi control, which take in the tag characters a
-// model reads as letters, the zero-width characters, the soft hyphen, the
-// variation selectors and the marks that reorder text. A BOM is exempt only
-// as a file's first character. Each can make the diff a reviewer reads differ
-// from the text the model reads. Every file is text
-// but a binary kind listed below, and a file of that kind must open with its
-// format's signature, so a text file renamed .woff2 is read as text. A new
-// binary kind fails here until it is listed with its signature.
-const BINARY = new Map([['.woff2', Buffer.from('wOF2')]]);
-const binaryKind = f => BINARY.get(posix.extname(f.toLowerCase()));
-const HIDDEN = /[\x00-\x08\x0B-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}]/gu;
-const FRONTMATTER_KEY = /^(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_][^:#]*?))[ \t]*:(?:[ \t]|$)/;
-const codePoint = c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
-// A string from a file, for a failure line: masked before it is cut, as rule
-// 2 does, so a cut cannot drop the home path that tells the masker the name.
-const quoted = s => printable(excerpt(masked(s)));
-
-for (const f of files.filter(f => relRaw(f).startsWith('skills/') || underPlugin(relRaw(f)) || isContainerConfig(relRaw(f)) || isGuardFile(relRaw(f)))) {
-  const bytes = readFileSync(f);
-  const signature = binaryKind(relRaw(f));
-  if (signature && bytes.subarray(0, signature.length).equals(signature)) continue;
-  const text = bytes.toString('utf8').replace(/^\u{FEFF}/u, '');
-  // Each character once a file, at its first line, with a count: one fix
-  // clears every copy, and a file full of them should not bury the rest.
-  const found = new Map();
-  const split = text.split('\n');
-  split.forEach((raw, i) => {
-    // The CR of a CRLF ending is not a lone one; any other CR is, the last
-    // one in a file with no line feed after it included.
-    const line = i < split.length - 1 && raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    for (const [c] of line.matchAll(HIDDEN)) {
-      const seen = found.get(c);
-      if (seen) seen.count++;
-      else found.set(c, { line: i + 1, count: 1 });
-    }
-  });
-  for (const [c, { line, count }] of found) {
-    const what = c === '\r' ? `a lone CR (${codePoint(c)})` : codePoint(c);
-    const times = count > 1 ? `, ${count} times in the file` : '';
-    fail(`${rel(f)}:${line} holds ${what}${times} — a hidden character can make the reviewed diff differ from what the model reads. Remove it.`);
-  }
-}
-
-for (const f of files.filter(f => isSkillPath(relRaw(f)) && basename(f).toLowerCase() === 'skill.md')) {
-  const lines = readFileSync(f, 'utf8')
-    .replace(/^\u{FEFF}/u, '')
-    .split('\n')
-    .map(l => (l.endsWith('\r') ? l.slice(0, -1) : l));
-  if (lines[0] !== '---') {
-    fail(`${rel(f)} does not open with a line of exactly ---, so the check cannot find its frontmatter`);
-    continue;
-  }
-  const close = lines.findIndex((l, i) => i > 0 && l === '---');
-  if (close === -1) {
-    fail(`${rel(f)} has no closing line of exactly ---, so the check cannot tell its frontmatter from its body`);
-    continue;
-  }
-  let sawKey = false;
-  for (let i = 1; i < close; i++) {
-    for (const seg of lines[i].split('\r')) {
-      if (!seg.trim() || seg.trimStart().startsWith('#')) continue;
-      if (seg.startsWith(' ')) {
-        if (sawKey) continue;
-        fail(`${rel(f)}:${i + 1} is indented before any key at the margin, so YAML may read it as a top-level key: ${quoted(seg)}`);
-        continue;
-      }
-      if (seg === '-' || seg.startsWith('- ')) continue;
-      const m = FRONTMATTER_KEY.exec(seg);
-      if (!m) {
-        fail(`${rel(f)}:${i + 1} holds a frontmatter line the check cannot read as one key: ${quoted(seg)}`);
-        continue;
-      }
-      sawKey = true;
-      const key = m[1] ?? m[2] ?? m[3];
-      if (!SKILL_KEYS.has(key)) {
-        fail(
-          `${rel(f)}:${i + 1} has the frontmatter key "${quoted(key)}", which is not one of ${[...SKILL_KEYS].join(', ')}. Claude Code acts on some keys, such as hooks; add one to SKILL_KEYS in scripts/check.mjs only with a reason.`,
-        );
-      }
-    }
-  }
-}
-
-// 3. The single-pass tag strip does not come back.
-// CodeQL raised js/incomplete-multi-character-sanitization on this exact form,
-// in two files, on the first scan. The output is not an HTML sink and the
-// bypass is hard to build, so this guard holds a shape, not a hole.
-// docs/security/scanners.md carries the triage.
-const SINGLE_PASS = /=>\s*s\.replace\(\/<\[\^>\]\+>\/g/;
-for (const f of files.filter(f => CODE.test(f) || f.endsWith('.html'))) {
-  readFileSync(f, 'utf8')
-    .split('\n')
-    .forEach((line, i) => {
-      if (SINGLE_PASS.test(line)) {
-        fail(`${rel(f)}:${i + 1} strips tags in one pass — repeat until the string stops changing`);
-      }
-    });
-}
-
-// 3b. No fenced code block declares no language.
-//
-// CodeRabbit raised one of these on #6, and there was no local gate to catch
-// it. A bare fence renders without highlighting and tells a reader nothing
-// about what they are looking at.
-//
-// This is a state machine and not a per-line regex, which is the same shape
-// the rule started as. A naive regex matches the closing fence too, and every
-// closing fence declares no language, so it reported sixteen lines of which
-// thirteen were closing ones.
-//
-// The open fence is held whole, not as its first character. CommonMark closes
-// a fence only on the same character, at the same length or longer, so ```` a
-// four-backtick block holding a three-backtick example stays one block. Held
-// as a character, the inner ``` closed the outer block and the example's own
-// closing fence then read as a new bare one — a failure on correct markdown,
-// in a repository whose files document fenced blocks. The same rule lets a
-// ``` block hold a ~~~ line untouched.
-//
-// Only the bare fence is checked. markdownlint reports about forty long lines
-// in this tree at its defaults, and that is a separate decision nobody has
-// taken. See docs/security/scanners.md for why no linter is installed.
-const FENCE = /^\s*(`{3,}|~{3,})\s*(\S*)/;
-for (const md of files.filter(f => f.endsWith('.md'))) {
-  let open = null;
-  readFileSync(md, 'utf8')
-    .split('\n')
-    .forEach((line, i) => {
-      const m = FENCE.exec(line);
-      if (!m) return;
-      const [, marker, lang] = m;
-      if (open === null) {
-        open = marker;
-        if (!lang) fail(`${rel(md)}:${i + 1} opens a code fence with no language — say what the block holds`);
-      } else if (marker[0] === open[0] && marker.length >= open.length && !lang) {
-        open = null;
-      }
-    });
-}
+// 3. The single-pass tag strip does not come back, and 3b, no code fence declares no language: scripts/lib/text-shapes.mjs.
+for (const p of textShapeProblems(root, files)) fail(p);
 
 // 4. The two manifests agree, and each listed skill exists.
 //
@@ -566,7 +278,6 @@ const plugin = JSON.parse(readFileSync(pluginManifestPath, 'utf8'));
 // plugin names the release. Each plugin folder's manifest is read once, here,
 // from the disk: a folder with no marketplace entry is read too.
 const PLUGIN_NAME = /^[a-z0-9][a-z0-9-]*$/;
-const manifestOf = name => `${PLUGINS_DIR}/${name}/.claude-plugin/plugin.json`;
 const pluginManifests = new Map();
 for (const name of pluginNames) {
   let parsed = null;

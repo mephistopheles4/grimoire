@@ -11,7 +11,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, assertPasses, assertFails } from './check-fixture.mjs';
+import { tree, calls } from './check-fixture.mjs';
+import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { passes, fails } = calls(skillFileProblems);
 
 const CR = String.fromCharCode(13);
 const LS = String.fromCodePoint(0x2028);
@@ -35,7 +39,7 @@ test('a SKILL.md with a hooks key fails, naming the file and the key', () => {
   const dir = tree();
   skill(dir, 'hooked', front(...named('hooked'), 'hooks:', '  PreToolUse: []'));
   // The whole list, so a key added to it is a change a test sees.
-  assertFails(
+  fails(
     dir,
     /skills\/hooked\/SKILL\.md:4 has the frontmatter key "hooks", which is not one of name, description, compatibility, license, allowed-tools, metadata, disable-model-invocation, argument-hint\./,
   );
@@ -47,7 +51,7 @@ test('a lowercase skill.md and a nested SKILL.md are held to the same list', () 
     const file = join(dir, 'skills', ...at);
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, front(...named(at[0]), 'hooks: {}'));
-    assertFails(dir, new RegExp(`skills/${literal(at.join('/'))}:4 has the frontmatter key "hooks"`));
+    fails(dir, new RegExp(`skills/${literal(at.join('/'))}:4 has the frontmatter key "hooks"`));
   }
 });
 
@@ -60,28 +64,28 @@ test('a frontmatter indented as a whole fails, though YAML reads it as top-level
     'indented',
     `---\n  name: indented\n  description: A fixture.\n  hooks: {}\n---\n\n\`\`\`yaml\nname: example\n\`\`\`\n`,
   );
-  assertFails(dir, /skills\/indented\/SKILL\.md:2 is indented before any key at the margin/);
+  fails(dir, /skills\/indented\/SKILL\.md:2 is indented before any key at the margin/);
 });
 
 test('an indented comment does not open the way for indented keys', () => {
   const dir = tree();
   skill(dir, 'commented', `---\n  # a comment\n  hooks: {}\n${named('commented').join('\n')}\n---\n\nBody.\n`);
-  assertFails(dir, /skills\/commented\/SKILL\.md:3 is indented before any key at the margin/);
+  fails(dir, /skills\/commented\/SKILL\.md:3 is indented before any key at the margin/);
 });
 
 test('a fence line with anything after it does not close the frontmatter', () => {
   for (const near of ['--- x', '--- ', '----']) {
     const dir = tree();
     skill(dir, 'near', front(...named('near'), near, 'hooks: {}'));
-    const r = assertFails(dir, /skills\/near\/SKILL\.md:4 holds a frontmatter line the check cannot read as one key/);
-    assert.match(r.stderr, /skills\/near\/SKILL\.md:5 has the frontmatter key "hooks"/);
+    const r = fails(dir, /skills\/near\/SKILL\.md:4 holds a frontmatter line the check cannot read as one key/);
+    assert.match(r, /skills\/near\/SKILL\.md:5 has the frontmatter key "hooks"/);
   }
 });
 
 test('a SKILL.md that does not open with --- on its first line fails', () => {
   const dir = tree();
   skill(dir, 'late', `\n${front(...named('late'), 'hooks: {}')}`);
-  assertFails(dir, /skills\/late\/SKILL\.md does not open with a line of exactly ---/);
+  fails(dir, /skills\/late\/SKILL\.md does not open with a line of exactly ---/);
 });
 
 test('a line the check cannot read is masked before it is cut', () => {
@@ -90,15 +94,17 @@ test('a line the check cannot read is masked before it is cut', () => {
   const dir = tree();
   const line = `{note: "zqxaccount ${'a'.repeat(130)} /home/zqxaccount/x"}`;
   skill(dir, 'masked', front(...named('masked'), line));
-  const r = assertFails(dir, /skills\/masked\/SKILL\.md:4 holds a frontmatter line the check cannot read/);
-  assert.equal(r.stderr.includes('zqxaccount'), false, r.stderr);
+  const r = fails(dir, /skills\/masked\/SKILL\.md:4 holds a frontmatter line the check cannot read/);
+  assert.equal(r.includes('zqxaccount'), false, r);
+  skill(dir, 'masked', `---\n  ${line}\n${named('masked').join('\n')}\n---\n\nBody.\n`);
+  assert.doesNotMatch(fails(dir, /skills\/masked\/SKILL\.md:2 is indented before any key/), /zqxaccount/);
 });
 
 test('a long quoted key is cut in the failure line', () => {
   const dir = tree();
   skill(dir, 'longkey', front(...named('longkey'), `"${'k'.repeat(300)}": 1`));
-  const r = assertFails(dir, /skills\/longkey\/SKILL\.md:4 has the frontmatter key "k+\.\.\."/);
-  assert.equal(r.stderr.includes('k'.repeat(121)), false);
+  const r = fails(dir, /skills\/longkey\/SKILL\.md:4 has the frontmatter key "k+\.\.\."/);
+  assert.equal(r.includes('k'.repeat(121)), false);
 });
 
 test('a SKILL.md with only allow-listed keys passes', () => {
@@ -124,19 +130,19 @@ test('a SKILL.md with only allow-listed keys passes', () => {
       '',
     ),
   );
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a quoted hooks key fails like a bare one', () => {
   const dir = tree();
   skill(dir, 'quoted', front(...named('quoted'), '"hooks": {}'));
-  assertFails(dir, /skills\/quoted\/SKILL\.md:4 has the frontmatter key "hooks"/);
+  fails(dir, /skills\/quoted\/SKILL\.md:4 has the frontmatter key "hooks"/);
 });
 
 test('a key in another case fails', () => {
   const dir = tree();
   skill(dir, 'cased', front(...named('cased'), 'Name: cased'));
-  assertFails(dir, /skills\/cased\/SKILL\.md:4 has the frontmatter key "Name"/);
+  fails(dir, /skills\/cased\/SKILL\.md:4 has the frontmatter key "Name"/);
 });
 
 test('a frontmatter line that is not a key fails rather than being skipped', () => {
@@ -145,7 +151,7 @@ test('a frontmatter line that is not a key fails rather than being skipped', () 
   for (const line of ['{hooks: {}}', '? hooks', '<<: *base']) {
     const dir = tree();
     skill(dir, 'unread', front(...named('unread'), line));
-    assertFails(dir, /skills\/unread\/SKILL\.md:4 /);
+    fails(dir, /skills\/unread\/SKILL\.md:4 /);
   }
 });
 
@@ -154,27 +160,27 @@ test('a key hidden behind a lone CR fails', () => {
   // though no line feed comes before it.
   const dir = tree();
   skill(dir, 'hidden', `---\nname: hidden${CR}hooks: {}\ndescription: A fixture.\n---\n\nBody.\n`);
-  const r = assertFails(dir, /skills\/hidden\/SKILL\.md:\d+ has the frontmatter key "hooks"/);
-  assert.match(r.stderr, /skills\/hidden\/SKILL\.md:2 holds a lone CR \(U\+000D\)/);
+  const r = fails(dir, /skills\/hidden\/SKILL\.md:\d+ has the frontmatter key "hooks"/);
+  assert.match(r, /skills\/hidden\/SKILL\.md:2 holds a lone CR \(U\+000D\)/);
 });
 
 test('a hooks line in the body, after the frontmatter, passes', () => {
   const dir = tree();
   skill(dir, 'body', front(...named('body')) + '\nhooks: this is prose, not frontmatter\n');
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a SKILL.md whose frontmatter never closes fails', () => {
   const dir = tree();
   skill(dir, 'open', `---\n${named('open').join('\n')}\nhooks: {}\n\n# Fixture\n`);
-  assertFails(dir, /skills\/open\/SKILL\.md has no closing line of exactly ---/);
+  fails(dir, /skills\/open\/SKILL\.md has no closing line of exactly ---/);
 });
 
 test('a file under skills/ with a lone CR fails, naming the file and the line', () => {
   const dir = tree();
   const at = skill(dir, 'cr', front(...named('cr')));
   writeFileSync(join(at, 'notes.md'), `first line\nsecond${CR}still the second\n`);
-  assertFails(dir, /skills\/cr\/notes\.md:2 holds a lone CR \(U\+000D\)/);
+  fails(dir, /skills\/cr\/notes\.md:2 holds a lone CR \(U\+000D\)/);
 });
 
 test('a file under skills/ with a line separator fails', () => {
@@ -182,7 +188,7 @@ test('a file under skills/ with a line separator fails', () => {
   const at = skill(dir, 'ls', front(...named('ls')));
   mkdirSync(join(at, 'lib'));
   writeFileSync(join(at, 'lib', 'x.js'), `// one${LS}two\nexport const x = 1;\n`);
-  assertFails(dir, /skills\/ls\/lib\/x\.js:1 holds U\+2028/);
+  fails(dir, /skills\/ls\/lib\/x\.js:1 holds U\+2028/);
 });
 
 test('each refused character kind fails', () => {
@@ -194,10 +200,10 @@ test('each refused character kind fails', () => {
     const hex = cp.toString(16).toUpperCase().padStart(4, '0');
     writeFileSync(join(at, `notes-${hex}.txt`), `before ${String.fromCodePoint(cp)} after\n`);
   }
-  const r = assertFails(dir, /skills\/kinds\/notes-0000\.txt:1 holds U\+0000/);
+  const r = fails(dir, /skills\/kinds\/notes-0000\.txt:1 holds U\+0000/);
   for (const cp of cps) {
     const hex = cp.toString(16).toUpperCase().padStart(4, '0');
-    assert.match(r.stderr, new RegExp(`skills/kinds/notes-${hex}\\.txt:1 holds U\\+${hex}`));
+    assert.match(r, new RegExp(`skills/kinds/notes-${hex}\\.txt:1 holds U\\+${hex}`));
   }
 });
 
@@ -212,10 +218,10 @@ test('each invisible or direction-changing character fails', () => {
     const hex = cp.toString(16).toUpperCase().padStart(4, '0');
     writeFileSync(join(at, `notes-${hex}.md`), `before ${String.fromCodePoint(cp)} after\n`);
   }
-  const r = assertFails(dir, /skills\/invisible\/notes-200B\.md:1 holds U\+200B\b/);
+  const r = fails(dir, /skills\/invisible\/notes-200B\.md:1 holds U\+200B\b/);
   for (const cp of cps) {
     const hex = cp.toString(16).toUpperCase().padStart(4, '0');
-    assert.match(r.stderr, new RegExp(`skills/invisible/notes-${hex}\\.md:1 holds U\\+${hex}\\b`));
+    assert.match(r, new RegExp(`skills/invisible/notes-${hex}\\.md:1 holds U\\+${hex}\\b`));
   }
 });
 
@@ -223,14 +229,14 @@ test('a BOM at the very start of a file passes', () => {
   const dir = tree();
   const at = skill(dir, 'bom', front(...named('bom')));
   writeFileSync(join(at, 'notes.md'), `${String.fromCodePoint(0xfeff)}a note\n`);
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a lone CR as the last character of a file fails', () => {
   const dir = tree();
   const at = skill(dir, 'eof', front(...named('eof')));
   writeFileSync(join(at, 'notes.md'), `one\ntwo${CR}`);
-  assertFails(dir, /skills\/eof\/notes\.md:2 holds a lone CR \(U\+000D\)/);
+  fails(dir, /skills\/eof\/notes\.md:2 holds a lone CR \(U\+000D\)/);
 });
 
 test('a hidden character fails in every text kind a skill ships', () => {
@@ -240,9 +246,9 @@ test('a hidden character fails in every text kind a skill ships', () => {
   for (const name of names) {
     writeFileSync(join(at, name), `one${LS}two\n`);
   }
-  const r = assertFails(dir, /skills\/kinds\/data\.json:1 holds U\+2028/);
+  const r = fails(dir, /skills\/kinds\/data\.json:1 holds U\+2028/);
   for (const name of names) {
-    assert.match(r.stderr, new RegExp(`skills/kinds/${literal(name)}:1 holds U\\+2028`));
+    assert.match(r, new RegExp(`skills/kinds/${literal(name)}:1 holds U\\+2028`));
   }
 });
 
@@ -250,16 +256,20 @@ test('a text file named as a font is read as text', () => {
   const dir = tree();
   const at = skill(dir, 'font', front(...named('font')));
   writeFileSync(join(at, 'notes.woff2'), `not a font${LS}\n`);
-  assertFails(dir, /skills\/font\/notes\.woff2:1 holds U\+2028/);
+  fails(dir, /skills\/font\/notes\.woff2:1 holds U\+2028/);
+  // A real font is bytes and not text, with its suffix in any case.
+  writeFileSync(join(at, 'notes.woff2'), 'wOF2\0\0');
+  writeFileSync(join(at, 'OTHER.WOFF2'), 'wOF2\0\0');
+  passes(dir);
 });
 
 test('a character is named once a file, with the count, not once a line', () => {
   const dir = tree();
   const at = skill(dir, 'many', front(...named('many')));
   writeFileSync(join(at, 'notes.md'), `a${LS}\nb${LS}\nc${LS}\n`);
-  const r = assertFails(dir, /skills\/many\/notes\.md:1 holds U\+2028/);
-  assert.equal(r.stderr.match(/notes\.md:\d+ holds U\+2028/g).length, 1);
-  assert.match(r.stderr, /3 times/);
+  const r = fails(dir, /skills\/many\/notes\.md:1 holds U\+2028/);
+  assert.equal(r.match(/notes\.md:\d+ holds U\+2028/g).length, 1);
+  assert.match(r, /3 times/);
 });
 
 test('a frontmatter line indented with a tab fails', () => {
@@ -267,7 +277,7 @@ test('a frontmatter line indented with a tab fails', () => {
   // line belongs to, and refuses it rather than guess.
   const dir = tree();
   skill(dir, 'tabbed', front(...named('tabbed'), 'metadata:', '\thooks: {}'));
-  assertFails(dir, /skills\/tabbed\/SKILL\.md:5 /);
+  fails(dir, /skills\/tabbed\/SKILL\.md:5 /);
 });
 
 test('tabs and CRLF line endings pass, in the frontmatter too', () => {
@@ -275,5 +285,5 @@ test('tabs and CRLF line endings pass, in the frontmatter too', () => {
   const text = front(...named('crlf'), 'license: MIT\twith a tab', 'metadata:', '  version: "1"').replace(/\n/g, '\r\n') + 'a\tb\r\n';
   const at = skill(dir, 'crlf', text);
   writeFileSync(join(at, 'notes.md'), 'col\tcol\r\nnext\r\n');
-  assertPasses(dir);
+  passes(dir);
 });
