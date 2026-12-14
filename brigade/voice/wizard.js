@@ -102,8 +102,14 @@ function createSetupWizard(given) {
 
   /** One step of a later visit, from Wisp settings (incantation C63): its Back goes to the summary. */
   async function openAt(to) {
-    await openSummary();
-    if (isLater) go(to);
+    // The answers can take seconds, so the page says at once that the step is coming.
+    go('opening');
+    await check();
+    if (step !== 'opening') return;
+    if (!st?.set) return go('welcome');
+    isLater = Boolean(st.runtime);
+    await Promise.all([loadPlan(), loadMics()]);
+    if (step === 'opening') go(to);
   }
 
   /** What the summary says is kept, one row each, with the step that changes it. */
@@ -490,7 +496,9 @@ function createSetupWizard(given) {
     ], foot: [later && button('Done', close, { look: 'text-button', key: 'close' }), h('div', { key: 'start', class: 'foot-end' }, startButton())] });
   }
 
-  const STEP = { welcome: WELCOME, hearing: HEARING, download: DOWNLOAD, mic: MIC, voice: VOICE, done: DONE };
+  const OPENING = () => frame({ top: false, body: [h('h2', { tabindex: '-1' }, 'Voice setup'), h('p', { class: 'soft' }, 'Looking at what this computer has.')] });
+
+  const STEP = { opening: OPENING, welcome: WELCOME, hearing: HEARING, download: DOWNLOAD, mic: MIC, voice: VOICE, done: DONE };
   const isShown = () => step !== undefined;
 
   document.addEventListener('visibilitychange', () => (document.hidden ? stopLevel() : startLevel()));
