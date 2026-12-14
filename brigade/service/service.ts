@@ -481,7 +481,9 @@ export async function startService({ place, version, settings, harnesses = new M
     members,
     isRestarting: () => restartWanted,
     opener: skillPagesOptions?.opener ?? (async url => {
-      if (opener.canOpen()) await opener.open(url)
+      if (!opener.canOpen()) return false
+      await opener.open(url)
+      return true
     }),
     ...(skillPagesOptions?.skillLoaders ? { skillLoaders: skillPagesOptions.skillLoaders } : {}),
     ...(skillPagesOptions?.holdMs !== undefined ? { holdMs: skillPagesOptions.holdMs } : {}),

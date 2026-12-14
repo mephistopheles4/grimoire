@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Members } from './members.ts'
+import { markedForBrowser } from './skill-web.ts'
 import type { SkillWeb } from './skill-web.ts'
 import type { Host } from './wire.ts'
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
@@ -128,7 +129,8 @@ export type SkillPagesOptions = {
   dataDir: string
   skillWeb: SkillWeb
   members: Pick<Members, 'enqueueLeadNotice'>
-  opener?: (url: string) => void | Promise<void>
+  /** Opens a link in the default browser. False when this computer can't open one. */
+  opener?: (url: string) => boolean | void | Promise<boolean | void>
   vouchOf?: (leadId: string) => string | undefined
   skillLoaders?: Partial<Record<SkillKind, () => Promise<SkillBuilderModule>>>
   isRestarting?: () => boolean
@@ -389,6 +391,10 @@ export function openSkillPages(options: SkillPagesOptions) {
         session.savedState = reset && nextState === undefined ? null : nextState
         savePersistedState(session.stateKey, nextState, reset)
       },
+      openInBrowser: async () => {
+        if (!options.opener || !session.browserUrl) return false
+        return (await options.opener(markedForBrowser(session.browserUrl))) !== false
+      },
     })
     session.browserUrl = opened.url
     return { url: opened.url, port: opened.port }
@@ -584,7 +590,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         const { url } = await registerBrowserSurface(session)
         if (args.openBrowser !== false && options.opener) {
           try {
-            await options.opener(url)
+            await options.opener(markedForBrowser(url))
           } catch {
             return {
               refused: 'Could not open the skill page in a browser.\nNEXT: Open the link manually or try skill_page_open again.',
@@ -866,23 +872,23 @@ export function openSkillPages(options: SkillPagesOptions) {
         }
         session.poppedOut = true
         const opened = session.browserUrl ? { url: session.browserUrl, port: options.skillWeb.port() ?? 0 } : await registerBrowserSurface(session)
+        const url = markedForBrowser(opened.url)
         let openedByHost = false
         if (options.opener) {
           try {
-            await options.opener(opened.url)
-            openedByHost = true
+            openedByHost = (await options.opener(url)) !== false
           } catch {
             return {
               ok: false,
               poppedOut: true,
-              url: opened.url,
+              url,
               openedByHost: false,
               error: 'Could not open the skill page in a browser.',
               next: 'Open the link manually or try Open in browser again.',
             }
           }
         }
-        return { ok: true, poppedOut: true, url: opened.url, openedByHost }
+        return { ok: true, poppedOut: true, url, openedByHost }
       }
 
       if (op === 'detach') {
