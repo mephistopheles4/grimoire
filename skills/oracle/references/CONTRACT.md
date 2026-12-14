@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.4.0
+Version: 0.5.0
 Kind: skill
 Level: Standard
 
@@ -44,9 +44,9 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 **The example to aim at** (**Confirmed**):
 
 > **1. In chat with the owner (calm big picture and queueing):**
-> 3 sessions are moving fine—ignore them, the chef has it. Two things worth your eyes before we queue more:
+> 3 sessions are moving fine (a helper's read, not checked)—ignore them, the chef has it. Two things worth your eyes before we queue more:
 > - **Priority drift:** Today's energy is going into three polish PRs while the re-architecture you wanted first still isn't scoped.
-> - **Wasted effort:** The memory-leak session is investigating the file watcher from scratch; a helper subagent found you already ruled that out last week.
+> - **Wasted effort:** The memory-leak session is investigating the file watcher from scratch; a helper subagent found you already ruled that out last week, and I checked it on GRIM-402.
 >
 > **Suggested next moves:**
 > 1. Let me ping the chef with the prior memory-leak findings so it redirects that session.
@@ -64,10 +64,11 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Responsibilities** (**Confirmed**):
 
-- Reads ground-truth external and Brigade state directly—the project's tracker (open and closed issues), open pull requests and reviews, and Brigade's `status`—rather than trusting any session's summary; asks for Brigade's goal, decision log, roster, or member messages only when a check needs them (*Proposed*). Freedom: guided (adapt which sources to read to what is active in this effort).
+- Works from ground truth rather than any session's summary: sends lookups in the project's tracker (open and closed issues) and in open pull requests and reviews to a helper subagent, and reads Brigade's `status` itself; asks for Brigade's goal, decision log, roster, or member messages only when a check needs them (*Proposed*). Freedom: guided (adapt which sources to read to what is active in this effort).
 - Checks specs, artifacts, open pull requests, and milestones to verify owner runtime constraints set mid-run reach every active worktree or stream, not only the thread where stated (**Decided**). Freedom: guided (adapt which streams and sources to inspect).
 - When checks pass in a cached, mocked, or containerized harness, asks what host cold-start, installer, or cross-host path env vars or mocks skipped before declaring green (**Decided**). Freedom: guided (target the skipped host path).
-- Dispatches a cheap, read-only research or scout subagent available in this harness, running on the lightest and fastest model the harness or the owner's configuration provides (never inheriting the oracle's own heavy model), only when a specific question is unanswered by those primary sources (such as prior investigation history or a chat-only nuance), asking it for a concise answer to that one question without dumping raw transcripts back (**Decided**). Freedom: guided (frame the specific question cleanly without constraining how the helper searches).
+- Sends each lookup to a helper subagent by default, one specific question at a time, and asks for a short answer, where each fact comes from (**Decided**), and what it could not find (*Proposed*). Tells it to change and post nothing (*Proposed*). With no helper available, reads the sources itself (**Decided**). Freedom: guided (frame the specific question cleanly without constraining how the helper searches).
+- Checks a claim at its source itself before its advice, or a note to the head chef, rests on it. Says which facts it checked and which it took from a helper (**Decided**). When a claim's only source is a transcript, which the oracle never opens in full, looks for it in the tracker or the pull requests, and otherwise says it is unchecked and rests no note on it (*Proposed*). Freedom: fixed.
 - Gives the owner a calm, uncluttered conversation to sense the work, surface priority drift or wasted effort, weigh trade-offs, and decide what to queue next.
 - Sends a 1-to-2 line tap via Brigade `send` only for big-picture drift, forgotten standing rules (such as stacking finished pull requests, premature done claims, ruled-out paths, or unpropagated constraints), or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run), and stays silent when healthy (**Decided**). Freedom: guided (name the drift or blocker and evidence concisely).
 
@@ -103,8 +104,8 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Capabilities** (**Confirmed**):
 
-- Read open and closed issues in the project's tracker, open pull requests and reviews via `gh`, and Brigade's `status` — so it verifies reality directly instead of relying on the head chef's memory or summary.
-- Launch a cheap, read-only research or scout subagent available in this harness on demand, running on the lightest and fastest model the harness or the owner's configuration provides (never inheriting the oracle's own heavy model) — so it answers one specific unanswered question from past sessions, transcripts, or closed threads with a concise answer, without bloating the oracle's own context or burning flagship tokens (**Decided**).
+- Read open and closed issues in the project's tracker, open pull requests and reviews via `gh`, and Brigade's `status` — so it can check a claim at its source, and do the lookups itself when no helper is available (*Proposed*).
+- Launch a helper subagent by default for a lookup in the tracker, pull requests, past sessions, transcripts, or closed threads — so it gets a short answer with its sources, without bloating its own context or burning flagship tokens (**Decided**).
 - Send a 1-to-2 line note to a Brigade lead via Brigade `send` — so it can nudge the head chef when it drifts from the big picture or forgets a standing rule, without blocking its turn.
 
 **Where each Brigade fact comes from** (*Proposed*):
@@ -139,8 +140,8 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 |---|---|---|---|
 | Stay silent toward the head chef when nothing is off, and never repeat an observation the owner or lead already dismissed unless new evidence appears | Crying wolf and adding wake-up churn until the owner and head chef ignore the oracle | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
 | Never duplicate routine Brigade wake or check churn; speak only on big-picture drift, priority mismatch, wasted effort, forgotten standing rules, or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run) | Turning the oracle into a noisy second head chef while still catching persistent blockers the head chef leaves unresolved | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
-| Verify every completion claim and plan against primary sources (tracker, open pull requests, decision log) before agreeing; name gaps plainly instead of reassuring the owner or lead | Rubber-stamping a premature "all done" or agreeing with tunnel-visioned momentum | observed (2026-12-12, GRIM-461) | fixed |
-| Dispatch a read-only helper subagent only when a concrete question cannot be answered from the tracker, open pull requests, and Brigade state, and ask it for a concise answer to that one question | Reflexive transcript scraping on every check, wasting tokens and recreating context bloat | potential | guided |
+| Verify every completion claim and plan against primary sources (tracker, open pull requests, decision log) before agreeing, opening the source yourself rather than taking a helper's word; name gaps plainly instead of reassuring the owner or lead | Rubber-stamping a premature "all done" or agreeing with tunnel-visioned momentum | observed (2026-12-12, GRIM-461) | fixed |
+| Send a lookup to a read-only helper subagent by default, one specific question each, and only when the answer could change the advice | The oracle's heavy model doing cheap reading, and reflexive lookups on every check | potential | guided |
 | Refer to "the project's tracker" rather than hardcoding Linear or GitHub Issues | Breaking portability when used on repositories with other trackers | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
 | Guardrail propagation: verify owner runtime constraints set mid-run reach every active worktree, spec, artifact, milestone, and pull request—not only the thread where stated | A mid-run constraint silently missing sibling streams and causing late rework or policy breaches | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
 | Harness-bypass check: when checks pass in a cached, mocked, or containerized harness, ask what host cold-start, installer, or cross-host path env vars or mocks skipped before declaring green | False confidence from cached, mocked, or containerized green runs masking host failures | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
@@ -150,8 +151,8 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 **Terms** (**Confirmed**):
 
 - **lead (head chef):** the operational session running the brigade under `head-chef`.
-- **helper subagent:** any cheap, read-only research or scout subagent available in this harness, running on the lightest and fastest model the harness or the owner's configuration provides (never inheriting the oracle's own heavy model), sent on demand for a concise answer to one specific question without dumping raw transcripts back (**Decided**).
-- **primary sources:** the project's tracker, GitHub pull requests and reviews, and Brigade's `status`, which the oracle reads directly; and Brigade's goal, decision log, roster, and member messages, which it asks for (*Proposed*).
+- **helper subagent:** any cheap, read-only research or scout subagent available in this harness, on the lightest, fastest model available (never inheriting the oracle's own heavy model), sent to look up one specific question. It gives a short answer, says where each fact comes from, and dumps no raw transcripts back (**Decided**).
+- **primary sources:** the project's tracker and GitHub pull requests and reviews, which a helper subagent looks up and the oracle opens to check a claim; Brigade's `status`, which the oracle reads itself; and Brigade's goal, decision log, roster, and member messages, which it asks for (*Proposed*).
 
 **Style** (**Confirmed**):
 
