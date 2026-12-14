@@ -329,6 +329,7 @@ describe('the Incantation page', () => {
 
   test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
     const w = world(on, { hasPane: true })
+    w.isPageMicOff = true // the choice holds where the page would else open in the pane
     const band = await chat($, w)
     expect((await typed($, 'browser default')).text).toBe(OPENED)
     await startVoice($, w)

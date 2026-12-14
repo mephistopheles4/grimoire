@@ -1446,6 +1446,14 @@ test('the pop-out page holds the mic only under the page\'s gates, and each refu
     await app.close();
     rmSync(home, { recursive: true, force: true });
   }
+  // A listener that gives no pipe the page can use.
+  const old = await voiceOn({ opener });
+  try {
+    await old.page.popout();
+    assert.match((await (await signIn(opener.links[1])).call('voice_sound')).refused, /predates the page's mic/);
+  } finally {
+    await old.app.close();
+  }
 });
 
 test('the join code goes to the pop-out page in the browser, and never in an answer through the app', async () => {

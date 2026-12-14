@@ -1215,7 +1215,9 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
     throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}; console ${JSON.stringify(tab.logs.slice(-10))}`);
   });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
-  assert.equal((await tracks()).at(-1), 'live');
+  // A browser without the wider canceller is asked twice, and the first mic is let go.
+  const opened = await tracks();
+  assert.deepEqual([...new Set(opened.slice(0, -1)), opened.at(-1)], [...(opened.length > 1 ? ['ended'] : []), 'live']);
   assert.ok(['all', true].includes(await tab.run('window.tracks.at(-1).getSettings().echoCancellation')), 'the canceller is on, by what the browser applied');
   assert.doesNotMatch(await tab.run('document.body.innerText'), /The mic is this page|the PC's mic is used|port was busy/, 'no line while the page holds the mic');
   // A line plays in the page with no press, as it holds the mic (GRIM-266); a short silent WAV.

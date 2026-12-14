@@ -1188,7 +1188,8 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
 async function openWithMic({ guest = false, answers = {}, joined = true, applied = asked => asked } = {}) {
   const sent = [];
   const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
-  const mic = { asked: [], stopped: 0 };
+  // `log` holds each ask and each stop in order, and `heard` the stream the page last listened to.
+  const mic = { asked: [], stopped: 0, log: [], heard: undefined };
   const audio = { contexts: [], modules: [], sources: [], closed: 0, resumed: 0, resumes: true, skew: 0 };
   // The page's clock, `audio.skew` ms ahead of the test's, for the 10 seconds between two mends of its sound (GRIM-327).
   const RealDate = Date;
@@ -1229,7 +1230,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
       this.onstatechange?.({});
     }
     createGain() { return { gain: {}, connect: next => next }; }
-    createMediaStreamSource() { return { connect: next => next }; }
+    createMediaStreamSource(stream) { mic.heard = stream; return { connect: next => next }; }
     currentTime = 0;
     /** A buffer for a voice frame (S8.7.2): its samples and rate kept to read. */
     createBuffer(_, length, rate) {
@@ -1260,7 +1261,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
     location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Linux', mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), { getTracks: () => [{ stop: () => mic.stopped++, getSettings: () => ({ echoCancellation: applied(constraints.audio.echoCancellation) }) }] }) } },
+    navigator: { platform: 'Linux', mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), mic.log.push(`ask ${constraints.audio.echoCancellation}`), { of: constraints.audio.echoCancellation, getTracks: () => [{ stop: () => (mic.log.push('stop'), mic.stopped++), getSettings: () => ({ echoCancellation: applied(constraints.audio.echoCancellation) }) }] }) } },
     AudioContext: FakeContext,
     AudioWorkletNode: FakeWorklet,
     Date: ShiftedDate,
@@ -1377,16 +1378,16 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
 
 test('the mic is asked to cancel all the speakers play, and again for the usual canceller only where the browser says it applied none that covers the page', async () => {
   for (const [says, applied, wanted] of [
-    ['all', asked => asked, ['all']],
-    ['true, as a browser that knows only true and false', Boolean, ['all']],
-    ['nothing', () => undefined, ['all']],
-    ['false for a word it does not know', asked => asked === true, ['all', true]],
-    ['the far side of a call alone', asked => (asked === 'all' ? 'remote-only' : asked), ['all', true]],
+    ['all', asked => asked, ['ask all']],
+    ['true, as a browser that knows only true and false', Boolean, ['ask all']],
+    ['nothing', () => undefined, ['ask all']],
+    ['false for a word it does not know', asked => asked === true, ['ask all', 'stop', 'ask true']],
+    ['the far side of a call alone', asked => (asked === 'all' ? 'remote-only' : asked), ['ask all', 'stop', 'ask true']],
   ]) {
     const page = await openWithMic({ applied });
     await page.click('Use this phone');
-    assert.deepEqual(page.mic.asked.map(({ audio }) => audio.echoCancellation), wanted, says);
-    assert.equal(page.mic.stopped, wanted.length - 1, `${says}: the first mic is let go before the second opens`);
+    assert.deepEqual(page.mic.log, wanted, `${says}: the first mic is let go before the second opens`);
+    assert.equal(`ask ${page.mic.heard.of}`, wanted.at(-1), `${says}: the page listens to the mic it opened last`);
     assert.equal(page.sockets.length, 1, says);
   }
 });
