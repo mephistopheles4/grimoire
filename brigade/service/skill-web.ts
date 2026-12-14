@@ -20,9 +20,6 @@ export const SKILL_WEB_ELSEWHERE = 4409
 /** How long a press of the open-in-browser icon waits for the new copy to sign in. */
 export const SKILL_WEB_OPEN_WAIT_MS = 15_000
 
-/** The link for the opener alone: the mark tells the page that it stands in the default browser already (GRIM-478). */
-export const markedForBrowser = (url: string): string => `${url}-browser`
-
 const sha256Buf = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest()
 
 const parseJson = (raw: string): Record<string, unknown> | undefined => {
@@ -46,7 +43,7 @@ export type BrowserPageRegistration = {
   onSubmit: (text: string, payload: unknown) => Promise<{ ok: boolean; error?: string; next?: string }> | { ok: boolean; error?: string; next?: string }
   onState: (state: unknown, reset: boolean) => void
   onConnectionChange?: (connected: boolean) => void
-  /** Opens this page's marked link in the default browser. False when this computer can't open one. */
+  /** Opens this page's link in the default browser. False when this computer can't open one. */
   openInBrowser?: () => Promise<boolean>
 }
 
