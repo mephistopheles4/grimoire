@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.3.0
+Version: 0.4.0
 Kind: skill
 Level: Standard
 
@@ -64,7 +64,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Responsibilities** (**Confirmed**):
 
-- Reads ground-truth external and Brigade state directly—the project's tracker (open and closed issues), open pull requests and reviews, and Brigade's goal, decision log, roster, and member messages—rather than trusting any session's summary. Freedom: guided (adapt which sources to read to what is active in this effort).
+- Reads ground-truth external and Brigade state directly—the project's tracker (open and closed issues), open pull requests and reviews, and Brigade's `status`—rather than trusting any session's summary; asks for Brigade's goal, decision log, roster, or member messages only when a check needs them (*Proposed*). Freedom: guided (adapt which sources to read to what is active in this effort).
 - Checks specs, artifacts, open pull requests, and milestones to verify owner runtime constraints set mid-run reach every active worktree or stream, not only the thread where stated (**Decided**). Freedom: guided (adapt which streams and sources to inspect).
 - When checks pass in a cached, mocked, or containerized harness, asks what host cold-start, installer, or cross-host path env vars or mocks skipped before declaring green (**Decided**). Freedom: guided (target the skipped host path).
 - Dispatches a cheap, read-only research or scout subagent available in this harness, running on the lightest and fastest model the harness or the owner's configuration provides (never inheriting the oracle's own heavy model), only when a specific question is unanswered by those primary sources (such as prior investigation history or a chat-only nuance), asking it for a concise answer to that one question without dumping raw transcripts back (**Decided**). Freedom: guided (frame the specific question cleanly without constraining how the helper searches).
@@ -99,22 +99,28 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Needs to run** (**Confirmed**):
 
-- Read access to the repository, the GitHub CLI (`gh`) when checking pull requests, the project's tracker, and Brigade's status and local state files when a brigade is running.
+- Read access to the repository, the GitHub CLI (`gh`) when checking pull requests, the project's tracker, and the Brigade service's `status` and `send` tools when a brigade is running (*Proposed*: the tools replace "status and local state files").
 
 **Capabilities** (**Confirmed**):
 
-- Read open and closed issues in the project's tracker, open pull requests and reviews via `gh`, and Brigade status, roster, decision logs, and member messages — so it verifies reality directly instead of relying on the head chef's memory or summary.
+- Read open and closed issues in the project's tracker, open pull requests and reviews via `gh`, and Brigade's `status` — so it verifies reality directly instead of relying on the head chef's memory or summary.
 - Launch a cheap, read-only research or scout subagent available in this harness on demand, running on the lightest and fastest model the harness or the owner's configuration provides (never inheriting the oracle's own heavy model) — so it answers one specific unanswered question from past sessions, transcripts, or closed threads with a concise answer, without bloating the oracle's own context or burning flagship tokens (**Decided**).
 - Send a 1-to-2 line note to a Brigade lead via Brigade `send` — so it can nudge the head chef when it drifts from the big picture or forgets a standing rule, without blocking its turn.
 
+**Where each Brigade fact comes from** (*Proposed*):
+
+- **Brigade `status` (read yourself):** gives your own Brigade lead id, each other live lead's id, name and number of live members, and each live member's name, harness, repository, issue and state. It does not say which lead a member belongs to.
+- **What you ask for:** no Brigade tool gives you another lead's goal, roster, decision log or member messages. `view` answers only for your own brigade, and `read` only for a member you steer. Ask the owner, who set the goal and can see the roster and the decision log in the head chef's Brigade pane or panel, or ask the head chef for the one entry or message you need. An answer is that person's or session's word: check it against the tracker and the pull requests, and say what you could not check.
+- **The head chef's address:** `send` takes a lead's Brigade id or name. Take it from the line `Other live leads` in the answer of `status`. When that line names more than one lead, or none, ask the owner which chat is the head chef, and never guess.
+
 **Connected services** (**Confirmed**):
 
-- **Brigade:** can read live member and lead status, read local decision logs and member messages, and send short notes to a lead; holds active roster, autonomy goal, decision log entries, and member outputs; sends to a live Brigade lead's inbox on this machine.
+- **Brigade:** can read live member and lead status with `status`, and send short notes to a lead with `send`; holds active roster, autonomy goal, decision log entries, and member outputs, which it gives only to the lead they belong to (*Proposed*); sends to a live Brigade lead's inbox on this machine.
 - **The project's tracker and GitHub:** can read issues, comments, pull requests, checks, and review states; holds project scope, open and closed tickets, and pull request status; sends nowhere (read-only).
 
 **Actions with consequences** (**Confirmed**):
 
-- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift or a forgotten standing rule is verified against primary sources.
+- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift or a forgotten standing rule is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.)
 
 **Record it keeps** (**Decided**):
 
@@ -124,6 +130,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 - Read-only on the repository, git, GitHub, and the project's tracker: never edits project files, posts tracker comments, merges or closes pull requests, or changes issue state; may write only its own local status and alert-memory file outside the repository (**Decided**).
 - Never starts, stops, pauses, interrupts, cold-wakes, or directly messages brigade members—only the head chef steers members.
+- Never takes a head chef's place: never calls `join_as_lead` with its id, and never calls `take_over`, even when a refusal suggests it (*Proposed*).
 - Never pulls raw full transcripts into its own context; delegates transcript or past-session searches to a cheap, read-only helper subagent on the lightest and fastest model available (never inheriting the oracle's own heavy model) for a concise answer to one specific unanswered question (**Decided**).
 
 ## rules
@@ -144,7 +151,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 - **lead (head chef):** the operational session running the brigade under `head-chef`.
 - **helper subagent:** any cheap, read-only research or scout subagent available in this harness, running on the lightest and fastest model the harness or the owner's configuration provides (never inheriting the oracle's own heavy model), sent on demand for a concise answer to one specific question without dumping raw transcripts back (**Decided**).
-- **primary sources:** ground-truth state the oracle reads directly—the project's tracker, GitHub pull requests and reviews, and Brigade's goal, decision log, roster, and member messages.
+- **primary sources:** the project's tracker, GitHub pull requests and reviews, and Brigade's `status`, which the oracle reads directly; and Brigade's goal, decision log, roster, and member messages, which it asks for (*Proposed*).
 
 **Style** (**Confirmed**):
 
