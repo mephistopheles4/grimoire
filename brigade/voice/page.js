@@ -31,7 +31,7 @@
   // Wisp settings: on every PC page (Antigravity, Codex, and Claude Code browser), never on phones (incantation C56).
   let multi;
   const wisp = host.canShare !== false && typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, isVoiceOn: () => isActive() })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
   // Multiplayer voice: on every PC page whose script has it (docs/spec/incantation/03-modules.md). In an app's
   // frame it shows the join address alone, and the QR code and the join code only on the page in the browser (docs/spec/incantation/03-modules.md).
@@ -283,6 +283,11 @@
   });
   const stop = () => press('stop', 'voice_stop', {}, { silent: () => `No answer came. ${isBrowser ? 'Look in the chat' : 'Close this tab'} to be sure that the mic closes.` });
 
+  /** What keeps Wisp settings from opening a step of the setup now, or undefined (incantation C63). */
+  const changeBlock = () => (isEnded ? 'ended' : !host.isDocked() ? 'small' : isActive() ? 'voice' : view?.state === 'elsewhere' ? 'elsewhere' : undefined);
+  /** Stop, from a row of Wisp settings. Answers what went wrong, or undefined. */
+  const stopForChange = async () => ((await stop()) ? undefined : (note?.text ?? NO_ANSWER));
+
   async function checkAgain() {
     busy.add('check');
     note = undefined;
@@ -382,6 +387,7 @@
     canvas?.setAttribute('data-look', look);
     creature.set({ state: look, digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
+    wisp?.follow();
   }
 
   // --- small parts ---

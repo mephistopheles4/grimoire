@@ -34,7 +34,9 @@ across apps.
 A wizard in the voice page walks hearing, download, mic and voice, and the
 listener's own setup and runtime scripts do the work behind its page tools.
 The tools are the page's alone and refuse anything that opens the mic or the
-speaker while voice is on. Wisp settings reopens one step of the wizard. When
+speaker while voice is on. Wisp settings reopens one step of the wizard. While
+voice is on, its first press says that voice has to stop, and only a second
+press stops it and then opens the step. When
 the hearing model gives a turn's language, the delivery tells the chat which
 language to answer in: the one spoken when a kept voice speaks it, otherwise
 the main voice's.
