@@ -3947,22 +3947,18 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
 })
 
 test('no step and no turn end waits on an engine call: with the clock, the session id, its usage and the file system never answering, each still returns', async ($, on) => {
-  const w = reminderWorld(on)
   let isSilent = false
   const unanswered = new Set<string>()
-  for (const event of ['clock.now', 'session.id', 'session.usage', 'fs.stat', 'fs.read', 'fs.write', 'state.get'] as const) {
-    on(event, ($: any, e: any, next: any) => {
-      if (!isSilent) return next(e)
-      unanswered.add(event)
-      return new Promise<never>(() => {})
-    })
+  const orSilence = (event: string, answer: (...given: any[]) => any) => (...given: any[]) => {
+    if (!isSilent) return answer(...given)
+    unanswered.add(event)
+    return new Promise<never>(() => {})
   }
-  const usage = STEP_USAGE
-  on('turn.step', async function* (_$: any, e: any) {
-    yield { kind: 'stop', stopReason: 'end_turn', usage }
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage }
-  })
-  on('turn.complete', async (_$: any, e: any) => ({ text: e.answer, usage: undefined }))
+  const SILENCED = ['clock.now', 'session.id', 'session.usage', 'fs.stat', 'fs.read', 'fs.write']
+  const w = reminderWorld(((event: string, ...rest: any[]) =>
+    (on as any)(event, ...(SILENCED.includes(event) ? [orSilence(event, rest[0])] : rest))) as On)
+  on('state.get', orSilence('state.get', ($, e, next) => next(e)))
+  w.stepUsage = STEP_USAGE
   await begin($, w)
   await brigade($)
   expect((await decide($)).ok).toBe(true)
@@ -3978,7 +3974,7 @@ test('no step and no turn end waits on an engine call: with the clock, the sessi
   const held = turnEnd($)
   await waiting
   isSilent = true
-  for (let i = 0; i < 40; i++) expect((await raiseStep($)).result.usage).toEqual(usage)
+  for (let i = 0; i < 40; i++) expect((await raiseStep($)).result.usage).toEqual(STEP_USAGE)
   const first = await Promise.race([held.then(() => 'the one that waits'), turnEnd($).then((r: any) => r.text)])
   expect(first).toBe('done')
   expect([...unanswered]).toContain('session.id')

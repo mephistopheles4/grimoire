@@ -15,8 +15,10 @@ export const test = (name: string, body: ($: Engine, on: On) => unknown): void =
   engineTest(name, { timeoutMs: LIMIT_MS }, body)
 }
 
-/** One turn of the loop. The mod's tests have no `setImmediate`. */
-const turn = () => new Promise<void>(done => setTimeout(done, 0))
+/** Lets what is set going take its next steps. The mod's tests have no `setImmediate`. */
+const turn = async () => {
+  for (let step = 0; step < 50; step++) await null
+}
 
 /** The turns in a row with nothing new after which all that was set going is worked through. The mod runs in this same process. */
 const QUIET_TURNS = 20
