@@ -1458,3 +1458,17 @@ test('incantation C62: the Brigade page answers voice_setup, in the Browser pane
   // The stand-in's call keeps a refusal's why, and fails one with no next step.
   assert.deepEqual(level, { refused: REFUSED.setupVoiceOn.split('\nNEXT:')[0] });
 });
+
+test('while this computer is muted, a joined device gets the room\'s word and the PC\'s page still says muted', async () => {
+  const { service, mod, signIn, run, on } = await serve();
+  await mod({ open: { session: CHAT } });
+  const { call } = await signIn();
+  const device = async () => (await service.voice.page({ tool: 'voice_view', inputs: {} })).data.mic.word;
+  on('muted');
+  assert.equal(await device(), 'muted', 'an older listener gives no word of the room\'s');
+  for (const room of ['hearing', 'speaking', 'working', 'thinking', 'listening']) {
+    writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: Date.now(), tags: [], room }));
+    assert.equal(await device(), room);
+    assert.equal((await call('voice_view')).data.mic.word, 'muted');
+  }
+});

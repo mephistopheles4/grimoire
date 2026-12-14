@@ -157,3 +157,9 @@ test('the room\'s errors are fixed words: no error text, address, port, path, na
     assert.match(line, /^phone room: (a call failed|a check failed|it did not close cleanly)$/, line);
   }
 });
+
+test('while this computer is muted, a phone\'s view has the room\'s word', async () => {
+  const { room: made } = await room({ voice: voiceOf({ mic: { word: 'muted', room: 'hearing' } }) });
+  const { data } = await made.phonePage({ tool: 'voice_view', inputs: {} });
+  assert.equal(data.mic.word, 'hearing');
+});

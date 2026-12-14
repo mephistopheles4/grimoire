@@ -629,3 +629,29 @@ test('the voice server\'s start arguments open the pipe, and a shell\'s start pi
   assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'pipe']), { isHeld: true, phone: false }, 'a shell\'s start pipe gets no pipe');
   assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'phone']), { isHeld: false, phone: false }, 'with no holder there is no token to give');
 });
+
+// incantation C55: this computer's mute is its own, so what joined devices show goes on without it (GRIM-496).
+test('while this computer is muted, run/speakers holds the word for joined devices and never names the muted mic', async t => {
+  const { r } = await phoneRig(t, { engineOptions: { text: texts('From Ana.') } });
+  await r.opens();
+  const shown = () => JSON.parse(readFileSync(speakersPath(r.home), 'utf8'));
+  assert.equal(shown().room, undefined, 'unmuted, the word of run/levels is every device\'s');
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  await until(() => shown().room === 'listening', 'the word for joined devices', 2000);
+  r.push(3163, 10);
+  r.phone(3163, 10);
+  await until(() => shown().room === 'hearing', 'Ana is heard', 2000);
+  assert.deepEqual(shown().tags, [TAG], 'the muted mic is not named');
+  assert.equal(await r.status(), 'muted\n', 'this computer still says muted');
+  r.phone(1000, 40);
+  await until(() => shown().room !== 'hearing', 'Ana stopped', 2000);
+  r.push(3163, 10);
+  await tick(50);
+  assert.notEqual(shown().room, 'hearing', 'talk at the muted mic is not heard');
+  assert.match(await wait(r.home), /^Heard: "From Ana\."$/m); // a line waits while heard words do
+  assert.equal(await say(readChannel(r.home), 'A line for everyone.', 3000), 'speaking\n');
+  r.push(1000, 40);
+  await until(() => shown().room === 'speaking', 'the line plays', 2000);
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  await until(() => shown().room === undefined, 'gone with the mute', 2000);
+});
