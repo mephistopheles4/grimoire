@@ -47,13 +47,16 @@ the main voice's.
 
 The listener's local control socket requires a token. A signed-in browser
 page gets a short-lived sound ticket tied to that page. A joined phone uses
-the room's own session and sound ticket on the Private network. Frame
+the room's own session and sound ticket, on a network marked Private on
+Windows and on the one network the room was turned on for on macOS and
+Linux. Frame
 limits keep sound traffic bounded, and the page and the phone share the
 frame reader. Heard text stays in memory inside Incantation until the chat
 receives it. Local run files carry control, status and, in Claude Code, a
 temporary list of spoken replies for the band.
 [Loopback decision](../../adr/0021-the-brigade-service-may-listen-on-127-0-0-1.md) ·
 [Phone room](../../adr/0029-incantation-admits-phones-on-a-private-network.md) ·
+[Phone room off Windows](../../adr/0086-off-windows-the-phone-room-holds-to-one-network.md) ·
 [Browser audio](../../adr/0030-incantation-uses-browser-echo-cancellation.md)
 
 ## Text goes in a body

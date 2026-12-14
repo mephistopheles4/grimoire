@@ -15,8 +15,9 @@ acts, and speaks unasked only when something needs you. Talk over it at any
 time and it stops.
 
 Hearing and speaking run locally on your CPU inside the listener's own
-processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port to the
-network), and no audio leaves your machine. What is heard reaches your model's
+processes (`Parakeet` hears, `Phonon` speaks), and no audio leaves your machine.
+Nothing opens a port to the network unless you turn on
+[Multiplayer voice](#multiplayer-voice), which plays voices on the phones that join. What is heard reaches your model's
 provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
@@ -252,6 +253,45 @@ shows no page, so it has no voice. What is different:
 
 The code is the same on Windows, macOS and Linux. Nobody has tried voice in this app on
 macOS or Linux.
+
+## Multiplayer voice
+
+**Multiplayer voice** lets phones join your voice chat from a browser. Press the
+QR button on the Incantation page and turn the switch on, or in Claude Code type
+`/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi, go
+past the certificate warning and join. Anyone on that network who has the code
+can join and talk to Claude, which can run commands on your computer.
+
+| | Windows | macOS and Linux |
+|---|---|---|
+| Where it works | on a network that Windows marks as Private | on the network you turned it on for, and no other |
+| When you change networks | it stops on one that is not marked Private | it stops, and goes on when you are back on the first one |
+| After a restart of Grimoire | in Claude Code the switch stays as you left it | it is off until you turn it on |
+| The certificate warning on a phone | about once a week | after each time you turn it on |
+
+macOS and Linux don't mark a network as private, so Grimoire can't refuse a
+café's Wi-Fi there. Turn it on only on a network you trust.
+
+Tried with a phone: on Windows. Nobody has joined a phone to a real Linux
+computer yet; GitHub's runners test that part on Linux and macOS.
+
+**If no phone can connect,** look at the computer's firewall. Grimoire changes no
+firewall.
+
+- **Windows** asks about Node the first time. Allow it on Private networks only.
+- **macOS** asks whether `node` may accept incoming connections, when its
+  firewall is on. Allowing it covers every Node program, on every network, also
+  while multiplayer is off. To take that back, open System Settings, Network,
+  Firewall, Options, select `node` and press the minus button.
+- **Linux** asks nothing. If your firewall blocks the phone, open TCP port 47613
+  for your home range only. With `ufw` and a home range of `192.168.1.0/24`:
+
+  ```sh
+  sudo ufw allow from 192.168.1.0/24 to any port 47613 proto tcp
+  ```
+
+  `sudo ufw delete allow from 192.168.1.0/24 to any port 47613 proto tcp` takes
+  it back. The port is `phonePort` in the Brigade service's settings.
 
 ## Install in a terminal
 
