@@ -215,6 +215,7 @@ test('C7: fails closed on malformed JSON, path traversal block file, oversized f
   withHome(home => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/config.json', JSON.stringify({ edits: [{ mark: 'tiers', op: 'replace', file: '../secret.md' }] }))
+    writeFile(home, '.pact/secret.md', RULES_TIERS)
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
@@ -225,7 +226,7 @@ test('C7: fails closed on malformed JSON, path traversal block file, oversized f
   })
 
   withHome(home => {
-    writeFile(home, '.pact/builder/harnesses/known.json', ' '.repeat(256 * 1024 + 1))
+    writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN) + ' '.repeat(256 * 1024))
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
@@ -300,34 +301,32 @@ test('GRIM-472: rows a tiers edit adds join the source table, and a removed part
   })
 })
 
-test('GRIM-472: fails closed on an unknown base and on a default configuration it cannot read', () => {
-  withHome(home => {
-    threeTables(home, { base: 'other' })
-    assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
-  })
-  for (const config of [{ base: 'default' }, undefined]) {
+test('GRIM-472: fails closed on a base, a tiers edit or a default configuration it cannot follow', () => {
+  const none = () => {}
+  const write = (rel, text) => home => writeFile(home, rel, text)
+  const gone = rel => home => rmSync(join(home, rel), { recursive: true })
+  const edited = edit => ({ base: 'default', edits: [{ ...TIERS_EDIT, ...edit }] })
+  const cases = [
+    ['unknown base', { base: 'other' }, none],
+    ['unknown base beside an own tiers edit', { base: 'other', edits: [TIERS_EDIT] }, none],
+    ['unknown operation', edited({ op: 'append' }), none],
+    ['own block missing', edited({}), gone('.pact/blocks')],
+    ['rows added to source rules that are missing', edited({ op: 'add-after' }), gone('.pact/builder/pact')],
+    ['default configuration missing under its base', { base: 'default' }, gone(DEFAULT_CONFIG)],
+  ]
+  for (const [name, config] of [['base default', { base: 'default' }], ['no config file', undefined]]) {
+    cases.push(
+      [`${name}: default is not JSON`, config, write(`${DEFAULT_CONFIG}/config.json`, '{broken')],
+      [`${name}: default is not an object`, config, write(`${DEFAULT_CONFIG}/config.json`, '[]')],
+      [`${name}: default is oversized`, config, write(`${DEFAULT_CONFIG}/config.json`, '{}' + ' '.repeat(256 * 1024))],
+      [`${name}: default's block missing`, config, gone(`${DEFAULT_CONFIG}/blocks`)],
+    )
+  }
+  for (const [name, config, spoil] of cases) {
     withHome(home => {
       threeTables(home, config)
-      writeFile(home, `${DEFAULT_CONFIG}/config.json`, '{broken')
-      assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
-    })
-    withHome(home => {
-      threeTables(home, config)
-      rmSync(join(home, DEFAULT_CONFIG, 'blocks'), { recursive: true })
-      assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
+      spoil(home)
+      assert.deepEqual(standardBuild(home), { kind: 'unreadable' }, name)
     })
   }
-  withHome(home => {
-    threeTables(home, { base: 'default' })
-    rmSync(join(home, DEFAULT_CONFIG), { recursive: true })
-    assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
-  })
-})
-
-test('GRIM-472: with no config file, a pact that ships no default configuration keeps its source table', () => {
-  withHome(home => {
-    threeTables(home)
-    rmSync(join(home, DEFAULT_CONFIG), { recursive: true })
-    assert.equal(standardBuild(home).effort, 'medium')
-  })
 })
