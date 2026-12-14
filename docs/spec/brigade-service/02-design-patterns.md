@@ -228,7 +228,7 @@ Brigade mod can match it to a session it tracks by file.
 ## One oracle is woken with facts
 
 The oracle keeps the big picture and steers nobody. One lead session registers
-as it, in memory alone, and the monitor's look wakes it: once an hour while a
+as it, in memory alone, and the monitor's look wakes it: every 30 minutes while a
 member works, and once for a problem its lead was told of 30 minutes ago that
 is still there. The service supplies the moment and the facts. Whether a note
 to the lead is worth it is the oracle's judgment, and what to do is the lead's.

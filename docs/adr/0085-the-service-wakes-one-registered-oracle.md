@@ -7,7 +7,7 @@ looked only when somebody asked it to. The Brigade service already looks at
 every member once a minute, so it knows when a look is worth one.
 
 **Decision.** One lead session registers with `join_as_lead` and `oracle: on`.
-The service wakes it once an hour while members work, and once for a problem
+The service wakes it every 30 minutes while members work, and once for a problem
 that the lead was told of 30 minutes ago and that is still there. A wake is the
 service's own message in the oracle's inbox. It holds names, states and times,
 and says which lead each member belongs to.
@@ -15,6 +15,9 @@ and says which lead each member belongs to.
 - **The service refuses the registered oracle the tools that steer.** Before,
   only the skill's words forbade them. This stops a slip, not an attacker: the
   session can end its registration, and any other session keeps its tools.
+- **The regular wake comes every 30 minutes.** The owner chose it over an hour,
+  because work moves fast. It also falls within the hour that Claude keeps a
+  prompt cached after its last use.
 - **The registration is in memory alone.** It ends with the service, and
   `restart` says so before it is confirmed.
 - **The newest registration wins.** A closed Codex or Antigravity chat can
@@ -22,11 +25,10 @@ and says which lead each member belongs to.
 
 **What it costs.**
 
-- At most 24 hourly wakes a day, and one for each stuck turn or lost member.
+- At most 48 regular wakes a day, and one for each stuck turn or lost member.
   What one wake costs in usage is not measured.
 - After a restart the oracle must register again. A crash gives no warning.
-- If no member works at the minute the hour is over, that hour's wake is
-  skipped.
+- If no member works at the minute a regular wake is due, that wake is skipped.
 
 **What was not chosen:**
 

@@ -269,11 +269,11 @@ type Member = {
 type Telling = { since: number; at: number }
 
 /**
- * The registered oracle (brigade-service C115 to C120), in memory alone: the lead by its Brigade id, and when its hour
- * began. `named` is what it was woken for, by member: the turn's start, or the time its lead was told that it is lost.
+ * The registered oracle (brigade-service C115 to C120), in memory alone: the lead by its Brigade id, and when its
+ * interval began. `named` is what it was woken for, by member: the turn's start, or the time its lead was told that it is lost.
  * `wake` is the last one put in its inbox.
  */
-type Oracle = { id: string; hourFrom: number; named: WeakMap<Member, number>; wake?: { held: LeadHeld; isHourly: boolean; about: Set<Member> } }
+type Oracle = { id: string; regularFrom: number; named: WeakMap<Member, number>; wake?: { held: LeadHeld; isRegular: boolean; about: Set<Member> } }
 
 /** A request to rejoin as a member that has ended (brigade-service C33), in memory alone. */
 type Rejoin = {
@@ -469,6 +469,8 @@ const MONITOR_MS = 60 * 1000
 const FULL_EVERY = 5
 /** How long a working member may show no sign of work before its lead is told. */
 const QUIET_WORKING_MS = 20 * 60 * 1000
+/** How long after the oracle's last wake its regular one comes (brigade-service C116). Within the hour that Claude keeps a prompt cached after its last use, so a wake finds the oracle's chat still cached. */
+const REGULAR_WAKE_MS = 30 * 60 * 1000
 /** How long a problem its lead was told of may last before the oracle is woken (brigade-service C117). */
 const STILL_THERE_MS = 30 * 60 * 1000
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
@@ -1013,7 +1015,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** What the oracle is woken for once: a member's turn, or its loss. */
   const problemKey = (member: Member) => (member.record.state === 'failed' ? member.tellings.lost?.at : turnOf(member))
 
-  /** Wakes the oracle when its hour is over and a member works, or when a problem its lead was told of is still there. */
+  /** Wakes the oracle when its interval is over and a member works, or when a problem its lead was told of is still there. */
   function wakeOracle(): void {
     const lead = oracle && leadIds.byId(oracle.id)
     if (!oracle || !lead || !isLiveLead(lead)) return
@@ -1025,21 +1027,21 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const now = Date.now()
     const due = [...members.values()].filter(member => openProblems(member).some(({ at }) => now - at >= STILL_THERE_MS))
     const fresh = due.filter(member => named.get(member) !== problemKey(member))
-    const isHourOver = now - oracle.hourFrom >= HOUR_MS
-    const isHourly = isHourOver && [...members.values()].some(({ running, record }) => running !== undefined && record.state === 'working')
-    if (isHourOver) oracle.hourFrom = now
-    if (!isHourly && fresh.length === 0) return
-    oracle.hourFrom = now
+    const isRegularDue = now - oracle.regularFrom >= REGULAR_WAKE_MS
+    const isRegular = isRegularDue && [...members.values()].some(({ running, record }) => running !== undefined && record.state === 'working')
+    if (isRegularDue) oracle.regularFrom = now
+    if (!isRegular && fresh.length === 0) return
+    oracle.regularFrom = now
     for (const member of fresh) named.set(member, problemKey(member) as number)
     // A wake that still waits is written anew, with its own reasons that hold.
     const about = new Set(due.filter(member => fresh.includes(member) || last?.about.has(member)))
-    const isAlsoHourly = isHourly || last?.isHourly === true
-    const text = ORACLE_SAYS.wake(timeOf(now), isAlsoHourly, [...about].map(({ record }) => record.name), brigadesFor(about))
+    const isAlsoRegular = isRegular || last?.isRegular === true
+    const text = ORACLE_SAYS.wake(timeOf(now), isAlsoRegular, [...about].map(({ record }) => record.name), brigadesFor(about))
     // One that its chat failed to take goes by the pull alone, which an oracle that acts on wakes may never make: a new one takes its place.
     const kept = last?.held.toPull ? undefined : last?.held
     if (last && !kept) box.held = box.held.filter(held => held !== last.held)
     if (kept) kept.text = text
-    oracle.wake = { held: kept ?? putInInbox(lead.id, text), isHourly: isAlsoHourly, about }
+    oracle.wake = { held: kept ?? putInInbox(lead.id, text), isRegular: isAlsoRegular, about }
   }
 
   /** Takes the wakes of a registration that has ended out of an inbox, but for one on its way. */
@@ -1078,7 +1080,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const before = oracle?.id
     dropOracle()
     if (before !== undefined) putInInbox(before, ORACLE_SAYS.replaced)
-    oracle = { id, hourFrom: Date.now(), named: new WeakMap() }
+    oracle = { id, regularFrom: Date.now(), named: new WeakMap() }
   }
 
   const isOracle = (who: Acting) => !who.member && oracle !== undefined && who.leadId === oracle.id

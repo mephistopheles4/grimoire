@@ -146,7 +146,7 @@ const STEERING: Tool[] = [
     'join_as_lead',
     "Answers your Brigade lead id, which your members reach you by, and sets your name. After a reconnect in an app that gives no conversation id, give the id from an earlier start or status answer to be that lead again, with its members. Any session that gives an id becomes that lead.",
     {},
-    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.', oracle: "on, to register as the one oracle: the service then wakes you once an hour while members work, and when a problem a lead was told of is still there 30 minutes later. A registered oracle steers no member and has none. off, to end it. A restart of the service ends it too." },
+    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.', oracle: "on, to register as the one oracle: the service then wakes you every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later. A registered oracle steers no member and has none. off, to end it. A restart of the service ends it too." },
   ),
   // A session that left asks to rejoin, and the lead decides (brigade-service C33 to C35).
   tool(

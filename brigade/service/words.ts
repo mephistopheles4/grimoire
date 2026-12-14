@@ -179,14 +179,14 @@ const PROBLEM_SAYS: { readonly [kind in ProblemKind]: (since: string) => string 
 export const ORACLE_SAYS = {
   self: 'You are the registered oracle.',
   mark: 'the registered oracle',
-  on: 'You are the registered oracle until you call join_as_lead with oracle off, another session registers, or the service restarts. The service wakes you once an hour while members work, and when a problem a lead was told of is still there 30 minutes later.',
+  on: 'You are the registered oracle until you call join_as_lead with oracle off, another session registers, or the service restarts. The service wakes you every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later.',
   off: 'You are not the registered oracle.',
   replaced: 'You are no longer the registered oracle: another session has registered. No more wakes come to you.',
   /** A wake holds these facts and no goal, roster, decision, permission request, message or failure text. */
-  wake: (at: string, isHourly: boolean, about: readonly string[], brigades: readonly OracleBrigade[]): string =>
+  wake: (at: string, isRegular: boolean, about: readonly string[], brigades: readonly OracleBrigade[]): string =>
     [
       `A check for the registered oracle, as of ${at}. Judge it by your own rules: no reply is needed.`,
-      ...(isHourly ? ['Why: the hourly check, as a member is working.'] : []),
+      ...(isRegular ? ['Why: the regular check, as a member is working.'] : []),
       ...(about.length > 0 ? [`Why: a problem its lead was told of 30 minutes ago or more is still there, with ${about.join(', ')}.`] : []),
       ...brigades.flatMap(({ id, name, isLive, members }) => [
         `\n${id === undefined ? 'A lead the service no longer knows' : `Brigade lead ${id}${name === undefined ? '' : `, named ${JSON.stringify(name)}`}`}, ${isLive ? 'live' : 'gone'}:`,

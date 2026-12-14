@@ -71,8 +71,8 @@ resolving.
 ## The regular check
 
 Ask oracle to keep a regular check and it registers with the Brigade service,
-one oracle at a time. The service then wakes it once an hour while members work,
-and when a problem the head chef was told of is still there 30 minutes later.
+one oracle at a time. The service then wakes it every 30 minutes while members
+work, and when a problem the head chef was told of is still there 30 minutes later.
 Most wakes end with no message. While it is registered, the service itself
 refuses oracle the tools that steer members. A restart of the Brigade service
 ends the registration, so ask again after one.
