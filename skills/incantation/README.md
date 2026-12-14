@@ -274,8 +274,8 @@ model's provider as text.
 macOS and Linux don't mark a network as private, so Grimoire can't refuse a
 café's Wi-Fi there. Turn it on only on a network you trust.
 
-Tried with a phone: on Windows. Nobody has joined a phone to a real Linux
-computer yet; GitHub's runners test that part on Linux and macOS.
+Tried with a real phone on Windows only. On macOS and Linux nobody has tried
+multiplayer with a real phone yet; there only automated tests have run.
 
 **If no phone can connect,** look at the computer's firewall. Grimoire changes no
 firewall.
