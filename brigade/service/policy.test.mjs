@@ -366,8 +366,9 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
     answered: [{ id: 'r0', answer: 'allow', at: 1, who: 'c-1' }],
   };
   writeFileSync(join(records, `${id}.json`), JSON.stringify(old));
-  // And a list with an entry a day old.
-  const listed = n => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: Date.now() - n });
+  // And a list with an entry a day old. One read of the clock for all of them, or two a millisecond apart could get the same time.
+  const now = Date.now();
+  const listed = n => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: now - n });
   writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1), { ...listed(-DAY), id: 'later' }, { ...listed(2), id: 'of-old', member: id, name: 'old', title: `Run ${SECRET}`, input: SECRET }]));
   await serve();
   // What expired while no service ran, and an entry dated later than now, go from the file at the start,

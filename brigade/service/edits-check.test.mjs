@@ -184,7 +184,7 @@ test('claim 6: what is not checked in time comes with the next edit of the chat,
 
   // Of that file, where the next edit brings one more.
   rmSync(join(tools, 'go'));
-  assert.equal(await edit('a.ts', `${OLD}SLOW\nconst two = BAD\nconst three = BAD\n`, { ms: 1 }), undefined);
+  assert.equal(await unheld(edit('a.ts', `${OLD}SLOW\nconst two = BAD\nconst three = BAD\n`, { ms: 1 })), undefined);
   release();
   assert.equal(await edit('a.ts', `${OLD}const two = BAD\nconst three = BAD\nconst four = BAD\n`), said(bad('a.ts', 3, 15), bad('a.ts', 4, 14)));
 
@@ -194,7 +194,7 @@ test('claim 6: what is not checked in time comes with the next edit of the chat,
   const patch = '*** Begin Patch\n*** Update File: b.ts\n@@\n*** Update File: c.ts\n@@\n*** End Patch\n';
   await codex(patch, 'before');
   write({ 'b.ts': 'const b = BAD\nconst two = BAD\nconst ok = 1\nconst new = BAD\n', 'c.ts': 'SLOW\nconst c = BAD\n' });
-  assert.equal(await lateAt(2, () => codex(patch)), said(bad(shown('b.ts'), 4)));
+  assert.equal(await unheld(lateAt(2, () => codex(patch))), said(bad(shown('b.ts'), 4)));
   release();
   await codex(patch.replace('*** Update File: c.ts\n@@\n', ''), 'before');
   write({ 'b.ts': 'const b = BAD\n' });
@@ -429,7 +429,7 @@ test('claim 11: a late check in Antigravity keeps the old text, and another conv
   write({ 'a.ts': 'SLOW\nconst x = BAD\n', 'b.ts': 'const ok = 1\n' });
   // The same call as the role's, with no time.
   const late = { step: 'after', session: A, file: path('a.ts'), made: { edits: [{ target: 'x = 1', replacement: 'x = BAD' }] }, ms: 1 };
-  assert.deepEqual(await hook(claude, late), []);
+  assert.deepEqual(await unheld(hook(claude, late)), []);
   release();
   assert.equal(await overwritten({ ...replaced('b.ts', 'ok = 2', 'ok = 1'), conversationId: B }), undefined);
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), said(bad(shown('a.ts'), 2, 11)));
