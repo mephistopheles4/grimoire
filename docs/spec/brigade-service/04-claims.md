@@ -120,7 +120,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C24.** Stop cancels a member, ends its program and those under it, and unlocks its worktree; after a crash only the program its record names is ended. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L2256), "stop cancels a Claude Code member, ends its program and those under it, and…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1090), "after a crash a stale member is failed and unlocked, and only the very program…".
 
-**C25.** A stopped member is resumed from its own session and goes on where it was. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1282), "a stopped member is resumed from its session, idle, and goes on where it was".
+**C25.** A stopped member is resumed from its own session and goes on where it was, also when its own lock is still on its worktree. One whose program could not be ended is resumed only once that program is known to have ended. Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1282), "a stopped member is resumed from its session, idle, and goes on where it was" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L2862), "a member whose worktree is still under its own lock, as a computer's shutdown…" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L2871), "a member whose program could not be ended is not resumed after the service…".
 
 ## Permission requests
 

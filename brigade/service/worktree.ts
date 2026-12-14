@@ -6,7 +6,7 @@
 
 import { lstatSync, realpathSync, renameSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
@@ -115,23 +115,31 @@ async function heldFolder(folder: string): Promise<'held' | 'aside' | undefined>
 
 const lockReason = (id: string) => `grimoire-brigade member ${id}`
 
+/** The worktrees locked under this member's id, by their paths as git writes them. */
+async function lockedBy(folder: string, id: string): Promise<string[]> {
+  // One block a worktree: `worktree <path>`, then its facts, `locked <reason>` among them.
+  const blocks = (await git(folder, ['worktree', 'list', '--porcelain']))?.split(/\r?\n\r?\n/) ?? []
+  return blocks
+    .map(block => block.split(/\r?\n/))
+    .filter(lines => lines.includes(`locked ${lockReason(id)}`))
+    .map(lines => lines[0].replace(/^worktree /, ''))
+}
+
 /** Unlocks the worktree this member's start locked, and no other. One that is gone or was never made needs nothing. */
 export async function unlockWorktree(folder: string, id: string): Promise<void> {
-  // One block a worktree: `worktree <path>`, then its facts, `locked <reason>` among them.
-  for (const block of (await git(folder, ['worktree', 'list', '--porcelain']))?.split(/\r?\n\r?\n/) ?? []) {
-    const lines = block.split(/\r?\n/)
-    if (lines.includes(`locked ${lockReason(id)}`)) await git(folder, ['worktree', 'unlock', lines[0].replace(/^worktree /, '')])
-  }
+  for (const worktree of await lockedBy(folder, id)) await git(folder, ['worktree', 'unlock', worktree])
 }
 
 /**
  * Locks a member's worktree again under its id, for a resume (brigade-service C25).
- * True when it is locked by that id afterwards: git refuses a worktree another lock holds.
+ * True when it is locked by that id afterwards. Git refuses a worktree that any lock holds, its own too, which a
+ * computer's shutdown can leave on (GRIM-504).
  */
 export async function lockWorktree(folder: string, worktree: string, id: string): Promise<boolean> {
   const isDirectory = lstatSync(worktree, { throwIfNoEntry: false })?.isDirectory() === true
   if (!isDirectory || !samePath(realpathSync.native(worktree), worktree, PLATFORM)) return false
-  return (await git(folder, ['worktree', 'lock', '--reason', lockReason(id), worktree])) !== undefined
+  if ((await git(folder, ['worktree', 'lock', '--reason', lockReason(id), worktree])) !== undefined) return true
+  return (await lockedBy(folder, id)).some(path => samePath(resolve(path), worktree, PLATFORM))
 }
 
 /** Installs the worktree's packages (brigade-service C76). Answers what the start's answer says of the base and the install. */
