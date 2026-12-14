@@ -215,6 +215,7 @@ test('C7: fails closed on malformed JSON, path traversal block file, oversized f
   withHome(home => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
     writeFile(home, '.pact/config.json', JSON.stringify({ edits: [{ mark: 'tiers', op: 'replace', file: '../secret.md' }] }))
+    writeFile(home, '.pact/secret.md', RULES_TIERS)
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
@@ -225,7 +226,7 @@ test('C7: fails closed on malformed JSON, path traversal block file, oversized f
   })
 
   withHome(home => {
-    writeFile(home, '.pact/builder/harnesses/known.json', ' '.repeat(256 * 1024 + 1))
+    writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN) + ' '.repeat(256 * 1024))
     assert.deepEqual(resolvePactStart({ harness: 'antigravity', home }), { kind: 'unreadable' })
   })
 
@@ -246,4 +247,86 @@ test('C8: clampEffort clamps max to xhigh on Antigravity', () => {
     assert.equal(r.effort, 'xhigh')
     assert.equal(r.alternateModel, 'gemini-4-neon-xhigh')
   })
+})
+
+const tiersOf = (plan, build) => `| Tier | Fits | Plan | Build |
+| --- | --- | --- | --- |
+| **Standard** | Medium | ${plan} | ${build} |
+`
+const TIERS_EDIT = { mark: 'tiers', op: 'replace', file: 'tiers.md' }
+const DEFAULT_CONFIG = '.pact/builder/builder/default-config'
+
+// The source rules say medium, the pact's default configuration low, and the person's own block high.
+function threeTables(home, config, defaultEdits = [TIERS_EDIT]) {
+  writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
+  writeFile(home, '.pact/builder/pact/rules.source.md', `<!-- pact:begin tiers -->\n${tiersOf('planning model, medium', 'executor model, medium')}<!-- pact:end tiers -->\n`)
+  writeFile(home, `${DEFAULT_CONFIG}/config.json`, JSON.stringify({ schema: 1, edits: defaultEdits }))
+  writeFile(home, `${DEFAULT_CONFIG}/blocks/tiers.md`, tiersOf('planning model, low', 'executor model, low'))
+  writeFile(home, '.pact/blocks/tiers.md', tiersOf('planning model, high', 'executor model, high'))
+  if (config !== undefined) writeFile(home, '.pact/config.json', JSON.stringify(config))
+}
+
+const standardBuild = home => resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'standard', home })
+
+test('GRIM-472: the tier table is the one the pact renders, for each base and tiers edit', () => {
+  const cases = [
+    ['base default, no tiers edit', { base: 'default' }, undefined, 'low'],
+    ['base default, another part edited', { base: 'default', edits: [{ mark: 'moves', op: 'remove' }] }, undefined, 'low'],
+    ['base default, own tiers edit', { base: 'default', edits: [TIERS_EDIT] }, undefined, 'high'],
+    ['base default that edits no tiers', { base: 'default' }, [], 'medium'],
+    ['no config file', undefined, undefined, 'low'],
+    ['a config file with no base', {}, undefined, 'medium'],
+  ]
+  for (const [name, config, defaultEdits, effort] of cases) {
+    withHome(home => {
+      threeTables(home, config, defaultEdits)
+      const r = standardBuild(home)
+      assert.deepEqual([r.kind, r.effort], ['resolved', effort], name)
+    })
+  }
+})
+
+test('GRIM-472: rows a tiers edit adds join the source table, and a removed part leaves no table', () => {
+  withHome(home => {
+    threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'add-after', file: 'more.md' }] })
+    writeFile(home, '.pact/blocks/more.md', '| **Huge** | Big | planning model, max | executor model, xhigh |\n')
+    const r = resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'huge', home })
+    assert.deepEqual([r.kind, r.effort], ['resolved', 'xhigh'])
+    assert.equal(standardBuild(home).effort, 'medium')
+  })
+  withHome(home => {
+    threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'remove' }] })
+    const r = resolvePactStart({ harness: 'claude-code', model: 'opus', effort: 'max', home })
+    assert.deepEqual(r, { kind: 'allowed', model: 'opus', effort: 'max' })
+  })
+})
+
+test('GRIM-472: fails closed on a base, a tiers edit or a default configuration it cannot follow', () => {
+  const none = () => {}
+  const write = (rel, text) => home => writeFile(home, rel, text)
+  const gone = rel => home => rmSync(join(home, rel), { recursive: true })
+  const edited = edit => ({ base: 'default', edits: [{ ...TIERS_EDIT, ...edit }] })
+  const cases = [
+    ['unknown base', { base: 'other' }, none],
+    ['unknown base beside an own tiers edit', { base: 'other', edits: [TIERS_EDIT] }, none],
+    ['unknown operation', edited({ op: 'append' }), none],
+    ['own block missing', edited({}), gone('.pact/blocks')],
+    ['rows added to source rules that are missing', edited({ op: 'add-after' }), gone('.pact/builder/pact')],
+    ['default configuration missing under its base', { base: 'default' }, gone(DEFAULT_CONFIG)],
+  ]
+  for (const [name, config] of [['base default', { base: 'default' }], ['no config file', undefined]]) {
+    cases.push(
+      [`${name}: default is not JSON`, config, write(`${DEFAULT_CONFIG}/config.json`, '{broken')],
+      [`${name}: default is not an object`, config, write(`${DEFAULT_CONFIG}/config.json`, '[]')],
+      [`${name}: default is oversized`, config, write(`${DEFAULT_CONFIG}/config.json`, '{}' + ' '.repeat(256 * 1024))],
+      [`${name}: default's block missing`, config, gone(`${DEFAULT_CONFIG}/blocks`)],
+    )
+  }
+  for (const [name, config, spoil] of cases) {
+    withHome(home => {
+      threeTables(home, config)
+      spoil(home)
+      assert.deepEqual(standardBuild(home), { kind: 'unreadable' }, name)
+    })
+  }
 })
