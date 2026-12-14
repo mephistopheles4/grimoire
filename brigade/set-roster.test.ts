@@ -1337,16 +1337,23 @@ test('a forced error inside the tool comes back as a refusal, and nothing is wri
   expect(w.text(FILE)).toBeUndefined()
 })
 
-test("a call that outlasts the hook's budget is answered by the engine's .catch, and writes nothing when its turn comes", async ($, on) => {
-  const w = world(on)
-  await start($)
-  await brigade($)
+test("a call that outlasts the hook's budget is answered by the engine's .catch, and writes and starts nothing when its turn comes", async ($, on) => {
+  const { w } = await startWorld(on, $)
   w.holdWrite = true
   // The first call's write is held, so the second waits in the queue until
   // its budget runs out and the engine's .catch answers it.
   const first = call($, GOOD)
   const second = call($, { cards: [card('gamma')], todos: [] })
   await w.clock.settle()
+  // A start, in the same stretch of real time: the first is held at the host rule, so the second waits in the queue of
+  // starts. The stop's own .catch has no test: the engine counts no time spent in a call of its own, and a stop waits
+  // on nothing else.
+  let releaseHost = () => {}
+  w.holdHost = new Promise<void>(res => (releaseHost = res))
+  const osAsked = w.osAsked
+  const firstStart = startTool($, { name: 'one' })
+  const secondStart = startTool($, { name: 'two' })
+  await settleUntil(() => w.osAsked > osAsked)
   // The decision log's catch, in the same stretch of real time: the last of these waits behind the others, whose
   // look at the disk is held.
   w.holdStat = true
@@ -1356,6 +1363,7 @@ test("a call that outlasts the hook's budget is answered by the engine's .catch,
   expect(r.text).toBe('set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept.')
   expect(r.text).not.toContain('once more')
   expect((await Promise.all(logged)).at(-1)?.text).toBe('log_decision refused: error: the tool failed or ran out of time. The log may or may not hold the entry.')
+  expect((await secondStart).text).toBe('start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.')
   w.holdStat = false
   w.releaseStat()
   // Then the first write goes through, the queue moves on, and the abandoned
@@ -1365,6 +1373,13 @@ test("a call that outlasts the hook's budget is answered by the engine's .catch,
   await first
   await w.clock.settle()
   expect(w.log.filter(l => l.startsWith('write ') && l.includes('gamma'))).toEqual([])
+  w.holdHost = undefined
+  releaseHost()
+  await firstStart
+  // The third start has its turn after the second, so by its answer the second had its turn too.
+  expect((await startTool($, { name: 'three' })).ok).toBe(true)
+  // The first may or may not start: its hold can run out too.
+  expect(w.asked.filter(name => name !== 'one')).toEqual(['three'])
 })
 
 // --- the path guard -----------------------------------------------------------
@@ -11970,25 +11985,6 @@ for (const [label, change, rule] of QUEUED) {
     expect([w.asked, starts()]).toEqual([['one'], 1])
   })
 }
-
-test("a start whose call ran out of time while it waited its turn is answered by the engine's .catch, and starts nothing when its turn comes", async ($, on) => {
-  // The stop's own .catch has no test: the engine counts no time spent in a call of its own, and a stop waits on nothing else.
-  const { w, starts } = await startWorld(on, $)
-  // The first start is held at the host rule, so the second waits in the queue until its budget runs out.
-  let release = () => {}
-  w.holdHost = new Promise<void>(res => (release = res))
-  const osAsked = w.osAsked
-  const first = startTool($, { name: 'one' })
-  const second = startTool($, { name: 'two' })
-  await settleUntil(() => w.osAsked > osAsked)
-  expect((await second).text).toBe('start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.')
-  w.holdHost = undefined
-  release()
-  await first
-  // The third start has its turn after the second, so by its answer the second had its turn too.
-  expect((await startTool($, { name: 'three' })).ok).toBe(true)
-  expect([w.asked, starts()]).toEqual([['one', 'three'], 2])
-})
 
 test('543 C6: a .git at the root of the disk above the checkout refuses it, as one in any other folder above', async ($, on) => {
   const { w, runs } = await startWorld(on, $)
