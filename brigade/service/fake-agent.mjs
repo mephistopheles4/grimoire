@@ -15,7 +15,8 @@
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
 // `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
-// `steering` offers the steering extension, and `cancels` ends a turn under way at `session/cancel`.
+// `steering` offers the steering extension: `true` takes a message at once, `'next'` and `'now'` as Claude Code's adapter does
+// from 0.117.0 on and before it (ADR 0083), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
@@ -154,7 +155,36 @@ function remote(id, name) {
   write({ id, result: { stopReason: 'end_turn' } });
 }
 
+/** A turn of `calls` is under way, and what is said once its calls have ended. */
+let areCallsOpen = false;
+let afterCalls = [];
+const endCall = (n, status, text) => update({ sessionUpdate: 'tool_call_update', toolCallId: `c${n}`, status, content: [{ type: 'content', content: { type: 'text', text } }] });
+/** What Claude Code 2.1.333 answers a call that still waits when a message comes at priority `now`. */
+const refuseWaiting = () => {
+  areCallsOpen = false;
+  say('Call 2 was refused.');
+  endCall(2, 'failed', "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.");
+};
+
 const acts = {
+  // Two tool calls, the second waiting for the first. Both end once the test makes `calls-end`, and the turn with them.
+  calls() {
+    areCallsOpen = true;
+    update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'in_progress', title: 'Run one', rawInput: 'one' });
+    update({ sessionUpdate: 'tool_call', toolCallId: 'c2', status: 'pending', title: 'Run two', rawInput: 'two' });
+    say('Calls are open.');
+    whenMade('calls-end', () => {
+      endCall(1, 'completed', 'one');
+      if (areCallsOpen) {
+        endCall(2, 'completed', 'two');
+        say('Call 2 ran.');
+      }
+      areCallsOpen = false;
+      for (const then of afterCalls) then();
+      afterCalls = [];
+      endTurn();
+    });
+  },
   say: text => (say(text), endTurn()),
   hang: () => {},
   exit: code => process.exit(Number(code)),
@@ -265,7 +295,13 @@ function onLine(line) {
   if (method === '_session/steering') {
     if (!plan.steering) return write({ id, error: { code: -32601, message: `Method not found: ${method}` } });
     if (!isInTurn) return write({ id, result: { outcome: 'promptRequired', reason: 'noRunningTurn' } });
-    say(`steered ${params.prompt[0].text.split('\n').at(-1)}`);
+    const steered = () => say(`steered ${params.prompt[0].text.split('\n').at(-1)}`);
+    // At `next` the message waits for the calls under way; at `now` the waiting one is refused in the user's name.
+    if (plan.steering === 'next' && areCallsOpen) afterCalls.push(steered);
+    else {
+      if (plan.steering === 'now' && areCallsOpen) refuseWaiting();
+      steered();
+    }
     return write({ id, result: { outcome: 'injected' } });
   }
   if (method === 'session/cancel' && plan.cancels && isInTurn) {

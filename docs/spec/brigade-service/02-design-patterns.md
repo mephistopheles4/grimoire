@@ -163,14 +163,17 @@ While one message is being taken into a turn, nothing goes out as a prompt, so
 no younger message jumps ahead of an older one. An Antigravity member takes no
 message mid-work: `agy acp` offers no steering, and a second prompt during a
 turn makes both prompts answer at once while the agent works on, so the service
-would read a working member as idle.
+would read a working member as idle. Nor does a Claude Code member on an adapter
+older than 0.117.0, or one whose version can't be read: its steer makes Claude
+Code refuse the tool calls that wait, in the user's name.
 
 A pause or an interrupt waits at most 10 seconds for the turn to end. When the
 member waits on a permission request, that request is answered as cancelled.
 The mark of a pause is in memory alone, so it goes when the member ends and when
 the service restarts.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·
-[Mid-work decision](../../adr/0047-a-message-reaches-a-working-member-at-its-next-tool-call.md)
+[Mid-work decision](../../adr/0047-a-message-reaches-a-working-member-at-its-next-tool-call.md) ·
+[Tool calls finish first](../../adr/0083-a-message-waits-for-a-working-claude-members-tool-calls.md)
 
 ## A session asks to come back
 
