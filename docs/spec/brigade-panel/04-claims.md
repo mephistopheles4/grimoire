@@ -110,15 +110,13 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left. Test: [`brigade/service/web.test.mjs`](../../../brigade/service/web.test.mjs#L265), "GRIM-479: a ninth page ends the signed-in one".
 
-**C109.** When a Claude Code chat's session id changes while its seat lasts, its page goes with it, and its next open ends that page and any the new id had. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2094), "GRIM-479: after a seat moves to a new session id".
-
-**C110.** A browser page is told how many signed-in pages are older and newer than itself, and no other surface is. **End older pages** ends every page and link made before its own and none made after. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2109), "GRIM-479: End older pages ends each page and link" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2128), "GRIM-479: a page is told how many signed-in pages" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1465), "GRIM-479: in a browser the page says how many pages".
+**C109.** When a Claude Code chat's session id changes while its seat lasts, its page goes with it, and its next open ends that page and any the new id had. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2096), "GRIM-479: after a seat moves to a new session id".
 
 **C111.** Two pages on one lead each hold their call. A press on one acts once and is drawn by the other, and of an Allow and a Deny together the first counts. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1246), "GRIM-479: two pages on one lead each have their call held" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1264), "GRIM-479: of an Allow and a Deny sent together".
 
-**C112.** The pop-out ends the page it was pressed on and no other, once, and opens nothing when that page has ended before. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2157), "GRIM-479: with a page in the pane and one in the default browser".
+**C112.** The pop-out ends the page it was pressed on and no other, once, and opens nothing when that page has ended before. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2111), "GRIM-479: with a page in the pane and one in the default browser".
 
-**C113.** Signing out ends one page. The seats and the ports go with the last. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2206), "GRIM-479: signing out of one of two pages".
+**C113.** Signing out ends one page. The seats and the ports go with the last. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L2165), "GRIM-479: signing out of one of two pages".
 
 **C32.** The panel opens a Codex member's chat without ever being told the chat's id. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1300), "the panel can open the chat of a Codex member, live or ended, and is never told…".
 

@@ -65,10 +65,6 @@ export type Web = {
   isOpen(): boolean
   /** Whether the link of this page, the `caller` of its calls, was handed to `take`, so the page stands in the Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
   isInPane(page: object): boolean
-  /** How many signed-in pages were made before this one and after it. */
-  others(page: object): { older: number; newer: number }
-  /** Ends every page and link made before this page, and answers how many of them were signed in. */
-  endOlder(page: object): number
   /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (incantation C28). */
   isOffKeptPort(): boolean
   /** How many calls are not answered yet, of all pages. */
@@ -369,18 +365,6 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     },
     isOpen: () => doors.size > 0 || opens.size > 0,
     isInPane: page => doorOf(page)?.isInPane === true,
-    others(page) {
-      const signedIn = [...doors].filter(({ caller, usedAt }) => usedAt > 0 || caller === page)
-      const at = signedIn.findIndex(({ caller }) => caller === page)
-      // A page that has ended is told of none.
-      return at < 0 ? { older: 0, newer: 0 } : { older: at, newer: signedIn.length - at - 1 }
-    },
-    endOlder(page) {
-      const all = [...doors]
-      const older = all.slice(0, Math.max(0, all.findIndex(({ caller }) => caller === page)))
-      for (const door of older) door.end()
-      return older.filter(({ usedAt }) => usedAt > 0).length
-    },
     isOffKeptPort: () => doors.size > 0 && isOffKept,
     answering: () => answering,
     close() {
