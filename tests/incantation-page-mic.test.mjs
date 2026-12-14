@@ -566,6 +566,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const mainSpy = spyRoom();
   const { r } = await pageRig(t, {
     source: mainSpy.source,
+    knobs: { perMinute: 100 }, // more deliveries than the listener lets go in one minute
     engineOptions: {
       text: texts(
         'Hey Sam, pass the coffee.',
@@ -711,7 +712,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
 
   // 8) C14: reload to preset: 'quiet' (cues: []) yields zero cues on addressed turn.
   const beforeQuiet = r.player.spinners.length;
-  r.t += 60_000; // past the limit on deliveries in a minute, which would hold this one back
+  r.t += 5000;
   r.turn();
   assert.match(await wait(r.home), /^Heard: "Back to solo room\."$/m);
   assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');

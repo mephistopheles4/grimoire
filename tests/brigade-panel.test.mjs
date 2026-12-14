@@ -1592,8 +1592,7 @@ function measure(t, snapshot, widths, ready, probe) {
     const look = new MutationObserver(() => {
       if (!document.querySelector(${JSON.stringify(ready)})) return;
       look.disconnect();
-      // Past the frame that draws it.
-      requestAnimationFrame(() => requestAnimationFrame(() => window.parent.postMessage({ measured: (${probe})() }, '*')));
+      window.parent.postMessage({ measured: (${probe})() }, '*');
     });
     look.observe(document, { subtree: true, childList: true, attributes: true });`;
   writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));

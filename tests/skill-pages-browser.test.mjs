@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -994,7 +995,7 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     await countStatus(pane);
     await countStatus(browser);
     await staysQuiet([pane, browser], skill);
-    assert.equal(opened.length, `${skill}: a copy opened another by itself`);
+    assert.equal(opened.length, 1, `${skill}: a copy opened another by itself`);
 
     // A press in the default browser opens a working copy there, and pauses the one it was made in.
     await pressIcon(browser);
