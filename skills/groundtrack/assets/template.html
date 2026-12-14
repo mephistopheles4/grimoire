@@ -25,7 +25,8 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 /* The sheet. Everything below is this page's own, drawn with Vellum's tokens.
    It adds no colour. */
 * { box-sizing: border-box; }
-body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
+/* --sp-dock-h is the height of the bar at the bottom edge of a hosted page. */
+body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
 /* An absent value, and what a node does with a tag, at the floor for text. */
 .none { color: var(--vl-ink-70); }
 /* The failure kind, and what a node does with a tag. Neither is author text:
@@ -370,8 +371,13 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
 .refused { padding: var(--vl-s4); max-width: 60rem; }
 .refused h1 { font-family: var(--vl-font-heading); font-size: var(--vl-t-h3); }
 .refused li { font-size: var(--vl-t-annot); }
-.gt-send-wrap { display: inline-flex; align-items: center; gap: var(--vl-s1); flex-wrap: wrap; }
-.gt-send-note { max-width: 14rem; height: var(--vl-control-h); padding: 0 var(--vl-s2); font-size: var(--vl-t-micro); }
+/* The note and its button are one row at one height. The answer follows the
+   button, and takes its own line where the row is narrow. */
+.gt-send-wrap { display: flex; align-items: center; min-width: 0; }
+.gt-send-note { flex: 0 1 auto; width: 14rem; min-width: 0; height: 30px; margin-right: var(--vl-s1); font-size: var(--vl-t-micro);
+  text-overflow: ellipsis; }
+.gt-send-wrap .vl-tool-chip { flex: none; }
+.gt-send-wrap .vl-field-note:not(:empty) { margin-left: var(--vl-s1); }
 
 /* A narrow window: one column that the page scrolls, as Vellum's panels do at
    this width. The drawing and the cutaway keep a height of their own, and there
@@ -390,6 +396,11 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .stepnow { margin-left: auto; min-width: 0; }
   .head .vl-tool-chip, .side-head .vl-tool-chip, .vl-tour .vl-tool-chip { height: var(--vl-control-h); }
   .head .vl-tool-chip--scheme { width: var(--vl-control-h); }
+  .head-end--send { flex: 1 1 100%; min-width: 0; }
+  .gt-send-wrap { flex: 1 1 0; flex-wrap: wrap; }
+  .gt-send-note { flex: 1 1 0; height: var(--vl-control-h); }
+  .gt-send-wrap .vl-field-note { flex: 1 1 100%; }
+  .gt-send-wrap .vl-field-note:not(:empty) { margin-left: 0; }
   .side-head .grp-k { line-height: var(--vl-control-h); }
   .side-head .grp-v .vl-check { min-height: var(--vl-control-h); }
   .plan { height: 60vh; min-height: 20rem; border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
@@ -411,9 +422,12 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .block .vl-titleblock-cell { padding-inline: var(--vl-s2); }
   .vl-titleblock { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }
-/* A phone: the name takes its own row, over the two controls. */
+/* A phone: the name takes its own row, over the two controls, and so does the
+   note with its button. */
 @media (max-width: 560px) {
   .head .vl-tool-head-id { flex: 1 1 100%; align-items: flex-start; }
+  .head-end--send { flex-wrap: wrap; justify-content: flex-end; }
+  .gt-send-wrap { flex: 1 1 100%; }
 }
 </style>
 </head>
@@ -1990,6 +2004,7 @@ function start() {
     wrap.appendChild(noteEl);
     wrap.appendChild(btn);
     wrap.appendChild(statusEl);
+    headEnd.classList.add('head-end--send');
     headEnd.insertBefore(wrap, tourBtn || $('schemeToggle'));
   }
 

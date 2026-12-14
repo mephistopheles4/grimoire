@@ -726,3 +726,70 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
   assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
   assert.match(finalNotice, /block:|refus|invalid|copy/i);
 });
+
+const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
+const resizeTo = (tab, width, height) =>
+  tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+const openLive = async (client, skill, path) => {
+  const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+  const tab = await (await getBrowser())(openRes.structuredContent.url);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  return tab;
+};
+
+test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path, sheet] of [
+    ['eagle-eye', EXAMPLE_BOX, '.vl-tool'],
+    ['contract', EXAMPLE_CONTRACT, 'body'],
+    ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
+  ]) {
+    const tab = await openLive(client, skill, path);
+    // The second pass has the detached banner up, which makes the dock taller.
+    for (const banner of [false, true]) {
+      await tab.js(`document.getElementById('sp-detached-banner').hidden = ${!banner}`);
+      for (const [width, height] of WINDOWS) {
+        await resizeTo(tab, width, height);
+        const where = `${skill} at ${width}px${banner ? ' with the banner' : ''}`;
+        const look = y => tab.js(`(() => {
+          scrollTo({ top: ${y}, behavior: 'instant' });
+          const dock = document.getElementById('sp-hosted-dock').getBoundingClientRect();
+          const bar = document.getElementById('sp-hosted-bar').getBoundingClientRect();
+          return { dockTop: dock.top, barBottom: bar.bottom, sheetBottom: document.querySelector(${JSON.stringify(sheet)}).getBoundingClientRect().bottom };
+        })()`);
+        // The room follows the dock's height a frame after a resize.
+        await waitFor(async () => {
+          const end = await look(1e6);
+          return end.sheetBottom <= end.dockTop + 1;
+        }, 5_000, `${where}: the end of the page is under the bar`);
+        for (const y of [0, 1e6]) {
+          assert.ok(Math.abs((await look(y)).barBottom - height) <= 1, `${where}: the bar is not at the bottom edge`);
+        }
+      }
+    }
+  }
+});
+
+test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  // Each answer the page can give, since the answer shares the row's box.
+  for (const answer of ['', 'Could not send right now.']) {
+    await tab.js(`document.querySelector('.gt-send-wrap [aria-live]').textContent = ${JSON.stringify(answer)}`);
+    for (const [width, height] of [...WINDOWS, [700, 800], [901, 800]]) {
+      await resizeTo(tab, width, height);
+      // The zone border changes with the width a frame after a resize.
+      const at = await tab.js(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))).then(() => {
+        const box = s => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, height: b.height, left: b.left, right: b.right }; };
+        return { note: box('.gt-send-note'), send: box('[data-send]'), theme: box('#schemeToggle'), head: box('.head'),
+          wide: document.documentElement.scrollWidth, window: document.documentElement.clientWidth };
+      })`);
+      const where = `at ${width}px${answer ? ' with an answer' : ''}: ${JSON.stringify(at)}`;
+      assert.ok(Math.abs(at.note.top - at.send.top) < 1 && Math.abs(at.note.height - at.send.height) < 1, `not one row ${where}`);
+      assert.ok(at.note.right <= at.send.left && at.note.right - at.note.left >= 120, `no room for the note ${where}`);
+      assert.ok(at.theme.right <= at.head.right, `a control runs past the header ${where}`);
+      assert.ok(at.wide <= at.window, `the page scrolls sideways ${where}`);
+    }
+  }
+});
