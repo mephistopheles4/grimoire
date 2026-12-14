@@ -12,8 +12,8 @@ Trying to step back and decide what to queue next inside that same chat pulls
 all of that operational noise into your thinking.
 
 oracle gives you a separate, quiet chat for the big picture, whether or not you
-run a `head-chef` brigade. It reads primary sources directly so you can spot
-priority drift or wasted effort, and sends a short note to the head chef only
+run a `head-chef` brigade. It works from primary sources so you can spot priority
+drift or wasted effort, and sends a short note to the head chef only
 when a brigade drifts from the goal, forgets a standing rule, or sits on a
 persistent blocker it is not resolving.
 
@@ -39,9 +39,9 @@ tools when a brigade is running.
 
 ## What it does
 
-oracle reads the project's tracker (open and closed issues), open pull requests
-and reviews through `gh`, and Brigade's `status` directly, so it does not rely
-on any session's summary. `status` names the live leads and members. No Brigade
+oracle works from the project's tracker (open and closed issues), open pull
+requests and reviews, and Brigade's `status`, so it does not rely on any
+session's summary. `status` names the live leads and members. No Brigade
 tool shows it another lead's goal, roster, decision log, or member messages, so
 it asks you or the head chef for the part it needs.
 
@@ -52,11 +52,12 @@ mocked, or containerized harness, it asks which host cold-start, installer, or
 cross-host path environment variables or mocks skipped before agreeing that the
 work is green.
 
-If primary sources leave a specific question unanswered (such as prior
-investigation history or a chat-only nuance), oracle dispatches a cheap,
-read-only research or scout subagent on the lightest and fastest model
-available, never inheriting its own heavy model. That helper returns a concise
-answer to that one question so raw transcripts stay out of oracle's context.
+By default, oracle sends each lookup to a cheap, read-only helper subagent on
+the lightest, fastest model available, never its own heavy model. The helper
+gives a short answer and says where each fact comes from. Before oracle's advice
+or a note to the head chef rests on a claim, oracle checks that claim at its
+source itself, and it tells you which facts it checked and which it took from a
+helper. With no helper available, it reads the sources itself.
 
 In chat with you, oracle groups healthy work into one dismissible line ("ignore
 for now") and leads with the one to three things that need your judgment,
@@ -85,7 +86,7 @@ resolving.
 ## The contract
 
 `SKILL.md` is built from [references/CONTRACT.md](references/CONTRACT.md)
-(currently `v0.4.0`) using the `contract` skill. To change what oracle does,
+(currently `v0.5.0`) using the `contract` skill. To change what oracle does,
 amend the contract and regenerate `SKILL.md`. Each version and the field notes
 behind it are in
 [references/contract.changelog.md](references/contract.changelog.md).

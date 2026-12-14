@@ -113,9 +113,9 @@ async function getBrowser() {
         socket.send(JSON.stringify({ id, method, params, sessionId }));
       });
 
-    // `apart` opens the page as another browser would: with storage of its own.
-    return async (url, { apart = false } = {}) => {
-      const context = apart ? await cdp('Target.createBrowserContext') : {};
+    // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
+    return async (url, { apart = false, beside } = {}) => {
+      const context = apart ? await cdp('Target.createBrowserContext') : (beside?.context ?? {});
       const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', ...context });
       const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
       const exceptions = [];
@@ -213,7 +213,7 @@ async function getBrowser() {
         socket.off('message', onMessage);
         try { await cdp('Target.closeTarget', { targetId }); } catch {}
       };
-      return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp };
+      return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp, context };
     };
   })());
 }
@@ -914,7 +914,7 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     opener = () => undefined;
     const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
     const { url } = openRes.structuredContent;
-    assert.equal(openedUrls.at(-1), `${url}-browser`, `${skill}: only the opener's link is marked`);
+    assert.equal(openedUrls.at(-1), url, `${skill}: the opener got another link than the caller`);
     const pane = await openTab(url, { apart: true });
     cleanups.push(() => pane.close());
     await waitFor(async () => (await icon(pane)) === 'on');
@@ -940,7 +940,7 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     cleanups.push(() => browser.close());
     await waitFor(async () => (await statusOf(browser)) === 'Live');
     assert.equal(opened.length, 1);
-    assert.equal(await icon(browser), 'none', `${skill}: the icon stands in the default browser`);
+    assert.equal(await icon(browser), 'on', `${skill}: no icon in the default browser`);
     assert.equal(await browser.js('location.hash'), '');
     await waitFor(async () => changed(await stateOf(browser)) === kept, 5_000, `${skill}: the page came without its answers`);
 
@@ -952,6 +952,18 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     // wall-clock: nothing changes is the claim, as in the two-copies test.
     await new Promise(done => setTimeout(done, 1_000));
     assert.deepEqual([await pane.js('window.__changes'), await browser.js('window.__changes')], [[], []], `${skill}: a copy did not stay quiet`);
-    assert.deepEqual([pane.exceptions, browser.exceptions], [[], []]);
+    assert.equal(opened.length, 1, `${skill}: a copy opened another by itself`);
+
+    // A press in the default browser opens a working copy there, and pauses the one it was made in.
+    await pressIcon(browser);
+    await waitFor(() => opened.length > 1);
+    const next = await openTab(opened[1], { beside: browser });
+    cleanups.push(() => next.close());
+    await waitFor(async () => (await statusOf(next)) === 'Live');
+    await waitFor(async () => (await statusOf(browser)) === 'Open elsewhere');
+    assert.deepEqual([await icon(next), await icon(browser), await icon(pane)], ['on', 'hidden', 'hidden']);
+    await waitFor(async () => changed(await stateOf(next)) === kept, 5_000, `${skill}: the next copy came without the answers`);
+    assert.equal(opened.length, 2);
+    assert.deepEqual([pane.exceptions, browser.exceptions, next.exceptions], [[], [], []]);
   }
 });
