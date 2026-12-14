@@ -77,7 +77,8 @@ async function serve({ platform, web = {} } = {}) {
 /** How long `asked` took, with its answer. */
 async function timed(asked) {
   const from = Date.now();
-  return [await asked, Date.now() - from];
+  const answer = await asked;
+  return { answer, ms: Date.now() - from };
 }
 
 test('claim 1: the page gets what the listener\'s files say, and nothing with no listener', async () => {
@@ -155,13 +156,14 @@ test('claim 4: the page hears within a second that voice started and ended, and 
   // wall-clock: gives voice_next time to park before triggering on() and checking < 1300 ms latency.
   await sleep(300);
   on();
-  const [started, ms] = await waits;
+  const { answer: started, ms } = await waits;
   assert.deepEqual(started, { data: ON });
+  // wall-clock: the claim is "within a second", of the server's real looks at the listener's files.
   assert.ok(ms < 1300, `${ms} ms`);
   assert.deepEqual(await mod({ started: { session: OTHER } }), { isThere: true });
   const ends = timed(call('voice_next', ON));
   off();
-  assert.deepEqual((await ends)[0], { data: OFF });
+  assert.deepEqual((await ends).answer, { data: OFF });
   assert.deepEqual(await call('voice_next', {}), { data: OFF }, 'a page that knows nothing yet is told at once');
   await leave();
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false });
@@ -330,8 +332,9 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
   // wall-clock: gives voice_next time to park before requesting restart.
   await sleep(100);
   const newer = await connect(place, { folder: work });
-  const [why, ms] = await timed((newer.restart(), service.done));
+  const { answer: why, ms } = await timed((newer.restart(), service.done));
   assert.equal(why, 'restart');
+  // wall-clock: the page's call ends by itself too, later, and only the time tells which.
   assert.ok(ms < 4000, `${ms} ms`);
   await waits;
 });
@@ -1068,6 +1071,18 @@ test('claim 7: no sound or ticket is in a file, a log or a run file, and a malfo
   };
   look(place.folder);
   assert.deepEqual(found, []);
+});
+
+test("GRIM-479: a new Incantation link ends the page before it, also another chat's, and takes the kept port", async () => {
+  const { mod, signIn, links } = await serve();
+  await mod({ open: { session: CHAT } });
+  const first = await signIn();
+  assert.ok((await first.call('voice_view')).data);
+  await mod({ open: { session: OTHER } });
+  assert.equal(links.at(-1).port, links[0].port);
+  const second = await signIn();
+  assert.ok((await second.call('voice_view')).data);
+  assert.equal(await first.call('voice_view'), '', "the first page's token gets nothing on that port");
 });
 
 test('claim 8: the page listens on the port kept in page-port.json, at each link, picks and writes one when the file is gone, and says so when another program holds it', async () => {

@@ -303,6 +303,7 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
     const writer = spawn('sh', ['-c', 'sleep 5; : > "$0"', pipe], { stdio: 'ignore' });
     const from = Date.now();
     assert.equal(await rename(lead, planted, ofChat(A)), untrusted(planted));
+    // wall-clock: the pipe's writer comes after 5 seconds, so a read that waited for it takes longer than this.
     assert.ok(Date.now() - from < 4000);
     writer.kill();
   }

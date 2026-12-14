@@ -40,7 +40,7 @@ import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, POLICY_SAYS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, endedOlder, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, POLICY_SAYS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
@@ -145,7 +145,7 @@ export type Asker = {
   isModel?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane' | 'others' | 'endOlder'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
 
 export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
   const page = assemblePage()
@@ -322,9 +322,10 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       return holds.ask('browser', page, args, new AbortController().signal, () => {
         const asker = askerNow()
         if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
-        // The page in Claude Desktop's Browser pane shows its pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser").
-        const given = snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), ...(web.isInPane() ? { inPane: true } : {}) })
-        if (asker && web.isInPane() && 'data' in given) linksInPane.set(page, new Map(linksInPane.get(page)).set(lead, linksOf(given.data as View)))
+        // The page in Claude Desktop's Browser pane shows its pop-out sign, and each page how many others are signed in (docs/security/brigade.md, "The Brigade panel in a browser").
+        const { older: olderPages, newer: newerPages } = web.others(page)
+        const given = snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), olderPages, newerPages, ...(web.isInPane(page) ? { inPane: true } : {}) })
+        if (asker && web.isInPane(page) && 'data' in given) linksInPane.set(page, new Map(linksInPane.get(page)).set(lead, linksOf(given.data as View)))
         return given
       })
     }
@@ -346,15 +347,21 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
 
   /**
    * The pane's pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser"): the page opens in the default browser on the lead it shows, and that new
-   * page ends this one. Its seat, if a Claude Code lead's, stays. Only the page in the pane has it.
+   * page ends this one and no other. Its seat, if a Claude Code lead's, stays. Only the page in the pane has it.
    */
-  function popOut(args: Args): PanelAnswer {
+  function popOut(args: Args, page: object): PanelAnswer {
     if (Object.keys(args).some(input => input !== 'lead')) return { refused: PANEL_REFUSALS.input }
-    if (!web.isInPane() || !web.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
+    if (!web.isInPane(page) || !web.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
     const lead = typeof args.lead === 'string' && liveLeads().some(one => one.lead === args.lead) ? args.lead : ''
     // After this answer has gone.
-    setTimeout(() => void web.open(lead), POP_OUT_MS)
+    setTimeout(() => void web.popOut(page, lead), POP_OUT_MS)
     return done({ said: WEB_SAYS.popOut })
+  }
+
+  /** Ends every page and link made before this page (GRIM-479). It is for no lead, so the one that the page names counts for nothing. */
+  function endOlder(args: Args, page: object): PanelAnswer {
+    if (Object.keys(args).some(input => input !== 'lead')) return { refused: PANEL_REFUSALS.input }
+    return done({ said: endedOlder(web.endOlder(page)) })
   }
 
   /**
@@ -363,7 +370,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
    */
   async function openLink(args: Args, page: object): Promise<PanelAnswer> {
     if (Object.keys(args).some(input => !['lead', 'url'].includes(input))) return { refused: PANEL_REFUSALS.input }
-    if (!web.isInPane() || !opener.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
+    if (!web.isInPane(page) || !opener.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
     if (!liveLeads().some(({ lead }) => lead === args.lead)) return { refused: PANEL_REFUSALS.lead }
     const link = linksInPane.get(page)?.get(args.lead as string)?.find(one => one === args.url)
     return link === undefined ? { refused: PANEL_REFUSALS.notShown } : opened(link, 'page link', PANEL_REFUSALS.unopenedInBrowser)
@@ -634,7 +641,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     async callInBrowser(body, page) {
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
-      const given = tool === 'panel_popout' ? popOut(args) : tool === 'panel_open_link' ? await openLink(args, page) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
+      const given = tool === 'panel_popout' ? popOut(args, page) : tool === 'panel_end_older' ? endOlder(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
       return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
     },
