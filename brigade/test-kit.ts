@@ -9,6 +9,7 @@ import type { On } from 'claude-code'
 // which is processor work: a median of 0.24 to 0.42 s a test over 15 runs of the Windows job. The slowest pass there
 // was 5.7 s, and the limit is about ten times that. One start alone stalled for 7.3 s. The test that waits out a hook's
 // budget took 10.8 s; that budget is 10 s on Claude Code 2.1.332, which CI runs, and 40 s on 2.1.345.
+// The change that moves CI to 2.1.345 raises this limit too.
 export const LIMIT_MS = 60_000
 
 export const test = (name: string, body: ($: Engine, on: On) => unknown): void => {

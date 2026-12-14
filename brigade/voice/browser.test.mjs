@@ -1150,6 +1150,23 @@ const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Applic
 const chrome = CHROMES.find(path => path && existsSync(path));
 const IN_CHROME = { timeout: 120_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 
+/**
+ * The page's own timers of a quarter second and more, each a wait before its next look: `window.pass()` ends all that are
+ * set, and nothing else does. The mic, its tracks and its audio stay on Chrome's clock.
+ */
+const HELD_LOOKS = `{
+  const { setTimeout: later, clearTimeout: drop } = window;
+  const waits = new Map();
+  let last = 1e9;
+  window.setTimeout = (then, ms, ...given) => (ms >= 250 ? (waits.set(++last, () => then(...given)), last) : later(then, ms, ...given));
+  window.clearTimeout = id => void (waits.delete(id) || drop(id));
+  window.pass = () => {
+    const ended = [...waits.values()];
+    waits.clear();
+    for (const then of ended) then();
+  };
+}`;
+
 /** A headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. Answers what opens a tab. */
 async function chromeWithMic(t) {
   assert.ok(chrome, 'the runner has a Chrome');
@@ -1200,6 +1217,7 @@ async function chromeWithMic(t) {
     await tell('Network.enable', {}, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
+    await tell('Page.addScriptToEvaluateOnNewDocument', { source: HELD_LOOKS }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return { run, logs, close: () => tell('Target.closeTarget', { targetId }) };
@@ -1213,9 +1231,10 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   const began = Date.now();
   let now = began;
   t.mock.method(Date, 'now', () => now);
-  const waitOn = (check, what) => waitFor(() => {
+  const waitOn = (check, what) => waitFor(async () => {
     now = began + 20 * pipe.heard.samples.length;
     on();
+    await tab.run('window.pass()');
     return check();
   }, what);
   const openTab = await chromeWithMic(t);
@@ -1272,7 +1291,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   assert.equal(pipe.takes(), 2, 'it asks once');
   await waitOn(async () => (await tracks()).at(-1) === 'live', 'a new live track');
   off();
-  await waitFor(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended');
+  await waitFor(async () => (await tab.run('window.pass()'), (await tracks()).every(state => state === 'ended')), 'every track stopped after voice ended');
   await waitFor(() => pipe.heard.types.at(-1) === 'l', 'the page left');
   await tab.close();
 });
