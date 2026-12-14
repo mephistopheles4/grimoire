@@ -69,7 +69,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
-  CHANGED as QUICK_CHANGED, DRAFT as QUICK_DRAFT, FILL_FAILED as QUICK_FILL_FAILED, boxIsBlank, quickActionOf, quickDigest, quickPress, quickSurface,
+  pressInto, quickActionOf, quickDigest, quickPress, quickSurface,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
@@ -93,6 +93,7 @@ import {
   hasPane,
   isBrowserCommand,
   isTypedHere,
+  paneClosed,
   pressId,
   showInPane,
   stateOf,
@@ -277,8 +278,8 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './writer.ts'
 import {
-  commandNote, endTurn, LEVEL3_ENDED_NOTE, LEVEL3_PRESSED_NOTE, SEND_TOOL, sendsMessage, tally,
-  onLeadMembers, onLeadNote, stillOnLead, type OnLead,
+  addLevelNote, endTurn, readLevelHeld, SEND_TOOL, sendsMessage, tally,
+  onLeadMembers, onLeadNote, stillOnLead, type LevelHeld, type OnLead,
 // @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
@@ -1903,29 +1904,13 @@ const quickOf = (moves: Moves) => (c: unknown) => {
   return quickActionOf(c, first, isMerge ? cardPrs(c).flatMap((p, k) => (p.repo === undefined ? (first(p, k)?.repo ?? []) : []))[0] : undefined, moves)
 }
 async function pressQuick($: EngineInterface, surface: unknown, cards: readonly Card[], place: number, slugged: string | undefined, action: string | undefined, digest: string | undefined) {
-  if (!quickSurface(surface)) return
-  const line = quickPress(cards, place, slugged ?? '', action ?? '', digest, quickOf(await movesOf($)))
-  if (line === undefined) {
-    $.ui.toast(QUICK_CHANGED)
-    return
-  }
-  let blank = false
-  try {
-    blank = boxIsBlank(await $.prompt.read())
-  } catch {
-    blank = false
-  }
-  if (!blank) {
-    $.ui.toast(QUICK_DRAFT)
-    return
-  }
-  let filled = false
-  try {
-    filled = (await $.prompt.fill({ text: ' ' + line, mode: 'append' }))?.isFilled === true
-  } catch {
-    filled = false
-  }
-  if (!filled) $.ui.toast(QUICK_FILL_FAILED(line))
+  await pressInto({
+    surface,
+    line: async () => quickPress(cards, place, slugged ?? '', action ?? '', digest, quickOf(await movesOf($))),
+    read: async () => $.prompt.read(),
+    fill: async given => $.prompt.fill(given),
+    toast: text => $.ui.toast(text),
+  })
 }
 
 // --- set_roster ---------------------------------------------------------------
@@ -3163,19 +3148,14 @@ async function readAutonomy($: EngineInterface, e: Record<string, unknown>) {
 async function levelNoteTurn($: EngineInterface) {
   // A press time is held only while a 3 is set.
   if (pressedAt.size === 0 && !levelNoted) return
-  let held: { level: Level; command: string | undefined } = { level: 1, command: undefined }
+  let held: LevelHeld = { level: 1, goal: undefined }
   const sid = await levelSid($).catch(() => undefined)
   if (sid !== undefined && pressedAt.has(sid) && toolsOfferedFor === sid && rulesAllowTool(await $.tool.check({ tool: AUTONOMY_NAME, input: {} }))) {
-    held = await levelTurn(async () => ({ level: await levelNow($, sid), command: (await commandNow($, sid))?.goal }))
+    held = await readLevelHeld(levelTurn, () => levelNow($, sid), async () => (await commandNow($, sid))?.goal)
   }
-  const row = (text: string) => ({ message: { type: 'user' as const, content: [{ type: 'text' as const, text }] } })
-  if (held.level === 3) {
-    await $.session.append(row(held.command !== undefined ? commandNote(held.command) : LEVEL3_PRESSED_NOTE))
-    levelNoted = true
-  } else if (levelNoted) {
-    await $.session.append(row(LEVEL3_ENDED_NOTE))
-    levelNoted = false
-  }
+  await addLevelNote(held, { get: () => levelNoted, set: isOwed => void (levelNoted = isOwed) }, text =>
+    $.session.append({ message: { type: 'user' as const, content: [{ type: 'text' as const, text }] } }),
+  )
 }
 
 // The waiting-member note (GRIM-76), at a lead turn's start while the pane is
@@ -4609,11 +4589,7 @@ export const register: Register = on => {
   // A lead's reads, and the browser panel, go on after the pane closes (GRIM-346).
   on('ui.close', { id: PANE }, async ($, e, next) => {
     lateOffer = false
-    if (seatHolds()) shutFooter()
-    else {
-      disarm()
-      leaveBrowser($)
-    }
+    paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser: () => leaveBrowser($) })
     await update($, armed, () => false)
     return next(e)
   })

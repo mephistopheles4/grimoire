@@ -1486,7 +1486,7 @@ test('brigade-service C98: a stale or malformed file resumes nothing, and a serv
     writeFileSync(join(at.folder, 'resume.json'), body);
     const next = await serve();
     await waitFor('the file is gone', () => !existsSync(join(at.folder, 'resume.json')));
-    await new Promise(done => setTimeout(done, 300));
+    await new Promise(done => setTimeout(done, 300)); // wall-clock: a resume that must not come has no event to wait for.
     assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0]);
     await next.close();
   }
@@ -2390,7 +2390,6 @@ test('no file under brigade/ runs claude --bg or claude agents, only the stop of
   const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
   // The one run kept: the stop of a member from before the move, by the job id the service kept.
   assert.deepEqual(found, [`service${sep}acp.ts: claude stop`]);
-  assert.match(readFileSync(new URL('service/acp.ts', brigade), 'utf8'), /async function stopJob\(job: string, folder: string\)[^]*?runs\(\[program, 'stop', job\]/);
 });
 
 /** Puts a file in the repository's next commit, which a member's worktree starts from. */

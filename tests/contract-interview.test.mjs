@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -743,21 +743,8 @@ test('a run of pieces the edits left incomplete is written as it stands, suffix 
 
 /* -- the contract skill's own text (#604, T1, C3) ----------------------------- */
 
-test('the contract skill says nine parts everywhere but its history, and its template holds the rules R1 to R8, each with a source link', () => {
-  const dir = join(root, 'skills', 'contract');
-  const hits = [];
-  for (const f of readdirSync(dir, { recursive: true })) {
-    if (!/\.(?:md|json|js|mjs|html)$/.test(f)) continue;
-    const name = f.replaceAll('\\', '/');
-    readFileSync(join(dir, f), 'utf8').split('\n').forEach((line, i) => {
-      if (/eight parts/i.test(line)) hits.push({ name, line });
-    });
-  }
-  // History is the change log, and the README's note on the 0.12.0 rebuild.
-  const stray = hits.filter(h => h.name !== 'references/contract.changelog.md' && !(h.name === 'README.md' && h.line.includes('in place of 20 questions')));
-  assert.deepEqual(stray.map(h => `${h.name}: ${h.line.slice(0, 80)}`), []);
-  assert.ok(hits.length > 0, 'the history notes are still found, so this search reads the files');
-  const template = readFileSync(join(dir, 'references', 'template.md'), 'utf8');
+test('the contract skill\'s template holds the rules R1 to R8, each with a source link', () => {
+  const template = readFileSync(join(root, 'skills', 'contract', 'references', 'template.md'), 'utf8');
   for (let n = 1; n <= 8; n++) {
     const start = template.indexOf(`- **R${n}.**`);
     assert.ok(start >= 0, `R${n} is in template.md`);

@@ -131,3 +131,23 @@ export const LEVEL3_PRESSED_NOTE =
 
 /** Once, after a note went out and the level is no longer 3. */
 export const LEVEL3_ENDED_NOTE = NOTE_PREFIX + 'Turbo has ended. Earlier Turbo notes no longer hold. Call read_autonomy for the level in force.'
+
+/** The level as the note's read found it: one read of the level and the command's goal together. */
+export type LevelHeld = { level: number; goal: string | undefined }
+
+/** Reads the level and the goal together, in one turn of the level's lock, so no press comes between the two. */
+export const readLevelHeld = (
+  locked: (work: () => Promise<LevelHeld>) => Promise<LevelHeld>,
+  level: () => Promise<number>,
+  goal: () => Promise<string | undefined>,
+): Promise<LevelHeld> => locked(async () => ({ level: await level(), goal: await goal() }))
+
+/** One lead turn's level note: the note while a 3 holds, and the ended form once after it. `owed` is the caller's
+ *  memory of whether an ended form is owed. It changes only once the row has landed: an append that fails throws
+ *  here, the memory stays as it was, and the next turn tries again. */
+export async function addLevelNote(held: LevelHeld, owed: { get: () => boolean; set: (isOwed: boolean) => void }, append: (text: string) => Promise<unknown>): Promise<void> {
+  const isHeld = held.level === 3
+  if (!isHeld && !owed.get()) return
+  await append(!isHeld ? LEVEL3_ENDED_NOTE : held.goal !== undefined ? commandNote(held.goal) : LEVEL3_PRESSED_NOTE)
+  owed.set(isHeld)
+}
