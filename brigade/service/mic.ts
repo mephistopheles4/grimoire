@@ -9,8 +9,8 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, levelsFile, micFile, parseLevels, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
-import type { MicFrame } from '../mic-view.ts'
+import { commandFile, levelsFile, micFile, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import type { MicFrame, MicWord } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
 
@@ -25,7 +25,8 @@ const MAX_SETTINGS_BYTES = 1_000_000
 const STOP_MS = 5000
 const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
 
-export type Mic = MicFrame & { voice: 'muted' | 'on' }
+/** `room` is the word for joined devices, there only while this computer's mic is muted (incantation C55). */
+export type Mic = MicFrame & { voice: 'muted' | 'on'; room?: MicWord }
 
 /** A plain file's text, or undefined when it is no plain file or over the cap. Throws when it is absent. A link is followed, as in files.ts. */
 function readSmall(path: string, maxBytes: number): string | undefined {
@@ -38,9 +39,19 @@ export function readMic(home = homedir(), now = Date.now()): Mic | null {
   try {
     const frame = parseLevels(readSmall(levelsFile(home), MAX_LEVELS_BYTES), now)
     const voice = readSmall(voiceFile(home), MAX_VOICE_BYTES)?.trim()
-    return frame && (voice === 'muted' || voice === 'on') ? { ...frame, voice } : null
+    if (!frame || (voice !== 'muted' && voice !== 'on')) return null
+    const room = frame.word === 'muted' ? readRoomWord(home, now) : undefined
+    return { ...frame, voice, ...(room && { room }) }
   } catch {
     return null
+  }
+}
+
+function readRoomWord(home: string, now: number): MicWord | undefined {
+  try {
+    return parseRoomWord(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)
+  } catch {
+    return undefined
   }
 }
 

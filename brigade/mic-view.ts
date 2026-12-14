@@ -148,6 +148,17 @@ export function parseSpeakers(text: unknown, now: number): string[] {
   return []
 }
 
+/** That file's word for joined devices, there while this computer's mic is muted; undefined with none, or with an older listener (incantation C55). */
+export function parseRoomWord(text: unknown, now: number): MicWord | undefined {
+  try {
+    const { stamp, room } = JSON.parse(String(text)) as { stamp?: unknown; room?: unknown }
+    const isFresh = typeof stamp === 'number' && Math.abs(now - stamp) <= FRESH_MS
+    return isFresh ? WORDS.find(word => word === room) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** The Incantation page's request to start voice, written by the Brigade service: `<epoch ms> <chat id>`. */
 export const startFile = (home: string): string => runFile(home, 'start')
 

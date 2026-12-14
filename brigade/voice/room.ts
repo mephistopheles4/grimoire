@@ -5,6 +5,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { readSpeakers } from '../service/mic.ts'
+import type { Mic } from '../service/mic.ts'
 import { openPhoneAccess } from '../service/phone.ts'
 import type { PhoneAccess, PhoneOptions } from '../service/phone.ts'
 import { shownPhones } from '../service/phone-calls.ts'
@@ -13,7 +14,7 @@ import { interfacesNow, readNetwork } from '../service/phone-network.ts'
 import { openSharedSound } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
 import { PHONE_HOST_SAYS } from '../service/words.ts'
-import { namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
+import { micOfRoom, namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
 import type { Line, Multiplayer } from './browser.ts'
 import { phoneVoicePage } from './page.ts'
 
@@ -25,7 +26,7 @@ const LOOK_MS = 250
 export type RoomVoice = {
   isOn(): boolean
   /** "What was said" and the mic, as the PC's page has them, with no notice, mark, code or label. */
-  view(): { mic?: unknown; said?: string[]; lines?: readonly Line[] }
+  view(): { mic?: Mic | null; said?: string[]; lines?: readonly Line[] }
 }
 
 export type RoomOptions = {
@@ -111,8 +112,9 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
     const host = { host: ownerName() ?? NO_OWNER_NAME }
     const now = voice()
     if (!now?.isOn()) return { data: { state: 'ready', ...host } }
-    const { mic, said, lines } = now.view()
-    const isHearing = (mic as { word?: unknown } | null | undefined)?.word === 'hearing'
+    const { mic: own, said, lines } = now.view()
+    const mic = own && micOfRoom(own)
+    const isHearing = mic?.word === 'hearing'
     const speakers = isHearing && joined() > 0 ? { speakers: speakersOf(readSpeakers(home), ownerName(), me) } : {}
     return {
       data: {
