@@ -53,7 +53,7 @@ const STEER = '_session/steering'
 const STEER_MS = 5000
 /**
  * Claude Code's adapter, and its first version whose steer waits for the next tool boundary. An older one steers at once:
- * Claude Code then refuses each call that waits, in words that say the user did, and moves a running command to the background (ADR 0083).
+ * Claude Code then refuses each call that waits, in words that say the user did, and moves a running command to the background (ADR 0084).
  */
 const CLAUDE_ADAPTER = '@agentclientprotocol/claude-agent-acp'
 const STEERS_SAFELY = '0.117.0'
@@ -648,7 +648,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
   const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
 
-  /** Whether `initialize` offered `_session/steering` (ADR 0047), from an agent whose steer cancels no tool call (ADR 0083). */
+  /** Whether `initialize` offered `_session/steering` (ADR 0047), from an agent whose steer cancels no tool call (ADR 0084). */
   let steers = false
   const isInTurn = () => isOpen && !isStopped && (isPrompted || isOwnTurn)
   /** Puts a message into the turn under way: `injected`, `idle` when no turn was under way to take it, or `none` when the agent takes none. */
@@ -826,7 +826,7 @@ function takesMode(agent: Agent, modeId: string): Promise<boolean> {
 const PLAIN = /^[A-Za-z0-9][\w.+-]{0,39}$/
 const plain = (value: unknown): string | undefined => (typeof value === 'string' && PLAIN.test(value) ? value : undefined)
 
-/** Whether a steer of this agent would cancel the tool calls under way: an older Claude Code adapter's, or one whose version can't be read (ADR 0083). */
+/** Whether a steer of this agent would cancel the tool calls under way: an older Claude Code adapter's, or one whose version can't be read (ADR 0084). */
 function steerCancels(agentInfo: unknown): boolean {
   const { name, version } = object(agentInfo)
   return name === CLAUDE_ADAPTER && version !== STEERS_SAFELY && !isNewer(version, STEERS_SAFELY)

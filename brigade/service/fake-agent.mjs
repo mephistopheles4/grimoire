@@ -16,7 +16,7 @@
 // `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension: `true` takes a message at once, `'next'` and `'now'` as Claude Code's adapter does
-// from 0.117.0 on and before it (ADR 0083), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
+// from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';

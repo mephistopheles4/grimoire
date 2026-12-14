@@ -173,7 +173,7 @@ The mark of a pause is in memory alone, so it goes when the member ends and when
 the service restarts.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·
 [Mid-work decision](../../adr/0047-a-message-reaches-a-working-member-at-its-next-tool-call.md) ·
-[Tool calls finish first](../../adr/0083-a-message-waits-for-a-working-claude-members-tool-calls.md)
+[Tool calls finish first](../../adr/0084-a-message-waits-for-a-working-claude-members-tool-calls.md)
 
 ## A session asks to come back
 
