@@ -8,8 +8,9 @@
 // Run it in the container: athanor run -- taskset -c 0-7 node scripts/record-starts.mjs
 //
 // The recorder is loaded into each Node process, and writes a line for each program that process starts. It does not see what
-// another program starts (git, Python, Chrome), nor a Node child of such a program with its own environment. It slows each
-// start a little, so read times off --plain. Both print what the container's own counters say: processor time, the most tasks
+// another program starts (git, Python, Chrome), nor a Node child of such a program with its own environment, nor the test
+// runner's own start of each test file. It adds to each child's environment, so a test that compares a whole environment fails
+// under it, and it slows each start a little: read passes and times off --plain. Both print what the container's own counters say: processor time, the most tasks
 // (processes and threads) alive at once, and the starts the limit refused. Linux only.
 import childProcess, { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -31,7 +32,7 @@ function record() {
   });
   const write = (program, args) => {
     const isNode = /^node(\.exe)?$/.test(basename(String(program)));
-    const script = isNode ? args.find(one => /\.[cm]?[jt]sx?$/.test(one)) : undefined;
+    const script = isNode ? args.find(one => !one.startsWith('-') && /\.[cm]?[jt]sx?$/.test(one)) : undefined;
     try {
       appendFileSync(LOG, `${JSON.stringify({ file, program: basename(String(program)), script: script && basename(script) })}\n`);
     } catch {
@@ -93,16 +94,14 @@ async function runTests(files, isPlain) {
   console.log(`most processes alive ${most}; most tasks alive ${cgroup('pids.peak')}; limit refused ${cgroup('pids.events')}`);
   if (existsSync(log)) {
     const lines = readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
-    const isRunner = line => !/\.test\.mjs$/.test(line.file);
     const table = (title, key, from) => {
       console.log(`\n${title}`);
       for (const [name, these] of [...Map.groupBy(from, key)].sort((a, b) => b[1].length - a[1].length)) console.log(`${String(these.length).padStart(6)}  ${name}`);
     };
-    console.log(`\n${lines.length} programs started, ${lines.filter(isRunner).length} of them by the test runner`);
-    const tests = lines.filter(line => !isRunner(line));
-    table('BY PROGRAM', line => (line.script ? `${line.program} ${line.script}` : line.program), tests);
-    table('BY TEST FILE', line => line.file, tests);
-    const checks = tests.filter(line => line.script === 'check.mjs');
+    console.log(`\n${lines.length} programs started by the tests`);
+    table('BY PROGRAM', line => (line.script ? `${line.program} ${line.script}` : line.program), lines);
+    table('BY TEST FILE', line => line.file, lines);
+    const checks = lines.filter(line => line.script === 'check.mjs');
     table(`STARTS OF check.mjs: ${checks.length}`, line => line.file, checks);
   }
   rmSync(folder, { recursive: true, force: true });

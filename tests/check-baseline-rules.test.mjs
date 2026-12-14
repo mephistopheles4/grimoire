@@ -206,7 +206,7 @@ test('a rule_id with a wildcard fails, because the scanner reads it as a pattern
 
 test('a file or message made only of wildcard characters fails, because it narrows nothing', () => {
   for (const key of ['file', 'message']) {
-    for (const glob of ['*', '**', '?*', '[*]']) {
+    for (const glob of ['', '*', '**', '?*', '[*]']) {
       const dir = baselineTree();
       rootWith(dir, `    ${key}: "${glob}"\n`);
       baselinesFail(dir, new RegExp(`"${key}" is empty or made only of wildcard characters`));
@@ -247,7 +247,10 @@ test('each line outside the one shape is refused by name, and printed masked', (
     [`/Users/someone/x\n${head}${entry}`, /:1: not a "key: value" line/],
     ['version: 2\nfingerprints: []\nrules: /Users/someone/x\n', /:3: "rules" must open a block/],
     [`version: "/Users/someone/x" y\nfingerprints: []\nrules:\n${entry}`, /:1: "version" is not a bare or plainly quoted value/],
-    [`version: 2\nfingerprints: [one]\nrules:\n${entry}`, /:2: "fingerprints" holds an inline list/],
+    [`version: 2\nfingerprints: [/Users/someone/x]\nrules:\n${entry}`, /:2: "fingerprints" holds an inline list/],
+    [`version: /Users/someone/x\nfingerprints: []\nrules:\n${entry}`, /version is \/Users\/<name>/],
+    [`${head}    reason: "x"\n`, /:5: not a rule entry or one of its fields/],
+    [`${head}  - rule_id: "/Users/someone/x"\n`, /:5: \S+ has no reason/],
     [`  /Users/someone/x\n${head}${entry}`, /:1: indented line outside the rules block/],
     [`${head}${entry}   /Users/someone/x\n`, /:7: not a rule entry or one of its fields/],
     [`${head}${entry}    /Users/someone/x\n`, /:7: not a "key: value" field/],

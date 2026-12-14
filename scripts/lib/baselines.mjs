@@ -129,7 +129,7 @@ function readBaseline(path, rel, { skill = false } = {}) {
     });
 
   if (top.version !== '2') {
-    problems.push(`${rel(path)}: version is ${top.version ?? 'absent'} — this shape is version 2`);
+    problems.push(`${rel(path)}: version is ${shown(top.version ?? 'absent')} — this shape is version 2`);
   }
   // A fingerprint is bound to the text it was taken from and reactivates on
   // the next edit. On prose this repository rewrites constantly that is a
@@ -137,7 +137,7 @@ function readBaseline(path, rel, { skill = false } = {}) {
   // empty list rather than leaving the key out and inviting one.
   if (top.fingerprints !== '[]') {
     problems.push(
-      `${rel(path)}: fingerprints is ${top.fingerprints ?? 'absent'} — write "fingerprints: []" and suppress by rule identifier`,
+      `${rel(path)}: fingerprints is ${shown(top.fingerprints ?? 'absent')} — write "fingerprints: []" and suppress by rule identifier`,
     );
   }
   if (!rules.length) problems.push(`${rel(path)}: no rules — a baseline that suppresses nothing should be deleted`);
@@ -153,8 +153,8 @@ function readBaseline(path, rel, { skill = false } = {}) {
       if (!skill && earlier.length) {
         problems.push(
           earlier[0].rule_id === r.rule_id
-            ? `${r.at}: ${r.rule_id} appears twice`
-            : `${r.at}: ${r.rule_id} and ${earlier[0].rule_id} are one rule, because the scanner ignores letter case`,
+            ? `${r.at}: ${shown(r.rule_id)} appears twice`
+            : `${r.at}: ${shown(r.rule_id)} and ${shown(earlier[0].rule_id)} are one rule, because the scanner ignores letter case`,
         );
       } else if (skill && earlier.length) {
         // A skill baseline may name a rule once per file it fires in. A copy
@@ -162,16 +162,16 @@ function readBaseline(path, rel, { skill = false } = {}) {
         // pointless; two copies on one file are one entry written twice, and
         // the scanner lower-cases the path before it compares.
         if (r.file === undefined || earlier.some(e => e.file === undefined)) {
-          problems.push(`${r.at}: ${r.rule_id} appears twice and a copy names no file — a repeated rule names a file on every copy`);
+          problems.push(`${r.at}: ${shown(r.rule_id)} appears twice and a copy names no file — a repeated rule names a file on every copy`);
         } else if (earlier.some(e => e.file.toLowerCase() === r.file.toLowerCase())) {
-          problems.push(`${r.at}: ${r.rule_id} appears twice for ${shown(r.file)} — one entry per file`);
+          problems.push(`${r.at}: ${shown(r.rule_id)} appears twice for ${shown(r.file)} — one entry per file`);
         }
       }
       seen.set(key, [...earlier, r]);
     }
     // The scanner requires a reason too. This says so here, where the author
     // is, rather than on a runner an hour later.
-    if (!r.reason) problems.push(`${r.at}: ${r.rule_id ?? 'a rule'} has no reason — a suppression nobody can audit`);
+    if (!r.reason) problems.push(`${r.at}: ${shown(r.rule_id ?? 'a rule')} has no reason — a suppression nobody can audit`);
   }
   return { rules, problems };
 }
@@ -209,11 +209,11 @@ export function baselineProblems(root, files = walk(root).files) {
       if (!r.rule_id) continue;
       const mirror = rootRules.get(r.rule_id.toLowerCase());
       if (!mirror) {
-        fail(`${r.at}: ${r.rule_id} is suppressed here and not at the repository root — the two baselines disagree`);
+        fail(`${r.at}: ${shown(r.rule_id)} is suppressed here and not at the repository root — the two baselines disagree`);
         continue;
       }
       if (mirror.reason !== r.reason) {
-        fail(`${r.at}: ${r.rule_id} gives a different reason here than ${rel(rootBaseline)} does — say it once, the same way`);
+        fail(`${r.at}: ${shown(r.rule_id)} gives a different reason here than ${rel(rootBaseline)} does — say it once, the same way`);
       }
       // A skill's entry is held to the root's one field at a time. Where the root
       // names no file, the skill may name one exact path; where it names one, the
@@ -226,7 +226,7 @@ export function baselineProblems(root, files = walk(root).files) {
         const here = r[field];
         const there = mirror[field];
         const say = v => (v === undefined ? none : shown(v));
-        const line = clause => fail(`${r.at}: ${r.rule_id} is ${word} ${say(here)} here and to ${say(there)} in ${rel(rootBaseline)} — ${clause}`);
+        const line = clause => fail(`${r.at}: ${shown(r.rule_id)} is ${word} ${say(here)} here and to ${say(there)} in ${rel(rootBaseline)} — ${clause}`);
         if (there !== undefined) {
           if (here !== there) line(neverBroader);
         } else if (here !== undefined && wild(here)) {
