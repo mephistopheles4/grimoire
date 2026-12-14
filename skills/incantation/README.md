@@ -104,7 +104,7 @@ show as your messages and are not repeated.
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
 | `/incantation browser` | Opens the Incantation page, also while voice is off ([more](#the-page-in-a-browser)). Claude Code on Windows |
 | `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
-| `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"`, or typing | Ends the listener and prints `Stopped listening.` |
+| `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"` | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start
 
@@ -167,8 +167,8 @@ installed from Claude Code is enough, else see [Install in a terminal](#install-
    or always, or each line waits for you. The page shows the state, the last line it
    heard and the newest 20 lines said, with a button each to mute the mic, to mute the
    voice and to stop.
-4. Say "that's all", press **Stop voice**, close the page's tab, or type a message. The first
-   three close the mic by themselves. After a typed message the model closes it.
+4. To stop, say "that's all", press **Stop voice** or close the page's tab. Each closes the
+   mic by itself. You can type while voice is on, and voice stays on.
 
 **Use a headset.** With loud speakers the mic can hear the chat's own lines.
 
