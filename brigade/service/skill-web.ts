@@ -10,13 +10,18 @@ import { dirname } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { assembleSkillPageBrowser } from '../pages/assemble.ts'
 import type { WsModule, WsWebSocket } from './mcp-types.ts'
-import { SKILL_PAGE_REFUSALS } from './words.ts'
+import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
 
 export const SKILL_WEB_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
 export const SKILL_WEB_AUTH_TIMEOUT_MS = 2_000
 export const SKILL_WEB_ACK_TIMEOUT_MS = 5_000
 /** Closes a copy of a page that is open in another tab or window, which then waits for the person and does not reconnect (GRIM-473). */
 export const SKILL_WEB_ELSEWHERE = 4409
+/** How long a press of the open-in-browser icon waits for the new copy to sign in. */
+export const SKILL_WEB_OPEN_WAIT_MS = 15_000
+
+/** The link for the opener alone: the mark tells the page that it stands in the default browser already (GRIM-478). */
+export const markedForBrowser = (url: string): string => `${url}-browser`
 
 const sha256Buf = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest()
 
@@ -41,11 +46,15 @@ export type BrowserPageRegistration = {
   onSubmit: (text: string, payload: unknown) => Promise<{ ok: boolean; error?: string; next?: string }> | { ok: boolean; error?: string; next?: string }
   onState: (state: unknown, reset: boolean) => void
   onConnectionChange?: (connected: boolean) => void
+  /** Opens this page's marked link in the default browser. False when this computer can't open one. */
+  openInBrowser?: () => Promise<boolean>
 }
 
 type RegisteredEntry = BrowserPageRegistration & {
   secretHash: Buffer
   socket?: WsWebSocket
+  /** A press is being served: its wait for the new copy. One at a time, so a page can't open many tabs. */
+  opening?: { timer?: ReturnType<typeof setTimeout> }
 }
 
 type PendingRpc = {
@@ -59,6 +68,7 @@ export type SkillWebOptions = {
   ws: WsModule
   authTimeoutMs?: number
   ackTimeoutMs?: number
+  openWaitMs?: number
 }
 
 export type SkillWeb = {
@@ -209,6 +219,27 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
     })
   }
 
+  async function openInBrowser(entry: RegisteredEntry, ws: WsWebSocket): Promise<void> {
+    const refuse = (why: 'openPending' | 'notOpened') => {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'open_failed', error: SKILL_PAGE_REFUSALS[why], next: SKILL_PAGE_REFUSAL_NEXTS[why] }))
+    }
+    if (entry.opening) return refuse('openPending')
+    const press: NonNullable<RegisteredEntry['opening']> = {}
+    entry.opening = press
+    const fail = () => {
+      if (entry.opening !== press) return
+      entry.opening = undefined
+      refuse('notOpened')
+    }
+    const opened = (await entry.openInBrowser?.().catch(() => false)) ?? false
+    // The new copy may have signed in by now, which ends the press.
+    if (entry.opening !== press) return
+    if (!opened) return fail()
+    // The opener says only that it started, so the new copy's sign-in is what tells that the page opened.
+    press.timer = setTimeout(fail, options.openWaitMs ?? SKILL_WEB_OPEN_WAIT_MS)
+    press.timer.unref?.()
+  }
+
   function handleWsConnection(ws: WsWebSocket): void {
     sockets.add(ws)
     ws.on('error', () => {})
@@ -267,6 +298,10 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
         }
         authedEntry = entry
         entry.socket = ws
+        if (msg.resume !== true) {
+          clearTimeout(entry.opening?.timer)
+          entry.opening = undefined
+        }
         entry.onConnectionChange?.(true)
         ws.send(
           JSON.stringify({
@@ -290,6 +325,11 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
 
       if (msg.type === 'state') {
         authedEntry.onState(msg.state, msg.reset === true)
+        return
+      }
+
+      if (msg.type === 'open_in_browser') {
+        void openInBrowser(authedEntry, ws)
         return
       }
 

@@ -838,6 +838,8 @@ export const SKILL_PAGE_REFUSALS = {
   originRejected: 'The skill page request came from an untrusted Origin.',
   authFailed: 'The skill page socket secret is missing or invalid.',
   tooManyPages: 'Too many skill pages are open at once.',
+  notOpened: 'The page did not open in your browser, so it stays live here.',
+  openPending: 'The page is already being opened in your browser.',
 } as const
 
 export const SKILL_PAGE_REFUSAL_NEXTS = {
@@ -861,6 +863,8 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   originRejected: 'Open the page directly from the link returned by skill_page_open.',
   authFailed: 'Reopen the link from skill_page_open so the fragment secret is present.',
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
+  notOpened: 'Press the button again, or open the link from the chat in your browser.',
+  openPending: 'Wait for it to open.',
 } as const satisfies Nexts<typeof SKILL_PAGE_REFUSALS>
 
 /** Every table of refusals with its next steps, for refusalText and for the test that holds each to one. */

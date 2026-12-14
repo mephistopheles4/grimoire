@@ -32,6 +32,10 @@
     /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
     takes: true,
     paused: false,
+    /* This copy is the one the service opened in the default browser (GRIM-478). */
+    inBrowser: false,
+    /* A press of the open-in-browser icon waits for its answer. */
+    opening: false,
     ws: null,
     reconnectDelay: 250,
     reconnectTimer: 0,
@@ -50,6 +54,11 @@
     var rawHash = String(window.location.hash || '');
     if (rawHash.charAt(0) === '#') rawHash = rawHash.slice(1);
     if (rawHash.indexOf('secret=') === 0) rawHash = rawHash.slice(7);
+    var MARK = '-browser';
+    if (rawHash.slice(-MARK.length) === MARK) {
+      state.inBrowser = true;
+      rawHash = rawHash.slice(0, -MARK.length);
+    }
     state.secret = rawHash;
     if (window.location.hash && window.history && typeof window.history.replaceState === 'function') {
       try {
@@ -64,6 +73,19 @@
     if (className) node.className = className;
     if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
+  }
+
+  /* The Brigade panel's sign for the same act (brigade/panel/DESIGN.md, B5a). */
+  function popoutIcon() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'sp-hosted-icon');
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3.5a.5.5 0 0 1-.5.5h-8.5a.5.5 0 0 1-.5-.5v-8.5a.5.5 0 0 1 .5-.5h3.5');
+    svg.appendChild(path);
+    return svg;
   }
 
   /* The page ends above the dock, whatever its height: a notice or the detached
@@ -93,13 +115,29 @@
 
     var right = el('div', 'sp-hosted-right');
     var noticeEl = el('span', 'sp-hosted-notice', '');
+    noticeEl.setAttribute('role', 'status');
     var dot = el('span', 'sp-hosted-status', surface === 'browser' ? 'Connecting...' : 'Waiting for page...');
     right.appendChild(noticeEl);
     right.appendChild(dot);
 
+    var openBtn = null;
+    if (surface === 'browser' && !state.inBrowser) {
+      openBtn = el('button', 'sp-hosted-btn sp-hosted-btn-icon');
+      openBtn.type = 'button';
+      openBtn.title = 'Open in your browser';
+      openBtn.setAttribute('aria-label', 'Open in your browser');
+      openBtn.appendChild(popoutIcon());
+      openBtn.addEventListener('click', openInBrowser);
+      right.appendChild(openBtn);
+    }
+
     var popoutBtn = null;
+    var popoutLabel = null;
     if (surface === 'mcp-app') {
-      popoutBtn = el('button', 'sp-hosted-btn', 'Open in browser');
+      popoutBtn = el('button', 'sp-hosted-btn');
+      popoutLabel = el('span', '', 'Open in browser');
+      popoutBtn.appendChild(popoutIcon());
+      popoutBtn.appendChild(popoutLabel);
       popoutBtn.type = 'button';
       popoutBtn.hidden = true;
       popoutBtn.addEventListener('click', function () {
@@ -138,7 +176,9 @@
       titleEl: titleEl,
       noticeEl: noticeEl,
       dot: dot,
+      openBtn: openBtn,
       popoutBtn: popoutBtn,
+      popoutLabel: popoutLabel,
       detachedBanner: detachedBanner,
       elsewhereBanner: elsewhereBanner,
       elsewhereText: elsewhereText
@@ -163,16 +203,21 @@
       refs.dot.textContent = surface === 'browser' ? 'Reconnecting...' : 'Connecting...';
       refs.dot.className = 'sp-hosted-status';
     }
+    if (refs.openBtn) {
+      refs.openBtn.hidden = state.closed || state.elsewhere;
+      /* Not `disabled`, which would drop the keyboard focus. */
+      refs.openBtn.setAttribute('aria-disabled', String(!state.connected || state.opening));
+    }
     if (refs.popoutBtn) {
       refs.popoutBtn.hidden = !state.pageId || state.closed;
-      refs.popoutBtn.textContent = state.poppedOut ? 'Reopen in browser' : 'Open in browser';
+      refs.popoutLabel.textContent = state.poppedOut ? 'Reopen in browser' : 'Open in browser';
     }
     if (refs.detachedBanner) {
       refs.detachedBanner.hidden = !state.paneDetached || state.elsewhere;
     }
     refs.elsewhereBanner.hidden = !state.elsewhere;
     refs.elsewhereText.textContent = state.elsewhere
-      ? 'This page is open in another tab or window. This copy is paused, so nothing changed here is kept.'
+      ? (state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.'
       : '';
   }
 
@@ -191,8 +236,17 @@
     }
   }
 
+  function openInBrowser() {
+    if (!state.connected || state.opening) return;
+    if (!sendWs({ type: 'open_in_browser' })) return;
+    state.opening = true;
+    setBarNotice('Opening in your browser...');
+    updateBar();
+  }
+
   function useHere() {
     state.elsewhere = false;
+    state.opening = false;
     state.takes = true;
     updateBar();
     connectBrowserWs();
@@ -640,6 +694,12 @@
         updateBar();
         return;
       }
+      if (msg.type === 'open_failed') {
+        state.opening = false;
+        setBarNotice([msg.error, msg.next ? 'NEXT: ' + msg.next : ''].filter(Boolean).join(' '));
+        updateBar();
+        return;
+      }
       if (msg.type === 'submit_ack') {
         var ackEntry = null;
         if (typeof msg.id === 'string' && Object.prototype.hasOwnProperty.call(state.submitPending, msg.id)) {
@@ -697,6 +757,11 @@
         setBarNotice('');
         updateBar();
         return;
+      }
+      if (state.opening) {
+        /* The answer to the press is lost with the connection. */
+        state.opening = false;
+        setBarNotice('');
       }
       updateBar();
       if (!state.closed) {

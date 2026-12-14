@@ -66,6 +66,19 @@ copy, so two copies never take it from each other in turn (GRIM-473).
 A copy that takes the page over shows the service's saved state, not what its
 own browser had kept.
 
+## The way to the default browser
+
+The service puts a mark after the secret in the link it gives the opener
+(`#<secret>-browser`), and not in the link a tool call returns. So a copy knows
+whether it stands in the default browser without asking which browser it is in.
+Every other copy shows the icon. The mark is no permission: the service does not
+read it.
+
+A press sends `open_in_browser` over the page's WebSocket, with no link and no
+other input. The service opens the page's own link through the opener it already
+uses. That opener says only that it started, so the new copy's sign-in is what
+tells the press worked, and the handover above does the rest (GRIM-478).
+
 ## Untrusted data envelopes and refusals
 
 All `skill_page_read` and submission outputs are wrapped in

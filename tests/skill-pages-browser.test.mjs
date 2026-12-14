@@ -218,7 +218,7 @@ async function getBrowser() {
   })());
 }
 
-async function openServiceAndClient() {
+async function openServiceAndClient({ opener } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
@@ -231,7 +231,7 @@ async function openServiceAndClient() {
     settings: DEFAULTS,
     harnesses: new Map([['stand-in', harness]]),
     skillPages: {
-      opener: url => { openedUrls.push(url); },
+      opener: url => { openedUrls.push(url); return opener?.(url); },
       holdMs: 5_000,
       ackTimeoutMs: 2_000,
       waitTimeoutMs: 2_000,
@@ -893,4 +893,65 @@ test('contract answers follow the page from copy to copy, and a Reset in one hol
   await pressByText(second, 'Use it here');
   await waitFor(async () => (await statusOf(second)) === 'Live');
   assert.equal(await answersIn(second), '[]', 'a Reset in one copy left the answers in the other');
+});
+
+test('Open in your browser: the icon moves the page and its answers to the default browser, and the copy it left goes quiet', IN_CHROME, async () => {
+  const openTab = await getBrowser();
+  const opened = [];
+  let opener = () => undefined;
+  // The stand-in for the default browser: a browser context with storage of its own.
+  const { client, openedUrls } = await openServiceAndClient({ opener: url => opener(url) });
+  const icon = tab => tab.js(`(() => { const b = document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]'); return b ? (b.hidden ? 'hidden' : b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none'; })()`);
+  const pressIcon = tab => tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]').click()`);
+  const notice = tab => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
+  const stateOf = tab => tab.js(`JSON.stringify(window.__skillPageHost.getState())`);
+
+  for (const [skill, path, change, changed] of [
+    ['eagle-eye', EXAMPLE_BOX, `document.querySelector('#viewSheet').click(); for (const cell of [...document.querySelectorAll('[data-cell]')].slice(0, 2)) cell.click()`, s => JSON.stringify(JSON.parse(s).sel)],
+    ['contract', EXAMPLE_CONTRACT, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`, s => JSON.stringify(JSON.parse(s).answers.map(([id, a]) => [id, a.fields]))],
+    ['groundtrack', EXAMPLE_FLIGHTPATH, `document.querySelector('#next').click()`, s => String(JSON.parse(s).move)],
+  ]) {
+    opener = () => undefined;
+    const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+    const { url } = openRes.structuredContent;
+    assert.equal(openedUrls.at(-1), `${url}-browser`, `${skill}: only the opener's link is marked`);
+    const pane = await openTab(url, { apart: true });
+    cleanups.push(() => pane.close());
+    await waitFor(async () => (await icon(pane)) === 'on');
+    const before = changed(await stateOf(pane));
+    await pane.js(change);
+    await waitFor(async () => changed(await stateOf(pane)) !== before, 5_000, `${skill}: nothing changed on the page`);
+    const kept = changed(await stateOf(pane));
+
+    // It can't open: the copy stays live and says so.
+    opener = () => false;
+    await pressIcon(pane);
+    await waitFor(async () => /did not open in your browser.*NEXT: /.test(await notice(pane)), 5_000, `${skill}: no word of the failure`);
+    assert.deepEqual([await statusOf(pane), await icon(pane), changed(await stateOf(pane))], ['Live', 'on', kept]);
+
+    // It opens. A second press meanwhile opens nothing more.
+    opened.length = 0;
+    opener = link => { opened.push(link); };
+    await pressIcon(pane);
+    await pressIcon(pane);
+    await waitFor(() => opened.length > 0);
+    assert.equal(await icon(pane), 'off');
+    const browser = await openTab(opened[0], { apart: true });
+    cleanups.push(() => browser.close());
+    await waitFor(async () => (await statusOf(browser)) === 'Live');
+    assert.equal(opened.length, 1);
+    assert.equal(await icon(browser), 'none', `${skill}: the icon stands in the default browser`);
+    assert.equal(await browser.js('location.hash'), '');
+    await waitFor(async () => changed(await stateOf(browser)) === kept, 5_000, `${skill}: the page came without its answers`);
+
+    await waitFor(async () => (await statusOf(pane)) === 'Open elsewhere');
+    assert.equal(await icon(pane), 'hidden');
+    assert.match(await pane.js(`document.querySelector('#sp-elsewhere-banner').textContent`), /now open in your browser/);
+    await countStatus(pane);
+    await countStatus(browser);
+    // wall-clock: nothing changes is the claim, as in the two-copies test.
+    await new Promise(done => setTimeout(done, 1_000));
+    assert.deepEqual([await pane.js('window.__changes'), await browser.js('window.__changes')], [[], []], `${skill}: a copy did not stay quiet`);
+    assert.deepEqual([pane.exceptions, browser.exceptions], [[], []]);
+  }
 });
