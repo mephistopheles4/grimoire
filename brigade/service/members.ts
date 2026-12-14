@@ -860,8 +860,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   let looked = 0
   let isLooking = false
+  let tickedAt = Date.now()
+  /** When the computer last woke, by a tick that came far too late: the sleep is no member's silence. */
+  let wokeAt = 0
 
   async function look(): Promise<void> {
+    if (Date.now() - tickedAt >= 2 * MONITOR_MS) wokeAt = Date.now()
+    tickedAt = Date.now()
     // A slow answer of the system's holds the next look back.
     if (isLooking) return
     isLooking = true
@@ -908,7 +913,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function check(member: Member): void {
     const { record } = member
-    const status = member.running?.status?.()
+    // One that an earlier run left shows this one no sign of work, whatever it does.
+    if (!member.running) return
+    const status = member.running.status?.()
     if (status === 'idle' && record.state === 'working' && member.asks.length === 0) return correct(member, 'idle')
     // As a compaction does, so that it ends no pause.
     if (status === 'working' && record.state === 'idle') correct(member, 'working')
@@ -918,7 +925,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const late = member.held.filter(({ at = began }) => Date.now() - Math.max(at, began) >= LATE_MS).length
     if (late > 0 && member.lateTold !== began && tellLead(member, INBOX_SAYS.late(record.name, late, timeOf(began)))) member.lateTold = began
     // Its state's own start counts: an answer to its request sets it to work again.
-    const quietAt = Math.max(member.activityAt ?? 0, record.stateAt)
+    const quietAt = Math.max(member.activityAt ?? 0, record.stateAt, wokeAt)
     if (record.state === 'working' && Date.now() - quietAt >= QUIET_WORKING_MS && member.quietTold !== quietAt && tellLead(member, INBOX_SAYS.quietWorking(record.name, timeOf(quietAt)))) member.quietTold = quietAt
   }
 

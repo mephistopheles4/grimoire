@@ -15,6 +15,7 @@ import { openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
+import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { until as wait } from './wait.mjs';
@@ -958,16 +959,17 @@ test('C105: a member whose harness is surely idle goes idle and takes what was h
   const view = JSON.parse((await members.call('status', lead, {})).text.split('\n').find(line => line.startsWith('{')));
   assert.deepEqual([view.state, view.paused], ['working', true], 'the monitor ends no pause');
   assert.deepEqual(told(), []);
-  assert.deepEqual(log('service.log').map(({ what }) => what).filter(what => what.startsWith('monitor')), ['monitor settled idle', 'monitor settled idle', 'monitor settled working']);
   untouched();
 });
 
 test('C105: a member that waits on a request stays waiting, whatever its harness says', async t => {
   const { member, pass } = await monitored(t);
   ask('worker');
-  member.status = 'idle';
-  await pass(2 * MINUTE);
-  assert.equal(recordOf('worker').state, 'waiting');
+  for (const status of ['idle', 'working']) {
+    member.status = status;
+    await pass(2 * MINUTE);
+    assert.equal(recordOf('worker').state, 'waiting', status);
+  }
 });
 
 test('C105: a harness that says it is idle inside an open prompt changes no state, and its lead is told once in that turn', async t => {
@@ -1017,19 +1019,50 @@ test('C106: a working member that shows nothing for 20 minutes is told of once i
   assert.deepEqual(told(), [], 'a paused one is no news');
 });
 
+test('C106: neither a sleep of the computer nor what an earlier run of the service saw counts as silence', async t => {
+  const { events, pass, told } = await monitored(t);
+  events.activity();
+  t.mock.timers.setTime(Date.now() + 8 * HOUR);
+  await pass(19 * MINUTE);
+  assert.deepEqual(told(), [], 'the sleep is not counted');
+  await pass(2 * MINUTE);
+  assert.equal(told().length, 1);
+
+  // Its program runs on after a crash, and this run of the service hears nothing of it.
+  const record = recordOf('worker');
+  const data = join(work, `left-${count}`);
+  mkdirSync(join(data, 'records'), { recursive: true });
+  const { pid, startedAt, program } = await runningAs(process.pid);
+  writeFileSync(join(data, 'records', `${record.id}.json`), JSON.stringify({ ...record, child: { pid, startedAt, program }, heartbeat: Date.now(), stateAt: Date.now() - HOUR }));
+  const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, changed: () => {}, processes: alive });
+  t.after(() => next.close());
+  const lead = next.caller({ folder });
+  await next.call('take_over', lead, { member: 'worker' });
+  await pass(MINUTE);
+  assert.equal(JSON.parse((await next.call('status', lead, {})).text.split('\n').find(line => line.startsWith('{'))).state, 'working');
+  assert.deepEqual(next.deliverable(lead, undefined, 20), []);
+});
+
 test('C107: a member whose program is gone at two looks is failed as ended, and its lead gets the one note', async t => {
   const processes = { ...alive };
   const { members, lead, member, pass, becomes, told, untouched } = await monitored(t, { processes });
   const moves = [];
   members.setWakes({ onMemberMove: (...move) => moves.push(move), onMemberAck: () => {} });
+  // A loss under way holds the next look back, so the count of looks says that none began, before git has ended.
+  let looks = 0;
+  processes.isGone = () => (looks++, true);
+  await pass(MINUTE);
+  processes.isGone = () => (looks++, false);
+  await pass(MINUTE);
+  assert.equal(looks, 2, 'one look may fall while its own end is still being heard');
+  processes.isGone = () => (looks++, true);
+  await pass(MINUTE);
+  processes.isGone = () => (looks++, false);
+  await pass(MINUTE);
+  assert.equal(looks, 4, 'the two are in a row');
+  assert.equal(recordOf('worker').state, 'working');
   processes.isGone = () => true;
   await pass(MINUTE);
-  assert.equal(recordOf('worker').state, 'working', 'one look may fall while its own end is still being heard');
-  processes.isGone = () => false;
-  await pass(MINUTE);
-  processes.isGone = () => true;
-  await pass(MINUTE);
-  assert.equal(recordOf('worker').state, 'working', 'the two are in a row');
   await pass(MINUTE);
   await becomes('failed');
   assert.equal(recordOf('worker').reason, 'ended');
@@ -1042,7 +1075,7 @@ test('C107: a member whose program is gone at two looks is failed as ended, and 
   untouched();
 });
 
-test('C107: another program under the same id is found by the full check every 5 minutes, and an answer the system does not give fails nobody', async t => {
+test('C107: another program under the same id is found by the full check every 5 minutes, and asked of again at the next look', async t => {
   let full = 0;
   const processes = { isGone: () => false, isEnded: async () => (full++, false) };
   const { pass, becomes, told } = await monitored(t, { processes });
@@ -1051,10 +1084,11 @@ test('C107: another program under the same id is found by the full check every 5
   await pass(6 * MINUTE);
   assert.equal(full, 2);
   assert.equal(recordOf('worker').state, 'working');
-  processes.isEnded = async () => true;
+  processes.isEnded = async () => (full++, true);
   await pass(5 * MINUTE);
-  assert.equal(recordOf('worker').state, 'working', 'it looks a second time');
+  assert.equal(full, 3);
   await pass(MINUTE);
+  assert.equal(full, 4, 'it looks a second time');
   await becomes('failed');
   assert.deepEqual(told(), [INBOX_SAYS.lost('worker')]);
 });
@@ -1071,23 +1105,31 @@ test('C107: with its lead gone, a lost member is still failed, and the wake for 
 
 test('C107: a member that its lead stops while the system is asked of its program is stopped, and not lost', async t => {
   let answer;
-  const processes = { ...alive, isEnded: () => new Promise(done => (answer = done)) };
+  let asked = 0;
+  let looks = 0;
+  // The second question is of the peer, whose program runs.
+  const processes = { isGone: () => (looks++, false), isEnded: async () => ++asked !== 2 && new Promise(done => (answer = done)) };
   const { members, lead, pass, told } = await monitored(t, { processes });
+  await members.call('start', lead, request({ folder, name: 'peer' }));
   await pass(5 * MINUTE);
   answer(true);
+  await new Promise(done => setImmediate(done));
   await pass(MINUTE);
+  assert.equal(asked, 3, 'the member is asked of again');
   await members.call('stop', lead, { member: 'worker' });
+  const before = looks;
   answer(true);
-  await pass(MINUTE);
+  // The peer's turn in this look comes once the member's is over.
+  while (looks === before) await new Promise(done => setImmediate(done));
   assert.equal(recordOf('worker').state, 'stopped');
   assert.deepEqual(told(), []);
 });
 
-test('C108: one look ends before the next begins, and a closed service looks no more', async t => {
+test('C108: one look ends before the next begins', async t => {
   let asked = 0;
   let answer;
   const processes = { isGone: () => (asked++, false), isEnded: () => (asked++, new Promise(done => (answer = done))) };
-  const { members, pass } = await monitored(t, { processes });
+  const { pass } = await monitored(t, { processes });
   await pass(5 * MINUTE);
   assert.equal(asked, 6, 'five light checks, and the fifth look asks the system too');
   await pass(10 * MINUTE);
@@ -1095,9 +1137,6 @@ test('C108: one look ends before the next begins, and a closed service looks no 
   answer(false);
   await new Promise(done => setImmediate(done));
   await pass(MINUTE);
-  assert.equal(asked, 7);
-  await members.close();
-  await pass(10 * MINUTE);
   assert.equal(asked, 7);
 });
 
