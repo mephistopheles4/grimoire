@@ -38,7 +38,7 @@ process.env.GRIMOIRE_BRIGADE_MEMBER = 'f'.repeat(32);
 // The tests' Codex has its settings in their own home folder.
 delete process.env.CODEX_HOME;
 
-const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'maintenance.auto=false', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 // What a test's repository is made of: the checkout, the folder its origin is, and the clone that commits to that folder.
 const PARTS = ['', '-upstream', '-author'];
@@ -51,7 +51,7 @@ function commit(made, text) {
   git(author, 'push', '--quiet', join(`${made}-upstream`, 'repo.git'), 'trunk');
 }
 
-/** The repository every test gets a copy of. It is made once: git takes eleven programs for it. */
+/** The repository every test gets a copy of. It is made once, as git starts a program for each step. */
 function makeRepository() {
   const made = join(work, 'ready');
   const bare = join(`${made}-upstream`, 'repo.git');
@@ -200,9 +200,7 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
 });
 
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
-  // The one test with a lockfile: at every other start there is nothing to install.
-  upstream('package.json', JSON.stringify({ name: 'x', version: '1.0.0', scripts: { install: 'node -e "fs.writeFileSync(\'installed.txt\', \'\')"' } }));
-  upstream('package-lock.json', JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0', hasInstallScript: true } } }));
+  installs();
   await serve();
   const lead = await connect(at, { folder });
   const leadId = await leadIdOf(lead);
@@ -419,6 +417,8 @@ const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is fre
 const TAKEN = /\nNEXT: .*so give it another name\.$/;
 
 test('C72: a start refused for its model leaves no worktree and no branch, its name is free, and its member cannot be resumed, even once the name is used again', LIMIT, async () => {
+  // What an install left in the worktree goes with it.
+  installs();
   const lead = await ready({ ...OFFERS_FIRST, capabilities: { loadSession: true } });
   const refused = await told(lead, { model: 'gone' });
   assert.match(refused, /^Refused: its harness does not offer that model\. It offers: first\.\nNEXT: Start it again with a model it offers\. /);
@@ -2437,6 +2437,12 @@ test('no file under brigade/ runs claude --bg or claude agents, only the stop of
   // The one run kept: the stop of a member from before the move, by the job id the service kept.
   assert.deepEqual(found, [`service${sep}acp.ts: claude stop`]);
 });
+
+/** Gives the repository a lockfile, so that each start installs, and the install leaves a file that git ignores. The other tests have no install. */
+function installs() {
+  upstream('package.json', JSON.stringify({ name: 'x', version: '1.0.0', scripts: { install: 'node -e "fs.writeFileSync(\'installed.txt\', \'\')"' } }));
+  upstream('package-lock.json', JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0', hasInstallScript: true } } }));
+}
 
 /** Puts a file in the repository's next commit, which a member's worktree starts from. */
 function upstream(file, text) {
