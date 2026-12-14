@@ -1,0 +1,154 @@
+// The certificate that Node makes and keeps in memory (docs/spec/incantation/03-modules.md), and the phone
+// listener that serves it over real TLS on 127.0.0.1. Every key here is made in the test and left in memory.
+
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { X509Certificate, randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import tlsClient from 'node:tls';
+import { openPhoneCertificate } from './phone-certificate.ts';
+import { openMemoryCertificate } from './phone-memory-certificate.ts';
+import { openPhoneAccess } from './phone.ts';
+import { makeCertificate } from './x509.ts';
+
+const ADDRESS = '127.0.0.1';
+const HOUR = 3600 * 1000;
+const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gx-')));
+after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+
+test('the certificate parses, verifies with its own key and is for the one address, with the dates and uses it should have', () => {
+  const now = Date.UTC(2030, 0, 31, 23, 30, 15, 250);
+  const made = makeCertificate('192.168.1.23', { now });
+  const read = new X509Certificate(made.cert);
+  assert.ok(read.verify(read.publicKey));
+  assert.equal(read.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
+  assert.equal(read.checkIP('192.168.1.23'), '192.168.1.23');
+  assert.equal(read.checkIP('192.168.1.24'), undefined);
+  // Every device that connects can read these: no name of this computer is among them.
+  assert.equal(read.subject, 'CN=grimoire');
+  assert.equal(read.issuer, 'CN=grimoire');
+  assert.equal(read.subjectAltName, 'IP Address:192.168.1.23');
+  // Node gives the Extended Key Usage under this name: serverAuth alone.
+  assert.deepEqual(read.keyUsage, ['1.3.6.1.5.5.7.3.1']);
+  // Key Usage, critical, digitalSignature alone.
+  assert.ok(read.raw.includes(Buffer.from('300e0603551d0f0101ff040403020780', 'hex')));
+  assert.equal(Date.parse(read.validFrom), Date.UTC(2030, 0, 31, 22, 30, 15));
+  assert.equal(Date.parse(read.validTo), Date.UTC(2030, 0, 31, 22, 30, 15) + 397 * 24 * HOUR);
+  assert.equal(made.endsAt, Date.parse(read.validTo));
+  assert.equal(made.sha256, read.fingerprint256.replaceAll(':', '').toLowerCase());
+});
+
+test('the serial is positive and in its shortest form for random bytes that start with 00 and with ff', () => {
+  // The version, then the serial's tag: the length and the number follow.
+  const before = Buffer.from('a00302010202', 'hex');
+  for (const start of [[0x00], [0xff], [0x00, 0x00, 0x7f], [0x00, 0x80], new Array(16).fill(0x00), new Array(16).fill(0xff)]) {
+    const random = Buffer.concat([Buffer.from(start), randomBytes(16)]).subarray(0, 16);
+    const { raw } = new X509Certificate(makeCertificate(ADDRESS, { random }).cert);
+    const at = raw.indexOf(before) + before.length;
+    const serial = raw.subarray(at + 1, at + 1 + raw[at]);
+    assert.ok(serial.length >= 1 && serial.length <= 16, `${serial.length} bytes`);
+    assert.ok(serial[0] < 0x80, 'not negative');
+    assert.ok(serial.some(byte => byte !== 0), 'not zero');
+    assert.ok(serial.length === 1 || serial[0] !== 0 || serial[1] >= 0x80, 'no byte that could be left out');
+  }
+});
+
+test('the form in memory has none until it makes one, gives that one until it makes another, and forgets it', async () => {
+  const certificate = openMemoryCertificate();
+  const network = { address: '192.168.1.23' };
+  assert.deepEqual(await certificate.load(network), { refused: 'none' });
+  assert.equal(await certificate.make(network), true);
+  const first = await certificate.load(network);
+  assert.equal((await certificate.load(network)).sha256, first.sha256);
+  assert.equal(await certificate.make(network), true);
+  const second = await certificate.load(network);
+  assert.notEqual(second.sha256, first.sha256);
+  assert.notEqual(second.tls.key, first.tls.key);
+  // A browser can refuse a second certificate with the same issuer and serial outright.
+  assert.notEqual(new X509Certificate(second.tls.cert).serialNumber, new X509Certificate(first.tls.cert).serialNumber);
+  // One that is kept is checked again for the address of now.
+  assert.deepEqual(await certificate.load({ address: '192.168.1.24' }), { refused: 'failed' });
+  certificate.erase();
+  assert.deepEqual(await certificate.load(network), { refused: 'none' });
+});
+
+test('the Windows form makes no certificate without a name', async () => {
+  let runs = 0;
+  const certificate = openPhoneCertificate(join(folder, 'windows'), () => { runs++; throw new Error('not here'); });
+  assert.equal(await certificate.make({ address: '192.168.1.23' }), false);
+  assert.equal(runs, 0);
+});
+
+/** The phone listener on a free port of 127.0.0.1, with this certificate and a network that has no name. */
+async function serve(certificate) {
+  const probe = net.createServer().listen(0, ADDRESS);
+  await new Promise(done => probe.once('listening', done));
+  const { port } = probe.address();
+  await new Promise(done => probe.close(done));
+  const access = openPhoneAccess({
+    folder, port, certificate, keepsSwitch: false,
+    readNetwork: async () => ({ address: ADDRESS }),
+    interfaces: () => 'a',
+    page: { html: '<!doctype html><title>phone</title>', policy: "default-src 'none'" },
+    answerPage: async () => ({}),
+  });
+  return { access, port };
+}
+
+test('one that fails a check is not served, and the reason is `certificate`', async () => {
+  const good = makeCertificate(ADDRESS);
+  const other = makeCertificate(ADDRESS);
+  // Its last byte is the signature's.
+  const forged = Buffer.from(new X509Certificate(good.cert).raw);
+  forged[forged.length - 1] ^= 1;
+  const bad = {
+    'no certificate': () => ({ ...good, cert: 'none' }),
+    'a signature that is not its own': () => ({ ...good, cert: `-----BEGIN CERTIFICATE-----\n${forged.toString('base64')}\n-----END CERTIFICATE-----\n` }),
+    "another one's key": () => ({ ...good, key: other.key }),
+    'another address': () => makeCertificate('192.168.1.24'),
+    'a maker that throws': () => { throw new Error('no key'); },
+  };
+  for (const [what, make] of Object.entries(bad)) {
+    const { access } = await serve(openMemoryCertificate(make));
+    try {
+      const status = await access.on();
+      assert.equal(status.why, 'certificate', what);
+      assert.equal(access.listening(), undefined, what);
+    } finally {
+      access.close();
+    }
+  }
+});
+
+test('a TLS client that trusts it alone completes a handshake with the listener, which takes the address alone as its host', async () => {
+  const certificate = openMemoryCertificate();
+  const { access, port } = await serve(certificate);
+  try {
+    const status = await access.on();
+    assert.equal(status.why, undefined);
+    const seen = [];
+    const { tls, sha256 } = await certificate.load({ address: ADDRESS });
+    const get = host => new Promise((done, failed) => {
+      const socket = tlsClient.connect({ host: ADDRESS, port, ca: tls.cert }, () => socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`));
+      let text = '';
+      socket.on('data', part => (text += part));
+      socket.on('error', failed);
+      socket.on('end', () => done({ status: Number(text.split(' ')[1]), text }));
+      socket.once('secureConnect', () => seen.push({ authorized: socket.authorized, sha256: socket.getPeerX509Certificate().fingerprint256.replaceAll(':', '').toLowerCase() }));
+    });
+    const page = await get(`${ADDRESS}:${port}`);
+    assert.equal(page.status, 200);
+    assert.deepEqual(seen, [{ authorized: true, sha256 }]);
+    assert.equal((await get(`undefined.local:${port}`)).status, 403);
+    // The key is not in the status, the page's reply or a file of the room's folder.
+    const key = tls.key.split('\n')[1];
+    assert.ok(!JSON.stringify(status).includes(key));
+    assert.ok(!page.text.includes(key));
+    for (const file of readdirSync(folder)) assert.ok(!readFileSync(join(folder, file), 'utf8').includes(key), file);
+  } finally {
+    access.close();
+  }
+});
