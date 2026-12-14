@@ -55,8 +55,8 @@ greeting says which, so the person can keep it, switch or mute.
 - When a heard turn's whole text is "wait": halt before your next tool call
   and ask what the person wants.
 - When a heard turn's whole text is "stop", "that's all", "goodbye" or "we're
-  done", or the listener reports an error: say goodbye, stop the listener, and
-  print `Stopped listening.`
+  done", the person types a request to stop voice, or the listener reports an
+  error: say goodbye, stop the listener, and print `Stopped listening.`
 
 **When you are unsure,** ask at once. Hearing it back catches garbled or
 unmeant words, and often shows what the person really wanted.
@@ -359,7 +359,7 @@ A clear yes follows these rules:
   answer: say the act back again, with its cost when it has one, and wait.
 - It is the first turn heard after the say-back, and it comes on its own: a
   request and a yes in the same turn or the same delivery (joined by `| then:`)
-  are a new request, said back again. Any other turn heard first voids the
+  are a new request, said back again. Any other turn heard or typed first voids the
   say-back, and it is said again before acting.
 - "yeah" and "yep" alone are its like and count. "okay", "sure", "right", "mhm"
   and the other backchannels in `references/tuning.md` alone do not: after a
@@ -439,7 +439,8 @@ listener needed. Show its line; it holds from the next line.
 Stop in any of these cases. Say a short goodbye, run
 `node <skill base>/scripts/listen.mjs stop`, and print `Stopped listening.`
 
-- A heard turn whose whole text is "stop", "that's all", "goodbye" or "we're done" (case and punctuation ignored), or a typed message. A typed reply to a pending say-back or to a pending "are you there?" is the answer instead, and the loop goes on. A `[voice]` message from the relay is heard speech, never a typed message, though it arrives as the person's turn. A `[brigade]` message is never a typed message or stop (see `references/apps.md`).
+- A heard turn whose whole text is "stop", "that's all", "goodbye" or "we're done"
+  (case and punctuation ignored), or a typed request to stop voice.
 - A `listener error` line other than `waiting`, from a delivery or from the
   listener's own background command: show it first. This covers every way the
   listener ends by itself, 30 minutes with no heard turn included.
