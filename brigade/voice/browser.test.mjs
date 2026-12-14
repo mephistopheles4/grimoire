@@ -1260,14 +1260,16 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
 
 /**
  * page-mic.js alone, with the browser's parts made up: what it asks the browser for, the calls it makes and the sockets it opens.
- * `answers` gives the answer of each tool; `permission` what the browser says of the mic when it can tell, and `refuses` whether it then gives none; `onOpen(socket)` answers what the socket hears once it is open.
+ * `answers` gives the answer of each tool; `permission` what the browser says of the mic when it can tell, and `refuses` whether it then gives none,
+ * once `question`, the person's answer, is in; an answer that is a function is called at each ask; `onOpen(socket)` answers what the socket hears once it is open.
  */
-function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false }) {
-  const seen = { mics: 0, calls: [], sockets: 0, stopped: 0, played: 0, sound: () => {} };
+function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false, question }) {
+  const seen = { mics: 0, calls: [], sockets: 0, tickets: [], stopped: 0, played: 0, sound: () => {} };
   class FakeSocket {
     static OPEN = 1;
-    constructor() {
+    constructor(_, [ticket]) {
       seen.sockets++;
+      seen.tickets.push(ticket);
       this.readyState = 1;
       setImmediate(() => {
         this.onopen?.();
@@ -1286,6 +1288,7 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false 
   const parts = {
     askMic: async () => {
       seen.mics++;
+      await question;
       if (refuses) throw new Error('NotAllowedError');
       return stream;
     },
@@ -1308,7 +1311,7 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false 
   const source = readFileSync(new URL('./page-mic.js', import.meta.url), 'utf8');
   const make = new Function(...Object.keys(globals), `${source}\nreturn createPageMic;`)(...Object.values(globals));
   const mic = make({
-    call: async tool => (seen.calls.push(tool), answers[tool]),
+    call: async tool => (seen.calls.push(tool), typeof answers[tool] === 'function' ? answers[tool]() : answers[tool]),
     changed() {},
   });
   open.push(async () => mic.voiceIs(false));
@@ -1364,6 +1367,30 @@ test('in the Browser pane a page that the app denies the mic asks for none, and 
     if (says === undefined) assert.equal(mic.line(), undefined, what);
     else assert.match(mic.line().text, says, what);
     if (says === PANE) assert.match(mic.line().next, /pop-out sign/, what);
+    mic.voiceIs(false);
+  }
+});
+
+test('a person who takes long over the browser\'s question still gives the page the mic: the socket opens with a ticket from after the answer, or the mic is let go', async () => {
+  for (const isPhoneNow of [false, true]) {
+    const view = { state: 'on', micFrom: 'pc' };
+    let allow;
+    let given = 0;
+    let isAllowed = false;
+    const { mic, seen } = pageMicAlone({
+      question: new Promise(done => (allow = done)),
+      answers: { voice_view: () => ({ data: view }), voice_sound: () => (isAllowed && isPhoneNow ? soundRefused('notPc') : { data: { ticket: `ticket ${++given}` } }) },
+    });
+    mic.see(view);
+    await waitFor(() => seen.mics === 1, 'the question');
+    assert.equal(seen.sockets, 0, 'no socket before the answer');
+    const before = given;
+    isAllowed = true;
+    if (isPhoneNow) view.micFrom = 'phone';
+    allow();
+    await waitFor(() => mic.isHolding() || seen.stopped > 0, 'the take is over');
+    if (isPhoneNow) assert.deepEqual([seen.sockets, seen.stopped, mic.line()], [0, 1, undefined], 'let go, and free to try again');
+    else assert.deepEqual([seen.tickets, seen.stopped], [[`ticket ${before + 1}`], 0]);
     mic.voiceIs(false);
   }
 });

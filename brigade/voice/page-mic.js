@@ -82,7 +82,7 @@ function createPageMic(given) {
 
   /**
    * The take (S4.2): the ticket first, so no mic opens where the service refuses one (pageMic off, another app's voice);
-   * then the mic, before anything plays (GRIM-266); then the socket. A refusal holds until voice starts again.
+   * then the mic, before anything plays (GRIM-266); then the socket, with a new ticket. A refusal holds until voice starts again.
    * Claude Desktop refuses its Browser pane the mic (GRIM-218), so a page there that is told so asks for none.
    */
   async function take() {
@@ -109,8 +109,17 @@ function createPageMic(given) {
       // With a mic stream held, the browser lets the page play with no press (GRIM-266).
       await ctx.resume().catch(() => {});
       if (!isOn) return parts.close({ stream, ctx });
+      // The person may take longer over the browser's question than a ticket lasts, so the socket gets a new one (GRIM-218).
+      const fresh = await call('voice_sound', {});
+      if (!isOn) return parts.close({ stream, ctx });
+      if (typeof fresh.data?.ticket !== 'string') {
+        parts.close({ stream, ctx });
+        // What changed meanwhile, such as a phone that took the mic, may change back: the next look asks from the start.
+        if (typeof fresh.refused !== 'string') why = { text: SAYS.lost };
+        return;
+      }
       // The ticket goes as the socket's protocol, never in its address (S6.2).
-      socket = new WebSocket(`ws://${location.host}/sound`, [data.ticket]);
+      socket = new WebSocket(`ws://${location.host}/sound`, [fresh.data.ticket]);
       socket.binaryType = 'arraybuffer';
       await new Promise((done, failed) => {
         socket.onopen = done;

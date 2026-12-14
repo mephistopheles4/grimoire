@@ -129,8 +129,8 @@ show as your messages and are not repeated.
 
 ## The page in a browser
 
-In Claude Code a page named **Incantation** opens in your default browser when voice starts.
-It shows what the mic band shows: whether the mic is open and what Claude said. A
+In Claude Code a page named **Incantation** opens in your default browser when voice starts
+and none is open yet. It shows what the mic band shows: whether the mic is open and what Claude said. A
 creature lives under the page and moves with your voice and with Claude's. You can mute and
 stop there, and start voice again with **Start listening**.
 

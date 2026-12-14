@@ -702,7 +702,7 @@
 
   function page() {
     const server = isBrowser ? 'Brigade service' : 'voice server';
-    if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.'));
+    if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
     if (!view) {
       if (misses > 0) return whole(`The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));

@@ -755,7 +755,7 @@ test('S3.5: a page in a browser whose sign-in is over says so, and asks for noth
   const { app, server, passed, seen } = await openInBrowser(listening());
   server.status = 401;
   await passed(500);
-  assert.equal(seen(), 'This page has endedPress Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.');
+  assert.equal(seen(), 'This page has endedPress Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.');
   await server.hear(true);
   const asked = app.calls.length;
   await passed(5000);
