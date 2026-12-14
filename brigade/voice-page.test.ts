@@ -271,8 +271,8 @@ describe('the Incantation page', () => {
     for (const kept of [w.store.get('voicePageInDefault'), false]) {
       w.store.set('voicePageInDefault', kept)
       w.asked.length = 0
-      await band.press({ key: 'open-page' })
-      expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid } }])
+      await typed($, 'install')
+      expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid, setup: true } }])
     }
     expect(w.called).toEqual([])
     await finish($, w, band)
