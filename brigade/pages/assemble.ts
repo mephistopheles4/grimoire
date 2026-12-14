@@ -44,6 +44,10 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 .sp-hosted-status{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--vl-ink-30,#c8c3b8)}
 .sp-status-live{border-color:#2e6f40;color:#2e6f40}
 .sp-status-closed{border-color:#9e342b;color:#9e342b}
+@media screen{
+[data-vl-scheme="dark"] .sp-status-live{border-color:var(--vl-dark-normal,#4fae6d);color:var(--vl-dark-normal,#4fae6d)}
+[data-vl-scheme="dark"] .sp-status-closed{border-color:var(--vl-dark-failure,#ef6f52);color:var(--vl-dark-failure,#ef6f52)}
+}
 .sp-hosted-btn{font:inherit;font-size:12px;padding:3px 10px;border:1px solid var(--vl-ink-55,#6b665c);border-radius:3px;background:var(--vl-paper,#fffdf7);color:inherit;cursor:pointer}
 .sp-hosted-btn:hover{background:var(--vl-ink-12,#ece8de)}
 .sp-detached-banner{padding:8px 14px;background:#fff4d6;color:#4a3300;border-top:1px solid #d4a72c;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px}

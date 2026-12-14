@@ -793,3 +793,28 @@ test('groundtrack puts the note and its button on one row at one height, with no
     }
   }
 });
+
+test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const tab = await openLive(client, skill, path);
+    for (const scheme of ['light', 'dark']) {
+      for (const status of ['live', 'closed']) {
+        const contrast = await tab.js(`(() => {
+          document.documentElement.setAttribute('data-vl-scheme', ${JSON.stringify(scheme)});
+          const dot = document.querySelector('.sp-hosted-status');
+          dot.className = 'sp-hosted-status sp-status-${status}';
+          const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+          const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+          const dock = rgba(getComputedStyle(document.getElementById('sp-hosted-dock')).backgroundColor);
+          const ground = over(rgba(getComputedStyle(document.getElementById('sp-hosted-bar')).backgroundColor), dock);
+          const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const [hi, lo] = [light(rgba(getComputedStyle(dot).color).slice(0, 3)), light(ground)].sort((a, b) => b - a);
+          return (hi + 0.05) / (lo + 0.05);
+        })()`);
+        t.diagnostic(`${skill} ${scheme} ${status}: ${contrast.toFixed(2)}`);
+        assert.ok(contrast >= 4.5, `${skill}, ${scheme}, ${status}: ${contrast.toFixed(2)} to 1`);
+      }
+    }
+  }
+});
