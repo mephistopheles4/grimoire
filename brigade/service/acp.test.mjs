@@ -1486,7 +1486,7 @@ test('brigade-service C98: a stale or malformed file resumes nothing, and a serv
     writeFileSync(join(at.folder, 'resume.json'), body);
     const next = await serve();
     await waitFor('the file is gone', () => !existsSync(join(at.folder, 'resume.json')));
-    await new Promise(done => setTimeout(done, 300));
+    await new Promise(done => setTimeout(done, 300)); // wall-clock: a resume that must not come has no event to wait for.
     assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0]);
     await next.close();
   }
