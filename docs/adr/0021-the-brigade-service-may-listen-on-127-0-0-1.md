@@ -73,5 +73,5 @@ a new link ended the old page, so whoever held that could not keep the new one
 out. The second still holds another way. Each page has its own port, sign-in and
 connections, a new one is never refused, and it can end every page made before
 it. What is lost is that a new link ended the sign-ins of other chats by itself.
-That was the head-chef lead's pick for the owner at Turbo, for the owner's
-review. The Incantation page stays one at a time.
+The owner accepted that on 2026-12-14, through the oracle session (GRIM-479).
+The Incantation page stays one at a time.

@@ -454,6 +454,7 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
   await service.close();
   await waitFor(() => !isRunning());
   // Well before the run's own limit would end it.
+  // wall-clock: the run ends either way, at the close or at its own limit, and only the time tells which.
   assert.ok(Date.now() - closedAt < 10000);
   assert.deepEqual(warnings(), []);
 });

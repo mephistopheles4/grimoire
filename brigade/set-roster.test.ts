@@ -3967,6 +3967,7 @@ test('no step and no turn end waits on an engine call: with the clock, the sessi
   // So the claim needs this bound, which is under either budget; the slowest pass of the whole test seen here was 0.2 s.
   const begun = performance.now()
   expect((await turnEnd($)).text).toBe('done')
+  // wall-clock: the engine's own budget for a hook is real time, and past it the turn end returns the same words.
   expect(performance.now() - begun).toBeLessThan(9000)
 })
 

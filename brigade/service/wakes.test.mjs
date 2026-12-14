@@ -11,6 +11,7 @@ import { openPanel } from './panel.ts';
 import { openPullRequests } from './pulls.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn, whyOf } from './stand-in.mjs';
+import { until } from './wait.mjs';
 import { openWakes } from './wakes.ts';
 import { PANEL_REFUSALS, REFUSALS } from './words.ts';
 
@@ -568,7 +569,7 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
   assert.deepEqual(wPr.structuredContent, {}, 'draft PR flipped FAILURE->SUCCESS before idle must never buffer stale failure');
 });
 
-test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after close, refused/PR retries, SILENT_MS, peer send cancel, Codex flood isolation, zero-member restart, direct openPanel/openWakes checks', async t => {
+test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after close, refused/PR retries, SILENT_MS, peer send cancel, Codex flood isolation, direct openPanel/openWakes checks', async t => {
   withGhPath(t);
   plant(A, 'roster', {
     cards: [card({ title: 'feat-pr', repo: 'owner/repo', pr: '12' })],
@@ -591,7 +592,7 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   };
 
   // NOTE pageGoneMs (90) < nextMs (220): open poll stays attached!
-  const service = await serve({ runs, wake: { idleDebounceMs: 30, memberSettleMs: 10, nextMs: 220, silentMs: 70, pageGoneMs: 90, retryMs: 25, maxTries: 2, prPollMs: 140 } });
+  await serve({ runs, wake: { idleDebounceMs: 30, memberSettleMs: 10, nextMs: 220, silentMs: 70, pageGoneMs: 90, retryMs: 25, maxTries: 2, prPollMs: 140 } });
   const lead = await app();
 
   // Hold empty poll 220ms (> pageGoneMs 90ms): status() right after resolves MUST NOT say paused; waiting >90ms with no poll DOES pause!
@@ -664,16 +665,21 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   const afterFlood = await lead.call('status', { note: silentId }, ofModel(A));
   assert.match(afterFlood.split('\n')[0], new RegExp(`^Wake note ${silentId}: verified \\(`));
   assert.match(afterFlood.split('\n')[0], /Automatic wake notes are paused while the Brigade panel is closed\.$/);
+});
 
-  // Zero-member restart with open waiter -> service ends immediately ('restart', no 'waits') and waiter resolves fast (<150ms vs nextMs=220ms).
-  const tStart = Date.now();
-  const waitingPoll = lead.nextWake(A);
-  await waits(20);
+test('C6 & C7: a restart with no live member answers an open poll itself, and does not wait for it', async () => {
+  // The poll's own limit is an hour, so only the restart can answer it here (GRIM-488).
+  const service = await serve({ wake: { nextMs: 60 * 60_000 } });
+  const lead = await app();
+  let answer, ended;
+  void lead.nextWake(A).then(given => (answer = given));
+  void service.done.then(why => (ended = why));
+  // The service takes one connection's lines in order, so once it has answered this, the poll is open.
+  await lead.tools();
   lead.restart();
-  const pollRes = await waitingPoll;
-  assert.deepEqual(pollRes.structuredContent, {});
-  assert.ok(Date.now() - tStart < 150);
-  assert.equal(await service.done, 'restart');
+  await until(() => answer && ended, 'the poll is answered and the service has ended');
+  assert.deepEqual(answer.structuredContent, {});
+  assert.equal(ended, 'restart');
   assert.ok(!lead.told.includes('waits'));
 });
 
