@@ -1,7 +1,9 @@
 // scripts/check.mjs is the whole contract, so it is the thing most worth
 // testing. A gate that silently does nothing reads as a gate that passed.
 //
-// Each test copies the parts of the tree the check reads into a temporary
+// The tests of a rule that is a module of its own call that module (`baselineTree` below). All others start the script.
+//
+// Each of those copies the parts of the tree the check reads into a temporary
 // directory, breaks exactly one thing, and asserts the check says so. Or it
 // breaks one kind of thing many ways, every place of one list or every key
 // off one allow-list, and asserts the check names each one: a single break
@@ -22,12 +24,13 @@
 
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mjs';
 import { HANG_MS } from '../brigade/service/wait.mjs';
+import { baselineProblems } from '../scripts/lib/baselines.mjs';
 import { ARTIFACTS } from '../scripts/lib/registry.mjs';
 
 // The engine writes its own type declarations into .claude-plugin/types/ at
@@ -99,6 +102,29 @@ export function tree({ renderers = false } = {}) {
   const fixture = fixtureSkill(dir, 'unsealed-fixture');
   cpSync(join(root, 'skills', 'eagle-eye', baselineName), join(fixture, baselineName));
   return dir;
+}
+
+// The baselines alone: the root's, each skill's and the fixture skill's. It is all that rule 7 reads, so a test of that rule
+// calls the rule on this copy, with no start of the script. One test in check-baselines.test.mjs starts it on broken
+// baselines, and holds that the script runs the rule.
+export function baselineTree() {
+  const dir = join(work, `case-${n++}`);
+  for (const skill of ['', ...readdirSync(join(root, 'skills')).map(name => join('skills', name))]) {
+    if (!existsSync(join(root, skill, baselineName))) continue;
+    mkdirSync(join(dir, skill), { recursive: true });
+    cpSync(join(root, skill, baselineName), join(dir, skill, baselineName));
+  }
+  cpSync(join(root, 'skills', 'eagle-eye', baselineName), join(fixtureSkill(dir, 'unsealed-fixture'), baselineName));
+  return dir;
+}
+
+export const baselinesPass = dir => assert.deepEqual(baselineProblems(dir), []);
+
+// Returns every problem as one text, for a test that checks more than one thing of it.
+export function baselinesFail(dir, pattern) {
+  const said = baselineProblems(dir).join('\n');
+  assert.match(said, pattern);
+  return said;
 }
 
 export const checkIn = dir => join(dir, 'scripts', 'check.mjs');
