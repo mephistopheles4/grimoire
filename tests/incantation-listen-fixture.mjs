@@ -150,8 +150,9 @@ export function rig(options = {}) {
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),
       parentAlive: options.parentAlive ?? (() => true),
-      // Each of these limits is the shared deadline, so no test has to beat it unless it sets one of its own.
-      knobs: { parentPollMs: 20, joinMs: 0, handshakeMs: HANG_MS, commandFreshMs: HANG_MS, phoneQuietMs: HANG_MS, sttTimeoutMs: HANG_MS, relayWaitMs: HANG_MS, ...options.knobs },
+      // Each of these limits is the shared deadline, so no test has to beat it unless it sets one of its own. The cut turn's is far
+      // past it: at the deadline it would send a part that was held by mistake, and the test would pass.
+      knobs: { parentPollMs: 20, joinMs: 0, cutJoinMs: 10 * HANG_MS, handshakeMs: HANG_MS, commandFreshMs: HANG_MS, phoneQuietMs: HANG_MS, sttTimeoutMs: HANG_MS, relayWaitMs: HANG_MS, ...options.knobs },
     });
   r.push = (amp, n = 1) => {
     for (let i = 0; i < n; i++) {

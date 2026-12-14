@@ -442,7 +442,7 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const service = await serving(t, "require('node:fs').appendFileSync('pids', process.pid + ' '); setInterval(() => {}, 1000)");
   const { execFile } = childProcess;
-  t.mock.method(childProcess, 'execFile', (file, args, options, done) => execFile(file, args, { ...options, timeout: HANG_MS }, done));
+  t.mock.method(childProcess, 'execFile', (file, args, options, done) => execFile(file, args, { ...options, timeout: 10 * HANG_MS }, done));
   syncBuiltinESMExports();
   t.after(() => (childProcess.execFile.mock.restore(), syncBuiltinESMExports()));
   service.pullRequests.look(APP, A);
@@ -455,9 +455,10 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
     }
   };
   await waitFor(() => pids().length === 1);
+  t.after(() => isRunning() && process.kill(pids()[0], 'SIGKILL'));
   assert.ok(isRunning());
   await service.close();
-  // It has no limit of its own here, so nothing else ends it.
+  // Its own limit here is far past the wait's, so nothing but the close ends it in time.
   await waitFor(() => !isRunning());
   assert.deepEqual(warnings(), []);
 });

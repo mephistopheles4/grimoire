@@ -24,7 +24,7 @@ import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
-import { HANG_MS, comes, shortTmp, until as wait, untilEnded } from './wait.mjs';
+import { HANG_MS, comes, isRunning, shortTmp, until as wait, untilEnded } from './wait.mjs';
 import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions, runShim } from './shim.ts';
 import { SCRIPT, startApart } from './start-apart.ts';
@@ -85,6 +85,17 @@ async function endService(at, what) {
   if (!(await answers(at))) return;
   (await connect(at, { folder: work, version: '9999.0.0' })).restart();
   await waitFor(what, async () => !(await answers(at)));
+}
+
+/** The pid of the service process of that folder, as the system lists it. */
+function pidOf({ folder }) {
+  const [file, ...args] = WINDOWS
+    ? [POWERSHELL, '-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { '' + $_.ProcessId + ' ' + $_.CommandLine }"]
+    : ['ps', '-A', '-ww', '-o', 'pid=,args='];
+  const { stdout } = spawnSync(file, args, { encoding: 'utf8', timeout: HANG_MS, maxBuffer: 1e8, windowsHide: true });
+  const [found, ...more] = stdout.split(/\r?\n/).filter(line => /main\.ts"?\s+"?service\b/.test(line) && line.includes(folder));
+  assert.ok(found && more.length === 0, `one service runs for ${folder}: ${[found, ...more].join('; ')}`);
+  return Number(found.trim().split(/\s+/)[0]);
 }
 
 // A shim in a process of its own, as a harness runs one, and off Windows in a
@@ -308,13 +319,27 @@ test('S3.12: the service outlives the shim that started it, when the whole proce
   const at = place();
   const lead = shim(at);
   await lead.open();
+  const pid = pidOf(at);
   const gone = new Promise(done => lead.child.once('exit', done));
   if (WINDOWS) execFileSync('taskkill', ['/PID', String(lead.child.pid), '/T', '/F'], { stdio: 'ignore', timeout: HANG_MS });
   else process.kill(-lead.child.pid, 'SIGKILL');
   await gone;
+  // It answers, stays, and answers again.
+  assert.equal(await serves(at), true);
+  assert.ok(isRunning(pid));
   assert.equal(await serves(at), true);
   // Linux and macOS never ask Windows, so no start there falls back.
   if (!WINDOWS) assert.deepEqual(fellBack(at), []);
+});
+
+test('claim 29: a service process ends by itself after the idle time that its folder sets', async t => {
+  const at = place();
+  writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ idleExitMinutes: 0.001 }));
+  // No shim, as one could come after so short a time: nobody connects, and nothing but that time ends it.
+  const child = spawn(process.execPath, [MAIN, 'service', at.folder, at.address], { cwd: at.folder, stdio: 'ignore', windowsHide: true });
+  t.after(() => child.kill('SIGKILL'));
+  const code = await comes(new Promise(done => child.once('exit', done)), 'the idle service has ended');
+  assert.equal(code, 0);
 });
 
 test('claim 29: the service exits when idle, and a connection or a live member keeps it', LIMIT, async t => {
@@ -1014,10 +1039,13 @@ test('GRIM-460: a service that a shim started inside a job still answers after t
   shims.add(helper);
   const { pid, line } = await wait(() => JSON.parse(readFileSync(said, 'utf8')), 'the shim in the job has its answer');
   assert.ok(JSON.parse(line).result, line);
+  const service = pidOf(at);
 
   helper.kill();
   // Only the job ends the shim: a kill of the helper alone leaves its child.
   await untilEnded(pid, 'the job ended the shim');
+  assert.equal(await serves(at), true);
+  assert.ok(isRunning(service));
   assert.equal(await serves(at), true);
   assert.deepEqual(fellBack(at), []);
 });

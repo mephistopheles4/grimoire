@@ -249,11 +249,11 @@ const acts = {
     state('idle');
     whenMade('more', () => update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } }));
   },
-  // A prompted turn whose usage carries a cost, with more text after it, before its answer, which comes once the test makes `costed-end`.
+  // A prompted turn whose usage carries a cost, with a mode after it, which is no sign of work, before its answer, which comes once the test makes `costed-end`.
   costed() {
     say('Costs.');
     update({ sessionUpdate: 'usage_update', used: 12, size: 100, cost: { amount: 0.01, currency: 'USD' } });
-    say('Costed.');
+    update({ sessionUpdate: 'current_mode_update', currentModeId: 'bypassPermissions' });
     whenMade('costed-end', () => (say('Answered.'), endTurn()));
   },
   // A turn the agent starts by itself whose first update is a thought, once the test makes `thought`; its last usage

@@ -124,6 +124,8 @@ test('T11: the mute and unmute commands work through the channel, are the person
 });
 
 test('T9: the status file holds one word, listening, hearing, speaking or muted, and goes when the listener does', async t => {
+  // No time passes here, so each word comes by its event and not at a later beat.
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = rig();
   t.after(r.cleanup);
   const l = await r.start();
@@ -493,9 +495,8 @@ test('it starts with a link or junction in place of the state folder, and keeps 
 });
 
 test('T14: a wait ends only on a real heard turn, the first ready line, a stop or an error; a quiet stretch and the other notices ride in the next real delivery', async t => {
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
-  const r = rig({ knobs: { quietMs: 100 } });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = rig({ knobs: { quietMs: 1000 } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -504,10 +505,10 @@ test('T14: a wait ends only on a real heard turn, the first ready line, a stop o
   await cli(r.home, 'unmute');
   const pending = wait(r.home);
   await asked(r.home);
-  now += 350;
-  assert.equal(await wait(r.home), 'listener error waiting\n', 'neither a mute notice nor 350 ms of quiet ends a wait');
+  t.mock.timers.tick(3500);
+  assert.equal(await wait(r.home), 'listener error waiting\n', 'neither a mute notice nor 3.5 s of quiet ends a wait');
   r.turn();
-  const out = await pending;
+  const out = await passing(t.mock, pending, 'the turn is delivered', 1);
   assert.match(out, /^Heard: "hello there"$/m);
   assert.match(out, /^quiet 3$/m, 'the quiet stretch is counted in the delivery');
   assert.match(out, /^mic-unmuted$/m);
@@ -741,7 +742,7 @@ test('claim 5: the listener hears the turn that follows a line as soon as it end
     const order = [];
     const heard = wait(r.home).then(out => (order.push('heard'), out));
     const idle = cli(r.home, 'idle').then(out => (order.push('idle'), out));
-    await tick(80);
+    await asked(r.home, 2);
     assert.deepEqual(order, [], 'nothing is over while it plays');
     r.player.plays[0].end();
     assert.equal(await idle, 'idle\n');
@@ -1038,15 +1039,20 @@ test('with a holder the four closing phrases pass the limit of deliveries, the w
   const l = await r.start();
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
-  wait(r.home);
+  const waiting = wait(r.home);
   const [{ socket: waits }] = await asked(r.home);
   r.turn();
   await until(() => r.engine.calls === 1, 'it is written out');
   assert.equal(await cli(r.home, 'ping'), 'alive\n');
   assert.equal(waits.writableEnded, false, 'still waiting');
+  // It ends here: a later test's mocked clock would leave its time limit set.
+  await l.stop();
+  await waiting;
 });
 
 test('it ends when its input closes, its recorder with it, and no file holds a line or a heard word', async t => {
+  // No time passes here: the input's end alone ends it.
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const home = makeHome();
   const shown = join(runDir(home), 'spoken');
   writeFileSync(shown, '{"from":0,"lines":["left by a killed listener"]}');

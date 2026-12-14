@@ -2021,9 +2021,9 @@ test('a costed usage inside a prompted turn ends nothing: the member stays worki
   await runClaude(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'costed' });
-  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
+  await waitFor('the mode that follows its usage was heard', async () => /bypass/i.test(await lead.call('status')));
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
-  // The turn wrote that text after its usage, so a wrong idle was there before the send.
+  // That mode came after its usage and sets no member working, so a wrong idle would still stand here.
   const view = await statusOf(lead);
   assert.deepEqual([recordOf().state, view.heldMessages, prompts().at(-1).endsWith('costed')], ['working', 1, true]);
   writeFileSync(join(seat, 'costed-end'), '');
@@ -2118,10 +2118,10 @@ test('C106: text, a thought, a plan and a tool call are each a sign of life, and
   // The first turn: a plan, a thought, two pieces of text, a call, its end and a last text.
   assert.equal(held.active, 7);
   await lead.call('send', { member: 'worker', message: 'costed' });
-  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
+  await waitFor('the mode that follows its usage was heard', async () => /bypass/i.test(await lead.call('status')));
   writeFileSync(join(seat, 'costed-end'), '');
   await becomes('idle');
-  assert.equal(held.active, 10, 'its three texts, and not its usage');
+  assert.equal(held.active, 9, 'its two texts, and not its usage or its mode');
 });
 
 test('C107: a program that has just ended is neither idle nor at work, so the monitor leaves it to its own end', LIMIT, async t => {

@@ -499,7 +499,8 @@ test('claim 6: a signed-in page neither keeps the service alive nor holds up a r
   assert.equal(await old.service.done, 'restart');
 });
 
-test('claim 6: a call from the page that is being answered holds up a restart, and is answered whole', LIMIT, async () => {
+test('claim 6: a call from the page that is being answered holds up a restart, and is answered whole', LIMIT, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   // Longer than a connection takes at once, so a service that ends too early cuts it.
   const long = 'a'.repeat(5 * 1024 * 1024);
   let release;
@@ -513,7 +514,8 @@ test('claim 6: a call from the page that is being answered holds up a restart, a
   const newer = await connect(at, { folder: work });
   newer.restart();
   await until(() => newer.told.at(-1) === 'waits', 'restart reports waiting for in-flight call');
-  // It still answers while the call is held, so the restart waits for it.
+  // However long the call is held, the restart waits for it: the service still answers.
+  t.mock.timers.tick(10 * 60_000);
   await newer.tools();
   assert.equal(ended, undefined);
   release();

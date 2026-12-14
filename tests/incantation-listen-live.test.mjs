@@ -435,7 +435,19 @@ test('bug b: a line waits at most holdSayMs for the person to finish, then fails
   r.push(3163, 5);
   const line = say(readChannel(r.home), 'Too late.', HANG_MS);
   assert.ok(await heldBack(r, 'Too late.'), 'held at first');
-  assert.equal(await passing(t.mock, line, 'the line gives up', 50), 'say-failed\n');
+  const [{ socket: asks }] = await asked(r.home);
+  // Each step lets the listener look once: it answers an ask of its own in between.
+  const steps = async n => {
+    for (let i = 0; i < n; i++) {
+      t.mock.timers.tick(50);
+      assert.equal(await cli(r.home, 'ping'), 'alive\n');
+    }
+  };
+  await steps(3);
+  assert.equal(asks.writableEnded, false, 'held for its time');
+  await steps(4);
+  assert.equal(asks.writableEnded, true, 'and no longer');
+  assert.equal(await line, 'say-failed\n');
   assert.equal(r.player.plays.length, 0);
 });
 

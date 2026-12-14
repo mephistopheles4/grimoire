@@ -1201,7 +1201,7 @@ async function chromeWithMic(t) {
     await tell('Log.enable', {}, sessionId);
     await tell('Network.enable', {}, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
-    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; };' }, sessionId);
+    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; }; window.looks = 0; const sent = window.fetch; window.fetch = async (...a) => { const r = await sent(...a); if (String(a[1]?.body).includes("voice_view")) window.looks++; return r; };' }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return { run, logs, close: () => tell('Target.closeTarget', { targetId }) };
@@ -1257,13 +1257,18 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await waitOn(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take');
   await waitOn(() => pipe.heard.types.includes('l'), 'the listener hears the page leave');
 
+  // While the phone holds it the page looks again and again, and asks for nothing.
+  const looked = await tab.run('window.looks');
+  await waitOn(async () => (await tab.run('window.looks')) >= looked + 3, 'the page looks while the phone holds the mic');
+  assert.equal(pipe.takes(), 1, 'no take while a phone holds the mic');
+
   // ffmpeg holds it again: the page takes it back by itself (S4.4), and lets go when voice ends.
   rmSync(join(run, 'mic'));
   await waitOn(() => pipe.takes() > 1, 'the page takes the mic again');
   // All of it comes down the one pipe in order: what came between the leave and the second take is all there was.
   const { types } = pipe.heard;
   assert.deepEqual(types.slice(types.indexOf('l') + 1, types.indexOf('g', types.indexOf('l'))).filter(type => type === 's'), [], 'nothing more goes up');
-  assert.equal(pipe.takes(), 2, 'no take while a phone holds the mic');
+  assert.equal(pipe.takes(), 2, 'it asks once');
   await waitOn(async () => (await tracks()).at(-1) === 'live', 'a new live track');
   off();
   await waitFor(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended');
