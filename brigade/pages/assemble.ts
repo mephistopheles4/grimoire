@@ -50,7 +50,13 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 }
 .sp-hosted-btn{font:inherit;font-size:12px;padding:3px 10px;border:1px solid var(--vl-ink-55,#6b665c);border-radius:3px;background:var(--vl-paper,#fffdf7);color:inherit;cursor:pointer}
 .sp-hosted-btn:hover{background:var(--vl-ink-12,#ece8de)}
+.sp-hosted-btn:not([hidden]):has(.sp-hosted-icon){display:inline-flex;align-items:center;gap:5px;flex:none}
+.sp-hosted-btn-icon{padding:4px}
+.sp-hosted-btn[aria-disabled="true"]{opacity:.5;cursor:default}
+.sp-hosted-icon{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .sp-detached-banner{padding:8px 14px;background:#fff4d6;color:#4a3300;border-top:1px solid #d4a72c;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px}
+.sp-elsewhere-banner:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;border-top:1px solid var(--vl-ink-30,#c8c3b8);font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px;color:var(--vl-ink,#1c1b18)}
+.sp-elsewhere-banner .sp-hosted-btn{flex:none}
 .sp-popout-card{margin:24px auto;max-width:460px;padding:20px;border:1px solid var(--vl-ink-30,#c8c3b8);background:var(--vl-paper,#fffdf7);font-family:var(--vl-font-sans,system-ui,sans-serif)}
 .sp-popout-card h2{margin:0 0 8px;font-size:16px}
 .sp-popout-card p{margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--vl-ink-70,#57534a)}

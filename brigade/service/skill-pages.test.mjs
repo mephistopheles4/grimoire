@@ -23,7 +23,8 @@ import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
 import { escapeControlSingleLine, escapeUntrustedBody, formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, standIn, whyOf } from './stand-in.mjs';
-import { REFUSALS, SKILL_PAGE_REFUSALS } from './words.ts';
+import { until } from './wait.mjs';
+import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbsp-')));
 let seq = 0;
@@ -460,7 +461,8 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   const popoutRes = await ext.callTool('skill_page_sync', codexLead, { op: 'popout', pageId, state: { popped: 1 } }, new AbortController().signal, codexPageMeta);
   assert.equal(popoutRes.structuredContent.poppedOut, true);
   assert.equal(openedUrls.length, 1);
-  const [popBase, popSecret] = openedUrls[0].split('#');
+  const [popBase, popSecret] = openedUrls[0].replace(/-browser$/, '').split('#');
+  assert.match(openedUrls[0], /-browser$/, 'the copy for the default browser is marked');
   const popPort = Number(new URL(popBase).port);
   const popWs = await openWs(`ws://127.0.0.1:${popPort}/ws`, { Origin: `http://127.0.0.1:${popPort}` });
   const popHelloP = nextMessage(popWs);
@@ -689,4 +691,83 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   assert.equal(subRes.wakeText, undefined);
   assert.equal(notices.length, 1);
   assert.ok(notices[0].text.includes('picked option A'));
+});
+
+test('skill-web.ts gives a page to one copy: a load takes it, and a copy that reconnects by itself does not', async () => {
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws });
+  cleanupTasks.push(() => web.close());
+  const { url, port, pageId } = await web.openPage({
+    pageId: 'page-copies-1', skill: 'eagle-eye', title: 'T', kind: 'eagle-eye', getHtml: () => '<html></html>', getState: () => null,
+    poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
+  });
+  const secret = url.split('#')[1];
+  const hello = async more => {
+    const ws = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
+    ws.send(JSON.stringify({ type: 'hello', pageId, secret, ...more }));
+    return ws;
+  };
+  const first = await hello();
+  assert.equal((await nextMessage(first)).tookOver, undefined);
+  const firstClosed = waitClose(first);
+  const second = await hello({ resume: false });
+  assert.equal((await nextMessage(second)).tookOver, true);
+  assert.equal((await firstClosed).code, 4409);
+
+  assert.equal((await waitClose(await hello({ resume: true }))).code, 4409);
+  assert.equal(web.isConnected(pageId), true, 'a reconnect took the page from the copy that has it');
+
+  const secondClosed = waitClose(second);
+  second.close();
+  await secondClosed;
+  await until(() => !web.isConnected(pageId), 'the copy has gone');
+  const back = await hello({ resume: true });
+  assert.equal((await nextMessage(back)).type, 'hello-ok');
+});
+
+test('skill-web.ts opens a page in the browser at a press: one at a time, from the copy that has the page, and says when it did not open', async () => {
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, openWaitMs: 200 });
+  cleanupTasks.push(() => web.close());
+  let presses = 0;
+  let answer = async () => true;
+  const { url, port, pageId } = await web.openPage({
+    pageId: 'page-press-1', skill: 'eagle-eye', title: 'Press', kind: 'eagle-eye', getHtml: () => '<!doctype html><title>x</title>',
+    getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
+    openInBrowser: () => { presses++; return answer(); },
+  });
+  const signIn = async () => {
+    const ws = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
+    const hello = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'hello', pageId, secret: url.split('#')[1] }));
+    assert.equal((await hello).type, 'hello-ok');
+    return ws;
+  };
+  const press = ws => {
+    const said = nextMessage(ws);
+    ws.send(JSON.stringify({ type: 'open_in_browser' }));
+    return said;
+  };
+  const pane = await signIn();
+
+  for (const fails of [async () => false, async () => { throw new Error('no browser'); }]) {
+    answer = fails;
+    assert.deepEqual(await press(pane), { type: 'open_failed', error: SKILL_PAGE_REFUSALS.notOpened, next: SKILL_PAGE_REFUSAL_NEXTS.notOpened });
+  }
+  assert.equal(presses, 2);
+
+  // The browser starts and no copy comes: a second press meanwhile opens nothing, and the first says so in the end.
+  answer = async () => true;
+  pane.send(JSON.stringify({ type: 'open_in_browser' }));
+  assert.equal((await press(pane)).error, SKILL_PAGE_REFUSALS.openPending);
+  assert.equal(presses, 3);
+  assert.equal((await nextMessage(pane)).error, SKILL_PAGE_REFUSALS.notOpened);
+  assert.equal(web.isConnected(pageId), true, 'the copy that pressed lost the page');
+
+  // The new copy comes: the press is over, and the copy it left can't press any more.
+  const gone = new Promise(done => pane.once('close', done));
+  pane.send(JSON.stringify({ type: 'open_in_browser' }));
+  await until(() => presses === 4, 'the press did not reach the opener');
+  const browser = await signIn();
+  assert.equal(await gone, 4409);
+  answer = async () => false;
+  assert.equal((await press(browser)).error, SKILL_PAGE_REFUSALS.notOpened, 'the press before still holds the door');
 });
