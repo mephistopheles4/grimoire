@@ -1475,6 +1475,30 @@ test('GRIM-482: in the Browser pane a press on a link asks the service to open i
   assert.deepEqual(notes(), [url]);
 });
 
+test('GRIM-479: in a browser the page says how many pages are older and newer, and a press ends the older ones', async () => {
+  for (const leads of [LIVE, []]) {
+    const opened = await openInBrowser({ olderPages: 0, newerPages: 0 });
+    const { app, snapshot, passed, press, callsOf, find, seen } = opened;
+    const shows = async changes => (Object.assign(snapshot, { leads }, changes), await passed(2500), seen());
+    const none = await shows({});
+    assert.match(none, leads.length > 0 ? /^harbour/ : /^No lead is open/);
+    assert.doesNotMatch(none, /older page|newer page/);
+    assert.match(await shows({ olderPages: 1 }), /Sign outEnd 1 older page(?!s)/);
+    assert.match(await shows({ olderPages: 3 }), /Sign outEnd 3 older pages/);
+    assert.match(await shows({ olderPages: 0, newerPages: 1 }), /1 newer page is open\. To end it, open the panel again and press End older pages\./);
+    const newer = await shows({ newerPages: 2 });
+    assert.match(newer, /2 newer pages are open\. To end them, open the panel again and press End older pages\./);
+    assert.equal(find('End older pages'), undefined, 'the line has no button');
+    await shows({ olderPages: 3, newerPages: 0 });
+    app.tools.panel_end_older = () => (Object.assign(snapshot, { olderPages: 0 }), { said: 'Ended 3 older pages.' });
+    await press('End 3 older pages');
+    await passed(2500);
+    assert.equal(callsOf('panel_end_older').length, 1);
+    assert.match(seen(), /Ended 3 older pages\./);
+    assert.equal(find('End 3 older pages'), undefined);
+  }
+});
+
 test('S4.3: in a browser the page itself remembers which plan is open', async () => {
   const { seen, press, passed, callsOf } = await openInBrowser({ usage: [plan()] });
   await press('Claudeweek 32%');

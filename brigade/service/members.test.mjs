@@ -1791,6 +1791,144 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.equal(web.links.length, 2);
 });
 
+// --- several pages at once (GRIM-479; brigade-panel C109 to C113) ---
+
+const THREE = ONE.replace(/1$/, '3');
+const FOUR = ONE.replace(/1$/, '4');
+/** Opens a page from a chat, and signs it in. */
+async function pageFrom(web, session) {
+  assert.equal(await web.service.web.open(session), 'opened');
+  return web.signIn();
+}
+const countsIn = ({ olderPages, newerPages }) => [olderPages, newerPages];
+
+test('GRIM-479: after a seat moves to a new session id, an open from it ends the page opened under the old id and the one the new id had', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const lead = await claude();
+  const { seat } = await lead.open(ONE);
+  const underOld = await web.signIn();
+  const ofNew = await pageFrom(web, TWO);
+  const ofOther = await pageFrom(web, THREE);
+  assert.deepEqual(await lead.ask({ seat, move: { session: TWO } }), {});
+  for (const page of [underOld, ofNew, ofOther]) assert.ok(await page.snapshot(), 'a move itself ends none');
+  await lead.open(TWO, seat);
+  const now = await web.signIn();
+  for (const page of [underOld, ofNew]) await assert.rejects(page.snapshot());
+  for (const page of [now, ofOther]) assert.ok(await page.snapshot());
+});
+
+test('GRIM-479: End older pages ends each page and link made before the page it was pressed on, and none made after', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const first = await pageFrom(web, ONE);
+  await web.service.web.open(TWO);
+  const { origin: waiting } = web.links.at(-1);
+  const second = await pageFrom(web, THREE);
+  const newest = await pageFrom(web, FOUR);
+  const end = (page, inputs = {}) => page.call('panel_end_older', inputs);
+  assert.deepEqual(await end(first), { data: { said: 'Ended 0 older pages.' } });
+  assert.deepEqual(await end(newest, { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
+  for (const page of [first, second, newest]) assert.ok(await page.snapshot());
+  assert.equal((await fetch(waiting)).status, 200);
+
+  assert.deepEqual(await end(newest, { lead: ONE }), { data: { said: 'Ended 2 older pages.' } });
+  for (const page of [first, second]) await assert.rejects(page.snapshot());
+  await assert.rejects(fetch(waiting), 'the link that waited');
+  assert.ok(await newest.snapshot());
+});
+
+test("GRIM-479: a page is told how many signed-in pages are older and newer, also while its call is held, and no app's panel, pane or lead's view is", { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const first = await pageFrom(web, ONE);
+  const before = await first.snapshot();
+  assert.deepEqual(countsIn(before), [0, 0]);
+  const held = first.snapshot({ page: 'p1', epoch: before.epoch, version: before.version });
+  await web.service.web.open(TWO);
+  assert.deepEqual(countsIn(await first.snapshot()), [0, 0], 'a link that waits is not counted');
+  const second = await web.signIn();
+  const told = await held;
+  assert.deepEqual(countsIn(told), [0, 1]);
+  const third = await pageFrom(web, THREE);
+  assert.deepEqual([await first.snapshot(), await second.snapshot(), await third.snapshot()].map(countsIn), [[0, 2], [1, 1], [2, 0]]);
+  const now = await third.snapshot();
+  const waits = third.snapshot({ page: 'p1', epoch: now.epoch, version: now.version });
+  await second.leave();
+  assert.deepEqual(countsIn(await waits), [1, 0]);
+
+  const lead = await claude();
+  await lead.report(ONE, shown());
+  const app = await connect(at, { folder });
+  await app.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  const inApp = (await app.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: { 'antigravity.google/conversation_id': FOUR } })).structuredContent;
+  for (const answer of [JSON.stringify(inApp), JSON.stringify(await lead.look()), await lead.call('view')]) {
+    assert.match(answer, /"header"/);
+    assert.doesNotMatch(answer, /olderPages|newerPages/);
+  }
+});
+
+test('GRIM-479: with a page in the pane and one in the default browser, only the first may pop out, and that ends its own page alone', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const lead = await claude();
+  const inPane = async () => {
+    const { link, seat } = await lead.ask({ open: { session: ONE, isInPane: true } });
+    web.links.push(new URL(link));
+    return { seat, page: await web.signIn() };
+  };
+  const { page: pane } = await inPane();
+  const out = await pageFrom(web, TWO);
+  const second = await claude();
+  await second.open(TWO);
+  await second.report(TWO, shown());
+  const beside = await web.signIn();
+  await assert.rejects(out.snapshot());
+  assert.deepEqual([(await pane.snapshot()).inPane, (await beside.snapshot()).inPane], [true, undefined]);
+  assert.deepEqual(await beside.call('panel_popout', { lead: TWO }), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
+
+  // Two quick presses open one link.
+  const links = web.links.length;
+  const said = { data: { said: 'Opening this page in your browser. This copy ends.' } };
+  assert.deepEqual(await Promise.all([pane, pane].map(page => page.call('panel_popout', { lead: TWO }))), [said, said]);
+  await waitFor(() => web.links.length > links);
+  // wall-clock: proves absence: the second press would have opened its link 200 ms after it.
+  await sleep(500);
+  assert.equal(web.links.length, links + 1);
+  const popped = await web.signIn();
+  assert.equal(popped.lead, TWO, 'it starts on the lead shown');
+  await assert.rejects(pane.snapshot());
+  assert.deepEqual(countsIn(await popped.snapshot()), [1, 0], 'it counts as new');
+  assert.ok(await beside.snapshot(), "the page of the lead shown is another chat's, and stays");
+
+  // It is the page of the chat that it was popped out from.
+  const { page: again } = await inPane();
+  await assert.rejects(popped.snapshot());
+  assert.ok(await beside.snapshot());
+
+  // The chat opens a newer page before the link is made.
+  assert.deepEqual(await again.call('panel_popout', {}), said);
+  const newer = await pageFrom(web, ONE);
+  const opened = web.links.length;
+  // wall-clock: proves absence, as above.
+  await sleep(500);
+  assert.equal(web.links.length, opened);
+  assert.ok(await newer.snapshot());
+});
+
+test('GRIM-479: signing out of one of two pages leaves the other and the seats, and signing out of the last drops the seats and every port', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const one = await seated(web, ONE);
+  const first = await web.signIn();
+  const two = await seated(web, TWO);
+  const second = await web.signIn();
+  await first.leave();
+  await assert.rejects(first.snapshot());
+  assert.deepEqual((await second.snapshot()).leads.map(({ lead }) => lead).sort(), [ONE, TWO]);
+  const waits = [one.listen(), two.listen()];
+  await one.lead.call('status');
+  await second.leave();
+  assert.deepEqual(await Promise.all(waits), [{ isOver: true }, { isOver: true }]);
+  for (const { origin } of [first, second]) await assert.rejects(fetch(origin));
+  assert.equal(web.service.web.isOpen(), false);
+});
+
 test("GRIM-482: the page in the Browser pane opens the service's own copy of a link it was shown, and no other address", { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
@@ -1894,7 +2032,7 @@ test('the panel shows what the mod tells of each lead, with its own members alon
   harness.members.get('of-one').events.context(35432, 100000);
   harness.members.get('of-two').events.context(99000, 100000);
   assert.equal(page.lead, ONE);
-  // The second lead's link ended the first page.
+  // The first page is still there (GRIM-479). What follows is of the second.
   const now = await web.signIn();
   const { leads, ...none } = await now.snapshot();
   assert.deepEqual(leads.map(({ lead, label, harness: app }) => [lead, label, app]).sort(), [[ONE, `Head Chef (${ONE.slice(0, 8)})`, 'Claude Code'], [TWO, TWO.slice(0, 8), 'Claude Code']]);
@@ -2080,6 +2218,8 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   await other.close();
   while ((await last.snapshot()).leads.length > 1);
 
+  // A seat lasts while any page is signed in, so this one goes before the end is looked at.
+  await page.leave();
   await lead.ask({ seat, move: { session: TWO } });
   const held = listen();
   await lead.call('status');

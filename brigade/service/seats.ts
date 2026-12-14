@@ -84,7 +84,7 @@ export function refusalOf(who: Caller, engine: Args, meta: unknown): string | un
   return isOwnConfig(engine.config) ? undefined : REFUSALS.config
 }
 
-export function openSeats({ folder, leads, reports, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; reports: Pick<Reports, 'of'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
+export function openSeats({ folder, leads, reports, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; reports: Pick<Reports, 'of'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen' | 'moved'> }): Seats {
   /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
@@ -118,6 +118,8 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     if (seat.lead === lead) return
     clear(lead)
     seats.delete(seat.lead)
+    // The page that this chat opened stays its own, so that its next open still ends it.
+    web.moved(seat.lead, lead)
     seat.lead = lead
     seats.set(lead, seat)
     // What was pressed was meant for the session before.

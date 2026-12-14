@@ -240,8 +240,11 @@ export const WEB_SAYS = {
   unsupported: 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.',
   /** docs/security/brigade.md, "The Brigade panel in a browser": the page in Claude Desktop's Browser pane, and its pop-out sign's answer. */
   beside: 'Opened the Brigade panel beside the chat.',
-  popOut: 'Opening this page in your browser.',
+  popOut: 'Opening this page in your browser. This copy ends.',
 } as const
+
+/** What a press on End older pages ended in the Brigade panel (GRIM-479). */
+export const endedOlder = (count: number) => `Ended ${count} older ${count === 1 ? 'page' : 'pages'}.`
 
 /** What the owner is told of the Incantation page in a browser, and on it (incantation C27). */
 export const VOICE_PAGE_SAYS = {

@@ -1233,6 +1233,43 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   assert.equal((await page.snapshot({ lead: A })).decisions.toReview, null);
 });
 
+/** Two pages, opened from two chats, that both show the first chat's lead. */
+async function twoPages(web, lead) {
+  await run(lead, 'worker');
+  const first = await inBrowser(web, lead, A);
+  const second = await inBrowser(web, lead, B);
+  return [first, second];
+}
+
+test('GRIM-479: two pages on one lead each have their call held, and an Allow on one settles the request once and is drawn by the other', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await lead.call('read_autonomy', {}, ofModel(B));
+  const [first, second] = await twoPages(web, lead);
+  const { request: id, given } = waitsOn('worker');
+  const now = [await first.snapshot({ lead: A }), await second.snapshot({ lead: A })];
+  assert.deepEqual(now.map(({ requests }) => requests.length), [1, 1]);
+  let answered = 0;
+  const calls = [first, second].map((page, i) => timed(page.snapshot({ lead: A, ...held(now[i]) })).finally(() => answered++));
+  // wall-clock: the time is the claim: the service has looked twice by now, with nothing new to tell.
+  await new Promise(done => setTimeout(done, 1200));
+  assert.equal(answered, 0, 'both are held');
+  assert.match((await first.call('panel_answer_request', { lead: A, request: id, decision: 'allow' })).data.said, /^Allowed request/);
+  for (const came of await Promise.all(calls)) assert.deepEqual(came.requests, []);
+  assert.deepEqual([given, recordOf('worker').answered.length], [[true], 1]);
+});
+
+test('GRIM-479: of an Allow and a Deny sent together from two pages one is done and one is refused', async t => {
+  const web = await serveWeb(t);
+  const [first, second] = await twoPages(web, await app());
+  const { request: id, given } = waitsOn('worker');
+  const came = await Promise.all([[first, 'allow'], [second, 'deny']].map(([page, decision]) => page.call('panel_answer_request', { lead: A, request: id, decision })));
+  assert.equal(came.filter(({ data }) => data).length, 1);
+  says(came.find(({ refused }) => refused), REFUSALS.request);
+  assert.deepEqual(given, [came[0].data !== undefined]);
+  assert.equal(recordOf('worker').answered.length, 1);
+});
+
 // --- a Codex member's chat in the Codex app (GRIM-159) ---
 
 const CHAT = '0a1b2c3d-0000-4000-8000-0000000000cc';
