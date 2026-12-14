@@ -10,6 +10,7 @@
 - [Messages wait in an inbox](#messages-wait-in-an-inbox)
 - [A session asks to come back](#a-session-asks-to-come-back)
 - [A lead's inbox is a queue into its chat](#a-leads-inbox-is-a-queue-into-its-chat)
+- [One oracle is woken with facts](#one-oracle-is-woken-with-facts)
 - [A lead's view is gathered once](#a-leads-view-is-gathered-once)
 - [A change is told by a held call](#a-change-is-told-by-a-held-call)
 - [Code tools read local disks and run nothing of the worktree's](#code-tools-read-local-disks-and-run-nothing-of-the-worktrees)
@@ -223,6 +224,20 @@ to a lead from a session the service runs no member for carries the folder
 that session's connection gave, beside its text and never in it, so the
 Brigade mod can match it to a session it tracks by file.
 [Delivery decision](../../adr/0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)
+
+## One oracle is woken with facts
+
+The oracle keeps the big picture and steers nobody. One lead session registers
+as it, in memory alone, and the monitor's look wakes it: once an hour while a
+member works, and once for a problem its lead was told of 30 minutes ago that
+is still there. The service supplies the moment and the facts. Whether a note
+to the lead is worth it is the oracle's judgment, and what to do is the lead's.
+
+A wake is the service's own message in the oracle's inbox, so it arrives as any
+lead's message does. At most one waits there: the next one due writes it anew,
+so the oracle reads the state of now and not a list of old ones. While it is
+registered, the service refuses the session every tool that steers.
+[Oracle decision](../../adr/0085-the-service-wakes-one-registered-oracle.md)
 
 ## A lead's view is gathered once
 

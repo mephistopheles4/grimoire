@@ -35,8 +35,8 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded, isEnded, isGone } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
-import type { FailedReason, KeptReason } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
+import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { unlockWorktree } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
@@ -227,14 +227,10 @@ type Member = {
   paused?: boolean
   /** When its turn under way began. */
   turnAt?: number
-  /** When the turn began in which its lead was told of a message held for long (brigade-service C94). */
-  lateTold?: number
-  /** When the turn began in which its lead was told that its harness says it is idle (brigade-service C105). */
-  driftTold?: number
+  /** What its lead was last told of each kind of problem (brigade-service C94 and C105 to C107). */
+  tellings: { [kind in ProblemKind]?: Telling }
   /** When it last showed a sign of work. */
   activityAt?: number
-  /** When the silence began of which its lead was told (brigade-service C106). */
-  quietTold?: number
   /** The program that the monitor's last look found gone (brigade-service C107). */
   lostChild?: DispatchRecord['child']
   /** Its harness answered that it takes no message mid-work (brigade-service C21). */
@@ -268,6 +264,16 @@ type Member = {
   /** What its lead is told of the resume a confirmed restart made, once (brigade-service C98). */
   resumeNote?: string
 }
+
+/** A problem the monitor told a lead of: when it began (for `drift` and `late`, the turn; for `quiet`, the silence), and when the lead was told. */
+type Telling = { since: number; at: number }
+
+/**
+ * The registered oracle (brigade-service C115 to C120), in memory alone: the lead by its Brigade id, and when its hour
+ * began. `named` is what it was woken for, by member: the turn's start, or the time its lead was told that it is lost.
+ * `wake` is the last one put in its inbox.
+ */
+type Oracle = { id: string; hourFrom: number; named: WeakMap<Member, number>; wake?: { held: LeadHeld; isHourly: boolean; about: Set<Member> } }
 
 /** A request to rejoin as a member that has ended (brigade-service C33), in memory alone. */
 type Rejoin = {
@@ -324,6 +330,8 @@ type LeadHeld = Held & {
   out?: { connection: string; timer: NodeJS.Timeout }
   toPull?: boolean
   pulledBy?: AbortSignal
+  /** A wake of an oracle's registration that has ended (brigade-service C118). */
+  isDropped?: boolean
   /** The sending member's id, for the repeat (GRIM-403). */
   from?: string
   /** A routine kind's message (ROUTINE), with when it came and the timer that lets it wake the lead at QUIET_MAX_MS. */
@@ -417,6 +425,8 @@ export type Members = {
    * `queue` `{ wait: true }`, which answers within 50 seconds the entries waiting, numbered, or none, or `{ took: <number> }`.
    */
   queue(caller: Caller, lead: string | undefined, engine: Args, signal: AbortSignal): Promise<Answer>
+  /** Who the registered oracle is to this caller: the caller itself, another lead, or undefined with none (brigade-service C115). */
+  oracleTo(caller: Caller, lead: string | undefined): 'self' | 'other' | undefined
   /** Enqueues a non-member notice (such as a skill-page submission) into a lead's inbox and wakes its queue. */
   enqueueLeadNotice(leadId: string, notice: { firstLine: string; text: string; folder?: string }): void
   /** Attaches the Antigravity wake tracker after service startup. */
@@ -459,6 +469,8 @@ const MONITOR_MS = 60 * 1000
 const FULL_EVERY = 5
 /** How long a working member may show no sign of work before its lead is told. */
 const QUIET_WORKING_MS = 20 * 60 * 1000
+/** How long a problem its lead was told of may last before the oracle is woken (brigade-service C117). */
+const STILL_THERE_MS = 30 * 60 * 1000
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
 const WAIT_MS = 50000
 /** A deliverer is one from its call until this long after its last (brigade-service C54). */
@@ -523,6 +535,9 @@ const linesOf = (input: string): number => input.split(/\r\n|\r|\n/).length
 /** The tools a member's connection is never offered. */
 export const LEAD_ONLY: ReadonlySet<string> = new Set(['view', 'answer', 'take_over', 'admit', 'join_as_lead'])
 
+/** The tools the service refuses the registered oracle, besides `restart` and a `send` to a member (brigade-service C119). */
+const NEVER_ORACLES: ReadonlySet<string> = new Set(['start', 'interrupt', 'pause', 'resume', 'stop', 'answer', 'take_over', 'admit'])
+
 /** The owner's press on an entry of the owner's list. No tool list has it: only the panel calls it, as the owner. */
 export const OWNER_ENTRY = 'owner_entry'
 
@@ -535,6 +550,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const keyCallers = new Map<string, Caller>()
   /** Each lead's inbox, by its Brigade id. */
   const inboxes = new Map<string, LeadInbox>()
+  let oracle: Oracle | undefined
   const members = new Map<string, Member>()
   let passes: Pass[] = []
   let rejoins: Rejoin[] = []
@@ -544,7 +560,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   let isClosing = false
 
   function add(record: DispatchRecord): Member {
-    const member: Member = { record, calledAt: 0, asks: [], held: [], wakes: [], notices: [], reports: [], unread: '', isUnreadCut: false, watchers: new Set(), givenUp: new AbortController(), met: new AbortController() }
+    const member: Member = { record, calledAt: 0, asks: [], held: [], wakes: [], notices: [], reports: [], tellings: {}, unread: '', isUnreadCut: false, watchers: new Set(), givenUp: new AbortController(), met: new AbortController() }
     members.set(record.id, member)
     return member
   }
@@ -881,6 +897,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         files.error('monitor', problem, member.record.id)
       }
     }
+    try {
+      if (!isClosing) wakeOracle()
+    } catch (problem) {
+      files.error('monitor', problem)
+    }
     isLooking = false
   }
 
@@ -906,6 +927,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     await unlockWorktree(folderOf(record), record.id)
     if (!isWatched(member) || isClosing) return
     const isTold = tellLead(member, INBOX_SAYS.lost(record.name))
+    if (isTold) member.tellings.lost = { since: Date.now(), at: Date.now() }
     member.running = undefined
     files.error('monitor lost', undefined, record.id)
     move(member, 'failed', 'ended', false, isTold)
@@ -920,13 +942,27 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // As a compaction does, so that it ends no pause.
     if (status === 'working' && record.state === 'idle') correct(member, 'working')
     if (!isInTurn(member) || member.paused) return
-    const began = member.turnAt ?? record.stateAt
-    if (status === 'suspected-idle' && record.state === 'working' && member.driftTold !== began && tellLead(member, INBOX_SAYS.drift(record.name, timeOf(began)))) member.driftTold = began
-    const late = member.held.filter(({ at = began }) => Date.now() - Math.max(at, began) >= LATE_MS).length
-    if (late > 0 && member.lateTold !== began && tellLead(member, INBOX_SAYS.late(record.name, late, timeOf(began)))) member.lateTold = began
-    // Its state's own start counts: an answer to its request sets it to work again.
-    const quietAt = Math.max(member.activityAt ?? 0, record.stateAt, wokeAt)
-    if (record.state === 'working' && Date.now() - quietAt >= QUIET_WORKING_MS && member.quietTold !== quietAt && tellLead(member, INBOX_SAYS.quietWorking(record.name, timeOf(quietAt)))) member.quietTold = quietAt
+    const began = turnOf(member)
+    if (status === 'suspected-idle' && record.state === 'working') tellOnce(member, 'drift', began, INBOX_SAYS.drift(record.name, timeOf(began)))
+    const late = lateIn(member)
+    if (late > 0) tellOnce(member, 'late', began, INBOX_SAYS.late(record.name, late, timeOf(began)))
+    const quietAt = quietSince(member)
+    if (record.state === 'working' && Date.now() - quietAt >= QUIET_WORKING_MS) tellOnce(member, 'quiet', quietAt, INBOX_SAYS.quietWorking(record.name, timeOf(quietAt)))
+  }
+
+  const turnOf = ({ turnAt, record }: Member) => turnAt ?? record.stateAt
+
+  /** How many messages its turn under way has held for `LATE_MS`. */
+  function lateIn(member: Member): number {
+    const began = turnOf(member)
+    return member.held.filter(({ at = began }) => Date.now() - Math.max(at, began) >= LATE_MS).length
+  }
+
+  /** Its last sign of work. Its state's own start counts: an answer to its request sets it to work again. */
+  const quietSince = ({ activityAt, record }: Member) => Math.max(activityAt ?? 0, record.stateAt, wokeAt)
+
+  function tellOnce(member: Member, kind: ProblemKind, since: number, text: string): void {
+    if (member.tellings[kind]?.since !== since && tellLead(member, text)) member.tellings[kind] = { since, at: Date.now() }
   }
 
   function correct(member: Member, state: 'idle' | 'working'): void {
@@ -939,13 +975,113 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** Puts the service's own message in the inbox of the member's lead. False when that lead has gone. */
   function tellLead(member: Member, text: string): boolean {
     const key = ownerLeadKey(member)
-    const lead = leadIds.all().find(({ keys }) => key !== undefined && keys.includes(key))
+    const lead = key === undefined ? undefined : leadOfKey(key)
     if (!lead) return false
-    const inbox = inboxOf(lead.id)
-    inbox.held.push({ text, firstLine: FIRST_LINES.serviceToLead, isPeer: false, n: inbox.next++, tries: 0 })
-    for (const wake of [...inbox.waits]) wake()
+    putInInbox(lead.id, text)
     return true
   }
+
+  const leadOfKey = (key: string) => leadIds.all().find(({ keys }) => keys.includes(key))
+
+  /** Puts the service's own message in a lead's inbox. */
+  function putInInbox(id: string, text: string): LeadHeld {
+    const inbox = inboxOf(id)
+    const held: LeadHeld = { text, firstLine: FIRST_LINES.serviceToLead, isPeer: false, n: inbox.next++, tries: 0 }
+    inbox.held.push(held)
+    for (const wake of [...inbox.waits]) wake()
+    return held
+  }
+
+  // --- the registered oracle (brigade-service C115 to C120) ---
+  // The service gives it the moment and the facts. It judges, and steers nobody.
+
+  /** The problems of a member that its lead was told of and that are still there. */
+  function openProblems(member: Member): { kind: ProblemKind; since: number; at: number }[] {
+    const { record, tellings, running } = member
+    const { drift, late, quiet, lost } = tellings
+    if (record.state === 'failed') return lost ? [{ kind: 'lost', ...lost }] : []
+    if (member.paused || !isInTurn(member)) return []
+    const began = turnOf(member)
+    const status = running?.status?.()
+    return [
+      ...(drift?.since === began && (status === 'suspected-idle' || status === 'idle') ? [{ kind: 'drift' as const, ...drift }] : []),
+      ...(late?.since === began && lateIn(member) > 0 ? [{ kind: 'late' as const, ...late }] : []),
+      ...(record.state === 'working' && quiet?.since === quietSince(member) ? [{ kind: 'quiet' as const, ...quiet }] : []),
+    ]
+  }
+
+  /** What the oracle is woken for once: a member's turn, or its loss. */
+  const problemKey = (member: Member) => (member.record.state === 'failed' ? member.tellings.lost?.at : turnOf(member))
+
+  /** Wakes the oracle when its hour is over and a member works, or when a problem its lead was told of is still there. */
+  function wakeOracle(): void {
+    const lead = oracle && leadIds.byId(oracle.id)
+    if (!oracle || !lead || !isLiveLead(lead)) return
+    const { named } = oracle
+    const box = inboxOf(lead.id)
+    const last = oracle.wake && box.held.includes(oracle.wake.held) ? oracle.wake : undefined
+    // One on its way into the chat leaves the inbox, or comes back to it, by the next look.
+    if (last && isHandedOut(last.held)) return
+    const now = Date.now()
+    const due = [...members.values()].filter(member => openProblems(member).some(({ at }) => now - at >= STILL_THERE_MS))
+    const fresh = due.filter(member => named.get(member) !== problemKey(member))
+    const isHourOver = now - oracle.hourFrom >= HOUR_MS
+    const isHourly = isHourOver && [...members.values()].some(({ running, record }) => running !== undefined && record.state === 'working')
+    if (isHourOver) oracle.hourFrom = now
+    if (!isHourly && fresh.length === 0) return
+    oracle.hourFrom = now
+    for (const member of fresh) named.set(member, problemKey(member) as number)
+    // A wake that still waits is written anew, with its own reasons that hold.
+    const about = new Set(due.filter(member => fresh.includes(member) || last?.about.has(member)))
+    const isAlsoHourly = isHourly || last?.isHourly === true
+    const text = ORACLE_SAYS.wake(timeOf(now), isAlsoHourly, [...about].map(({ record }) => record.name), brigadesFor(about))
+    // One that its chat failed to take goes by the pull alone, which an oracle that acts on wakes may never make: a new one takes its place.
+    const kept = last?.held.toPull ? undefined : last?.held
+    if (last && !kept) box.held = box.held.filter(held => held !== last.held)
+    if (kept) kept.text = text
+    oracle.wake = { held: kept ?? putInInbox(lead.id, text), isHourly: isAlsoHourly, about }
+  }
+
+  /** Takes the wakes of a registration that has ended out of an inbox, but for one on its way. */
+  function dropEnded(inbox: LeadInbox): void {
+    inbox.held = inbox.held.filter(held => !held.isDropped || isHandedOut(held))
+  }
+
+  const isHandedOut = (held: LeadHeld) => held.out !== undefined || held.pulledBy !== undefined
+
+  /** Each lead with its live members, and the lost ones a wake is about: what a wake may hold (docs/security/brigade.md, "Summary, part 3"). */
+  function brigadesFor(about: ReadonlySet<Member>): OracleBrigade[] {
+    const groups = new Map<LeadIdRecord | undefined, OracleBrigade>()
+    for (const member of members.values()) {
+      const { name, issue, state, stateAt, lead: key } = member.record
+      if (!isLive(member.record) && !about.has(member)) continue
+      const lead = leadOfKey(ownerLeadKey(member) ?? key)
+      const group = groups.get(lead) ?? { ...(lead ? { id: lead.id, name: lead.name } : {}), isLive: lead !== undefined && isLiveLead(lead), members: [] }
+      groups.set(lead, group)
+      group.members.push({ name, issue, state, since: timeOf(stateAt), problems: openProblems(member).map(({ kind, since }) => ({ kind, since: timeOf(since) })) })
+    }
+    return [...groups.values()]
+  }
+
+  /** Ends the registration, and takes back a wake that waits. One on its way into the chat goes if it fails to get there. */
+  function dropOracle(): void {
+    const held = oracle?.wake?.held
+    const box = oracle && inboxes.get(oracle.id)
+    if (held) held.isDropped = true
+    if (box) dropEnded(box)
+    oracle = undefined
+  }
+
+  /** The newest registration wins: a closed chat can still count as live, so refusing a second could lock the owner out. */
+  function registerOracle(id: string): void {
+    if (oracle?.id === id) return
+    const before = oracle?.id
+    dropOracle()
+    if (before !== undefined) putInInbox(before, ORACLE_SAYS.replaced)
+    oracle = { id, hourFrom: Date.now(), named: new WeakMap() }
+  }
+
+  const isOracle = (who: Acting) => !who.member && oracle !== undefined && who.leadId === oracle.id
 
   // Shows the oldest request a member still waits on, or lets it work on.
   function showAsk(member: Member): void {
@@ -1168,6 +1304,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const waited = (): string | undefined => {
       if (isClosing) return REFUSALS.closing
       if (hasEnded(who)) return REFUSALS.callerEnded
+      // It may have registered meanwhile.
+      if (isOracle(who)) return REFUSALS.oracle
       return placeRefusal()
     }
     const before = waited()
@@ -1518,6 +1656,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     clearTimeout(held.out?.timer)
     held.out = undefined
     if (++held.tries >= MAX_DELIVERY_TRIES) held.toPull = true
+    dropEnded(inbox)
     for (const wake of [...inbox.waits]) wake()
   }
 
@@ -1595,6 +1734,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     else if (how === 'deferred') {
       clearTimeout(held.out?.timer)
       held.out = undefined
+      dropEnded(inbox)
       for (const wake of [...inbox.waits]) wake()
     } else failTry(inbox, held)
     return true
@@ -1685,6 +1825,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (isWritten) takeOut(box, carried)
       else {
         for (const held of carried) held.pulledBy = undefined
+        dropEnded(box)
         for (const wake of [...box.waits]) wake()
       }
     }
@@ -2298,6 +2439,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!who.member) asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
     // The mod's own start tool. A member's program is the service's, and runs no mod.
     const engine = args.engine as Args | null | undefined
+    const isBarred = whoOverride !== 'owner' && isOracle(who)
+    if (isBarred && NEVER_ORACLES.has(tool)) return engine && tool === 'start' ? toMod({ refused: REFUSALS.oracle, next: nextOf(REFUSALS.oracle) }) : { refused: REFUSALS.oracle }
     if (engine && tool === 'start') {
       if (who.member) return { refused: REFUSALS.input }
       // Claude Code would run under another account.
@@ -2326,12 +2469,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (lead === 'shared') return { refused: REFUSALS.leadNameShared }
     if (lead) return sendToLead(who, lead, args.message)
     if (!member) return { refused: REFUSALS.member }
+    if (isBarred && tool === 'send') return { refused: REFUSALS.oracle }
     if (tool === 'take_over') return takeOver(who, member)
     // A rejoined member's tie takes its steering lead's messages (docs/spec/brigade-service/02-design-patterns.md); any other send goes to the inbox (brigade-service C18).
     if (tool === 'send') return member.tie && steers(who, member) ? sendToTied(member, args.message) : send(who, member, args.message)
     if (tool === 'wait') return steers(who, member) || leads(who, member) ? wait(who, member) : { refused: REFUSALS.notYours }
     const isOwnersStop = whoOverride === 'owner' && tool === 'stop' && leads(who, member)
     if (!steers(who, member) && !isOwnersStop) return { refused: REFUSALS.notYours }
+    // Its lead has seen to the loss (brigade-service C117).
+    if (tool === 'read' || tool === 'resume' || tool === 'stop') delete member.tellings.lost
     if (tool === 'resume') return resume(member, who)
     if (tool === 'pause') return pause(who, member)
     if (tool === 'interrupt') return member.tie ? { refused: REFUSALS.ended } : send(who, member, args.message, true)
@@ -2377,6 +2523,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   const isLiveLead = (lead: LeadIdRecord) => lead.keys.some(key => keyCallers.get(key)?.isOpen === true)
   const membersOf = (lead: LeadIdRecord) => [...members.values()].filter(({ record }) => isLive(record) && lead.keys.includes(record.lead)).length
+  const oracleOf = (lead: LeadIdRecord) => oracle?.id === lead.id
   const nameOfLead = (lead: LeadIdRecord) => (lead.name === undefined ? '' : `, named ${JSON.stringify(lead.name)}`)
 
   /** The caller's own id, and every live lead, in one sentence each. */
@@ -2384,15 +2531,24 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const own = who.leadId === undefined ? undefined : leadIds.byId(who.leadId)
     const others = leadIds.all().filter(lead => lead !== own && isLiveLead(lead))
     return [
-      ...(own ? [`You are Brigade lead ${own.id}${nameOfLead(own)}.`] : []),
-      ...(others.length > 0 ? [`Other live leads: ${others.map(lead => `Brigade lead ${lead.id}${nameOfLead(lead)}, ${membersOf(lead)} live members`).join('; ')}.`] : []),
+      ...(own ? [`You are Brigade lead ${own.id}${nameOfLead(own)}.${oracleOf(own) ? ` ${ORACLE_SAYS.self}` : ''}`] : []),
+      ...(others.length > 0 ? [`Other live leads: ${others.map(lead => `Brigade lead ${lead.id}${nameOfLead(lead)}, ${membersOf(lead)} live members${oracleOf(lead) ? `, ${ORACLE_SAYS.mark}` : ''}`).join('; ')}.`] : []),
     ]
   }
 
   function joinAsLead(who: Acting, args: Args): Answer {
     if (who.member) return { refused: REFUSALS.joinMember }
-    const { id, name } = args
+    const { id, name, oracle: wanted } = args
     if (id !== undefined && (typeof id !== 'string' || leadIds.byId(id) === undefined)) return { refused: REFUSALS.joinUnknown }
+    if (wanted !== undefined && wanted !== 'on' && wanted !== 'off') return { refused: REFUSALS.joinOracle }
+    if (id !== undefined) {
+      const own = leadIds.all().find(({ conversation, keys }) => (who.leadUuid !== undefined && conversation === who.leadUuid) || keys.at(-1) === who.leadKey)
+      if (own && oracleOf(own) && own.id !== id) return { refused: REFUSALS.oracle }
+    }
+    if (wanted === 'on' || (wanted === undefined && id !== undefined && id === oracle?.id)) {
+      const keys = id === undefined ? leadIds.forCall(who.leadKey, who.leadUuid).keys : (leadIds.byId(id as string)?.keys ?? [])
+      if ([...members.values()].some(({ record }) => isLive(record) && (isSameLead(record.lead, who.leadKey) || keys.includes(record.lead)))) return { refused: REFUSALS.joinOracleLeads }
+    }
     const lead = id === undefined ? leadIds.forCall(who.leadKey, who.leadUuid) : leadIds.take(id as string, who.leadKey, who.leadUuid)
     if (!lead) return { refused: REFUSALS.joinUnknown }
     if (name !== undefined) {
@@ -2401,8 +2557,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       leadIds.rename(lead.id, name)
     }
     asLead(who, lead, true)
+    if (wanted === 'on') registerOracle(lead.id)
+    else if (wanted === 'off' && oracleOf(lead)) dropOracle()
     const waiting = inboxes.get(lead.id)?.held.length ?? 0
-    return { text: `You are Brigade lead ${lead.id}${nameOfLead(lead)}. Members reach you with send, by this id. ${INBOX_SAYS.waiting(waiting)}` }
+    const registration = wanted === 'on' ? ` ${ORACLE_SAYS.on}` : wanted === 'off' ? ` ${ORACLE_SAYS.off}` : oracleOf(lead) ? ` ${ORACLE_SAYS.self}` : ''
+    return { text: `You are Brigade lead ${lead.id}${nameOfLead(lead)}.${registration} Members reach you with send, by this id. ${INBOX_SAYS.waiting(waiting)}` }
   }
 
   // --- what an earlier run of the service left ---
@@ -2443,6 +2602,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     setWakes(nextWakes) {
       wakes = nextWakes
     },
+    oracleTo: (caller, lead) => (oracle === undefined ? undefined : isOracle(actingLead(caller, lead)) ? 'self' : 'other'),
     enqueueLeadNotice(leadId, notice) {
       const box = inboxOf(leadId)
       const held: LeadHeld = {

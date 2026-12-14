@@ -20,6 +20,12 @@ lead's first call of a service tool. Members and other leads reach the lead
 by it with the service's `send`.
 _Avoid_: lead name, session title
 
+**Oracle**:
+The session that holds the big picture across active work for the owner, under
+the oracle skill, and sends a lead short notes. It steers no member. One may
+register with the Brigade service, which then wakes it.
+_Avoid_: second lead, supervisor
+
 **Idle notice**:
 The note the Brigade service or the Brigade pane gives a lead when a working
 member goes idle or stops with no report.

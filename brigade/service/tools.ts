@@ -146,7 +146,7 @@ const STEERING: Tool[] = [
     'join_as_lead',
     "Answers your Brigade lead id, which your members reach you by, and sets your name. After a reconnect in an app that gives no conversation id, give the id from an earlier start or status answer to be that lead again, with its members. Any session that gives an id becomes that lead.",
     {},
-    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.' },
+    { id: 'Your Brigade lead id from an earlier start or status answer: 32 hex digits.', name: 'A name for you as a lead: 1 to 64 letters, digits, . _ -, starting with a letter or digit.', oracle: "on, to register as the one oracle: the service then wakes you once an hour while members work, and when a problem a lead was told of is still there 30 minutes later. A registered oracle steers no member and has none. off, to end it. A restart of the service ends it too." },
   ),
   // A session that left asks to rejoin, and the lead decides (brigade-service C33 to C35).
   tool(
@@ -612,9 +612,11 @@ export async function answer(
 function restart(who: Caller, from: { lead?: string } | { refused: string }, confirm: unknown, { version, restart, members }: { version: string; restart: Restart; members: Members }): Answer {
   if (who.member || who.isStranger) return { refused: REFUSALS.leadOnly }
   if ('refused' in from) return from
+  const oracle = members.oracleTo(who, from.lead)
+  if (oracle === 'self') return { refused: REFUSALS.oracle }
   if (!restart.waits && !restart.otherBuild) return { text: RESTART_SAYS.none(version) }
   const ending = members.holding()
-  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open())
+  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open(), oracle === 'other')
   // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
   const wasWaiting = restart.waits
