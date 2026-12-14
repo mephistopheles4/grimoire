@@ -58,7 +58,8 @@ export type BrowserInput =
  * What the mod asks for the Incantation page in a browser, in `engine: { config, voice }`
  * (incantation C27): to open one, where `isInPane` asks for its link
  * in place of a browser, or whether one is there. `started` also makes this chat the one that
- * **Start listening** asks, as voice has started in it. `isThere` changes nothing.
+ * **Start listening** asks, as voice has started in it. `isThere` changes nothing. Both are answered with
+ * `isPageMicOff` too, when the person turned the page's mic off (incantation C28).
  */
 export type VoiceInput = {
   /** `setup` opens the page on the setup's summary, for `/incantation install` (incantation C64). */
@@ -102,12 +103,12 @@ export type Press = PressAct & { id: string }
 export type PressResult = { id: string; result: 'done' | 'changed' | 'no room' | 'unwritten' | 'refused' }
 
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link` and `isThere` are the Incantation page's. */
-export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean }
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; isPageMicOff?: true }
 
 /** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string } | undefined {
   if ('failed' in answer) return answer.failed !== 'unparsed' ? answer : answer.isOlder ? {} : undefined
-  const { said, seat, isOver, presses, link, isThere } = answer.data
+  const { said, seat, isOver, presses, link, isThere, isPageMicOff } = answer.data
   return {
     ...(typeof said === 'string' ? { said } : {}),
     ...(typeof seat === 'string' ? { seat } : {}),
@@ -115,6 +116,7 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     ...(Array.isArray(presses) ? { presses } : {}),
     ...(typeof link === 'string' ? { link } : {}),
     ...(typeof isThere === 'boolean' ? { isThere } : {}),
+    ...(isPageMicOff === true ? { isPageMicOff } : {}),
   }
 }
 

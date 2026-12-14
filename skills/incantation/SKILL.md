@@ -143,7 +143,7 @@ order and stop at the first failure.
    show the README's `uv` line with it.
 4. **The page.** Your person's typed command has opened the voice page on the setup. Print
    `Setup is on the voice page. Pressing Install there is your yes to the download.` and then
-   `If no page opened, type /incantation browser.` Then end your turn: the page saves the mic,
+   `If no page opened, type /incantation browser default.` Then end your turn: the page saves the mic,
    the voice and the hearing model, and says when voice is ready.
 
 The mic's name and the words of the mic test stay on the page: none of them reaches this chat.

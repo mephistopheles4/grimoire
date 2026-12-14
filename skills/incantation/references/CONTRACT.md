@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.19.0
+Version: 0.19.1
 Kind: skill
 Level: Thorough
 

@@ -102,8 +102,10 @@ show as your messages and are not repeated.
 | `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
-| `/incantation browser` | Opens the Incantation page, also while voice is off ([more](#the-page-in-a-browser)). Claude Code on Windows |
+| `/incantation browser` | Opens the Incantation page beside the chat where Claude Desktop has the Browser pane, and else in your browser, also while voice is off ([more](#the-page-in-a-browser)) |
+| `/incantation browser default` | Opens it in your default browser, and keeps it there |
 | `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
+| `/incantation page-mic off` / `page-mic on` | Stops or lets the page in a browser hear you in place of the listener's own mic; on at first |
 | `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"` | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start
@@ -127,14 +129,17 @@ show as your messages and are not repeated.
 
 ## The page in a browser
 
-In Claude Code on Windows a page named **Incantation** opens when voice starts. In Claude
-Desktop it opens in the Browser pane beside the chat, and in a terminal in your default
-browser. It shows what the mic band shows: whether the mic is open and what Claude said. A
+In Claude Code a page named **Incantation** opens in your default browser when voice starts
+and none is open yet. It shows what the mic band shows: whether the mic is open and what Claude said. A
 creature lives under the page and moves with your voice and with Claude's. You can mute and
 stop there, and start voice again with **Start listening**.
 
-- **The page opens no mic.** The listener of your chat does, as before. So closing the page
-  does not stop the mic. Press **Stop voice**, or say `"that's all"`.
+- **The page takes over the mic** once your browser lets it, so the browser can remove what your
+  speakers play, music included where it can do that. The browser may ask you for the mic the
+  first time. If you say no, or close the page, the listener's own mic goes on hearing you. So
+  closing the page does not stop the mic. Press **Stop voice**, or say `"that's all"`.
+- **To keep the page off the mic,** type `/incantation page-mic off`. It counts from the next
+  voice start; `/incantation page-mic on` undoes it.
 - **Start listening** asks the chat that opened the page, or the one that started voice since.
   It starts when that chat is free. If nothing happens, look in the chat.
 - **To have voice in one place,** press **Hide** in the mic band. The band comes back when the
@@ -142,11 +147,12 @@ stop there, and start voice again with **Start listening**.
 - **Open it yourself** with **Open page** in the mic band, or with `/incantation browser`. One
   page works at a time: a new one ends the one before it. In the Browser pane the old tab
   stays until you close it.
-- **To have it in your default browser** while Claude Desktop has the Browser pane, type
-  `/incantation browser default`. The pane keeps its copy of the page with the mic off, so you
-  talk through the page in your browser. In the pane, the pop-out sign beside the mic's state does
-  the same and closes the pane's copy. The choice stays: **Open page** and the page that opens
-  when voice starts go to your default browser too, until you type `/incantation browser`.
+- **To have it beside the chat** in Claude Desktop's Browser pane, type `/incantation browser`.
+  Claude Desktop gives the pane no mic, so the listener's own mic hears you there. The pop-out
+  sign beside the mic's state moves the page to your browser. The choice stays: **Open page**
+  and the page that opens when voice starts go to the pane too, until you type
+  `/incantation browser default`. With `/incantation page-mic off` and no choice typed, the
+  page opens in the pane.
 - **If you don't want it,** type `/incantation browser off`. The button and
   `/incantation browser` go on working.
 - **Claude can use it too.** Claude has tools for the Browser pane, so a misled Claude could
@@ -444,7 +450,8 @@ Windows (TraceLogging); nothing here turns it off.
   open Claude Code session's band shows that a mic is open, but not what is said.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be
-  heard as speech. The echo stack runs together:
+  heard as speech. While the page in a browser holds the mic, the browser removes the echo. With no
+  page, or one the browser gives no mic, the listener's own echo stack runs together:
   WebRTC AEC3 (from `uv`) subtracting speaker playback from the mic; a Windows
   loopback reference of everything the default speaker plays, which follows a
   change of output; the steady `ffplay` stream (each change of output costs the
