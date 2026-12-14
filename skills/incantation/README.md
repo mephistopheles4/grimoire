@@ -15,9 +15,9 @@ acts, and speaks unasked only when something needs you. Talk over it at any
 time and it stops.
 
 Hearing and speaking run locally on your CPU inside the listener's own
-processes (`Parakeet` hears, `Phonon` speaks), and no audio leaves your machine.
-Nothing opens a port to the network unless you turn on
-[Multiplayer voice](#multiplayer-voice), which plays voices on the phones that join. What is heard reaches your model's
+processes (`Parakeet` hears, `Phonon` speaks). No audio leaves your machine and
+nothing opens a port to the network, unless you turn on
+[Multiplayer voice](#multiplayer-voice). What is heard reaches your model's
 provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
@@ -260,7 +260,9 @@ macOS or Linux.
 QR button on the Incantation page and turn the switch on, or in Claude Code type
 `/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi, go
 past the certificate warning and join. Anyone on that network who has the code
-can join and talk to Claude, which can run commands on your computer.
+can join and talk to Claude, which can run commands on your computer. Everyone who
+joins hears the others live and sees what was said, and what they say goes to your
+model's provider as text.
 
 | | Windows | macOS and Linux |
 |---|---|---|

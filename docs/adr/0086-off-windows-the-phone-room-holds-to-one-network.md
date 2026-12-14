@@ -14,6 +14,8 @@ on when the owner turned it on, and on no other.
   computer's address and range, the router's address and, when the system knows
   it, the router's hardware address. When one of them changes, the room closes.
   Back on that network it opens again.
+  Turned on at another network, it forgets who joined before: they join again with
+  the new code.
 - **A sleep closes the room until the network is read again.** When the router's
   hardware address is not known, two networks can look the same. Then any
   sleep, failed read or other network keeps the room closed until the owner

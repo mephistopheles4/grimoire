@@ -525,16 +525,18 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   /**
    * Reads the network that `on` was pressed on, and keeps its place. Another place than before, or a first one, takes a
-   * new certificate. After a sleep while it read, nobody knows where the press was: no place is kept.
+   * new certificate, and who joined before joins again with the new code. After a sleep while it read, nobody knows where the press was: no place is kept.
    */
   async function placeForOn(): Promise<Network | undefined> {
     const begun = sleeps
     const network = await networkForOn()
     const isSure = !hasSlept() && sleeps === begun
     const place = isSure && !('refused' in network) ? network.place : undefined
-    if (!samePlace(kept, place)) {
+    // Without the router's hardware address nobody can tell whether it is the same network.
+    if (!samePlace(kept, place) || place?.hardware === undefined) {
       stop()
       forgetPlace()
+      forgetPhones()
       kept = place
     }
     isDropped = !isSure
@@ -543,6 +545,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   /** Listens when the switch is on and this network allows, and says why not when it doesn't. `given` is the network that `on` has just read. */
   async function check(given?: Network): Promise<void> {
+    // Before the wait for the lock: a sleep in it is one that `given` was read before.
+    const begun = sleeps
     if (!isOn || isClosed) {
       stop()
       letGo()
@@ -566,8 +570,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       else if (!keepsSwitch || lock.tookOver?.()) store.clearGuests()
       wasHolder = true
     }
-    const begun = sleeps
-    // A sleep since then has closed the room and asked for a check of its own.
+    // A sleep since the check began has closed the room and asked for a check of its own.
     const isStale = () => hasSlept() || sleeps !== begun
     const network = given ?? (await networkNow())
     if (isStale()) return

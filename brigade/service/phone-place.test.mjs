@@ -5,7 +5,7 @@
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
 import { endianness } from 'node:os';
@@ -17,7 +17,8 @@ import { DEFAULTS } from './names.ts';
 import { openMemoryCertificate } from './phone-memory-certificate.ts';
 import { readNetwork } from './phone-network.ts';
 import { isWithin, readLinuxNetwork, readMacNetwork } from './phone-place.ts';
-import { openPhoneStore } from './phone-store.ts';
+import { PASS_BLOB } from './phone-certificate.ts';
+import { BAD_FILE, PHONES_FILE, openPhoneStore } from './phone-store.ts';
 import { COOKIE, HOST_LOCK, openPhoneAccess } from './phone.ts';
 import { startService } from './service.ts';
 import { connect } from './stand-in.mjs';
@@ -119,12 +120,12 @@ test('M1: on Linux one Wi-Fi or Ethernet default route gives its address and its
   const home = { address: '192.0.2.23', place: place({ interface: 'wlan0' }) };
   assert.deepEqual(await linux(), home);
   assert.deepEqual(await linux({ routes: [route({ metric: 900, name: 'eth0' }), LOCAL, route()] }), home, 'the lowest metric');
-  assert.deepEqual(await linux({ routes: [route({ name: '*', flags: '0200', metric: 0 }), route()] }), home, 'a route that only refuses is none');
+  assert.deepEqual(await linux({ routes: [route({ name: '*', flags: '0201', metric: 0 }), route()] }), home, 'a route that only refuses is none');
 });
 
 test('M1: on Linux no route, two at one metric, a VPN, a bridge and a container are no adapter, and what does not parse is unread', async () => {
   for (const given of [{ routes: [LOCAL] }, { routes: [] }, { routes: [route(), route({ name: 'eth0' })] }, { routes: [route({ name: 'tun0', metric: 50 }), route()], type: '65534\n' },
-    { device: false }, { routes: [route({ gateway: '0.0.0.0', flags: '0001' })] }]) {
+    { type: '65534\n' }, { device: false }, { routes: [route({ gateway: '0.0.0.0', flags: '0001' })] }]) {
     assert.deepEqual(await linux(given), { refused: 'adapter' }, JSON.stringify(given));
   }
   for (const given of [{ table: '' }, { table: 'nonsense\n' }, { routes: ['wlan0\tzz'] }, { routes: [route({ name: '..' })] }, { routes: [route({ name: 'a/b' })] }, { routes: [route({ name: 'gone0' })] },
@@ -200,35 +201,46 @@ async function serve({ network = at(HOME), on = true, folder = folderNow(), ...r
   return { access, port, held, folder, certificate };
 }
 
-/** A connection to the listener: whether TLS came about. */
+/** The certificate that the room serves now, for a client that trusts it alone. */
+const caOf = async certificate => (await certificate.load({ address: ADDRESS })).tls.cert;
+
+/** A connection to the listener: whether TLS came about. It trusts nothing, so a listener that answers shows the one certificate it made for itself. */
 const reaches = port => new Promise(done => {
-  const socket = tls.connect({ host: ADDRESS, port, rejectUnauthorized: false });
-  socket.once('secureConnect', () => {
-    socket.destroy();
-    done(true);
-  });
-  socket.once('error', () => done(false));
+  const socket = tls.connect({ host: ADDRESS, port });
+  socket.once('error', problem => done(problem.code === 'DEPTH_ZERO_SELF_SIGNED_CERT'));
   socket.once('close', () => done(false));
 });
 
 /** Joins a phone, and answers its key. */
-const joinPhone = (port, code, person = 'Maya') => new Promise((done, failed) => {
-  const body = JSON.stringify({ person, phone: 'Pixel', code });
-  const host = `${ADDRESS}:${port}`;
-  const request = https.request({ host: ADDRESS, port, path: '/join', method: 'POST', rejectUnauthorized: false, agent: false,
-    headers: { Host: host, Origin: `https://${host}`, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, response => {
-    response.resume().on('end', () => done({ status: response.statusCode, cookie: response.headers['set-cookie']?.[0] }));
+const joinPhone = async (port, certificate, code = CODE, person = 'Maya') => {
+  const ca = await caOf(certificate);
+  return new Promise((done, failed) => {
+    const body = JSON.stringify({ person, phone: 'Pixel', code });
+    const host = `${ADDRESS}:${port}`;
+    const request = https.request({ host: ADDRESS, port, path: '/join', method: 'POST', ca, agent: false,
+      headers: { Host: host, Origin: `https://${host}`, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, response => {
+      response.resume().on('end', () => done({ status: response.statusCode, cookie: response.headers['set-cookie']?.[0] }));
+    });
+    request.on('error', failed);
+    request.end(body);
   });
-  request.on('error', failed);
-  request.end(body);
-});
+};
+
+/** A phone's open connection, and the promise of its end: a reset is an end as a close is. */
+async function connected(port, certificate) {
+  const socket = tls.connect({ host: ADDRESS, port, ca: await caOf(certificate) });
+  const gone = new Promise(done => socket.once('close', done));
+  await comes(once(socket, 'secureConnect'), 'a phone is connected');
+  socket.on('error', () => {});
+  return { socket, gone };
+}
 
 const isClosedFor = (access, why) => access.listening() === undefined && access.status().why === why;
 
 test('M3: only on opens the room: a network that comes after an on with none opens nothing, and a phone.on file does nothing', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const folder = folderNow();
-  writeFileSync(join(folder, 'phone.on'), '');
+  writeFileSync(join(folder, 'phone.on'), 'x');
   const { access, held } = await serve({ network: { refused: 'adapter' }, on: false, folder });
   t.mock.timers.tick(RECHECK_MS);
   assert.deepEqual(access.status(), { isOn: false, oneNetwork: true, phones: [] });
@@ -249,22 +261,20 @@ test('M3: only on opens the room: a network that comes after an on with none ope
   assert.ok(isClosedFor(access, 'moved'));
   await access.on();
   assert.ok(access.listening());
-  assert.equal(statSync(join(folder, 'phone.on')).size, 0, 'neither read nor written');
+  await access.off();
+  assert.equal(readFileSync(join(folder, 'phone.on'), 'utf8'), 'x', 'neither read, written nor deleted');
 });
 
 test('M4: when any part of the place changes, the listener and its sockets close at the next check; back there, it goes on with the same code and certificate', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const { access, port, held } = await serve();
+  const { access, port, held, certificate } = await serve();
   const code = access.joinCode();
   const { sha256 } = access.status();
   assert.match(sha256, /^[0-9a-f]{64}$/);
   const changes = [{ interface: 'en1' }, { address: '127.0.0.9' }, { prefix: 24 }, { router: '192.0.2.2' }, { hardware: '0a:1b:2c:3d:4e:60' }, { hardware: undefined }];
   for (const change of changes) {
-    const socket = tls.connect({ host: ADDRESS, port, rejectUnauthorized: false });
-    socket.on('error', () => {});
-    await comes(once(socket, 'secureConnect'), 'a phone is connected');
+    const { gone } = await connected(port, certificate);
     held.network = { address: change.address ?? ADDRESS, place: { ...HOME, ...change } };
-    const gone = once(socket, 'close');
     t.mock.timers.tick(RECHECK_MS);
     await comes(gone, 'its socket closes');
     await until(() => isClosedFor(access, 'moved'), `closed after ${Object.keys(change)}`);
@@ -275,11 +285,15 @@ test('M4: when any part of the place changes, the listener and its sockets close
     assert.equal(access.joinCode(), code);
     assert.equal(access.status().sha256, sha256);
   }
-  // The same address on another network: an on there takes that place, with a certificate of its own.
+  // The same address on another network: an on there takes that place, with a certificate of its own and nobody joined.
+  await joinPhone(port, certificate, code);
+  assert.equal(access.status().phones.length, 1);
   held.network = at({ ...HOME, hardware: '0a:1b:2c:3d:4e:60' });
   await access.on();
   assert.ok(access.listening());
+  assert.deepEqual(access.status().phones, [], 'who joined on the first network joins again with the new code');
   const second = access.status().sha256;
+  assert.match(second, /^[0-9a-f]{64}$/);
   assert.notEqual(second, sha256);
   await access.on();
   assert.equal(access.status().sha256, second, 'an on at the same place keeps it');
@@ -314,6 +328,39 @@ test('M5: a read held while the computer sleeps opens nothing; a fresh read does
   await until(() => access.listening(), 'the fresh read opens it');
 });
 
+test('M5: a sleep while an on takes the lock, or while the certificate is made, opens nothing until a fresh read', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  // The look comes first after the wake, and sets the clock of the last look.
+  const sleep = held => {
+    held.now += 60 * 1000;
+    t.mock.timers.tick(LOOK_MS);
+  };
+  let onTake, onMake;
+  const made = openMemoryCertificate();
+  const { access, held } = await serve({
+    on: false,
+    lock: { take: async () => (onTake?.(), true), holds: () => true, elsewhere: () => false, release() {} },
+    certificate: { ...made, make: async network => (onMake?.(), made.make(network)) },
+  });
+  for (const during of ['the lock', 'the certificate']) {
+    const { next } = gates(held);
+    const sleepOnce = () => {
+      onTake = onMake = undefined;
+      sleep(held);
+    };
+    if (during === 'the lock') onTake = sleepOnce;
+    else onMake = sleepOnce;
+    const on = access.on();
+    (await next())();
+    await on;
+    assert.equal(access.listening(), undefined, during);
+    (await next())();
+    await until(() => access.listening(), 'the fresh read opens it');
+    held.gate = undefined;
+    await access.off();
+  }
+});
+
 test('M5: an on whose read was held through a sleep keeps no place', async () => {
   const { access, held } = await serve({ on: false });
   const { next } = gates(held);
@@ -327,7 +374,8 @@ test('M5: an on whose read was held through a sleep keeps no place', async () =>
   assert.ok(isClosedFor(access, 'moved'), 'nobody knows on which network it was pressed');
 });
 
-test('M5: after a sleep a connection that comes before the look is closed before TLS; the same network opens the room again', async () => {
+test('M5: after a sleep a connection that comes before the look is closed before TLS; the same network opens the room again', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held } = await serve();
   assert.equal(await reaches(port), true);
   const { next } = gates(held);
@@ -340,9 +388,17 @@ test('M5: after a sleep a connection that comes before the look is closed before
   await until(() => access.listening(), 'the same network opens it again');
 });
 
-test('M5: the 2-second look notices a sleep and closes the room at once', async t => {
+test('M5: the 2-second look notices a sleep and closes the room at once, and takes time that passes as usual for none', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const { access, held } = await serve();
+  const { access, port, held, certificate } = await serve();
+  const { socket } = await connected(port, certificate);
+  for (let passed = 0; passed < RECHECK_MS + LOOK_MS; passed += LOOK_MS) {
+    held.now += LOOK_MS;
+    t.mock.timers.tick(LOOK_MS);
+    assert.ok(access.listening(), 'it goes on');
+  }
+  assert.equal(await reaches(port), true);
+  assert.equal(socket.destroyed, false, 'and so does who is connected');
   const { next } = gates(held);
   held.now += 11 * 1000;
   t.mock.timers.tick(LOOK_MS);
@@ -373,6 +429,9 @@ test('M5: with no hardware address on reads for 3 seconds, then opens; a refusal
     await turnOn();
     assert.ok(held.reads - reads > 2, 'it asks again while the hardware address is missing');
     assert.ok(access.listening(), what);
+    const first = access.status().sha256;
+    await turnOn();
+    assert.notEqual(access.status().sha256, first, 'nobody can tell that it is the same network');
     await looks();
     assert.ok(access.listening(), 'while the place is the same it goes on');
     await end();
@@ -428,7 +487,7 @@ test('M8: no file holds the key, the certificate or a detail of the router, thro
   };
   await note();
   isClean('on');
-  assert.match((await joinPhone(port, CODE)).cookie, new RegExp(`^${COOKIE}=`));
+  assert.match((await joinPhone(port, certificate)).cookie, new RegExp(`^${COOKIE}=`));
   assert.ok(textOf(folder).includes('Maya'));
   isClean('a join');
   const first = access.status().sha256;
@@ -450,7 +509,7 @@ test('M8: no file holds the key, the certificate or a detail of the router, thro
 
 test('M8: the end of the room\'s host leaves no joined phone, and neither does its start after a crash, unless another host holds the lock', async () => {
   const { access, port, folder, certificate } = await serve();
-  await joinPhone(port, CODE);
+  await joinPhone(port, certificate);
   access.mark(access.status().phones[0].id, true);
   access.close();
   assert.deepEqual(openPhoneStore(folder).list(), [], 'the owner\'s own phone too');
@@ -463,8 +522,13 @@ test('M8: the end of the room\'s host leaves no joined phone, and neither does i
   other.access.close();
   assert.equal(openPhoneStore(folder).list().length, 1);
   rmSync(join(folder, HOST_LOCK));
-  await serve({ folder, on: false });
+  (await serve({ folder, on: false })).access.close();
   assert.deepEqual(openPhoneStore(folder).list(), []);
+  // A list that could not be read was set aside, with its names and addresses: it goes too.
+  rmSync(join(folder, PHONES_FILE), { force: true });
+  writeFileSync(join(folder, BAD_FILE), 'Sam');
+  await serve({ folder, on: false });
+  assert.equal(existsSync(join(folder, BAD_FILE)), false);
 });
 
 // --- both hosts ---
@@ -501,7 +565,6 @@ test('M9: in the Brigade service the room opens with the certificate made in mem
     assert.equal(answers[0].oneNetwork, true);
     assert.equal(answers[1].link, `https://${ADDRESS}:${port}/`);
     assert.equal(await reaches(port), true);
-    await joinPhone(port, CODE);
     assert.ok(existsSync(phoneFile(folder)));
     held.network = at({ ...HOME, router: '192.0.2.2' });
     answers.push(await mod({ renew: {} }));
@@ -511,9 +574,22 @@ test('M9: in the Brigade service the room opens with the certificate made in mem
   } finally {
     await close();
   }
-  assert.equal(existsSync(phoneFile(folder)), false, 'M8: the end of the service takes the band with it');
-  assert.deepEqual(openPhoneStore(folder).list(), []);
   assert.ok(!existsSync(join(folder, 'phone.on')));
+});
+
+test('M8: the end of the service takes the band and who joined with it', async () => {
+  const certificate = openMemoryCertificate();
+  const { folder, port, mod, close } = await service({ phone: { oneNetwork: true, certificate } });
+  try {
+    await mod({ on: {} });
+    await joinPhone(port, certificate);
+    assert.equal(openPhoneStore(folder).list().length, 1);
+    assert.ok(existsSync(phoneFile(folder)));
+  } finally {
+    await close();
+  }
+  assert.equal(existsSync(phoneFile(folder)), false);
+  assert.deepEqual(openPhoneStore(folder).list(), []);
 });
 
 test('M8: a service\'s start clears the band that a crash left, but not while another host holds the lock; one whose switch is off leaves another\'s band', async () => {
@@ -578,10 +654,31 @@ test('M9, M10: each host holds to one network on macOS and Linux, and not on Win
   } finally {
     await room.close();
   }
+  // As on Windows: no such word, and the certificate is the one that Windows makes and keeps in files, which erase takes.
   const windows = await voiceRoom({ oneNetwork: false });
+  writeFileSync(join(windows.folder, PASS_BLOB), 'x');
   try {
     assert.deepEqual(await windows.room.multiplayer({}), { isOn: false, joined: [] });
+    await windows.room.access().erase();
+    assert.equal(existsSync(join(windows.folder, PASS_BLOB)), false);
   } finally {
     await windows.room.close();
   }
+  const other = await service({ phone: { oneNetwork: false } });
+  writeFileSync(join(other.folder, PASS_BLOB), 'x');
+  try {
+    await other.mod({ erase: {} });
+    assert.equal(existsSync(join(other.folder, PASS_BLOB)), false);
+  } finally {
+    await other.close();
+  }
+});
+
+test('M10: as on Windows, a sleep closes nothing', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { access, port, held } = await serve({ oneNetwork: false });
+  held.now += 60 * 1000;
+  t.mock.timers.tick(LOOK_MS);
+  assert.ok(access.listening());
+  assert.equal(await reaches(port), true);
 });
