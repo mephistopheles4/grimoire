@@ -30,7 +30,8 @@
 // from scanner output, and a plain object keyed by `constructor` or
 // `__proto__` answers a question nobody asked.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const ALLOWANCES = '.skillspector-allowances.json';
 
@@ -292,6 +293,19 @@ export function checkAgainstTree(allowances, { isSkill, hasFile }) {
     if (!hasFile(r.skill, r.target)) problems.push(`${at}: ${skillHome(r.skill)}/${r.target} does not exist`);
   });
   return problems;
+}
+
+// Rule 7b of scripts/check.mjs, but for the notice of what changed: the allowance file in this tree, with every problem of
+// its format and of the files it names.
+export function heldAllowances(root) {
+  const read = readAllowances(join(root, ALLOWANCES));
+  if (!read.value) return read;
+  const skillDir = s => join(root, 'skills', s);
+  const problems = checkAgainstTree(read.value, {
+    isSkill: s => existsSync(join(skillDir(s), 'SKILL.md')),
+    hasFile: (s, p) => statSync(join(skillDir(s), ...p.split('/')), { throwIfNoEntry: false })?.isFile() ?? false,
+  });
+  return { value: read.value, problems: [...read.problems, ...problems] };
 }
 
 // What changed against the base: entries added, removed or with changed

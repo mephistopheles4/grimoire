@@ -15,7 +15,11 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mjs';
-import { allowancesName, tree, assertPasses, assertFails, checkIn, repo } from './check-fixture.mjs';
+import { allowancesName, tree, assertPasses, checkIn, repo, calls } from './check-fixture.mjs';
+import { heldAllowances } from '../scripts/lib/skillspector-allowances.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { passes, fails } = calls(root => heldAllowances(root).problems);
 
 const allowancesIn = dir => join(dir, allowancesName);
 const readAllowance = dir => JSON.parse(readFileSync(allowancesIn(dir), 'utf8'));
@@ -37,26 +41,26 @@ test('the allowance as shipped passes', () => {
 test('a missing allowance file fails rather than reading as empty', () => {
   const dir = tree();
   rmSync(allowancesIn(dir));
-  assertFails(dir, /cannot read \.skillspector-allowances\.json: ENOENT/);
+  fails(dir, /cannot read \.skillspector-allowances\.json: ENOENT/);
 });
 
 test('an allowance with empty lists passes, so the file can outlive its entries', () => {
   const dir = tree();
   writeAllowance(dir, { version: 1, exceptions: [], references: [] });
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a file not in canonical form fails', () => {
   const dir = tree();
   writeFileSync(allowancesIn(dir), JSON.stringify(readAllowance(dir)));
-  assertFails(dir, /not in canonical form/);
+  fails(dir, /not in canonical form/);
 });
 
 test('a repeated key fails, though JSON.parse would keep the last one', () => {
   const dir = tree();
   const text = readFileSync(allowancesIn(dir), 'utf8');
   writeFileSync(allowancesIn(dir), text.replace('"version": 1,', '"version": 1,\n  "version": 1,'));
-  assertFails(dir, /not in canonical form[^\n]*repeated key/);
+  fails(dir, /not in canonical form[^\n]*repeated key/);
 });
 
 test('an unknown key fails, at every level', () => {
@@ -70,7 +74,7 @@ test('an unknown key fails, at every level', () => {
   for (const [change, pattern] of cases) {
     const dir = tree();
     edit(dir, change);
-    assertFails(dir, pattern);
+    fails(dir, pattern);
   }
 });
 
@@ -79,7 +83,7 @@ test('a version other than 1 fails', () => {
   edit(dir, a => {
     a.version = 2;
   });
-  assertFails(dir, /"version" must be 1/);
+  fails(dir, /"version" must be 1/);
 });
 
 test('a reason code outside the two fails', () => {
@@ -87,7 +91,7 @@ test('a reason code outside the two fails', () => {
   edit(dir, a => {
     a.exceptions[0].reason_code = 'runtime_limit';
   });
-  assertFails(dir, /"reason_code" "runtime_limit" is not one of static_parse_limit, obfuscated_instruction_text/);
+  fails(dir, /"reason_code" "runtime_limit" is not one of static_parse_limit, obfuscated_instruction_text/);
 });
 
 test('an empty, unsorted or repeating list of checks fails', () => {
@@ -101,7 +105,7 @@ test('an empty, unsorted or repeating list of checks fails', () => {
     edit(dir, a => {
       a.exceptions[0].analyzers = analyzers;
     });
-    assertFails(dir, pattern);
+    fails(dir, pattern);
   }
 });
 
@@ -111,7 +115,7 @@ test('a count that is not a positive whole number fails', () => {
     edit(dir, a => {
       a.references[0].count = count;
     });
-    assertFails(dir, /"count" must be a positive whole number/);
+    fails(dir, /"count" must be a positive whole number/);
   }
 });
 
@@ -121,7 +125,7 @@ test('a skill with no SKILL.md fails', () => {
     // exceptions[0] is a file references point at, so it would fail twice.
     a.exceptions[1].skill = 'no-such-skill';
   });
-  assertFails(dir, /skills\/no-such-skill\/ has no SKILL\.md/);
+  fails(dir, /skills\/no-such-skill\/ has no SKILL\.md/);
 });
 
 test('a path, from or target that does not exist fails', () => {
@@ -129,12 +133,12 @@ test('a path, from or target that does not exist fails', () => {
   edit(dir, a => {
     a.exceptions[1].path = 'no-such-file.mjs';
   });
-  assertFails(dir, /no-such-file\.mjs does not exist/);
+  fails(dir, /no-such-file\.mjs does not exist/);
   const dir2 = tree();
   edit(dir2, a => {
     a.references[0].from = 'NO-SUCH.md';
   });
-  assertFails(dir2, /NO-SUCH\.md does not exist/);
+  fails(dir2, /NO-SUCH\.md does not exist/);
 });
 
 test('a path not written relative to the skill fails', () => {
@@ -143,7 +147,7 @@ test('a path not written relative to the skill fails', () => {
     edit(dir, a => {
       a.exceptions[0].path = path;
     });
-    assertFails(dir, /"path" must be relative to the skill/);
+    fails(dir, /"path" must be relative to the skill/);
   }
 });
 
@@ -152,7 +156,7 @@ test('a duplicate exception fails', () => {
   edit(dir, a => {
     a.exceptions.push({ ...a.exceptions[0], reason: 'A second reason for the same entry.' });
   });
-  assertFails(dir, /repeats exceptions\[0\] \(same skill, path and reason code\)/);
+  fails(dir, /repeats exceptions\[0\] \(same skill, path and reason code\)/);
 });
 
 test('a duplicate reference fails', () => {
@@ -160,7 +164,7 @@ test('a duplicate reference fails', () => {
   edit(dir, a => {
     a.references.push({ ...a.references[0] });
   });
-  assertFails(dir, /repeats references\[0\] \(same skill, from and target\)/);
+  fails(dir, /repeats references\[0\] \(same skill, from and target\)/);
 });
 
 test('an empty or placeholder reason fails', () => {
@@ -169,7 +173,7 @@ test('an empty or placeholder reason fails', () => {
     edit(dir, a => {
       a.exceptions[0].reason = reason;
     });
-    assertFails(dir, /"reason" must be a sentence a stranger can read/);
+    fails(dir, /"reason" must be a sentence a stranger can read/);
   }
 });
 
@@ -178,7 +182,7 @@ test('a reference to a target with no exception entry fails', () => {
   edit(dir, a => {
     a.references[0].target = 'SKILL.md';
   });
-  assertFails(dir, /target "SKILL\.md" in "eagle-eye" has no exception entry/);
+  fails(dir, /target "SKILL\.md" in "eagle-eye" has no exception entry/);
 });
 
 // An accepted file edited, against a base that holds its entry. No pin: the
@@ -198,7 +202,7 @@ test('an entry that still carries a content hash fails', () => {
   edit(dir, a => {
     a.exceptions[0].sha256 = 'a'.repeat(64);
   });
-  assertFails(dir, /exceptions\[0\] must have exactly the keys skill, path, reason_code, analyzers, reason/);
+  fails(dir, /exceptions\[0\] must have exactly the keys skill, path, reason_code, analyzers, reason/);
 });
 
 test('the check and the gate refuse the same malformed file', () => {
@@ -206,7 +210,7 @@ test('the check and the gate refuse the same malformed file', () => {
   edit(dir, a => {
     a.exceptions[0].reason_code = 'runtime_limit';
   });
-  assertFails(dir, /is not one of/);
+  fails(dir, /is not one of/);
   // The allowance file stands in for the report too. Any JSON object gets past
   // the gate's report check, and the allowance is read before the report is
   // judged, so the run is refused on the allowance alone.
@@ -276,7 +280,7 @@ test('an entry names one directory under skills/, so <plugin>/<name> and anythin
     edit(dir, a => {
       lastOf(a, incantation).skill = name;
     });
-    assertFails(dir, /"skill" must be one directory name under skills\//);
+    fails(dir, /"skill" must be one directory name under skills\//);
   }
 });
 
@@ -285,5 +289,33 @@ test('an entry for a skill with no SKILL.md fails, and says where it looked', ()
   edit(dir, a => {
     for (const x of [...a.exceptions, ...a.references]) if (x.skill === incantation) x.skill = 'missing';
   });
-  assertFails(dir, /skills\/missing\/ has no SKILL\.md/);
+  fails(dir, /skills\/missing\/ has no SKILL\.md/);
+});
+
+test('each field of a reference is held to its shape, and its files to the tree', () => {
+  const dir = tree();
+  const good = readAllowance(dir);
+  const bad = change => {
+    const a = structuredClone(good);
+    // A reference's target needs an exception of its own, so the two stay in step.
+    a.references = [{ skill: 'unsealed-fixture', from: 'SKILL.md', target: 'SKILL.md', count: 1 }];
+    change(a);
+    const [r] = [a.references].flat();
+    if (Array.isArray(a.exceptions)) a.exceptions = [{ ...good.exceptions[0], skill: r.skill ?? 'unsealed-fixture', path: r.target ?? 'SKILL.md' }];
+    writeAllowance(dir, a);
+  };
+  bad(() => {});
+  passes(dir);
+  for (const [change, says] of [
+    [a => (a.exceptions = {}), /"exceptions" must be a list/],
+    [a => (a.references = {}), /"references" must be a list/],
+    [a => (a.references[0].skill = 'a/b'), /references\[0\]: "skill" must be one directory name/],
+    [a => (a.references[0].from = '../x.md'), /references\[0\]: "from" must be relative to the skill/],
+    [a => (a.references[0].target = '../x.md'), /references\[0\]: "target" must be relative to the skill/],
+    [a => (a.references[0].skill = 'no-such-skill'), /references\[0\] .*no-such-skill\/ has no SKILL\.md/],
+    [a => (a.references[0].target = 'gone.md'), /references\[0\] .*\/gone\.md does not exist/],
+  ]) {
+    bad(change);
+    fails(dir, says);
+  }
 });

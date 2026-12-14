@@ -7,7 +7,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, readJson, writeJson, assertPasses, assertFails, fixturePlugin, repo, baselineName } from './check-fixture.mjs';
+import { tree, readJson, writeJson, assertPasses, assertFails, fixturePlugin, repo, baselineName, calls } from './check-fixture.mjs';
+import { manifestProblems } from '../scripts/lib/manifests.mjs';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
+import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
+import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
+import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';
+import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
+import { baselineProblems } from '../scripts/lib/baselines.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { passes, fails } = calls(manifestProblems, loadSurfaceProblems, modCodeProblems, fixedPathProblems, skillFileProblems, textShapeProblems, dependencyProblems, baselineProblems);
 
 const market = dir => join(dir, '.claude-plugin', 'marketplace.json');
 const pluginManifest = base => join(base, '.claude-plugin', 'plugin.json');
@@ -27,7 +38,7 @@ test('a second entry whose source is outside ./plugins/<name> fails', () => {
   const m = readJson(market(dir));
   m.plugins.find(p => p.name === 'fixture-plugin').source = './skills';
   writeJson(market(dir), m);
-  assertFails(dir, /"fixture-plugin": source is ".\/skills"; a plugin other than the root one must be at "\.\/plugins\/fixture-plugin"/);
+  fails(dir, /"fixture-plugin": source is ".\/skills"; a plugin other than the root one must be at "\.\/plugins\/fixture-plugin"/);
 });
 
 test('a second entry whose source climbs out of plugins/ fails', () => {
@@ -36,21 +47,21 @@ test('a second entry whose source climbs out of plugins/ fails', () => {
   const m = readJson(market(dir));
   m.plugins.find(p => p.name === 'fixture-plugin').source = './plugins/../skills';
   writeJson(market(dir), m);
-  assertFails(dir, /a plugin other than the root one must be at/);
+  fails(dir, /a plugin other than the root one must be at/);
 });
 
 test('a second entry whose folder has no manifest fails', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   writeFileSync(pluginManifest(base), 'not json');
-  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json is missing or is not JSON/);
+  fails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json is missing or is not JSON/);
 });
 
 test('a second entry whose folder is missing altogether fails', () => {
   const dir = tree();
   fixturePlugin(dir);
   rmSync(join(dir, 'plugins', 'fixture-plugin'), { recursive: true });
-  assertFails(dir, /marketplace\.json "fixture-plugin" points at a folder with no manifest/);
+  fails(dir, /marketplace\.json "fixture-plugin" points at a folder with no manifest/);
 });
 
 test('a second entry whose name is not a plugin folder name fails', () => {
@@ -59,14 +70,14 @@ test('a second entry whose name is not a plugin folder name fails', () => {
   const m = readJson(market(dir));
   m.plugins.find(p => p.name === 'fixture-plugin').name = 'Bad_Name';
   writeJson(market(dir), m);
-  assertFails(dir, /a plugin's name holds lowercase letters, digits and hyphens only/);
+  fails(dir, /a plugin's name holds lowercase letters, digits and hyphens only/);
 });
 
 test('a second entry that names a different plugin than its manifest fails', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   writeJson(pluginManifest(base), { ...readJson(pluginManifest(base)), name: 'someone-else' });
-  assertFails(dir, /"fixture-plugin" points at plugins\/fixture-plugin, whose manifest calls the plugin "someone-else"/);
+  fails(dir, /"fixture-plugin" points at plugins\/fixture-plugin, whose manifest calls the plugin "someone-else"/);
 });
 
 test('a second entry that carries a version fails', () => {
@@ -75,7 +86,7 @@ test('a second entry that carries a version fails', () => {
   const m = readJson(market(dir));
   m.plugins.find(p => p.name === 'fixture-plugin').version = '9.9.9';
   writeJson(market(dir), m);
-  assertFails(dir, /"fixture-plugin": drop "version"/);
+  fails(dir, /"fixture-plugin": drop "version"/);
 });
 
 test('the entry named like the root plugin names the release, not a folder under plugins/', () => {
@@ -84,13 +95,13 @@ test('the entry named like the root plugin names the release, not a folder under
   const m = readJson(market(dir));
   m.plugins[0].source = './plugins/grimoire';
   writeJson(market(dir), m);
-  assertFails(dir, /"grimoire": source is \.\/plugins\/grimoire, and installs follow the latest release/);
+  fails(dir, /"grimoire": source is \.\/plugins\/grimoire, and installs follow the latest release/);
 });
 
 test('a plugins/<name> folder with no manifest fails, listed or not', () => {
   const dir = tree();
   mkdirSync(join(dir, 'plugins', 'orphan', 'skills'), { recursive: true });
-  assertFails(dir, /plugins\/orphan\/\.claude-plugin\/plugin\.json is missing or is not JSON/);
+  fails(dir, /plugins\/orphan\/\.claude-plugin\/plugin\.json is missing or is not JSON/);
 });
 
 // Rules 6b and 6c, the load roots and the manifest keys.
@@ -99,14 +110,14 @@ test('a commands folder in a plugin fails, as it does at the root', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   mkdirSync(join(base, 'commands'));
-  assertFails(dir, /plugins\/fixture-plugin\/commands\/ in the plugin is a place the engine loads \(commands\)/);
+  fails(dir, /plugins\/fixture-plugin\/commands\/ in the plugin is a place the engine loads \(commands\)/);
 });
 
 test('a hooks folder in a plugin fails, since the engine loads hooks/hooks.json there', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   mkdirSync(join(base, 'hooks'));
-  assertFails(dir, /plugins\/fixture-plugin\/hooks\/ in the plugin is a place the engine loads \(hooks\)/);
+  fails(dir, /plugins\/fixture-plugin\/hooks\/ in the plugin is a place the engine loads \(hooks\)/);
 });
 
 test('a load root in a plugin fails in another case too', () => {
@@ -115,16 +126,16 @@ test('a load root in a plugin fails in another case too', () => {
   writeFileSync(join(base, '.MCP.json'), '{}');
   // On a disk that folds case this is the same file as .mcp.json, and the
   // message still names the root it matched.
-  assertFails(dir, /plugins\/fixture-plugin\/\.MCP\.json in the plugin is a place the engine loads/);
+  fails(dir, /plugins\/fixture-plugin\/\.MCP\.json in the plugin is a place the engine loads/);
 });
 
 test('a manifest key outside the allow-list fails in a plugin, hooks and types included', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   writeJson(pluginManifest(base), { ...readJson(pluginManifest(base)), hooks: './hooks.json', commands: './c', types: './t.d.ts' });
-  const r = assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json holds "hooks"/);
-  assert.match(r.stderr, /plugin\.json holds "commands"/);
-  assert.match(r.stderr, /plugin\.json holds "types"/);
+  const r = fails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json holds "hooks"/);
+  assert.match(r, /plugin\.json holds "commands"/);
+  assert.match(r, /plugin\.json holds "types"/);
 });
 
 test('a plugin manifest with no version fails', () => {
@@ -132,7 +143,7 @@ test('a plugin manifest with no version fails', () => {
   const base = fixturePlugin(dir);
   const { version, ...rest } = readJson(pluginManifest(base));
   writeJson(pluginManifest(base), rest);
-  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json has no version/);
+  fails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json has no version/);
 });
 
 test('a plugin folder spelled like skills/ in another case fails', () => {
@@ -142,7 +153,7 @@ test('a plugin folder spelled like skills/ in another case fails', () => {
   // rule is the only thing that fires.
   rmSync(join(base, 'skills'), { recursive: true });
   mkdirSync(join(base, 'Skills'));
-  assertFails(dir, /plugins\/fixture-plugin\/Skills\/ in the plugin is skills\/ in another case/);
+  fails(dir, /plugins\/fixture-plugin\/Skills\/ in the plugin is skills\/ in another case/);
 });
 
 test('a plugin manifest spelled in another case fails', () => {
@@ -156,7 +167,7 @@ test('a plugin manifest spelled in another case fails', () => {
   rmSync(manifest);
   copyFileSync(temp, join(base, '.claude-plugin', 'Plugin.json'));
   rmSync(temp);
-  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/Plugin\.json is \.claude-plugin\/plugin\.json in another case/);
+  fails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/Plugin\.json is \.claude-plugin\/plugin\.json in another case/);
 });
 
 test('a plugin manifest spelled in another case beside the real one fails, in a second, unlisted plugin too', () => {
@@ -171,21 +182,21 @@ test('a plugin manifest spelled in another case beside the real one fails, in a 
   // The long s upper-cases to S, so the twin sits beside plugin.json on a disk
   // that folds case too.
   writeFileSync(join(base, '.claude-plugin', 'plugin.j\u{17F}on'), '{}\n');
-  assertFails(dir, /plugins\/unlisted-plugin\/\.claude-plugin\/plugin\.j\u{17F}on is \.claude-plugin\/plugin\.json in another case/u);
+  fails(dir, /plugins\/unlisted-plugin\/\.claude-plugin\/plugin\.j\u{17F}on is \.claude-plugin\/plugin\.json in another case/u);
 });
 
 test('plugins/ at the root spelled in another case fails', () => {
   const dir = tree();
   rmSync(join(dir, 'plugins'), { recursive: true, force: true });
   mkdirSync(join(dir, 'Plugins'));
-  assertFails(dir, /Plugins\/ at the root is plugins\/ in another case/);
+  fails(dir, /Plugins\/ at the root is plugins\/ in another case/);
 });
 
 test('a skill directory in a plugin with no SKILL.md fails', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   mkdirSync(join(base, 'skills', 'empty'));
-  assertFails(dir, /plugins\/fixture-plugin\/skills\/empty\/ has no SKILL\.md/);
+  fails(dir, /plugins\/fixture-plugin\/skills\/empty\/ has no SKILL\.md/);
 });
 
 // Rules 2 and 2c, fixed paths and hidden characters.
@@ -194,7 +205,7 @@ test('a fixed home path in a plugin skill fails', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   appendFileSync(skillFile(base), '\nSee ~/.claude/skills/ for the file.\n');
-  assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/SKILL\.md:\d+ holds a fixed path/);
+  fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/SKILL\.md:\d+ holds a fixed path/);
 });
 
 test('a fixed home path in a plugin script and its README fails', () => {
@@ -203,8 +214,8 @@ test('a fixed home path in a plugin script and its README fails', () => {
   mkdirSync(join(base, 'skills', 'fixture-plugin', 'scripts'));
   writeFileSync(join(base, 'skills', 'fixture-plugin', 'scripts', 'a.mjs'), "export const p = '/home/someone/x';\n");
   writeFileSync(join(base, 'README.md'), 'Run it from /home/someone/x.\n');
-  const r = assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 holds a fixed path/);
-  assert.match(r.stderr, /plugins\/fixture-plugin\/README\.md:1 holds a fixed path/);
+  const r = fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 holds a fixed path/);
+  assert.match(r, /plugins\/fixture-plugin\/README\.md:1 holds a fixed path/);
 });
 
 test('a hidden character in a plugin file fails, scripts and README included', () => {
@@ -213,22 +224,22 @@ test('a hidden character in a plugin file fails, scripts and README included', (
   mkdirSync(join(base, 'skills', 'fixture-plugin', 'scripts'));
   writeFileSync(join(base, 'skills', 'fixture-plugin', 'scripts', 'a.mjs'), 'export const a = 1;​\n');
   writeFileSync(join(base, 'README.md'), 'Read me‮.\n');
-  const r = assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 holds U\+200B/);
-  assert.match(r.stderr, /plugins\/fixture-plugin\/README\.md:1 holds U\+202E/);
+  const r = fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 holds U\+200B/);
+  assert.match(r, /plugins\/fixture-plugin\/README\.md:1 holds U\+202E/);
 });
 
 test('a frontmatter key off the allow-list fails in a plugin skill', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   writeFileSync(skillFile(base), '---\nname: fixture-plugin\ndescription: x\nhooks: y\n---\n\n# Fixture\n');
-  assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/SKILL\.md:4 has the frontmatter key "hooks"/);
+  fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/SKILL\.md:4 has the frontmatter key "hooks"/);
 });
 
 test('a bare fence in a plugin README fails', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   writeFileSync(join(base, 'README.md'), '# Fixture\n\n```\nbare\n```\n');
-  assertFails(dir, /plugins\/fixture-plugin\/README\.md:3 opens a code fence with no language/);
+  fails(dir, /plugins\/fixture-plugin\/README\.md:3 opens a code fence with no language/);
 });
 
 test('a dependency import in a plugin script fails', () => {
@@ -236,7 +247,7 @@ test('a dependency import in a plugin script fails', () => {
   const base = fixturePlugin(dir);
   mkdirSync(join(base, 'skills', 'fixture-plugin', 'scripts'));
   writeFileSync(join(base, 'skills', 'fixture-plugin', 'scripts', 'a.mjs'), `import x from ${"'"}left-pad${"'"};\n`);
-  assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 imports "left-pad"/);
+  fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 imports "left-pad"/);
 });
 
 // Rule 5, a branch leaves the plugin's own version alone (checks-and-release C12).
@@ -277,7 +288,7 @@ test('a plugin skill baseline that suppresses a rule the root does not fails', (
   const dir = tree();
   const base = fixturePlugin(dir);
   writeFileSync(join(base, 'skills', 'fixture-plugin', baselineName), 'version: 2\nfingerprints: []\n\nrules:\n  - rule_id: "NOT-AT-ROOT"\n    reason: "x"\n');
-  assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/\.skillspector-baseline\.yaml:\d+: NOT-AT-ROOT is suppressed here and not at the repository root/);
+  fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/\.skillspector-baseline\.yaml:\d+: NOT-AT-ROOT is suppressed here and not at the repository root/);
 });
 
 test('a plugin skill baseline that agrees with the root passes, and one with another reason fails', () => {
@@ -287,10 +298,10 @@ test('a plugin skill baseline that agrees with the root passes, and one with ano
   copyFileSync(join(dir, 'skills', 'eagle-eye', baselineName), mine);
   // Control: the copy of a real skill baseline agrees with the root's, so the
   // failure below comes from the changed reason and from nothing else.
-  assertPasses(dir);
+  passes(dir);
   const text = readFileSync(mine, 'utf8');
   writeFileSync(mine, text.replace(/(reason: ")/, '$1A different reason. '));
-  assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/\.skillspector-baseline\.yaml:\d+: \S+ gives a different reason here than/);
+  fails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/\.skillspector-baseline\.yaml:\d+: \S+ gives a different reason here than/);
 });
 
 test('two paths under a plugin skill that differ only in case fail', t => {

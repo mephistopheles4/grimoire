@@ -86,7 +86,7 @@ the full comparison).
 The only references to `.gemini` in code are the owner's local trust lists in
 `brigade/service/trust.ts` (which hand back folder paths alone, never sign-in
 data), the install-folder check in `brigade/service/names.ts`, and the
-`.gemini-plugin` load-surface entry in `scripts/check.mjs`.
+`.gemini-plugin` entry in `scripts/lib/load-surface.mjs`.
 
 `tests/antigravity-only-agy.test.mjs` enforces this rule across every non-test
 code file in the repository.
