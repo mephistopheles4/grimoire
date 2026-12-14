@@ -141,6 +141,10 @@ export const INBOX_SAYS = {
   leadCapped: (id: string) => `held: Brigade lead ${id} has been handed as many messages from members this hour as the cap allows. It gets the message once one leaves the hour.`,
   /** Told to a member's lead once in a turn of the member's, when a message has waited in it for `LATE_MS` (GRIM-452). */
   late: (name: string, n: number, since: string) => `${name} has not taken ${n === 1 ? 'a message' : `${n} messages`} for over 15 minutes: its turn under way began at ${since} and has not ended. If it works on, they go out when it is idle next. If its turn is over, interrupt it; when that clears nothing, stop it and resume it.`,
+  /** Told to a member's lead by the service's monitor, which does nothing to the member (brigade-service C105 to C107). */
+  drift: (name: string, since: string) => `${name} may be done: its harness says that its session is idle, but the prompt under way since ${since} has no answer, so the service still counts it as working. Read what it wrote. If its turn is over, interrupt it; when that clears nothing, stop it and resume it.`,
+  quietWorking: (name: string, since: string) => `${name} is working, and has shown no output and no tool call since ${since}, over 20 minutes. A long test run looks the same, so the service left it alone. Read what it wrote, and look at its worktree; interrupt it only if it is stuck.`,
+  lost: (name: string) => `${name} is marked failed: its program is gone, and the service never heard it end. Its worktree stays, with the service's lock off. Read what it wrote, then resume it if its harness can open its session again, or start a new member.`,
   /** What a lead's wait answers when a message came to its inbox, which follows beside the answer. */
   came: 'A message came to your inbox: it follows.',
   none: 'No message came to your inbox.',

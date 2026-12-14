@@ -35,8 +35,8 @@ export function standIn() {
       mkdirSync(join(worktree, 'src'), { recursive: true });
       // `lines` has the first line of each message sent, which names its sender.
       // `steered` has each message steered into a turn, which answers `steerAs` (brigade-service C21).
-      // A cancel ends the turn at once, unless `cancelHangs`.
-      const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerCalls: 0, steerAs: 'injected', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
+      // A cancel ends the turn at once, unless `cancelHangs`. `status` is what the harness says of itself (brigade-service C105).
+      const member = { id, input, worktree, events, sent: [], lines: [], steered: [], steerCalls: 0, steerAs: 'injected', status: 'unknown', cancels: 0, cancelHangs: false, stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
       const midWork = this.midWork
         ? {
@@ -56,6 +56,7 @@ export function standIn() {
       return {
         ...midWork,
         child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' },
+        status: () => member.status,
         send: async (message, firstLine) => {
           if (member.problem instanceof Error) throw member.problem;
           if (member.problem) await member.problem;
