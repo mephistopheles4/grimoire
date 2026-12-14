@@ -307,7 +307,8 @@ page starts on the lead that opened it, and **Change** lists the others.
 
 Each chat can have its own page open beside the others, up to eight. Opening the panel again from the same chat ends that
 chat's page. A ninth page ends the one used longest ago. **End older pages**, after **Sign out**, ends every page opened
-before the one you press it on. When a page says that a newer one is open and you did not open it, open the panel again and
+before the one you press it on. When a page says that a newer one is open and you did not open it, or a page
+ended and you did not end it, open the panel again and
 press **End older pages** there.
 
 In Claude Desktop a Claude Code lead's page opens in the app's Browser pane, beside the chat, as the Incantation page does.
@@ -326,9 +327,12 @@ You can do there what you do in the Antigravity app's panel, for each of these l
   to copy. Paste the line in the lead's chat and send it yourself.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
-The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, end it from a newer page, open a ninth page, or the service ends. Nothing
-is lost: open it again from your lead. Closing the tab doesn't sign you out, so press **Sign out** when you are done, and
-before you let an agent drive that browser: it can read and press there what you can, a level with a goal included. What the page can reach:
+The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, end
+it from a newer page or open a ninth page, or when the service ends. Nothing is lost: open it again from your lead.
+
+Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone. Before you let
+an agent drive that browser, end them all: open the panel again, press **End older pages** if it is there, then
+**Sign out**. An agent can read and press there what you can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
 ## The skill's own pages

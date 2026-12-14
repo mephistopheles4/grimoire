@@ -1883,7 +1883,9 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
   assert.deepEqual([(await pane.snapshot()).inPane, (await beside.snapshot()).inPane], [true, undefined]);
   assert.deepEqual(await beside.call('panel_popout', { lead: TWO }), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
 
-  // Two quick presses open one link.
+  // Two quick presses open one link, also when both are past the page's first check at once.
+  const { popOut } = web.service.web;
+  t.mock.method(web.service.web, 'popOut', (...given) => Promise.all([popOut(...given), popOut(...given)]));
   const links = web.links.length;
   const said = { data: { said: 'Opening this page in your browser. This copy ends.' } };
   assert.deepEqual(await Promise.all([pane, pane].map(page => page.call('panel_popout', { lead: TWO }))), [said, said]);
@@ -1904,11 +1906,11 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
 
   // The chat opens a newer page before the link is made.
   assert.deepEqual(await again.call('panel_popout', {}), said);
-  const newer = await pageFrom(web, ONE);
   const opened = web.links.length;
+  const newer = await pageFrom(web, ONE);
   // wall-clock: proves absence, as above.
   await sleep(500);
-  assert.equal(web.links.length, opened);
+  assert.equal(web.links.length, opened + 1, 'the newer page alone');
   assert.ok(await newer.snapshot());
 });
 

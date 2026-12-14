@@ -139,10 +139,10 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
-/** Starts the service, or answers null when another one holds the pipe. */
 /** How many pages of the Brigade panel may be open in a browser at once, links that wait included (GRIM-479). */
 const MOST_PAGES = 8
 
+/** Starts the service, or answers null when another one holds the pipe. */
 export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */

@@ -268,6 +268,8 @@ test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, a
   for (let i = 0; i < 8; i++) pages.push(await pageOf(link, chat(i)));
   // The oldest is used last, so it is not the one that ends.
   await pages[0].works();
+  // A request without the right token is no use of the page.
+  await says(401, '', ask(pages[1].port, '/call', { token: pages[2].token }));
   const ninth = await pageOf(link, chat(8));
   await isGone(pages[1]);
   const left = [pages[0], ...pages.slice(2), ninth];
@@ -282,6 +284,10 @@ test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, a
   await isGone(left.shift());
   for (const page of left) await page.works();
   await signIn(waits);
+  // A chat that opens again makes its own room, so no other chat loses its page.
+  await link('waits-too');
+  for (const page of left) await page.works();
+  await listensOn(8);
 
   const all = await serve();
   const links = [];

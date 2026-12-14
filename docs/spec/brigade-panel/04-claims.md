@@ -110,7 +110,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left. Test: [`brigade/service/web.test.mjs`](../../../brigade/service/web.test.mjs#L265), "GRIM-479: a ninth page ends the signed-in one".
 
-**C109.** When a Claude Code chat's session id changes, its page goes with it, and its next open ends that page and any the new id had. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1805), "GRIM-479: after a seat moves to a new session id".
+**C109.** When a Claude Code chat's session id changes while its seat lasts, its page goes with it, and its next open ends that page and any the new id had. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1805), "GRIM-479: after a seat moves to a new session id".
 
 **C110.** A browser page is told how many signed-in pages are older and newer than itself, and no other surface is. **End older pages** ends every page and link made before its own and none made after. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1820), "GRIM-479: End older pages ends each page and link" · [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1839), "GRIM-479: a page is told how many signed-in pages" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs#L1478), "GRIM-479: in a browser the page says how many pages".
 
@@ -118,7 +118,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C112.** The pop-out ends the page it was pressed on and no other, once, and opens nothing when that page has ended before. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1868), "GRIM-479: with a page in the pane and one in the default browser".
 
-**C113.** Signing out ends one page. The seats and the ports go with the last. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1915), "GRIM-479: signing out of one of two pages".
+**C113.** Signing out ends one page. The seats and the ports go with the last. Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs#L1917), "GRIM-479: signing out of one of two pages".
 
 **C32.** The panel opens a Codex member's chat without ever being told the chat's id. Test: [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs#L1262), "the panel can open the chat of a Codex member, live or ended, and is never told…".
 

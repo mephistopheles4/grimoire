@@ -1393,7 +1393,7 @@ const LIVE = [
   { lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: Date.parse('2026-12-03T14:00:00Z'), harness: 'Antigravity' },
   { lead: OTHER, label: '77d0be41', updatedAt: 0, harness: 'Codex' },
 ];
-const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.$/;
+const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.If you did not end it, press End older pages there\.$/;
 
 /** The page for a browser on its first lead. `answers` may answer a request in the server's place. */
 async function openInBrowser(changes = {}, answers = () => undefined, options = {}) {
@@ -1476,12 +1476,12 @@ test('GRIM-482: in the Browser pane a press on a link asks the service to open i
 });
 
 test('GRIM-479: in a browser the page says how many pages are older and newer, and a press ends the older ones', async () => {
-  for (const leads of [LIVE, []]) {
+  for (const [leads, starts] of [[LIVE, /^harbour/], [[LIVE[1]], /^Which lead\?/], [[], /^No lead is open/]]) {
     const opened = await openInBrowser({ olderPages: 0, newerPages: 0 });
     const { app, snapshot, passed, press, callsOf, find, seen } = opened;
     const shows = async changes => (Object.assign(snapshot, { leads }, changes), await passed(2500), seen());
     const none = await shows({});
-    assert.match(none, leads.length > 0 ? /^harbour/ : /^No lead is open/);
+    assert.match(none, starts);
     assert.doesNotMatch(none, /older page|newer page/);
     assert.match(await shows({ olderPages: 1 }), /Sign outEnd 1 older page(?!s)/);
     assert.match(await shows({ olderPages: 3 }), /Sign outEnd 3 older pages/);
