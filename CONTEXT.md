@@ -37,8 +37,8 @@ its target branch move, or can't be read.
 _Avoid_: PR alert, Auto-fix event
 
 **Autonomy level**:
-How far the lead may decide on its own in one lead session: 1 Manual, 2 Auto
-or 3 Turbo. Only the owner sets it: by a
+How far the lead may decide on its own in one lead session: Manual, Auto
+or Turbo. Only the owner sets it: by a
 press of the slider, in the Brigade pane or in the popover its Desktop footer chip opens, or with the `/brigade manual`, `/brigade auto` or `/brigade turbo` command.
 _Avoid_: auto mode, autonomy switch
 

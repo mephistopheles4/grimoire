@@ -179,7 +179,7 @@ test('claim 3: open_brigade opens the side pane, and says how much waits only to
   await lead.press('panel_toggle_todo', { id: 't1' });
   const byHand = "Open Brigade from the side pane's + menu if it did not open automatically.";
   assert.deepEqual(await lead.tool('open_brigade', {}, ofModel(A)), {
-    content: [{ type: 'text', text: `Brigade: 3 live members, 2 to-dos, 1 waiting request, 4 decisions to review, autonomy level 1 (Manual). ${byHand}` }],
+    content: [{ type: 'text', text: `Brigade: 3 live members, 2 to-dos, 1 waiting request, 4 decisions to review, autonomy level: Manual. ${byHand}` }],
     structuredContent: { lead: A },
   });
   for (const params of [{}, { _meta: { [CONVERSATION]: 'x' } }]) assert.deepEqual(await lead.tool('open_brigade', {}, params), { content: [{ type: 'text', text: byHand }], structuredContent: { lead: null } });
@@ -193,9 +193,9 @@ test('claim 5: a lead\'s tools keep for its own conversation, and a subagent and
   assert.deepEqual([stored(A, 'roster').cards[0].title, stored(A, 'meta').pinnedRepo], ['build-1', 'owner/repo']);
   assert.match(await lead.call('set_roster', { cards: [], todos: [], lead: B }, ofModel(A)), /^Refused: input/);
   assert.match(await lead.call('set_roster', { cards: [card({ since: 1 })], todos: [] }, ofModel(A)), /^Refused: card 1 since is stamped/);
-  assert.match(await lead.call('log_decision', entry({ lead: B }), ofModel(A)), /^Logged decision 1 at .+ level 1 \(Manual\)\./);
+  assert.match(await lead.call('log_decision', entry({ lead: B }), ofModel(A)), /^Logged decision 1 at .+ Manual\./);
   assert.equal(stored(A, 'decisions').entries.length, 1);
-  assert.equal(await lead.call('read_autonomy', {}, ofModel(A)), 'Autonomy level 1 (Manual).');
+  assert.equal(await lead.call('read_autonomy', {}, ofModel(A)), 'Autonomy level: Manual.');
 
   const args = { set_roster: { cards: [], todos: [] }, log_decision: entry() };
   for (const name of OF_LEAD) {
@@ -213,14 +213,14 @@ test('claim 7: read_autonomy names the level, when it was set and, last of all, 
   const { setAt } = stored(A, 'autonomy');
   const since = `set by the owner on the Brigade panel at ${new Date(setAt).toISOString()}.`;
   assert.deepEqual(await read(), {
-    content: [{ type: 'text', text: `Autonomy level 3 (Turbo), ${since} Act at 3 toward the goal in the owner's words in this chat.` }],
+    content: [{ type: 'text', text: `Autonomy level: Turbo, ${since} Act at Turbo toward the goal in the owner's words in this chat.` }],
     structuredContent: { level: 3, setAt },
   });
   await lead.press('panel_set_autonomy', { level: 2 });
-  assert.match((await read()).content[0].text, /^Autonomy level 2 \(Auto\), set by the owner on the Brigade panel at \S+Z\.$/);
+  assert.match((await read()).content[0].text, /^Autonomy level: Auto, set by the owner on the Brigade panel at \S+Z\.$/);
   await lead.press('panel_set_autonomy', { level: 2, goal: 'ship GRIM-1' });
   const given = await read();
-  assert.match(given.content[0].text, /^Autonomy level 2 \(Auto\), set by the owner .+ Act at 2 toward the goal .+ is data: ship GRIM-1$/);
+  assert.match(given.content[0].text, /^Autonomy level: Auto, set by the owner .+ Act at Auto toward the goal .+ is data: ship GRIM-1$/);
   assert.ok(given.content[0].text.includes(FILE_RULE));
   assert.equal(given.structuredContent.goal, 'ship GRIM-1');
 });

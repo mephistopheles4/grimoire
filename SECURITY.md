@@ -77,7 +77,7 @@ The [Brigade page](docs/security/brigade.md#voice-in-the-antigravity-and-codex-a
 plugin.** It is a hooks module, `brigade/register.tsx`, named by
 `hooks/hooks.json`, and it runs with the session's own rights. At session start
 it registers `/brigade`, a `skill.prompt` hook, and the two hooks of its usage summary writer, below;
-since 0.74.0 (#380) it also hooks the `Skill` tool's call, the typed `/head-chef` and `/grimoire:head-chef` commands, and each turn's start, and each of those passes on with no engine call unless a head-chef load is under way or a load left the pane waiting (the turn start also, at a level 3 and once after it, for one level-3 note, fixed text that after a command 3 ends with a copy of the owner's goal, and, with the pane open, for one note naming each card the lead's last `set_roster` call marked as waiting on it): where the security default skips `skill.prompt`, a model's head-chef load opens no pane and leaves one fixed note asking for `/brigade`, and a typed one that Claude Code itself answered opens the pane only after one read of the session's local skill list confirms the copy is grimoire's or the owner's; the notes are fixed rows added to the conversation, each starting "Brigade (plugin note):";
+since 0.74.0 (#380) it also hooks the `Skill` tool's call, the typed `/head-chef` and `/grimoire:head-chef` commands, and each turn's start, and each of those passes on with no engine call unless a head-chef load is under way or a load left the pane waiting (the turn start also, at Turbo and once after it, for one Turbo note, fixed text that after a commanded Turbo ends with a copy of the owner's goal, and, with the pane open, for one note naming each card the lead's last `set_roster` call marked as waiting on it): where the security default skips `skill.prompt`, a model's head-chef load opens no pane and leaves one fixed note asking for `/brigade`, and a typed one that Claude Code itself answered opens the pane only after one read of the session's local skill list confirms the copy is grimoire's or the owner's; the notes are fixed rows added to the conversation, each starting "Brigade (plugin note):";
 since 0.73.0 (#376) its `skill.prompt` hook reads each skill load's name, source and plugin name, acts only on a head-chef skill from a plugin named grimoire or from any user-level skill of that name, and on such a load opens the pane when it is closed, which starts the reads and the `gh` call below and offers `set_roster`, even when the model chose the load (when the engine does not place the pane, it starts none of that and shows a fixed toast naming `/brigade`), and appends one fixed line to that skill's text, never text from the event, the roster or an error;
 since 0.69.0 it also reads one key, `permission-warning-ack`, from the plugin's own store and offers a second tool, `show_permission_warning`, below (0.117.0 added a second key, `cleaner-path`; since 0.118.0 nothing reads, writes or deletes it, so a value left there stays, unencrypted and readable by other plugins; since 0.148.0 it also reads the old `startFolders` key once at each session start and deletes it when present);
 since 0.158.0 (#208) its Incantation mic band starts a timer at the band's first draw in every session, which reads one file, `~/.grimoire/incantation/run/levels` (a stamp, a state word and 24 digits of loudness, the mic's or that of Claude's own line while it plays, no audio and no text), four times a second while a listener writes it and once in eight ticks otherwise, and a press on a band button writes the one word `mute`, `unmute`, `mute-voice` or `unmute-voice` to `run/command` beside it, and the band also reads `run/voice` (one word, `muted` or `on`) the same way; since 0.213.0 it also reads `run/spoken` while a listener writes, the newest 20 lines Claude has spoken (never the person's words), draws them in every session's band, and holds them in memory only. The listener deletes that file when it stops; a listener that is killed leaves it until the next start. In a bound session the mod reads where each prompt came from, not its text, and on the person's own typed message writes one fixed word to `run/typed`, after which the next spoken line starts a new group in the band;
@@ -189,7 +189,7 @@ pill runs no `gh` (since GRIM-204; from 0.122.0 it ran `gh pr view <number> --we
 `https://github.com/<owner>/<name>/pull/<number>`, built from the card's checked pull request number and the
 repository `gh` answered with, else the card's own, else that of the lead's folder as the service knows it, to the host opener Open in app uses, as one argument with no
 shell. It has the 15-second limit and no rate limit, and the program the host's opener starts inherits the
-session's environment, as the `claude://` opener does (an open issue of the threat model). Since 0.136.0 a press of a to-do's pull request link button on Desktop runs `gh pr view <number> --web`, a second fixed list: the number and the owner/name come from a link in one closed github.com pattern that the lead writes in the roster, so the lookup can be in any github.com repository, under your GitHub sign-in (widened, waiting on the owner's confirmed merge). A to-do's link may also be an issue, or one comment or review on such an issue or pull request, with a numeric `#` fragment; the pane draws it as the engine's link on every surface, Desktop included, runs no process for it, and the Desktop app's own opener, not `gh`, picks the browser (widened by issue 567, accepted by the lead at level 3 in decision 487 and flagged big). A to-do's link may be a Linear identifier; with `GRIMOIRE_LINEAR_SLUG` set, a press on Desktop gives the built `https://linear.app/<slug>/issue/<identifier>` address, as one argument, to the host opener Open in app uses, and with none set it is plain text. Since 0.85.0 a card may carry `repo`,
+session's environment, as the `claude://` opener does (an open issue of the threat model). Since 0.136.0 a press of a to-do's pull request link button on Desktop runs `gh pr view <number> --web`, a second fixed list: the number and the owner/name come from a link in one closed github.com pattern that the lead writes in the roster, so the lookup can be in any github.com repository, under your GitHub sign-in (widened, waiting on the owner's confirmed merge). A to-do's link may also be an issue, or one comment or review on such an issue or pull request, with a numeric `#` fragment; the pane draws it as the engine's link on every surface, Desktop included, runs no process for it, and the Desktop app's own opener, not `gh`, picks the browser (widened by issue 567, accepted by the lead at Turbo in decision 487 and flagged big). A to-do's link may be a Linear identifier; with `GRIMOIRE_LINEAR_SLUG` set, a press on Desktop gives the built `https://linear.app/<slug>/issue/<identifier>` address, as one argument, to the host opener Open in app uses, and with none set it is plain text. Since 0.85.0 a card may carry `repo`,
 the owner/name of its pull request's repository when that is not the lead's
 own; `set_roster` refuses any other value, and a roster file holding one fails
 its read. The roster file keeps the field at rest with the rest of the card,
@@ -450,8 +450,8 @@ foot of the Decisions tab. What follows from it:
   resume, the rules in force, the running sessions by name, the cleanup
   waiting, leftover worktrees by branch, and what is open for the owner, with
   the time and the project digest; since 0.153.0 the open section also holds flagged lines, each a flagged decision's id, its lead's name, its repository and the kind of call, in the lead's own words, which for a carried line ends with the earlier writer's name, and which the incoming lead reads through `read_lead_handoff` into its transcript; and the count line, which lists the flagged ids it could not fit; listed lines are carried from lead to lead, across goals, until the owner's words in chat say reviewed, and ids past the count line's room are named by id only in the result of the goal that flagged them and in the earlier lead's log. Since head-chef 0.17.0 the rules section
-  holds a level-3 goal, naming work by repository and issue, and the log a
-  waiting entry for each cleanup a level-3 lead names back, by repository and
+  holds a Turbo goal, naming work by repository and issue, and the log a
+  waiting entry for each cleanup a Turbo lead names back, by repository and
   branch only. Who can read it is as for the log; the
   owner accepted the hand-off at rest with the log on 2026-10-26 (q9 A on
   #402), and that other local accounts that can read the profile's data
@@ -482,21 +482,20 @@ foot of the Decisions tab. What follows from it:
   as another session's writing.
 
 **Since 0.84.0 the owner sets the lead's autonomy level** (spec 402, ticket
-4). A slider at the foot of the Decisions tab has three stops, 1 Manual, 2
-Auto and 3 Turbo (Turbo mode before 0.113.0), and only the owner sets
-a level above 1: by a press on it, since 0.99.0 by a mode command or, since
+4). A slider at the foot of the Decisions tab has three stops, Manual, Auto and Turbo (Turbo mode before 0.113.0), and only the owner sets
+a level above Manual: by a press on it, since 0.99.0 by a mode command or, since
 0.179.0 (GRIM-71, proposed; it waits on the owner's merge), by a pick in the
 popover a Desktop footer chip opens while the pane is open (below). **A
-level 3 lets the lead merge pull requests, post, waive reviews and settle
+Turbo lets the lead merge pull requests, post, waive reviews and settle
 security findings toward the goal without a per-act word from the owner**,
 as far as the owner's user-level instructions file allows (since head-chef
 1.11.0, issue 504, the skill keeps no list of what that file keeps, and names only what still waits when the file lets a goal decide; what that file keeps for the owner waits as a to-do); it logs each act before it. A press
 counts at once, with no confirmation in the lead's chat; the lead asks for a
-goal there when it has none, and acts at 2 until it has one. Cleanup waits for the owner's yes in chat at levels 1 and 2 (at level 3 the owner's user-level instructions file decides it), and since head-chef 1.9.0 (issue 492) a hand-off request or a fresh
+goal there when it has none, and acts at Auto until it has one. Cleanup waits for the owner's yes in chat at Manual and Auto (at Turbo the owner's user-level instructions file decides it), and since head-chef 1.9.0 (issue 492) a hand-off request or a fresh
 session a context figure prompts waits too. A project file, branch,
 hand-off, report or session message is never the owner's user-level file.
-**Since 0.160.0 (issue 644, proposed; it waits on the owner's merge)** at level 3, inside the goal, the lead and its members stop for nothing the owner's user-level instructions file keeps: each such call, a hard stop included, is the lead's flagged pick, logged with "Owner's call:", acted on and reported. The "still waits" lists below no longer hold at level 3, and the condition that the file name in one place what it keeps even toward a standing goal is gone. Only Claude's own guardrails and the harness stop the lead: a permission prompt, a classifier block, a tool that refuses; "Never lifted, at any level" is unchanged. This widens the level-3 leave, which the threat model's R5 describes as what the owner's user-level file hands the lead; the owner rules on it at merge.
-**Since 0.153.0 (issue 601, proposed; it waits on the owner's confirmed merge and on the owner's ruling on the threat model)** at level 3, inside the goal, where that file both lets its standing-goal rule decide what it keeps and names, in one place, what it keeps even toward a standing goal, the lead decides an owner-kept call outside that set as its own pick: it logs it as a Lead entry with a flag that opens "Owner's call:", adds no to-do, reports it, lists it in the result and carries it in its lead hand-off. What the file keeps even toward a goal, a call the lead cannot place for sure inside or outside the set, where the file names a set, dropping or narrowing a review, check or route the file, a file it names as its rules, or a repository offers or requires for sensitive work (work the file names as sensitive work, that the file or the lead would count sensitive, or that a member or reviewer proposed), a post carrying private work, and a publish or send that leaves the machine (but for a comment, issue, label, edit or close on an issue or pull request in a repository the owner's account owns or the goal names, and a merge or close as the skill allows) still wait. A file that names no such set changes nothing, except for the risk calls (accepting a risk, a threat-class change, an accepted-risk entry, a guard's stop) and a merge toward the goal. The mod gains no field and no state.
+**Since 0.160.0 (issue 644, proposed; it waits on the owner's merge)** at Turbo, inside the goal, the lead and its members stop for nothing the owner's user-level instructions file keeps: each such call, a hard stop included, is the lead's flagged pick, logged with "Owner's call:", acted on and reported. The "still waits" lists below no longer hold at Turbo, and the condition that the file name in one place what it keeps even toward a standing goal is gone. Only Claude's own guardrails and the harness stop the lead: a permission prompt, a classifier block, a tool that refuses; "Never lifted, at any level" is unchanged. This widens the Turbo leave, which the threat model's R5 describes as what the owner's user-level file hands the lead; the owner rules on it at merge.
+**Since 0.153.0 (issue 601, proposed; it waits on the owner's confirmed merge and on the owner's ruling on the threat model)** at Turbo, inside the goal, where that file both lets its standing-goal rule decide what it keeps and names, in one place, what it keeps even toward a standing goal, the lead decides an owner-kept call outside that set as its own pick: it logs it as a Lead entry with a flag that opens "Owner's call:", adds no to-do, reports it, lists it in the result and carries it in its lead hand-off. What the file keeps even toward a goal, a call the lead cannot place for sure inside or outside the set, where the file names a set, dropping or narrowing a review, check or route the file, a file it names as its rules, or a repository offers or requires for sensitive work (work the file names as sensitive work, that the file or the lead would count sensitive, or that a member or reviewer proposed), a post carrying private work, and a publish or send that leaves the machine (but for a comment, issue, label, edit or close on an issue or pull request in a repository the owner's account owns or the goal names, and a merge or close as the skill allows) still wait. A file that names no such set changes nothing, except for the risk calls (accepting a risk, a threat-class change, an accepted-risk entry, a guard's stop) and a merge toward the goal. The mod gains no field and no state.
 **Since 0.144.0 (issue 223), on Desktop only, a card's quick-action button reads the prompt box once, to test that it is blank, and fills one checked line.** It keeps neither the draft nor the engine's answer, and it never submits: the owner reads the line and presses Enter. Another plugin that hooks the box's read or fill can see or change what the press puts there (note O1 in [`docs/security/brigade.md`](docs/security/brigade.md), outside the threat model's scope, with O2 and O3 beside it).
 **Since 0.148.0 (issue 579) the command `/brigade folders` and its plugin-state
 key `startFolders` are gone.** The start tool relies on the harness's folder
@@ -517,46 +516,46 @@ goal on the owner's own typed turn in its chat, with no new command, where the
 owner's user-level instructions file counts the owner's chat words as a
 standing goal; a button it wrote, a file, a log entry, a member's message, hook-added context or
 another plugin's turn or text never does, and after a compaction a logged widening
-makes it act at 2 and ask. The mod does not see or stamp that turn, so the
+makes it act at Auto and ask. The mod does not see or stamp that turn, so the
 stamp above does not bind it, and the lead's reading of its chat is the
 control (the host agent as the last guard, the class “Text steers a session”). **Since head-chef 1.30.0 (issue 541,
-proposed; it waits on the owner's confirmed merge)** a level-3 lead, inside
+proposed; it waits on the owner's confirmed merge)** a Turbo lead, inside
 the goal and where the owner's user-level instructions file lets a standing
 goal decide even what it keeps, also accepts risks, records accepted risks,
 decides threat classes and a guard's stop, each logged and a big one flagged;
 a repository's or member's rule that keeps those risk calls for the owner no
-longer holds them at 3, and `read_autonomy` says the same. What the threat model's controls for the lead's chat (R5) and for merges and acts
+longer holds them at Turbo, and `read_autonomy` says the same. What the threat model's controls for the lead's chat (R5) and for merges and acts
 keep waiting still waits: an install, a post carrying
 private work, a merge that changes the threat model's scope or accepted classes,
-and an edit to its scope, its naming line, or an accepted class that widens the level-3 leave. The control is the
+and an edit to its scope, its naming line, or an accepted class that widens the Turbo leave. The control is the
 log and the flag, which the owner reviews after the fact; the log rests on
 the decision files, whose planting by a branch's code, a steered session or a tool fed
-outside input is still an open issue of the threat model. A 3 it sets, or a 2 with a goal, carries its goal, which is
+outside input is still an open issue of the threat model. A Turbo it sets, or an Auto with a goal, carries its goal, which is
 cleaned, held to 300 characters and not screened for
 secrets; both sit in the module's memory and, since 0.282.0 ([brigade-panel C4](docs/spec/brigade-panel/04-claims.md)), in the
 level's plugin state record, so a compaction and a reload of the plugin keep them. Any
 slider press, another mode command, a clear or a resume the engine reports, or a
 read under another session id ends it. The
 mod offers a fifth tool, `read_autonomy`, wherever it offers `set_roster`:
-it takes no input, answers the level in force, a 3 with the time of its press,
+it takes no input, answers the level in force, a Turbo with the time of its press,
 skips the permission prompt, refuses a subagent's call and every verdict
 `set_roster` refuses, and answers 1 until the mod has offered it to this
 session since its last reload, and otherwise the level in force, since 0.88.0 whether the pane is
 shown or not; a deny rule for `mcp__grimoire__read_autonomy` removes it.
 **The level is the last one a press or a command set, kept in plugin state** as
 `autonomy`, this session's id and its level, never in a file; a value that is not
-1, 2 or 3 reads as 1. Since 0.282.0 the record also holds how the level was set,
-a 3's press time or a command's time, and a command's goal; a reload of the mod
+1, 2 or 3 reads as Manual. Since 0.282.0 the record also holds how the level was set,
+a Turbo's press time or a command's time, and a command's goal; a reload of the mod
 puts them back when each passes the check a press or a command applies, and a
-record that fails, or one an older version wrote, resets to 1 with a Pane entry. From 0.116.0 (issue 504) to 0.185.0 the level was
+record that fails, or one an older version wrote, resets to Manual with a Pane entry. From 0.116.0 (issue 504) to 0.185.0 the level was
 held in the module's memory; before 0.116.0 the mod compared the stored copy with
-the last press, set the level to 1 and logged an alarm ("Not from a press"); an
-old log's alarm still reads and draws. The level in force is 1 while a reset's Pane entry
-waits to be logged, and for a 3 with no press time. A press that raises the
+the last press, set the level to Manual and logged an alarm ("Not from a press"); an
+old log's alarm still reads and draws. The level in force is Manual while a reset's Pane entry
+waits to be logged, and for a Turbo with no press time. A press that raises the
 level first logs what waits, then an Owner entry in the session's own log, and
 the raise does not happen if either cannot be written; a lowering always
-happens. Each new lead session starts at 1; a clear and a resume reset a level
-above 1 to 1, the same session id included, and a showing of the pane no longer
+happens. Each new lead session starts at Manual; a clear and a resume reset a level
+above Manual to Manual, the same session id included, and a showing of the pane no longer
 does. A reload of the mod keeps the level (since 0.282.0); one that cannot put it
 back writes a Pane entry, and a clear or a resume writes none. Since 0.116.0 a compaction of the lead's main conversation keeps
 the level, whether a press or a command set it, with no Pane entry (before 0.116.0 it
@@ -572,45 +571,45 @@ on Desktop and while the pane is open, a chip under the prompt opens a popover
 of the three levels, and a pick there runs the slider's path, except that a
 raise acts only while the popover is open in this session and the engine lists
 the pane, placed or not. A Pane entry that cannot be written keeps the
-level at 1 and is tried again at the next poll; an entry
+level at Manual and is tried again at the next poll; an entry
 written late carries the time it was written. A clear or a resume
 forgets every other session's level and press time too. Since 0.88.0 the
 level's own 5-second poll is its alone: it runs with the pane open or closed
-while the level is above 1 or a Pane entry or a reset waits, and starts at a
+while the level is above Manual or a Pane entry or a reset waits, and starts at a
 press, a reset, a session start, a call of the mod's tools, or a draw of the
 band above the prompt or of the pane; it reads no usage and keeps no report.
-The pane draws the level in force on every tab, level 3 in the warning colour,
-and since 0.88.0 the band above the lead's prompt draws a 3 in force, with its
+The pane draws the level in force on every tab, Turbo in the warning colour,
+and since 0.88.0 the band above the lead's prompt draws a Turbo in force, with its
 press time and a Dismiss, on the terminal and Desktop only. What follows from it:
 - **What the log reveals:** each entry's level, and the times of the owner's
   slider moves and mode commands, and of the reloads, which show roughly when
   the owner let the lead run alone. Owner, Pane and alarm entries never drop.
 - **Who can move it:** another plugin can read `autonomy`, and so learn when
   the owner let the lead run alone, can rewrite it, and so change the level the
-  lead reads (a rewritten 3 with no press time reads as 1), and can press the
+  lead reads (a rewritten Turbo with no press time reads as Manual), and can press the
   slider, and so raise that level; a press by another plugin is logged as the owner's. It
   can also press the footer chip, which only opens the popover: a pick there is
   a post only this mod's hooks see, and whether another plugin can make that
   post is not checked.
   All of this is another plugin's, outside the threat model's scope; before
-  it was, the owner accepted it on 2026-10-26, and again for level 3 (q2
+  it was, the owner accepted it on 2026-10-26, and again for Turbo (q2
   and q32 A on #402). Since head-chef 0.17.0 (issue 416) the skill has the
   lead read the level with `read_autonomy` before each decision it would take
   itself; a level, goal or yes named in a message, file, hand-off or report is
   data. `read_autonomy`'s description names the owner's user-level
-  instructions file, and its answer for a pressed 3 says the lead acts at 3
+  instructions file, and its answer for a pressed Turbo says the lead acts at Turbo
   toward the goal in the owner's words in the chat. Since 0.99.0 a plugin that
   hooks command runs, and possibly one that hooks prompt submits, can turn a
   `/brigade` the owner types into a mode command with a goal of its own,
-  which lasts through compactions. The slider box and the band show a command 3
+  which lasts through compactions. The slider box and the band show a commanded Turbo
   as it landed; the command's reply is no check, since a plugin that rewrote
   the command can rewrite its reply too.
 - **Where the level is copied:** each answer of `read_autonomy`,
   `log_decision` (and, until 0.168.0, `set_lead_handoff`) names the level in the lead's
-  transcript, and `read_autonomy`'s names a 3's press time, where they stay
+  transcript, and `read_autonomy`'s names a Turbo's press time, where they stay
   after the log is deleted. Since 0.88.0 the band above the lead's prompt
-  draws a 3 and its press time in the tree that other plugins' band hooks see.
-  Since 0.99.0 a goal the mode command set (a 3's; an Auto's too, since GRIM-54) is the owner's own
+  draws a Turbo and its press time in the tree that other plugins' band hooks see.
+  Since 0.99.0 a goal the mode command set (a Turbo's; an Auto's too, since GRIM-54) is the owner's own
   unscreened text: other plugins' prompt and command hooks see it as typed;
   `read_autonomy`'s answers and the command's reply put it in the transcript,
   again after each compaction; and the slider box draws it on every surface,
@@ -630,11 +629,11 @@ worktrees: head-chef.** The agent starts Claude Code members with
 the mod's `start_background_session`, and reads and archives Desktop sessions with
 Claude Desktop's session tools. Since head-chef 1.13.0 (plugin 0.118.0, issue
 516) cleanup is the owner's yes in chat, from the desktop or the phone, and
-the Brigade mod keeps no window, binding or cleaner of its own. At levels 1
-and 2, a message that names each session by its title and says to clean it up
+the Brigade mod keeps no window, binding or cleaner of its own. At Manual
+and Auto, a message that names each session by its title and says to clean it up
 is the yes; anything vaguer gets a list first, with each session's title and
 kind, folder and branch, and the cleaner the owner's instructions name. At
-level 3 the owner's user-level instructions file decides. The head chef then
+Turbo the owner's user-level instructions file decides. The head chef then
 archives each Desktop session, and stops each Claude Code member with the
 mod's `stop_background_session`, which finds the card's member in the Brigade
 service's records as the pane last read them and has the service stop it; the
@@ -680,8 +679,8 @@ folder (since head-chef 1.0.0 no longer each turn): only digit-named `.json` fil
 The pane's own read of those files, with its stronger checks, is above. head-chef runs no script of its own. What leaves the session:
 sessions post their own milestone content, signed, on records that may be
 public, and the owner's own process, not the skill, sets what they post; on
-the owner's own words in its chat, or at a level 3, a press or the turbo command, toward the owner's goal and as the owner's user-level instructions file allows, or at levels 2 and 3 as that file allows, the head chef merges, closes, edits,
-deletes or labels a record, files an issue or posts a comment, and at levels 2 and 3 each such post it makes on its own pick opens with a fixed line naming it so (issue 438, proposed); the head
+the owner's own words in its chat, or at Turbo, a press or the turbo command, toward the owner's goal and as the owner's user-level instructions file allows, or at Auto and Turbo as that file allows, the head chef merges, closes, edits,
+deletes or labels a record, files an issue or posts a comment, and at Auto and Turbo each such post it makes on its own pick opens with a fixed line naming it so (issue 438, proposed); the head
 chef's own questions and decisions go by message only; and Remote Control,
 while it is on,
 makes each session it starts, with its transcript, drivable and readable from

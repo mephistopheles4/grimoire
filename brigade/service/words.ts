@@ -189,7 +189,7 @@ export const LEAD_REFUSALS = {
   changed: 'what is to review has changed since',
   marksFull: 'no more marks fit without losing one that still counts',
   level: 'level: 1, 2 or 3',
-  levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says',
+  levelUnwritten: 'the level could not be written, so it is Manual, whatever the decision log says',
 } as const
 
 /** What starts the line of a refusal's next step. */
