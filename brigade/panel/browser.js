@@ -30,7 +30,7 @@ function connectHost() {
   };
   const JOINS = 'A Claude Code lead joins when you type /brigade browser in its chat.';
   const words = {
-    end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
+    end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.', 'If you did not end it, press End older pages there.'] },
     pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.', JOINS] },
     none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', JOINS] },
   };

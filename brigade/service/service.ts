@@ -139,6 +139,9 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
+/** How many pages of the Brigade panel may be open in a browser at once, links that wait included (GRIM-479). */
+const MOST_PAGES = 8
+
 /** Starts the service, or answers null when another one holds the pipe. */
 export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
@@ -399,7 +402,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members.setWakes?.(wakes)
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({ folder: place.folder, leads, reports, web })

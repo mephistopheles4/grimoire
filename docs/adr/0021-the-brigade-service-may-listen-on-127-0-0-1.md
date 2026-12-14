@@ -65,3 +65,13 @@ The owner asked for a second page in GRIM-176 and said yes to
 page for a Claude Code chat, with a port and a sign-in of its own. That page can
 switch the microphone, and its link passes through the mod when it opens beside
 the chat. What this record says of both then holds for the Brigade panel alone.
+
+GRIM-479 lets several pages of the panel be signed in at once, one for each chat
+and at most 8, because the owner leads from several chats and each new page
+ended the last. One page had been the rule for two reasons: it was simpler, and
+a new link ended the old page, so whoever held that could not keep the new one
+out. The second still holds another way. Each page has its own port, sign-in and
+connections, a new one is never refused, and it can end every page made before
+it. What is lost is that a new link ended the sign-ins of other chats by itself.
+The owner accepted that on 2026-12-14, through the oracle session (GRIM-479).
+The Incantation page stays one at a time.

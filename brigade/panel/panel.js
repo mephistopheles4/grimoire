@@ -1589,7 +1589,7 @@
     const id = snap.activeLead;
     const { label, harness } = shownLead();
     return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
-      button('Change', change, { look: 'text-button change' }), signOut(), popOut());
+      button('Change', change, { look: 'text-button change' }), signOut(), endOlder(), popOut());
   }
 
   /**
@@ -1613,11 +1613,19 @@
     return host.leave && button('Sign out', leave, { look: 'text-button' });
   };
 
+  /** Where pages older than this one are signed in, it can end them, and a newer one is told of, with no button (B5b). */
+  const endOlder = () => snap?.olderPages > 0 && button(`End ${counted(snap.olderPages, 'older page')}`,
+    () => press('older', undefined, 'panel_end_older', {}, ({ said }) => note('older', said)), { key: 'older', off: isWaiting('older'), look: 'text-button' });
+  const newerLine = () => snap?.newerPages > 0 && h('p', { key: 'newer', class: 'other-pages small warn' },
+    snap.newerPages === 1 ? '1 newer page is open. To end it, open the panel again and press End older pages.'
+      : `${snap.newerPages} newer pages are open. To end them, open the panel again and press End older pages.`);
+
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
   const passage = ({ title, says }) => [h('h2', { tabindex: '-1' }, title), says.map(text => h('p', { class: 'soft' }, text))];
 
   const picker = () => whole(
+    newerLine(),
     popOutLine(),
     passage(host.words.pick),
     h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt, harness }) => {
@@ -1625,7 +1633,7 @@
       return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
         h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && ageText(updatedAt, now))));
     })),
-    signOut());
+    signOut(), endOlder(), noteAt('older'));
 
   function notTold() {
     const { level } = snap.autonomy;
@@ -1667,11 +1675,13 @@
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), signOut());
+    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(newerLine(), popOutLine(), passage(host.words.none), signOut(), endOlder(), noteAt('older'));
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
+        newerLine(),
         noteAt('popout'),
+        noteAt('older'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),

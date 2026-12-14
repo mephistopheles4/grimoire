@@ -49,12 +49,12 @@ async function serve({ answer = async () => ({}), program = EXITS_1, platform = 
   };
   const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, windowsFolder: WINDOWS_FOLDER, ...(answer ? { answer } : {}) } });
   services.push(service);
-  const open = () => service.web.open(LEAD);
+  const open = (lead = LEAD) => service.web.open(lead);
   return {
     at, service, opened, open,
     /** Makes a link, and answers its port and its code. */
-    async link() {
-      assert.equal(await open(), 'opened');
+    async link(lead) {
+      assert.equal(await open(lead), 'opened');
       return partsOf(opened.at(-1));
     },
   };
@@ -209,6 +209,91 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   await listensOn(1);
   const left = await Promise.all(opened.slice(-2).map(one => takes(partsOf(one).port)));
   assert.equal(left.filter(Boolean).length, 1);
+});
+
+// --- several pages at once (brigade-panel C106 to C108) ---
+
+/** The id of another chat. */
+const chat = n => LEAD.replace(/1$/, String(n));
+/** Opens a page from a chat and signs it in. `works` asks with its token. */
+async function pageOf(link, lead) {
+  const made = await link(lead);
+  const { token, lead: startsOn } = await signIn(made);
+  return { ...made, token, startsOn, works: () => says(200, '{}', ask(made.port, '/call', { token })) };
+}
+const isGone = async ({ port }) => assert.equal(await takes(port), false, 'its port is closed');
+
+test('GRIM-479: two chats each have a page, on its own port, with its own lead and a token that the other refuses', async () => {
+  const { link } = await serve();
+  const first = await pageOf(link, chat(2));
+  const second = await pageOf(link, chat(3));
+  assert.notEqual(first.port, second.port);
+  assert.deepEqual([first.startsOn, second.startsOn], [chat(2), chat(3)]);
+  await first.works();
+  await second.works();
+  await says(401, '', ask(first.port, '/call', { token: second.token }));
+  await says(401, '', ask(second.port, '/call', { token: first.token }));
+});
+
+test("GRIM-479: a new page opens, signs in and is answered while all the connections of another chat's page are held", LIMIT, async () => {
+  const { link } = await serve();
+  const before = await link(chat(2));
+  const { token } = await signIn(before);
+  // wall-clock: lets the sign-in's connection close before all 32 are held.
+  await sleep(100);
+  const held = [];
+  for (let i = 0; i < 32; i++) held.push(await hold(before.port));
+  await assert.rejects(ask(before.port, '/call', { token }), UNCONNECTED, 'the old page is full');
+  await (await pageOf(link, chat(3))).works();
+  assert.equal(held.filter(({ socket }) => socket.destroyed).length, 0, 'and nothing of the old page was ended for it');
+  for (const { socket } of held) socket.destroy();
+});
+
+test("GRIM-479: a second open from one chat ends that chat's page, its connections and its port, and another chat's page still answers", LIMIT, async () => {
+  const { link } = await serve();
+  const other = await pageOf(link, chat(2));
+  const first = await pageOf(link, chat(3));
+  const silent = await hold(first.port);
+  const second = await pageOf(link, chat(3));
+  await soon(silent.ended);
+  await isGone(first);
+  await second.works();
+  await other.works();
+  await listensOn(2);
+});
+
+test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, and a link that waits only when no signed-in page is left', LIMIT, async () => {
+  const { link } = await serve();
+  const pages = [];
+  for (let i = 0; i < 8; i++) pages.push(await pageOf(link, chat(i)));
+  // The oldest is used last, so it is not the one that ends.
+  await pages[0].works();
+  // A request without the right token is no use of the page.
+  await says(401, '', ask(pages[1].port, '/call', { token: pages[2].token }));
+  const ninth = await pageOf(link, chat(8));
+  await isGone(pages[1]);
+  const left = [pages[0], ...pages.slice(2), ninth];
+  for (const page of left) await page.works();
+  await listensOn(8);
+
+  // The link was made before the last use of every page, and still it is not the one that ends.
+  const waits = await link(chat(9));
+  await isGone(left.shift());
+  for (const page of left) await page.works();
+  await link('waits-too');
+  await isGone(left.shift());
+  for (const page of left) await page.works();
+  await signIn(waits);
+  // A chat that opens again makes its own room, so no other chat loses its page.
+  await link('waits-too');
+  for (const page of left) await page.works();
+  await listensOn(8);
+
+  const all = await serve();
+  const links = [];
+  for (let i = 0; i < 9; i++) links.push(await all.link(chat(i)));
+  await isGone(links[0]);
+  for (const one of links.slice(1)) await signIn(one);
 });
 
 test('claim 6: a connection carries one request, so none is left waiting behind an answer that nobody takes', LIMIT, async () => {
