@@ -47,7 +47,7 @@
 // 8. The test suite passes. `node --test` ships with Node, so the tests cost no
 //    dependency and this stays one command.
 
-import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -64,7 +64,7 @@ import { modCodeProblems } from './lib/mod-code.mjs';
 import { skillFileProblems } from './lib/skill-files.mjs';
 import { textShapeProblems } from './lib/text-shapes.mjs';
 import { ARTIFACTS, rowFor } from './lib/registry.mjs';
-import { ALLOWANCES, checkAgainstTree, diffAllowances, parseAllowances, readAllowances } from './lib/skillspector-allowances.mjs';
+import { ALLOWANCES, heldAllowances, diffAllowances, parseAllowances } from './lib/skillspector-allowances.mjs';
 import { caseTwinPaths } from './lib/case.mjs';
 import { shown } from './lib/printable.mjs';
 import { routeProblems } from './lib/ci-routes.mjs';
@@ -459,16 +459,9 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
 // A missing file fails rather than reading as empty. Empty lists are fine, so
 // the file can stay once every entry is gone.
 {
-  const at = join(root, ALLOWANCES);
-  const read = readAllowances(at);
+  const read = heldAllowances(root);
   for (const p of read.problems) fail(p);
   if (read.value) {
-    const skillDir = s => join(root, 'skills', s);
-    const problems = checkAgainstTree(read.value, {
-      isSkill: s => existsSync(join(skillDir(s), 'SKILL.md')),
-      hasFile: (s, p) => statSync(join(skillDir(s), ...p.split('/')), { throwIfNoEntry: false })?.isFile() ?? false,
-    });
-    for (const p of problems) fail(p);
     // What changed against the base, by name. An allowance entry is the one
     // place a partial read becomes acceptable, so every added, removed or
     // changed entry is printed for the reviewer, not left to the diff.
