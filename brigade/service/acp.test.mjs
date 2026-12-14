@@ -6,7 +6,7 @@
 import { after, afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve, sep } from 'node:path';
@@ -40,29 +40,44 @@ delete process.env.CODEX_HOME;
 
 const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
-/** A main checkout of owner/repo whose origin is a folder, one commit behind it. */
-function clone(name) {
-  const upstream = join(work, `${name}-upstream`, 'repo.git');
-  const author = join(work, `${name}-author`);
-  const made = join(work, name);
-  mkdirSync(upstream, { recursive: true });
-  git(upstream, 'init', '--quiet', '--bare', '--initial-branch=trunk');
+// What a test's repository is made of: the checkout, the folder its origin is, and the clone that commits to that folder.
+const PARTS = ['', '-upstream', '-author'];
+
+/** Commits what the author's clone holds, and pushes it to the folder the checkout fetches from. */
+function commit(made, text) {
+  const author = `${made}-author`;
+  git(author, 'add', '.');
+  git(author, 'commit', '--quiet', '-m', text);
+  git(author, 'push', '--quiet', join(`${made}-upstream`, 'repo.git'), 'trunk');
+}
+
+/** The repository every test gets a copy of. It is made once: git takes eleven programs for it. */
+function makeRepository() {
+  const made = join(work, 'ready');
+  const bare = join(`${made}-upstream`, 'repo.git');
+  const author = `${made}-author`;
+  mkdirSync(bare, { recursive: true });
+  git(bare, 'init', '--quiet', '--bare', '--initial-branch=trunk');
   mkdirSync(author);
   git(author, 'init', '--quiet', '--initial-branch=trunk');
-  writeFileSync(join(author, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0', scripts: { install: 'node -e "fs.writeFileSync(\'installed.txt\', \'\')"' } }));
-  writeFileSync(join(author, 'package-lock.json'), JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0', hasInstallScript: true } } }));
   writeFileSync(join(author, '.gitignore'), 'installed.txt\nnode_modules\n');
-  const commit = text => {
-    writeFileSync(join(author, 'file.txt'), text);
-    git(author, 'add', '.');
-    git(author, 'commit', '--quiet', '-m', text);
-    git(author, 'push', '--quiet', upstream, 'trunk');
-  };
-  commit('old');
-  git(work, 'clone', '--quiet', upstream, made);
+  writeFileSync(join(author, 'file.txt'), 'old');
+  commit(made, 'old');
+  git(work, 'clone', '--quiet', bare, made);
   git(made, 'remote', 'set-url', 'origin', 'https://github.com/owner/repo.git');
-  git(made, 'config', `url.${join(work, `${name}-upstream`).replaceAll('\\', '/')}/.insteadOf`, 'https://github.com/owner/');
-  commit('new');
+  writeFileSync(join(author, 'file.txt'), 'new');
+  commit(made, 'new');
+  return made;
+}
+
+/** A main checkout of owner/repo, the test's own, whose origin is a folder of its own, one commit ahead of it. */
+let template;
+function clone(name) {
+  template ??= makeRepository();
+  const made = join(work, name);
+  for (const part of PARTS) cpSync(`${template}${part}`, `${made}${part}`, { recursive: true });
+  // The one path in a repository: git fetches from the copy's own folder.
+  appendFileSync(join(made, '.git', 'config'), `[url "${`${made}-upstream`.replaceAll('\\', '/')}/"]\n\tinsteadOf = https://github.com/owner/\n`);
   return made;
 }
 
@@ -185,6 +200,9 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
 });
 
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
+  // The one test with a lockfile: at every other start there is nothing to install.
+  upstream('package.json', JSON.stringify({ name: 'x', version: '1.0.0', scripts: { install: 'node -e "fs.writeFileSync(\'installed.txt\', \'\')"' } }));
+  upstream('package-lock.json', JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0', hasInstallScript: true } } }));
   await serve();
   const lead = await connect(at, { folder });
   const leadId = await leadIdOf(lead);
@@ -2422,11 +2440,8 @@ test('no file under brigade/ runs claude --bg or claude agents, only the stop of
 
 /** Puts a file in the repository's next commit, which a member's worktree starts from. */
 function upstream(file, text) {
-  const author = `${folder}-author`;
-  writeFileSync(join(author, file), text);
-  git(author, 'add', '.');
-  git(author, 'commit', '--quiet', '-m', file);
-  git(author, 'push', '--quiet', join(`${folder}-upstream`, 'repo.git'), 'trunk');
+  writeFileSync(join(`${folder}-author`, file), text);
+  commit(folder, file);
 }
 
 test("a project's .mcp.json server that the owner has not approved for the folder is rejected in the session's settings, and no other server is touched", LIMIT, async t => {
