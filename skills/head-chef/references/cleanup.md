@@ -18,15 +18,15 @@ owner, who cleans it up by hand.
 
 ## The steps
 
-1. **Get the confirmation.** Cleanup is in the skill's stops list. At level
-   2, the owner's confirmation in any form, naming each session, is the yes:
+1. **Get the confirmation.** Cleanup is in the skill's stops list. At
+   Auto, the owner's confirmation in any form, naming each session, is the yes:
    go to step 2. Anything vaguer ("done with build-4", "clean up the done
    ones", "all") gets the list first: each session's title and kind, its
    folder and branch ("not known" for one you do not know), the linked side
    sessions an archive takes with it, and the cleaner the owner's
    instructions name, or that none is named and nothing will be removed.
    Then wait for the owner's confirmation. Where the next-step box does not
-   show, write the question with short typed answers. At level 3, log and
+   show, write the question with short typed answers. At Turbo, log and
    flag it, and go on, and end your report to the owner with a list of what
    you touched, by title, repository and branch, never a path.
 2. **Archive or stop.** Archive each Desktop session with Desktop's archive
