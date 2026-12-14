@@ -67,6 +67,10 @@ test('the form in memory has none until it makes one, gives that one until it ma
   const second = await certificate.load(network);
   assert.notEqual(second.sha256, first.sha256);
   assert.notEqual(second.tls.key, first.tls.key);
+  // A browser can refuse a second certificate with the same issuer and serial outright.
+  assert.notEqual(new X509Certificate(second.tls.cert).serialNumber, new X509Certificate(first.tls.cert).serialNumber);
+  // One that is kept is checked again for the address of now.
+  assert.deepEqual(await certificate.load({ address: '192.168.1.24' }), { refused: 'failed' });
   certificate.erase();
   assert.deepEqual(await certificate.load(network), { refused: 'none' });
 });
@@ -132,15 +136,17 @@ test('a TLS client that trusts it alone completes a handshake with the listener,
       let text = '';
       socket.on('data', part => (text += part));
       socket.on('error', failed);
-      socket.on('end', () => done(Number(text.split(' ')[1])));
+      socket.on('end', () => done({ status: Number(text.split(' ')[1]), text }));
       socket.once('secureConnect', () => seen.push({ authorized: socket.authorized, sha256: socket.getPeerX509Certificate().fingerprint256.replaceAll(':', '').toLowerCase() }));
     });
-    assert.equal(await get(`${ADDRESS}:${port}`), 200);
+    const page = await get(`${ADDRESS}:${port}`);
+    assert.equal(page.status, 200);
     assert.deepEqual(seen, [{ authorized: true, sha256 }]);
-    assert.equal(await get(`undefined.local:${port}`), 403);
-    // The key is in no answer and no file.
+    assert.equal((await get(`undefined.local:${port}`)).status, 403);
+    // The key is not in the status, the page's reply or a file of the room's folder.
     const key = tls.key.split('\n')[1];
     assert.ok(!JSON.stringify(status).includes(key));
+    assert.ok(!page.text.includes(key));
     for (const file of readdirSync(folder)) assert.ok(!readFileSync(join(folder, file), 'utf8').includes(key), file);
   } finally {
     access.close();
