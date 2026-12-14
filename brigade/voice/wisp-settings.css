@@ -10,6 +10,8 @@
 .wisp-row .find { flex: 1; min-width: 0; min-height: var(--tall); margin-top: 0; padding: 0 9px; color: var(--text); }
 .wisp-row .find::placeholder { color: var(--soft); opacity: 1; }
 .wisp-row .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
+/* Under the row whose Change was pressed while its step can't open: why, and what to press (incantation C63). */
+.summary .change-why { display: grid; justify-items: start; gap: 6px; grid-column: 1 / -1; padding: 0 0 10px; border-top: 0; }
 .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .preset { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); color: var(--text); text-align: left; }
 .preset:hover { background: var(--raised); }
