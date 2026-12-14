@@ -284,14 +284,9 @@ firewall.
   while multiplayer is off. To take that back, open System Settings, Network,
   Firewall, Options, select `node` and press the minus button.
 - **Linux** asks nothing. If your firewall blocks the phone, open TCP port 47613
-  for your home range only. With `ufw` and a home range of `192.168.1.0/24`:
-
-  ```sh
-  sudo ufw allow from 192.168.1.0/24 to any port 47613 proto tcp
-  ```
-
-  `sudo ufw delete allow from 192.168.1.0/24 to any port 47613 proto tcp` takes
-  it back. The port is `phonePort` in the Brigade service's settings.
+  in it, for the addresses of your home network only, such as `192.168.1.0/24`.
+  Close it again when you no longer use this. The port is `phonePort` in the
+  Brigade service's settings.
 
 ## Install in a terminal
 

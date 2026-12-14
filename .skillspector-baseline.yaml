@@ -73,6 +73,3 @@ rules:
   - rule_id: "TR2"
     file: "*SKILL.md"
     reason: "False positive. The rule reads a skill description as taking over a built-in command when one clause holds a common command word and a slash command. The head-chef skill is for someone who asks for work to run in another session, or to start one, or who types /head-chef: run and start are verbs about sessions there, and the only slash command is the skill's own name. The incantation skill is for someone who types its own /incantation commands or asks in their own typed words in this chat to pair by voice: chat is a word in that sentence, not the built-in command. Neither skill takes over a built-in command."
-  - rule_id: "PE2"
-    file: "*README.md"
-    reason: "False positive. Two commands in Incantation's README that tell a person on Linux how to open the multiplayer port in their own firewall, for their home range only, and how to take that back. sudo is there because changing a firewall needs it. No script runs them, and Grimoire changes no firewall."
