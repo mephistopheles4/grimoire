@@ -241,7 +241,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .usage { padding: 6px calc(var(--side) - 4px); border-bottom: 1px solid var(--line); }
 .opened { max-height: 38vh; overflow-y: auto; }
 .plan-open { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; padding: 6px 8px; border-radius: var(--r); background: var(--raised); cursor: pointer; }
-.plans { display: flex; justify-content: space-between; gap: 4px; }
+.plans { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
 .plan { display: flex; align-items: center; gap: 7px; min-height: max(40px, var(--tall)); padding: 4px 8px 4px 4px; border: 0; border-radius: var(--r); background: none; text-align: left; }
 .plan:hover, .plan[aria-expanded='true'] { background: var(--raised); }
 .plan[aria-disabled] { cursor: default; }

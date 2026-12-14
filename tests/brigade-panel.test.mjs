@@ -32,18 +32,21 @@ const asRead = ({ ...view }, reading = []) => ({ ...view, cards: view.cards.map(
   return { ...one, member: rest };
 }) });
 
+/** What the service answers, with a test's changes. */
+const snapshotOf = (changes = {}) => ({
+  fallbackMode: false, activeLead: LEAD, linearSlug: null, header: headerOf(), cards: [], todos: [], requests: [], ownerList: [], usage: [],
+  pullRequests: { open: [], draft: [], merged: [], closed: [] },
+  decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
+  autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
+});
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
 async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), ...options } = {}) {
-  const snapshot = {
-    fallbackMode: false, activeLead: LEAD, linearSlug: null, header: headerOf(), cards: [], todos: [], requests: [], ownerList: [], usage: [],
-    pullRequests: { open: [], draft: [], merged: [], closed: [] },
-    decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
-    autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
-  };
+  const snapshot = snapshotOf(changes);
   const around = (window, app) => {
     const call = async ({ tool, inputs }) => {
       app.calls.push({ tool, ...inputs });
@@ -1499,6 +1502,64 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
   };
   assert.deepEqual(run(page), ['TypeError', undefined]);
   assert.deepEqual(run(page.replace(/<meta http-equiv[^>]*>/, '')), ['made', 'ran'], 'the control: the policy is what stops them');
+});
+
+/**
+ * The page in a real Chrome, in a frame of each width, with the outer document as its app: it answers
+ * every look with `snapshot`. `probe` is a function's text, run in the page once `ready` is drawn, and its answers come back by width.
+ */
+function measure(t, snapshot, widths, ready, probe) {
+  const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const tail = `
+    const look = setInterval(() => {
+      if (!document.querySelector(${JSON.stringify(ready)})) return;
+      clearInterval(look);
+      window.parent.postMessage({ measured: (${probe})() }, '*');
+    }, 20);`;
+  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
+  const outer = (snapshot, widths) => {
+    const measured = {};
+    const frames = widths.map(width => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = `width: ${width}px; height: 800px; border: 0`;
+      frame.src = 'page.html';
+      return frame;
+    });
+    addEventListener('message', ({ source, data }) => {
+      const at = frames.findIndex(frame => frame.contentWindow === source);
+      if (data.measured) {
+        measured[widths[at]] = data.measured;
+        document.body.setAttribute('data-measured', JSON.stringify(measured));
+      }
+      if (data.id === undefined || data.method === undefined) return;
+      const result = data.method === 'ui/initialize' ? { hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
+      source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
+    });
+    document.body.append(...frames);
+  };
+  const file = join(folder, 'outer.html');
+  const inScript = value => JSON.stringify(value).replaceAll('<', '\\u003c');
+  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)});</script></body>`);
+  const { stdout } = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
+  const [, measured] = /data-measured="([^"]*)"/.exec(stdout) ?? [];
+  assert.ok(measured, `the page was drawn and measured: ${stdout.slice(0, 500)}`);
+  return JSON.parse(measured.replaceAll('&quot;', '"'));
+}
+
+test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [300, 320, 339, 340, 360, 380, 400, 420];
+  const one = (key, harness, name, percent) => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
+  for (const high of [32, 93]) {
+    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
+    const measured = measure(t, snapshotOf({ usage }), widths, '.plan', () => {
+      const { scrollWidth, clientWidth } = document.scrollingElement;
+      const ends = [...document.querySelectorAll('.plan')].map(plan => plan.getBoundingClientRect().right);
+      return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
+    });
+    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, over: false }])), `the fullest limit at ${high}%`);
+  }
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
