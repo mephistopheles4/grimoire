@@ -24,6 +24,7 @@ const CODEX = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mi
 const TOOL = 'errors_since_edit';
 const HEAD = 'New errors since your edit, from the TypeScript language server:';
 const OLD = 'const old = BAD\n';
+const HOUR = 60 * 60_000;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbe-')));
 let at, tools, home, repo, claude, harness, service, count = 0;
@@ -64,6 +65,12 @@ function write(files) {
 }
 const log = () => (existsSync(join(tools, 'servers.log')) ? readFileSync(join(tools, 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 const release = () => writeFileSync(join(tools, 'go'), '');
+/** What a call answers while the language server is held. The deadline bounds a hang, which is how a call that waits for the server shows. */
+async function unheld(call) {
+  let given;
+  void call.then(answer => (given = { answer }));
+  return (await until(() => given, 'an answer while the language server is held')).answer;
+}
 const hook = async (who, args, params = {}) => (await who.ask('tools/call', { ...params, name: TOOL, arguments: args })).content;
 
 /** The text that an app's hook adds, or undefined for an answer with nothing in it. */
@@ -165,9 +172,8 @@ test('claim 5: after a check, and after one that was late or failed with the old
 test('claim 6: what is not checked in time comes with the next edit of the chat, of that file or of another, and only once', async () => {
   write({ 'a.ts': OLD, 'b.ts': OLD, 'c.ts': 'const ok = 1\n' });
   await claude.call('code_diagnostics', { file: 'a.ts' });
-  const started = performance.now();
-  assert.equal(await edit('a.ts', `${OLD}SLOW\nconst two = BAD\n`), undefined);
-  assert.ok(performance.now() - started < 3000);
+  // The server answers for this text only after `release`, so an answer before it did not wait for the server.
+  assert.equal(await unheld(edit('a.ts', `${OLD}SLOW\nconst two = BAD\n`)), undefined);
   release();
   // Of another file: its own errors first.
   assert.equal(await edit('b.ts', `${OLD}const two = BAD\n`), said(bad('b.ts', 2), bad('a.ts', 3)));
@@ -205,12 +211,11 @@ const shown = file => path(file).replaceAll('\\', '/');
 test('claim 7: the call before an edit does not wait for a language server', async () => {
   write({ 'a.ts': 'SLOW\n' });
   const slow = claude.call('code_diagnostics', { file: 'a.ts' });
-  const started = performance.now();
-  assert.deepEqual(await before('a.ts'), []);
-  assert.ok(performance.now() - started < 1000);
+  // The server is held until `release`, and the check's own limit is an hour: a call that waited for either gets no answer here.
+  assert.deepEqual(await unheld(before('a.ts')), []);
   release();
   await slow;
-});
+}, { errorsAfterEditMs: HOUR });
 
 test('claim 7: the call before an edit starts the language server', async () => {
   write({ 'a.ts': OLD });
@@ -326,18 +331,18 @@ const MADE = n => `Made ${n} replacement${n === 1 ? '' : 's'} in a.ts starting a
 const replaced = (file, target, replacement, more) => made('edit_file', { Path: path(file), Target: target, Replacement: replacement }, MADE(1), more);
 const written = (file, args = {}, more = {}) => made('write_file', { Path: path(file), Content: 'x', ...args }, 'Created file.', more);
 
-/** Runs the role as the hook does, against the test's own place. */
-function edited(input, place = at, env = {}) {
-  const code = `import { runEdited } from ${JSON.stringify(NAMES)}; await runEdited({ place: ${JSON.stringify(place)}, env: process.env }); process.exit(0);`;
+/** Runs the role as the hook does, against the test's own place. `first` is code that its process runs before it. */
+function edited(input, place = at, env = {}, first = '') {
+  const code = `import { runEdited } from ${JSON.stringify(NAMES)}; ${first} await runEdited({ place: ${JSON.stringify(place)}, env: process.env }); process.exit(0);`;
   return run(['--input-type=module', '-e', code], input, env);
 }
 function run(args, input, env = {}) {
-  const started = performance.now();
   return new Promise(done => {
-    const child = spawn(process.execPath, args, { cwd: work, env: { ...process.env, GRIMOIRE_BRIGADE_MEMBER: undefined, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
+    // The minute bounds a hang alone: a program ended by it has no exit code.
+    const child = spawn(process.execPath, args, { timeout: 60_000, killSignal: 'SIGKILL', cwd: work, env: { ...process.env, GRIMOIRE_BRIGADE_MEMBER: undefined, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
     let out = '';
     child.stdout.on('data', text => (out += text));
-    child.on('close', code => done({ out, code, ms: performance.now() - started }));
+    child.on('close', code => done({ out, code }));
     child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
   });
 }
@@ -410,19 +415,18 @@ test('claim 11: a late check in Antigravity keeps the old text, and another conv
   assert.equal(await overwritten({ ...replaced('b.ts', 'ok = 2', 'ok = 1'), conversationId: B }), undefined);
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), said(bad(shown('a.ts'), 2, 11)));
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), undefined);
+}, { errorsAfterEditMs: 700 });
 
-  // The same, and then a second edit of that file.
-  rmSync(join(tools, 'go'));
+test("claim 11: the hook's own limit ends a late check, and a second edit of that file is told both errors", async () => {
   write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\n' });
-  const started = performance.now();
   const made = { edits: [{ target: 'y = 1', replacement: 'y = BAD' }] };
-  assert.deepEqual(await hook(claude, { step: 'after', session: B, file: path('a.ts'), made, ms: 1 }), []);
-  assert.ok(performance.now() - started < 500);
+  // The server is held until `release`, and the service's limit is an hour, so only the call's own `ms` can end this one.
+  assert.deepEqual(await unheld(hook(claude, { step: 'after', session: B, file: path('a.ts'), made, ms: 1 })), []);
   release();
   write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\nconst z = BAD\n' });
   const [{ text }] = await hook(claude, { step: 'after', session: B, file: path('a.ts'), made: { edits: [{ target: 'z = 1', replacement: 'z = BAD' }] } });
   assert.equal(text, said(bad('a.ts', 3, 11), bad('a.ts', 4, 11)));
-}, { errorsAfterEditMs: 700 });
+}, { errorsAfterEditMs: HOUR });
 
 test('claim 12: with no service, a broken input and nothing new, the role prints {} and exits with 0', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
@@ -433,6 +437,16 @@ test('claim 12: with no service, a broken input and nothing new, the role prints
   const ran = await run([MAIN, 'edited'], 'not JSON');
   assert.deepEqual([ran.out, ran.code], [NOTHING, 0]);
 });
+
+// The role's process on a clock that stands still 100 ms after its start. Its one timer, the limit, leaves its wait in the
+// file `limit`, and is up once the file `up` is there.
+const STILL = `
+  const { existsSync, writeFileSync } = await import('node:fs');
+  performance.now = () => 100;
+  globalThis.setTimeout = (limit, ms) => {
+    writeFileSync('limit', String(ms));
+    const looks = setInterval(() => existsSync('up') && (clearInterval(looks), limit()), 10);
+  };`;
 
 nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, and an older one is not asked to restart', async () => {
   const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-mute-${process.pid}` : join(work, 'mute');
@@ -453,17 +467,24 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   after(() => server.close());
   repo = work;
   const input = replaced('a.ts', 'x', 'y');
-  const mute = await edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' });
+  let mute;
+  void edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' }, STILL).then(ran => (mute = ran));
+  await until(() => lines.length === 3, 'the service is asked', 30_000);
+  assert.equal(mute, undefined, 'it waits for the answer until its limit');
+  // Of the 2.5 seconds 100 ms are gone, and the answer has 200 ms more to get here.
+  assert.equal(readFileSync(join(work, 'limit'), 'utf8'), '2600');
+  writeFileSync(join(work, 'up'), '');
+  await until(() => mute, 'the role ends at its limit', 30_000);
+  rmSync(join(work, 'up'));
   assert.deepEqual([mute.out, mute.code], [NOTHING, 0]);
-  assert.ok(mute.ms > 2000 && mute.ms < 3000, `${mute.ms} ms`);
   assert.deepEqual(lines.map(({ brigade, method }) => brigade ?? method), ['hello', 'client', 'tools/call']);
   assert.deepEqual([lines[0].member, lines[1].ui], ['a-member', true]);
-  assert.ok(lines[2].params.arguments.ms < 2500);
+  assert.equal(lines[2].params.arguments.ms, 2400);
   // An older service has no such tool, and says so.
   answers = message => (message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.1' } : message.id ? { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'The Brigade service has no such tool.' } } : undefined);
-  const older = await edited(input, { folder: work, address });
+  // Its limit is never up here, so it is the refusal that ends the role.
+  const older = await edited(input, { folder: work, address }, {}, STILL);
   assert.deepEqual([older.out, older.code], [NOTHING, 0]);
-  assert.ok(older.ms < 2000);
 });
 
 test('claim 13: a network path is not opened by either step', async () => {

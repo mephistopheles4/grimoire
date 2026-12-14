@@ -9,6 +9,14 @@
 //   3. No bare real-clock `setTimeout(`, `setInterval(`, or `sleep(` unless:
 //      - the file enables fake timers (`beforeEach(() => mock.timers.enable(`), OR
 //      - the line (or immediately preceding line) carries `// wall-clock: <non-empty reason>`.
+//   4. No upper limit on elapsed real time: a difference of two clock reads, taken in place or kept in a
+//      name or a field, that must be under something. A slow machine fails it with nothing wrong.
+//      A lower limit ("it waited at least this long") passes on a slow machine and is not caught.
+//   5. No short deadline: `until(check, what, ms)` with a written `ms` of SHORT_MS or less.
+//      Rules 4 and 5 take the same `// wall-clock: <reason>` comment, and fake timers do not lift them.
+//
+// The scan reads text, not meaning. It does not see a limit passed through a variable, or a race such as the
+// `within` of tests/incantation-listen-fixture.mjs, which also proves that nothing came.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -132,23 +140,73 @@ const SLEEP_HELPER_RE = /\b(?:const|let)\s+(?:sleep|tick|settle|settled)\s*=.*\b
 const TIMER_CALL_RE = /(?<!\.)\b(?:setTimeout|setInterval|sleep)\s*\(/;
 const SPAWN_SYNC_RE = /\bspawnSync\s*\(/;
 
+const SHORT_MS = 1000;
+const ELAPSED = String.raw`\b(?:Date|performance)\.now\(\)\s*-\s*[A-Za-z_$][\w$]*\b(?![.(])`;
+/** A name or a field that keeps an elapsed time, such as `const took = Date.now() - begun` or `ms: performance.now() - started`. */
+const KEPT_RE = new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*[:=]\s*(?:Math\.\w+\(\s*)?${ELAPSED}`, 'g');
+
+/** Finds an upper limit on elapsed time in one line: on the difference itself, or on one of `kept`. */
+function limitsElapsed(line, kept) {
+  const given = [ELAPSED, ...kept.map(name => String.raw`(?<![\w$])${name.replaceAll('$', String.raw`\$`)}(?![\w$(])`)].join('|');
+  const under = new RegExp(String.raw`(?:${given})\s*\)*\s*<(?!<)|(?<![=<>])>=?\s*(?:${given})|\bexpect\((?:.*[^\w$])?(?:${given})\s*\)*\.toBeLessThan(?:OrEqual)?\(`);
+  return under.test(line);
+}
+
+/** The offsets of each `until(` whose written deadline is SHORT_MS or less. */
+function shortDeadlines(code) {
+  const found = [];
+  for (const { index, 0: call } of code.matchAll(/(?<![\w$.])until\s*\(/g)) {
+    const given = [''];
+    let depth = 0;
+    let i = index + call.length;
+    for (; i < code.length && (depth > 0 || code[i] !== ')'); i++) {
+      if ('([{'.includes(code[i])) depth++;
+      if (')]}'.includes(code[i])) depth--;
+      if (code[i] === ',' && depth === 0) given.push('');
+      else given[given.length - 1] += code[i];
+    }
+    const ms = given[2]?.trim() ?? '';
+    if (/^[\d_]+$/.test(ms) && Number(ms.replaceAll('_', '')) <= SHORT_MS) found.push({ from: index, to: i });
+  }
+  return found;
+}
+
+/**
+ * Limits that stay for now, each by its whole line, with the day it was let in and the item that takes it out.
+ * GRIM-488: PR 1070 changes this file, so its limits go in a pull request after that one.
+ */
+const ALLOWED = [
+  { rel: 'brigade/service/acp.test.mjs', line: 'assert.ok(Date.now() - before < 45000);', since: '2026-12-14', item: 'GRIM-488' },
+  { rel: 'brigade/service/acp.test.mjs', line: 'assert.ok(Date.now() - asked < 1000);', since: '2026-12-14', item: 'GRIM-488' },
+  { rel: 'brigade/service/acp.test.mjs', line: 'assert.ok(Date.now() - sent < 1000);', since: '2026-12-14', item: 'GRIM-488' },
+];
+
 function hasWallClockTag(rawLines, idx) {
   if (WALL_CLOCK_TAG.test(rawLines[idx] ?? '')) return true;
   if (idx > 0 && WALL_CLOCK_TAG.test(rawLines[idx - 1] ?? '')) return true;
   return false;
 }
 
-function scanFile(rel, full) {
-  const raw = readFileSync(full, 'utf8');
+function scan(rel, raw) {
   const rawLines = raw.split(/\r?\n/);
   const code = stripStringsAndComments(raw);
   const codeLines = code.split(/\r?\n/);
   const usesMockTimers = /\bbeforeEach\s*\([^;\n]*mock\.timers\.enable\s*\(/.test(code);
   const issues = [];
+  const kept = [...new Set([...code.matchAll(KEPT_RE)].map(([, name]) => name))];
+  const lineAt = offset => code.slice(0, offset).split('\n').length - 1;
+
+  for (const { from, to } of shortDeadlines(code)) {
+    if (!hasWallClockTag(rawLines, lineAt(from)) && !hasWallClockTag(rawLines, lineAt(to))) issues.push(`${rel}:${lineAt(from) + 1} until() with a deadline of ${SHORT_MS} ms or less`);
+  }
 
   for (let i = 0; i < codeLines.length; i++) {
     const line = codeLines[i];
     const lineNo = i + 1;
+
+    if (limitsElapsed(line, kept) && !hasWallClockTag(rawLines, i) && !ALLOWED.some(one => one.rel === rel && one.line === rawLines[i].trim())) {
+      issues.push(`${rel}:${lineNo} upper limit on elapsed time (${line.trim()})`);
+    }
 
     if (SPAWN_SYNC_RE.test(line)) {
       const window = codeLines.slice(i, i + 10).join(' ');
@@ -190,7 +248,7 @@ test('test files avoid untimed spawnSync, duplicate wait helpers, and unapproved
   const failures = [];
 
   for (const { rel, full } of files) {
-    const issues = scanFile(rel, full);
+    const issues = scan(rel, readFileSync(full, 'utf8'));
     if (issues.length > 0) {
       failures.push(`${rel}: found ${issues.length} violation(s):\n  - ${issues.join('\n  - ')}`);
     }
@@ -200,7 +258,39 @@ test('test files avoid untimed spawnSync, duplicate wait helpers, and unapproved
     assert.fail(
       `Test hygiene violations found:\n\n${failures.join('\n\n')}\n\n` +
         `NEXT: Import until / untilEnded / shortTmp from brigade/service/wait.mjs, use mock.timers / mock.clock for in-process timing, ` +
+        `check the order of events in place of elapsed time (hold the slow part back, and check that the answer comes first), leave until() its own deadline, ` +
         `pass timeout: to spawnSync() (or use tests/helpers.mjs:run()), or add a justified "// wall-clock: <reason>" comment when wall time is the claim.`,
     );
   }
+});
+
+test('the guard catches an upper limit on elapsed time and a short deadline, and lets the rest by (GRIM-488)', () => {
+  const caught = {
+    'the difference in place': 'assert.ok(Date.now() - started < 1000);',
+    'the other way round': 'assert.ok(1000 > performance.now() - started);',
+    'a kept name': 'const took = performance.now() - started;\nassert.ok(took < 15000);',
+    'a rounded one': 'const took = Math.round(performance.now() - started);\nassert.ok(took <= 500);',
+    'a field': 'done({ code, ms: performance.now() - started });\nassert.ok(ran.ms > 2000 && ran.ms < 3000);',
+    "the mod's tests": 'expect(performance.now() - begun).toBeLessThan(9000)',
+    'a short deadline': "await until(() => list.length === 1, 'one, and no more', 70);",
+    'a short deadline over several lines': "await until(\n  () => f(1, 2),\n  `turn ${i}`,\n  1_000,\n);",
+    'an empty reason': 'assert.ok(Date.now() - started < 1000); // wall-clock:',
+  };
+  for (const [what, code] of Object.entries(caught)) assert.equal(scan('a.test.mjs', code).length, 1, what);
+
+  const passed = {
+    'a lower limit': 'const took = Date.now() - started;\nassert.ok(took >= 4500);\nassert.ok(Date.now() - started >= 4500);',
+    'a reason on the line': 'assert.ok(Date.now() - started < 1000); // wall-clock: the parse itself is timed.',
+    'a reason above': "// wall-clock: the time is the claim.\nawait until(() => done, 'it', 100);",
+    'a deadline that bounds a hang': "await until(() => done, 'it');\nawait until(() => done, 'it', 20_000);",
+    'another number': 'assert.ok(count < 1000);',
+    'text': "const line = 'assert.ok(Date.now() - started < 1000)'; // Date.now() - started < 1000",
+  };
+  for (const [what, code] of Object.entries(passed)) assert.deepEqual(scan('a.test.mjs', code), [], what);
+
+  // An allowance is for its own line in its own file.
+  const [{ rel, line }] = ALLOWED;
+  assert.deepEqual(scan(rel, line), []);
+  assert.equal(scan('a.test.mjs', line).length, 1);
+  assert.equal(scan(rel, line.replace('45000', '450')).length, 1);
 });

@@ -109,6 +109,7 @@ test('incantation C62: level answers digits alone while the page asks, and ends 
   const began = Date.now();
   const r = await wizard(['level', '1', STAMP], { capture: mic.capture, stdinEnded: () => asked, levelMs: 20_000, clock: (() => { let t = 0; return () => (t += 30); })() });
   t.after(r.remove);
+  // wall-clock: the level ends either way, when the page stops asking or at its 20 s, and only the time tells which.
   assert.ok(Date.now() - began < 5_000, 'it ended when the page stopped asking, not at its most');
   assert.equal(r.code, 0);
   assert.equal(mic.device.name, 'Headset Mic Two');

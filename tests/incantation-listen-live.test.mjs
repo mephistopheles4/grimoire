@@ -20,7 +20,10 @@ import { LISTEN, RECORDER, PARSED, makeHome, rig, wait, tick, until, within, sta
 const voiceOf = home => readFileSync(join(runDir(home), 'voice'), 'utf8').trim();
 const raced = (promise, ms = 300) => within(promise, ms, 'still waiting');
 // The listener makes the active Wisp preset cues after ready; until then no turn gets one.
-const wordsMade = (r, ms) => until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the default Wisp cues are made', ms);
+const wordsMade = r => until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the default Wisp cues are made');
+// The listener plays the cue in the same turn of the event loop as the frame that ends the speech. So one turn of the loop
+// after the frames, the cue is there on any machine, and one put behind a timer or the transcript is not (GRIM-488).
+const loopTurn = () => new Promise(done => setImmediate(done));
 const live = async (t, options) => {
   const r = rig(options);
   t.after(r.cleanup);
@@ -62,7 +65,7 @@ test('claim 3: a working word lapses after workingMs, ends on a line spoken, and
 
 test('claim 3: a muted voice makes no synthesis call and plays nothing, and the say still counts as played', async t => {
   const r = await live(t, { engineOptions: { text: 'Yes.' } });
-  await wordsMade(r, 100); // count only what comes after
+  await wordsMade(r); // count only what comes after
   const before = r.engine.synthesized.length;
   assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
   assert.equal(await spoken(r, 'Shall I go on?'), 'speaking\n');
@@ -100,18 +103,18 @@ test('claim 3: a listener older than a command closes the connection, and the cl
   assert.equal(await run(none, 'working'), 'listener: not running\n');
 });
 
-test('claim 4: a kept turn plays one spinner word within 100 ms, never the same twice running over 50 turns, and it is not counted in plays', async t => {
+test('claim 4: a kept turn plays one spinner word at once, never the same twice running over 50 turns, and it is not counted in plays', async t => {
   const r = await live(t, { engineOptions: { text: 'Run the tests.' } });
-  await wordsMade(r, 120);
+  await wordsMade(r);
   const seen = [];
   for (let i = 0; i < 50; i++) {
     r.t += 1600; // a person's next sentence comes more than echoHoldMs after the last cue
     r.turn();
-    await until(() => r.player.spinners.length === i + 1, `turn ${i}: one word, within the pause`, 70);
-    // Not the claim, only the order: the next turn waits for this word's end. Its old 70 ms bound failed once on a busy
-    // Linux runner (GRIM-331), so the shared deadline bounds a hang here; the 70 ms above still times the claim.
+    await loopTurn();
+    assert.equal(r.player.spinners.length, i + 1, `turn ${i}: one word, at once`);
+    // Not the claim, only the order: the next turn waits for this word's end. The shared deadline bounds a hang here.
     await until(() => r.player.spinners[i].ended, `turn ${i}: the word ends, so the next turn can have one`);
-    assert.equal(r.player.spinners.length, i + 1, `turn ${i}: one word, within the pause`);
+    assert.equal(r.player.spinners.length, i + 1, `turn ${i}: still one word`);
     seen.push(r.player.spinners[i].word);
   }
   await tick(70); // proves absence of a late extra word: keep the wait
@@ -125,23 +128,24 @@ test('claim 4: a kept turn plays one spinner word within 100 ms, never the same 
 });
 
 test('follow-up 1: the spinner word plays when the gate hears the end of speech, before the turn is transcribed', async t => {
-  // wall-clock: simulates slow STT (400 ms) so spinner plays before transcript arrives.
-  const r = await live(t, { engineOptions: { text: () => new Promise(res => setTimeout(() => res('Run the tests.'), 400)) } });
-  await wordsMade(r, 120);
+  let transcribed;
+  const r = await live(t, { engineOptions: { text: () => new Promise(done => (transcribed = done)) } });
+  await wordsMade(r);
   r.turn();
-  await until(() => r.player.spinners.length === 1 && r.engine.calls === 1, 'the cue, with the engine at work', 100); // well before the transcript is back
+  await loopTurn(); // the transcript comes only when this test gives it
   assert.equal(r.player.spinners.length, 1, 'the cue came with the end of speech, not after the text');
   assert.equal(r.engine.calls, 1, 'and the engine is still working on the turn');
   const pending = wait(r.home);
   assert.equal(await raced(pending, 100), 'still waiting', 'nothing delivered yet');
   assert.equal(r.player.spinners.length, 1, 'and no second word in that time');
+  transcribed('Run the tests.');
   assert.match(await pending, /^Heard: "Run the tests\."$/m);
 });
 
 test('follow-up 1: a cue that turns out to be for a stop word, a mute word or a fragment is cut short; none for a muted mic or a muted voice, and one for a turn over a line', async t => {
   const words = ['stop', 'Mute.', 'Unmute.', 'you', 'Run the tests.'];
   const r = await live(t, { engineOptions: { text: texts(...words) } });
-  await wordsMade(r, 120);
+  await wordsMade(r);
   const turn = () => {
     r.t += 1600; // each sentence comes more than echoHoldMs after the last sound
     r.turn();
@@ -175,7 +179,7 @@ test('follow-up 1: a cue that turns out to be for a stop word, a mute word or a 
 
 test('follow-up 1: a quick turn inside the echo window still gets a cue, and our own sound heard back is stopped and not delivered', async t => {
   const r = await live(t, { engineOptions: { text: texts('Run the tests.', 'One sec.') } });
-  await wordsMade(r, 120);
+  await wordsMade(r);
   r.turn();
   await tick(70);
   assert.equal(r.player.spinners.length, 1);
@@ -360,7 +364,7 @@ test('claim 7: a fallback name is printed cleaned (letters, digits, spaces and (
 
 test('S5.7: a turn begun over a reply is flagged overlap, so a spinner word heard back by the mic is not delivered', async t => {
   const r = await live(t, { engineOptions: { text: texts('Pondering.', 'Run the tests.') } });
-  await wordsMade(r, 120);
+  await wordsMade(r);
   r.push(1000, 34);
   assert.equal(await spoken(r, 'A line.'), 'speaking\n');
   r.player.plays[0].end();
@@ -466,7 +470,7 @@ test('bug a: a turn cut at 30 s and its rest reach the session as one turn, in o
 // let a spinner word that did play end, so a second one could not hide behind it.
 test('GRIM-51: no spinner word plays at a cut for length; one plays when the person stops', async t => {
   const r = await live(t, { engineOptions: { text: texts('This is the first part.', 'And the rest.') } });
-  await wordsMade(r, 120);
+  await wordsMade(r);
   r.push(1000, 34);
   r.push(3163, 1010); // past the limit, and still talking
   await tick(100); // proves absence: keep the wait
@@ -479,7 +483,7 @@ test('GRIM-51: no spinner word plays at a cut for length; one plays when the per
 test('GRIM-51: a person who stops right at the cut still gets one spinner word, whether silence follows or only a click', async t => {
   for (const click of [false, true]) {
     const r = await live(t, { engineOptions: { text: 'a lone part with no rest' } });
-    await wordsMade(r, 120);
+    await wordsMade(r);
     r.push(1000, 34);
     r.push(3163, 1000); // exactly the limit
     await tick(100); // proves absence: keep the wait
@@ -495,10 +499,10 @@ test('GRIM-51: a person who stops right at the cut still gets one spinner word, 
 test('GRIM-51: a cut part that was lost or was only noise, with no rest, gets no spinner word', async t => {
   for (const text of [null, 'you']) {
     const r = await live(t, { engineOptions: { text: () => text } });
-    await wordsMade(r, 120);
+    await wordsMade(r);
     r.push(1000, 34);
     r.push(3163, 1000); // exactly the limit
-    await until(() => r.engine.calls === 1, 'the cut part is transcribed', 100); // its text has settled before the chain ends
+    await until(() => r.engine.calls === 1, 'the cut part is transcribed'); // its text has settled before the chain ends
     r.push(1000, 60);
     await tick(100); // proves absence: keep the wait
     assert.equal(r.player.spinners.length, 0, String(text));
@@ -530,7 +534,7 @@ test('bug a: a long heard text is split into several lines at word ends and none
   const words = Array.from({ length: 220 }, (_, i) => `word${i}`).join(' ');
   const r = await live(t, { engineOptions: { text: words } });
   r.turn();
-  await until(() => r.engine.calls === 1, 'the turn is transcribed', 150);
+  await until(() => r.engine.calls === 1, 'the turn is transcribed');
   const out = await wait(r.home);
   const lines = out.split('\n').filter(l => l.startsWith('Heard'));
   assert.ok(lines.length >= 3);
@@ -575,7 +579,7 @@ test('GRIM-103: a line that is refused, held, not made or failed by the player i
   assert.equal(await spoken(r, 'No audio.'), 'say-failed\n');
   assert.equal(await spoken(r, 'The player fails.'), 'speaking\n');
   r.player.plays[0].end('failed');
-  await until(() => shownOf(r.home).length === 0, 'the failed line goes', 1000);
+  await until(() => shownOf(r.home).length === 0, 'the failed line goes');
   r.turn();
   await tick(80);
   assert.equal(await say(readChannel(r.home), 'Held.', 3000), 'say-held\n');
@@ -584,7 +588,7 @@ test('GRIM-103: a line that is refused, held, not made or failed by the player i
 
 test('GRIM-103: a heard turn or a typed message changes nothing until the next line, which begins a new group; a spinner word is never a line', async t => {
   const r = await live(t, { knobs: { commandPollMs: 20 } });
-  await wordsMade(r, 1000);
+  await wordsMade(r);
   assert.equal(await spoken(r, 'One.'), 'speaking\n');
   r.player.plays[0].end();
   await tick();
@@ -598,7 +602,7 @@ test('GRIM-103: a heard turn or a typed message changes nothing until the next l
   await tick();
   const mark = join(runDir(r.home), 'typed');
   writeFileSync(mark, 'typed');
-  await until(() => !existsSync(mark), 'the typed mark is read', 1000);
+  await until(() => !existsSync(mark), 'the typed mark is read');
   assert.deepEqual(shownFile(r.home), { from: 1, lines: ['One.', 'Two.'] });
   await spoken(r, 'Three.');
   assert.deepEqual(shownFile(r.home), { from: 2, lines: ['One.', 'Two.', 'Three.'] });
@@ -615,11 +619,11 @@ test('claim 12 (listener side): the click file accepts mute-voice and unmute-voi
   const r = await live(t);
   const click = join(runDir(r.home), 'command');
   writeFileSync(click, 'mute-voice');
-  await until(() => voiceOf(r.home) === 'muted' && !existsSync(click), 'the mute-voice click is read and removed', 400);
+  await until(() => voiceOf(r.home) === 'muted' && !existsSync(click), 'the mute-voice click is read and removed');
   assert.equal(voiceOf(r.home), 'muted');
   assert.equal(existsSync(click), false);
   writeFileSync(click, 'unmute-voice');
-  await until(() => voiceOf(r.home) === 'on', 'the unmute-voice click is read', 400);
+  await until(() => voiceOf(r.home) === 'on', 'the unmute-voice click is read');
   assert.equal(voiceOf(r.home), 'on');
 });
 
@@ -667,10 +671,11 @@ test('GRIM-53: a line whose audio is still being made when a kept turn lands is 
 });
 
 test('GRIM-53: a say that lands while the first part of a turn waits for its rest is held at once', async t => {
-  const r = await live(t, { engineOptions: { text: 'the first part with no end' }, knobs: { joinMs: 5000 } });
+  const r = await live(t, { engineOptions: { text: 'the first part with no end' }, knobs: { joinMs: 60 * 60_000 } });
   r.turn(); // kept, but it ends on no sentence mark: held for its rest, so not yet queued
-  await until(() => r.engine.calls === 1, 'the first part is transcribed', 150);
-  assert.equal(await raced(say(readChannel(r.home), 'Running it now.', 3000), 500), 'say-held\n', 'held at once, not waiting for the rest');
+  await until(() => r.engine.calls === 1, 'the first part is transcribed');
+  // The rest would be waited for an hour, so a line that waited for it has no answer when the client gives up.
+  assert.equal(await say(readChannel(r.home), 'Running it now.', 10_000), 'say-held\n', 'held at once, not waiting for the rest');
   assert.equal(r.player.plays.length, 0);
 });
 

@@ -1259,6 +1259,7 @@ test('630 C6: a wait sent as "true", "yes" or 1 is a wait, and a long options li
   const t = Date.now();
   const r = mapped({ options: Array.from({ length: 200000 }, (_, i) => `o${i}`), pick: 'o0' });
   assert.match(r.error, /^options is not a list of 1 to 6 items/);
+  // wall-clock: the cost of reading 200,000 options is the claim, and it has no event to wait for.
   assert.ok(Date.now() - t < 2000);
 });
 

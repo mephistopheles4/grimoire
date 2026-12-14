@@ -285,6 +285,7 @@ test('a hang ends at the limit, and the child and its tree are gone', async () =
   const dir = fake('hang');
   const started = Date.now();
   assert.equal(await probeAthanor({ env: envWith(dir), limitMs: 1500 }), false);
+  // wall-clock: the probe's real limit, 1.5 s here, ends a real child.
   assert.ok(Date.now() - started < 10000, 'the probe returned at its limit');
   const pidFile = join(dir, 'pid.txt');
   assert.ok(existsSync(pidFile), 'the fake started');

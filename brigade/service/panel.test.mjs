@@ -571,6 +571,7 @@ test("C61: the page's question is held until its lead's view changes, whoever ch
     const came = await Promise.all(calls);
     // That it came by a look, and not at the end of the 20 seconds. The second itself is held by holds.test.mjs, on a
     // stand-in clock. A look comes every 500 ms, so ten times the slowest pass is 5 seconds.
+    // wall-clock: the real look, every 500 ms, is what is timed, against the 20 seconds a held call may take.
     assert.ok(Date.now() - changedAt < 5000, `${what}: ${Date.now() - changedAt} ms`);
     came.forEach((one, i) => {
       assert.ok(one.ms >= 650, `${what}: it was held`);
@@ -1034,6 +1035,7 @@ test('GRIM-250: the app server is ended once it has answered, and a flood of out
   await untilEnded(pid, 'no app server is left running', 5000);
   const started = Date.now();
   assert.equal(await readThroughFake('flood', resets), undefined);
+  // wall-clock: the read ends either way, at 256 KiB or at its 15 s limit, and only the time tells which.
   assert.ok(Date.now() - started < 10 * SECOND, 'past 256 KiB the read ends, well before the 15 s limit');
 });
 

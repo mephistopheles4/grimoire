@@ -1616,6 +1616,7 @@ test('comparing args with params costs their sum, not their product', () => {
   // On the machine #247 was built on, this file checks in 0.14 s, and a
   // renderer that works each callee out again at every call takes 74 s. The
   // bound sits far from both, so a slow runner passes and the product fails.
+  // wall-clock: the cost of the check is the claim: 0.14 s as it is, and 74 s for the product it guards against.
   assert.ok(took < 15000, `--check took ${Math.round(took)} ms`);
 });
 
