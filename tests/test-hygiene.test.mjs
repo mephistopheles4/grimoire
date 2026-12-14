@@ -355,7 +355,7 @@ const TWO_COPIES = 'two copies of one thing agree';
 const NAMES = 'a name it uses exists there';
 const RUN = 'it loads the code and runs it, or runs a copy of it';
 const DOCUMENT = 'the document is the input: its commands, its example or its markers are read out and checked';
-const PAGE = 'a check of a finished page, which a run in Chrome is to replace (GRIM-492, the second pull request)';
+const PAGE = "a check of a finished page's style, kept by the owner's choice on GRIM-492";
 /**
  * Each test file that may read shipped code, with the files it reads and why. The owner said yes to these on 2026-12-14
  * (GRIM-492). A new pair needs the owner's yes to it by name first.
