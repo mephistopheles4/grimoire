@@ -131,8 +131,8 @@ export const FIRST_LINES = {
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
   // A message to a working member (brigade-service C21 and C22).
-  midWork: (name: string) => `delivered mid-work: ${name} reads it at its next tool call, and its turn goes on.`,
-  noSteer: (name: string) => `held: ${name} is working, and its harness takes no message mid-work. It gets the message when it is idle next; interrupt ends its turn now.`,
+  midWork: (name: string) => `delivered mid-work: ${name} reads it at its next tool call, and its turn goes on. A pause or an interrupt before then can drop it.`,
+  noSteer: (name: string) => `held: ${name} is working, and its harness, or the version of its adapter, takes no message mid-work. It gets the message when it is idle next; interrupt ends its turn now.`,
   paused: (name: string) => `held: ${name} is paused. Its lead's next send unpauses it, and the message goes out after that one.`,
   interrupted: (name: string) => `delivered: ${name}'s turn was ended, and it took your message as its next prompt, with its session and context.`,
   interruptLate: (name: string) => `held: ${name} was told to end its turn and has not ended it yet. Your message is first in its inbox and goes as soon as it is idle.`,

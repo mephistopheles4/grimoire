@@ -16,6 +16,7 @@ import type { Inputs } from '../start.ts'
 import { adapterInstall, SHIPPED } from './adapters.ts'
 import type { AdapterInstall } from './adapters.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
+import { isNewer } from './copies.ts'
 import { openFiles } from './files.ts'
 import type { Noted } from './files.ts'
 import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './members.ts'
@@ -50,6 +51,12 @@ const CANCEL_MS = 10000
 const STEER = '_session/steering'
 /** How long a steer may take to be answered. Each one measured took under 10 ms. */
 const STEER_MS = 5000
+/**
+ * Claude Code's adapter, and its first version whose steer waits for the next tool boundary. An older one steers at once:
+ * Claude Code then refuses each call that waits, in words that say the user did, and moves a running command to the background (ADR 0084).
+ */
+const CLAUDE_ADAPTER = '@agentclientprotocol/claude-agent-acp'
+const STEERS_SAFELY = '0.117.0'
 /** The longest line an agent may write, in characters. */
 const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
@@ -92,7 +99,7 @@ export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: stri
 const notedIn = (data: string) => (line: Noted) => openFiles(data).noted(line)
 
 /** The adapter's own file, in the folder its lockfile installs to. */
-const CLAUDE_ENTRY = join('node_modules', '@agentclientprotocol', 'claude-agent-acp', 'dist', 'index.js')
+const CLAUDE_ENTRY = join('node_modules', ...CLAUDE_ADAPTER.split('/'), 'dist', 'index.js')
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
 export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci }: AcpOptions = {}): Map<string, Adapter> {
@@ -648,7 +655,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
   const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
 
-  /** Whether `initialize` offered `_session/steering` (ADR 0047). */
+  /** Whether `initialize` offered `_session/steering` (ADR 0047), from an agent whose steer cancels no tool call (ADR 0084). */
   let steers = false
   const isInTurn = () => isOpen && !isStopped && (isPrompted || isOwnTurn)
   /** Puts a message into the turn under way: `injected`, `idle` when no turn was under way to take it, or `none` when the agent takes none. */
@@ -739,7 +746,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
         clientInfo: { name: SERVER_NAME, version: VERSION },
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
-      steers = object(object(offers).steering).supported === true
+      steers = object(object(offers).steering).supported === true && !steerCancels(agentInfo)
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
       // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (docs/security/brigade.md, "Claude Code members").
       const meta = own.sessionMeta?.(folder, worktree)
@@ -832,6 +839,12 @@ function takesMode(agent: Agent, modeId: string): Promise<boolean> {
 /** An id or a version an agent gives, when it is a plain word: anything else is not shown. */
 const PLAIN = /^[A-Za-z0-9][\w.+-]{0,39}$/
 const plain = (value: unknown): string | undefined => (typeof value === 'string' && PLAIN.test(value) ? value : undefined)
+
+/** Whether a steer of this agent would cancel the tool calls under way: an older Claude Code adapter's, or one whose version can't be read (ADR 0084). */
+function steerCancels(agentInfo: unknown): boolean {
+  const { name, version } = object(agentInfo)
+  return name === CLAUDE_ADAPTER && version !== STEERS_SAFELY && !isNewer(version, STEERS_SAFELY)
+}
 
 /** What runs the member, for the start's answer: the program the adapter runs, and the adapter's own version (brigade-service C16). */
 function runsSentence(runs: string | undefined, agentInfo: unknown): string {
