@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, manifest, readJson, writeJson, modFile, importLine, calls } from './check-fixture.mjs';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
 import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
 
 // The rules that the cases here break, called on the copy with no start of the script.
@@ -73,7 +74,8 @@ test('a manifest "hooks" key naming a file outside the mod fails', () => {
 test('a manifest "hooks" key naming a hooks file inside the mod passes', () => {
   const dir = withMod(tree(), { hooks: './brigade/hooks.json' });
   modFile(dir, 'brigade/hooks.json', '{ "modules": ["./register.tsx"] }\n');
-  passes(dir);
+  // Rule 6c has to let the key in too.
+  calls(modCodeProblems, loadSurfaceProblems).passes(dir);
 });
 
 test('a manifest "hooks" list is read entry by entry', () => {

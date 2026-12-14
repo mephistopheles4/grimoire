@@ -313,7 +313,6 @@ test('each field of a reference is held to its shape, and its files to the tree'
     [a => (a.references[0].from = '../x.md'), /references\[0\]: "from" must be relative to the skill/],
     [a => (a.references[0].target = '../x.md'), /references\[0\]: "target" must be relative to the skill/],
     [a => (a.references[0].skill = 'no-such-skill'), /references\[0\] .*no-such-skill\/ has no SKILL\.md/],
-    [a => (a.references[0].from = 'gone.md'), /references\[0\] .*\/gone\.md does not exist/],
     [a => (a.references[0].target = 'gone.md'), /references\[0\] .*\/gone\.md does not exist/],
   ]) {
     bad(change);

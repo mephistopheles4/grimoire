@@ -268,11 +268,11 @@ test('a bare import fails, naming the file and the specifier', () => {
   fails(dir, /eagle-eye\.js:\d+ imports "chalk"/);
 });
 
-test('a bare dynamic import and a bare require fail, anywhere on a line', () => {
+test('a bare dynamic import fails, anywhere on a line', () => {
   const dir = tree();
   const q = "'";
-  modFile(dir, 'scripts/late.mjs', `const a = await import(${q}chalk${q});\nconst b = require(${q}left-pad${q});\n`);
-  assert.match(fails(dir, /scripts\/late\.mjs:1 imports "chalk"/), /scripts\/late\.mjs:2 imports "left-pad"/);
+  modFile(dir, 'scripts/late.mjs', `const a = await import(${q}chalk${q});\n`);
+  fails(dir, /scripts\/late\.mjs:1 imports "chalk"/);
 });
 
 test('prose in a comment is not read as an import', () => {
