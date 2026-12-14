@@ -1180,7 +1180,17 @@ test('D10 and D11: clearing a search that found nothing keeps the box, its focus
   app.release();
   await passed(400);
   assert.deepEqual([page.getElementById('search'), page.activeElement, box.value], [box, box, 'f'], 'what was typed meanwhile stays');
+  app.holds.add('panel_snapshot');
+  await type('search', 'zzz');
+  await passed(400);
+  await press('Clear the search');
+  app.holds.clear();
+  app.release();
+  await settle();
+  assert.equal(page.getElementById('search'), box, 'an answer to the search that comes after the clear is still read as one to a search');
+  await passed(400);
   held = empty;
+  await type('search', 'f');
   await type('search', '');
   await passed(400);
   assert.match(seen(), /No decisions yet\./, 'an answer without a search that holds none says so');
@@ -1895,6 +1905,41 @@ test('C10b: Undo stands where the dismissed rows left, between the rows around t
   await press('Choose the failed (2)');
   await press('Dismiss 2');
   assert.deepEqual(rows(), without('berth-planner', 'quay-lights'), 'several rows leave it where the first of them stood');
+  await press('Undo');
+  await press('crane-hours');
+  await press('Dismiss');
+  assert.deepEqual(rows(), without('crane-hours'), 'and so does the button of an opened row');
+
+  const alone = await openPage({ cards: [failedCard('berth-planner')] });
+  await alone.press('Dismiss berth-planner');
+  assert.match(alone.seen(), /No session is working\./, 'a group whose rows all left says so beside Undo');
+});
+
+test('C10b: a dismiss from Done and stopped shows Undo under the last group, and Undo brings the row back', async () => {
+  const { root, page, find, press, seen } = await openPage({ cards: [card('tide-tables'), card('berth-planner', { word: 'done' }), card('quay-lights', { word: 'done' })] });
+  await press(root.querySelectorAll('button').find(node => node.textContent.startsWith('Done and stopped')).textContent);
+  await press('berth-planner');
+  await press('Dismiss');
+  assert.doesNotMatch(seen(), /berth-planner does its work/);
+  assert.equal(page.activeElement, find('Undo'));
+  assert.equal(find('Undo').closest('section'), null, 'it stands in no group');
+  assert.ok(seen().indexOf('Dismissed berth-planner.') > seen().indexOf('quay-lights does its work'), 'and under the last one');
+  await press('Undo');
+  assert.match(seen(), /berth-planner does its work/);
+});
+
+test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
+  const { 420: { before, after, focused } } = measure(t, snapshotOf({ cards }), [420], '.quit', () => {
+    const sign = document.querySelector('.quit');
+    sign.scrollIntoView({ block: 'center' });
+    const before = scrollY;
+    sign.click();
+    return { before, after: scrollY, focused: document.activeElement.id };
+  });
+  assert.ok(before > 300, `the row is far down: ${before}`);
+  assert.deepEqual([after, focused], [before, 'undo']);
 });
 
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {

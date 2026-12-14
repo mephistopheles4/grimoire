@@ -1169,6 +1169,7 @@
     const workingRows = working.map((one, index) => card(one, index, pickingWorking.box));
     const undo = undoLine('working', 'li');
     if (undo) workingRows.splice(ui.undo.index, 0, undo);
+    const workingList = listed('working', workingRows, uidsOf(working));
     const gone = view.hidden;
     const showAll = () => {
       ui.dismissed.clear();
@@ -1182,7 +1183,7 @@
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
       group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside },
         pickingWorking.bar,
-        listed('working', workingRows, uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
+        workingList, (!workingList || (undo && working.length === 0)) && h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
       undoLine('finished', 'p'),
