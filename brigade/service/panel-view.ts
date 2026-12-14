@@ -183,6 +183,6 @@ export function countsOf({ leads, members }: { leads: Leads; members: Pick<Membe
     todos,
     counted(requestsOf(own).length, 'waiting request'),
     'value' in review ? `${counted(review.value.total, 'decision')} to review` : 'decisions that cannot be read',
-    `autonomy level ${level} (${LEVEL_NAMES[level]})`,
+    `autonomy level: ${LEVEL_NAMES[level]}`,
   ]
 }

@@ -10,7 +10,7 @@ import {
 import type { Meter, Pair, PrState, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
 import type { View as LeadView, ViewCard, ViewMember, ViewRow } from './view-shape.mjs'
 // The rules both the pane and the panel draw by (brigade-panel C40).
-import { SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
+import { LEVEL_NAMES, SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
 
 export { STATUS, ageText, resetsIn, statusOf }
 
@@ -1260,7 +1260,7 @@ export function levelTrackSvg(level: number): BarImage {
   const l = level === 2 || level === 3 ? level : 1
   const lit = l === 3 ? 'warn' : l === 2 ? 'c0' : 'stopped'
   const segments = [0, 34, 68].map((x, i) => `<rect class="${i < l ? lit : 'track'}" x="${x}%" y="4" width="32%" height="6" rx="3"/>`).join('')
-  return { source: `${svgOpen(14)}${segments}</svg>`, alt: `Autonomy level ${l} of 3`, height: 14 }
+  return { source: `${svgOpen(14)}${segments}</svg>`, alt: `Autonomy level: ${LEVEL_NAMES[l]}`, height: 14 }
 }
 
 // A PR pill's class suffix and mark by state, read only through this Map.
