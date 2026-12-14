@@ -1362,6 +1362,46 @@ test('each refusal leaves the record, the lock and the processes as they were', 
   assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeWorktree));
 });
 
+/** A worker that a second lead took over from its first, then a restart of the service and that lead back by its id. */
+async function takenThenRestarted(change = record => record) {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const first = await connect(at, { folder });
+  assert.match(await run(first), /^Started worker/);
+  await becomes('idle');
+  await first.close();
+  await waitFor('its lead has gone', () => recordOf().leadGone);
+  const second = await connect(at, { folder });
+  const id = /You are Brigade lead ([0-9a-f]{32})/.exec(await second.call('status'))[1];
+  assert.match(await second.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  await service.close();
+  const file = join(at.folder, 'records', `${recordOf().id}.json`);
+  writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')))));
+  await serve();
+  const back = await connect(at, { folder });
+  assert.match(await back.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}`));
+  assert.equal(recordOf().leadGone, false);
+  return back;
+}
+
+test('GRIM-462: a takeover survives a restart of the service, and the lead that is back resumes, sends to, reads and stops the member', LIMIT, async () => {
+  const back = await takenThenRestarted();
+  assert.match(await resumeOf(back), RESUMED);
+  assert.match(await back.call('send', { member: 'worker', message: 'say still here' }), /^(held|delivered)$/);
+  await readUntil(back, 'still here');
+  assert.match(await back.call('take_over', { member: 'worker' }), /^You already lead worker, which is (working|idle)\.$/);
+  assert.equal(await back.call('stop', { member: 'worker' }), 'worker is stopped.');
+});
+
+test('GRIM-462: a member whose record has lost its takeover comes back to its own lead with take_over, and to no other', LIMIT, async () => {
+  const back = await takenThenRestarted(({ takenBy, ...record }) => record);
+  assert.equal(await resumeOf(back), refusedAs(REFUSALS_TEXT.notYours));
+  const other = await connect(at, { folder });
+  assert.equal(await other.call('take_over', { member: 'worker' }), refusedAs(REFUSALS_TEXT.leadConnected));
+  assert.match(await back.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  assert.match(await resumeOf(back), RESUMED);
+});
+
 test('a member with no session kept is not resumed, nor marked resumable', LIMIT, async () => {
   const { service } = await stoppedWorker();
   const { id } = recordOf();

@@ -194,8 +194,6 @@ type Member = {
   givenUp: AbortController
   /** Set while the service ends it, and after. From then on what its adapter reports changes no state. */
   stopping?: Promise<void>
-  /** The lead that took this one member over. */
-  takenBy?: string
   /** When a connection last turned out to be it. */
   calledAt: number
   /** Its copy of the plugin, when that is older than the service's. */
@@ -632,7 +630,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (!starter) break
       cur = starter
     }
-    return cur.record.leadGone ? undefined : (cur.takenBy ?? cur.record.lead)
+    return cur.record.leadGone ? undefined : (cur.record.takenBy ?? cur.record.lead)
   }
 
   // A member that was started by one that has ended has nobody else left to steer
@@ -644,7 +642,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   const steers = (who: Acting, member: Member) =>
-    member.record.starter === (who.member?.record.id ?? who.leadKey) || (leads(who, member) && (member.takenBy === who.leadKey || isOrphan(member)))
+    member.record.starter === (who.member?.record.id ?? who.leadKey) || (leads(who, member) && (member.record.takenBy === who.leadKey || isOrphan(member)))
 
   // By id, else by name: the live one, else the newest. Two live ones can share a name,
   // when one that had ended went back to work, and then only an id will do.
@@ -696,7 +694,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       clearTimeout(member.late)
       ownerList.ended(record.id)
       // The lead that steers it now is the one that may let a session rejoin as it (brigade-service C34).
-      member.endedLead = member.takenBy ?? (record.depth === 1 ? record.starter : undefined)
+      member.endedLead = record.takenBy ?? (record.depth === 1 ? record.starter : undefined)
     }
     save(member)
     if (member.keeping) keep(member)
@@ -1829,14 +1827,20 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   async function takeOver(who: Acting, member: Member): Promise<Answer> {
     const { record } = member
-    const refused = record.leadGone ? undefined : REFUSALS.leadConnected
-    if (!refused) {
+    const isOwn = !record.leadGone && leads(who, member)
+    const isSteered = steers(who, member)
+    // Nothing is left to take: the caller steers the member, or the member that started this helper does (GRIM-462).
+    const isLed = isOwn && (isSteered || record.depth > 1)
+    const refused = record.leadGone || isOwn ? undefined : REFUSALS.leadConnected
+    if (!refused && !isLed) {
       const before = record.lead
-      member.takenBy = who.leadKey
+      record.takenBy = who.leadKey
       // A new lead starts from the member as its record has it (brigade-service C35).
-      untie(member)
-      for (const asked of openRejoins(member)) decide(asked, 'ended')
-      member.reports = []
+      if (!isOwn) {
+        untie(member)
+        for (const asked of openRejoins(member)) decide(asked, 'ended')
+        member.reports = []
+      }
       // The helpers below it keep the lead at the top of their chain.
       const chain = (m: Member | undefined): boolean => m !== undefined && (m === member || chain(members.get(m.record.starter)))
       for (const m of members.values()) {
@@ -1855,8 +1859,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       repository: record.repository,
       folder: oneLine(basename(folderOf(record)), 80),
       connection: who.connection,
-      outcome: refused ?? 'taken over',
+      outcome: refused ?? (isLed ? 'already its lead' : 'taken over'),
     })
+    if (isLed) return { text: `You already lead ${record.name}, which is ${record.state}.${isSteered ? '' : ' The member that started it steers it until that member ends.'}` }
     return refused ? { refused } : { text: `You are now the lead of ${record.name}, which is ${record.state}.` }
   }
 
@@ -2277,7 +2282,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         if (record.starter === record.lead) record.starter = who.leadKey
         record.lead = who.leadKey
       }
-      if (member.takenBy !== undefined && earlier.has(member.takenBy)) member.takenBy = who.leadKey
+      if (record.takenBy !== undefined && earlier.has(record.takenBy)) record.takenBy = who.leadKey
       record.leadGone = false
       save(member)
     }

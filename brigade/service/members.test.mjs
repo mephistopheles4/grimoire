@@ -353,6 +353,11 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   }
   assert.match(await next.call('take_over', { member: 'worker' }), /^Refused: that member's lead is still connected/);
 
+  // The lead that leads it already is told so, and a helper stays with the member that started it (GRIM-462).
+  assert.match(await lead.call('take_over', { member: 'worker' }), /^You already lead worker, which is \w+\.$/);
+  assert.match(await lead.call('take_over', { member: 'helper' }), /^You already lead helper, which is \w+\. The member that started it steers it until that member ends\.$/);
+  assert.match(await lead.call('read', { member: 'helper' }), NOT_YOURS);
+
   // A lead may go while a start of its own is still under way.
   void run(lead, 'late');
   await lead.close();
@@ -362,7 +367,7 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   assert.match(await next.call('read', { member: 'worker' }), NOT_YOURS, 'no other call takes a member over');
 
   assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
-  const [refused, taken] = log('start.log').filter(line => line.act === 'take_over');
+  const [refused, taken] = log('start.log').filter(line => line.act === 'take_over' && line.connection === recordOf('worker').lead);
   assert.equal(refused.outcome, "that member's lead is still connected");
   assert.equal(taken.connection, recordOf('worker').lead);
   assert.deepEqual([taken.act, taken.folder, taken.outcome], ['take_over', 'repo', 'taken over']);

@@ -140,7 +140,7 @@ const STEERING: Tool[] = [
       note: 'For owner: a note for the owner, at most 300 characters.',
     },
   ),
-  tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
+  tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone. For one you lead already, it says so.', MEMBER),
   // A lead's Brigade id (brigade-service C48).
   tool(
     'join_as_lead',
