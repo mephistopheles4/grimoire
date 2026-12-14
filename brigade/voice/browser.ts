@@ -219,7 +219,6 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     ended: () => [...waiting].forEach(end => end()),
     failed,
     // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (incantation C28).
-    // The Brigade panel's server stays on Windows alone.
     platforms: ['win32', 'darwin', 'linux'],
     ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
     upgrade: (request, socket, caller) => pageSound.upgrade(request, socket, caller),
