@@ -342,8 +342,9 @@ run that. Before you replace a check on the text, break the code and see the new
 as text to hold two copies of one thing together, to see that a name one file uses exists in another, or when the
 document is the input. A rule that only the text can show, such as "no file under `brigade/` removes a worktree",
 needs the owner's yes by name (GRIM-492). `tests/test-hygiene.test.mjs` holds this: it fails a test that reads a
-shipped code file, unless its `READS_SOURCE` names the pair, and no comment lifts it. Add a pair only once the owner
-has said yes to it by name.
+shipped code file or a prompt (a skill's `SKILL.md`, `CONTRACT.md` and references, or an `AGENTS.md`), unless its
+`READS_SOURCE` names the pair, and no comment lifts it. Add a pair only once the owner has said yes to it by name. A
+pair covers the whole file, so in a test that already has one, hold yourself to the rule: check no phrase.
 
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside

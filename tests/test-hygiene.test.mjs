@@ -14,7 +14,7 @@
 //      A lower limit ("it waited at least this long") passes on a slow machine and is not caught.
 //   5. No short deadline: `until(check, what, ms)` with a written `ms` of SHORT_MS or less.
 //      Rules 4 and 5 take the same `// wall-clock: <reason>` comment, and fake timers do not lift them.
-//   6. No test reads a shipped code file as text, but for the pairs in READS_SOURCE. No comment lifts this one.
+//   6. No test reads a shipped code file or a prompt as text, but for the pairs in READS_SOURCE. No comment lifts this one.
 //
 // The scan for rules 1 to 5 reads one line at a time, as text. It does not see a deadline passed to until() through a variable, a time
 // that went through a list or a date's text, a comparison split over lines, or a race such as the `within` of
@@ -295,15 +295,17 @@ test('the guard catches an upper limit on elapsed time and a short deadline, and
 // --- rule 6: a test runs the code, it does not read it (GRIM-492) ---
 //
 // The scan finds a read, through `readFile`, `readFileSync`, `createReadStream` or a helper around one, in the file or in
-// the tests/ helpers it imports, whose path names a shipped code file: in its own text, or in a constant, a loop or a list's
+// the tests/ helpers it imports, whose path names a shipped code file or a prompt: in its own text, or in a constant, a loop or a list's
 // callback that leads to it. It does not see a path that came from a list of a folder or as a function's argument, a path in a
-// `${...}`, a read by another program, a search over a page built from our source, nor a read of a Markdown file, such as a
-// skill's prompt: CONTRIBUTING.md's rule holds for those all the same.
+// `${...}`, a read by another program, a search over a page built from our source, nor a match on prompt text that a
+// module exports. A pair names a test file and the file it reads, not what it checks there: a new check of a phrase, in a
+// test file already on the list for that file, gets by. CONTRIBUTING.md's rule holds for those all the same.
 
 const TEXT_ALONE = 'only the text shows the rule';
 const TWO_COPIES = 'two copies of one thing agree';
 const NAMES = 'a name it uses exists there';
 const RUN = 'it loads the code and runs it, or runs a copy of it';
+const DOCUMENT = 'the document is the input: its commands, its example or its markers are read out and checked';
 const PAGE = 'a check of a finished page, which a run in Chrome is to replace (GRIM-492, the second pull request)';
 /**
  * Each test file that may read shipped code, with the files it reads and why. The owner said yes to these on 2026-12-14
@@ -324,45 +326,63 @@ const READS_SOURCE = {
   // The script names two web hosts and no third, over https: a run shows only the hosts that one path calls.
   'tests/audit.test.mjs': { 'skills/eagle-eye/audit.mjs': TEXT_ALONE },
   'tests/brigade-panel.test.mjs': { 'brigade/panel/panel.css': PAGE },
+  'tests/brigade-reminder.test.mjs': { 'skills/head-chef/SKILL.md': NAMES },
+  'tests/brigade-roster-rules.test.mjs': { 'skills/head-chef/references/roster.md': DOCUMENT },
   'tests/brigade-test-kit.test.mjs': { 'brigade/test-kit.ts': TEXT_ALONE },
+  'tests/brigade-warning.test.mjs': { 'skills/head-chef/SKILL.md': TWO_COPIES, 'skills/head-chef/references/CONTRACT.md': TWO_COPIES },
   'tests/check-format.test.mjs': { 'skills/eagle-eye/render.mjs': RUN },
-  'tests/contract-interview.test.mjs': { 'scripts/practice.mjs': TWO_COPIES },
+  'tests/contract-interview.test.mjs': { 'scripts/practice.mjs': TWO_COPIES, 'skills/contract/references/template.md': DOCUMENT },
   'tests/contract-page.test.mjs': {
     'skills/contract/assets/template.html': TEXT_ALONE,
     'skills/contract/assets/vellum.behaviours.js': TWO_COPIES,
     'skills/contract/assets/vellum.bundle.css': TWO_COPIES,
   },
+  'tests/contract-render.test.mjs': { 'skills/contract/references/hiring.md': DOCUMENT },
   'tests/groundtrack-render.test.mjs': {
-    'skills/contract/assets/template.html': TWO_COPIES,
-    'skills/contract/assets/vellum.behaviours.js': TWO_COPIES,
-    'skills/eagle-eye/assets/vellum.behaviours.js': TWO_COPIES,
     'skills/groundtrack/assets/template.html': TEXT_ALONE,
     'skills/groundtrack/assets/vellum.behaviours.js': TWO_COPIES,
     'skills/groundtrack/assets/vellum.bundle.css': TWO_COPIES,
     'skills/groundtrack/scripts/groundtrack.js': TEXT_ALONE,
   },
+  'tests/head-chef-evals.test.mjs': {
+    'skills/head-chef/SKILL.md': TWO_COPIES,
+    'skills/head-chef/references/cleanup.md': DOCUMENT,
+    'skills/head-chef/references/desktop.md': DOCUMENT,
+    'skills/head-chef/references/posting.md': DOCUMENT,
+    'skills/head-chef/references/roster.md': DOCUMENT,
+    'skills/head-chef/references/starting.md': DOCUMENT,
+  },
   'tests/incantation-page.test.mjs': { 'brigade/voice/qr.js': RUN },
+  'tests/incantation-skill.test.mjs': {
+    'skills/incantation/SKILL.md': DOCUMENT,
+    'skills/incantation/references/apps.md': NAMES,
+    'skills/incantation/references/codex.md': TWO_COPIES,
+  },
   'tests/practice.test.mjs': { 'scripts/practice.mjs': RUN },
   'tests/refusal-next.test.mjs': { 'brigade/register.tsx': TEXT_ALONE, 'brigade/warning.tsx': TEXT_ALONE },
   'tests/registry.test.mjs': { 'skills/groundtrack/scripts/groundtrack.js': RUN },
   'tests/render.test.mjs': {
+    'skills/eagle-eye/SKILL.md': NAMES,
     'skills/eagle-eye/assets/vellum.behaviours.js': TWO_COPIES,
     'skills/eagle-eye/assets/vellum.bundle.css': TWO_COPIES,
   },
   'tests/skillspector-scan.test.mjs': { 'skills/eagle-eye/audit.mjs': RUN },
 };
 
+/** What a model reads as its prompt: a skill's SKILL.md, its contract and its references, and an agent's instructions. Not a README, a changelog or docs/. */
+const PROMPT_FILE = /^skills\/[^/]+\/(?:(?:SKILL|CONTRACT)\.md$|references?\/.*(?<!changelog)\.md$)|(?:^|\/)(?:AGENTS|CLAUDE)\.md$/;
 const CODE_FILE = /\.(?:ts|tsx|mjs|cjs|js|css|html|py|ps1|sh)$/;
+const SEEN_FILE = new RegExp(`${CODE_FILE.source}|\\.md$`);
 const NOT_SHIPPED = /^(?:tests|video)\/|(?:^|\/)node_modules\/|\.test\.|(?:^|\/)(?:fake-[^/]*|stand-in\.mjs)$/;
 
-/** Every shipped code file, by its path in the repository. */
+/** Every shipped code file and prompt, by its path in the repository. */
 function shippedCode(dir = ROOT, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
     const full = join(dir, entry.name);
     const rel = relative(ROOT, full).replace(/\\/g, '/');
     if (entry.isDirectory()) shippedCode(full, out);
-    else if (CODE_FILE.test(rel) && !NOT_SHIPPED.test(rel)) out.push(rel);
+    else if ((CODE_FILE.test(rel) || PROMPT_FILE.test(rel)) && !NOT_SHIPPED.test(rel)) out.push(rel);
   }
   return out;
 }
@@ -406,7 +426,7 @@ function valuesIn(code) {
   return values;
 }
 
-const NO_PATH = /\b(?:require|import|run|spawn\w*)\s*\(|^(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>/;
+const NO_PATH = /\b(?:require|import|run|spawn\w*)\s*\(|^(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>|^[\w$]+\([^]*=>/;
 const OWN_FOLDER = /\b(?:mkdtemp|mkdtempSync|shortTmp|tmpdir)\b/;
 
 /** The test helpers that a test file imports, as text. */
@@ -431,23 +451,26 @@ function sourceReads(rel, raw, shipped, beside = '') {
     ...[...text.slice(from, to).matchAll(/(['"`])([^'"`\n]*)\1/g)].filter(found => "'\"`".includes(code[from + found.index])).map(([, , name]) => name),
     ...[...code.slice(from, to).matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)].flatMap(({ 0: name, index }) => {
       const value = valueOf(name, from + index);
-      // A function is no path, nor is what a module or a run gives.
+      // A function is no path, nor is what a module, a run or a call given a function gives.
       if (value === undefined || seen.has(value) || NO_PATH.test(code.slice(...value.span))) return [];
       // A path in a folder the test made names no shipped file.
       if (OWN_FOLDER.test(code.slice(...value.span))) return [null];
       const names = namesIn(value.span, new Set([...seen, value]));
       // A path that only starts at a file, such as `join(dirname(script), 'a.css')`, reads another one.
       const isStart = /\bdirname\(\s*$/.test(code.slice(0, from + index)) || /^\s*,\s*'\.\.'/.test(text.slice(from + index + name.length));
-      return isStart ? names.filter(one => one === null || !CODE_FILE.test(one)) : names;
+      return isStart ? names.filter(one => one === null || !SEEN_FILE.test(one)) : names;
     }),
   ];
   const found = new Set();
   for (const call of code.matchAll(new RegExp(`(?<![\\w$])(?:${[...reads, ...helpers].join('|')})\\s*\\(`, 'g'))) {
     if (call.index < given.length) continue;
     const open = call.index + call[0].length - 1;
-    const names = namesIn([open + 1, closeOf(code, open)]);
+    // What a function handed to the call says is no part of the path.
+    const end = closeOf(code, open);
+    const arrow = code.slice(open, end).search(/(?:\([^()]*\)|[\w$]+)\s*=>/);
+    const names = namesIn([open + 1, arrow < 0 ? end : open + arrow]);
     if (names.includes(null)) continue;
-    for (const name of names.filter(one => CODE_FILE.test(one))) {
+    for (const name of names.filter(one => SEEN_FILE.test(one))) {
       // The folders named beside the file tell which of two files with one name it is.
       const folders = names.flatMap(one => one.split('/')).filter(part => /^[\w-]+$/.test(part) && part !== 'utf8');
       const tail = name.replace(/^(?:\.{0,2}\/)+/, '');
@@ -455,25 +478,28 @@ function sourceReads(rel, raw, shipped, beside = '') {
       const named = file => folders.filter(part => file.split('/').includes(part)).length;
       const best = Math.max(0, ...same.map(named));
       const near = same.filter(file => file === `${rel.slice(0, rel.lastIndexOf('/'))}/${tail}`);
-      for (const file of best > 0 ? same.filter(one => named(one) === best) : near.length > 0 ? near : same) found.add(file);
+      const read = best > 0 ? same.filter(one => named(one) === best) : near.length > 0 ? near : same;
+      // Each skill has a SKILL.md: where the folders name no one of them, it is a copy the test made or a list of them all.
+      if (read.length > 1 && tail.endsWith('.md')) continue;
+      for (const file of read) found.add(file);
     }
   }
   return [...found].sort();
 }
 
-test('no test reads shipped code as text, but for the pairs the owner named (GRIM-492)', () => {
+test('no test reads shipped code or a prompt as text, but for the pairs the owner named (GRIM-492)', () => {
   const shipped = shippedCode();
   const files = [...collectTestFiles(join(ROOT, 'tests')), ...collectTestFiles(join(ROOT, 'brigade'))];
   const found = new Map(files.map(({ rel, full }) => [rel, sourceReads(rel, readFileSync(full, 'utf8'), shipped, helpersOf(rel, readFileSync(full, 'utf8')))]));
   const isNamed = (rel, file) => Object.hasOwn(READS_SOURCE[rel] ?? {}, file);
   const fresh = [...found].flatMap(([rel, read]) => read.filter(file => !isNamed(rel, file)).map(file => `${rel} reads ${file}`));
-  assert.deepEqual(fresh, [], `A test reads our own code as text:\n  - ${fresh.join('\n  - ')}\n\nNEXT: Run the code and check what comes of it; where the engine's kit can't reach it, move the choice into a function that takes the calls as arguments (CONTRIBUTING.md, "Test what the code does"). If only the text can show the rule, ask the owner for a yes to this pair by name before you add it to READS_SOURCE.`);
+  assert.deepEqual(fresh, [], `A test reads our own code, or a prompt, as text:\n  - ${fresh.join('\n  - ')}\n\nNEXT: Run the code and check what comes of it; where the engine's kit can't reach it, move the choice into a function that takes the calls as arguments (CONTRIBUTING.md, "Test what the code does"). If only the text can show the rule, ask the owner for a yes to this pair by name before you add it to READS_SOURCE.`);
   const stale = Object.entries(READS_SOURCE).flatMap(([rel, reads]) => Object.keys(reads).filter(file => !found.get(rel)?.includes(file)).map(file => `${rel}: ${file}`));
   assert.deepEqual(stale, [], `READS_SOURCE names a pair that no test reads now:\n  - ${stale.join('\n  - ')}\n\nNEXT: Take the pair out of READS_SOURCE.`);
 });
 
 test('the guard finds a read of shipped code however its path is written, and lets a made-up file and a name in text by (GRIM-492)', () => {
-  const shipped = ['brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py'];
+  const shipped = ['brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py', 'skills/one/SKILL.md', 'skills/two/SKILL.md'];
   const caught = {
     'a path in one piece': ["readFileSync('brigade/register.tsx', 'utf8')", 'brigade/register.tsx'],
     'a URL': ["const text = readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');", 'brigade/register.tsx'],
@@ -488,6 +514,7 @@ test('the guard finds a read of shipped code however its path is written, and le
     'constants three deep': ["const a = join(root, 'skills', 'two');\nconst b = join(a, 'assets');\nconst c = join(b, 'template.html');\nreadFileSync(c);", 'skills/two/assets/template.html'],
     'a read under another name': ["import { readFileSync as load } from 'node:fs';\nload('brigade/register.tsx');", 'brigade/register.tsx'],
     'a stream': ["createReadStream('brigade/register.tsx')", 'brigade/register.tsx'],
+    'a sentence of a prompt': ["assert.match(readFileSync(join(root, 'skills', 'one', 'SKILL.md'), 'utf8'), /Ask the owner first\\./);", 'skills/one/SKILL.md'],
     'a Python file': ["readFileSync('skills/one/scripts/stt.py')", 'skills/one/scripts/stt.py'],
     'a reason beside it': ["// wall-clock: allowed\nreadFileSync('brigade/register.tsx') // the owner said yes", 'brigade/register.tsx'],
   };
@@ -498,6 +525,7 @@ test('the guard finds a read of shipped code however its path is written, and le
     'a page in a folder it made': "const work = mkdtempSync(join(tmpdir(), 'x-'));\nconst out = join(work, 'panel.js');\nreadFileSync(out, 'utf8');",
     'a name given to another file later': "const file = 'a.json';\nreadFileSync(file);\nconst other = 'brigade/register.tsx';",
     'a script whose folder starts the path': "const script = 'brigade/register.tsx';\nreadFileSync(join(dirname(script), 'notes.md'));\nreadFileSync(join(script, '..', 'notes.md'));",
+    "a SKILL.md of the test's own": "readFileSync(join(copy, 'SKILL.md'), 'utf8')",
     'a document': "readFileSync('CONTRIBUTING.md', 'utf8')",
     'an import': "const m = await import('../brigade/register.tsx');",
     'a comment': "// readFileSync('brigade/register.tsx')",
