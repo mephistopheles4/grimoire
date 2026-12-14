@@ -726,3 +726,95 @@ test('browser mode surfaces rejected submit_ack error instead of lying "Sent to 
   assert.notEqual(finalNotice, 'Sent to chat.', 'browser hosted bar must not claim "Sent to chat." when server rejects submission');
   assert.match(finalNotice, /block:|refus|invalid|copy/i);
 });
+
+const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
+const resizeTo = (tab, width, height) =>
+  tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+const openLive = async (client, skill, path) => {
+  const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+  const tab = await (await getBrowser())(openRes.structuredContent.url);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live');
+  return tab;
+};
+
+test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path, sheet] of [
+    ['eagle-eye', EXAMPLE_BOX, '.vl-tool'],
+    ['contract', EXAMPLE_CONTRACT, 'body'],
+    ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
+  ]) {
+    const tab = await openLive(client, skill, path);
+    // The second pass has the detached banner up, which makes the dock taller.
+    for (const banner of [false, true]) {
+      await tab.js(`document.getElementById('sp-detached-banner').hidden = ${!banner}`);
+      for (const [width, height] of WINDOWS) {
+        await resizeTo(tab, width, height);
+        const where = `${skill} at ${width}px${banner ? ' with the banner' : ''}`;
+        const look = y => tab.js(`(() => {
+          scrollTo({ top: ${y}, behavior: 'instant' });
+          const dock = document.getElementById('sp-hosted-dock').getBoundingClientRect();
+          const bar = document.getElementById('sp-hosted-bar').getBoundingClientRect();
+          return { dockTop: dock.top, barBottom: bar.bottom, sheetBottom: document.querySelector(${JSON.stringify(sheet)}).getBoundingClientRect().bottom };
+        })()`);
+        // The room follows the dock's height a frame after a resize.
+        await waitFor(async () => {
+          const end = await look(1e6);
+          return end.sheetBottom <= end.dockTop + 1;
+        }, 5_000, `${where}: the end of the page is under the bar`);
+        for (const y of [0, 1e6]) {
+          assert.ok(Math.abs((await look(y)).barBottom - height) <= 1, `${where}: the bar is not at the bottom edge`);
+        }
+      }
+    }
+  }
+});
+
+test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  // Each answer the page can give, since the answer shares the row's box.
+  for (const answer of ['', 'Could not send right now.']) {
+    await tab.js(`document.querySelector('.gt-send-wrap [aria-live]').textContent = ${JSON.stringify(answer)}`);
+    for (const [width, height] of [...WINDOWS, [700, 800], [901, 800]]) {
+      await resizeTo(tab, width, height);
+      // The zone border changes with the width a frame after a resize.
+      const at = await tab.js(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))).then(() => {
+        const box = s => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, height: b.height, left: b.left, right: b.right }; };
+        return { note: box('.gt-send-note'), send: box('[data-send]'), theme: box('#schemeToggle'), head: box('.head'),
+          wide: document.documentElement.scrollWidth, window: document.documentElement.clientWidth };
+      })`);
+      const where = `at ${width}px${answer ? ' with an answer' : ''}: ${JSON.stringify(at)}`;
+      assert.ok(Math.abs(at.note.top - at.send.top) < 1 && Math.abs(at.note.height - at.send.height) < 1, `not one row ${where}`);
+      assert.ok(at.note.right <= at.send.left && at.note.right - at.note.left >= 120, `no room for the note ${where}`);
+      assert.ok(at.theme.right <= at.head.right, `a control runs past the header ${where}`);
+      assert.ok(at.wide <= at.window, `the page scrolls sideways ${where}`);
+    }
+  }
+});
+
+test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const tab = await openLive(client, skill, path);
+    for (const scheme of ['light', 'dark']) {
+      for (const status of ['live', 'closed']) {
+        const contrast = await tab.js(`(() => {
+          document.documentElement.setAttribute('data-vl-scheme', ${JSON.stringify(scheme)});
+          const dot = document.querySelector('.sp-hosted-status');
+          dot.className = 'sp-hosted-status sp-status-${status}';
+          const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+          const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+          const dock = rgba(getComputedStyle(document.getElementById('sp-hosted-dock')).backgroundColor);
+          const ground = over(rgba(getComputedStyle(document.getElementById('sp-hosted-bar')).backgroundColor), dock);
+          const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const [hi, lo] = [light(rgba(getComputedStyle(dot).color).slice(0, 3)), light(ground)].sort((a, b) => b - a);
+          return (hi + 0.05) / (lo + 0.05);
+        })()`);
+        t.diagnostic(`${skill} ${scheme} ${status}: ${contrast.toFixed(2)}`);
+        assert.ok(contrast >= 4.5, `${skill}, ${scheme}, ${status}: ${contrast.toFixed(2)} to 1`);
+      }
+    }
+  }
+});

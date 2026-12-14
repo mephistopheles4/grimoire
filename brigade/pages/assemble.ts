@@ -26,8 +26,17 @@ export const escapeScriptJson = (value: unknown): string =>
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029')
 
+// The bar is docked to the bottom edge, and `--sp-dock-h`, which page-bridge.js keeps at the dock's
+// height, is the room it takes: pages sized to the window end above it, and the last control
+// scrolls clear of it. The dock stays below the pages' menus (20) and Vellum's tour and tips (40),
+// which place themselves against the whole window. `html body` is weak on purpose: it undoes
+// eagle-eye's `height:100%`, which would end the page a window down, and loses to groundtrack's own.
 const HOSTED_BAR_CSS = `
-.sp-hosted-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px;background:var(--vl-surface,#f6f4ee);border-bottom:1px solid var(--vl-ink-30,#c8c3b8);font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px;color:var(--vl-ink,#1c1b18);position:sticky;top:0;z-index:9999}
+html.sp-hosted{padding-bottom:var(--sp-dock-h,0px);scroll-padding-bottom:var(--sp-dock-h,0px)}
+html.sp-hosted,html body{height:auto}
+html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-dock-h,0px))}
+.sp-hosted-dock{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--vl-paper,#fffdf7)}
+.sp-hosted-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px;background:var(--vl-surface,#f6f4ee);border-top:1px solid var(--vl-ink-30,#c8c3b8);font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px;color:var(--vl-ink,#1c1b18)}
 .sp-hosted-left,.sp-hosted-right{display:flex;align-items:center;gap:8px;min-width:0}
 .sp-hosted-badge{text-transform:uppercase;letter-spacing:.06em;font-weight:600;font-size:11px;padding:2px 6px;border:1px solid var(--vl-ink-30,#c8c3b8);border-radius:3px}
 .sp-hosted-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
@@ -35,9 +44,13 @@ const HOSTED_BAR_CSS = `
 .sp-hosted-status{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--vl-ink-30,#c8c3b8)}
 .sp-status-live{border-color:#2e6f40;color:#2e6f40}
 .sp-status-closed{border-color:#9e342b;color:#9e342b}
+@media screen{
+[data-vl-scheme="dark"] .sp-status-live{border-color:var(--vl-dark-normal,#4fae6d);color:var(--vl-dark-normal,#4fae6d)}
+[data-vl-scheme="dark"] .sp-status-closed{border-color:var(--vl-dark-failure,#ef6f52);color:var(--vl-dark-failure,#ef6f52)}
+}
 .sp-hosted-btn{font:inherit;font-size:12px;padding:3px 10px;border:1px solid var(--vl-ink-55,#6b665c);border-radius:3px;background:var(--vl-paper,#fffdf7);color:inherit;cursor:pointer}
 .sp-hosted-btn:hover{background:var(--vl-ink-12,#ece8de)}
-.sp-detached-banner{padding:8px 14px;background:#fff4d6;color:#4a3300;border-bottom:1px solid #d4a72c;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px}
+.sp-detached-banner{padding:8px 14px;background:#fff4d6;color:#4a3300;border-top:1px solid #d4a72c;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px}
 .sp-popout-card{margin:24px auto;max-width:460px;padding:20px;border:1px solid var(--vl-ink-30,#c8c3b8);background:var(--vl-paper,#fffdf7);font-family:var(--vl-font-sans,system-ui,sans-serif)}
 .sp-popout-card h2{margin:0 0 8px;font-size:16px}
 .sp-popout-card p{margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--vl-ink-70,#57534a)}

@@ -61,17 +61,25 @@
     return node;
   }
 
+  /* The page ends above the dock, whatever its height: a notice or the detached
+   * banner makes it taller while the page is open. */
+  function reserveDockRoom(dock) {
+    var root = document.documentElement;
+    function measure() {
+      root.style.setProperty('--sp-dock-h', dock.offsetHeight + 'px');
+    }
+    root.classList.add('sp-hosted');
+    measure();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(dock);
+  }
+
   var barRefs = null;
   function ensureHostedBar() {
     if (barRefs) return barRefs;
-    var bar = document.getElementById('sp-hosted-bar');
-    if (!bar) {
-      bar = el('header', 'sp-hosted-bar');
-      bar.id = 'sp-hosted-bar';
-      document.body.insertBefore(bar, document.body.firstChild);
-    } else {
-      bar.textContent = '';
-    }
+    var dock = el('footer', 'sp-hosted-dock');
+    dock.id = 'sp-hosted-dock';
+    var bar = el('div', 'sp-hosted-bar');
+    bar.id = 'sp-hosted-bar';
     var left = el('div', 'sp-hosted-left');
     var badge = el('span', 'sp-hosted-badge', state.skill || 'skill page');
     var titleEl = el('span', 'sp-hosted-title', state.title || '');
@@ -98,14 +106,14 @@
     bar.appendChild(left);
     bar.appendChild(right);
 
-    var detachedBanner = document.getElementById('sp-detached-banner');
-    if (!detachedBanner) {
-      detachedBanner = el('div', 'sp-detached-banner', 'The chat pane closed. Your work here is still connected to the Brigade service — send from this page or reopen from chat.');
-      detachedBanner.id = 'sp-detached-banner';
-      detachedBanner.setAttribute('role', 'status');
-      detachedBanner.hidden = !state.paneDetached;
-      bar.parentNode.insertBefore(detachedBanner, bar.nextSibling);
-    }
+    var detachedBanner = el('div', 'sp-detached-banner', 'The chat pane closed. Your work here is still connected to the Brigade service — send from this page or reopen from chat.');
+    detachedBanner.id = 'sp-detached-banner';
+    detachedBanner.setAttribute('role', 'status');
+    detachedBanner.hidden = !state.paneDetached;
+    dock.appendChild(detachedBanner);
+    dock.appendChild(bar);
+    document.body.appendChild(dock);
+    reserveDockRoom(dock);
 
     barRefs = {
       bar: bar,
@@ -179,7 +187,7 @@
 
   function isVisible(node) {
     if (!node || node.nodeType !== 1) return false;
-    if (node.closest('#sp-hosted-bar, #sp-detached-banner, #sp-popout-card, template')) return false;
+    if (node.closest('#sp-hosted-dock, #sp-popout-card, template')) return false;
     if (node.closest('[hidden], [aria-hidden="true"]')) return false;
     var cur = node;
     while (cur && cur.nodeType === 1) {
