@@ -138,7 +138,7 @@ export const resolveListed = async (name: string, listed: (cursor?: string) => P
 export const COLD_MS = 60 * 60 * 1000
 
 export const REFUSE_COLD =
-  `Brigade: nothing was sent. That session has been idle for over an hour, so a message would make it re-read its whole context at full price.\nNEXT: For new work on its issue, start a fresh session from the record on the issue, as "When the model changes or the member is cold" in head-chef's starting.md says, and ask the owner to stop the old one. To wake it on purpose, on your own judgment at level 3 and only on the owner's words at levels 1 and 2: log it with log_decision (source lead, with a flag giving the reason), then make the message's first line "COLD WAKE: <your reason>".`
+  `Brigade: nothing was sent. That session has been idle for over an hour, so a message would make it re-read its whole context at full price.\nNEXT: For new work on its issue, start a fresh session from the record on the issue, as "When the model changes or the member is cold" in head-chef's starting.md says, and ask the owner to stop the old one. To wake it on purpose, on your own judgment at Turbo and only on the owner's words at Manual and Auto: log it with log_decision (source lead, with a flag giving the reason), then make the message's first line "COLD WAKE: <your reason>".`
 
 /** The wake line (GRIM-87), at the very start of a message: the marker, then a
  *  reason on the same line. A reason opening `<` is the refusal's own

@@ -514,7 +514,7 @@
 
   // --- the level (A2 to A7) ---
 
-  const levelLine = level => `Autonomy level is now ${level} (${LEVEL_NAMES[level]}). Call read_autonomy before continuing.`;
+  const levelLine = level => `Autonomy level is now ${LEVEL_NAMES[level]}. Call read_autonomy before continuing.`;
 
   async function setLevel(level, goal) {
     if (isWaiting('level')) return;
@@ -559,7 +559,7 @@
     if (sent === 'taken') untold.delete(of);
     else {
       untold.set(of, mine.before);
-      speak(`The level is ${level} ${LEVEL_NAMES[level]}, but the lead was not told.`);
+      speak(`The level is ${LEVEL_NAMES[level]}, but the lead was not told.`);
     }
     render();
   }
@@ -1634,7 +1634,7 @@
       render();
     };
     return h('section', { key: 'not told', class: 'notice warn' }, icon('warning'), h('div', { class: 'grow' },
-      h('p', {}, `The level is ${level} ${LEVEL_NAMES[level]}, but the lead was not told. Send this in its chat:`),
+      h('p', {}, `The level is ${LEVEL_NAMES[level]}, but the lead was not told. Send this in its chat:`),
       h('p', { id: 'line-level', class: 'line any' }, levelLine(level)),
       h('div', { class: 'row' }, copyButton('level'), button('I told it', told)),
       noteAt('copy level')));

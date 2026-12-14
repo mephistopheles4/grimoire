@@ -4590,7 +4590,7 @@ test('claim 15: the autonomy track image: three segments, lit up to the level in
     const t = view.levelTrackSvg(level);
     assertAllowlisted(t.source);
     assert.equal(t.height, 14);
-    assert.equal(t.alt, `Autonomy level ${want} of 3`);
+    assert.equal(t.alt, `Autonomy level: ${['Manual', 'Auto', 'Turbo'][want - 1]}`);
     const classes = [...t.source.matchAll(/<rect class="([a-z0-9]+)"/g)].map(m => m[1]);
     assert.deepEqual(classes, [0, 1, 2].map(i => (i < want ? lit : 'track')), String(level));
     assert.ok(t.source.length < 2000);

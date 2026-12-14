@@ -205,15 +205,15 @@ test('claim 5: a file that fails its check is told in fixed words and never writ
 test('claim 5: a decision is mapped, checked at the level in force, stamped and kept', () => {
   const leads = leadsIn();
   const said = leads.logDecision(A, entry({ id: '9', extra: 'x' })).value;
-  assert.match(said, /^Logged decision 1 at .+, at level 1 \(Manual\)\. .+/);
+  assert.match(said, /^Logged decision 1 at .+, at Manual\. .+/);
   const [kept] = leads.decisions(A).value.entries;
   assert.deepEqual([kept.id, kept.level, kept.pick], ['1', 1, 'a']);
   assert.match(leads.logDecision(A, entry({ why: 'x'.repeat(1001) })).error, /^why is over 1000 characters\. The decision log is unchanged/);
 
   leads.setAutonomy(A, 3, 'GRIM-1');
   const wait = { waiting: true, pick: '', ask: 'question' };
-  assert.match(leads.logDecision(A, entry(wait)).error, /^wait: the entry's ask, stop or question does not pass the gate on waits\. The decision log is unchanged\.\nNEXT: At level 3 a wait needs one stop/);
-  assert.match(leads.logDecision(A, entry({ ...wait, stop: 'blocked' })).value, /^Logged decision 3 .+ at level 3 \(Turbo\)/);
+  assert.match(leads.logDecision(A, entry(wait)).error, /^wait: the entry's ask, stop or question does not pass the gate on waits\. The decision log is unchanged\.\nNEXT: At Turbo a wait needs one stop/);
+  assert.match(leads.logDecision(A, entry({ ...wait, stop: 'blocked' })).value, /^Logged decision 3 .+ at Turbo/);
   assert.equal(leads.decisions(A).value.entries.length, 3);
 });
 
