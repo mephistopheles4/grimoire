@@ -132,7 +132,9 @@ or type `/brigade` to open it.
   may not notice it, and that session's own chat shows the prompt.
 - **Approves plans and closes sessions in plain text.** A session's "spec
   ready" report asks the lead to approve; the lead answers "approved" or
-  "revise: ...". The go-ahead on a spec is as your user-level instructions file says. To close a session, the lead asks it to wrap up: commit,
+  "revise: ...". At Manual the go-ahead on a spec is yours; at Auto and Turbo
+  the lead gives it, and answers any approval stop built into a skill, as its
+  own logged and flagged pick. To close a session, the lead asks it to wrap up: commit,
   push, report, and say it is ready to close.
 - **Keeps the Brigade pane** in the same step as each act, while the pane is
   open.
