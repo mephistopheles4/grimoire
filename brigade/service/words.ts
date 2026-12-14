@@ -216,7 +216,9 @@ export const PANEL_REFUSALS = {
   unopenedLink: 'the app could not be opened on this machine',
   unopened: 'the Codex app could not be opened on this machine',
   notInApp: 'only the Brigade panel in Antigravity or Codex uses this',
-  notInPane: 'only the Brigade panel in the Browser pane opens itself in the default browser',
+  notInPane: 'only the Brigade panel in the Browser pane opens itself or a link in the default browser',
+  notShown: 'url: none of the links this page was last shown for the lead',
+  unopenedInBrowser: 'the default browser could not be opened on this machine',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
@@ -649,6 +651,8 @@ export const PANEL_REFUSAL_NEXTS = {
   unopened: 'Open the Codex app by hand, then press again.',
   notInApp: 'Leave this to the Brigade panel in Antigravity or Codex.',
   notInPane: "Type /brigade browser in the lead's chat to open the panel again.",
+  notShown: 'Wait for the panel to draw again, then press a link it shows.',
+  unopenedInBrowser: 'Open the browser by hand, then press again.',
 } as const satisfies Nexts<typeof PANEL_REFUSALS>
 
 export const SEAT_REFUSAL_NEXTS = {
