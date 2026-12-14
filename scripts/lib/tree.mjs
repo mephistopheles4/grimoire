@@ -99,6 +99,9 @@ function rulesFor(root) {
   return { rules, notes };
 }
 
+// Whether a path from the root, with forward slashes, is in a skill's folder: the root plugin's or a second plugin's.
+export const isSkillPath = src => src.startsWith('skills/') || /^plugins\/[^/]+\/skills\//.test(src);
+
 // Every file the root .gitignore does not exclude, plus any notes the walk
 // owes the reader. Callers filter the files for what they want, and print
 // every note.

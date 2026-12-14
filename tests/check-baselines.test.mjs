@@ -1,12 +1,13 @@
-// Tests of scripts/check.mjs: the two SkillSpector baselines agree. The
-// fixture they share, and why every case copies the tree, is in
-// check-fixture.mjs.
+// Tests of rule 7 of scripts/check.mjs: the SkillSpector baselines agree. The
+// first two start the script; the rest call the rule, scripts/lib/baselines.mjs,
+// on a copy of the baselines. The fixture they share is in check-fixture.mjs.
 
 import { test } from 'node:test';
-import { rmSync, readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, rmSync, readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './helpers.mjs';
-import { baselineName, tree, rootBaselineIn, skillBaselineIn, assertPasses, assertFails } from './check-fixture.mjs';
+import { baselineName, tree, baselineTree, rootBaselineIn, skillBaselineIn, assertPasses, assertFails, baselinesPass, baselinesFail } from './check-fixture.mjs';
 
 // Rule 7: the two SkillSpector baselines agree.
 //
@@ -24,33 +25,41 @@ test('the two baselines as shipped agree', () => {
   assertPasses(tree());
 });
 
+test('the script runs the rule: a broken baseline ends it with exit code 1, each problem named', () => {
+  const dir = tree();
+  appendFileSync(rootBaselineIn(dir), '\nseverity_floor: HIGH\n');
+  appendFileSync(skillBaselineIn(dir), '  - rule_id: "ZZ1"\n    reason: "Not argued anywhere else."\n');
+  const r = assertFails(dir, /^  - \.skillspector-baseline\.yaml:\d+: unknown key "severity_floor"$/m);
+  assert.match(r.stderr, /^  - skills\/eagle-eye\/\.skillspector-baseline\.yaml:\d+: ZZ1 is suppressed here and not at the repository root/m);
+});
+
 test('a reason reworded in one baseline and not the other fails', () => {
   // This is the drift the rule exists for. Both files still suppress AR2, and
   // a reader comparing them now gets two different arguments for it.
-  const dir = tree();
+  const dir = baselineTree();
   const skill = readFileSync(skillBaselineIn(dir), 'utf8');
   writeFileSync(skillBaselineIn(dir), skill.replace(/reason: "False positive\./, 'reason: "Accepted.'));
-  assertFails(dir, /gives a different reason here/);
+  baselinesFail(dir, /gives a different reason here/);
 });
 
 test('a rule suppressed in the skill and not at the root fails', () => {
-  const dir = tree();
+  const dir = baselineTree();
   appendFileSync(skillBaselineIn(dir), '  - rule_id: "ZZ1"\n    reason: "Not argued anywhere else."\n');
-  assertFails(dir, /ZZ1 is suppressed here and not at the repository root/);
+  baselinesFail(dir, /ZZ1 is suppressed here and not at the repository root/);
 });
 
 test('a rule suppressed at the root and not in the skill passes', () => {
   // The root covers the whole tree and the skill covers one directory, so the
   // root is a superset by design. Only the overlap has to match.
-  const dir = tree();
+  const dir = baselineTree();
   appendFileSync(rootBaselineIn(dir), '  - rule_id: "ZZ1"\n    reason: "Fires outside the skill only."\n');
-  assertPasses(dir);
+  baselinesPass(dir);
 });
 
 test('a missing baseline at the repository root fails', () => {
-  const dir = tree();
+  const dir = baselineTree();
   rmSync(rootBaselineIn(dir));
-  assertFails(dir, /missing from the repository root/);
+  baselinesFail(dir, /missing from the repository root/);
 });
 
 test('a tree with no baseline under any skill fails', () => {
@@ -63,12 +72,17 @@ test('a tree with no baseline under any skill fails', () => {
   // catches the practice being abandoned wholesale, and the agreement rules
   // below cover every baseline that does ship. Every skill in the copy carries
   // one today, the test fixture included, so this test removes them all.
-  const dir = tree();
+  const dir = baselineTree();
   for (const skill of readdirSync(join(dir, 'skills'))) {
     const p = join(dir, 'skills', skill, baselineName);
     if (existsSync(p)) rmSync(p);
   }
-  assertFails(dir, /a reader who scans the skill/);
+  baselinesFail(dir, /a reader who scans the skill/);
+  // A second plugin's baseline is no skill's of the root plugin.
+  const other = join(dir, 'plugins', 'other', 'skills', 'other');
+  mkdirSync(other, { recursive: true });
+  cpSync(rootBaselineIn(dir), join(other, baselineName));
+  baselinesFail(dir, /a reader who scans the skill/);
 });
 
 test('one skill keeping its baseline is not enough to excuse the other', () => {
@@ -77,28 +91,28 @@ test('one skill keeping its baseline is not enough to excuse the other', () => {
   // which scans groundtrack with groundtrack's own file and names the findings
   // it no longer suppresses. Only the scanner's report knows that, and the
   // report lives on the runner rather than here.
-  const dir = tree();
+  const dir = baselineTree();
   rmSync(join(dir, 'skills', 'groundtrack', baselineName));
-  assertPasses(dir);
+  baselinesPass(dir);
 });
 
 test('a fingerprint suppression fails, because it expires without saying so', () => {
-  const dir = tree();
+  const dir = baselineTree();
   writeFileSync(
     rootBaselineIn(dir),
     'version: 2\nfingerprints: [one]\n\nrules:\n  - rule_id: "AR2"\n    reason: "x"\n',
   );
-  assertFails(dir, /fingerprints is/);
+  baselinesFail(dir, /fingerprints is/);
 });
 
 test('a baseline with no version fails rather than being read as version 2', () => {
-  const dir = tree();
+  const dir = baselineTree();
   writeFileSync(rootBaselineIn(dir), 'fingerprints: []\n\nrules:\n  - rule_id: "AR2"\n    reason: "x"\n');
-  assertFails(dir, /version is absent/);
+  baselinesFail(dir, /version is absent/);
 });
 
 test('a rule with no reason fails, because a suppression nobody can audit is noise', () => {
-  const dir = tree();
+  const dir = baselineTree();
   writeFileSync(rootBaselineIn(dir), 'version: 2\nfingerprints: []\n\nrules:\n  - rule_id: "AR2"\n');
-  assertFails(dir, /has no reason/);
+  baselinesFail(dir, /has no reason/);
 });

@@ -363,7 +363,10 @@ either one breaks on a refactor that changed no behaviour. The check's two small
 helpers, `scripts/lib/case.mjs` and `scripts/lib/printable.mjs`, are seams of
 their own: `tests/case.test.mjs` imports them for the cases a file system
 cannot hold, and the check's tests drive the same cases through its output
-where it can. The Brigade mod's
+where it can. Rule 7 is a seam too, as an experiment (GRIM-493):
+`scripts/lib/baselines.mjs` holds it, its tests call it on a copy of the
+baselines, and two of them start the check, for its exit code, its output and
+that it runs the rule. The Brigade mod's
 seam is its view module, `brigade/view.ts`: plain TypeScript with no engine
 import, which `tests/brigade-view.test.mjs` imports directly to check what
 the pane would draw, as strings. Its roster module, `brigade/roster.ts`, is the
