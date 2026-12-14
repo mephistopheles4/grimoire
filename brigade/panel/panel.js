@@ -141,11 +141,12 @@
   async function look(drawn) {
     const mine = ++turn;
     const of = ui;
+    const isSearched = ui.search.trim() !== '';
     watched = new Set(reading.map(({ id }) => id));
     const { data, refused, hasEnded: isOver } = await host.call('panel_snapshot', {
       ...(lead === undefined ? {} : { lead }),
       ...(ui.pages > 1 ? { historyPages: ui.pages } : {}),
-      ...(ui.search.trim() === '' ? {} : { search: ui.search }),
+      ...(isSearched ? { search: ui.search } : {}),
       ...(ui.skipped.length > 0 ? { skipped: ui.skipped } : {}),
       ...(watched.size > 0 ? { reading: [...watched] } : {}),
       includeMic: true, page: PAGE, ...drawn,
@@ -166,7 +167,7 @@
     }
     if (mine < drawnTurn) return undefined; // A newer answer is drawn already.
     drawnTurn = mine;
-    take(data, mine);
+    take(data, mine, isSearched);
     const { epoch, version } = data.header ?? data;
     return epoch === undefined ? undefined : { epoch, version };
   }
@@ -245,7 +246,8 @@
     render();
   }
 
-  function take(answer, mine) {
+  /** Draws an answer. `isSearched` says that its question named a search, so its decisions are the matches alone. */
+  function take(answer, mine, isSearched) {
     // Only the snapshot's known fields are drawn. With no lead there is no snapshot, only the leads to pick from.
     const { view, failed = [] } = answer.activeLead ? checkView(answer) : { view: {} };
     isOther = view === undefined;
@@ -254,7 +256,7 @@
       snap = undefined;
       return render();
     }
-    const data = { ...answer, ...view, failed };
+    const data = { ...answer, ...view, failed, isSearched };
     if (data.fallbackMode && lead === undefined && !mustPick && data.leads.length === 1) {
       lead = data.leads[0].lead;
       refresh();
@@ -1282,7 +1284,7 @@
   function review({ toReview, counts, markAllDigest, markAllCount }) {
     const { entry, answer, place } = toReview ?? {};
     const isAsking = ui.question?.kind === 'all';
-    const isSearching = ui.search.trim() !== '';
+    const isSearching = isSearchOn();
     const doing = ui.busy.get('review')?.word;
     const mark = (action, word) => () => {
       ui.reviewed = entry.key;
@@ -1338,6 +1340,9 @@
         isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry), unflag && h('div', { class: 'row' }, button('Unflag', () => unflag([key]), { off: isWaiting('flagged') })))));
   }
 
+  /** Whether the box or the answer on the page has a search. A cleared one stands until the next answer (D10). */
+  const isSearchOn = () => ui.search.trim() !== '' || snap.isSearched;
+
   let searchTimer;
   function search(value) {
     ui.search = value;
@@ -1355,7 +1360,7 @@
   function decisions() {
     if (!snap.decisions) return [damaged(`Decisions can't be shown: ${snap.header.errors.decisions}.`)];
     const { flagged, history, counts, hasMoreHistory } = snap.decisions;
-    const isSearching = ui.search.trim() !== '';
+    const isSearching = isSearchOn();
     const isCut = part => snap.header.omitted.some(({ at, why }) => at === part && why === 'cap');
     if (counts.history === 0 && !isSearching) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const loaded = [...history, ...flagged];
@@ -1512,7 +1517,7 @@
   function autonomy() {
     const { level, setAt, goal } = snap.autonomy;
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
-    const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane'; // A8
+    const wasReset = level === 1 && !isSearchOn() && newest?.source === 'pane'; // A8
     const off = isWaiting('level');
     const pressLevel = one => () => {
       if (off) return;

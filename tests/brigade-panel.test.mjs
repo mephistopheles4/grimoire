@@ -1159,6 +1159,33 @@ test('X4: requests that come together are all spoken, and so is what a search fo
   assert.equal(spoken(), 'Nothing matches.');
 });
 
+test('D10 and D11: clearing a search that found nothing keeps the box, its focus and what is typed next', async () => {
+  const logged = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 2 }, markAllDigest: 'd1', markAllCount: 0 };
+  const empty = { ...logged, counts: { ...logged.counts, history: 0 } };
+  let held = logged;
+  const { app, page, seen, passed, press, type } = await openPage({ decisions: logged }, { tools: { panel_snapshot: ({ search }) => snapshotOf({ decisions: search ? empty : held }) } });
+  await press('tab-decisions');
+  await type('search', 'zzz');
+  await passed(400);
+  assert.match(seen(), /No unread decision matches\./);
+  const box = page.getElementById('search');
+  app.holds.add('panel_snapshot');
+  await press('Clear the search');
+  await passed(400);
+  assert.equal(page.getElementById('search'), box, 'the same box stands while the answer is under way');
+  assert.equal(page.activeElement, box);
+  assert.doesNotMatch(seen(), /No decisions yet|You have read them all/, 'the old answer is not read as one without a search');
+  await type('search', 'f');
+  app.holds.clear();
+  app.release();
+  await passed(400);
+  assert.deepEqual([page.getElementById('search'), page.activeElement, box.value], [box, box, 'f'], 'what was typed meanwhile stays');
+  held = empty;
+  await type('search', '');
+  await passed(400);
+  assert.match(seen(), /No decisions yet\./, 'an answer without a search that holds none says so');
+});
+
 test('D7: Read, next marks a question with its answer once, and is off until the next one is drawn', async () => {
   const entry = { key: 'k1', id: '11', at: 1, level: 2, levelName: 'Auto', source: 'lead', waiting: true, work: 'HAR-33', question: 'Who sees the weeks?', options: ['Only theirs', 'All'], pick: '', why: '', undo: '', revisit: '', answers: '' };
   const answer = { ...entry, key: 'k2', id: '12', source: 'relayed', waiting: false, pick: 'Only theirs', why: 'Hours are personal.', answers: '11' };
