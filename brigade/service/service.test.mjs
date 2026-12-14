@@ -25,7 +25,7 @@ import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
-import { HANG_MS, comes, isRunning, shortTmp, until as wait, untilEnded } from './wait.mjs';
+import { HANG_MS, comes, isRunning, passing, shortTmp, until as wait, untilEnded } from './wait.mjs';
 import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions, runShim } from './shim.ts';
 import { SCRIPT, startApart } from './start-apart.ts';
@@ -1070,7 +1070,7 @@ test('GRIM-460: a service that Windows starts has the environment and folder it 
     ...process.env,
     T_QUOTES: `a "b" 'c' \`d\``, T_SIGNS: '%PATH% $env:PATH $(1) & | ^ ;', T_SLASH: 'C:\\x\\', T_ACCENT: 'é ü ñ', T_EMOJI: '🧙', T_LINES: 'one\r\ntwo\n', T_EMPTY: '', T_LONG: 'x'.repeat(30000),
   };
-  assert.deepEqual(await startApart({ main, ...at }, { env, limitMs: 20000 }), { isApart: true });
+  assert.deepEqual(await startApart({ main, ...at }, { env, limitMs: 10 * HANG_MS }), { isApart: true });
   const said = await new Promise((done, failed) => {
     let text = '';
     const socket = net.connect(at.address, () => socket.write('say'));
@@ -1082,25 +1082,34 @@ test('GRIM-460: a service that Windows starts has the environment and folder it 
   assert.deepEqual([said.cwd, said.args], [at.folder, ['service', at.folder, at.address]]);
 });
 
-test('GRIM-460: when Windows does not start the service, it starts as a plain child and one log line says why', ONLY_WINDOWS, async () => {
+test('GRIM-460: when Windows does not start the service, it starts as a plain child and one log line says why', ONLY_WINDOWS, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const pidFile = join(work, 'hung.pid');
+  const writesPid = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))`;
+  const pid = () => wait(() => Number(readFileSync(pidFile, 'utf8')), 'the shell wrote its pid');
   // More than a pipe holds, so a shell that reads nothing leaves some of it unwritten.
   const large = { ...process.env, T_A: 'x'.repeat(30000), T_B: 'x'.repeat(30000), T_C: 'x'.repeat(30000) };
   const cases = {
     'is refused': [shellOf("process.stdin.resume().on('end', () => process.exit(9))"), '9'],
     'cannot be run': [{ shell: join(work, 'none.exe') }, 'error'],
     'exits with its input unread': [{ ...shellOf('process.exit(7)'), env: large }, '7'],
-    'hangs': [{ ...shellOf(`require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); ${HANGS}`), limitMs: 1500 }, 'timeout'],
-    'says 0 and starts nothing': [{ ...shellOf("process.stdin.resume().on('end', () => process.exit(0))"), limitMs: 1500 }, 'no answer'],
+    'hangs': [{ ...shellOf(`${writesPid}; ${HANGS}`), limitMs: 60_000 }, 'timeout'],
+    'says 0 and starts nothing': [{ ...shellOf(`${writesPid}; process.stdin.resume().on('end', () => process.exit(0))`), limitMs: 60_000 }, 'no answer'],
   };
   for (const [name, [options, why]] of Object.entries(cases)) {
     const at = place();
-    assert.deepEqual(await startApart({ main: MAIN, ...at }, options), { isApart: false, why }, name);
+    rmSync(pidFile, { force: true });
+    const started = startApart({ main: MAIN, ...at }, options);
+    // Its limit runs out only once the shell has done its part: it hangs, or it has ended.
+    let shell;
+    if (options.limitMs) shell = await pid();
+    if (why === 'no answer') await untilEnded(shell, 'the shell that says 0 has ended');
+    assert.deepEqual(await (options.limitMs ? passing(t.mock, started, `the start when the shell ${name}`) : started), { isApart: false, why }, name);
+    if (why === 'timeout') await untilEnded(shell, 'the shell that hung was ended');
     // The wait is the connection: a service with none exits after a second.
     await waitFor(`the service answers when the shell ${name}`, () => answers(at));
     assert.deepEqual(fellBack(at), [why], name);
   }
-  await untilEnded(Number(readFileSync(pidFile, 'utf8')), 'the shell that hung was ended');
 });
 
 test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', ONLY_WINDOWS, async () => {
@@ -1169,12 +1178,12 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
   const missing = place();
   rmSync(missing.folder, { recursive: true });
   const cases = [
-    [place(), { limitMs: 20000 }, { isApart: true }],
+    [place(), { limitMs: 10 * HANG_MS }, { isApart: true }],
     // Windows refuses a folder that is not there, with a code of its own.
-    [missing, { limitMs: 20000 }, { isApart: false, why: 'refused' }],
+    [missing, { limitMs: 10 * HANG_MS }, { isApart: false, why: 'refused' }],
     // Out of time once the script has read its whole input.
     [place(), { args: ['-NoProfile', '-NonInteractive', '-Command', SCRIPT.replace('if (', 'Wait-Event\nif (')] }, { isApart: false, why: 'timeout' }],
-    [place(), { limitMs: 20000, shell: process.execPath, args: [cut] }, { isApart: false, why: '201' }],
+    [place(), { limitMs: 10 * HANG_MS, shell: process.execPath, args: [cut] }, { isApart: false, why: '201' }],
   ];
   for (const [at, options, expected] of cases) {
     const { isApart, why } = await startApart({ main: MAIN, ...at }, { env, ...options });

@@ -23,7 +23,10 @@ import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
 import { escapeControlSingleLine, escapeUntrustedBody, formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, standIn, whyOf } from './stand-in.mjs';
-import { until } from './wait.mjs';
+import { HANG_MS, until } from './wait.mjs';
+
+/** A limit of the product that no test here may meet: one that ran out would look like an answer. */
+const NEVER_MS = 10 * HANG_MS;
 import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbsp-')));
@@ -182,7 +185,7 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
 test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDRINUSE, enforces Host/Origin/CSP/auth/maxPayload', async () => {
   const dir = nextDir();
   const portFile = join(dir, 'skill-pages-port.json');
-  const web = openSkillWeb({ portFile, ws: deps.ws, authTimeoutMs: 25, ackTimeoutMs: 500 });
+  const web = openSkillWeb({ portFile, ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   cleanupTasks.push(() => web.close());
 
   assert.equal(web.port(), undefined);
@@ -226,11 +229,6 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
 
   // Foreign Origin WS upgrade rejected with 403
   await assert.rejects(() => openWs(`ws://127.0.0.1:${port}/ws`, { Origin: 'http://evil.example' }));
-
-  // Missing hello within authTimeoutMs closes with 4401
-  const silentWs = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
-  const silentClosed = await waitClose(silentWs);
-  assert.equal(silentClosed.code, 4401);
 
   // Wrong secret closes with 4401
   const wrongWs = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
@@ -317,9 +315,27 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
   assert.deepEqual(JSON.parse(readFileSync(portFile, 'utf8')), { port: fallback.port });
 });
 
+test('skill-web.ts closes a connection that says no hello in its time with 4401', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: 1000 });
+  cleanupTasks.push(() => web.close());
+  const { port } = await web.openPage({
+    pageId: 'page-silent-1', skill: 'contract', title: 'S', kind: 'contract', getHtml: () => '<html></html>',
+    getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
+  });
+  const silent = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
+  const closed = waitClose(silent);
+  t.mock.timers.tick(999);
+  // A page that opens after that is answered, and the silent one is there still.
+  const later = await httpGet(port, '/p/page-silent-1', { Host: `127.0.0.1:${port}` });
+  assert.deepEqual([later.status, silent.readyState], [200, 1]);
+  t.mock.timers.tick(1);
+  assert.equal((await closed).code, 4401);
+});
+
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
-  const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: 50, ackTimeoutMs: 300 });
+  const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const notices = [];
   const openedUrls = [];
   const membersStub = {
@@ -338,9 +354,9 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
       openedUrls.push(url);
     },
     skillLoaders: makeMockLoaders(),
-    holdMs: 200,
-    ackTimeoutMs: 300,
-    waitTimeoutMs: 200,
+    holdMs: NEVER_MS,
+    ackTimeoutMs: NEVER_MS,
+    waitTimeoutMs: NEVER_MS,
   });
   cleanupTasks.push(() => {
     ext.close();
@@ -487,9 +503,9 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.ok(actCallOut.content[0].text.includes('NEXT: Ask the person to press that button themselves.'));
 
   // Drain the unread submission #1 first, then verify wait blocks and wakes on new browser WS submission
-  const firstWait = await ext.callTool('skill_page_wait', codexLead, { pageId, timeoutMs: 200 }, new AbortController().signal, codexChatMeta);
+  const firstWait = await ext.callTool('skill_page_wait', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
   assert.equal(firstWait.structuredContent.status, 'submitted');
-  const waitP = ext.callTool('skill_page_wait', codexLead, { pageId, timeoutMs: 200 }, new AbortController().signal, codexChatMeta);
+  const waitP = ext.callTool('skill_page_wait', codexLead, { pageId }, new AbortController().signal, codexChatMeta);
   popWs.send(JSON.stringify({ type: 'submit', text: 'final browser answers' }));
   const waitOut = await waitP;
   assert.equal(waitOut.structuredContent.status, 'submitted');
@@ -545,9 +561,9 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
       opener: url => {
         opened.push(url);
       },
-      holdMs: 5_000,
-      ackTimeoutMs: 500,
-      waitTimeoutMs: 500,
+      holdMs: NEVER_MS,
+      ackTimeoutMs: NEVER_MS,
+      waitTimeoutMs: NEVER_MS,
     },
   });
   assert.ok(service);
@@ -724,7 +740,8 @@ test('skill-web.ts gives a page to one copy: a load takes it, and a copy that re
   assert.equal((await nextMessage(back)).type, 'hello-ok');
 });
 
-test('skill-web.ts opens a page in the browser at a press: one at a time, from the copy that has the page, and says when it did not open', async () => {
+test('skill-web.ts opens a page in the browser at a press: one at a time, from the copy that has the page, and says when it did not open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, openWaitMs: 200 });
   cleanupTasks.push(() => web.close());
   let presses = 0;
@@ -759,7 +776,9 @@ test('skill-web.ts opens a page in the browser at a press: one at a time, from t
   pane.send(JSON.stringify({ type: 'open_in_browser' }));
   assert.equal((await press(pane)).error, SKILL_PAGE_REFUSALS.openPending);
   assert.equal(presses, 3);
-  assert.equal((await nextMessage(pane)).error, SKILL_PAGE_REFUSALS.notOpened);
+  const said = nextMessage(pane);
+  t.mock.timers.tick(200);
+  assert.equal((await said).error, SKILL_PAGE_REFUSALS.notOpened);
   assert.equal(web.isConnected(pageId), true, 'the copy that pressed lost the page');
 
   // The new copy comes: the press is over, and the copy it left can't press any more.

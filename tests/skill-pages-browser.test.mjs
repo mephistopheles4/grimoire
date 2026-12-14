@@ -17,7 +17,7 @@ import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
 import { connect, standIn } from '../brigade/service/stand-in.mjs';
-import { until as wait } from '../brigade/service/wait.mjs';
+import { HANG_MS, until as wait } from '../brigade/service/wait.mjs';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
@@ -280,8 +280,9 @@ async function openServiceAndClient({ opener } = {}) {
     skillPages: {
       opener: url => { openedUrls.push(url); return opener?.(url); },
       holdMs: 5_000,
-      ackTimeoutMs: 2_000,
-      waitTimeoutMs: 2_000,
+      // No test here may meet these: one that ran out would look like an answer.
+      ackTimeoutMs: 10 * HANG_MS,
+      waitTimeoutMs: 10 * HANG_MS,
     },
   });
   cleanups.push(() => service.close());

@@ -664,16 +664,18 @@ test('brigade-service C31: an Antigravity member\'s request named for a member c
   }
 });
 
-test("brigade-service C27: a request nobody answers, a Codex file change among them, is denied at its deadline and is on the owner's list", LIMIT, async () => {
+test("brigade-service C27: a request nobody answers, a Codex file change among them, is denied at its deadline and is on the owner's list", LIMIT, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   // Codex's adapter offers a file change one option alone, cancel, of kind reject_once (M6).
   const call = { kind: 'edit', title: 'Edit file.txt', rawInput: { path: 'file.txt' }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
   plan({ ask: { call, options: [{ optionId: 'cancel', name: 'No, and tell Codex what to do differently', kind: 'reject_once' }] } });
-  await serve(undefined, { ...DEFAULTS, answerMs: 300 });
+  await serve();
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'ask' });
   await becomes('waiting');
+  t.mock.timers.tick(DEFAULTS.answerMs);
   await waitFor('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose cancel'));
   await waitFor('the reason reaches it', () => prompts().at(-1)?.endsWith('Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.'));
   assert.deepEqual(recordOf().answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);

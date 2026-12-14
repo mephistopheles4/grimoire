@@ -171,6 +171,7 @@ test('claim 32: a chat whose client names its folders gets a short path from the
   await until(() => silent.lines.some(line => line.method === 'roots/list'), 'the client is asked for its folders');
   t.mock.timers.tick(2000);
   assert.equal(await said, `Refused: ${CODE_REFUSALS.fullPath}.`);
+  t.mock.timers.reset();
 });
 
 test('claim 33: two folders of a chat that each hold a different file by one short path get a refusal that asks for the full one', async () => {
