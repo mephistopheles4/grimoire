@@ -66,13 +66,13 @@ export function readMicFrom(home = homedir()): MicFrom {
   }
 }
 
-/** `pageMic` in Incantation's settings: true, false, or undefined when it is not there or not a boolean, for its default (incantation C28). */
-export function readPageMic(home = homedir()): boolean | undefined {
+/** Whether the page may hold the mic (incantation C28): yes, unless `pageMic` in Incantation's settings is false, as listen.mjs reads it too. */
+export function readPageMic(home = homedir()): boolean {
   try {
     const { pageMic } = JSON.parse(readSmall(join(home, '.grimoire', 'incantation', 'settings.json'), MAX_SETTINGS_BYTES) ?? '{}') as { pageMic?: unknown }
-    return typeof pageMic === 'boolean' ? pageMic : undefined
+    return pageMic !== false
   } catch {
-    return undefined
+    return true
   }
 }
 

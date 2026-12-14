@@ -25,14 +25,15 @@ export async function pass(ms) {
   }
 }
 
-/** A listener that does only what a test tells it. `asked` is all it was asked, without the waits. */
-export function standInListener() {
+/** A listener that does only what a test tells it. `asked` is all it was asked, without the waits. `phone` is the pipe its first line gives. */
+export function standInListener(phone) {
   const program = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() });
   const queue = [];
   let waiter;
   let isOver = false;
   const write = message => program.stdout.write(`${JSON.stringify(message)}\n`);
   const answer = (id, text) => write({ id, answer: text });
+  if (phone) write({ phone });
   const serve = () => {
     if (waiter === undefined || queue.length === 0) return;
     const { text, tag } = queue.shift();
@@ -120,11 +121,11 @@ export const metaOf = {
 };
 
 /** A connection of an app to a voice server, with the listeners that it started. */
-export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed, opener, setupRun, setupStart } = {}) {
+export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice, hasRoom, room, failed, opener, setupRun, setupStart, phone } = {}) {
   const listeners = [];
   const state = { guard };
   const start = () => {
-    listeners.push(standInListener());
+    listeners.push(standInListener(phone));
     return listeners.at(-1).program;
   };
   const server = openServer({ isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });

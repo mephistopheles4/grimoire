@@ -276,8 +276,8 @@ export const SETTINGS_KEYS = {
   dip: v => typeof v === 'boolean',
   // The voice's own name, given in the greeting (incantation C45). Absent until the person renames it.
   name: v => isName(v),
-  // May the PC's Incantation page hold the mic (incantation C28)? Absent is the default the
-  // Brigade service applies by OS and browser; the listener refuses the page's take only when it is false.
+  // May the PC's Incantation page hold the mic (incantation C28)? Absent is yes, on every
+  // system and in every browser: only false refuses the page's take.
   pageMic: v => typeof v === 'boolean',
   // Wisp settings & group multiplayer toggles (incantation C56). Omitted when equal to defaults.
   preset: isPreset,
