@@ -1,0 +1,33 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url } from '../site.js';
+---
+<Skill slug="oracle" description="oracle is a quiet chat for the big picture: it reads your tracker and open pull requests, helps you decide what to queue next, and tells the head chef when work drifts.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>Several pieces of work are moving at once, and the chat that runs them is full of starts, checks and reports. You want to step back, see whether the effort still goes where you meant it to, and decide what to queue next.</p>
+    <p>Not for running the sessions day to day: that is <a href={url('head-chef/')}>head-chef</a>.</p>
+  </section>
+  <section>
+    <h2>What it does</h2>
+    <p>It reads the project’s tracker and the open pull requests and reviews itself, so it doesn’t rest on any session’s summary. Then it puts the healthy work in one line you can ignore, leads with the one to three things that need your judgment, and ends with next moves or questions.</p>
+    <p>When one old question is still open, it sends a small, cheap helper to look it up and bring back a short answer.</p>
+  </section>
+  <section>
+    <h2>Beside a brigade</h2>
+    <p>It works on its own. When a <a href={url('head-chef/')}>head-chef</a> brigade is running, it also looks for work that drifts from the goal, a standing rule that was forgotten, and a blocker nobody is clearing.</p>
+    <p>It then sends the lead a note of one or two lines. While you are in the chat, it shows you the note and waits for your go-ahead. When all is well it stays silent.</p>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <pre class="cmd"><b>$ </b>/oracle</pre>
+    <p>With the Claude Code plugin the name is <code>/grimoire:oracle</code>. Open it in a chat of its own, and ask what deserves your attention or what to queue next.</p>
+    <p>It needs to read the repository and your tracker, and the GitHub command line <code>gh</code> for pull requests.</p>
+  </section>
+  <section class="wide">
+    <h2>What it never does</h2>
+    <p>It edits no project file, posts no comment, and merges or closes nothing. It never starts, stops or messages the sessions in a brigade; only the lead does that. These are rules it is told to follow, not a lock: it runs with whatever access your session has.</p>
+    <p>It is plain text, with no script or service of its own. The one thing it may write is a small file outside the repository, with its last five alerts, so it doesn’t repeat one you dismissed.</p>
+    <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries oracle.</p>
+  </section>
+</Skill>

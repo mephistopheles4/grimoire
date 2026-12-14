@@ -29,7 +29,7 @@ import { url } from '../site.js';
   </section>
   <section class="wide">
     <h2>What it runs and sends</h2>
-    <p>The page is a file on your machine. eagle-eye opens it in your browser through a small server at <code>127.0.0.1</code>, so the page can send to your agent and your agent can read it; nothing else on the network can reach it, and it stops when the work does.</p>
+    <p>With the plugin, the page opens beside the chat in the Codex and Antigravity apps, or in your browser through the Brigade service at <code>127.0.0.1</code>, which no other machine can reach. The page can send your picks to your agent, and your agent can read it. Installed as a skill folder, eagle-eye gives you the page as a file that makes no request, and you paste your picks in chat.</p>
     <p>An optional audit sends the box’s text to TypeSafe, directly or through OpenRouter. It runs only when you set <code>TYPESAFE_API_KEY</code> or <code>OPENROUTER_API_KEY</code>, and eagle-eye shows a dry run and asks you first. Each request is charged to your key.</p>
     <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries eagle-eye.</p>
   </section>
