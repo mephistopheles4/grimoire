@@ -1,13 +1,12 @@
 // A card's quick action (issue 223), tested at its own seam: brigade/quick.ts
-// holds the rules with no engine import. This file also checks pressQuick's text.
+// holds the rules and the press, with no engine import.
 // The engine-driven press, the prompt box and the toasts run in
 // brigade/set-roster.test.ts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 
-const { TITLE, quickAction, quickDigest, quickPress, quickSurface } = await import('../brigade/quick.ts');
+const { FILL_FAILED, TITLE, pressInto, quickAction, quickDigest, quickPress, quickSurface } = await import('../brigade/quick.ts');
 const { slug } = await import('../brigade/view.ts');
 
 const card = (title, over = {}) => ({ title, work: 'w', settings: 's', status: 'working', since: 0, ...over });
@@ -165,29 +164,44 @@ test('claim 7: a rename from ab-c to abc keeps the slug, and the digest still re
   assert.equal(quickPress([card('abc', { status: 'done', pr: '18' })], 0, 'abc', 'merge', d, actionOf), undefined);
 });
 
-// The engine's stand-in fixes the text a `prompt.fill` answers with, so no engine test can hand the
-// press a secret there. The press's own text is the check: it reads nothing off the answer but
-// `isFilled`, and it submits, logs, stores and calls no tool or process.
-const register = fs.readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');
-const press = (() => {
-  const from = register.indexOf('async function pressQuick(');
-  assert.ok(from > 0, 'register.tsx holds pressQuick');
-  return register.slice(from, register.indexOf('\n}\n', from));
-})();
+// --- the press ---
+//
+// The engine's stand-in puts its own text in what `prompt.fill` answers, and only presses a key its surface drew, so
+// these two cases are held here, on the press itself. The rest of it runs in brigade/set-roster.test.ts.
 
-// The press half of claim 11: the engine only presses a key its surface drew, so no engine test can raise a
-// quick press from a surface that did not. The gate is checked in the text: it is the press's first
-// statement, and the call site hands it the event's own surface.
-test('claim 11: the press asks quickSurface first, with the surface the event reports', () => {
-  const body = press.slice(press.indexOf('{', press.indexOf(') {')) + 1).trimStart();
-  assert.ok(body.startsWith('if (!quickSurface(surface)) return'), 'the first statement is the surface gate');
-  assert.match(register, /await pressQuick\(\$, e\.surface, /);
+const SECRET = 'sk-SECRET-draft-0123456789';
+
+/** One press, with what it asked, what it said and every field it read off the fill's answer. */
+async function pressed(surface, { answer = { isFilled: true, text: SECRET } } = {}) {
+  const seen = { asked: [], toasts: [], fields: [], printed: [] };
+  const watched = new Proxy(answer, {
+    get: (of, field) => (field !== 'then' && seen.fields.push(String(field)), of[field]),
+    ownKeys: of => (seen.fields.push('every field'), Reflect.ownKeys(of)),
+  });
+  const kept = new Map(['log', 'info', 'warn', 'error', 'debug'].map(name => [name, console[name]]));
+  for (const name of kept.keys()) console[name] = (...said) => seen.printed.push(said);
+  try {
+    const given = await pressInto({
+      surface,
+      line: async () => (seen.asked.push('line'), 'Merge PR #18 in o/r.'),
+      read: async () => (seen.asked.push('read'), { text: '' }),
+      fill: async what => (seen.asked.push(what), watched),
+      toast: text => seen.toasts.push(text),
+    });
+    assert.equal(given, undefined, 'the press hands nothing back');
+  } finally {
+    for (const [name, own] of kept) console[name] = own;
+  }
+  return seen;
+}
+
+test('claim 11: a press that reports any surface but Desktop asks nothing, fills nothing and says nothing', async () => {
+  for (const surface of ['terminal', 'mobile', 'vscode', undefined]) assert.deepEqual(await pressed(surface), { asked: [], toasts: [], fields: [], printed: [] }, String(surface));
 });
 
-test('claims 9 and 12: the press reads only isFilled off the fill, and submits, logs, stores and calls no tool', () => {
-  assert.ok(press.includes("$.prompt.fill({ text: ' ' + line, mode: 'append' }))?.isFilled === true"));
-  assert.equal(press.match(/\$\.prompt\./g)?.length, 2, 'only prompt.read and prompt.fill');
-  for (const gone of ['.text', 'submit', 'asUser', 'ui.log', 'console', '$.state', '$.store', 'update(', 'tool.', 'process.']) {
-    assert.ok(!press.includes(gone), `pressQuick holds ${gone}`);
-  }
+test("claims 9 and 12: the press reads only isFilled off the fill's answer, which holds the owner's text, and says nothing of it", async () => {
+  const good = await pressed('desktop');
+  assert.deepEqual(good, { asked: ['line', 'read', { text: ' Merge PR #18 in o/r.', mode: 'append' }], toasts: [], fields: ['isFilled'], printed: [] });
+  const failed = await pressed('desktop', { answer: { isFilled: 'yes', text: SECRET } });
+  assert.deepEqual([failed.toasts, failed.fields, failed.printed], [[FILL_FAILED('Merge PR #18 in o/r.')], ['isFilled'], []]);
 });

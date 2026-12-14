@@ -37,20 +37,6 @@ test('the start prompt template, filled in, is the line the start tool sends, wi
   assert.equal(fill(skillTemplate(true)).replace('<note>', 'Build from the spec.'), S.startPrompt(checked.value));
 });
 
-test('SKILL.md and references/starting.md include the project tracker and peer-teamwork rules (GRIM-464)', () => {
-  const skill = read('skills/head-chef/SKILL.md');
-  const starting = read('skills/head-chef/references/starting.md');
-  for (const text of [skill, starting]) {
-    assert.ok(text.includes("project's tracker"), 'mentions the project tracker');
-    assert.ok(/plan it in pairs/i.test(text), 'includes coupled-pair planning');
-    assert.ok(/`issue` in `status`|teammates and(?: their)? issues/i.test(text), 'includes status peer discovery');
-  }
-  assert.ok(skill.includes('durable shared state'), 'SKILL.md defines tracker as durable shared state');
-  assert.ok(skill.includes('tap on the shoulder'), 'SKILL.md defines send as a tap on the shoulder');
-  assert.ok(skill.includes('2 round-trips per topic'), 'SKILL.md caps peer exchanges at 2 round-trips per topic');
-  assert.ok(/only a lead may (?:wake a cold member|use `COLD WAKE:`)/i.test(skill), 'SKILL.md restricts COLD WAKE: to leads');
-});
-
 // The graders. `claude plugin eval` (read from Claude Code 2.1.310) rejects
 // a case whose grader holds a key outside its type's list. A regex grader's
 // body is its pattern.

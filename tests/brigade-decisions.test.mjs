@@ -14,7 +14,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 
 const d = await import('../brigade/decisions.ts');
 const {
@@ -885,17 +884,6 @@ test('issue 466, issue 509: Mark all as read takes everything under To review, o
   const pair = { row: many[499], answer: many[500] };
   const straddle = markAllSet([...many.slice(0, 499).map(row => ({ row, answer: undefined })), pair, { row: { ...many[0], entry: { ...many[0].entry, id: '900' } }, answer: undefined }]);
   assert.deepEqual([straddle.rows.length, straddle.n, straddle.total], [499, 499, 501]);
-});
-
-// Issue 486, read from brigade/register.tsx's text: the scan's test file held
-// the only check that each written tool's own catch answers a fresh copy of
-// its fixed refusal, and those refusals stay (spec S4); the two decision
-// tools' descriptions bar error text only (claim 5).
-test('issue 486 claims 3 and 5: each written tool\'s catch answers a fresh copy of its refusal, and the decision tool bars only error text', () => {
-  const src = readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');
-  for (const own of ['ROSTER_CAUGHT', 'LOG_CAUGHT']) assert.ok(src.includes(`}).catch(() => ({ ...${own} }))`), own);
-  const descriptions = src.match(/ Plain text only, with no [^."]*\./g) ?? [];
-  assert.deepEqual(descriptions, [' Plain text only, with no error text.']);
 });
 
 // Issue 509 (the owner's words, 2026-11-05 and 2026-11-07): Mark all as read

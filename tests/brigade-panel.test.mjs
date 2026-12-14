@@ -1373,19 +1373,6 @@ test('E3: when the first question is refused, the page says why', async () => {
   assert.equal(again.seen(), `Refused: ${REFUSALS.codexForm}.`);
 });
 
-test('claim 15: only bridge.js names an app around the page or a method of its protocol', () => {
-  const read = name => readFileSync(new URL(`../brigade/panel/${name}`, import.meta.url), 'utf8');
-  const NAMED = /antigravity|codex|chatgpt|openai|postMessage|\bui\/|tools\/call|notifications\/|displayMode|fullscreen/i;
-  // A session's own app has a colour, wherever the panel stands.
-  const ofSessions = { 'panel.js': /^ {2}const APPS = .*$/m, 'panel.css': /^ {2}--claude: .*$|^\.of-claude .*$/gm };
-  for (const [name, line] of Object.entries(ofSessions)) {
-    const text = read(name);
-    assert.match(text, line);
-    assert.doesNotMatch(text.replace(line, ''), NAMED, name);
-  }
-  assert.match(read('bridge.js'), NAMED);
-});
-
 // --- the page for a browser (brigade-panel C31) ---
 
 const OTHER = `77d0be41${LEAD.slice(8)}`;

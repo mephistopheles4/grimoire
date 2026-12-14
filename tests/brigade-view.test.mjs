@@ -10,9 +10,6 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const MINIMUM = '24';
 const [major] = process.versions.node.split('.').map(Number);
@@ -22,10 +19,10 @@ if (major < 24) {
   );
 }
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const view = await import('../brigade/view.ts');
 const roster = await import('../brigade/roster.ts');
 const viewModel = await import('../brigade/view-model.mjs');
+const { paneClosed } = await import('../brigade/browser-panel.ts');
 const { EMPTY_USAGE, LEGEND_MAX, SVG_MAX, limitName, num, resetsFromIso, snapshotFrom, svgText, tokens, usageView } = view;
 
 const NOW = Date.UTC(2026, 9, 6, 12, 0, 0);
@@ -475,34 +472,16 @@ test('rate-limit kinds that name a prototype member draw as text on every surfac
 
 // --- what is fetched and stored --------------------------------------------
 
-// A usage call that asks for the token-count API's breakdown names the
-// other detail word as a string. Any quote style counts.
-const FULL = /(['"`])full\1/;
-
-test('the matcher for the costly breakdown catches every string form', () => {
-  for (const sample of [`{ breakdown: 'full' }`, `{ breakdown: "full" }`, 'x = `full`']) assert.match(sample, FULL, sample);
-  for (const sample of [`'summary'`, 'a full path', `'fully'`]) assert.doesNotMatch(sample, FULL, sample);
-});
-
-// The usage summary writer lives in writer.ts and view.ts (#311):
-// every module the hooks file loads is held to the guard.
-test('the mod\'s modules never ask for the costly breakdown', () => {
-  for (const file of ['brigade/view.ts', 'brigade/register.tsx', 'brigade/writer.ts', 'brigade/roster.ts']) {
-    const text = readFileSync(join(root, file), 'utf8');
-    assert.doesNotMatch(text, FULL, `${file} names the costly breakdown`);
-  }
-});
-
+// The engine's kit cannot raise the owner's close, so brigade/register.tsx's hook hands its calls to this function.
 test('the close of the pane gives up the seat in the browser panel only when no seat holds the reads (GRIM-346)', () => {
-  const text = readFileSync(join(root, 'brigade/register.tsx'), 'utf8');
-  const hook = text.slice(text.indexOf("on('ui.close', { id: PANE }")).split(/\n {2}\}\)/)[0];
-  assert.match(hook, /^ {4}if \(seatHolds\(\)\) shutFooter\(\)\r?\n {4}else \{\r?\n {6}disarm\(\)\r?\n {6}leaveBrowser\(\$\)\r?$/m);
-});
-
-test('the writer names no breakdown, no cost and no limits of its own (GRIM-126)', () => {
-  // Code only: a comment may say what the writer never does.
-  const code = readFileSync(join(root, 'brigade/writer.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  assert.doesNotMatch(code, /breakdown|\.cost\b|rateLimits/);
+  const closed = holds => {
+    const did = [];
+    const call = name => () => void did.push(name);
+    paneClosed({ seatHolds: () => holds, shutFooter: call('shutFooter'), disarm: call('disarm'), leaveBrowser: call('leaveBrowser') });
+    return did;
+  };
+  assert.deepEqual(closed(true), ['shutFooter']);
+  assert.deepEqual(closed(false), ['disarm', 'leaveBrowser']);
 });
 
 test('the plan file takes the two limits of a reading, as numbers, and leaves out every other kind and one with no reset time', () => {

@@ -728,6 +728,31 @@ test('T18: a reply that ends on its own is not an interruption, and the turn aft
   assert.equal(r.player.stops, 0);
 });
 
+// Claim 5 of the skill: no wait before listening is worked out from the length of a line.
+test('claim 5: the listener hears the turn that follows a line as soon as it ends, and is idle, whatever the line\'s length', async t => {
+  for (const line of ['Yes.', 'A long line of many words. '.repeat(20).trim()]) {
+    const r = rig();
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    assert.match(await wait(r.home), /^ready /m);
+    r.push(1000, 34);
+    assert.equal(await spoken(r, line), 'speaking\n');
+    const order = [];
+    const heard = wait(r.home).then(out => (order.push('heard'), out));
+    const idle = cli(r.home, 'idle').then(out => (order.push('idle'), out));
+    await tick(80);
+    assert.deepEqual(order, [], 'nothing is over while it plays');
+    r.player.plays[0].end();
+    assert.equal(await idle, 'idle\n');
+    r.push(1000, 12);
+    r.push(3163, 15);
+    r.push(1000, 15);
+    assert.match(await heard, /^Heard \(after reply\): "hello there"$/m);
+    assert.deepEqual(order, ['idle', 'heard']);
+  }
+});
+
 test('T18: stopping the listener kills a reply that is playing and drops the ones queued', async t => {
   const r = rig();
   t.after(r.cleanup);

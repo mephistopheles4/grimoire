@@ -1,7 +1,8 @@
 import { describe, expect } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { handClock, test } from './test-kit.ts'
+import { test } from './test-kit.ts'
+import { handClock } from './test-kit.ts'
 import { typedFile } from './mic-view.ts'
 import { ENDED_AT_RELOAD, statusFile } from './voice-relay.ts'
 

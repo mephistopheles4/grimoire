@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REASONS, SAY_REPLIES } from '../skills/incantation/scripts/listen.mjs';
+import { SAY_REPLIES, waitLines } from '../skills/incantation/scripts/listen.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILL = join(ROOT, 'skills', 'incantation');
@@ -111,15 +111,20 @@ test('T18: the Speaking section reads every reply the listener gives to a say', 
   for (const reply of SAY_REPLIES) assert.ok(speaking.includes(`\`${reply}\``), reply);
 });
 
-test('T8, T11 and T14: the notices the listener sends are the ones the skill reads', () => {
+// The listener's own grammar decides: waitLines drops a line it does not send. That it sends each one at its moment
+// is in incantation-listen, -listen-live and -dip.
+test('T8, T11 and T14: the notices the skill reads are ones the listener sends, and it reads each of these', () => {
   const hearing = section('## Hearing', '## Requests');
-  const source = readFileSync(join(SKILL, 'scripts', 'listen.mjs'), 'utf8');
-  for (const [line, sent] of [['interrupted'], ['mic-muted'], ['mic-unmuted'], ['quiet <n>', '`quiet '], ['stt-dropped'], ['say-failed'], ['dip-none'], ['dropped <n>', '`dropped '], ['mic-fallback', '`mic-fallback '], ['progress-due']]) {
-    assert.ok(source.includes(sent ?? `'${line}'`), `listen.mjs sends ${line}`);
-    assert.ok(hearing.includes(line), line);
+  const VALUES = { '<n>': '2', '"<name>"': '"Desk Mic"', '<codes>': 'fr de', '<code>': 'en' };
+  const list = hearing.slice(hearing.indexOf('**Notices,**'), hearing.indexOf('- **The mic and the voice'));
+  // The names before each item's colon. `timing:` and `plays <n>` share an item that opens with a part of a line.
+  const read = [...list.matchAll(/^ {2}- ((?:`[^`]+`(?: and | or )?)+):/gm)].flatMap(m => [...m[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name));
+  for (const name of [...read, 'plays <n>', 'listener error relay', 'stopped']) {
+    const line = name.replace(/"<name>"|<\w+>/g, value => VALUES[value]);
+    assert.equal(waitLines(line), `${line}\n`, name);
+    assert.ok(hearing.includes(name), name);
   }
-  assert.ok(REASONS.includes('relay'), 'listen.mjs ends with listener error relay');
-  assert.ok(hearing.includes('listener error relay'), 'listener error relay');
+  for (const name of ['interrupted', 'mic-muted', 'mic-unmuted', 'quiet <n>', 'stt-dropped', 'say-failed', 'dip-none', 'dropped <n>', 'mic-fallback "<name>"', 'progress-due']) assert.ok(read.includes(name), name);
 });
 
 test('the skill is under 500 lines and its frontmatter holds only the keys the check allows', () => {
@@ -133,28 +138,6 @@ test('the skill is under 500 lines and its frontmatter holds only the keys the c
   const words = /typed \/incantation, \/incantation ([^.]+)\./.exec(front)[1].split(/, | or /);
   assert.equal(/^argument-hint: "(.+)"$/m.exec(front)[1], `[${[...words, 'browser', 'browser default', 'browser off', 'browser on', 'page-mic on', 'page-mic off'].join(' | ')}]`);
   assert.ok(/description: (.+)/.exec(front)[1].length <= 1024);
-});
-
-// Claim 5: no wait before listening is estimated from the text. No timer in a
-// shipped script takes its delay from text, words or a length.
-export function claim5(name, body) {
-  const out = [];
-  for (const line of body.split('\n')) {
-    if (/setTimeout|setInterval/.test(line) && /\btext\b|\bwords?\b|\.length\b/.test(line)) out.push(`${name}: a timer from text: ${line.trim()}`);
-  }
-  if (/\bwait(?:s|ing)? (?:about |for |roughly )?\d+(?:\.\d+)? ?(?:ms|s|seconds?)\b/i.test(body)) out.push(`${name}: a fixed wait`);
-  return out;
-}
-
-test('claim 5: no wait before listening is estimated from the text', () => {
-  for (const f of filesUnder(join(SKILL, 'scripts')).filter(f => f.endsWith('.mjs'))) assert.deepEqual(claim5(f.slice(SKILL.length + 1), readFileSync(f, 'utf8')), []);
-});
-
-test('claim 5: the check fails on each thing it forbids', () => {
-  assert.equal(claim5('x', 'setTimeout(listen, text.split(" ").length * 300);').length, 1);
-  assert.equal(claim5('x', 'const t = setTimeout(go, words * 250);').length, 1);
-  assert.equal(claim5('x', '// wait about 9 seconds before listening').length, 1);
-  assert.equal(claim5('x', 'setTimeout(serve, knobs.quietMs);').length, 0);
 });
 
 // docs/spec/incantation/03-modules.md: where an app shows the Incantation page, references/apps.md takes the place of the listener's steps.

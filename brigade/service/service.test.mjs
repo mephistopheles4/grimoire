@@ -1164,6 +1164,6 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
     const isWhole = ['read', 'control in Windows PowerShell', 'control in Microsoft-Windows-WMI-Activity/Operational'].every(line => stdout.split(/\r?\n/).includes(line));
     if (!isWhole) throw new Error(stderr || `the control is not in both logs: ${stdout}`);
     return stdout;
-  }, 'the five logs are read, with the control in two', 20000, 500);
+  }, 'the five logs are read, with the control in two');
   assert.doesNotMatch(said, /secret/);
 });

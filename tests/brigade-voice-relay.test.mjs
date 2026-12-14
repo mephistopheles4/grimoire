@@ -1,28 +1,32 @@
 // Tests of the Incantation relay's pure rules, brigade/voice-relay.ts: what passes, how a delivery is
-// labelled and joined, which shell command counts as the listener's start, and what the relay must not
-// hold. The turn-level cases (binding, the mid-turn ride, the retries, the nudge) run in
+// labelled and joined, which shell command counts as the listener's start, and what the relay does with
+// heard speech. The turn-level cases (binding, the mid-turn ride, the retries, the nudge) run in
 // brigade/voice-relay.test.ts under `claude plugin test .`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   callWords,
   heardOf,
   homeOf,
   joinPending,
   listenScript,
+  MAX_TRIES,
   nudgeScript,
   onlyProgress,
+  registerRelay,
+  relayStart,
   relayText,
+  relayTurnStart,
+  resetRelay,
+  RETRY_MS,
   runsStart,
   statusFile,
   stepWords,
   worthATurn,
 } from '../brigade/voice-relay.ts';
+import { until } from '../brigade/service/wait.mjs';
 import { stepWords as scriptStepWords } from '../skills/incantation/scripts/nudge.mjs';
-
-const SOURCE = readFileSync(new URL('../brigade/voice-relay.ts', import.meta.url), 'utf8');
 
 test('a heard turn is relayed under the label, timing dropped, plays kept', () => {
   const out = 'Heard (after reply): "go ahead"\ntiming: wait 2500 stt 300\nplays 1\n';
@@ -144,17 +148,6 @@ test('the paths are built from the plugin root and the person\'s home, in the ho
   assert.equal(homeOf(undefined, undefined), undefined);
 });
 
-test('the relay writes no file, reads no file, and keeps no heard text: its only state is flags, a queue, three counts and the binding a reload keeps', () => {
-  for (const banned of [/\$\.fs\.write/, /\$\.fs\.read/, /\$\.store\./, /\$\.state\.(?!get\(kept\)|get\(startKey\)|set\(kept, \{ session(?:: '', at: 0|, at) \}\))/, /\$\.ui\.log/, /writeFile/, /appendFile/, /console\./]) {
-    assert.doesNotMatch(SOURCE, banned, String(banned));
-  }
-  // It reads the chat's start (an id and a transcript path) only to find the config folder for the
-  // voice page's calls (incantation C48), which keep no heard text here.
-  assert.match(SOURCE, /const startKey = \{ plugin: 'grimoire', key: 'start' \} as const/);
-  // The one file it names is the listener's status file, which it stats and never opens.
-  assert.match(SOURCE, /\$\.fs\.stat\(statusFile/);
-});
-
 test('claim 4: the step filter passes plain words only, and the mod and the script give the same answers', () => {
   const w = n => 'a'.repeat(n);
   for (const [said, words] of [
@@ -221,9 +214,115 @@ test('claim 3: a call is named by its description where it has one, else by its 
   }
 });
 
-test('every spawn and run is node by name with no shell, and the spawn is a stdout-only wait', () => {
-  const spawns = [...SOURCE.matchAll(/\$\.process\.(spawn|run)\(\{?\s*\[?(argv: \[)?'node'/g)];
-  assert.ok(spawns.length >= 3, 'the wait, the nudge and the progress line');
-  assert.doesNotMatch(SOURCE, /shell:\s*true|'cmd'|'powershell'|'bash'|'sh'/);
-  assert.match(SOURCE, /piece\.stream === 'stdout'/);
+// --- what the relay does with heard speech, and how it runs a program ---
+//
+// Run on an engine of the test's own, which records every call the relay makes, whatever its name. It does not see a
+// write through `node:fs`.
+
+const ROOT = process.platform === 'win32' ? 'C:\\plugins\\grimoire' : '/plugins/grimoire';
+const SID = 'a1b2c3d4-0000-4000-8000-000000000000';
+
+/** An engine that records each call with what it was given. `say` answers the wait the relay holds, piece by piece. */
+function engine() {
+  const calls = [];
+  const timers = [];
+  const said = [];
+  let wake = () => {};
+  const answers = {
+    'session.id': () => SID,
+    'clock.now': () => 1000,
+    'clock.after': (_ms, run) => (timers.push(run), { cancel() {} }),
+    'clock.sleep': () => new Promise(() => {}),
+    'env.get': name => ({ OS: 'Windows_NT' })[name],
+    'state.get': ({ key }) => ({ value: key === 'voiceBound' ? { session: SID, at: 1000 } : { sessionId: SID, transcript: `/config/projects/p/${SID}.jsonl` } }),
+    'mcp.connect': () => ({ server: 'brigade', isConnected: true }),
+    'mcp.call': () => ({ content: [{ type: 'text', text: '{}' }] }),
+    'prompt.submit': () => ({}),
+    'process.run': () => ({ exitCode: 0, stdout: '' }),
+    'process.spawn': async function* () {
+      while (said.length === 0) await new Promise(done => (wake = done));
+      yield* said.shift();
+    },
+  };
+  const group = of => new Proxy({}, { get: (_, name) => (...given) => {
+    const call = `${of}.${name}`;
+    calls.push({ call, given });
+    const answer = answers[call]?.(...given);
+    return call === 'process.spawn' || call === 'clock.after' ? answer : Promise.resolve(answer);
+  } });
+  const $ = new Proxy({}, { get: (_, of) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
+  return { $, answers, calls, timers, say: pieces => (said.push(pieces), wake(), settle()) };
+}
+const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(done => setImmediate(done)); };
+const out = text => ({ stream: 'stdout', text });
+
+/** A session bound to voice, with the relay's hooks and what it printed. */
+async function bound(t) {
+  const printed = [];
+  for (const name of ['log', 'info', 'warn', 'error', 'debug']) t.mock.method(console, name, (...said) => printed.push(said));
+  t.after(resetRelay);
+  resetRelay();
+  const hooks = new Map();
+  registerRelay((event, ...rest) => (hooks.set(event, rest.at(-1)), { catch() {} }));
+  const world = engine();
+  await relayStart(world.$);
+  await settle();
+  return { ...world, hooks, printed };
+}
+
+test('heard speech goes into the conversation and to the voice page alone: no file, store, plugin state, log or console is given it', async t => {
+  const { $, calls, hooks, printed, say } = await bound(t);
+  await say([{ stream: 'stderr', text: 'noise of node' }, out('Heard: "a private thing"\nplays 0\n')]);
+  // One more in a turn, which rides a tool result.
+  relayTurnStart($, {});
+  await say([out('Heard: "a private aside"\nplays 0\n')]);
+  const ridden = await hooks.get('tool.call')($, { tool: 'Bash', command: 'ls' }, async () => ({ result: 'ok' }));
+  assert.deepEqual(ridden.context, ['[voice] Heard: "a private aside" · plays 0 (heard while you worked)']);
+  await settle();
+  assert.deepEqual(calls.filter(c => c.call === 'prompt.submit').map(c => c.given[0].text), ['[voice] Heard: "a private thing" · plays 0']);
+  const given = text => [...new Set(calls.filter(c => JSON.stringify(c.given).includes(text)).map(c => c.call))].sort();
+  assert.deepEqual(given('private'), ['mcp.call', 'prompt.submit']);
+  assert.deepEqual(given('noise of node'), [], 'what a wait prints as an error goes nowhere');
+  // The session's end clears the binding a reload keeps, the one thing it stores.
+  hooks.get('session.end')($, {}, () => ({}));
+  await settle();
+  assert.deepEqual(calls.filter(c => c.call === 'state.set').map(c => c.given[1]), [{ session: '', at: 0 }]);
+  // It calls nothing beyond these: look at a new one here before you add it.
+  const known = ['clock.now', 'env.get', 'mcp.call', 'mcp.connect', 'process.spawn', 'prompt.submit', 'session.id', 'state.get', 'state.set'];
+  assert.deepEqual(calls.map(c => c.call).filter(call => !known.includes(call)), []);
+  assert.deepEqual(printed, []);
+});
+
+test('heard speech the session refuses until it is dropped is given to nothing else, and the next delivery says how many were dropped', async t => {
+  const { answers, calls, printed, say } = await bound(t);
+  let refusals = 0;
+  // Each wait for the next try takes one turn of the event loop; any other wait never ends.
+  answers['clock.sleep'] = ms => new Promise(done => { if (ms === RETRY_MS) setImmediate(done); });
+  answers['prompt.submit'] = () => (refusals++, { drop: true });
+  await say([out('Heard: "a private thing"\nplays 0\n')]);
+  await until(() => refusals >= MAX_TRIES, 'every try of the batch');
+  await settle();
+  assert.equal(refusals, MAX_TRIES);
+  assert.deepEqual([...new Set(calls.filter(c => JSON.stringify(c.given).includes('private')).map(c => c.call))], ['prompt.submit']);
+  assert.deepEqual(printed, []);
+  // What was dropped is kept nowhere: the next delivery gives the number alone.
+  calls.length = 0;
+  answers['prompt.submit'] = () => ({});
+  await say([out('Heard: "the next thing"\nplays 0\n')]);
+  const sent = calls.filter(c => c.call === 'prompt.submit').map(c => c.given[0].text).join('\n');
+  assert.match(sent, /dropped 1/);
+  assert.match(sent, /the next thing/);
+  assert.doesNotMatch(JSON.stringify(calls), /private/);
+});
+
+test('the wait, the nudge and the progress line are each node by its name, with no shell', async t => {
+  const { $, calls, hooks, timers, say } = await bound(t);
+  hooks.get('classic.PermissionRequest')($, {}, () => ({}));
+  relayTurnStart($, {});
+  await say([out('progress-due\n')]);
+  for (const run of timers) run();
+  await settle();
+  const wait = { call: 'process.spawn', given: [{ argv: ['node', listenScript(ROOT), 'wait'] }] };
+  const run = (...args) => ({ call: 'process.run', given: [['node', nudgeScript(ROOT), ...args], { timeoutMs: 120_000 }] });
+  assert.deepEqual(calls.filter(c => c.call.startsWith('process.')), [wait, run(), wait, run('progress')]);
 });

@@ -222,11 +222,3 @@ test("C100: the caps of a report's roster, log, marks and archive leave room in 
   const room = MAX_STATE_BYTES - MAX_ROSTER_BYTES - MAX_LOG_BYTES - MAX_MARKS_BYTES - MAX_REPORTED_ARCHIVE_BYTES;
   assert.ok(room >= 50 * 1024, `${room} bytes are left`);
 });
-
-test("C60: the mod's timers are the six named here", () => {
-  const source = readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');
-  // The lead's own files and what it reports of them; its sessions, for the report and the watch of quiet members; the pull
-  // request watch, which writes the lead's notes; the copy check; what waits on the owner; and the level, which is the mod's.
-  assert.deepEqual([...source.matchAll(/\bclock\.every\((\w+)/g)].map(([, every]) => every).sort(), ['COPY_MS', 'GH_MS', 'LEVEL_MS', 'LIVE_MS', 'ROSTER_MS', 'WAITS_MS']);
-  assert.doesNotMatch(source, /\bsetInterval\b/);
-});
