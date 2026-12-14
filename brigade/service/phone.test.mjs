@@ -1959,10 +1959,10 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
     },
   });
   const who = await connect(place, { folder: work });
-  const listener = (word, tags) => {
+  const listener = (word, tags, room) => {
     writeFileSync(join(run, 'voice'), 'on\n');
     writeFileSync(join(run, 'levels'), `${Date.now()} ${word} ${'0'.repeat(24)}\n`);
-    writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp: Date.now(), tags })}\n`);
+    writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp: Date.now(), tags, room })}\n`);
   };
   try {
     const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
@@ -1996,6 +1996,10 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
       const text = JSON.stringify(view.data.speakers);
       for (const held of ['Pixel', 'Desk', '[voice', 'owner']) assert.ok(!text.includes(held), `no ${held}`);
     }
+    // With the PC's mic muted, the phones still get who is heard, and the PC's page says muted alone.
+    listener('muted', [SAM], 'hearing');
+    assert.equal(await pc(), undefined);
+    assert.deepEqual(await phoneView(lee), [{ from: 'phone', who: 'Sam' }]);
     // Only while the word is hearing.
     listener('thinking', [SAM]);
     assert.equal(await pc(), undefined);

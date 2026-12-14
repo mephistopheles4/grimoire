@@ -10,7 +10,7 @@ function popRight(viewWidth, buttonRight, popWidth) {
 }
 function createWispSettings(given) {
   'use strict';
-  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isVoiceOn = () => false } = given;
+  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, blocked = () => undefined, stopVoice = async () => undefined } = given;
 
   const WISP_CUES = [
     'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
@@ -42,6 +42,10 @@ function createWispSettings(given) {
   let previewing = false;
   let statusText = '';
   let errorText = '';
+  let pressed; // the row whose Change was pressed while the page could not open its step (incantation C63)
+  let waiting; // the step to open once the voice that was stopped for it has closed
+  let stopError; // why that stop did not work
+  let drawnBlock; // what stood in the way at the last drawing
 
   const pop = document.createElement('div');
   pop.setAttribute('id', 'wisp-settings');
@@ -92,25 +96,67 @@ function createWispSettings(given) {
 
   /** The hearing model, the voice and the mic, each with a Change that opens that step of the wizard. */
   function setupSection() {
+    drawnBlock = blocked();
     const rows = setup()?.summary() ?? [];
     if (!rows.length) return false;
-    const held = isVoiceOn();
     return h('section', { key: 'setup', class: 'wisp-section' },
       h('h3', { id: 'wisp-setup-title' }, 'Voice setup'),
       h('dl', { class: 'summary', 'aria-labelledby': 'wisp-setup-title' }, rows.map(r => [
         h('dt', { key: `t ${r.title}` }, r.title),
         h('dd', { key: `d ${r.title}`, class: 'any' }, r.value),
-        h('button', {
-          key: `c ${r.title}`, type: 'button', class: 'text-button', 'aria-label': `Change ${r.title}`,
-          'aria-disabled': held ? 'true' : undefined,
-          onclick: () => {
-            if (held) return;
-            pop.hidePopover();
-            setup().openAt(r.to);
-          },
-        }, 'Change'),
-      ])),
-      held && h('p', { key: 'held', class: 'small soft' }, 'Stop voice to change these: it holds the mic and the speaker.'));
+        h('button', { key: `c ${r.title}`, type: 'button', class: 'text-button', 'aria-label': `Change ${r.title}`, onclick: () => change(r) }, 'Change'),
+        pressed === r.title && drawnBlock && h('dd', { key: `why ${r.title}`, class: 'change-why', role: 'alert' }, whyNot(r)),
+      ])));
+  }
+
+  function openStep(to) {
+    pressed = waiting = stopError = undefined;
+    pop.hidePopover();
+    setup().openAt(to);
+  }
+
+  /** A press on Change. It asks what stands in the way now, not at the last drawing, and never stops voice. */
+  function change({ title, to }) {
+    if (waiting) return;
+    if (!blocked()) return openStep(to);
+    pressed = title;
+    stopError = undefined;
+    redraw();
+  }
+
+  const BLOCKS = {
+    voice: 'Voice has to stop first: it holds the mic and the speaker.',
+    elsewhere: 'Voice is on in another chat or app, and this page can’t stop it. Stop it there, then press Change again.',
+    ended: 'This page has ended. Open it again from the chat.',
+    small: 'Press Expand first, then press Change again.',
+  };
+  const whyNot = ({ to }) => [
+    h('p', { key: 'why', class: 'small' }, BLOCKS[drawnBlock]),
+    drawnBlock === 'voice' && h('button', { key: 'stop', type: 'button', class: 'button', 'aria-disabled': waiting ? 'true' : undefined, onclick: ({ detail }) => !waiting && !(detail > 1) && stopFor(to) }, waiting ? 'Stopping voice' : 'Stop voice and change'),
+    stopError && h('p', { key: 'error', class: 'small warn any' }, stopError),
+  ];
+
+  /** The second press: it stops voice, and `follow` opens the step once voice has closed. */
+  async function stopFor(to) {
+    waiting = to;
+    stopError = undefined;
+    redraw();
+    const failed = await stopVoice();
+    if (!failed || waiting !== to) return;
+    waiting = undefined;
+    stopError = failed;
+    redraw();
+  }
+
+  /** After each drawing of the page: the rows follow voice that started or ended while the settings are open. */
+  function follow() {
+    if (!isOpen() || blocked() === drawnBlock) return;
+    const to = waiting;
+    if (to && !blocked()) return openStep(to);
+    pressed = blocked() && pressed;
+    waiting = stopError = undefined;
+    fill(pop, body());
+    place();
   }
 
   async function save(patch, okNote = 'Saved.') {
@@ -293,6 +339,7 @@ function createWispSettings(given) {
       redraw();
       refresh();
     } else if (event.oldState === 'open') {
+      pressed = waiting = stopError = undefined;
       btn?.focus();
     }
   });
@@ -303,6 +350,7 @@ function createWispSettings(given) {
       if (!wisp || focusInside()) return;
       if (take(wisp) && isOpen()) redraw();
     },
+    follow,
     close() {
       if (isOpen()) pop.hidePopover();
     },
