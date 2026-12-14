@@ -1183,8 +1183,9 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
 /**
  * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
  * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool; `joined: false` opens it at Join.
+ * `applied` gives the echo canceller the browser says it applied, for what it was asked.
  */
-async function openWithMic({ guest = false, answers = {}, joined = true } = {}) {
+async function openWithMic({ guest = false, answers = {}, joined = true, applied = asked => asked } = {}) {
   const sent = [];
   const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
   const mic = { asked: [], stopped: 0 };
@@ -1259,7 +1260,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
     location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Linux', mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), { getTracks: () => [{ stop: () => mic.stopped++ }] }) } },
+    navigator: { platform: 'Linux', mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), { getTracks: () => [{ stop: () => mic.stopped++, getSettings: () => ({ echoCancellation: applied(constraints.audio.echoCancellation) }) }] }) } },
     AudioContext: FakeContext,
     AudioWorkletNode: FakeWorklet,
     Date: ShiftedDate,
@@ -1340,7 +1341,7 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.match(page.bar().textContent, /sends it to its AI provider/, 'the phone says where its words go');
   await page.click('Use this phone');
   assert.equal(page.mic.asked.length, 1);
-  assert.deepEqual({ ...page.mic.asked[0].audio }, { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 });
+  assert.deepEqual({ ...page.mic.asked[0].audio }, { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true, channelCount: 1 });
   assert.deepEqual(page.audio.modules, ['/worklet.js']);
   assert.equal(page.audio.worklet.name, 'grimoire-mic');
   const [socket] = page.sockets;
@@ -1372,6 +1373,22 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
   await refused.join();
   assert.equal(refused.audio.closed, 1);
   assert.equal(refused.mic.asked.length, 0);
+});
+
+test('the mic is asked to cancel all the speakers play, and again for the usual canceller only where the browser says it applied none that covers the page', async () => {
+  for (const [says, applied, wanted] of [
+    ['all', asked => asked, ['all']],
+    ['true, as a browser that knows only true and false', Boolean, ['all']],
+    ['nothing', () => undefined, ['all']],
+    ['false for a word it does not know', asked => asked === true, ['all', true]],
+    ['the far side of a call alone', asked => (asked === 'all' ? 'remote-only' : asked), ['all', true]],
+  ]) {
+    const page = await openWithMic({ applied });
+    await page.click('Use this phone');
+    assert.deepEqual(page.mic.asked.map(({ audio }) => audio.echoCancellation), wanted, says);
+    assert.equal(page.mic.stopped, wanted.length - 1, `${says}: the first mic is let go before the second opens`);
+    assert.equal(page.sockets.length, 1, says);
+  }
 });
 
 test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends silence, and the computer is not asked', async () => {

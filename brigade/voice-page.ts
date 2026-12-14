@@ -43,7 +43,7 @@ export { PANE_TOOL, SHOW_TOOL }
 
 /** In `$.store`, so for every chat: `true` when the page does not open by itself. */
 const PAGE_OFF = 'voicePageOff'
-/** True once `/incantation browser default` was typed: Open page and the page that opens with voice then go to the default browser too, until `/incantation browser` (GRIM-326). */
+/** Where the owner last sent the page: `true` by `/incantation browser default`, `false` by `/incantation browser`. Open page and the page that opens with voice go there too (GRIM-326). */
 const IN_DEFAULT = 'voicePageInDefault'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
@@ -113,7 +113,7 @@ async function openInPane($: EngineInterface, at: Place, setup: boolean): Promis
   }
 }
 
-/** Opens a new page: beside the chat, and else in the default browser. With `inDefault`, in the default browser even beside a Browser pane, where the page's mic is off. Answers what the owner is told. */
+/** Opens a new page: beside the chat, and else in the default browser. With `inDefault`, in the default browser even beside a Browser pane. Answers what the owner is told. */
 export async function openVoicePage($: EngineInterface, inDefault = false, setup = false): Promise<string> {
   const at = await place($)
   if (at === undefined) return BROWSER_SAYS.noFolder
@@ -124,13 +124,18 @@ export async function openVoicePage($: EngineInterface, inDefault = false, setup
   return answer.said ?? BROWSER_SAYS.updating
 }
 
-/** Whether the owner last chose the default browser over the Browser pane. */
-export async function isInDefault($: EngineInterface): Promise<boolean> {
-  try {
-    return (await $.store.get(IN_DEFAULT)) === true
-  } catch {
-    return false
-  }
+/**
+ * Whether a page that the owner did not just send somewhere opens in the default browser, also beside a Browser pane. Their last typed
+ * choice decides. With none, it does while the page may hold the mic: Claude Desktop gives the pane no mic (GRIM-218).
+ */
+export async function opensInDefault($: EngineInterface): Promise<boolean> {
+  const chosen = await $.store.get(IN_DEFAULT).catch(() => undefined)
+  if (typeof chosen === 'boolean') return chosen
+  // Without the pane every page opens there, so nothing is asked.
+  if (!(await hasPane($))) return true
+  const at = await place($)
+  const answer = at && (await ask($, at, { isThere: { session: at.id } }))
+  return !(answer !== undefined && 'isPageMicOff' in answer && answer.isPageMicOff)
 }
 
 /** Voice has started in this chat: a page that is there goes on, and with none one opens. After a reload voice only goes on, so `mayOpen` is false: a page the owner closed stays closed. */
@@ -140,7 +145,7 @@ export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promi
   const answer = await ask($, at, { started: { session: at.id } })
   // An older service says nothing of a page.
   if (!mayOpen || answer === undefined || 'refused' in answer || answer.isThere !== false) return
-  if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($, await isInDefault($))
+  if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($, await opensInDefault($))
 }
 
 /** Whether an Incantation page is open in a browser. No answer is a no: the band is then the only sign that the mic is on. */
@@ -189,7 +194,7 @@ export function registerVoicePage(on: On): void {
     if (mic !== undefined) return { text: await setPageMic($, mic, e.origin) }
     // The page walks the setup, and the skill checks Node and uv in the chat.
     if (isInstallCommand(e.args)) {
-      if (isHere(e.origin)) await openVoicePage($, await isInDefault($), true).catch(() => undefined)
+      if (isHere(e.origin)) await opensInDefault($).then(inDefault => openVoicePage($, inDefault, true)).catch(() => undefined)
       return next(e)
     }
     const asked = voicePageCommand(e.args)

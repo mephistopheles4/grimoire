@@ -759,7 +759,7 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
 const texts = frames => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
 const waitFor = (check, what, ms = 2000) => wait(check, what, ms);
 
-/** A service with voice on in a Claude Code chat, its page signed in, `pageMic` set, and a listener that knows the page. */
+/** A service with voice on in a Claude Code chat, its page signed in, no `pageMic` set, and a listener that knows the page. */
 async function servePageMic() {
   const served = await serve();
   const { mod, signIn, on, place } = served;
@@ -767,19 +767,18 @@ async function servePageMic() {
   const page = await signIn();
   on();
   await mod({ started: { session: CHAT } });
-  writeFileSync(join(place.folder, '.grimoire', 'incantation', 'settings.json'), JSON.stringify({ pageMic: true }));
   const pipe = await pageListener(place.folder);
-  const ticketOf = async signedIn => (await signedIn.call('voice_sound', { engine: 'chrome' })).data?.ticket;
+  const ticketOf = async signedIn => (await signedIn.call('voice_sound')).data?.ticket;
   return { ...served, page, pipe, ticketOf, ticket: () => ticketOf(page) };
 }
 
 const soundRefused = why => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
 
-test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in a Claude Code chat, the listener knows the page, pageMic is on and ffmpeg holds the mic', async () => {
+test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in a Claude Code chat, the listener knows the page, pageMic is not off and ffmpeg holds the mic', async () => {
   const { mod, signIn, on, off, place, run } = await serve();
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
-  const asked = () => call('voice_sound', { engine: 'chrome' });
+  const asked = () => call('voice_sound');
   assert.deepEqual(await asked(), soundRefused('voiceOff'));
   on();
   // A listener another app holds: no chat's mod has started voice.
@@ -792,8 +791,8 @@ test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in 
   old.close();
   await pageListener(place.folder);
   const settings = join(place.folder, '.grimoire', 'incantation', 'settings.json');
-  // Claim 13: with no pageMic, its default for this system and engine, which no engine has yet (P3 has run nowhere); with it off, off.
-  assert.deepEqual(await asked(), soundRefused('engine'));
+  // Claim 13: with no pageMic it is on, in any browser; with it off, off.
+  assert.ok((await asked()).data.ticket, 'on by default');
   writeFileSync(settings, JSON.stringify({ pageMic: false }));
   assert.deepEqual(await asked(), soundRefused('off'));
   writeFileSync(settings, JSON.stringify({ pageMic: true }));
@@ -823,8 +822,7 @@ test('claim 2: a page opened in the Browser pane gets a voice_sound ticket as a 
   on();
   await mod({ started: { session: CHAT } });
   await pageListener(place.folder);
-  writeFileSync(join(place.folder, '.grimoire', 'incantation', 'settings.json'), JSON.stringify({ pageMic: true }));
-  assert.match((await post('/call', { tool: 'voice_sound', inputs: { engine: 'chrome' } }, token)).data.ticket, /^[A-Za-z0-9_-]{43}$/);
+  assert.match((await post('/call', { tool: 'voice_sound', inputs: {} }, token)).data.ticket, /^[A-Za-z0-9_-]{43}$/);
 });
 
 test('claim 1, the page\'s half: the socket takes the mic with g, its samples go up the pipe, the chat\'s lines come down to it, and how each ended goes back', async () => {
@@ -1217,7 +1215,8 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
     throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}; console ${JSON.stringify(tab.logs.slice(-10))}`);
   });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
-  assert.deepEqual(await tracks(), ['live']);
+  assert.equal((await tracks()).at(-1), 'live');
+  assert.ok(['all', true].includes(await tab.run('window.tracks.at(-1).getSettings().echoCancellation')), 'the canceller is on, by what the browser applied');
   assert.doesNotMatch(await tab.run('document.body.innerText'), /The mic is this page|the PC's mic is used|port was busy/, 'no line while the page holds the mic');
   // A line plays in the page with no press, as it holds the mic (GRIM-266); a short silent WAV.
   const wav = Buffer.alloc(44 + 3200);
@@ -1259,9 +1258,9 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
 
 /**
  * page-mic.js alone, with the browser's parts made up: what it asks the browser for, the calls it makes and the sockets it opens.
- * `answers` gives the answer of each tool; `onOpen(socket)` answers what the socket hears once it is open.
+ * `answers` gives the answer of each tool; `permission` what the browser says of the mic when it can tell, and `refuses` whether it then gives none; `onOpen(socket)` answers what the socket hears once it is open.
  */
-function pageMicAlone({ answers, onOpen = () => {} }) {
+function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false }) {
   const seen = { mics: 0, calls: [], sockets: 0, stopped: 0, played: 0, sound: () => {} };
   class FakeSocket {
     static OPEN = 1;
@@ -1283,7 +1282,11 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
   }
   const stream = { getTracks: () => [{ stop: () => seen.stopped++ }] };
   const parts = {
-    askMic: async () => (seen.mics++, stream),
+    askMic: async () => {
+      seen.mics++;
+      if (refuses) throw new Error('NotAllowedError');
+      return stream;
+    },
     hear: async () => ({ port: {} }),
     play: () => seen.played++,
     sound: (...given) => seen.sound(...given),
@@ -1297,7 +1300,7 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
       resume = async () => {};
     },
     window: { addEventListener() {} },
-    navigator: { userAgent: 'Chrome/140' },
+    navigator: permission === undefined ? {} : { permissions: { query: async () => ({ state: permission }) } },
     location: { host: '127.0.0.1:20000' },
   };
   const source = readFileSync(new URL('./page-mic.js', import.meta.url), 'utf8');
@@ -1312,7 +1315,7 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
 
 test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 20_000 }, async t => {
   t.mock.timers.enable({ apis: ['Date'] });
-  for (const why of ['off', 'app', 'engine']) {
+  for (const why of ['off', 'app']) {
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });
     mic.voiceIs(true);
     await waitFor(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
@@ -1339,6 +1342,37 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   await new Promise(done => setImmediate(done));
   assert.equal(seen.mics, 2, 'the second refusal waits 10 seconds');
   mic.voiceIs(false);
+});
+
+test('in the Browser pane a page that the app denies the mic asks for none, and says so with its way out; any other page is asked as before', async () => {
+  const PANE = /^The Browser pane can't use the mic/;
+  for (const [inPane, permission, refuses, mics, says] of [
+    [true, 'denied', true, 0, PANE],
+    [true, 'prompt', true, 1, PANE],
+    [true, undefined, true, 1, PANE],
+    [true, 'granted', false, 1, undefined],
+    [false, 'denied', true, 1, /^This browser can't use the mic/],
+  ]) {
+    const view = { state: 'on', micFrom: 'pc', ...(inPane && { inPane }) };
+    const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: view }, voice_sound: { data: { ticket: 't'.repeat(43) } } }, permission, refuses });
+    mic.see(view);
+    await waitFor(() => mic.isHolding() || mic.line() !== undefined, 'the take is over');
+    const what = JSON.stringify({ inPane, permission, refuses });
+    assert.equal(seen.mics, mics, what);
+    if (says === undefined) assert.equal(mic.line(), undefined, what);
+    else assert.match(mic.line().text, says, what);
+    if (says === PANE) assert.match(mic.line().next, /pop-out sign/, what);
+    mic.voiceIs(false);
+  }
+});
+
+test('the mod is told with `isThere` and `started` that the person turned the page\'s mic off, and nothing while it is on', async () => {
+  const { mod, place } = await serve();
+  assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: false });
+  const settings = join(place.folder, '.grimoire', 'incantation', 'settings.json');
+  writeFileSync(settings, JSON.stringify({ pageMic: false }));
+  assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: false, isPageMicOff: true });
+  assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false, isPageMicOff: true });
 });
 
 test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line', async () => {

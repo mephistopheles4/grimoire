@@ -1429,17 +1429,22 @@ test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s
 test('the pop-out page holds the mic only under the page\'s gates, and each refusal names its next step', async () => {
   mock.timers.reset();
   const opener = keptOpener();
-  const { app, page: frame } = await voiceOn({ opener });
+  const home = mkdtempSync(join(tmpdir(), 'gvs-'));
+  mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
+  const { app, page: frame } = await voiceOn({ opener, home, phone: { pipe: `\\\\.\\pipe\\grimoire-phone-${'a'.repeat(32)}`, token: 'a'.repeat(64), pipe_version: 2, page: 1, room: 0 } });
   try {
     await frame.popout();
     const page = await signIn(opener.links[0]);
-    const answer = await page.call('voice_sound', { engine: 'chrome' });
-    assert.equal(answer.data, undefined, 'no ticket by default: the page\'s mic is on nowhere by default (incantation C28)');
-    assert.equal(typeof answer.refused, 'string');
+    assert.match((await page.call('voice_sound')).data.ticket, /^[A-Za-z0-9_-]{43}$/, 'on by default (incantation C28)');
+    writeFileSync(join(home, '.grimoire', 'incantation', 'settings.json'), JSON.stringify({ pageMic: false }));
+    const answer = await page.call('voice_sound');
+    assert.equal(answer.data, undefined, 'no ticket once the person turned it off');
+    assert.match(answer.refused, /mic is off on this computer/);
     assert.equal(typeof answer.next, 'string');
     assert.doesNotMatch(`${answer.refused} ${answer.next}`, /NEXT:/, 'the reason and its next step apart, as page-mic.js reads them');
   } finally {
     await app.close();
+    rmSync(home, { recursive: true, force: true });
   }
 });
 

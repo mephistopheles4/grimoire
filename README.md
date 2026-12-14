@@ -451,9 +451,11 @@ sends or writes:
 - In Antigravity and Codex the plugin starts a second MCP server, `incantation`, with
   the `node` on your `PATH`. In those apps it opens the microphone only when you press
   **Start listening** on its page.
-- In Claude Code on Windows, a page opens when voice starts, beside the chat or in
-  your browser. The page opens no microphone: it shows and switches your chat's
-  listener, and its **Start listening** runs `/incantation` in that chat.
+- In Claude Code, a page opens in your browser when voice starts. Once the browser
+  lets it, the page takes over the microphone for as long as voice is on, and its
+  sound goes only to your chat's listener on this computer. `/incantation page-mic off`
+  stops that. The page also shows and switches the listener, and its
+  **Start listening** runs `/incantation` in that chat.
   `/incantation browser off` stops it from opening.
 - It turns speech into text, and text into speech, on your own machine with Parakeet,
   or Cohere Transcribe when you choose it, and Phonon (`uv` Python). It keeps its runtime, settings and state under

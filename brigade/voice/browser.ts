@@ -66,23 +66,12 @@ export type VoiceBrowserOptions = {
   folder?: string
   /** The service's one pipe to the listener, which the phone listener shares (incantation C28). With none, the page holds no mic. */
   sound?: SharedSound
-  /** Here for the tests: the system, and the browser engines on which the page's mic is on with no `pageMic` set (incantation C28). */
-  platform?: string
-  pageMicDefaults?: Readonly<Record<string, readonly string[]>>
   /** Hears of one counted event: a refused socket, by its reason. Nothing else. */
   counted?(what: string): void
   /** Here for the tests: what runs setup.mjs for the setup wizard (incantation C57). */
   setupRun?: RunSetup
   setupStart?: StartSetup
 }
-
-/**
- * The browser engines on which the page's mic is on with no `pageMic` set, by system (incantation C28): those P3 passed there.
- * P3 has run nowhere yet (GRIM-266), so it is on nowhere by default; `/incantation page-mic on` turns it on. A follow-up adds each that passes.
- */
-export const PAGE_MIC_DEFAULTS: Readonly<Record<string, readonly string[]>> = { win32: [], darwin: [], linux: [] }
-/** What the page may name as its engine. */
-const ENGINE = /^[a-z]{1,16}$/
 
 /** What the popup draws of phone access: names and a handle alone, no address, store id or key of a phone. */
 export type Multiplayer = {
@@ -183,7 +172,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -312,17 +301,15 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
 
   /**
    * A ticket for the page's socket, when the page may hold the mic now (incantation C28): voice is on in a Claude Code chat,
-   * the listener knows the page, `pageMic` is on or its default for this system and engine is, the page is not in the pane the
-   * chat's model can script, and ffmpeg holds the mic. The ticket is in this answer alone.
+   * the listener knows the page, the person has not turned `pageMic` off,
+   * and ffmpeg holds the mic. The ticket is in this answer alone.
    */
-  function soundTicket(caller: object, engine: unknown): PageAnswer {
+  function soundTicket(caller: object): PageAnswer {
     if (!isOnNow()) return noSound('voiceOff')
     // A listener that Codex or Antigravity holds has no chat's `started` here, and opens no pipe.
     if (holder === undefined || isOver) return noSound('app')
     if (!sound || !knowsPage(home ?? homedir())) return noSound('predates')
-    const pageMic = readPageMic(home)
-    if (pageMic === false) return noSound('off')
-    if (pageMic === undefined && !(typeof engine === 'string' && ENGINE.test(engine) && (pageMicDefaults[platform] ?? []).includes(engine))) return noSound('engine')
+    if (!readPageMic(home)) return noSound('off')
     if (readMicFrom(home) !== 'pc') return noSound('notPc')
     return { data: { ticket: pageSound.ticket(caller) } }
   }
@@ -345,7 +332,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
         return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
       case 'voice_sound':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
-        return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller, ((inputs ?? {}) as Args).engine)
+        return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller)
       case 'voice_multiplayer':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
       {
@@ -475,7 +462,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
       sound?.syncRoom()
     }
     if (wanted) return openInTurn(wanted.isInPane === true, asker, wanted.setup === true)
-    return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS }
+    return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS, ...(!readPageMic(home) && { isPageMicOff: true }) }
   }
 
   return {
