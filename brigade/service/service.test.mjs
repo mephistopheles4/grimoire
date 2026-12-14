@@ -943,7 +943,7 @@ test('GRIM-227: the newest installed copy is found in each app\'s own place, and
   assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'a test copy is no installed one');
 });
 
-// brigade-service C105 to C110, in order: how the service starts outside the app's job on Windows.
+// brigade-service C109 to C114, in order: how the service starts outside the app's job on Windows.
 const ONLY_WINDOWS = { ...LIMIT, skip: !WINDOWS && 'jobs and WMI are on Windows only' };
 const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const MAIN = join(HERE, 'main.ts');
