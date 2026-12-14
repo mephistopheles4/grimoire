@@ -10,6 +10,7 @@ import { openPhoneAccess } from '../service/phone.ts'
 import type { PhoneAccess, PhoneOptions } from '../service/phone.ts'
 import { shownPhones } from '../service/phone-calls.ts'
 import { openPhoneCertificate } from '../service/phone-certificate.ts'
+import { openMemoryCertificate } from '../service/phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from '../service/phone-network.ts'
 import { openSharedSound } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
@@ -47,7 +48,7 @@ export type RoomOptions = {
   /** The voice's one connection to the listener's pipe, which the pop-out page's mic shares (S4.4). Its caller closes it. With none, the room opens its own. */
   sound?: SharedSound
   /** Here for the tests. */
-  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'lock' | 'limits' | 'recheckMs'>>
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'lock' | 'limits' | 'recheckMs' | 'oneNetwork'>>
 }
 
 export type Room = {
@@ -75,12 +76,15 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
   let isClosed = false
 
   const sound = shared ?? openSharedSound({ home, at })
+  // Windows marks a network Private; elsewhere the room holds to the one it was turned on for (docs/adr/0086).
+  const oneNetwork = given.oneNetwork ?? process.platform !== 'win32'
   const access = openPhoneAccess({
     folder,
     port,
     readNetwork: given.readNetwork ?? (() => readNetwork()),
     interfaces: given.interfaces ?? interfacesNow,
-    certificate: given.certificate ?? openPhoneCertificate(folder),
+    certificate: given.certificate ?? (oneNetwork ? openMemoryCertificate() : openPhoneCertificate(folder)),
+    oneNetwork,
     ...(given.newCode ? { newCode: given.newCode } : {}),
     ...(given.lock ? { lock: given.lock } : {}),
     ...(given.limits ? { limits: given.limits } : {}),
@@ -167,6 +171,7 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
       const code = withCode ? access.joinCode() : undefined
       return {
         isOn: status.isOn,
+        ...(status.oneNetwork ? { oneNetwork: status.oneNetwork } : {}),
         ...(code ? { code } : {}),
         ...(status.link ? { link: status.link } : {}),
         ...(status.why ? { why: status.why } : {}),

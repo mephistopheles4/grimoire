@@ -19,8 +19,9 @@ function createMultiplayer(given) {
   const WHY = {
     public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
     adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
-    unread: 'Windows did not say which network this is, so nothing listens.',
-    unsupported: 'Multiplayer works on Windows only for now.',
+    unread: 'This computer did not say which network it is on, so nothing listens. It tries again by itself.',
+    moved: 'This computer is not on the network you turned multiplayer on for, so nothing listens. Go back to that network, or turn multiplayer off and on to use it here.',
+    unsupported: 'Multiplayer works on Windows, macOS and Linux.',
     port: 'The phone port is in use, so nothing listens.',
     expired: 'The phone certificate has ended, so nothing listens. Type /incantation phone renew in the chat.',
     certificate: 'The phone certificate could not be made or read, so nothing listens. Type /incantation phone renew in the chat.',
@@ -73,7 +74,7 @@ function createMultiplayer(given) {
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
-    state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined };
+    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined };
     // The field opens with the saved name, and keeps what the owner is typing.
     if (!isTyping) typed = owner ?? '';
     return true;
@@ -164,7 +165,9 @@ function createMultiplayer(given) {
         h('span', { class: 'line' }, link),
         h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, copied ? 'Copied' : 'Copy')),
       state.code && h('p', { key: 'join-code', class: 'join-code' }, 'Code ', h('span', { class: 'line' }, state.code)),
-      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. The phone warns about the certificate about once a week: go past it to join."));
+      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. " + (state.oneNetwork
+        ? 'The phone warns about the certificate each time multiplayer is turned on: go past it to join.'
+        : 'The phone warns about the certificate about once a week: go past it to join.')));
   }
 
   // The phone of the Joined rows: the same drawn sign as a phone's line in What was said (I34).
@@ -241,7 +244,7 @@ function createMultiplayer(given) {
   }
 
   function body() {
-    const { isOn, link, why, joined } = state;
+    const { isOn, link, why, joined, oneNetwork } = state;
     const w = currentWisp();
     const familiarName = typeof w?.name === 'string' && w.name.length > 0 ? w.name : 'Wisp';
     return [
@@ -249,12 +252,15 @@ function createMultiplayer(given) {
         h('h2', { id: 'multiplayer-title' }, 'Multiplayer voice'),
         h('button', {
           key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
-          'aria-describedby': 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
+          'aria-describedby': !isOn && oneNetwork ? 'multiplayer-caution multiplayer-network' : 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
         // The up-front notice, in one concise sentence with zero private config jargon (incantation C56).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
           `Anyone on this Wi-Fi with the code can join and talk to ${familiarName}, which can run commands on this PC.`),
+        // Where no system marks a network Private, this line is the warning, before the press (docs/adr/0086).
+        !isOn && oneNetwork && h('p', { key: 'one-network', id: 'multiplayer-network', class: 'why' },
+          'Turn it on only on a network you trust, such as your home Wi-Fi. It works on that network alone, and stops when this computer leaves it or Grimoire restarts.'),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
         h('div', { key: 'owner', class: 'owner' },

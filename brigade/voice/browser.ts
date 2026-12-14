@@ -81,6 +81,8 @@ export type Multiplayer = {
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
   isOn: boolean; link?: string; why?: string
+  /** The room works on the network it was turned on for and no other, as on macOS and Linux (docs/adr/0086). */
+  oneNetwork?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */
   joined: { person: string; phone: string; host?: true; ref: string }[] }
 /** A handle of S4.6, as the service makes it. */

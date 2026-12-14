@@ -299,11 +299,11 @@ export function advanceLine(line: Line, stamp: number, digits: string, ms: numbe
 /** What the service writes while phone access is on: its address or why nothing listens, and who has joined. */
 export const phoneFile = (home: string): string => runFile(home, 'network')
 
-export type PhoneWhy = 'public' | 'adapter' | 'unread' | 'unsupported' | 'port' | 'expired' | 'certificate' | 'renew'
+export type PhoneWhy = 'public' | 'adapter' | 'unread' | 'moved' | 'unsupported' | 'port' | 'expired' | 'certificate' | 'renew'
 /** `owner` is the owner's display name, when one is set, and `host` marks the owner's own phones (S6.8.3). */
 export type PhoneBand = { link?: string; why?: PhoneWhy; endsAt?: number; owner?: string; joined: { person: string; phone: string; host?: true }[] }
 
-const WHYS: readonly unknown[] = ['public', 'adapter', 'unread', 'unsupported', 'port', 'expired', 'certificate', 'renew']
+const WHYS: readonly unknown[] = ['public', 'adapter', 'unread', 'moved', 'unsupported', 'port', 'expired', 'certificate', 'renew']
 const BAND_NAME = /^[\p{L}\p{N} -]{1,32}$/u
 const BAND_LINK = /^https:\/\/[0-9A-Za-z.:[\]-]{1,80}\/$/
 
@@ -336,8 +336,9 @@ export function parsePhoneBand(text: unknown): PhoneBand | null {
 export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
   public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
   adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
-  unread: 'Windows did not say which network this is, so nothing listens.',
-  unsupported: 'Multiplayer works on Windows only for now.',
+  unread: 'This computer did not say which network it is on, so nothing listens. It tries again by itself.',
+  moved: 'This computer is not on the network you turned multiplayer on for, so nothing listens. Go back to that network, or turn multiplayer off and on to use it here.',
+  unsupported: 'Multiplayer works on Windows, macOS and Linux.',
   port: 'The phone port is in use, so nothing listens.',
   expired: 'The phone certificate has ended, so nothing listens. Type /incantation phone renew.',
   certificate: 'The phone certificate could not be made or read, so nothing listens. Type /incantation phone renew.',
@@ -353,7 +354,7 @@ export function phoneBandLines(band: PhoneBand, now: number): string[] {
   // `(host)` holds brackets, which no name can, so a look-alike name never reads as the owner (S6.8.3).
   const who = band.joined.length === 0 ? 'No phone has joined.' : band.joined.map(({ person, phone, host }) => `${person}${host ? ' (host)' : ''} joined on "${phone}"`).join(' · ')
   const lines = [`Multiplayer is on${band.owner ? `, hosted by ${band.owner}` : ''}: ${band.link} · ${who}`]
-  if (band.joined.length === 0) lines.push('If Windows asks about Node, allow it on Private networks only.')
+  if (band.joined.length === 0) lines.push('If this computer asks whether Node may accept connections, allow it. On Windows, allow Private networks only. On a Mac, this lets every Node program accept connections.')
   if (band.endsAt !== undefined && band.endsAt - now < RENEW_MS) lines.push(`The phone certificate ends on ${new Date(band.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.`)
   return lines
 }

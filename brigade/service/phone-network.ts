@@ -1,11 +1,13 @@
 // Which network the phone listener may listen on (docs/spec/incantation/03-modules.md):
 // the interface of the default route with the lowest metric, when it is one Ethernet or Wi-Fi
 // adapter that is not virtual, and Windows marks its network Private. One PowerShell call reads it
-// all; it takes no secret and no argument from the network.
+// all; it takes no secret and no argument from the network. macOS and Linux have no such mark: there
+// phone-place.ts reads which network it is, and phone.ts holds to the one it was turned on for.
 
 import { execFile } from 'node:child_process'
 import { hostname, networkInterfaces } from 'node:os'
 import { join } from 'node:path'
+import { readLinuxNetwork, readMacNetwork } from './phone-place.ts'
 import type { Network } from './phone.ts'
 
 /** One default route, as the script reads it. */
@@ -52,8 +54,10 @@ export function pickNetwork(rows: unknown, name: string): Network {
   return { address: route.address, name: local }
 }
 
-/** Reads the network on Windows. Elsewhere there is none: phone access is for Windows only (S4.8). */
+/** Reads the network of this computer. On a system that is none of the three there is no reader. */
 export function readNetwork(platform = process.platform): Promise<Network> {
+  if (platform === 'darwin') return readMacNetwork()
+  if (platform === 'linux') return readLinuxNetwork()
   if (platform !== 'win32') return Promise.resolve({ refused: 'unsupported' })
   return new Promise(resolve => {
     execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', NETWORK_SCRIPT], { timeout: 5000, windowsHide: true }, (problem, stdout) => {

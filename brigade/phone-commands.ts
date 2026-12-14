@@ -33,6 +33,8 @@ import {
 /** What the service answers of phone access. */
 export type PhoneStatus = {
   isOn: boolean
+  /** The room works on the network it was turned on for and no other (docs/adr/0086). */
+  oneNetwork?: true
   link?: string
   why?: PhoneWhy
   endsAt?: number
@@ -70,6 +72,7 @@ export const PHONE_COMMAND_SAYS = {
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
   erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Clear this site's data in each phone's browser.",
   none: 'No phone has joined.',
+  oneNetwork: 'Use it only on a network you trust. It works on this network alone, and stops when this computer leaves it or Grimoire restarts. Type /incantation phone off if this is not your network.',
 } as const
 
 
@@ -121,7 +124,11 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, now = Dat
   if (asked.act === 'on' || asked.act === 'off' || asked.act === 'renew') {
     if (asked.act === 'on') markTypedOn(Number(await $.clock.now()))
     const given = await ask($, { [asked.act]: {} })
-    return 'refused' in given ? refusal(given) : asked.act === 'off' ? PHONE_COMMAND_SAYS.off : onSays(given, now)
+    if ('refused' in given) return refusal(given)
+    if (asked.act === 'off') return PHONE_COMMAND_SAYS.off
+    // Where no system marks a network Private, the reply is the only warning a typed command gives.
+    const warning = asked.act === 'on' && given.isOn && given.link && given.oneNetwork ? ` ${PHONE_COMMAND_SAYS.oneNetwork}` : ''
+    return `${onSays(given, now)}${warning}`
   }
   if (asked.act === 'erase') {
     const given = await ask($, { erase: {} })

@@ -56,6 +56,7 @@ async function room({ voice = voiceOf(), load, pid = 777, alive = () => true, re
     changed: isOn => told.changed.push(isOn),
     failed: line => told.failed.push(line),
     phone: {
+      oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
       newCode: () => CODE,
@@ -103,7 +104,7 @@ test('while another live process holds the lock the room opens nothing, and its 
     home: work, folder, port: await freePort(), at: () => undefined,
     voice: () => ({ isOn: () => true, view: () => ({}) }),
     chatName: () => 'Wisp', changed: () => {}, failed: () => {},
-    phone: { readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },
+    phone: { oneNetwork: false, readNetwork: async () => ({ address: ADDRESS, name: NAME }), interfaces: () => 'a', lock: openHostLock(folder, { pid: 802, isAlive: () => true }) },
   });
   rooms.push(second);
   assert.deepEqual(await second.multiplayer({ isOn: true }), { refused: PHONE_HOST_SAYS.service });
