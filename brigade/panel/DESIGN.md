@@ -373,13 +373,13 @@ G4. Empty: `No pull requests yet. One shows here when the lead puts it on a sess
 
 ### The Autonomy control
 
-A1. Always in the foot: three choices side by side, `1 Manual`, `2 Auto`, `3 Turbo`. The chosen one is solid. Under them is one explanation:
+A1. Always in the foot: three choices side by side, `Manual`, `Auto`, `Turbo`. The chosen one is solid. Under them is one explanation:
 
 | Level | Explanation |
 | --- | --- |
-| 1 Manual | `The lead asks you on every decision.` |
-| 2 Auto | `The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.` |
-| 3 Turbo | `The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.` |
+| Manual | `The lead asks you on every decision.` |
+| Auto | `The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.` |
+| Turbo | `The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.` |
 
 A2. Manual and Auto act on one press. **Turbo takes two.** The first opens the goal box under the control, and the level does not change yet. The box holds up to 300 characters, shows how many are left, and says `Name the work by repository and issue. With no goal, the lead asks you for one in its chat.` Above the buttons stands Turbo's explanation from A1, in amber, so the owner reads what Turbo does before setting it. Its buttons are **Set Turbo** and **Cancel**. An empty goal is allowed.
 
@@ -389,11 +389,11 @@ A4. At Auto a goal can be in the data too. The panel then shows `Goal: …` unde
 
 A5. The control shows the level the service answers with, never the one just pressed. While the call runs, the three choices are off.
 
-A6. **Lowering the level** tells the lead with the service's fixed notice. If the app refuses the notice, does not answer it within 30 seconds, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level to at least what it was before the drop, or lowers it again with a notice that is taken. After a smaller raise it stays, and it names the level that is set now. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
+A6. **Lowering the level** tells the lead with the service's fixed notice. If the app refuses the notice, does not answer it within 30 seconds, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level to at least what it was before the drop, or lowers it again with a notice that is taken. After a smaller raise it stays, and it names the level that is set now. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
 
 A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
-A8. The level falls to 1 by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is 1 and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, with no such entry among the loaded rows, it does not.
+A8. The level falls to Manual by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is Manual and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, with no such entry among the loaded rows, it does not.
 
 ### The mic line
 
@@ -459,7 +459,7 @@ B5. **Sign out** is a text button at the right of the lead's bar, and stands bel
 
 B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and ends the page in the pane. Its answer, or why it was refused, shows under it.
 
-B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6.
+B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6. On the page in Claude Desktop's Browser pane, a press has the service open the link in the default browser instead, and one that does not open shows its address as in E6.
 
 B7. **What is not there:** **Send it**, because there is no chat to send to, so each line is there to copy (Q3); and Incantation's line, because what the microphone hears can count as the owner's words.
 
@@ -485,7 +485,7 @@ N8. **Icons are characters**, never an icon font: the views' `◫ ⎇ ⚖`, a ca
 
 ### Errors, waiting and old data
 
-E1. **The service restarted.** The page goes on with the new one by itself. The level is 1 then (A8), and sessions other than Claude Code's have ended.
+E1. **The service restarted.** The page goes on with the new one by itself. The level is Manual then (A8), and sessions other than Claude Code's have ended.
 
 E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two questions in a row failed, with no answer or a refusal, and goes after one that did not. The time is that of the last answer that was no refusal, also when nothing had changed. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
 

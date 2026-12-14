@@ -32,7 +32,7 @@ import type { Settings } from './names.ts'
 import { ELSEWHERE, openOwnerList } from './owner-list.ts'
 import type { Entry } from './owner-list.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
-import { endRecorded, isEnded } from './processes.ts'
+import { endRecorded, isEnded, isGone } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
 import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
@@ -70,6 +70,8 @@ export type Events = {
   /** A piece of the member's message to its lead, and whether a new message begins with it. Never a thought, tool-call content or terminal output. */
   text(piece: string, isNew?: boolean): void
   asks(ask: Ask): void
+  /** The agent showed a sign of work: output, a thought, a plan or a tool call (brigade-service C106). */
+  activity(): void
   /** The agent no longer waits on a request it asked: its turn was cancelled, or it was answered elsewhere (brigade-service C27). */
   withdrawn(ask: Ask): void
   /** Whether its mode is one in which it asks nobody, so that no request of it reaches its lead (docs/security/brigade.md, "Claude Code members"). */
@@ -96,7 +98,12 @@ export type Running = {
   /** Ends the turn under way and keeps the session, and settles once the member is idle or has had its time (brigade-service C22). Missing for a harness that cannot. */
   cancel?(): Promise<void>
   stop(): Promise<void>
+  /** What the harness is doing, as far as the adapter knows, for the monitor. Missing for one that cannot tell. */
+  status?(): HarnessStatus
 }
+
+/** `idle` and `working` are sure. `suspected-idle`: it says that it is idle, and a prompt of the service's is still open. */
+export type HarnessStatus = 'working' | 'idle' | 'suspected-idle' | 'unknown'
 
 /** What became of a message steered into a turn: taken, no turn under way to take it, or a harness that takes none mid-work. */
 export type Steered = 'injected' | 'idle' | 'none'
@@ -218,12 +225,18 @@ type Member = {
   notices: string[]
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
   paused?: boolean
-  /** Looks again at what waits in it, to tell its lead of a message held for long (GRIM-452). */
-  late?: NodeJS.Timeout
   /** When its turn under way began. */
   turnAt?: number
-  /** When the turn began of which its lead was told so. */
+  /** When the turn began in which its lead was told of a message held for long (brigade-service C94). */
   lateTold?: number
+  /** When the turn began in which its lead was told that its harness says it is idle (brigade-service C105). */
+  driftTold?: number
+  /** When it last showed a sign of work. */
+  activityAt?: number
+  /** When the silence began of which its lead was told (brigade-service C106). */
+  quietTold?: number
+  /** The program that the monitor's last look found gone (brigade-service C107). */
+  lostChild?: DispatchRecord['child']
   /** Its harness answered that it takes no message mid-work (brigade-service C21). */
   noSteer?: boolean
   /** The held message being steered into its turn just now, which a delivery leaves alone. */
@@ -422,6 +435,8 @@ export type MembersOptions = {
   rejoinSends?: boolean
   /** Injectable home folder for reading ~/.pact (GRIM-448). */
   home?: string
+  /** How the monitor asks the system about a member's program. Given by tests. */
+  processes?: { isGone: typeof isGone; isEnded: typeof isEnded }
 }
 
 /**
@@ -439,6 +454,11 @@ const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
 /** How long a turn holds a message before the member's lead is told (GRIM-452). */
 const LATE_MS = 15 * 60 * 1000
+/** How often the monitor looks at the live members. Only every `FULL_EVERY`th look asks the system whose program a member's id is, which takes a PowerShell on Windows. */
+const MONITOR_MS = 60 * 1000
+const FULL_EVERY = 5
+/** How long a working member may show no sign of work before its lead is told. */
+const QUIET_WORKING_MS = 20 * 60 * 1000
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
 const WAIT_MS = 50000
 /** A deliverer is one from its call until this long after its last (brigade-service C54). */
@@ -506,7 +526,7 @@ export const LEAD_ONLY: ReadonlySet<string> = new Set(['view', 'answer', 'take_o
 /** The owner's press on an entry of the owner's list. No tool list has it: only the panel calls it, as the owner. */
 export const OWNER_ENTRY = 'owner_entry'
 
-export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home }: MembersOptions): Members {
+export function openMembers({ folder, version, settings, harnesses, changed, rejoinSends = LEAD_SENDS_TO_REJOINED, home, processes = { isGone, isEnded } }: MembersOptions): Members {
   let wakes: Wakes | undefined
   const files = openFiles(folder)
   const ownerList = openOwnerList(folder, files)
@@ -655,7 +675,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   // --- a member's life ---
 
-  function move(member: Member, state: State, reason?: FailedReason, isCompaction = false): void {
+  // `isTold` when its lead has a note that says more than a wake for a failed member would.
+  function move(member: Member, state: State, reason?: FailedReason, isCompaction = false, isTold = false): void {
     const { record } = member
     // A member that has ended changes only by a stop that works after one that failed, or by claude stop on one from
     // before the move to ACP that ended `done` (ADR 0041).
@@ -680,10 +701,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.isLastSent = false
     }
     // A member that works again, at its lead's word or its own, is no longer paused (brigade-service C22). A compaction is neither.
-    if (state === 'working') {
-      if (!isCompaction) member.paused = false
-      watchHeld(member)
-    }
+    if (state === 'working' && !isCompaction) member.paused = false
     if (reason) record.reason = reason
     else delete record.reason
     if (!isLive(record)) {
@@ -691,7 +709,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.notices = []
       member.paused = false
       clearTimeout(member.waking)
-      clearTimeout(member.late)
       ownerList.ended(record.id)
       // The lead that steers it now is the one that may let a session rejoin as it (brigade-service C34).
       member.endedLead = record.takenBy ?? (record.depth === 1 ? record.starter : undefined)
@@ -699,7 +716,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     save(member)
     if (member.keeping) keep(member)
     wake(member)
-    wakes?.onMemberMove(member.record, prevState, state, ownerLeadKey(member))
+    const leadKey = ownerLeadKey(member)
+    const conversation = leadKey === undefined ? undefined : parseLeadKey(leadKey).conversation
+    if (!isTold) wakes?.onMemberMove(member.record, prevState, state, leadKey)
+    // An earlier wake for it that still waits is out of date.
+    else if (conversation !== undefined) wakes?.onMemberAck('stop', conversation, record.id, state, record.stateAt)
     if (isLive(record)) deliver(member)
     else changed()
   }
@@ -795,6 +816,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     isClosing = true
     for (const adapter of new Set(harnesses.values())) adapter.close?.()
     clearInterval(beats)
+    clearInterval(looks)
     const held = [...members.values()].filter(m => m.starting && (isLive(m.record) || m.running))
     await Promise.all(held.map(m => end(m)))
   }
@@ -832,23 +854,87 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     })
   }
 
-  /**
-   * Tells the member's lead, once in a turn, of messages that the turn has held for `LATE_MS`, so that a member stuck in one
-   * does not stall in silence (GRIM-452). One that its lead paused, or that only the cap on wakes holds, is no news.
-   */
-  function watchHeld(member: Member): void {
-    clearTimeout(member.late)
-    member.late = undefined
-    const { record } = member
-    if (!isInTurn(member) || member.paused || member.held.length === 0) return
-    const began = member.turnAt ?? record.stateAt
-    if (member.lateTold === began) return
-    const left = Math.min(...member.held.map(({ at = began }) => Math.max(at, began))) + LATE_MS - Date.now()
-    if (left > 0) return void (member.late = setTimeout(watchHeld, left, member).unref())
-    const late = member.held.filter(({ at = began }) => Date.now() - Math.max(at, began) >= LATE_MS).length
-    if (tellLead(member, INBOX_SAYS.late(record.name, late, new Date(began).toISOString()))) member.lateTold = began
-    else member.late = setTimeout(watchHeld, LATE_MS, member).unref()
+  // --- the monitor (brigade-service C94 and C105 to C108) ---
+  // It settles what is sure and tells the lead the rest. It never stops, interrupts, pauses or resumes a member: each
+  // costs something that only the lead can weigh.
+
+  let looked = 0
+  let isLooking = false
+  let tickedAt = Date.now()
+  /** When the computer last woke, by a tick that came far too late: the sleep is no member's silence. */
+  let wokeAt = 0
+
+  async function look(): Promise<void> {
+    if (Date.now() - tickedAt >= 2 * MONITOR_MS) wokeAt = Date.now()
+    tickedAt = Date.now()
+    // A slow answer of the system's holds the next look back.
+    if (isLooking) return
+    isLooking = true
+    const isFull = ++looked % FULL_EVERY === 0
+    for (const member of [...members.values()]) {
+      if (isClosing) break
+      if (!isWatched(member)) continue
+      try {
+        if (await isLost(member, isFull)) await lose(member)
+        else if (isWatched(member)) check(member)
+      } catch (problem) {
+        files.error('monitor', problem, member.record.id)
+      }
+    }
+    isLooking = false
   }
+
+  const isWatched = (member: Member) => isLive(member.record) && !member.stopping && !member.isStarting
+
+  /**
+   * Whether the member's program has ended with no word of it. One that this run holds must be found so at two looks in a
+   * row: its adapter hears the end itself, and first reads what the program wrote last.
+   */
+  async function isLost(member: Member, isFull: boolean): Promise<boolean> {
+    const { child } = member.record
+    if (!child) return false
+    const before = member.lostChild
+    const isOut = processes.isGone(child.pid) || ((isFull || before === child) && (await processes.isEnded(child)))
+    // The system may have taken a while to answer.
+    if (!isWatched(member) || member.record.child !== child) return false
+    member.lostChild = isOut ? child : undefined
+    return isOut && (isUnreached(member) || before === child)
+  }
+
+  async function lose(member: Member): Promise<void> {
+    const { record } = member
+    await unlockWorktree(folderOf(record), record.id)
+    if (!isWatched(member) || isClosing) return
+    const isTold = tellLead(member, INBOX_SAYS.lost(record.name))
+    member.running = undefined
+    files.error('monitor lost', undefined, record.id)
+    move(member, 'failed', 'ended', false, isTold)
+  }
+
+  function check(member: Member): void {
+    const { record } = member
+    // One that an earlier run left shows this one no sign of work, whatever it does.
+    if (!member.running) return
+    const status = member.running.status?.()
+    if (status === 'idle' && record.state === 'working' && member.asks.length === 0) return correct(member, 'idle')
+    // As a compaction does, so that it ends no pause.
+    if (status === 'working' && record.state === 'idle') correct(member, 'working')
+    if (!isInTurn(member) || member.paused) return
+    const began = member.turnAt ?? record.stateAt
+    if (status === 'suspected-idle' && record.state === 'working' && member.driftTold !== began && tellLead(member, INBOX_SAYS.drift(record.name, timeOf(began)))) member.driftTold = began
+    const late = member.held.filter(({ at = began }) => Date.now() - Math.max(at, began) >= LATE_MS).length
+    if (late > 0 && member.lateTold !== began && tellLead(member, INBOX_SAYS.late(record.name, late, timeOf(began)))) member.lateTold = began
+    // Its state's own start counts: an answer to its request sets it to work again.
+    const quietAt = Math.max(member.activityAt ?? 0, record.stateAt, wokeAt)
+    if (record.state === 'working' && Date.now() - quietAt >= QUIET_WORKING_MS && member.quietTold !== quietAt && tellLead(member, INBOX_SAYS.quietWorking(record.name, timeOf(quietAt)))) member.quietTold = quietAt
+  }
+
+  function correct(member: Member, state: 'idle' | 'working'): void {
+    files.noted({ what: `monitor settled ${state}`, member: member.record.id })
+    move(member, state, undefined, state === 'working')
+  }
+
+  const timeOf = (at: number) => new Date(at).toISOString()
 
   /** Puts the service's own message in the inbox of the member's lead. False when that lead has gone. */
   function tellLead(member: Member, text: string): boolean {
@@ -917,6 +1003,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state, undefined, isCompaction)
     },
     text: (piece, isNew = false) => {
+      member.activityAt = Date.now()
       member.kept ??= { messages: [], isCut: false }
       keepPiece(member.kept, piece, isNew, Date.now())
       member.keeping ??= setTimeout(keep, KEEP_MS, member).unref()
@@ -926,6 +1013,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.last = (isNew || member.last === undefined || member.isLastSent ? piece : member.last + piece).slice(0, MAX_LAST)
       member.isLastSent = false
     },
+    activity: () => (member.activityAt = Date.now()),
     asks: asked => void ask(member, asked),
     withdrawn: asked => elsewhere(member, asked),
     bypass: isOn => {
@@ -1223,7 +1311,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       await member.running.cancel()
       // A steer under way when the turn ended settles first, and hands the interrupt on.
       await member.steers
-      watchHeld(member)
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
     const isCapped = held.isPeer && wakesOf(member) >= settings.maxWakesPerHour
@@ -1231,7 +1318,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!member.held.includes(held)) return { text: 'delivered' }
     await steerHeld(member)
     if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
-    watchHeld(member)
     if (member.paused) return { text: INBOX_SAYS.paused(record.name) }
     if (isInTurn(member) && member.noSteer) return { text: INBOX_SAYS.noSteer(record.name) }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }
@@ -2206,6 +2292,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       leadUuid: from.lead,
     })
     if (who.isStranger) return { refused: REFUSALS.stranger }
+    if (who.member) who.member.activityAt = Date.now()
     // A lead's Brigade id: taken back by join_as_lead, else found or minted at this call (brigade-service C47 to C49).
     if (tool === 'join_as_lead') return joinAsLead(who, args)
     if (!who.member) asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
@@ -2344,6 +2431,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   beat()
   const beats = setInterval(beat, HEARTBEAT_MS)
   beats.unref()
+  const looks = setInterval(() => void look(), MONITOR_MS)
+  looks.unref()
 
   const holds = () => [...members.values()].filter(m => m.isStarting || isLive(m.record))
 

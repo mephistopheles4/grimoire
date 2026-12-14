@@ -514,7 +514,7 @@
 
   // --- the level (A2 to A7) ---
 
-  const levelLine = level => `Autonomy level is now ${level} (${LEVEL_NAMES[level]}). Call read_autonomy before continuing.`;
+  const levelLine = level => `Autonomy level is now ${LEVEL_NAMES[level]}. Call read_autonomy before continuing.`;
 
   async function setLevel(level, goal) {
     if (isWaiting('level')) return;
@@ -559,7 +559,7 @@
     if (sent === 'taken') untold.delete(of);
     else {
       untold.set(of, mine.before);
-      speak(`The level is ${level} ${LEVEL_NAMES[level]}, but the lead was not told.`);
+      speak(`The level is ${LEVEL_NAMES[level]}, but the lead was not told.`);
     }
     render();
   }
@@ -690,14 +690,18 @@
   const facts = (...kids) => h('p', { class: 'facts small soft' }, kids.filter(Boolean).map(kid => (kid.tag ? kid : h('span', { class: 'any' }, kid))));
   const damaged = text => h('div', { key: 'damaged', class: 'notice bad' }, icon('warning'), h('p', { class: 'any' }, text));
 
-  /** A link when its address may be opened, else plain text. An app opens it, never the page itself. */
+  /** Asks the service to open a link in the default browser, which Claude Desktop's Browser pane does not (B6). */
+  const openFromPane = async url => (await host.call('panel_open_link', { lead, url })).data !== undefined;
+
+  /** A link when its address may be opened, else plain text. An app or the service opens it, never the page itself, but in the default browser. */
   const link = (place, url, look, ...kids) => {
     if (!host.isLink(url)) return h('span', { class: look }, kids);
-    if (!host.open) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
+    const openUrl = host.open ?? (snap?.inPane === true ? openFromPane : undefined);
+    if (!openUrl) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
     const open = async event => {
       event.preventDefault();
       const of = ui;
-      if ((await host.open(url)) || of !== ui) return;
+      if ((await openUrl(url)) || of !== ui) return;
       note(place, url, { stays: true }); // E6
       render();
     };
@@ -1630,7 +1634,7 @@
       render();
     };
     return h('section', { key: 'not told', class: 'notice warn' }, icon('warning'), h('div', { class: 'grow' },
-      h('p', {}, `The level is ${level} ${LEVEL_NAMES[level]}, but the lead was not told. Send this in its chat:`),
+      h('p', {}, `The level is ${LEVEL_NAMES[level]}, but the lead was not told. Send this in its chat:`),
       h('p', { id: 'line-level', class: 'line any' }, levelLine(level)),
       h('div', { class: 'row' }, copyButton('level'), button('I told it', told)),
       noteAt('copy level')));

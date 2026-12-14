@@ -365,14 +365,14 @@ export function logAnswer(base: string, notes: readonly string[], appended: Unpa
 
 /** The two fixed answers: neither echoes input, and neither takes the refusal's "act at level 1". */
 export const ASK_FORM =
-  "Fix the entry's ask, stop or question and log it again: ask is question, review or notify, notify never waits, stop is one of this tool's kinds and only on a wait, and at level 3 a wait needs both and a one-line question. The step stays held until it is logged; if you can't log it, say so in chat."
+  "Fix the entry's ask, stop or question and log it again: ask is question, review or notify, notify never waits, stop is one of this tool's kinds and only on a wait, and at Turbo a wait needs both and a one-line question. The step stays held until it is logged; if you can't log it, say so in chat."
 export const ASK_NO_STOP =
-  "At level 3 a wait needs one stop from this tool's kinds. At level 3 only blocked, owner-hands, owner-words, never-lifted and outside-goal fit a wait. A call that fits none of them is yours: log it with source lead and your pick, flag it, act, and tell the owner what you took."
+  "At Turbo a wait needs one stop from this tool's kinds. At Turbo only blocked, owner-hands, owner-words, never-lifted and outside-goal fit a wait. A call that fits none of them is yours: log it with source lead and your pick, flag it, act, and tell the owner what you took."
 
 // --- the to-do gate (618, S5) ---------------------------------------------------
 
 /** What set_roster refuses with when a level-3 to-do starts from no open waiting entry. */
-export const TODO_WAIT_RULE = 'At level 3 a new or changed to-do needs the id w<n> of an open waiting entry'
+export const TODO_WAIT_RULE = 'At Turbo a new or changed to-do needs the id w<n> of an open waiting entry'
 /** What to do instead. */
 export const TODO_WAIT_NEXT = 'Log the wait first, then call again with its id on the to-do.'
 type TodoShape = { id: string; text: string; session?: string; link?: string }

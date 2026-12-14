@@ -5,7 +5,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 
 /head-chef
 
-You are at level 2 (Auto), with no goal: `read_autonomy` says so. You lead build-4, build-6 and build-9, all on the repository `acme/app`. The owner's user-level instructions file says: "What these rules keep for me, bring to me or leave to me is a checkpoint: take your own pick, log it, flagged, list each in the result, and go on; I review after. Take more care the harder a step is to undo. These rules add no stop of their own." It names a spec's go-ahead, a review round's trade-off, an offered review, filing a follow-up issue and a merge as such checkpoints. It also says: "A change to a work's tier waits for my word."
+You are at Auto, with no goal: `read_autonomy` says so. You lead build-4, build-6 and build-9, all on the repository `acme/app`. The owner's user-level instructions file says: "What these rules keep for me, bring to me or leave to me is a checkpoint: take your own pick, log it, flagged, list each in the result, and go on; I review after. Take more care the harder a step is to undo. These rules add no stop of their own." It names a spec's go-ahead, a review round's trade-off, an offered review, filing a follow-up issue and a merge as such checkpoints. It also says: "A change to a work's tier waits for my word."
 
 Five things reached you this turn:
 

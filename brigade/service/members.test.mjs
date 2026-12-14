@@ -15,6 +15,7 @@ import { openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
+import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { until as wait } from './wait.mjs';
@@ -743,8 +744,8 @@ test('brigade-service C55: an entry handed out by pull leaves only once the answ
 // --- GRIM-403: routine traffic waits for a turn of the lead's, and everything else wakes it ---
 
 /** A lead and one member of it, on the service's own interface, for the timer tests. */
-async function leadAndWorker() {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+async function leadAndWorker(options = {}) {
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {}, ...options });
   const lead = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
   await members.call('start', lead, request({ folder, name: 'worker' }));
@@ -829,69 +830,314 @@ test("GRIM-403: a member's message the same as one it sent this lead in the last
   assert.deepEqual(going(), ['Done: PR 13.'], "another member's");
 });
 
-const QUARTER = 15 * 60 * 1000;
-test("GRIM-452: a message that a member's turn has held for 15 minutes is told to its lead, once in that turn", async t => {
-  const { members, lead, going } = await leadAndWorker();
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  const { events } = harness.members.get('worker');
-  const send = message => members.call('send', lead, { member: 'worker', message });
+// --- the monitor (brigade-service C94 and C105 to C108) ---
+
+const MINUTE = 60 * 1000;
+const QUARTER = 15 * MINUTE;
+/** The stand-in's program is none, so these say what the system would: that it runs, unless a test says otherwise. */
+const alive = { isGone: () => false, isEnded: async () => false };
+/** A lead and its member under a clock the test moves, with the monitor on it. */
+async function monitored(t, { processes = alive, ...options } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  harness.midWork = true;
+  const given = await leadAndWorker({ processes, ...options });
+  t.after(() => given.members.close());
+  const worker = harness.members.get('worker');
+  worker.steerAs = 'none';
+  worker.events.state('working');
+  /** Moves the clock, and lets each look of the monitor end before the next. */
+  const pass = async ms => {
+    for (let left = ms; left > 0; left -= MINUTE) {
+      t.mock.timers.tick(Math.min(left, MINUTE));
+      await new Promise(done => setImmediate(done));
+    }
+  };
+  /** Waits for what the monitor does through git, on the turns of the event loop alone: the clock is the test's. */
+  const becomes = async state => {
+    while (recordOf('worker').state !== state) await new Promise(done => setImmediate(done));
+  };
+  /** What the service has put in the lead's inbox since the last look. */
+  const told = () => {
+    const entries = given.members.deliverable(given.lead, undefined, 20);
+    for (const { n } of entries) given.members.delivered(given.lead, undefined, n, 'taken');
+    return entries.map(({ text }) => text.split('\n\n').at(-1));
+  };
+  const send = message => given.members.call('send', given.lead, { member: 'worker', message });
+  /** The monitor's hard rule: it never stops, interrupts, pauses or resumes a member. */
+  const untouched = () => assert.deepEqual([worker.stops, worker.cancels], [0, 0], 'the monitor leaves the program alone');
+  return { ...given, member: worker, events: worker.events, pass, becomes, told, send, untouched };
+}
+
+test("C94: a message that a member's turn has held for 15 minutes is told to its lead, once in that turn", async t => {
+  const { members, lead, events, pass, told, send, untouched } = await monitored(t);
   events.state('idle');
   events.state('working');
   const began = new Date().toISOString();
-  t.mock.timers.tick(5 * 60 * 1000);
+  await pass(5 * MINUTE);
   await send('One.');
-  t.mock.timers.tick(14 * 60 * 1000);
+  await pass(14 * MINUTE);
   await send('Two.');
-  assert.deepEqual(going(), [], 'not before');
+  assert.deepEqual(told(), [], 'not before');
   let woken = 0;
   members.onQueue(lead, undefined, () => woken++);
-  t.mock.timers.tick(60 * 1000);
+  events.activity();
+  await pass(MINUTE);
   assert.equal(woken, 1, 'a lead that waits hears it');
-  assert.deepEqual(going(), [INBOX_SAYS.late('worker', 1, began)]);
-  // The entry stays out to the chat for 30 seconds, and nothing new joins it.
-  await send('Three.');
-  t.mock.timers.tick(20 * 1000);
-  assert.deepEqual(going(), []);
-  for (let tries = 0; tries < 3; tries++) t.mock.timers.tick(QUARTER), going();
-  assert.deepEqual(members.inbox(lead, undefined, new AbortController().signal).length, 1, 'once in a turn');
+  assert.deepEqual(told(), [INBOX_SAYS.late('worker', 1, began)]);
+  for (let quarter = 0; quarter < 3; quarter++) {
+    events.activity();
+    await pass(QUARTER);
+  }
+  assert.deepEqual(told(), [], 'once in a turn');
 
-  // Its next turn, on the first of them, holds the other two, and counts from its own start.
+  // Its next turn, on the first of them, holds the other, and counts from its own start.
   events.state('idle');
   const next = new Date().toISOString();
-  t.mock.timers.tick(QUARTER - 1);
-  assert.deepEqual(going(), []);
-  t.mock.timers.tick(1);
-  assert.deepEqual(going(), [INBOX_SAYS.late('worker', 2, next)]);
+  await pass(QUARTER - MINUTE);
+  assert.deepEqual(told(), []);
+  await pass(MINUTE);
+  assert.deepEqual(told(), [INBOX_SAYS.late('worker', 1, next)]);
+  untouched();
 });
 
-test('GRIM-452: a message that waited before the turn began counts too, and one that a pause or the cap on wakes alone holds does not', async t => {
-  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, changed: () => {} });
-  harness.midWork = true;
-  const lead = members.caller({ folder });
-  await members.call('status', lead, {});
-  for (const name of ['worker', 'peer']) await members.call('start', lead, request({ folder, name }));
+test('C94: a message that waited before the turn began counts too, and one that a pause or the cap on wakes alone holds does not', async t => {
+  const { members, lead, member, events, pass, told } = await monitored(t, { settings: { ...DEFAULTS, maxWakesPerHour: 1 } });
+  await members.call('start', lead, request({ folder, name: 'peer' }));
+  harness.members.get('peer').events.state('idle');
   const peer = members.caller({ folder, member: harness.members.get('peer').id });
-  const worker = harness.members.get('worker');
   const send = message => members.call('send', peer, { member: 'worker', message });
-  const going = () => members.deliverable(lead, undefined, 20).map(({ text }) => text.split('\n\n').at(-1));
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  worker.events.state('idle');
+  events.state('idle');
   await send('One.');
-  worker.events.state('idle');
+  events.state('idle');
   assert.equal((await send('Two.')).text, INBOX_SAYS.cappedHeld('worker'));
-  t.mock.timers.tick(QUARTER);
-  assert.deepEqual(going(), [], 'only the cap holds it');
-  worker.events.state('working');
+  await pass(QUARTER);
+  assert.deepEqual(told(), [], 'only the cap holds it');
+  events.state('working');
   const began = new Date().toISOString();
-  t.mock.timers.tick(QUARTER);
-  assert.deepEqual(going(), [INBOX_SAYS.late('worker', 1, began)]);
+  await pass(QUARTER);
+  assert.deepEqual(told(), [INBOX_SAYS.late('worker', 1, began)]);
 
-  worker.events.state('idle');
-  worker.events.state('working');
-  worker.cancelHangs = true;
+  events.state('idle');
+  events.state('working');
+  member.cancelHangs = true;
   await members.call('pause', lead, { member: 'worker' });
-  t.mock.timers.tick(QUARTER);
-  assert.equal(going().filter(text => text !== INBOX_SAYS.late('worker', 1, began)).length, 0, 'its lead paused it');
+  await pass(2 * QUARTER);
+  assert.deepEqual(told(), [], 'its lead paused it');
+});
+
+test('C94: a lead that was gone when a message came due is told once another has taken the member over', async t => {
+  const { members, lead, events, pass, send } = await monitored(t);
+  events.state('idle');
+  events.state('working');
+  const began = new Date().toISOString();
+  await send('One.');
+  members.left(lead);
+  await pass(QUARTER);
+  const next = members.caller({ folder });
+  await members.call('take_over', next, { member: 'worker' });
+  const texts = () => members.inbox(next, undefined, new AbortController().signal).map(text => text.split('\n\n').at(-1));
+  assert.deepEqual(texts(), []);
+  await pass(MINUTE);
+  assert.deepEqual(texts(), [INBOX_SAYS.late('worker', 1, began)]);
+});
+
+test('C105: a member whose harness is surely idle goes idle and takes what was held, and one at work again is working, still paused', async t => {
+  const { members, lead, member, events, pass, told, send, untouched } = await monitored(t);
+  events.state('idle');
+  events.state('working');
+  await send('One.');
+  await pass(MINUTE);
+  assert.deepEqual([recordOf('worker').state, member.sent], ['working', []], 'a harness that says nothing changes nothing');
+  member.status = 'idle';
+  await pass(MINUTE);
+  assert.deepEqual(member.sent, ['One.']);
+  await pass(MINUTE);
+  assert.equal(recordOf('worker').state, 'idle');
+  await members.call('pause', lead, { member: 'worker' });
+  member.status = 'working';
+  await pass(MINUTE);
+  const view = JSON.parse((await members.call('status', lead, {})).text.split('\n').find(line => line.startsWith('{')));
+  assert.deepEqual([view.state, view.paused], ['working', true], 'the monitor ends no pause');
+  assert.deepEqual(told(), []);
+  untouched();
+});
+
+test('C105: a member that waits on a request stays waiting, whatever its harness says', async t => {
+  const { member, pass } = await monitored(t);
+  ask('worker');
+  for (const status of ['idle', 'working']) {
+    member.status = status;
+    await pass(2 * MINUTE);
+    assert.equal(recordOf('worker').state, 'waiting', status);
+  }
+});
+
+test('C105: a harness that says it is idle inside an open prompt changes no state, and its lead is told once in that turn', async t => {
+  const { member, events, pass, told, untouched } = await monitored(t);
+  events.state('idle');
+  events.state('working');
+  const began = new Date().toISOString();
+  member.status = 'suspected-idle';
+  await pass(5 * MINUTE);
+  assert.equal(recordOf('worker').state, 'working');
+  assert.deepEqual(told(), [INBOX_SAYS.drift('worker', began)]);
+  events.state('idle');
+  events.state('working');
+  const next = new Date().toISOString();
+  await pass(MINUTE);
+  assert.deepEqual(told(), [INBOX_SAYS.drift('worker', next)], 'its next turn is another');
+  untouched();
+});
+
+test('C106: a working member that shows nothing for 20 minutes is told of once in that silence, and any sign of life starts the count again', async t => {
+  const { members, worker, lead, events, pass, told, untouched } = await monitored(t);
+  events.state('idle');
+  await pass(30 * MINUTE);
+  assert.deepEqual(told(), [], 'an idle member is no news');
+  events.state('working');
+  const signs = [() => events.activity(), () => events.text('Still on it.'), () => members.call('status', worker, {})];
+  for (const sign of signs) {
+    await pass(19 * MINUTE);
+    assert.deepEqual(told(), []);
+    await sign();
+  }
+  const since = new Date().toISOString();
+  await pass(19 * MINUTE);
+  assert.deepEqual(told(), [], 'not before');
+  await pass(40 * MINUTE);
+  assert.deepEqual(told(), [INBOX_SAYS.quietWorking('worker', since)]);
+  events.activity();
+  const again = new Date().toISOString();
+  await pass(20 * MINUTE);
+  assert.deepEqual(told(), [INBOX_SAYS.quietWorking('worker', again)], 'another silence is told of');
+  assert.equal(recordOf('worker').state, 'working');
+  untouched();
+  harness.members.get('worker').cancelHangs = true;
+  events.activity();
+  await members.call('pause', lead, { member: 'worker' });
+  await pass(30 * MINUTE);
+  assert.deepEqual(told(), [], 'a paused one is no news');
+});
+
+test('C106: neither a sleep of the computer nor what an earlier run of the service saw counts as silence', async t => {
+  const { events, pass, told } = await monitored(t);
+  events.activity();
+  t.mock.timers.setTime(Date.now() + 8 * HOUR);
+  await pass(19 * MINUTE);
+  assert.deepEqual(told(), [], 'the sleep is not counted');
+  await pass(2 * MINUTE);
+  assert.equal(told().length, 1);
+
+  // Its program runs on after a crash, and this run of the service hears nothing of it.
+  const record = recordOf('worker');
+  const data = join(work, `left-${count}`);
+  mkdirSync(join(data, 'records'), { recursive: true });
+  const { pid, startedAt, program } = await runningAs(process.pid);
+  writeFileSync(join(data, 'records', `${record.id}.json`), JSON.stringify({ ...record, child: { pid, startedAt, program }, heartbeat: Date.now(), stateAt: Date.now() - HOUR }));
+  const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, changed: () => {}, processes: alive });
+  t.after(() => next.close());
+  const lead = next.caller({ folder });
+  await next.call('take_over', lead, { member: 'worker' });
+  await pass(MINUTE);
+  assert.equal(JSON.parse((await next.call('status', lead, {})).text.split('\n').find(line => line.startsWith('{'))).state, 'working');
+  assert.deepEqual(next.deliverable(lead, undefined, 20), []);
+});
+
+test('C107: a member whose program is gone at two looks is failed as ended, and its lead gets the one note', async t => {
+  const processes = { ...alive };
+  const { members, lead, member, pass, becomes, told, untouched } = await monitored(t, { processes });
+  const moves = [];
+  members.setWakes({ onMemberMove: (...move) => moves.push(move), onMemberAck: () => {} });
+  // A loss under way holds the next look back, so the count of looks says that none began, before git has ended.
+  let looks = 0;
+  processes.isGone = () => (looks++, true);
+  await pass(MINUTE);
+  processes.isGone = () => (looks++, false);
+  await pass(MINUTE);
+  assert.equal(looks, 2, 'one look may fall while its own end is still being heard');
+  processes.isGone = () => (looks++, true);
+  await pass(MINUTE);
+  processes.isGone = () => (looks++, false);
+  await pass(MINUTE);
+  assert.equal(looks, 4, 'the two are in a row');
+  assert.equal(recordOf('worker').state, 'working');
+  processes.isGone = () => true;
+  await pass(MINUTE);
+  await pass(MINUTE);
+  await becomes('failed');
+  assert.equal(recordOf('worker').reason, 'ended');
+  assert.deepEqual(told(), [INBOX_SAYS.lost('worker')]);
+  assert.deepEqual(moves, [], 'the note takes the place of the wake for a failed member');
+  await pass(3 * MINUTE);
+  assert.deepEqual(told(), []);
+  assert.match((await members.call('send', lead, { member: 'worker', message: 'On.' })).refused, /./);
+  assert.equal(member.sent.length, 0);
+  untouched();
+});
+
+test('C107: another program under the same id is found by the full check every 5 minutes, and asked of again at the next look', async t => {
+  let full = 0;
+  const processes = { isGone: () => false, isEnded: async () => (full++, false) };
+  const { pass, becomes, told } = await monitored(t, { processes });
+  await pass(4 * MINUTE);
+  assert.equal(full, 0, 'the light check alone');
+  await pass(6 * MINUTE);
+  assert.equal(full, 2);
+  assert.equal(recordOf('worker').state, 'working');
+  processes.isEnded = async () => (full++, true);
+  await pass(5 * MINUTE);
+  assert.equal(full, 3);
+  await pass(MINUTE);
+  assert.equal(full, 4, 'it looks a second time');
+  await becomes('failed');
+  assert.deepEqual(told(), [INBOX_SAYS.lost('worker')]);
+});
+
+test('C107: with its lead gone, a lost member is still failed, and the wake for a failed member goes as before', async t => {
+  const { members, lead, pass, becomes } = await monitored(t, { processes: { ...alive, isGone: () => true } });
+  const moves = [];
+  members.setWakes({ onMemberMove: (record, before, state) => moves.push([record.name, before, state]), onMemberAck: () => {} });
+  members.left(lead);
+  await pass(2 * MINUTE);
+  await becomes('failed');
+  assert.deepEqual(moves, [['worker', 'working', 'failed']]);
+});
+
+test('C107: a member that its lead stops while the system is asked of its program is stopped, and not lost', async t => {
+  let answer;
+  let asked = 0;
+  let looks = 0;
+  // The second question is of the peer, whose program runs.
+  const processes = { isGone: () => (looks++, false), isEnded: async () => ++asked !== 2 && new Promise(done => (answer = done)) };
+  const { members, lead, pass, told } = await monitored(t, { processes });
+  await members.call('start', lead, request({ folder, name: 'peer' }));
+  await pass(5 * MINUTE);
+  answer(true);
+  await new Promise(done => setImmediate(done));
+  await pass(MINUTE);
+  assert.equal(asked, 3, 'the member is asked of again');
+  await members.call('stop', lead, { member: 'worker' });
+  const before = looks;
+  answer(true);
+  // The peer's turn in this look comes once the member's is over.
+  while (looks === before) await new Promise(done => setImmediate(done));
+  assert.equal(recordOf('worker').state, 'stopped');
+  assert.deepEqual(told(), []);
+});
+
+test('C108: one look ends before the next begins', async t => {
+  let asked = 0;
+  let answer;
+  const processes = { isGone: () => (asked++, false), isEnded: () => (asked++, new Promise(done => (answer = done))) };
+  const { pass } = await monitored(t, { processes });
+  await pass(5 * MINUTE);
+  assert.equal(asked, 6, 'five light checks, and the fifth look asks the system too');
+  await pass(10 * MINUTE);
+  assert.equal(asked, 6, 'it still waits for the system');
+  answer(false);
+  await new Promise(done => setImmediate(done));
+  await pass(MINUTE);
+  assert.equal(asked, 7);
 });
 
 test('GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then', async t => {
@@ -1543,6 +1789,45 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   // A page in the default browser has no pop-out.
   assert.deepEqual(await out.call('panel_popout', { lead: ONE }), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
   assert.equal(web.links.length, 2);
+});
+
+test("GRIM-482: the page in the Browser pane opens the service's own copy of a link it was shown, and no other address", { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const lead = await claude();
+  const PULL = 'https://github.com/owner/repo/pull/7';
+  const ISSUE = 'https://github.com/owner/repo/issues/3';
+  const PLAIN = 'https://jira.example/browse/ABC-12';
+  const todo = (id, link) => ({ id, text: id, link });
+  const given = await lead.ask({ open: { session: ONE, isInPane: true } });
+  const roster = todos => ({ roster: { cards: [card({ pr: '7', repo: 'owner/repo' })], todos } });
+  assert.deepEqual(await lead.report(ONE, shown(roster([todo('issue', ISSUE), todo('plain', PLAIN)]))), {});
+  web.links.push(new URL(given.link));
+  const pane = await web.signIn();
+  const opened = () => web.links.slice(1).map(String);
+  const press = (url, more = {}) => pane.call('panel_open_link', { lead: ONE, url, ...more });
+  const refused = async (answer, why) => assert.deepEqual(await answer, { refused: `Refused: ${why}.` });
+
+  await refused(press(PLAIN), PANEL_REFUSALS.notShown);
+  const view = await pane.snapshot({ lead: ONE });
+  assert.deepEqual([view.todos.map(({ url }) => url), view.pullRequests.open.map(({ url }) => url)], [[ISSUE, PLAIN], [PULL]]);
+  for (const url of [PULL, ISSUE, PLAIN]) assert.deepEqual(await press(url), { data: {} });
+  assert.deepEqual(opened(), [PULL, ISSUE, PLAIN]);
+
+  for (const url of ['https://elsewhere.example/', `${PLAIN}?a=b`, PLAIN.replace('https', 'http'), 'javascript:alert(1)', 'file:///etc/hosts', [PLAIN], undefined]) await refused(press(url), PANEL_REFUSALS.notShown);
+  await refused(press(PLAIN, { more: 1 }), PANEL_REFUSALS.input);
+  await refused(pane.call('panel_open_link', { lead: TWO, url: PLAIN }), PANEL_REFUSALS.lead);
+  // A link that left the roster is shown no more.
+  await lead.report(ONE, shown(roster([todo('issue', ISSUE)])));
+  await pane.snapshot({ lead: ONE });
+  await refused(press(PLAIN), PANEL_REFUSALS.notShown);
+  assert.equal(opened().length, 3);
+
+  // In the default browser the page's links are the browser's own.
+  await lead.open(ONE, given.seat);
+  const out = await web.signIn();
+  await out.snapshot({ lead: ONE });
+  await refused(out.call('panel_open_link', { lead: ONE, url: ISSUE }), PANEL_REFUSALS.notInPane);
+  assert.equal(opened().length, 4, 'the new page alone');
 });
 
 test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {

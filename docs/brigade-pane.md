@@ -182,7 +182,7 @@ and History, and an archived entry you mark read and do not flag leaves the arch
 archive over 192 KiB the tab draws the oldest entries first, and a line at its
 foot says how many are left out until you review those (since GRIM-444). Open
 questions and their answers never move. Only a log full of open questions and
-the pane's own entries (Owner, Pane and alarm) still refuses, and then the lead acts at level 1
+the pane's own entries (Owner, Pane and alarm) still refuses, and then the lead acts at Manual
 (brigade-panel C9).
 
 Since 0.91.0 a question in this lead's own log and the Relayed entry that
@@ -199,30 +199,30 @@ A claim it marks stays in History only until its log's cap drops it as a
 read entry.
 
 At the foot of the Decisions view, the autonomy slider sets how far the lead
-may go on its own. At 1 Manual the lead asks you on every decision. At 2 Auto
+may go on its own. At Manual the lead asks you on every decision. At Auto
 it decides the rest, takes each checkpoint your user-level instructions file
 makes its own pick as a flagged pick, and sends you as to-dos what that file
-says waits for you, while it carries on. At 3 Turbo (Turbo mode before 0.113.0), once you
-press 3 or type `/brigade turbo <goal>` at the prompt or from your phone,
+says waits for you, while it carries on. At Turbo (Turbo mode before 0.113.0), once you
+press Turbo or type `/brigade turbo <goal>` at the prompt or from your phone,
 it runs toward your goal: it checks whether the goal is met, and if not,
 continues, until it is met or you say otherwise. A press counts at once; the
-lead asks for a goal in its chat when there is none, and acts at Auto until it has one. At levels 2 and 3 the
-lead follows your user-level instructions file: at level 2 a checkpoint that file makes the lead's pick is
+lead asks for a goal in its chat when there is none, and acts at Auto until it has one. At Auto and Turbo the
+lead follows your user-level instructions file: at Auto a checkpoint that file makes the lead's pick is
 logged with an "Owner's call:" flag, and what the file says waits for you
-waits, as a to-do; at level 3, inside the goal, nothing waits, and the lead
-decides it, flagged "Owner's call:", stopped only by Claude's own guardrails and the harness. Cleanup's yes is yours in chat at levels 1 and 2, and at level 3 your user-level
+waits, as a to-do; at Turbo, inside the goal, nothing waits, and the lead
+decides it, flagged "Owner's call:", stopped only by Claude's own guardrails and the harness. Cleanup's yes is yours in chat at Manual and Auto, and at Turbo your user-level
 instructions file decides it; a fresh session a context
-figure prompts waits for you at level 2, and is logged and flagged at level 3.
+figure prompts waits for you at Auto, and is logged and flagged at Turbo.
 Only your press or your own `/brigade manual`, `/brigade auto [goal]`
 or `/brigade turbo <goal>` moves the level, a press [in a browser](#in-a-browser) only down, and
-the level in force is drawn on every view (on Desktop, at the pane's foot), 3 in the warning colour; a lowering or a 2 you type also gives the lead one turn, so it reads the new level at once (a 3 does not: tell the lead yourself); a 3 the
+the level in force is drawn on every view (on Desktop, at the pane's foot), Turbo in the warning colour; a lowering or an Auto you type also gives the lead one turn, so it reads the new level at once (a Turbo does not: tell the lead yourself); a Turbo the
 command set shows its goal under the slider (an Auto goal reaches the lead through `read_autonomy` and is not drawn). On Desktop, while the pane is open, a chip left of the model name under the prompt names the level; a press on it opens a popover of the three levels beside the message box. A pick there is a press on the slider, with one difference: a raise acts while the popover is open, whether or not the pane is in view. The popover needs Claude Code 2.1.331 or later; on an older one the chip opens nothing. Each move
 is logged as your own decision ("Owner"). The level is the last one set, kept in plugin
-state, where a value of no known shape reads as 1 (from 0.116.0 to 0.185.0 the
+state, where a value of no known shape reads as Manual (from 0.116.0 to 0.185.0 the
 mod held it in its memory; before 0.116.0 a rewritten value set the level back
-to 1 and raised an alarm, and old logs still show those alarms as "Not from a
+to Manual and raised an alarm, and old logs still show those alarms as "Not from a
 press"). A compaction keeps the level, whether a press or a command set it
-(since 0.116.0). A new lead session starts at 1, and so does
+(since 0.116.0). A new lead session starts at Manual, and so does
 a clear and a resume. A reload of the mod, as a plugin update or
 `/reload-plugins` brings, keeps the level, how and when it was set and a
 command's goal (since 0.282.0, brigade-panel C4; the update to 0.282.0 itself still
@@ -230,7 +230,7 @@ resets once); a reload that finds a stored record it cannot put back resets to
 1 and is logged as "Pane". Showing the pane again no longer resets it. A reset that
 cannot be logged is said on the pane and tried again. The lead reads its level
 with the `read_autonomy` tool, whether the pane is open, behind another tab or
-closed. While level 3 is in force, a line above the lead's prompt says so,
+closed. While Turbo is in force, a line above the lead's prompt says so,
 with the time of its press and a Dismiss, which hides it until the next press
 of 3, or the next compaction or reload. The line shows on the terminal and
 Desktop only: the mobile app, claude.ai and VS Code draw nothing above the
@@ -272,13 +272,13 @@ look at another conversation it goes out of sight but keeps asking the service, 
 - **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
 - **Pull requests** groups those on the lead's cards by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
-  service puts it back to 1.
+  service puts it back to Manual.
 - While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
   **Unmute** and **Stop**. **Stop** ends voice. While voice is off the line is not there.
 
 While the Antigravity panel stays open in the side pane (including while you look at another conversation), it pushes `[brigade]` wake notes into the lead's chat when an armed session or its helper goes idle, finishes or fails without reporting, and when a pull request on the lead's roster (`PR #<n>`) changes checks, reviews, conflicts or merge state (`· note <n>-<mark>`). Cards marked `waitsOnLead` keep sending no wake notes. If a wake note misses the app's answer (`silent`), a warning notice stays at the top of the panel until a later wake reaches the chat.
 
-After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is 1, and sessions
+After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is Manual, and sessions
 other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).

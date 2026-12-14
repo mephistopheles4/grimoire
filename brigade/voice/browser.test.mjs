@@ -269,6 +269,21 @@ test('on Windows a false SystemRoot does not change which explorer.exe runs, nor
   assert.equal(options.env.PATH, `${win32.join(real, 'System32')};${real}`);
 });
 
+test('GRIM-482: explorer.exe gets a link with a comma or an equals sign in quotes, as it else cuts or drops it, and any other as it is', async () => {
+  const openedOn = async (platform, link) => {
+    const { started, start } = noted();
+    await makeOpener({ folder: work, platform, start, windowsFolder: 'C:\\Windows' }).open(link);
+    const [{ args, options }] = started;
+    return [args, options.windowsVerbatimArguments ?? false, options.shell ?? false];
+  };
+  for (const link of ['https://a.example/x?b=c', 'https://a.example/x,/select,//host/y']) {
+    assert.deepEqual(await openedOn('win32', link), [[`"${link}"`], true, false]);
+    assert.deepEqual(await openedOn('linux', link), [[link], false, false]);
+  }
+  // One that could end the quotes goes the usual way, where Node quotes it.
+  for (const link of ['https://a.example/x', 'https://a.example/=" /y']) assert.deepEqual(await openedOn('win32', link), [[link], false, false]);
+});
+
 test('claim 6: the Brigade panel and this page are open together, and neither takes the other\'s token or calls', async () => {
   const { mod, signIn, service } = await serve();
   await mod({ open: { session: CHAT } });

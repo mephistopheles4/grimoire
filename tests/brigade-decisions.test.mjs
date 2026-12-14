@@ -1378,7 +1378,7 @@ test('GRIM-25 claim 9: mapInput with no notes list returns what it returns with 
   for (const v of [input(), waitingCall(), plainCall(), {}, null]) assert.deepEqual(mapInput(v), mapInput(v, []), JSON.stringify(v));
 });
 
-const BASE = 'Logged decision 2 at 2027-01-15T08:00:00.000Z, at level 1 (Manual).';
+const BASE = 'Logged decision 2 at 2027-01-15T08:00:00.000Z, at Manual.';
 
 test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick logs lead and "not given", and the answer says so', () => {
   const sent = input({ decision: 'merge', id: '7', source: 'owner' });

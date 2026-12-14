@@ -656,7 +656,7 @@ const levels = (opened, level) => {
   opened.snapshot.autonomy.level = level;
 };
 const isSet = (opened, level) => opened.find(`level-${level}`).getAttribute('aria-checked') === 'true';
-const LINE = 'Autonomy level is now 1 (Manual). Call read_autonomy before continuing.';
+const LINE = 'Autonomy level is now Manual. Call read_autonomy before continuing.';
 
 test('claim 7: a lower level is told to the lead in one fixed line, and a higher one is not', async () => {
   const opened = await openPage();
@@ -685,7 +685,7 @@ test('claim 7: when the lead could not be told, a warning with the line stays un
     await opened.passed(31_000);
     for (const tab of ['tab-decisions', 'tab-pulls', 'tab-sessions']) {
       await opened.press(tab);
-      assert.match(opened.seen(), /The level is 1 Manual, but the lead was not told\. Send this in its chat:/);
+      assert.match(opened.seen(), /The level is Manual, but the lead was not told\. Send this in its chat:/);
       assert.ok(opened.seen().includes(LINE));
     }
     await opened.press('I told it');
@@ -1285,7 +1285,7 @@ test('claim 16: in Codex each quick action and a lowered level show their line t
   const opened = await openPage(full(), DOCKED);
   opened.app.tools.panel_set_autonomy = ({ level }) => ({ level: (opened.snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
   await opened.press('1 Manual');
-  assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1 \(Manual\)\./);
+  assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now Manual\./);
   assert.deepEqual(opened.app.messages, []);
 });
 
@@ -1448,7 +1448,7 @@ test('claim 9: in a browser the level goes up and down, with a goal, and a lower
   await opened.press('Set Turbo');
   await opened.press('level-1');
   assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 3, goal: 'HAR-1 merged', lead: LEAD }, { tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
-  assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
+  assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now Manual/);
 });
 
 test('S4.1: in a browser a link is the page\'s own, only to an https address with no userinfo, port or IP host, and tells them nothing of the page', async () => {
@@ -1457,6 +1457,22 @@ test('S4.1: in a browser a link is the page\'s own, only to an https address wit
   const { root, press } = await openInBrowser({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
   assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
+});
+
+test('GRIM-482: in the Browser pane a press on a link asks the service to open it, and shows the address when it does not', async () => {
+  const url = 'https://linear.app/acme/issue/HAR-1';
+  const { app, root, press, callsOf } = await openInBrowser({ inPane: true, todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }, { id: 't2', text: 'No', label: 'odd', url: 'http://github.com/1', isDone: false }] });
+  app.tools.panel_open_link = () => ({});
+  const notes = () => root.querySelectorAll('.note').map(node => node.textContent);
+  let kept = 0;
+  await press('HAR-1', { preventDefault: () => kept++ });
+  assert.equal(kept, 1, 'the page itself goes nowhere');
+  assert.deepEqual(callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url }]);
+  assert.deepEqual(notes(), []);
+  assert.deepEqual(root.querySelectorAll('a').map(node => [node.getAttribute('href'), node.getAttribute('target')]), [[url, null]]);
+  app.tools.panel_open_link = () => PANEL_REFUSALS.notShown;
+  await press('HAR-1');
+  assert.deepEqual(notes(), [url]);
 });
 
 test('S4.3: in a browser the page itself remembers which plan is open', async () => {
@@ -1801,7 +1817,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
   await opened.press('level-1');
   await settle();
   assert.equal(opened.app.messages.length, 2, 'tell() sent level drop immediately while wake was held');
-  assert.match(opened.app.messages[1], /^Autonomy level is now 1/);
+  assert.match(opened.app.messages[1], /^Autonomy level is now Manual/);
 
   // Release held wake (1-bbbb fails after manual intervention) -> reports deferred (not refused).
   opened.app.holds.clear();

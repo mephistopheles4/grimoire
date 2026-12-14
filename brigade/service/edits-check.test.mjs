@@ -317,7 +317,7 @@ test('claim 10: two chats, and a chat and its subagent, are each told of their o
   write({ 'a.ts': OLD, 'b.ts': 'const ok = 1\n' });
   const others = [{ session: B }, { agent: 'sub' }];
   // Each has a file whose check is late, so it is open when another one edits.
-  assert.equal(await edit('a.ts', `${OLD}SLOW\nconst two = BAD\n`), undefined);
+  assert.equal(await unheld(edit('a.ts', `${OLD}SLOW\nconst two = BAD\n`, { ms: 1 })), undefined);
   release();
   for (const [n, more] of others.entries()) assert.equal(await edit('b.ts', `const b${n} = BAD\n`.repeat(n + 1), more), said(bad('b.ts', n + 1, 12)));
   assert.equal(await edit('b.ts', 'const ok = 1\n'), said(bad('a.ts', 3)));
@@ -327,13 +327,13 @@ test('claim 10: two chats, and a chat and its subagent, are each told of their o
   rmSync(join(tools, 'go'));
   await chat(patch('a.ts'), 'before');
   write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\nconst z = BAD\n' });
-  assert.equal(await chat(patch('a.ts')), undefined);
+  assert.equal(await unheld(lateAt(1, () => chat(patch('a.ts')))), undefined);
   release();
   await helper(patch('b.ts'), 'before');
   assert.equal(await helper(patch('b.ts')), undefined);
   await chat(patch('b.ts'), 'before');
   assert.match(await chat(patch('b.ts')), /a\.ts:/);
-}, { errorsAfterEditMs: 700 });
+});
 
 // --- Antigravity, whose hook starts the role `edited`
 

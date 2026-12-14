@@ -12,20 +12,22 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
 import { recordsFolder } from '../dispatch.ts';
 import { NAME_REASONS, NOT_MAIN, NOTE_REASONS } from '../start.ts';
 import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
-import { shortTmp, until as wait } from './wait.mjs';
+import { shortTmp, until as wait, untilEnded } from './wait.mjs';
 import { logEnds, startService, writeAnswer } from './service.ts';
-import { ownOptions } from './shim.ts';
+import { ownOptions, runShim } from './shim.ts';
+import { SCRIPT, startApart } from './start-apart.ts';
 import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
@@ -307,6 +309,8 @@ test('S3.12: the service outlives the shim that started it, when the whole proce
   // wall-clock: proves the detached service outlives its killed shim process tree.
   await sleep(500);
   assert.equal(await answers(at), true);
+  // Linux and macOS never ask Windows, so no start there falls back.
+  if (!WINDOWS) assert.deepEqual(fellBack(at), []);
 });
 
 test('claim 29: the service exits when idle, and a connection or a live member keeps it', LIMIT, async () => {
@@ -937,4 +941,207 @@ test('GRIM-227: the newest installed copy is found in each app\'s own place, and
   mkdirSync(join(checkout, '.git'));
   listForClaudeCode(at, places[0], checkout);
   assert.equal(newerCopy('0.0.1', at).version, '0.7.0', 'a test copy is no installed one');
+});
+
+// brigade-service C109 to C114, in order: how the service starts outside the app's job on Windows.
+const ONLY_WINDOWS = { ...LIMIT, skip: !WINDOWS && 'jobs and WMI are on Windows only' };
+const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const MAIN = join(HERE, 'main.ts');
+const fellBack = ({ folder }) => {
+  const log = join(folder, 'service.log');
+  return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(({ what }) => what === 'started inside its app').map(({ message }) => message) : [];
+};
+// In place of PowerShell: a node program that does the one thing said.
+const shellOf = code => ({ shell: process.execPath, args: ['-e', code] });
+const HANGS = 'setInterval(() => {}, 1000)';
+
+// Puts itself in a job that ends all it holds when its last handle closes, which is when this helper ends, then runs the given program.
+const IN_A_JOB = `
+$ErrorActionPreference = 'Stop'
+$job = Add-Type -PassThru -Name Job -Namespace Test -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr CreateJobObject(IntPtr a, string name);
+[DllImport("kernel32.dll")] public static extern bool SetInformationJobObject(IntPtr job, int kind, byte[] info, int size);
+[DllImport("kernel32.dll")] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+[DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+'@
+$handle = $job::CreateJobObject([IntPtr]::Zero, $null)
+$limits = New-Object byte[] 144
+$limits[17] = 0x20
+if (-not $job::SetInformationJobObject($handle, 9, $limits, 144)) { exit 3 }
+if (-not $job::AssignProcessToJobObject($handle, $job::GetCurrentProcess())) { exit 4 }
+& $env:TEST_NODE $env:TEST_PROGRAM
+`;
+
+test('GRIM-460: a service that a shim started inside a job still answers after the job is closed and all in it ended', ONLY_WINDOWS, async () => {
+  const at = place();
+  const said = join(work, 'job-said.json');
+  const program = join(work, 'job-shim.mjs');
+  writeFileSync(program, `
+    import { writeFileSync } from 'node:fs';
+    import { PassThrough } from 'node:stream';
+    import { runShim } from ${JSON.stringify(SHIM)};
+    const input = new PassThrough(), output = new PassThrough();
+    output.once('data', line => writeFileSync(${JSON.stringify(said)}, JSON.stringify({ pid: process.pid, line: String(line) })));
+    input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } }) + '\\n');
+    await runShim({ place: ${JSON.stringify(at)}, input, output });`);
+  const script = join(work, 'job.ps1');
+  writeFileSync(script, IN_A_JOB);
+  const env = { ...process.env, TEST_NODE: process.execPath, TEST_PROGRAM: program, GRIMOIRE_BRIGADE_MEMBER: undefined };
+  const helper = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { env, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
+  shims.add(helper);
+  const { pid, line } = await wait(() => JSON.parse(readFileSync(said, 'utf8')), 'the shim in the job has its answer', 40000);
+  assert.ok(JSON.parse(line).result, line);
+
+  helper.kill();
+  // Only the job ends the shim: a kill of the helper alone leaves its child.
+  await untilEnded(pid, 'the job ended the shim');
+  // wall-clock: a service in the job ends with the shim, and Windows can report that a moment later.
+  await sleep(500);
+  assert.equal(await answers(at), true);
+  assert.deepEqual(fellBack(at), []);
+});
+
+test('GRIM-460: a service that Windows starts has the environment and folder it was given, value for value', ONLY_WINDOWS, async () => {
+  const at = place();
+  const main = join(work, 'says env.mjs');
+  writeFileSync(main, `
+    import net from 'node:net';
+    const said = JSON.stringify({ env: process.env, cwd: process.cwd(), args: process.argv.slice(2) });
+    net.createServer(socket => {
+      socket.on('error', () => {});
+      socket.on('data', () => socket.end(said, () => process.exit(0)));
+    }).listen(process.argv[4]);
+    setTimeout(() => process.exit(1), 20000);`);
+  const env = {
+    ...process.env,
+    T_QUOTES: `a "b" 'c' \`d\``, T_SIGNS: '%PATH% $env:PATH $(1) & | ^ ;', T_SLASH: 'C:\\x\\', T_ACCENT: 'é ü ñ', T_EMOJI: '🧙', T_LINES: 'one\r\ntwo\n', T_EMPTY: '', T_LONG: 'x'.repeat(30000),
+  };
+  assert.deepEqual(await startApart({ main, ...at }, { env, limitMs: 20000 }), { isApart: true });
+  const said = await new Promise((done, failed) => {
+    let text = '';
+    const socket = net.connect(at.address, () => socket.write('say'));
+    socket.on('data', part => (text += part)).on('end', () => done(JSON.parse(text))).on('error', failed).setEncoding('utf8');
+  });
+  // Compared by name first, so that a failure prints no value of the runner's environment.
+  assert.deepEqual(Object.keys(said.env).sort(), Object.keys(env).sort());
+  assert.deepEqual(Object.keys(env).filter(name => said.env[name] !== env[name]), []);
+  assert.deepEqual([said.cwd, said.args], [at.folder, ['service', at.folder, at.address]]);
+});
+
+test('GRIM-460: when Windows does not start the service, it starts as a plain child and one log line says why', ONLY_WINDOWS, async () => {
+  const pidFile = join(work, 'hung.pid');
+  // More than a pipe holds, so a shell that reads nothing leaves some of it unwritten.
+  const large = { ...process.env, T_A: 'x'.repeat(30000), T_B: 'x'.repeat(30000), T_C: 'x'.repeat(30000) };
+  const cases = {
+    'is refused': [shellOf("process.stdin.resume().on('end', () => process.exit(9))"), '9'],
+    'cannot be run': [{ shell: join(work, 'none.exe') }, 'error'],
+    'exits with its input unread': [{ ...shellOf('process.exit(7)'), env: large }, '7'],
+    'hangs': [{ ...shellOf(`require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); ${HANGS}`), limitMs: 1500 }, 'timeout'],
+    'says 0 and starts nothing': [{ ...shellOf("process.stdin.resume().on('end', () => process.exit(0))"), limitMs: 1500 }, 'no answer'],
+  };
+  for (const [name, [options, why]] of Object.entries(cases)) {
+    const at = place();
+    assert.deepEqual(await startApart({ main: MAIN, ...at }, options), { isApart: false, why }, name);
+    // The wait is the connection: a service with none exits after a second.
+    await waitFor(`the service answers when the shell ${name}`, () => answers(at));
+    assert.deepEqual(fellBack(at), [why], name);
+  }
+  await untilEnded(Number(readFileSync(pidFile, 'utf8')), 'the shell that hung was ended');
+});
+
+test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', ONLY_WINDOWS, async () => {
+  const at = place();
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const starts = [];
+  const launch = (to, main) => starts.push(startApart({ main, ...to }, shellOf(HANGS)));
+  const served = runShim({ place: at, input, output, launch });
+  const answer = new Promise(done => createInterface({ input: output }).once('line', done));
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } })}\n`);
+  assert.equal(JSON.parse(await answer).result?.serverInfo.version, VERSION);
+  assert.equal(starts.length, 1);
+  assert.deepEqual(await starts[0], { isApart: false, why: 'timeout' });
+  input.end();
+  await served;
+});
+
+test('GRIM-460: a service that starts late, while another holds the pipe, exits by itself, changes no file, and the first goes on', LIMIT, async () => {
+  const at = place();
+  const lead = shim(at);
+  await lead.open();
+  const files = () => readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(({ parentPath, name }) => [join(parentPath, name), readFileSync(join(parentPath, name), 'utf8')]).sort();
+  const before = files();
+  const late = spawn(process.execPath, [MAIN, 'service', at.folder, at.address], { cwd: at.folder, stdio: 'ignore', windowsHide: true });
+  shims.add(late);
+  const exit = new Promise(done => late.once('exit', done));
+  // A claim on time: 5 s, against 0.3 s measured.
+  await wait(() => late.exitCode !== null, 'the late service has ended', 5000);
+  assert.equal(await exit, 0);
+  assert.deepEqual(files(), before);
+  assert.ok((await lead.ask('tools/list')).result);
+  await lead.close();
+});
+
+// Reads the five logs since a time, and answers which of two texts each holds. A log that is off, or that it may not read, ends it with an error.
+const READ_LOGS = `
+$ErrorActionPreference = 'Stop'
+$since = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$env:TEST_SINCE).LocalDateTime
+$secret = $env:TEST_HALF_A + $env:TEST_HALF_B
+foreach ($log in 'Microsoft-Windows-WMI-Activity/Operational', 'Microsoft-Windows-PowerShell/Operational', 'Windows PowerShell', 'Application', 'System') {
+  if (-not (Get-WinEvent -ListLog $log).IsEnabled) { throw ($log + ' is off') }
+  try { $events = @(Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since }) }
+  catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $events = @() } else { throw } }
+  foreach ($event in $events) {
+    $text = $event.ToXml()
+    if ($text.Contains($secret)) { 'secret in ' + $log }
+    if ($text.Contains($env:TEST_CONTROL)) { 'control in ' + $log }
+  }
+}
+'read'
+`;
+
+test('GRIM-460: no value of the environment reaches a file of the data folder or a Windows event log, however the start goes', ONLY_WINDOWS, async () => {
+  const since = Date.now() - 1000;
+  // Never whole in a command line or a script, which PowerShell logs.
+  const halves = [`mark${process.pid}x`, `${Date.now()}end`];
+  const secret = halves.join('');
+  const env = { ...process.env, T_SECRET: secret, T_LAST: `${secret}${secret}` };
+  // Passes the real script its input without the last 10 characters, which cuts the last variable.
+  const cut = join(work, 'cut.mjs');
+  writeFileSync(cut, `
+    import { spawnSync } from 'node:child_process';
+    import { readFileSync } from 'node:fs';
+    const { status } = spawnSync(${JSON.stringify(POWERSHELL)}, ['-NoProfile', '-NonInteractive', '-Command', ${JSON.stringify(SCRIPT)}], { input: readFileSync(0).subarray(0, -10), timeout: 20000, windowsHide: true });
+    process.exit(status ?? 1);`);
+  const missing = place();
+  rmSync(missing.folder, { recursive: true });
+  const cases = [
+    [place(), { limitMs: 20000 }, { isApart: true }],
+    // Windows refuses a folder that is not there, with a code of its own.
+    [missing, { limitMs: 20000 }, { isApart: false, why: 'refused' }],
+    // Out of time once the script has read its whole input.
+    [place(), { args: ['-NoProfile', '-NonInteractive', '-Command', SCRIPT.replace('if (', 'Start-Sleep 60\nif (')] }, { isApart: false, why: 'timeout' }],
+    [place(), { limitMs: 20000, shell: process.execPath, args: [cut] }, { isApart: false, why: '201' }],
+  ];
+  for (const [at, options, expected] of cases) {
+    const { isApart, why } = await startApart({ main: MAIN, ...at }, { env, ...options });
+    const isWindowsCode = /^\d+$/.test(why) && !['0', '201', '202'].includes(why);
+    assert.deepEqual({ isApart, ...(why === undefined ? {} : { why: isWindowsCode ? 'refused' : why }) }, expected);
+    if (at !== missing) await waitFor('the service answers', () => answers(at));
+    const files = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name));
+    assert.deepEqual(files.filter(file => readFileSync(file).includes(secret)), []);
+  }
+
+  // PowerShell logs its own command line, and WMI a query that fails, so once both hold this text they hold what came
+  // before it. The other three logs have no such mark: they are only known to be on and read.
+  const control = `control${process.pid}x${Date.now()}`;
+  const ps = (script, more) => spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ...more }, encoding: 'utf8', timeout: 30000, windowsHide: true });
+  ps(`Get-CimInstance -Query 'select * from ${control}'`);
+  const said = await wait(() => {
+    const { stdout, stderr } = ps(READ_LOGS, { TEST_SINCE: String(since), TEST_HALF_A: halves[0], TEST_HALF_B: halves[1], TEST_CONTROL: control });
+    const isWhole = ['read', 'control in Windows PowerShell', 'control in Microsoft-Windows-WMI-Activity/Operational'].every(line => stdout.split(/\r?\n/).includes(line));
+    if (!isWhole) throw new Error(stderr || `the control is not in both logs: ${stdout}`);
+    return stdout;
+  }, 'the five logs are read, with the control in two', 20000, 500);
+  assert.doesNotMatch(said, /secret/);
 });
