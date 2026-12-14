@@ -334,6 +334,15 @@ test sets its own (GRIM-459); `tests/brigade-test-kit.test.mjs` holds the import
 limit is past the engine's budget for a hook, so a test that a hook never waits bounds
 the time itself.
 
+**Test what the code does, not how it is written.** A test runs the code and checks what comes of it. It does not
+search our own source, or a page built from it, for a name, a statement or a phrase: such a test fails on a
+change that broke nothing, and passes on a break that kept the words. When the engine's test kit cannot reach a
+case, move the decision into a module that takes the engine's calls as arguments, as `brigade/quick.ts` does, and
+run that. Before you replace a check on the text, break the code and see the new test fail. A test may read a file
+as text to hold two copies of one thing together, to see that a name one file uses exists in another, or when the
+document is the input. A rule that only the text can show, such as "no file under `brigade/` removes a worktree",
+needs the owner's yes by name (GRIM-492).
+
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside
 either one breaks on a refactor that changed no behaviour. The check's two small
@@ -358,23 +367,19 @@ call's input, each file kind's strict check, the caps and drop rule, the
 marks merge, the review queue, the search, the SHA-256, and a hand-off's
 input check and which hand-off is chosen. Its stop tool's
 module, `brigade/stop.ts`, is the fifth: `tests/brigade-stop.test.mjs` imports
-it to check which session a title names, the fixed words of the stop's answer
-and the engine's fields left out of its input, and reads `brigade/register.tsx`'s text for the
-stop's wiring and for what the mod must not hold: a window, a cleaner, a
-removal command or the other package's name. Its roster reminder's
+it to check the engine's fields left out of its input, and scans every file under `brigade/` for a
+removal command. The stop's guards and their order run in `brigade/set-roster.test.ts`. Its roster reminder's
 module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mjs`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
-shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's parts and the waiting-member note's lines; it also reads `brigade/register.tsx`'s text for the note's wiring, and `SKILL.md` for the section the notes point to. The background start tool's rules
+shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's parts, what a note that did not land leaves owed, and the waiting-member note's lines; it also reads `SKILL.md` for the section the notes point to. The background start tool's rules
 module, `brigade/start.ts`, is the seventh: `tests/brigade-start.test.mjs`
 imports it to check the start tool's input rules, and its fixed words against the module's own. A card's
 quick action module, `brigade/quick.ts`, is the eighth:
 `tests/brigade-quick.test.mjs` imports it to check which action a card gets and
 the line it fills, the title rule, the key's digest and what a press checks again,
-and reads `brigade/register.tsx`'s `pressQuick` for what it must not hold (a
-submit, a log, a store write, a tool or process call, or any read of the fill's answer but `isFilled`)
-and for its wiring: the surface gate as the press's first statement, with the event's
-surface at the call site.
+and runs the press with calls of its own in place of the engine's: from each surface, and on a fill's
+answer that holds a secret, of which only `isFilled` may be read.
 The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
 `tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
 members get a card and what it says. What the pane shows of a member's messages is `brigade/messages.ts`, the tenth:

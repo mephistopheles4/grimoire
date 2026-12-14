@@ -131,3 +131,12 @@ export function stateOf(pane: PaneNow): LeadState {
     reports: pane.reports,
   }
 }
+
+/** The owner closed the pane. A lead's reads, and the browser panel, go on without it (GRIM-346): then only the footer's
+ *  popover closes. With nothing left to read for, the reads stop and the seat is given up. The mod's own calls are
+ *  handed in, so a test runs this: the engine's kit cannot raise the close. */
+export function paneClosed({ seatHolds, shutFooter, disarm, leaveBrowser }: { seatHolds: () => boolean; shutFooter: () => void; disarm: () => void; leaveBrowser: () => void }): void {
+  if (seatHolds()) return shutFooter()
+  disarm()
+  leaveBrowser()
+}

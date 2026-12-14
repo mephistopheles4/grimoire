@@ -110,3 +110,25 @@ export function boxIsBlank(read: unknown): boolean {
   const text = typeof read === 'string' ? read : isRecord(read) && typeof read.text === 'string' ? read.text : undefined
   return text !== undefined && /^\s*$/.test(text)
 }
+
+/** What a press is given: the surface its event reports, the card's line worked out again, and the engine's calls,
+ *  each made by register.tsx, since the engine follows `$` into no function of another file. */
+export type QuickPress = {
+  surface: unknown
+  line: () => Promise<string | undefined>
+  read: () => Promise<unknown>
+  fill: (given: { text: string; mode: 'append' }) => Promise<{ isFilled?: unknown } | undefined>
+  toast: (text: string) => void
+}
+
+/** A press of a quick action: it fills a blank prompt box with the card's line, and sends nothing. The fill's answer
+ *  also holds the box's text, which is the owner's: only `isFilled` is read off it. */
+export async function pressInto({ surface, line: lineNow, read, fill, toast }: QuickPress): Promise<void> {
+  if (!quickSurface(surface)) return
+  const line = await lineNow()
+  if (line === undefined) return toast(CHANGED)
+  const isBlank = await read().then(boxIsBlank).catch(() => false)
+  if (!isBlank) return toast(DRAFT)
+  const isFilled = await fill({ text: ' ' + line, mode: 'append' }).then(answer => answer?.isFilled === true).catch(() => false)
+  if (!isFilled) toast(FILL_FAILED(line))
+}

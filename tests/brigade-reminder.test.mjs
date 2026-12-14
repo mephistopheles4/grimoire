@@ -78,38 +78,41 @@ test('610 C4: the section and entry the notes point at are in the head-chef skil
   for (const e of entries) assert.ok(skill.includes(`**${e}.**`), e);
 });
 
-// The hook's text, as brigade/register.tsx holds it: the note is added after the late-offer work and
-// before the turn goes on, and its append is awaited, so the row is stored before the turn's first request.
-test('610 C6: the turn.start hook awaits the note after the late-offer work and before next(e)', () => {
-  const mod = text('brigade/register.tsx');
-  const hook = mod.slice(mod.indexOf("on('turn.start'"));
-  const body = hook.slice(0, hook.indexOf('\n  })'));
-  const late = body.indexOf('await lateTurn($)');
-  const note = body.indexOf('await levelNoteTurn($)');
-  const next = body.indexOf('return next(e)');
-  assert.ok(late >= 0 && late < note && note < next, 'late-offer work, then the note, then next(e)');
-  assert.match(body.slice(0, note), /e\.agentId === undefined/);
-  assert.match(body.slice(note, next), /catch \{/);
+// The order of the turn's start, the cheap check and the verdict run in brigade/set-roster.test.ts. No answer there
+// makes an append fail, so this is held here.
+test('610 C5: the memory of a note changes only once its row has landed, so one that did not land is tried again', async () => {
+  const m = await import('../brigade/reminder.ts');
+  const FORMS = [
+    [{ level: 3, goal: 'acme/app issue 70' }, m.commandNote('acme/app issue 70'), true],
+    [{ level: 3, goal: undefined }, m.LEVEL3_PRESSED_NOTE, true],
+    [{ level: 2, goal: 'acme/app issue 70' }, m.LEVEL3_ENDED_NOTE, false],
+    [{ level: 1, goal: undefined }, m.LEVEL3_ENDED_NOTE, false],
+  ];
+  for (const [held, form, isOwed] of FORMS) {
+    const did = [];
+    let memory = !isOwed;
+    const owed = { get: () => memory, set: next => (did.push(next), (memory = next)) };
+    await assert.rejects(m.addLevelNote(held, owed, async () => { await null; throw new Error('no row'); }), /no row/);
+    assert.deepEqual([did, memory], [[], !isOwed], 'the memory stays');
+    await m.addLevelNote(held, owed, async text => (did.push(text), await null, did.push('landed')));
+    assert.deepEqual([did, memory], [[form, 'landed', isOwed], isOwed]);
+  }
+  // At 1 or 2 with no ended form owed, nothing is added.
+  await m.addLevelNote({ level: 2, goal: undefined }, { get: () => false, set: () => assert.fail('set') }, () => assert.fail('added'));
 });
 
-test('610 C3, C5, 625: the note function reads nothing from an event, reads the stored goal once and only in the lock, and awaits each append before it clears its memory', () => {
-  const mod = text('brigade/register.tsx');
-  const fn = mod.slice(mod.indexOf('async function levelNoteTurn'));
-  const body = fn.slice(0, fn.indexOf('\n}\n'));
-  assert.doesNotMatch(body, /\be\.|\.text\b/, 'nothing from an event');
-  assert.equal(body.match(/\.goal/g)?.length, 1, 'the stored goal is read once');
-  assert.doesNotMatch(body, /void \$\.session\.append|session\.append\([^\n]*\)\s*\.(then|catch)\(/, 'every append is awaited and its failure is not swallowed');
-  const ended = body.indexOf('await $.session.append(row(LEVEL3_ENDED_NOTE))');
-  const command = body.indexOf('await $.session.append(row(held.command !== undefined ? commandNote(held.command) : LEVEL3_PRESSED_NOTE))');
-  assert.ok(ended >= 0 && command >= 0, 'both appends are awaited');
-  assert.ok(ended < body.indexOf('levelNoted = false'), 'the memory clears only after the ended form landed');
-  assert.ok(command < body.indexOf('levelNoted = true'), 'the memory is set only after a note landed');
-  // The verdict is read as read_autonomy reads it; only the level read runs inside the lock, and the append runs after it returns.
-  assert.ok(body.includes('rulesAllowTool(await $.tool.check({ tool: AUTONOMY_NAME, input: {} }))'));
-  const lock = body.indexOf('levelTurn(');
-  assert.ok(lock >= 0 && lock < command, 'the level is read in the lock before the append');
-  assert.ok(body.indexOf('.goal') > lock && body.indexOf('.goal') < command, 'the goal is read in the lock, before the append');
-  assert.doesNotMatch(body.slice(lock, command), /session\.append/);
+test('610 C3, 625: the note reads the level and the goal in one turn of the lock, so no press comes between them', async () => {
+  const m = await import('../brigade/reminder.ts');
+  const order = [];
+  const read = (name, answer) => async () => (order.push(name), await null, answer);
+  const locked = async work => {
+    order.push('lock');
+    const held = await work();
+    order.push('unlock');
+    return held;
+  };
+  assert.deepEqual(await m.readLevelHeld(locked, read('level', 3), read('goal', 'acme/app issue 70')), { level: 3, goal: 'acme/app issue 70' });
+  assert.deepEqual(order, ['lock', 'level', 'goal', 'unlock']);
 });
 
 // --- the waiting-member note (GRIM-76) -------------------------------------------

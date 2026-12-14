@@ -2390,7 +2390,6 @@ test('no file under brigade/ runs claude --bg or claude agents, only the stop of
   const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
   // The one run kept: the stop of a member from before the move, by the job id the service kept.
   assert.deepEqual(found, [`service${sep}acp.ts: claude stop`]);
-  assert.match(readFileSync(new URL('service/acp.ts', brigade), 'utf8'), /async function stopJob\(job: string, folder: string\)[^]*?runs\(\[program, 'stop', job\]/);
 });
 
 /** Puts a file in the repository's next commit, which a member's worktree starts from. */

@@ -133,21 +133,6 @@ test("C3: an age, with the pane's checks (S3.3, 8)", () => {
   for (const bad of [NOW + 3 * MIN, NOW + 0.5, -1, '1', undefined]) assert.equal(vm.ageText(bad, NOW), undefined);
 });
 
-test('C3: no copy of the shared rules is left in the pane or the panel', () => {
-  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-  const defines = (text, name) => new RegExp(`(^|\\n)\\s*(export\\s+)?(const|let|var|function)\\s+${name}\\b`).test(text);
-  for (const path of ['../brigade/view.ts', '../brigade/register.tsx']) {
-    for (const name of ['STATUS', 'LEVEL_LINES', 'ageText', 'resetsIn', 'statusOf']) assert.equal(defines(read(path), name), false, `${name} in ${path}`);
-  }
-  const panel = read('../brigade/panel/panel.js');
-  for (const name of ['cardLook', 'lookOf', 'CAN_GO', 'isBack', 'LEVELS', 'SAYS', 'age', 'lasting']) assert.equal(defines(panel, name), false, `${name} in panel.js`);
-  // Code only: a comment may name a group.
-  const sources = (read('../brigade/view.ts') + panel).replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
-  for (const title of [...vm.SESSION_GROUPS.values(), 'Done · stopped']) {
-    for (const mark of ["'", '"', '`']) assert.equal(sources.includes(`${mark}${title}${mark}`), false, `${mark}${title}${mark}`);
-  }
-});
-
 // --- C5: the Sessions tab, decided once (S4) -------------------------------------------
 
 const ROWS = [
@@ -165,17 +150,6 @@ test('C5: the Sessions tree has its three groups in order, with titles, counts a
   assert.deepEqual(tree.groups[1].rows.map(({ item }) => item), ['a', 'c', 'e']);
   assert.deepEqual(tree.groups[2].rows.map(({ item }) => item), ['b']);
   assert.equal(tree.hidden, 2);
-});
-
-test('C5: the pane and the panel take their Sessions groups from the tree, not from a grouping of their own', () => {
-  const code = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
-  const pane = code('../brigade/register.tsx');
-  const panel = code('../brigade/panel/panel.js');
-  assert.match(pane, /sessionsView\(\{/);
-  assert.match(pane, /const working = rowsIn\('working'\)/);
-  assert.match(pane, /sessionGroup\('waiting'\)\?\.count/);
-  assert.match(panel, /sessionsView\(\{ surface: 'panel'/);
-  assert.equal(/=>\s*look\.group\s*[!=]==/.test(panel), false, 'panel.js filters cards by group itself');
 });
 
 test('C5: Waiting on you counts the open to-dos and the requests a surface gives, and each surface keeps its empty hints', () => {
