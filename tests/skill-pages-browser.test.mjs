@@ -113,8 +113,10 @@ async function getBrowser() {
         socket.send(JSON.stringify({ id, method, params, sessionId }));
       });
 
-    return async url => {
-      const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+    // `apart` opens the page as another browser would: with storage of its own.
+    return async (url, { apart = false } = {}) => {
+      const context = apart ? await cdp('Target.createBrowserContext') : {};
+      const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', ...context });
       const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
       const exceptions = [];
       const consoleErrors = [];
@@ -817,4 +819,78 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
       }
     }
   }
+});
+
+const statusOf = tab => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
+const pressByText = (tab, text) =>
+  tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return Boolean(b); })()`);
+/** Counts the bar's status changes from here on. */
+const countStatus = tab =>
+  tab.js(`(() => { window.__changes = []; const dot = document.querySelector('.sp-hosted-status');
+    new MutationObserver(() => window.__changes.push(dot.textContent)).observe(dot, { childList: true, characterData: true, subtree: true }); })()`);
+const answersIn = tab => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
+
+test('a page open in two copies: the older one pauses and stays quiet, and Use it here takes the page back with what changed', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
+    const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+    const { url } = openRes.structuredContent;
+    const openTab = await getBrowser();
+    const first = await openTab(url, { apart: true });
+    cleanups.push(() => first.close());
+    await waitFor(async () => (await statusOf(first)) === 'Live');
+
+    const second = await openTab(url, { apart: true });
+    cleanups.push(() => second.close());
+    await waitFor(async () => (await statusOf(second)) === 'Live');
+    await waitFor(async () => (await statusOf(first)) === 'Open elsewhere', 5_000, `${skill}: the older copy did not pause`);
+    assert.equal(await first.js(`[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)`), true, `${skill}: the paused copy takes input`);
+
+    await countStatus(first);
+    await countStatus(second);
+    // wall-clock: nothing changes is the claim. Before the fix the copies changed about four times a second.
+    await new Promise(done => setTimeout(done, 1_500));
+    assert.deepEqual([await first.js('window.__changes'), await second.js('window.__changes')], [[], []], `${skill}: a copy did not stay quiet`);
+
+    assert.equal(await pressByText(first, 'Use it here'), true);
+    await waitFor(async () => (await statusOf(first)) === 'Live');
+    await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
+    assert.equal(await first.js(`[...document.body.children].some(n => n.inert)`), false, `${skill}: the copy that came back still takes no input`);
+    assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
+  }
+});
+
+test('contract answers follow the page from copy to copy, and a Reset in one holds in the other', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' } });
+  const { url } = openRes.structuredContent;
+  const openTab = await getBrowser();
+  const first = await openTab(url, { apart: true });
+  cleanups.push(() => first.close());
+  await waitFor(async () => (await statusOf(first)) === 'Live');
+  assert.equal(await pressByText(first, 'Agree'), true);
+  await waitFor(async () => (await answersIn(first)) !== '[]');
+  const ids = async tab => JSON.parse(await answersIn(tab)).map(([id]) => id).sort();
+  const given = await ids(first);
+
+  const second = await openTab(url, { apart: true });
+  cleanups.push(() => second.close());
+  await waitFor(async () => (await ids(second)).length > 0, 5_000, 'the new copy has no answers');
+  assert.deepEqual(await ids(second), given);
+
+  // The answer is changed there, and then back.
+  await waitFor(async () => (await statusOf(first)) === 'Open elsewhere');
+  await second.js(`(() => { const field = [...document.querySelectorAll('input, textarea')].find(n => n.value === 'release-notes');
+    field.value = 'notes-changed-there'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await waitFor(async () => (await answersIn(second)).includes('notes-changed-there'), 5_000, 'the changed answer was not taken');
+  await pressByText(first, 'Use it here');
+  await waitFor(async () => (await statusOf(first)) === 'Live');
+  await waitFor(async () => (await answersIn(first)).includes('notes-changed-there'), 5_000, 'the copy that came back shows its old answer');
+
+  await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
+  await first.js(`document.querySelector('.reset').click()`);
+  await waitFor(async () => (await answersIn(first)) === '[]');
+  await pressByText(second, 'Use it here');
+  await waitFor(async () => (await statusOf(second)) === 'Live');
+  assert.equal(await answersIn(second), '[]', 'a Reset in one copy left the answers in the other');
 });

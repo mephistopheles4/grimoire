@@ -23,6 +23,7 @@ import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
 import { escapeControlSingleLine, escapeUntrustedBody, formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, standIn, whyOf } from './stand-in.mjs';
+import { until } from './wait.mjs';
 import { REFUSALS, SKILL_PAGE_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbsp-')));
@@ -689,4 +690,35 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   assert.equal(subRes.wakeText, undefined);
   assert.equal(notices.length, 1);
   assert.ok(notices[0].text.includes('picked option A'));
+});
+
+test('skill-web.ts gives a page to one copy: a load takes it, and a copy that reconnects by itself does not', async () => {
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws });
+  cleanupTasks.push(() => web.close());
+  const { url, port, pageId } = await web.openPage({
+    pageId: 'page-copies-1', skill: 'eagle-eye', title: 'T', kind: 'eagle-eye', getHtml: () => '<html></html>', getState: () => null,
+    poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
+  });
+  const secret = url.split('#')[1];
+  const hello = async more => {
+    const ws = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
+    ws.send(JSON.stringify({ type: 'hello', pageId, secret, ...more }));
+    return ws;
+  };
+  const first = await hello();
+  assert.equal((await nextMessage(first)).tookOver, undefined);
+  const firstClosed = waitClose(first);
+  const second = await hello({ resume: false });
+  assert.equal((await nextMessage(second)).tookOver, true);
+  assert.equal((await firstClosed).code, 4409);
+
+  assert.equal((await waitClose(await hello({ resume: true }))).code, 4409);
+  assert.equal(web.isConnected(pageId), true, 'a reconnect took the page from the copy that has it');
+
+  const secondClosed = waitClose(second);
+  second.close();
+  await secondClosed;
+  await until(() => !web.isConnected(pageId), 'the copy has gone');
+  const back = await hello({ resume: true });
+  assert.equal((await nextMessage(back)).type, 'hello-ok');
 });

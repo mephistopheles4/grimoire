@@ -15,6 +15,8 @@ import { SKILL_PAGE_REFUSALS } from './words.ts'
 export const SKILL_WEB_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
 export const SKILL_WEB_AUTH_TIMEOUT_MS = 2_000
 export const SKILL_WEB_ACK_TIMEOUT_MS = 5_000
+/** Closes a copy of a page that is open in another tab or window, which then waits for the person and does not reconnect (GRIM-473). */
+export const SKILL_WEB_ELSEWHERE = 4409
 
 const sha256Buf = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest()
 
@@ -250,9 +252,15 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
           ws.close(4401, 'bad secret')
           return
         }
-        if (entry.socket && entry.socket !== ws) {
+        const other = entry.socket?.readyState === 1 ? entry.socket : undefined
+        // A copy that lost its connection and comes back by itself takes the page from no other: only a load or the person's press does.
+        if (other && msg.resume === true) {
+          ws.close(SKILL_WEB_ELSEWHERE, 'open elsewhere')
+          return
+        }
+        if (entry.socket) {
           try {
-            entry.socket.close(1000, 'replaced')
+            entry.socket.close(SKILL_WEB_ELSEWHERE, 'open elsewhere')
           } catch {
             // Ignore old socket close error.
           }
@@ -266,10 +274,14 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
             savedState: entry.getState(),
             poppedOut: entry.poppedOut,
             paneDetached: entry.paneDetached,
+            ...(other ? { tookOver: true } : {}),
           }),
         )
         return
       }
+
+      // A copy that another took the page from has no say in it, also before its connection has closed.
+      if (authedEntry.socket !== ws) return
 
       if (msg.type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong' }))

@@ -164,6 +164,9 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `page-bridge.js` scrubs `location.hash` via `history.replaceState` on load and
   sends the secret over WebSocket `hello` within `2000ms`, verified by
   `crypto.timingSafeEqual` on SHA-256 digests (`4401` on failure).
+- **One copy at a time.** The service takes messages from one copy of a page:
+  the one that signed in last. It closes the other with `4409`, and that copy
+  waits for a press on **Use it here**, which signs in as before.
 - **Origin, frame cap, and CSP intersection.** HTTP routes and WebSocket
   upgrades reject any foreign `Origin` (`403`), enforce `maxPayload: 1 MiB`
   (`1009`), and send `X-Content-Type-Options: nosniff`,

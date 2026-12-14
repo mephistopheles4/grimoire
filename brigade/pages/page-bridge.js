@@ -27,6 +27,11 @@
     paneDetached: Boolean(browserCfg && browserCfg.paneDetached),
     closed: false,
     connected: false,
+    /* The page is open in another tab or window, and this copy waits (GRIM-473). */
+    elsewhere: false,
+    /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
+    takes: true,
+    paused: false,
     ws: null,
     reconnectDelay: 250,
     reconnectTimer: 0,
@@ -111,6 +116,18 @@
     detachedBanner.setAttribute('role', 'status');
     detachedBanner.hidden = !state.paneDetached;
     dock.appendChild(detachedBanner);
+
+    var elsewhereBanner = el('div', 'sp-elsewhere-banner');
+    elsewhereBanner.id = 'sp-elsewhere-banner';
+    elsewhereBanner.setAttribute('role', 'status');
+    elsewhereBanner.hidden = true;
+    var elsewhereText = el('span', '', '');
+    var hereBtn = el('button', 'sp-hosted-btn', 'Use it here');
+    hereBtn.type = 'button';
+    hereBtn.addEventListener('click', useHere);
+    elsewhereBanner.appendChild(elsewhereText);
+    elsewhereBanner.appendChild(hereBtn);
+    dock.appendChild(elsewhereBanner);
     dock.appendChild(bar);
     document.body.appendChild(dock);
     reserveDockRoom(dock);
@@ -122,7 +139,9 @@
       noticeEl: noticeEl,
       dot: dot,
       popoutBtn: popoutBtn,
-      detachedBanner: detachedBanner
+      detachedBanner: detachedBanner,
+      elsewhereBanner: elsewhereBanner,
+      elsewhereText: elsewhereText
     };
     return barRefs;
   }
@@ -134,6 +153,9 @@
     if (state.closed) {
       refs.dot.textContent = 'Closed';
       refs.dot.className = 'sp-hosted-status sp-status-closed';
+    } else if (state.elsewhere) {
+      refs.dot.textContent = 'Open elsewhere';
+      refs.dot.className = 'sp-hosted-status';
     } else if (state.connected) {
       refs.dot.textContent = state.poppedOut ? 'Popped out' : 'Live';
       refs.dot.className = 'sp-hosted-status sp-status-live';
@@ -146,8 +168,34 @@
       refs.popoutBtn.textContent = state.poppedOut ? 'Reopen in browser' : 'Open in browser';
     }
     if (refs.detachedBanner) {
-      refs.detachedBanner.hidden = !state.paneDetached;
+      refs.detachedBanner.hidden = !state.paneDetached || state.elsewhere;
     }
+    refs.elsewhereBanner.hidden = !state.elsewhere;
+    refs.elsewhereText.textContent = state.elsewhere
+      ? 'This page is open in another tab or window. This copy is paused, so nothing changed here is kept.'
+      : '';
+  }
+
+  /* While another copy has the page, this one takes no input: its changes could not be kept. */
+  function setPaused(paused) {
+    var nodes = document.body.children;
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].id === 'sp-hosted-dock') continue;
+      if (paused && nodes[i].tagName === 'SCRIPT') continue;
+      nodes[i].inert = paused;
+    }
+    /* An open dialog lies over the bar and its button. */
+    if (paused) {
+      var dialogs = document.querySelectorAll('dialog[open]');
+      for (var j = 0; j < dialogs.length; j++) dialogs[j].close();
+    }
+  }
+
+  function useHere() {
+    state.elsewhere = false;
+    state.takes = true;
+    updateBar();
+    connectBrowserWs();
   }
 
   function setBarNotice(text) {
@@ -506,11 +554,11 @@
   }
 
   /* -- State hydration & reload -- */
-  function applySavedState(snapshot) {
+  function applySavedState(snapshot, handover) {
     state.savedState = snapshot === undefined ? null : snapshot;
     if (window.__skillPageHost && typeof window.__skillPageHost.onHydrateState === 'function') {
       try {
-        window.__skillPageHost.onHydrateState(state.savedState);
+        window.__skillPageHost.onHydrateState(state.savedState, handover);
       } catch (_) {}
     }
   }
@@ -547,7 +595,7 @@
     state.ws = ws;
     ws.addEventListener('open', function () {
       state.reconnectDelay = 250;
-      ws.send(JSON.stringify({ type: 'hello', pageId: state.pageId, secret: state.secret }));
+      ws.send(JSON.stringify({ type: 'hello', pageId: state.pageId, secret: state.secret, resume: !state.takes }));
     });
     ws.addEventListener('message', function (ev) {
       var msg;
@@ -559,9 +607,14 @@
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'hello-ok') {
         state.connected = true;
+        /* 'back': this copy had the page before and takes it again. 'new': it took it from another copy, or from the chat's pane. */
+        var handover = state.paused ? 'back' : msg.tookOver || (state.takes && msg.poppedOut) ? 'new' : undefined;
+        state.takes = false;
+        state.paused = false;
+        setPaused(false);
         if (msg.paneDetached !== undefined) state.paneDetached = Boolean(msg.paneDetached);
         if (msg.poppedOut !== undefined) state.poppedOut = Boolean(msg.poppedOut);
-        if (msg.savedState !== undefined) applySavedState(msg.savedState);
+        if (msg.savedState !== undefined) applySavedState(msg.savedState, handover);
         updateBar();
         return;
       }
@@ -634,6 +687,14 @@
       if (ev && ev.code === 4401) {
         state.closed = true;
         setBarNotice('Authentication failed — reopen link from chat.');
+        updateBar();
+        return;
+      }
+      if (ev && ev.code === 4409) {
+        state.elsewhere = true;
+        state.paused = true;
+        setPaused(true);
+        setBarNotice('');
         updateBar();
         return;
       }
