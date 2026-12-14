@@ -7,8 +7,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, assertPasses, assertFails, checkIn } from './check-fixture.mjs';
+import { tree, modFile, assertPasses, checkIn, calls } from './check-fixture.mjs';
+import { guardFileProblems } from '../scripts/lib/guard-files.mjs';
+import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
 import { root, run } from './helpers.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { fails } = calls(guardFileProblems, skillFileProblems, loadSurfaceProblems);
 
 // The one entry the settings file holds, written here from the spec and not
 // read from the file, so a change to the file has to agree with this.
@@ -87,7 +93,7 @@ test('the settings file fails the check when it holds anything but the guard ent
     const settings = readSettings(dir);
     edit(settings);
     writeSettings(dir, settings);
-    assertFails(dir, /\.claude\/settings\.json holds more or less than the one guard entry/);
+    fails(dir, /\.claude\/settings\.json holds more or less than the one guard entry/);
   }
 });
 
@@ -96,10 +102,10 @@ test('a settings file that parses to the entry but is not its one line fails the
   // the first, so the file is held to the entry's own text.
   const dir = tree();
   writeSettings(dir, `{"hooks":{"Stop":[]},"hooks":${JSON.stringify(GUARD_ENTRY.hooks)}}`);
-  assertFails(dir, /\.claude\/settings\.json holds more or less than the one guard entry/);
+  fails(dir, /\.claude\/settings\.json holds more or less than the one guard entry/);
   const spaced = tree();
   writeSettings(spaced, JSON.stringify(GUARD_ENTRY, null, 2));
-  assertFails(spaced, /holds more or less than the one guard entry/);
+  fails(spaced, /holds more or less than the one guard entry/);
 });
 
 // Claude Code loads a settings file from the folder a session starts in, and a
@@ -121,8 +127,14 @@ test('a settings file below the root fails the check, whatever it holds', () => 
     const dir = tree();
     mkdirSync(join(dir, where, '.claude'), { recursive: true });
     writeFileSync(join(dir, where, '.claude', 'settings.json'), text);
-    assertFails(dir, new RegExp(`${where}/\\.claude/settings\\.json is a settings file below the root`));
+    fails(dir, new RegExp(`${where}/\\.claude/settings\\.json is a settings file below the root`));
   }
+});
+
+test('a settings file below the root fails in any letter case', () => {
+  const dir = tree();
+  modFile(dir, 'docs/.Claude/Settings.json', '{}\n');
+  fails(dir, /docs\/\.Claude\/Settings\.json is a settings file below the root/);
 });
 
 // The walk lists a link to a folder as a file, so a tracked link named .claude
@@ -133,7 +145,10 @@ test('a file or link named .claude, which the walk cannot look through, fails th
   const dir = tree();
   mkdirSync(join(dir, 'docs'));
   writeFileSync(join(dir, 'docs', '.claude'), 'not a folder\n');
-  assertFails(dir, /docs\/\.claude is a file or a link named \.claude/);
+  fails(dir, /docs\/\.claude is a file or a link named \.claude/);
+  // An install that folds case reads this one too.
+  modFile(dir, 'skills/.Claude', 'not a folder\n');
+  fails(dir, /skills\/\.Claude is a file or a link named \.claude/);
 });
 
 test('a flag does not turn a failing check into a passing one', () => {
@@ -151,7 +166,7 @@ test('a flag does not turn a failing check into a passing one', () => {
 test('a settings file that is not JSON fails the check', () => {
   const dir = tree();
   writeSettings(dir, '{ "hooks": ');
-  assertFails(dir, /\.claude\/settings\.json is not JSON/);
+  fails(dir, /\.claude\/settings\.json is not JSON/);
 });
 
 test('a hidden character in the settings file or the guard script fails the check', () => {
@@ -161,7 +176,7 @@ test('a hidden character in the settings file or the guard script fails the chec
   ]) {
     const dir = tree();
     appendFileSync(file(dir), '\n​\n');
-    assertFails(dir, pattern);
+    fails(dir, pattern);
   }
 });
 
@@ -173,11 +188,11 @@ test('a settings file or guard script spelled in another case fails the check', 
   rmSync(join(dir, '.claude'), { recursive: true });
   mkdirSync(join(dir, '.Claude'));
   writeFileSync(join(dir, '.Claude', 'settings.json'), JSON.stringify(GUARD_ENTRY));
-  assertFails(dir, /\.Claude\/settings\.json is \.claude\/settings\.json in another case/);
+  fails(dir, /\.Claude\/settings\.json is \.claude\/settings\.json in another case/);
 
   const other = tree();
   renameSync(guardIn(other), join(other, 'scripts', 'Agent-Check-Guard.mjs'));
-  assertFails(other, /scripts\/Agent-Check-Guard\.mjs is scripts\/agent-check-guard\.mjs in another case/);
+  fails(other, /scripts\/Agent-Check-Guard\.mjs is scripts\/agent-check-guard\.mjs in another case/);
 });
 
 // Codex's and Antigravity's hooks files (GRIM-410), written here from the
@@ -200,11 +215,11 @@ test('a harness hooks file fails the check when it holds anything but its guard 
     for (const text of edits) {
       const dir = tree();
       writeFileSync(join(dir, file), text);
-      assertFails(dir, new RegExp(`${esc(file)} holds more or less than the one guard entry`));
+      fails(dir, new RegExp(`${esc(file)} holds more or less than the one guard entry`));
     }
     const bad = tree();
     writeFileSync(join(bad, file), '{ "hooks": ');
-    assertFails(bad, new RegExp(`${esc(file)} is not JSON`));
+    fails(bad, new RegExp(`${esc(file)} is not JSON`));
   }
 });
 
@@ -212,7 +227,7 @@ test('a root .agents folder with anything beside hooks.json is a place the engin
   const dir = tree();
   mkdirSync(join(dir, '.agents', 'plugins'));
   writeFileSync(join(dir, '.agents', 'plugins', 'marketplace.json'), '{}\n');
-  assertFails(dir, /\.agents\/ at the root is a place the engine loads \(\.agents\)/);
+  fails(dir, /\.agents\/ at the root is a place the engine loads \(\.agents\)/);
 });
 
 test('a harness hooks file below the root fails the check', () => {
@@ -220,7 +235,7 @@ test('a harness hooks file below the root fails the check', () => {
     const dir = tree();
     mkdirSync(join(dir, file, '..'), { recursive: true });
     writeFileSync(join(dir, file), '{}');
-    assertFails(dir, new RegExp(`${esc(file)} is a hooks file below the root`));
+    fails(dir, new RegExp(`${esc(file)} is a hooks file below the root`));
   }
 });
 
@@ -228,7 +243,7 @@ test('a hidden character in a harness hooks file fails the check', () => {
   for (const file of Object.keys(HARNESS_HOOKS)) {
     const dir = tree();
     appendFileSync(join(dir, file), '\n​\n');
-    assertFails(dir, new RegExp(`${esc(file)}:\\d+ holds U\\+200B`));
+    fails(dir, new RegExp(`${esc(file)}:\\d+ holds U\\+200B`));
   }
 });
 
@@ -240,6 +255,6 @@ test('a harness hooks file spelled in another case fails the check', () => {
     rmSync(join(dir, folder), { recursive: true });
     mkdirSync(join(dir, twin, '..'), { recursive: true });
     writeFileSync(join(dir, twin), content);
-    assertFails(dir, new RegExp(`${esc(twin)} is ${esc(file)} in another case`));
+    fails(dir, new RegExp(`${esc(twin)} is ${esc(file)} in another case`));
   }
 });
