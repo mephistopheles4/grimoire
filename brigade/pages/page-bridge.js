@@ -32,8 +32,6 @@
     /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
     takes: true,
     paused: false,
-    /* This copy is the one the service opened in the default browser (GRIM-478). */
-    inBrowser: false,
     /* A press of the open-in-browser icon waits for its answer. */
     opening: false,
     ws: null,
@@ -54,11 +52,6 @@
     var rawHash = String(window.location.hash || '');
     if (rawHash.charAt(0) === '#') rawHash = rawHash.slice(1);
     if (rawHash.indexOf('secret=') === 0) rawHash = rawHash.slice(7);
-    var MARK = '-browser';
-    if (rawHash.slice(-MARK.length) === MARK) {
-      state.inBrowser = true;
-      rawHash = rawHash.slice(0, -MARK.length);
-    }
     state.secret = rawHash;
     if (window.location.hash && window.history && typeof window.history.replaceState === 'function') {
       try {
@@ -121,7 +114,7 @@
     right.appendChild(dot);
 
     var openBtn = null;
-    if (surface === 'browser' && !state.inBrowser) {
+    if (surface === 'browser') {
       openBtn = el('button', 'sp-hosted-btn sp-hosted-btn-icon');
       openBtn.type = 'button';
       openBtn.title = 'Open in your browser';

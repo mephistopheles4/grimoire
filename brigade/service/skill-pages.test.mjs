@@ -461,8 +461,8 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   const popoutRes = await ext.callTool('skill_page_sync', codexLead, { op: 'popout', pageId, state: { popped: 1 } }, new AbortController().signal, codexPageMeta);
   assert.equal(popoutRes.structuredContent.poppedOut, true);
   assert.equal(openedUrls.length, 1);
-  const [popBase, popSecret] = openedUrls[0].replace(/-browser$/, '').split('#');
-  assert.match(openedUrls[0], /-browser$/, 'the copy for the default browser is marked');
+  const [popBase, popSecret] = openedUrls[0].split('#');
+  assert.match(popSecret, /^[0-9a-f]{64}$/, 'the link holds the secret and nothing after it');
   const popPort = Number(new URL(popBase).port);
   const popWs = await openWs(`ws://127.0.0.1:${popPort}/ws`, { Origin: `http://127.0.0.1:${popPort}` });
   const popHelloP = nextMessage(popWs);
