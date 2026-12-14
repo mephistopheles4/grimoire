@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { rmSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, run } from './helpers.mjs';
-import { tree, readJson, writeJson, assertPasses, assertFails } from './check-fixture.mjs';
+import { allowancesName, tree, readJson, writeJson, fixtureMd, listing, modFile, importLine, assertPasses, assertFails } from './check-fixture.mjs';
 
 test('the real repository passes its own check', () => {
   const r = run(check);
@@ -17,6 +17,36 @@ test('the real repository passes its own check', () => {
 
 test('an untouched copy of the tree passes', () => {
   assertPasses(tree({ renderers: true }));
+});
+
+// The tests of a rule that only reads files call it directly (GRIM-493), so a rule that the script no longer runs would
+// pass them all. This one start holds that it runs each: one break for each rule, and a line for each. Rule 7's is in
+// check-baselines.test.mjs.
+test('the script runs each rule whose tests call it directly', () => {
+  const dir = tree();
+  appendFileSync(fixtureMd(dir), '\nSee ~/.claude/skills/ for the file.\n\n```\nbare\n```\n');
+  modFile(dir, 'skills/unsealed-fixture/notes.md', `a${String.fromCodePoint(0x200b)}b\n`);
+  modFile(dir, 'package.json', '{}\n');
+  const m = readJson(listing(dir));
+  m.plugins[0].version = '9.9.9';
+  writeJson(listing(dir), m);
+  modFile(dir, 'brigade/extra.ts', importLine('{ y }', '/opt/lib/m.ts'));
+  modFile(dir, 'skills/unsealed-fixture/agents/openai.yaml', 'x\n');
+  modFile(dir, 'docs/.claude/settings.json', '{}\n');
+  const allowance = readJson(join(dir, allowancesName));
+  writeJson(join(dir, allowancesName), { ...allowance, version: 2 });
+  const r = assertFails(dir, /failure\(s\)/);
+  for (const line of [
+    /^  - skills\/unsealed-fixture\/SKILL\.md:\d+ holds a fixed path/m,
+    /^  - skills\/unsealed-fixture\/notes\.md:1 holds U\+200B/m,
+    /^  - skills\/unsealed-fixture\/SKILL\.md:\d+ opens a code fence with no language/m,
+    /^  - package\.json: a dependency manifest or lockfile/m,
+    /^  - marketplace\.json "grimoire": drop "version"/m,
+    /^  - brigade\/extra\.ts:1 imports "\/opt\/lib\/m\.ts", an absolute path/m,
+    /^  - skills\/unsealed-fixture\/agents\/openai\.yaml is a file Codex reads/m,
+    /^  - docs\/\.claude\/settings\.json is a settings file below the root/m,
+    /^  - \.skillspector-allowances\.json.*"version" must be 1/m,
+  ]) assert.match(r.stderr, line);
 });
 
 test('a copy with no git history says the version check skipped', () => {

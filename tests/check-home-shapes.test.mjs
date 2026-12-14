@@ -1,12 +1,15 @@
 // Tests of rule 2 of scripts/check.mjs, the fixed-path rule, one per shape a
-// home path takes. Each case runs the whole check, so they sit in a file of
-// their own, which node --test runs in parallel with the others. How the
+// home path takes. How the
 // check prints what it found is in check-home-paths.test.mjs.
 
 import { test } from 'node:test';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, fixtureMd, assertFails } from './check-fixture.mjs';
+import { tree, fixtureMd, calls } from './check-fixture.mjs';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { fails } = calls(fixedPathProblems);
 // The shapes a fixed home path takes in code, in Git Bash and on a Mac, which
 // the original three patterns missed. `someone` is the account in every one,
 // so no real name enters this file. A `.js` line goes into eagle-eye's lib/,
@@ -38,10 +41,10 @@ for (const [kind, what, text] of shapes) {
     const dir = tree();
     if (kind === 'js') {
       appendFileSync(jsFile(dir), `\nconst where = ${text};\n`);
-      assertFails(dir, /lib\/eagle-eye\.js:\d+ holds a fixed path/);
+      fails(dir, /lib\/eagle-eye\.js:\d+ holds a fixed path/);
     } else {
       appendFileSync(fixtureMd(dir), `\nOpen ${text} first.\n`);
-      assertFails(dir, /unsealed-fixture\/SKILL\.md:\d+ holds a fixed path/);
+      fails(dir, /unsealed-fixture\/SKILL\.md:\d+ holds a fixed path/);
     }
   });
 }

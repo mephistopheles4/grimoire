@@ -1,7 +1,7 @@
 // scripts/check.mjs is the whole contract, so it is the thing most worth
 // testing. A gate that silently does nothing reads as a gate that passed.
 //
-// The tests of a rule that is a module of its own call that module (`baselineTree` below). All others start the script.
+// The tests of a rule that is a module of its own call that module (`calls` below). All others start the script.
 //
 // Each of those copies the parts of the tree the check reads into a temporary
 // directory, breaks exactly one thing, and asserts the check says so. Or it
@@ -32,6 +32,7 @@ import { root, run } from './helpers.mjs';
 import { HANG_MS } from '../brigade/service/wait.mjs';
 import { baselineProblems } from '../scripts/lib/baselines.mjs';
 import { ARTIFACTS } from '../scripts/lib/registry.mjs';
+import { walk } from '../scripts/lib/tree.mjs';
 
 // The engine writes its own type declarations into .claude-plugin/types/ at
 // every load of the mod from a checkout. They are ignored, not this tree's, and
@@ -118,14 +119,25 @@ export function baselineTree() {
   return dir;
 }
 
-export const baselinesPass = dir => assert.deepEqual(baselineProblems(dir), []);
-
-// Returns every problem as one text, for a test that checks more than one thing of it.
-export function baselinesFail(dir, pattern) {
-  const said = baselineProblems(dir).join('\n');
-  assert.match(said, pattern);
-  return said;
+// The two assertions of a test that calls rules of the check, with no start of the script: the rules find nothing in the
+// copy, or they find a problem that matches. `fails` returns every problem as one text, a dash before each as the script prints them, for a test that checks more than
+// one thing of it. That the script runs each of these rules is held by one test in check-tree.test.mjs.
+export function calls(...rules) {
+  const said = dir => {
+    const { files } = walk(dir);
+    return rules.flatMap(rule => rule(dir, files));
+  };
+  return {
+    passes: dir => assert.deepEqual(said(dir), []),
+    fails(dir, pattern) {
+      const text = said(dir).map(p => `- ${p}`).join('\n');
+      assert.match(text, pattern);
+      return text;
+    },
+  };
 }
+
+export const { passes: baselinesPass, fails: baselinesFail } = calls(baselineProblems);
 
 export const checkIn = dir => join(dir, 'scripts', 'check.mjs');
 

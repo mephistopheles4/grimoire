@@ -11,7 +11,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, manifest, readJson, writeJson, assertPasses, assertFails, modFile, importLine } from './check-fixture.mjs';
+import { tree, manifest, readJson, writeJson, modFile, importLine, calls } from './check-fixture.mjs';
+import { loadSurfaceProblems } from '../scripts/lib/load-surface.mjs';
+import { modCodeProblems } from '../scripts/lib/mod-code.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { passes, fails } = calls(modCodeProblems);
 
 // A small mod of the layout the plugin ships, which is the one the mods
 // reference documents: hooks/hooks.json at the plugin's root names a module in
@@ -28,7 +33,7 @@ function withMod(dir, { hooks, types = './brigade/types/index.d.ts' } = {}) {
 }
 
 test('the documented layout passes: hooks/hooks.json naming a module in brigade/', () => {
-  assertPasses(withMod(tree()));
+  passes(withMod(tree()));
 });
 
 test('a hooks/hooks.json naming a module outside the mod fails, naming the module', () => {
@@ -37,39 +42,40 @@ test('a hooks/hooks.json naming a module outside the mod fails, naming the modul
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '{ "modules": ["../lib/m.tsx"] }\n');
   modFile(dir, 'lib/m.tsx', 'export const register = () => {};\n');
-  assertFails(dir, /hooks\/hooks\.json names the module "\.\.\/lib\/m\.tsx", which is lib\/m\.tsx — outside the mod's folders/);
+  fails(dir, /hooks\/hooks\.json names the module "\.\.\/lib\/m\.tsx", which is lib\/m\.tsx — outside the mod's folders/);
 });
 
 test('a module path that climbs with backslashes is read the same way', () => {
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '{ "modules": ["..\\\\lib\\\\m.tsx"] }\n');
   modFile(dir, 'lib/m.tsx', 'export const register = () => {};\n');
-  assertFails(dir, /hooks\/hooks\.json names the module .* which is lib\/m\.tsx — outside the mod's folders/);
+  fails(dir, /hooks\/hooks\.json names the module .* which is lib\/m\.tsx — outside the mod's folders/);
 });
 
 test('an absolute module path fails, because no install route puts the plugin there', () => {
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '{ "modules": ["/opt/m.tsx"] }\n');
-  assertFails(dir, /hooks\/hooks\.json names the module "\/opt\/m\.tsx", an absolute path/);
+  fails(dir, /hooks\/hooks\.json names the module "\/opt\/m\.tsx", an absolute path/);
 });
 
 test('a module the hooks file names and the tree does not hold fails', () => {
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '{ "modules": ["../brigade/gone.tsx"] }\n');
-  assertFails(dir, /hooks\/hooks\.json names the module "\.\.\/brigade\/gone\.tsx", and brigade\/gone\.tsx is not there/);
+  fails(dir, /hooks\/hooks\.json names the module "\.\.\/brigade\/gone\.tsx", and brigade\/gone\.tsx is not there/);
 });
 
 test('a manifest "hooks" key naming a file outside the mod fails', () => {
   const dir = withMod(tree(), { hooks: './lib/hooks.json' });
   modFile(dir, 'lib/hooks.json', '{ "modules": ["./m.tsx"] }\n');
   modFile(dir, 'lib/m.tsx', 'export const register = () => {};\n');
-  assertFails(dir, /plugin\.json "hooks" names "\.\/lib\/hooks\.json", which is lib\/hooks\.json — outside the mod's folders/);
+  fails(dir, /plugin\.json "hooks" names "\.\/lib\/hooks\.json", which is lib\/hooks\.json — outside the mod's folders/);
 });
 
 test('a manifest "hooks" key naming a hooks file inside the mod passes', () => {
   const dir = withMod(tree(), { hooks: './brigade/hooks.json' });
   modFile(dir, 'brigade/hooks.json', '{ "modules": ["./register.tsx"] }\n');
-  assertPasses(dir);
+  // Rule 6c has to let the key in too.
+  calls(modCodeProblems, loadSurfaceProblems).passes(dir);
 });
 
 test('a manifest "hooks" list is read entry by entry', () => {
@@ -78,12 +84,12 @@ test('a manifest "hooks" list is read entry by entry', () => {
   const dir = withMod(tree(), { hooks: ['./lib/hooks.json', './brigade/hooks.json'] });
   modFile(dir, 'brigade/hooks.json', '{ "modules": ["./register.tsx"] }\n');
   modFile(dir, 'lib/hooks.json', '{ "modules": [] }\n');
-  assertFails(dir, /plugin\.json "hooks" names "\.\/lib\/hooks\.json", which is lib\/hooks\.json — outside the mod's folders/);
+  fails(dir, /plugin\.json "hooks" names "\.\/lib\/hooks\.json", which is lib\/hooks\.json — outside the mod's folders/);
 });
 
 test('a manifest "hooks" value that is not a path fails, because the check cannot read where it leads', () => {
   const dir = withMod(tree(), { hooks: { SessionStart: [] } });
-  assertFails(dir, /plugin\.json "hooks" is not a path or a list of paths/);
+  fails(dir, /plugin\.json "hooks" is not a path or a list of paths/);
 });
 
 test('a hooks file holding anything but "modules" fails, because a command hook runs code no rule reads', () => {
@@ -93,19 +99,19 @@ test('a hooks file holding anything but "modules" fails, because a command hook 
     'hooks/hooks.json',
     '{ "modules": ["../brigade/register.tsx"], "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "node x.js" }] }] } }\n',
   );
-  assertFails(dir, /hooks\/hooks\.json holds "hooks" — the check reads only "modules"/);
+  fails(dir, /hooks\/hooks\.json holds "hooks" — the check reads only "modules"/);
 });
 
 test('a hooks file that is not JSON fails, naming it', () => {
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '{ modules: [ ../brigade/register.tsx ] }\n');
-  assertFails(dir, /hooks\/hooks\.json is not JSON/);
+  fails(dir, /hooks\/hooks\.json is not JSON/);
 });
 
 test('a manifest "types" key naming a file outside the mod fails', () => {
   const dir = withMod(tree(), { types: './lib/index.d.ts' });
   modFile(dir, 'lib/index.d.ts', 'export {};\n');
-  assertFails(dir, /plugin\.json "types" names "\.\/lib\/index\.d\.ts", which is lib\/index\.d\.ts — outside the mod's folders/);
+  fails(dir, /plugin\.json "types" names "\.\/lib\/index\.d\.ts", which is lib\/index\.d\.ts — outside the mod's folders/);
 });
 
 test('a relative import from the mod out of its folders fails, naming the file', () => {
@@ -113,45 +119,44 @@ test('a relative import from the mod out of its folders fails, naming the file',
   // one it reaches. A climb out of the mod's folders is code no rule reads.
   const dir = withMod(tree());
   modFile(dir, 'brigade/register.tsx', importLine('{ x }', '../scripts/lib/tree.mjs'));
-  assertFails(dir, /brigade\/register\.tsx:1 imports "\.\.\/scripts\/lib\/tree\.mjs", which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
+  fails(dir, /brigade\/register\.tsx:1 imports "\.\.\/scripts\/lib\/tree\.mjs", which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
 });
 
 test('a relative import between the two mod folders passes', () => {
   const dir = withMod(tree());
   modFile(dir, 'brigade/register.tsx', importLine('{ x }', '../hooks/shared.ts'));
   modFile(dir, 'hooks/shared.ts', 'export const x = 1;\n');
-  const r = assertPasses(dir);
-  assert.doesNotMatch(r.stderr, /outside the mod's folders/);
+  passes(dir);
 });
 
 test('a manifest-named hooks file inside the mod has its modules read too', () => {
   const dir = withMod(tree(), { hooks: './brigade/hooks.json' });
   modFile(dir, 'brigade/hooks.json', '{ "modules": ["../lib/m.tsx"] }\n');
   modFile(dir, 'lib/m.tsx', 'export const register = () => {};\n');
-  assertFails(dir, /brigade\/hooks\.json names the module "\.\.\/lib\/m\.tsx", which is lib\/m\.tsx — outside the mod's folders/);
+  fails(dir, /brigade\/hooks\.json names the module "\.\.\/lib\/m\.tsx", which is lib\/m\.tsx — outside the mod's folders/);
 });
 
 test('a hooks file that is JSON but not an object fails', () => {
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '["../brigade/register.tsx"]\n');
-  assertFails(dir, /hooks\/hooks\.json is not a JSON object with a "modules" list/);
+  fails(dir, /hooks\/hooks\.json is not a JSON object with a "modules" list/);
 });
 
 test('a "modules" value that is not a list of paths fails', () => {
   const dir = withMod(tree());
   modFile(dir, 'hooks/hooks.json', '{ "modules": "../brigade/register.tsx" }\n');
-  assertFails(dir, /hooks\/hooks\.json "modules" is not a list of paths/);
+  fails(dir, /hooks\/hooks\.json "modules" is not a list of paths/);
 });
 
 test('a manifest "types" value that is not a path fails', () => {
   const dir = withMod(tree(), { types: ['./brigade/types/index.d.ts'] });
-  assertFails(dir, /plugin\.json "types" is not a path/);
+  fails(dir, /plugin\.json "types" is not a path/);
 });
 
 test('a relative import that climbs out of the repository fails', () => {
   const dir = withMod(tree());
   modFile(dir, 'brigade/register.tsx', importLine('{ x }', '../../elsewhere/m.ts'));
-  assertFails(dir, /brigade\/register\.tsx:1 imports "\.\.\/\.\.\/elsewhere\/m\.ts", a path out of the repository/);
+  fails(dir, /brigade\/register\.tsx:1 imports "\.\.\/\.\.\/elsewhere\/m\.ts", a path out of the repository/);
 });
 
 // Three ways to write an import that the line patterns of the dependency rule
@@ -165,14 +170,14 @@ for (const [name, text, line] of [
   test(`a relative import out of the mod ${name} fails`, () => {
     const dir = withMod(tree());
     modFile(dir, 'brigade/extra.ts', text);
-    assertFails(dir, new RegExp(`brigade/extra\\.ts:${line} imports "\\.\\./scripts/lib/tree\\.mjs", which is scripts/lib/tree\\.mjs — outside the mod's folders`));
+    fails(dir, new RegExp(`brigade/extra\\.ts:${line} imports "\\.\\./scripts/lib/tree\\.mjs", which is scripts/lib/tree\\.mjs — outside the mod's folders`));
   });
 }
 
 test('an absolute import path in the mod fails', () => {
   const dir = withMod(tree());
   modFile(dir, 'brigade/extra.ts', importLine('{ y }', '/opt/lib/m.ts'));
-  assertFails(dir, /brigade\/extra\.ts:1 imports "\/opt\/lib\/m\.ts", an absolute path/);
+  fails(dir, /brigade\/extra\.ts:1 imports "\/opt\/lib\/m\.ts", an absolute path/);
 });
 
 test('a mod folder spelled in another case fails, because an install that folds case loads it', () => {
@@ -181,17 +186,31 @@ test('a mod folder spelled in another case fails, because an install that folds 
   // It names the real module, so on a disk that folds case, where the check
   // also reads it as hooks/hooks.json, nothing but the case rule fires.
   modFile(dir, 'Hooks/hooks.json', '{ "modules": ["../brigade/register.tsx"] }\n');
-  assertFails(dir, /Hooks\/ at the root is hooks\/ in another case/);
+  fails(dir, /Hooks\/ at the root is hooks\/ in another case/);
 });
 test('a relative import written with backslashes is read the same way', () => {
   const dir = withMod(tree());
   modFile(dir, 'brigade/extra.ts', `import { y } from ${q}..\\\\scripts\\\\lib\\\\tree.mjs${q};\n`);
-  assertFails(dir, /brigade\/extra\.ts:1 imports .*, which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
+  fails(dir, /brigade\/extra\.ts:1 imports .*, which is scripts\/lib\/tree\.mjs — outside the mod's folders/);
 });
 
 test('the hooks file spelled in another case fails, because an install that folds case loads it', () => {
   const dir = withMod(tree());
   rmSync(join(dir, 'hooks', 'hooks.json'));
   modFile(dir, 'hooks/Hooks.json', '{ "modules": ["../brigade/register.tsx"] }\n');
-  assertFails(dir, /hooks\/Hooks\.json is hooks\/hooks\.json in another case/);
+  fails(dir, /hooks\/Hooks\.json is hooks\/hooks\.json in another case/);
+});
+// A string that a person could have pasted: a home path, and an escape that a terminal obeys.
+const PASTED = '/home/zq-acct/x\u001b[31m';
+const isClean = said => assert.doesNotMatch(said, /zq-acct|\u001b/);
+
+test('every path and key the rule prints is masked and escaped', () => {
+  const dir = withMod(tree(), { types: PASTED });
+  writeJson(join(dir, 'hooks', 'hooks.json'), { modules: [PASTED, `..${PASTED}`, `.${PASTED}`], [PASTED]: 1 });
+  modFile(dir, 'brigade/extra.ts', `const a = [${q}..${PASTED}${q}, ${q}../..${PASTED}${q}];\n`);
+  const said = fails(dir, /"types" names "\/home\/<name>[^\n]*an absolute path/);
+  for (const line of [/the module "\/home\/<name>[^\n]*an absolute path/, /the module "\.\.\/home\/<name>[^\n]*outside the mod's folders/, /the module "\.\/home\/<name>[^\n]*is not there/, /hooks\.json holds "\/home\/<name>/, /extra\.ts:1 imports "\.\.\/home\/<name>[^\n]*outside the mod's folders/, /extra\.ts:1 imports "\.\.\/\.\.\/home\/<name>[^\n]*out of the repository/]) assert.match(said, line);
+  isClean(said);
+  modFile(dir, 'hooks/hooks.json', '/home/zq-acct/x');
+  isClean(fails(dir, /hooks\/hooks\.json is not JSON/));
 });

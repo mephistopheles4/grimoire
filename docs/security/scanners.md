@@ -322,7 +322,7 @@ that file. `eagle-eye`'s `AR2` and `PE3` also carry an exact `message`, the
 words the scanner matched, so a finding of either rule that matches other words
 in those files is reported too. A new line that uses the same words passes the
 scan, and review holds it. The rule for what a skill
-entry may add is in `scripts/check.mjs`, rule 7: where the root names no `file`
+entry may add is in `scripts/lib/baselines.mjs`, rule 7 of the check: where the root names no `file`
 or `message`, the skill may name an exact one; where the root names one, the
 skill names the same.
 
