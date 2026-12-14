@@ -1241,14 +1241,15 @@ test('630 C6b: a field over its limit, or more than six options, is the only thi
   assert.doesNotMatch(mapped({ work: lng(301) }).error, new RegExp(lng(20)), 'no value is echoed');
 });
 
-test('630 C6: a wait sent as "true", "yes" or 1 is a wait, and a long options list is read in bounded time', () => {
+test('630 C6: a wait sent as "true", "yes" or 1 is a wait, and a long options list is read a bounded number of times', () => {
   for (const w of ['true', 'TRUE', 'yes', ' 1 ', 1]) assert.equal(mapInput({ ...input(), waiting: w }).waiting, true, String(w));
   for (const w of [false, 'false', 'no', 0, undefined]) assert.equal(mapInput({ ...input(), waiting: w }).waiting, false, String(w));
-  const t = Date.now();
-  const r = mapped({ options: Array.from({ length: 200000 }, (_, i) => `o${i}`), pick: 'o0' });
+  const given = Array.from({ length: 200000 }, (_, i) => `o${i}`);
+  let reads = 0;
+  const options = new Proxy(given, { get: (list, at, proxy) => (reads++, Reflect.get(list, at, proxy)) });
+  const r = mapped({ options, pick: 'o0' });
   assert.match(r.error, /^options is not a list of 1 to 6 items/);
-  // wall-clock: the cost of reading 200,000 options is the claim, and it has no event to wait for.
-  assert.ok(Date.now() - t < 2000);
+  assert.ok(reads > given.length && reads < 10 * given.length, `${reads} reads of ${given.length} options: a few for each, and none for each pair`);
 });
 
 test('630 C6b: no option is dropped unread: 100 copies of one option then six more are seven distinct options, refused; plain duplicates still merge', () => {

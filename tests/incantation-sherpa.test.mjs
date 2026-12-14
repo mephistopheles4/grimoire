@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { isEngine, loadEngine } from '../skills/incantation/scripts/engines/index.mjs';
 import { makeEngine, normalizeSpeech } from '../skills/incantation/scripts/engines/sherpa.mjs';
 import { SETTINGS_DEFAULTS, isProfile, parseSettings, ensureState } from '../skills/incantation/scripts/lib.mjs';
+import { HANG_MS, byNow } from './incantation-listen-fixture.mjs';
 import { PARTS, platformKey, pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 
 const KEY = platformKey(process.platform, process.arch);
@@ -299,7 +300,7 @@ test('phonon-worker.py runtime loop normalizes spoken text and short-circuits em
   const workerPath = join(here, '..', 'skills', 'incantation', 'scripts', 'engines', 'phonon-worker.py');
   const py = ['python3', 'python'].find(cmd => {
     try {
-      return execFileSync(cmd, ['--version'], { stdio: 'pipe', timeout: 5000 }) !== null;
+      return execFileSync(cmd, ['--version'], { stdio: 'pipe', timeout: HANG_MS }) !== null;
     } catch {
       return false;
     }
@@ -356,7 +357,7 @@ test('phonon-worker.py runtime loop normalizes spoken text and short-circuits em
     'assert fn(123) == ""',
     'print("ok")',
   ].join('\n');
-  const out = execFileSync(py, ['-c', runner], { encoding: 'utf8', timeout: 5000 });
+  const out = execFileSync(py, ['-c', runner], { encoding: 'utf8', timeout: HANG_MS });
   assert.equal(out.trim(), 'ok');
 });
 
@@ -474,9 +475,8 @@ test('incantation C60: a failed turn or a dead worker resolves to null, warm wai
     engine.close();
     const never = make({ ready: false });
     const warm = never.warm();
-    // wall-clock: proves absence — warm() stays pending while worker never sends ready.
-    const late = Promise.race([warm.then(() => 'warm', () => 'failed'), new Promise(r => setTimeout(() => r('waiting'), 50))]);
-    assert.equal(await late, 'waiting', 'warm waits for ready; the listener times it out with warmMs');
+    // The workers say nothing more, so a warm that did not wait for ready would have come by now.
+    assert.equal(await byNow(warm.then(() => 'warm', () => 'failed')), 'pending', 'warm waits for ready; the listener times it out with warmMs');
     never.close();
   } finally {
     f.remove();
@@ -499,7 +499,7 @@ test('incantation C59: health with Cohere checks Cohere\'s files, not Parakeet\'
   }
 });
 
-const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0);
+const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'], { timeout: HANG_MS }).status === 0);
 test('incantation C61: the worker\'s decode loop takes the language from the slot, feeds it, and decodes to the end', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
   const worker = fileURLToPath(new URL('../skills/incantation/scripts/engines/cohere-worker.py', import.meta.url));
   const r = spawnSync(python, ['-I', fileURLToPath(new URL('./incantation-cohere-worker.py', import.meta.url)), worker], { encoding: 'utf8', timeout: 60_000 });

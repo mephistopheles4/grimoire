@@ -5,7 +5,7 @@
 
 import { after, beforeEach, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ import { installFakes } from './fake-language-server.mjs';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mjs';
+import { until } from './wait.mjs';
 import { CODE_REFUSALS, REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -70,7 +71,7 @@ const test = (name, run) =>
       MOVED.forEach((one, at) => (before[at] === undefined ? delete process.env[one] : (process.env[one] = before[at])));
     }
   });
-const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { encoding: 'utf8' });
+const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: 60_000, encoding: 'utf8' });
 
 /** A worktree of a main checkout, as git makes it. */
 function worktreeOf(main, name) {
@@ -137,7 +138,7 @@ test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file
   }
 });
 
-test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async () => {
+test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async t => {
   await serve();
   const other = checkout(join(work, `other-${count}`));
   write(other, TS);
@@ -165,7 +166,12 @@ test('claim 32: a chat whose client names its folders gets a short path from the
   // A client that says it can name its folders and then does not gets the refusal of today.
   const silent = await connect(at, { folder: work });
   await silent.ask('initialize', ROOTS);
-  assert.equal(await silent.call('code_diagnostics', { file: 'a.ts' }), `Refused: ${CODE_REFUSALS.fullPath}.`);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const said = silent.call('code_diagnostics', { file: 'a.ts' });
+  await until(() => silent.lines.some(line => line.method === 'roots/list'), 'the client is asked for its folders');
+  t.mock.timers.tick(2000);
+  assert.equal(await said, `Refused: ${CODE_REFUSALS.fullPath}.`);
+  t.mock.timers.reset();
 });
 
 test('claim 33: two folders of a chat that each hold a different file by one short path get a refusal that asks for the full one', async () => {
@@ -299,13 +305,9 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
   if (!WINDOWS) {
     const pipe = join(planted, '.git');
     rmSync(pipe);
-    execFileSync('mkfifo', [pipe]);
-    const writer = spawn('sh', ['-c', 'sleep 5; : > "$0"', pipe], { stdio: 'ignore' });
-    const from = Date.now();
+    execFileSync('mkfifo', [pipe], { timeout: 60_000 });
+    // Nobody ever writes to this one, so an answer is the proof that none was waited for.
     assert.equal(await rename(lead, planted, ofChat(A)), untrusted(planted));
-    // wall-clock: the pipe's writer comes after 5 seconds, so a read that waited for it takes longer than this.
-    assert.ok(Date.now() - from < 4000);
-    writer.kill();
   }
 
   // Git writes both ways in short form when it is told to.

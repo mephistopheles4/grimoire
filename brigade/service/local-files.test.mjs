@@ -78,7 +78,7 @@ async function makeCalls(fs, named, { execFileSync, Worker, join }, folder, form
   fs.writeFileSync(own, path);
   const local = [named.readFileSync(own, 'utf8') === path, fs.readFileSync(Buffer.from(own), 'utf8') === path, fs.realpathSync.native(own) === fs.realpathSync(own), (await fs.promises.readFile(own, 'utf8')) === path, named.existsSync(process.platform === 'win32' ? `\\\\?\\${own}` : own)];
   const ask = `JSON.stringify([require("node:fs").existsSync(${JSON.stringify(path)}), globalThis.reached])`;
-  const child = JSON.parse(execFileSync(process.execPath, ['-p', ask], { encoding: 'utf8' }));
+  const child = JSON.parse(execFileSync(process.execPath, ['-p', ask], { encoding: 'utf8', timeout: 60_000 }));
   const thread = JSON.parse(await new Promise((answered, failed) => new Worker(`require("node:worker_threads").parentPort.postMessage(${ask})`, { eval: true }).on('message', answered).on('error', failed)));
   process.stdout.write(JSON.stringify({ reached: [...new Set(globalThis.reached)], tried: tried.size, nothing, local, child, thread }), () => process.exit(0));
 }
@@ -95,7 +95,7 @@ test('claim 6: with the module, the file calls of a process, of one it starts an
 await (${makeCalls})(fs, named, { execFileSync, Worker, join }, process.argv[2], [...forms, Buffer.from(forms[0]), new URL('file:${WINDOWS ? '' : '//'}//other-machine/share/x')])\n`,
   );
   const recorder = `--require=${JSON.stringify(join(folder, 'record.cjs'))}`;
-  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, [join(folder, 'calls.mjs'), folder], { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 }));
+  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, [join(folder, 'calls.mjs'), folder], { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 }));
 
   const seen = run(onLocalFiles({ NODE_OPTIONS: recorder }).NODE_OPTIONS);
   assert.deepEqual(seen.reached, []);
@@ -123,7 +123,7 @@ require('node:module').syncBuiltinESMExports()`,
   );
   const ask = `const fs = require('node:fs'), path = process.argv[1]
 fs.realpath.native(path, (_, late) => fs.promises.realpath(path).then(soon => console.log(JSON.stringify([fs.realpathSync.native(path), late, soon]))))`;
-  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, ['-e', ask, drive], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS } }));
+  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, ['-e', ask, drive], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, NODE_OPTIONS } }));
   const onDrive = `--require=${JSON.stringify(drive)}`;
   assert.deepEqual(run(onLocalFiles({ NODE_OPTIONS: onDrive }).NODE_OPTIONS), Array(3).fill(drive));
 });

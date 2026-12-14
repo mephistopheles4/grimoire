@@ -14,7 +14,7 @@ import { installFakes, plantTypescript, PROGRAM } from './fake-language-server.m
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, request, standIn } from './stand-in.mjs';
-import { until as wait } from './wait.mjs';
+import { HANG_MS, until as wait } from './wait.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const CLAUDE = 'claude-code';
@@ -79,7 +79,7 @@ const runs = pid => {
     return false;
   }
 };
-const waitFor = holds => wait(holds, 'condition holds', 20000);
+const waitFor = holds => wait(holds, 'condition holds');
 
 /** A lead or a member whose client gives itself this name, launched in `folder`. */
 async function session(name, folder = repo, capabilities = {}) {
@@ -145,7 +145,7 @@ test("claim 12: the TypeScript is the nearest one from the project up to the che
 
 test("claim 12: a Claude Code member and a worktree of a trusted checkout get the project's own too", async () => {
   const harness = await serve();
-  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]);
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
   git('commit', '--quiet', '--allow-empty', '-m', 'x');
   git('worktree', 'add', '--quiet', '-b', 'wt', join(work, `wt-${count}`));
   const worktree = realpathSync.native(join(work, `wt-${count}`));
@@ -205,7 +205,7 @@ test("claim 13: no TypeScript of a checkout that Claude Code's list does not nam
 
 test("claim 13: on macOS and Linux, none runs for a caller whose settings turn Claude Code's sandbox on, or can't be read", async () => {
   await serve();
-  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]);
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
   git('commit', '--quiet', '--allow-empty', '-m', 'x');
   const worktree = join(work, `wt-${count}`);
   git('worktree', 'add', '--quiet', '-b', 'wt', worktree);
@@ -310,15 +310,21 @@ test("claim 17: after an upgrade the new one answers and the old one ends, and t
   assert.ok(runs(pids[1]) && runs(pids[3]));
 });
 
-test("claim 18: a project's own version 7 ends after its short time with no call, and the others stay", async () => {
+test("claim 18: a project's own version 7 ends after its short time with no call, and the others stay", async t => {
   assert.equal(DEFAULTS.nativeServerIdleMs, 2 * 60000);
-  await serve({ nativeServerIdleMs: 350 });
+  // Before the service starts: a mocked clearTimeout leaves a real timer set, and the idle one would keep this program for ten minutes.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await serve();
   trust(repo);
   const lead = await session(CLAUDE);
   plant('7.0.2');
   await look(await session('another'));
   await look(lead);
   const [six, seven] = started().map(({ pid }) => pid);
+  t.mock.timers.tick(DEFAULTS.nativeServerIdleMs - 1);
+  assert.equal(await look(lead).then(answer => /\(7\)$/.test(answer)), true);
+  assert.equal(started().length, 2, 'it was still there');
+  t.mock.timers.tick(DEFAULTS.nativeServerIdleMs);
   await waitFor(() => !runs(seven));
   assert.ok(runs(six));
   assert.match(await look(lead), /\(7\)$/);

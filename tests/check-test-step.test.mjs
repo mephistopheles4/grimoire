@@ -2,6 +2,8 @@
 // every case copies the tree, is in check-fixture.mjs.
 
 import { test } from 'node:test';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -58,17 +60,17 @@ test('a tree with no tests directory says so instead of failing', () => {
   assert.match(r.stdout, /no tests\//);
 });
 
-test('GRIM-468: run() fails fast when a child script outlasts its timeout', () => {
-  const dir = tree();
-  const sleeper = join(dir, 'sleep.mjs');
-  writeFileSync(sleeper, 'setTimeout(() => {}, 10_000);\n');
-  const started = Date.now();
-  assert.throws(
-    () => run(sleeper, [], { cwd: dir, timeout: 250 }),
-    /timed out after 250ms/,
-  );
-  // wall-clock: the real timeout, 250 ms here, ends a real child that would run for 10 s.
-  assert.ok(Date.now() - started < 5_000, 'timeout should fail fast rather than waiting for the child');
+test('GRIM-468: run() fails fast when a child script outlasts its timeout', t => {
+  // What Node answers when it has ended a child at its timeout.
+  const spawned = t.mock.method(childProcess, 'spawnSync', () => ({ error: Object.assign(new Error('spawnSync node ETIMEDOUT'), { code: 'ETIMEDOUT' }) }));
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => run('any.mjs'), /timed out after 60000ms/);
+  } finally {
+    spawned.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(spawned.mock.calls[0].arguments[2].timeout, 60_000, 'every child has a timeout');
 });
 
 test('GRIM-373: GRIMOIRE_TEST_CONCURRENCY runs the test step cleanly', () => {

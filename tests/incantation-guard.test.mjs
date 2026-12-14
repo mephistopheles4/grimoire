@@ -11,6 +11,7 @@ import { join, posix, win32 } from 'node:path';
 import { LINES, runGuard } from '../skills/incantation/scripts/guard.mjs';
 import { ensureState, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
+import { HANG_MS } from '../brigade/service/wait.mjs';
 import { platformKey, pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 
 const win = process.platform === 'win32';
@@ -159,7 +160,7 @@ test('the command line exits 1 on a failed check, and prints only its fixed line
   const home = mkdtempSync(join(tmpdir(), 'incantation-guard-cli-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const GUARD = fileURLToPath(new URL('../skills/incantation/scripts/guard.mjs', import.meta.url));
-  const r = await new Promise(res => execFile(process.execPath, [GUARD], { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: '' }, encoding: 'utf8', timeout: 15_000 }, (e, stdout) => res({ code: e ? e.code : 0, stdout })));
+  const r = await new Promise(res => execFile(process.execPath, [GUARD], { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: '' }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res({ code: e ? e.code : 0, stdout })));
   assert.equal(r.code, 1);
   assert.ok(Object.values(LINES).includes(r.stdout.trimEnd()), r.stdout);
 });

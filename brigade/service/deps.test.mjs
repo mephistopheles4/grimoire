@@ -26,7 +26,11 @@ import { startService } from './service.ts';
 import { runShim } from './shim.ts';
 import { connect } from './stand-in.mjs';
 import { openMcpConnection } from './tools.ts';
+import { HANG_MS } from './wait.mjs';
 import { BrigadeTransport } from './wire.ts';
+
+/** The shim's limits, none of which a test here may meet. */
+const NO_LIMITS = { greetingMs: 10 * HANG_MS, startAgainMs: 10 * HANG_MS, patienceMs: 10 * HANG_MS, prepareMs: 10 * HANG_MS };
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbd-')));
@@ -519,10 +523,7 @@ test('cold-start preparing handshake prevents duplicate launches, ignores closed
     version: '0.0.1',
     input,
     output,
-    greetingMs: 500,
-    startAgainMs: 500,
-    patienceMs: 2000,
-    prepareMs: 10000,
+    ...NO_LIMITS,
     launch: () => launches++,
     onPreparing: () => preparingSeen.resolve(),
   });
@@ -569,10 +570,7 @@ test('cold-start DepsRefused surfaces NEXT: refusal immediately through shim wit
     version: '0.0.1',
     input,
     output,
-    patienceMs: 20000,
-    greetingMs: 5000,
-    startAgainMs: 5000,
-    prepareMs: 10000,
+    ...NO_LIMITS,
     launch: () => launches++,
     onPreparing: () => preparingSeen.resolve(),
   });

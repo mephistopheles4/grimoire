@@ -13,7 +13,7 @@ import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mjs';
-import { until } from './wait.mjs';
+import { passing, until } from './wait.mjs';
 import { CODE_REFUSALS, MIC_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -297,7 +297,9 @@ test("claim 5: the roster, the log and the level take the chat's model alone", a
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
-test("claim 6: a page's tool takes the chat's model and the page, refuses the model an allow, an entry or the level, and refuses a call that names no chat", async () => {
+test("claim 6: a page's tool takes the chat's model and the page, refuses the model an allow, an entry or the level, and refuses a call that names no chat", async t => {
+  // panel_next_wake is held for 20 seconds when nothing comes.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   await serve();
   const lead = await app();
   const malformed = { 'a sessionId': ofPage(A, { sessionId: A }), 'a callId': ofPage(A, { callId: 'c' }), 'turn metadata': ofPage(A, { 'x-codex-turn-metadata': {} }) };
@@ -308,7 +310,7 @@ test("claim 6: a page's tool takes the chat's model and the page, refuses the mo
       for (const [what, params] of Object.entries(calls)) assert.equal(whyOf((await lead.press(tool, {}, params)).content[0].text), `Refused: ${why}.`, `${tool} with ${what}`);
     }
     for (const params of [ofChat(A), ofChat(A, {}, { thread_id: A })]) {
-      const said = whyOf((await lead.press(tool, OWNERS[tool] ?? {}, params)).content[0].text);
+      const said = whyOf((await passing(t.mock, lead.press(tool, OWNERS[tool] ?? {}, params), `${tool} is answered`)).content[0].text);
       if (OWNERS[tool]) assert.equal(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
       else assert.notEqual(said, `Refused: ${PANEL_REFUSALS.ownerOnly}.`, tool);
     }
@@ -389,7 +391,7 @@ test("P7: the level goes back to 1 when the app's connection ends, though the co
   const level = setLevel(A, 2);
   await line.call('status', {}, ofChat(A));
   await lead.close();
-  await until(() => level() === 1, 'level returns to 1', 10000);
+  await until(() => level() === 1, 'level returns to 1');
   assert.equal(level(), 1);
 });
 

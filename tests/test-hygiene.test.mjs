@@ -1,312 +1,347 @@
-// Structural guard for test hygiene (GRIM-301, GRIM-468, PACT-214/228).
-// Keeps new tests from copying fixed sleeps, duplicate wait/socket helpers, or
-// untimed spawnSync calls. See CONTRIBUTING.md ("Wait for the event, not for a time").
+// Structural guard for test hygiene (GRIM-301, GRIM-468, GRIM-488, GRIM-491, PACT-214/228).
+// No test may pass or fail by how busy the machine is. See CONTRIBUTING.md ("Wait for the event, not for a time").
 //
-// Rules enforced across every tests/**/*.test.mjs and brigade/**/*.test.{mjs,ts,tsx}:
-//   1. No untimed spawnSync() — pass `timeout:` or use tests/helpers.mjs:run().
-//   2. No local copies of `until`, `shortTmp`, or setTimeout-based `sleep`/`tick`/`settle`/`settled`.
-//      Import `until`, `untilEnded`, `shortTmp` from brigade/service/wait.mjs instead.
-//   3. No bare real-clock `setTimeout(`, `setInterval(`, or `sleep(` unless:
-//      - the file enables fake timers (`beforeEach(() => mock.timers.enable(`), OR
-//      - the line (or immediately preceding line) carries `// wall-clock: <non-empty reason>`.
-//   4. No upper limit on elapsed real time: a difference of two clock reads, taken in place or kept in a
-//      name or a field, each read in place or kept in a name, that must be under something. A slow machine fails it with nothing wrong.
-//      A lower limit ("it waited at least this long") passes on a slow machine and is not caught.
-//   5. No short deadline: `until(check, what, ms)` with a written `ms` of SHORT_MS or less.
-//      Rules 4 and 5 take the same `// wall-clock: <reason>` comment, and fake timers do not lift them.
-//   6. No test reads a shipped code file or a prompt as text, but for the pairs in READS_SOURCE. No comment lifts this one.
+// No comment lifts a rule, and there is no list of exceptions. The one file that may name a timer is
+// brigade/service/wait.mjs, whose waits take no time from their caller; the test of the shared waits here holds what it exports.
 //
-// The scan for rules 1 to 5 reads one line at a time, as text. It does not see a deadline passed to until() through a variable, a time
-// that went through a list or a date's text, a comparison split over lines, or a race such as the `within` of
-// tests/incantation-listen-fixture.mjs, which also proves that nothing came. Give such a limit its reason all the same.
+// It reads every file the tests are made of: each test file, and each stand-in, fixture and fake beside them, in tests/
+// and brigade/. In each:
+//   1. No timer: `setTimeout` or `setInterval` by its bare name, off any object but a made-up `window` or `clock`, or by its
+//      text in brackets; no `timers` module, `Atomics`, `scheduler` or `AbortSignal.timeout`; no `globalThis` handed on whole.
+//      A program that a test writes as text has none either, but for the interval that does nothing and keeps it alive.
+//   2. No stopwatch: `performance.now`, `hrtime`, `timeStamp`, or `Date.now` handed on uncalled.
+//   3. No limit on elapsed time: no difference of two clock reads that must be under something, which a slow machine fails, or
+//      over it, which the test must wait out; and no read of the clock compared with a moment, as a loop that waits by it does.
+//   4. No deadline of its own: `until`, `untilEnded` and `comes` take no time, and `ask`, `say`, `within` and `raced` none
+//      under HANG_MS's floor, LONG_MS.
+//   5. No `timeout:` under LONG_MS, and no spawnSync, execFileSync or execSync without one.
+//   6. No copy of `until`, `untilEnded`, `comes` or `shortTmp`.
+//   7. No test reads a shipped code file or a prompt as text, but for the pairs in READS_SOURCE.
+//
+// What rules 1 to 6 do not see, as the scan reads text and runs nothing: a name put together at run time; a timer in a file outside
+// tests/ and brigade/ that a test imports; a short time given to the product as a setting, such as `idleMs: 600`, that the test
+// must then beat; a count of turns of the event loop that stands in for a wait; a wait in a language other than JavaScript; and
+// a time passed in a name that is not a constant of the same file.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as waits from '../brigade/service/wait.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = 'tests/test-hygiene.test.mjs';
+const WAITS = 'brigade/service/wait.mjs';
+/** The least a deadline may be: it ends a hang, and no slow machine meets it. */
+const LONG_MS = 60_000;
 
-function collectTestFiles(dir, out = []) {
+/** In tests/ every script, and in brigade/ the test files and the plain modules: the product's own code there is TypeScript. */
+const isOfTheTests = rel => rel !== SELF && rel !== WAITS && (/\.test\.(mjs|js|cjs|ts|tsx)$/.test(rel) || /^tests\/.*\.(mjs|js|cjs|ts|tsx)$/.test(rel) || /^brigade\/(.*\.(mjs|cjs)|test-kit\.ts)$/.test(rel));
+
+function collectFiles(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'container') continue;
+    if (entry.name === 'node_modules') continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      collectTestFiles(full, out);
-    } else if (/\.test\.(mjs|ts|tsx)$/.test(entry.name)) {
+    if (entry.isDirectory()) collectFiles(full, out);
+    else {
       const rel = relative(ROOT, full).replace(/\\/g, '/');
-      if (rel !== SELF) out.push({ rel, full });
+      if (isOfTheTests(rel)) out.push({ rel, full });
     }
   }
   return out;
 }
+
+/** The test files alone, without what stands beside them. */
+const collectTestFiles = dir => collectFiles(dir).filter(({ rel }) => /\.test\.(mjs|ts|tsx)$/.test(rel));
+
+/** Whether a `/` after this code starts a regular expression, and not a division. */
+const startsRegex = before => {
+  const code = before.trimEnd();
+  if (code === '') return true;
+  const word = /[\w$]+$/.exec(code)?.[0];
+  if (word) return /^(return|typeof|case|in|of|delete|void|throw|new|else|do|await|yield)$/.test(word);
+  return !/[)\]}'"`]$/.test(code);
+};
 
 /**
- * Strips comments and string/template contents while preserving line breaks,
- * so pattern checks never false-positive on test string fixtures or comments.
+ * The code with its comments, strings, templates' text and regular expressions blanked, each character's place kept; and
+ * each string and template's text, with where it starts.
  */
-function stripStringsAndComments(src) {
-  let out = '';
+function parse(src) {
+  let code = '';
+  const texts = [];
   let i = 0;
-  const n = src.length;
-  while (i < n) {
-    const ch = src[i];
-    const next = src[i + 1];
-    // Line comment
-    if (ch === '/' && next === '/') {
-      while (i < n && src[i] !== '\n') {
-        out += ' ';
-        i++;
-      }
-      continue;
+  const blank = ch => (ch === '\n' ? '\n' : ' ');
+  const skip = n => {
+    for (let k = 0; k < n && i < src.length; k++) code += blank(src[i++]);
+  };
+  const quoted = quote => {
+    const at = i;
+    let text = '';
+    code += src[i++];
+    while (i < src.length && src[i] !== quote && src[i] !== '\n') {
+      const n = src[i] === '\\' ? 2 : 1;
+      text += src.slice(i, i + n);
+      skip(n);
     }
-    // Block comment
-    if (ch === '/' && next === '*') {
-      out += '  ';
-      i += 2;
-      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
-        out += src[i] === '\n' ? '\n' : ' ';
-        i++;
-      }
-      if (i < n) {
-        out += '  ';
+    if (src[i] === quote) code += src[i++];
+    texts.push({ text, at });
+  };
+  const template = () => {
+    const at = i;
+    let text = '';
+    code += src[i++];
+    while (i < src.length && src[i] !== '`') {
+      if (src.startsWith('${', i)) {
+        code += '${';
         i += 2;
-      }
-      continue;
-    }
-    // Regular expression: a slash where a value may start. Its quotes and backticks open nothing.
-    if (ch === '/' && /(?:^|[(,=:[!&|?{};+~<>%*-]|\b(?:return|typeof|case|in|of|await))\s*$/.test(out.slice(-40))) {
-      let end = i + 1;
-      for (let isClass = false; end < n && src[end] !== '\n' && (isClass || src[end] !== '/'); end++) {
-        if (src[end] === '\\') end++;
-        else if (src[end] === '[') isClass = true;
-        else if (src[end] === ']') isClass = false;
-      }
-      if (src[end] === '/') {
-        out += `/${' '.repeat(end - i - 1)}/`;
-        i = end + 1;
-        continue;
+        text += ' ';
+        run(true);
+      } else {
+        const n = src[i] === '\\' ? 2 : 1;
+        text += src.slice(i, i + n);
+        skip(n);
       }
     }
-    // Single or double quoted string (cannot span an unescaped newline in JS/TS)
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
-      out += quote;
-      i++;
-      while (i < n && src[i] !== quote && src[i] !== '\n') {
-        if (src[i] === '\\' && i + 1 < n) {
-          out += src[i + 1] === '\n' ? ' \n' : '  ';
-          i += 2;
-        } else {
-          out += ' ';
-          i++;
+    if (i < src.length) code += src[i++];
+    texts.push({ text, at });
+  };
+  const regex = () => {
+    let isInClass = false;
+    skip(1);
+    while (i < src.length && src[i] !== '\n' && (isInClass || src[i] !== '/')) {
+      if (src[i] === '[') isInClass = true;
+      if (src[i] === ']') isInClass = false;
+      skip(src[i] === '\\' ? 2 : 1);
+    }
+    skip(1);
+    // A value stands here, so that a `/` after it is read as a division. It is no bracket, as brackets are counted in pairs.
+    code = `${code.slice(0, -1)}_`;
+  };
+  function run(isInTemplate) {
+    let depth = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (src.startsWith('//', i)) while (i < src.length && src[i] !== '\n') skip(1);
+      else if (src.startsWith('/*', i)) {
+        const end = src.indexOf('*/', i + 2);
+        skip((end < 0 ? src.length : end + 2) - i);
+      } else if (ch === "'" || ch === '"') quoted(ch);
+      else if (ch === '`') template();
+      else if (ch === '/' && startsRegex(code)) regex();
+      else {
+        if (ch === '{') depth++;
+        if (ch === '}' && depth-- === 0 && isInTemplate) {
+          code += src[i++];
+          return;
         }
+        code += src[i++];
       }
-      if (i < n && src[i] === quote) {
-        out += quote;
-        i++;
-      }
-      continue;
     }
-    // Template literal (preserve ${...} expressions only by blanking raw text segments)
-    if (ch === '`') {
-      out += '`';
-      i++;
-      let depth = 0;
-      while (i < n) {
-        if (depth === 0) {
-          if (src[i] === '\\' && i + 1 < n) {
-            out += src[i + 1] === '\n' ? ' \n' : '  ';
-            i += 2;
-            continue;
-          }
-          if (src[i] === '`') {
-            out += '`';
-            i++;
-            break;
-          }
-          if (src[i] === '$' && src[i + 1] === '{') {
-            out += '${';
-            i += 2;
-            depth = 1;
-            continue;
-          }
-          out += src[i] === '\n' ? '\n' : ' ';
-          i++;
-        } else {
-          if (src[i] === '{') depth++;
-          else if (src[i] === '}') depth--;
-          out += src[i];
-          i++;
-        }
-      }
-      continue;
-    }
-    out += ch;
-    i++;
   }
-  return out;
+  run(false);
+  return { code, texts };
 }
 
-const WALL_CLOCK_TAG = /\/\/\s*wall-clock:\s+\S/;
-const DUP_HELPER_RE = /\b(?:async\s+)?function\s+(?:until|shortTmp)\s*\(|\b(?:const|let)\s+(?:until|shortTmp)\s*=/;
-const SLEEP_HELPER_RE = /\b(?:const|let)\s+(?:sleep|tick|settle|settled)\s*=.*\bsetTimeout\s*\(/;
-const TIMER_CALL_RE = /(?<!\.)\b(?:setTimeout|setInterval|sleep)\s*\(/;
-const SPAWN_SYNC_RE = /\bspawnSync\s*\(/;
-
-const SHORT_MS = 1000;
-const NOW = String.raw`\b(?:Date|performance)\.now\(\)`;
+const NOW = String.raw`(?:\bDate\s*\.\s*now\s*\(\s*\)|\+\s*new\s+Date\s*\(\s*\)|\bnew\s+Date\s*\(\s*\)\s*\.\s*(?:getTime|valueOf)\s*\(\s*\))`;
+const named = name => String.raw`(?<![\w$.])${name.replaceAll('$', String.raw`\$`)}(?![\w$.(])`;
+const anyOf = names => `(?:${names.map(named).join('|')})`;
 /** A name that keeps one clock read, such as `const started = Date.now();`. */
-const READ_RE = new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*=\s*${NOW}\s*[;,\n]`, 'g');
-const anyOf = names => `(?:${names.map(name => String.raw`(?<![\w$.])${name.replaceAll('$', String.raw`\$`)}(?![\w$.(])`).join('|')})`;
+const READ_RE = new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*=\s*${NOW}\s*[;,\n)]`, 'g');
 /** An elapsed time: this moment less any name or field, or one of `reads` less another. Less a constant, such as `Date.now() - HOUR`, it is a moment. */
 const elapsedOf = reads => String.raw`(?:${NOW}\s*-\s*(?![A-Z][A-Z\d_]*\b)[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?![\w$.(])${reads.length > 1 ? String.raw`|${anyOf(reads)}\s*-\s*${anyOf(reads)}` : ''})`;
-/** A name or a field that keeps an elapsed time, such as `const took = Date.now() - begun` or `ms: performance.now() - started`. */
-const keptRe = elapsed => new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*[:=]\s*(?:Math\.\w+\(\s*)?${elapsed}`, 'g');
+/** A name or a field that keeps an elapsed time, such as `const took = Date.now() - begun` or `ms: Date.now() - started`. */
+const keptRe = elapsed => new RegExp(String.raw`\b([A-Za-z_$][\w$]*)\s*[:=]\s*(?:Math\s*\.\s*\w+\s*\(\s*)?${elapsed}`, 'g');
 
-/** Finds an upper limit on elapsed time in one line: on the difference itself, or on one of `kept`. */
-function limitsElapsed(line, elapsed, kept) {
-  const given = [elapsed, ...kept.map(name => String.raw`(?<![\w$])${name.replaceAll('$', String.raw`\$`)}(?![\w$(])`)].join('|');
-  const under = new RegExp(String.raw`(?:${given})\s*\)*\s*<(?!<)|(?<![=<>])>=?\s*(?:${given})|\bexpect\((?:.*[^\w$])?(?:${given})\s*\)*\.toBeLessThan(?:OrEqual)?\(`);
-  return under.test(line);
+const TIMER = '(?:setTimeout|setInterval)';
+const CODE_RULES = [
+  [new RegExp(String.raw`(?<![\w$.])${TIMER}\b(?!\s*:)`, 'g'), 'a timer'],
+  [new RegExp(String.raw`(?<!(?<![\w$.])(?:window|clock)\s*\??)\.\s*${TIMER}\b`, 'g'), 'a timer'],
+  // mock.method may have it, to count a timer's calls.
+  [/(?<![\w$.])(?<!\bmock\s*\.\s*method\s*\(\s*)(?:globalThis|global)\b(?!\s*\??\.\s*[A-Za-z_$])(?!\s*:)/g, 'the global object handed on whole'],
+  [/(?<![\w$.])(?:Atomics|scheduler)\b|\bAbortSignal\s*\.\s*timeout\b/g, 'a timer'],
+  [/\bperformance\s*\.\s*now\b|\bhrtime\b|\.\s*timeStamp\b/g, 'a stopwatch'],
+  [/\bDate\s*\.\s*now\b(?!\s*(?:\(|\.\s*mock\b))/g, 'the clock handed on uncalled'],
+  [new RegExp(String.raw`${NOW}\s*(?:<(?!<)|>(?!>))|(?<![=<>])[<>]=?\s*${NOW}(?!\s*[-+])`, 'g'), 'a moment compared with the clock'],
+  [/\b(?:async\s+)?function\s+(?:until|untilEnded|comes|shortTmp)\s*\(|\b(?:const|let|var)\s+(?:until|untilEnded|comes|shortTmp)\s*=/g, 'a copy of a shared helper'],
+];
+
+/** The number that an argument's text comes to, through a product or a constant of the file; undefined for any other. */
+function numberOf(text, code) {
+  const plain = /^[\d_]+(?:\s*\*\s*[\d_]+)*$/;
+  let given = text.trim();
+  if (/^[A-Za-z_$][\w$]*$/.test(given)) given = new RegExp(String.raw`\bconst\s+${given.replaceAll('$', String.raw`\$`)}\s*=\s*([\d_][\d_\s*]*)[;,\n]`).exec(code)?.[1].trim() ?? '';
+  return plain.test(given) ? given.split('*').reduce((all, one) => all * Number(one.trim().replaceAll('_', '')), 1) : undefined;
 }
 
-/** The offsets of each `until(` whose written deadline is SHORT_MS or less. */
-function shortDeadlines(code) {
+/** Each call of one of `names`, as the offset of its name and its arguments' text. */
+function callsOf(code, names) {
   const found = [];
-  for (const { index, 0: call } of code.matchAll(/(?<![\w$.])until\s*\(/g)) {
+  for (const { index, 0: call } of code.matchAll(new RegExp(String.raw`(?<![\w$.])(?<!function\s+)(?:${names.join('|')})\s*\(`, 'g'))) {
     const given = [''];
     let depth = 0;
-    let i = index + call.length;
-    for (; i < code.length && (depth > 0 || code[i] !== ')'); i++) {
+    for (let i = index + call.length; i < code.length && (depth > 0 || code[i] !== ')'); i++) {
       if ('([{'.includes(code[i])) depth++;
       if (')]}'.includes(code[i])) depth--;
       if (code[i] === ',' && depth === 0) given.push('');
       else given[given.length - 1] += code[i];
     }
-    const ms = given[2]?.trim() ?? '';
-    if (/^[\d_]+$/.test(ms) && Number(ms.replaceAll('_', '')) <= SHORT_MS) found.push({ from: index, to: i });
+    if (given.at(-1).trim() === '') given.pop();
+    found.push({ index, given });
   }
   return found;
 }
 
-function hasWallClockTag(rawLines, idx) {
-  if (WALL_CLOCK_TAG.test(rawLines[idx] ?? '')) return true;
-  if (idx > 0 && WALL_CLOCK_TAG.test(rawLines[idx - 1] ?? '')) return true;
-  return false;
-}
-
 function scan(rel, raw) {
-  const rawLines = raw.split(/\r?\n/);
-  const code = stripStringsAndComments(raw);
-  const codeLines = code.split(/\r?\n/);
-  const usesMockTimers = /\bbeforeEach\s*\([^;\n]*mock\.timers\.enable\s*\(/.test(code);
-  const issues = [];
+  const { code, texts } = parse(raw);
+  const lineAt = at => raw.slice(0, at).split('\n').length;
+  const issues = new Map();
+  const found = (at, what) => issues.set(`${lineAt(at)} ${what}`, `${rel}:${lineAt(at)} ${what} (${raw.split(/\r?\n/)[lineAt(at) - 1].trim().slice(0, 120)})`);
+
+  for (const [rule, what] of CODE_RULES) for (const { index } of code.matchAll(rule)) found(index, what);
+
   const elapsed = elapsedOf([...new Set([...code.matchAll(READ_RE)].map(([, name]) => name))]);
   const kept = [...new Set([...code.matchAll(keptRe(elapsed))].map(([, name]) => name))];
-  const lineAt = offset => code.slice(0, offset).split('\n').length - 1;
+  const time = `(?:${[elapsed, ...kept.map(name => String.raw`(?<![\w$])${name.replaceAll('$', String.raw`\$`)}(?![\w$(])`)].join('|')})`;
+  const under = new RegExp(String.raw`${time}\s*\)*\s*(?:<(?!<)|>(?!>))|(?<![=<>])[<>]=?\s*${time}|\bexpect\s*\((?:[^;\n]*[^\w$])?${time}\s*\)*\s*\.\s*toBe(?:Less|Greater)Than(?:OrEqual)?\s*\(`, 'g');
+  for (const { index } of code.matchAll(under)) found(index, 'a limit on elapsed time');
 
-  for (const { from, to } of shortDeadlines(code)) {
-    if (!hasWallClockTag(rawLines, lineAt(from)) && !hasWallClockTag(rawLines, lineAt(to))) issues.push(`${rel}:${lineAt(from) + 1} until() with a deadline of ${SHORT_MS} ms or less`);
+  // A wait by any name it was imported or kept under.
+  const own = ['until', 'untilEnded', 'comes'];
+  for (const [, , as] of code.matchAll(/\b(until|untilEnded|comes)\s+as\s+([\w$]+)/g)) own.push(as);
+  for (const { index, given } of callsOf(code, own)) if (given.length > 2) found(index, 'a shared wait given a time');
+  for (const { index, given } of callsOf(code, ['ask', 'say', 'within', 'raced'])) {
+    if (given.slice(1).some(one => numberOf(one, code) < LONG_MS)) found(index, `an answer that must come in under ${LONG_MS} ms`);
   }
 
-  for (let i = 0; i < codeLines.length; i++) {
-    const line = codeLines[i];
-    const lineNo = i + 1;
-
-    if (limitsElapsed(line, elapsed, kept) && !hasWallClockTag(rawLines, i)) {
-      issues.push(`${rel}:${lineNo} upper limit on elapsed time (${line.trim()})`);
-    }
-
-    if (SPAWN_SYNC_RE.test(line)) {
-      const window = codeLines.slice(i, i + 10).join(' ');
-      if (!/\btimeout\s*:/.test(window)) {
-        issues.push(`${rel}:${lineNo} untimed spawnSync()`);
-      }
-    }
-
-    if (DUP_HELPER_RE.test(line)) {
-      issues.push(`${rel}:${lineNo} local until/shortTmp definition`);
-      continue;
-    }
-
-    if (SLEEP_HELPER_RE.test(line)) {
-      if (!hasWallClockTag(rawLines, i)) {
-        issues.push(`${rel}:${lineNo} setTimeout-based sleep/tick/settle helper`);
-      }
-      continue;
-    }
-
-    if (!usesMockTimers && TIMER_CALL_RE.test(line)) {
-      if (!hasWallClockTag(rawLines, i)) {
-        issues.push(`${rel}:${lineNo} unapproved wall-clock timer (${line.trim()})`);
-      }
-    }
+  for (const { index, 1: given } of code.matchAll(/(?<![\w$.])timeout\s*:\s*([^,}\n]+)/g)) {
+    // A hook in a harness's settings is a command with a limit in seconds, which no test runs by.
+    if (/\{[^{}]*\btype: 'command'[^{}]*(?:\$\{[^{}]*\}[^{}]*)*$/.test(raw.slice(raw.lastIndexOf('\n', index) + 1, index))) continue;
+    if (numberOf(given, code) < LONG_MS) found(index, `a timeout under ${LONG_MS} ms`);
+  }
+  for (const { index, given } of callsOf(code, ['spawnSync', 'execFileSync', 'execSync'])) {
+    if (!given.some(one => /(?<![\w$.])timeout\b/.test(one))) found(index, 'an untimed child that this program stands still for');
   }
 
-  return issues;
+  for (const { text, at } of texts) {
+    if (/^(?:node:)?timers(?:\/promises)?$/.test(text)) found(at, 'the timers module');
+    if (new RegExp(`^${TIMER}$`).test(text) && /[\w$)\]]\s*(?:\?\.\s*)?\[\s*$/.test(code.slice(0, at))) found(at, 'a timer');
+    const program = text.replace(/\bsetInterval\(\(\) => \{\}, \d+\)/g, '');
+    if (new RegExp(String.raw`\b${TIMER}\s*\([^]*?,\s*[\d_]+\s*\)`).test(program) || /\b(?:sleep|Start-Sleep|usleep)\s+(?:-\w+\s+)?[\d.]+|\btime\.sleep\(/.test(program)) found(at, 'a timer in a program written as text');
+  }
+
+  return [...issues.values()];
 }
 
-test('test files avoid untimed spawnSync, duplicate wait helpers, and unapproved wall-clock sleeps (GRIM-301)', () => {
-  const files = [
-    ...collectTestFiles(join(ROOT, 'tests')),
-    ...collectTestFiles(join(ROOT, 'brigade')),
-  ].sort((a, b) => a.rel.localeCompare(b.rel));
+test('no file of the tests has a timer, a stopwatch or a deadline of its own, whatever is written beside it (GRIM-301, GRIM-491)', () => {
+  const files = ['tests', 'brigade'].flatMap(dir => collectFiles(join(ROOT, dir))).sort((a, b) => a.rel.localeCompare(b.rel));
+  for (const rel of ['tests/incantation-listen-fixture.mjs', 'brigade/service/fake-agent.mjs', 'brigade/set-roster.test.ts']) assert.ok(files.some(file => file.rel === rel), `${rel} is read`);
 
-  assert.ok(files.length > 0, 'found test files to scan');
-
-  const failures = [];
-
-  for (const { rel, full } of files) {
-    const issues = scan(rel, readFileSync(full, 'utf8'));
-    if (issues.length > 0) {
-      failures.push(`${rel}: found ${issues.length} violation(s):\n  - ${issues.join('\n  - ')}`);
-    }
-  }
-
+  const failures = files.flatMap(({ rel, full }) => scan(rel, readFileSync(full, 'utf8')));
   if (failures.length > 0) {
     assert.fail(
-      `Test hygiene violations found:\n\n${failures.join('\n\n')}\n\n` +
-        `NEXT: Import until / untilEnded / shortTmp from brigade/service/wait.mjs, use mock.timers / mock.clock for in-process timing, ` +
-        `check the order of events in place of elapsed time (hold the slow part back, and check that the answer comes first), leave until() its own deadline, ` +
-        `pass timeout: to spawnSync() (or use tests/helpers.mjs:run()), or add a justified "// wall-clock: <reason>" comment when wall time is the claim.`,
+      `${failures.length} place(s) in the tests depend on how fast the machine is:\n  - ${failures.join('\n  - ')}\n\n` +
+        `NEXT: wait for the event with until, untilEnded or comes from brigade/service/wait.mjs; check the order of events (hold the slow part back, ` +
+        `and check that the answer comes first); or put the code on a mocked clock with mock.timers. No comment lifts this. ` +
+        `If nothing else can show the claim, stop and bring the test to the owner.`,
     );
   }
 });
 
-test('the guard catches an upper limit on elapsed time and a short deadline, and lets the rest by (GRIM-488)', () => {
+test('the guard catches each way to wait by the clock, and lets the rest by (GRIM-488, GRIM-491)', () => {
   const caught = {
+    'a timer': 'await new Promise(done => setTimeout(done, 300));',
+    'a timer with a reason': 'setTimeout(done, 300); // wall-clock: the time is the claim.',
+    'a timer with a reason above': '// wall-clock: proves absence.\nsetTimeout(done, 300);',
+    'a timer over lines': 'setTimeout(\n  done,\n  300,\n);',
+    'a timer under another name': 'const later = setTimeout;',
+    'a timer off the global object': 'const { later } = { later: globalThis.setTimeout };',
+    'a timer in brackets': "globalThis.window['setTimeout'](done, 300);",
+    'a timer off another name for the global object': 'const window = globalThis;',
+    'a timer after a quote in a regular expression': "const bare = text.replace(/'/g, ''); setTimeout(done, 300);",
+    'a timer after a backtick in a regular expression': 'const bare = /`/.test(text);\nsetTimeout(done, 300);\nconst other = /`/;',
+    'a timer in a template': 'const a = `${setTimeout(done, 300)}`;',
+    'a timer where the clock is mocked for each test': "beforeEach(() => mock.timers.enable({ apis: ['Date'] }));\nsetTimeout(done, 300);",
+    "a socket's own timer": 'socket.setTimeout(3000, () => socket.destroy());',
+    'the timers module': "import { setTimeout as sleep } from 'node:timers/promises';".replace('setTimeout as sleep', 'default as t'),
+    'the timers module, asked for': "const t = process.getBuiltinModule('timers');",
+    'a signal with a time': 'await fetch(url, { signal: AbortSignal.timeout(50) });',
+    'a blocked thread': 'Atomics.wait(cell, 0, 0, 300);',
+    'a timer in a program': "writeFileSync(file, 'setTimeout(() => {}, 10_000);');",
+    'a sleep in a shell': "spawn('sh', ['-c', 'sleep 5; true']);",
+    'a stopwatch': 'const started = performance.now();',
+    'another stopwatch': 'const started = process.hrtime.bigint();',
+    'the clock under another name': 'const now = Date.now;',
+    'a wait by the clock': 'while (Date.now() < end) await turn();',
     'the difference in place': 'assert.ok(Date.now() - started < 1000);',
-    'the other way round': 'assert.ok(1000 > performance.now() - started);',
-    'a kept name': 'const took = performance.now() - started;\nassert.ok(took < 15000);',
-    'a rounded one': 'const took = Math.round(performance.now() - started);\nassert.ok(took <= 500);',
-    'a field': 'done({ code, ms: performance.now() - started });\nassert.ok(ran.ms > 2000 && ran.ms < 3000);',
+    'with a reason': 'assert.ok(Date.now() - started < 1000); // wall-clock: the parse itself is timed.',
+    'the other way round': 'assert.ok(1000 > Date.now() - started);',
+    'a least time, which a test must wait out': "assert.ok(Date.now() - started >= 4500, 'it waited');",
+    'a least time of a kept name': 'const took = Date.now() - started;\nassert.ok(took > 4500);',
+    'over lines': 'assert.ok(\n  Date.now() - started\n    < 1000,\n);',
+    'a kept name': 'const took = Date.now() - started;\nassert.ok(took < 15000);',
+    'a rounded one': 'const took = Math.round(Date.now() - started);\nassert.ok(took <= 500);',
+    'a field': 'done({ code, ms: Date.now() - started });\nassert.ok(ran.ms > 2000 && ran.ms < 3000);',
     'two kept reads': 'const started = Date.now();\nconst end = Date.now();\nassert.ok(end - started < 500);',
+    'another way to read the clock': 'const started = +new Date();\nconst end = new Date().getTime();\nassert.ok(end - started < 500);',
     'a start kept in a field': 'assert.ok(Date.now() - call.at < 1000);',
-    "the mod's tests": 'expect(performance.now() - begun).toBeLessThan(9000)',
-    'a short deadline': "await until(() => list.length === 1, 'one, and no more', 70);",
-    'a short deadline over several lines': "await until(\n  () => f(1, 2),\n  `turn ${i}`,\n  1_000,\n);",
-    'an empty reason': 'assert.ok(Date.now() - started < 1000); // wall-clock:',
+    "the mod's tests": 'expect(Date.now() - begun).toBeLessThan(9000)',
+    'a deadline': "await until(() => list.length === 1, 'one, and no more', 70);",
+    'a long deadline': "await until(() => done, 'it', 60_000);",
+    'a deadline over lines': "await until(\n  () => f(1, 2),\n  `turn ${i}`,\n  1_000,\n);",
+    'a deadline after a pattern': "import { until } from './wait.mjs';\nawait until(() => /a/.test(said), 'it', 2000);",
+    'a deadline under another name': "import { until as wait } from './wait.mjs';\nawait wait(() => done, 'it', 2000);",
+    'a deadline in a wrapper': "import { until as wait } from './wait.mjs';\nconst waitFor = (check, what, ms = 2000) => wait(check, what, ms);",
+    'a short patience': "await ask(channel, 'ping', 1000);",
+    "a short patience in a constant": "const SOON = 2 * 1000;\nawait within(promise, SOON, 'late');",
+    'a short time limit': "test('it', { timeout: 5000 }, () => {});",
+    'a short time limit in a constant': "const LIMIT = 5_000;\ntest('it', { timeout: LIMIT }, () => {});",
+    'an untimed child': "spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });",
+    'an untimed command': "const git = (...args) => execFileSync('git', args, { stdio: 'ignore' });",
+    'a moment that must come after the clock': 'assert.ok(call.deadline - Date.now() < 1000);',
+    'a copy of a helper': 'const until = async check => { while (!check()) await turn(); };',
   };
-  for (const [what, code] of Object.entries(caught)) assert.equal(scan('a.test.mjs', code).length, 1, what);
+  for (const [what, code] of Object.entries(caught)) assert.equal(scan('a.test.mjs', code).length, 1, `${what}: ${scan('a.test.mjs', code).join('; ') || 'nothing found'}`);
 
   const passed = {
-    'a lower limit': 'const took = Date.now() - started;\nassert.ok(took >= 4500);\nassert.ok(Date.now() - started >= 4500);',
-    'a reason on the line': 'assert.ok(Date.now() - started < 1000); // wall-clock: the parse itself is timed.',
-    'a reason above': "// wall-clock: the time is the claim.\nawait until(() => done, 'it', 100);",
-    'a deadline that bounds a hang': "await until(() => done, 'it');\nawait until(() => done, 'it', 20_000);",
+    'a mocked clock': "t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1 });\nt.mock.timers.tick(60_000);",
+    "a made-up window's timers": 'const window = { setTimeout: (act, ms) => timers.push({ act, ms }) };\nwindow.setTimeout(act, 16);',
+    'a count of calls': "const looks = t.mock.method(globalThis, 'setInterval').mock;\nDate.now.mock.mockImplementation(() => 5);",
+    "a hook's own limit": "const entry = { hooks: [{ type: 'command', command: 'node', timeout: 10 }] };",
+    'a program that stays': "spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);",
+    'a shared wait': "await until(() => done, 'it');\nawait comes(promise, 'it');",
+    'a long patience': "await ask(channel, 'ping', 90_000);\ntest('it', { timeout: 120_000 }, () => {});",
+    'a number to say': "await ask(5, 'how many?');\nawait say(12, 'Hello.');",
     'two other numbers': 'const from = Date.now();\nassert.ok(list.end - list.start < 500);',
     'a date': 'assert.ok(Date.now() - Date.parse(when) < HOUR);',
     'a moment in the past': 'const left = { stateAt: Date.now() - HOUR };\nassert.ok(heartbeat >= stateAt);',
     'another number': 'assert.ok(count < 1000);',
-    'text': "const line = 'assert.ok(Date.now() - started < 1000)'; // Date.now() - started < 1000",
+    'a division': 'const half = (a + b) / 2, other = c / d;',
+    'a timed child': "spawnSync(process.execPath, ['-e', ''], {\n  encoding: 'utf8',\n  timeout: 60_000,\n});",
+    'text and comments': "const line = 'assert.ok(Date.now() - started < 1000)'; // setTimeout(done, 300)\n/* performance.now() */",
+    'a pattern': 'assert.doesNotMatch(html, /setTimeout\\s*\\(/);',
   };
   for (const [what, code] of Object.entries(passed)) assert.deepEqual(scan('a.test.mjs', code), [], what);
 });
 
-// --- rule 6: a test runs the code, it does not read it (GRIM-492) ---
+test('the guard reads each file to its end: no quote, pattern or template above hides a timer (GRIM-491, GRIM-492)', () => {
+  for (const { rel, full } of ['tests', 'brigade'].flatMap(dir => collectFiles(join(ROOT, dir)))) {
+    const text = `${readFileSync(full, 'utf8')}\nsetTimeout(done, 300);`;
+    assert.deepEqual(scan(rel, text).filter(found => found.startsWith(`${rel}:${text.split('\n').length} `)).length, 1, rel);
+  }
+});
+
+test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
+  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'stayOpen', 'until', 'untilEnded']);
+  assert.ok(waits.HANG_MS >= LONG_MS);
+  await assert.rejects(waits.until(() => true, 'it', 70), /takes no time of its own/);
+  await assert.rejects(waits.comes(Promise.resolve(), 'it', 70), /takes no time of its own/);
+  assert.throws(() => waits.onMockedClock(5), /needs mock\.timers\.enable/);
+  await assert.rejects(waits.passing({}, Promise.resolve(), 'it'), /needs mock\.timers\.enable/);
+});
+
+// --- rule 7: a test runs the code, it does not read it (GRIM-492) ---
 //
 // The scan finds a read, through `readFile`, `readFileSync`, `createReadStream` or a helper around one, in the file or in
 // the tests/ helpers it imports, whose path names a shipped code file or a prompt: in its own text, or in a constant, a loop or a list's
@@ -321,7 +356,7 @@ const TWO_COPIES = 'two copies of one thing agree';
 const NAMES = 'a name it uses exists there';
 const RUN = 'it loads the code and runs it, or runs a copy of it';
 const DOCUMENT = 'the document is the input: its commands, its example or its markers are read out and checked';
-const PAGE = 'a check of a finished page, which a run in Chrome is to replace (GRIM-492, the second pull request)';
+const PAGE = "a check of a finished page's style, kept by the owner's choice on GRIM-492";
 /**
  * Each test file that may read shipped code, with the files it reads and why. The owner said yes to these on 2026-12-14
  * (GRIM-492). A new pair needs the owner's yes to it by name first.
@@ -461,7 +496,7 @@ function helpersOf(rel, raw) {
 function sourceReads(rel, raw, shipped, beside = '') {
   const given = `${beside.replace(/\r\n/g, '\n')}\n`;
   const text = given + raw.replace(/\r\n/g, '\n');
-  const code = stripStringsAndComments(text);
+  const code = parse(text).code;
   const plain = name => name.replaceAll('$', '\\$');
   const reads = ['readFile', 'readFileSync', 'createReadStream', ...[...code.matchAll(/\b(?:readFile|readFileSync|createReadStream)\s*(?:as|:)\s*([A-Za-z_$][\w$]*)/g)].map(([, name]) => plain(name)), ...[...code.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:[\w$]+\.)?(?:readFile|readFileSync|createReadStream)\s*[;,\n]/g)].map(([, name]) => plain(name))];
   // A helper around a read is a read: `const read = path => readFileSync(join(root, path), 'utf8')`.

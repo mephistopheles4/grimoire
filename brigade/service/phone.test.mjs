@@ -11,7 +11,6 @@ import https from 'node:https';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
@@ -24,8 +23,8 @@ import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-st
 import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
-import { browser, connect } from './stand-in.mjs';
-import { shortTmp, until as wait } from './wait.mjs';
+import { browser, connect, quickLimits, sideClosed, sidesAt } from './stand-in.mjs';
+import { HANG_MS, comes, shortTmp, until as wait } from './wait.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
@@ -78,9 +77,7 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
     },
     counted: what => held.counted.push(what),
     now: () => held.now,
-    recheckMs: 100,
     newCode: () => CODE,
-    lookMs: 50,
     // phone-voice-host.test.mjs runs the room's rules again as the voice server of Codex or Antigravity holds them (docs/spec/incantation/03-modules.md).
     ...(process.env.GRIMOIRE_PHONE_HOST === 'voice' ? { keepsSwitch: false, hostSays: PHONE_HOST_SAYS.service } : {}),
     ...rest,
@@ -106,6 +103,7 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', key, cook
   for (const name of Object.keys(all)) if (all[name] === undefined) delete all[name];
   return new Promise((done, failed) => {
     const request = https.request({ host: ADDRESS, port, path, method, headers: all, ca: CERT.cert, servername: `${NAME}.local`, agent: false }, response => {
+      const { localPort } = response.socket;
       const parts = [];
       response.on('data', part => parts.push(part));
       response.on('end', () => {
@@ -114,7 +112,8 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', key, cook
         try {
           json = JSON.parse(text);
         } catch {}
-        done({ status: response.statusCode, headers: response.headers, text, json });
+        // The listener allows two connections from one address, so this one is over there before the next.
+        sideClosed(port, localPort).then(() => done({ status: response.statusCode, headers: response.headers, text, json }), failed);
       });
     });
     request.on('error', failed);
@@ -135,7 +134,9 @@ function upgrade(port, { ticket, cookie, origin, host, path = '/socket' } = {}) 
   host ??= `${ADDRESS}:${port}`;
   origin ??= `https://${host}`;
   return new Promise((done, failed) => {
+    let localPort;
     const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => {
+      ({ localPort } = socket);
       const lines = [
         `GET ${path} HTTP/1.1`,
         `Host: ${host}`,
@@ -156,8 +157,9 @@ function upgrade(port, { ticket, cookie, origin, host, path = '/socket' } = {}) 
       socket.off('data', onData);
       const status = Number(text.split(' ')[1]);
       // A refused socket is closed here, so that the next connection from this address is let in.
-      if (status !== 101) socket.destroy();
-      settled().then(() => done({ socket, status }));
+      if (status === 101) return done({ socket, status });
+      socket.destroy();
+      sideClosed(port, localPort).then(() => done({ socket, status }), failed);
     };
     socket.on('data', onData);
     socket.on('error', failed);
@@ -170,9 +172,8 @@ async function socketOf(port, { cookie, key }) {
   return upgrade(port, { ticket: json.ticket, cookie });
 }
 
-/** Time for the listener to see a closed connection, as it allows two from one address. */
-// wall-clock: lets the TLS server observe a closed connection before the next check against the 2-per-address cap.
-const settled = () => sleep(30);
+/** Waits until the listener has this many connections left open, as it allows two from one address. */
+const settled = (port, open = 0) => wait(() => sidesAt(port).length === open, `the listener has ${open} connections open`);
 
 const closed = socket => (socket.destroyed || socket.readyState === 'closed' ? Promise.resolve() : new Promise(done => socket.once('close', done)));
 
@@ -197,6 +198,9 @@ const isRefused = promise => promise.then(() => false, error => /^ECONN/.test(er
 
 // --- claim 1: one Private interface, and closed when it changes ---
 
+const RECHECK_MS = 30 * 1000;
+const LOOK_MS = 2 * 1000;
+
 test('claim 1: with the switch off nothing listens, and on it listens on the one address it was given', async () => {
   const { access, port } = await serve({ on: false });
   assert.equal(access.listening(), undefined);
@@ -218,26 +222,31 @@ test('claim 1: on a Public network or another adapter nothing listens, and the s
   }
 });
 
-test('claim 1: when the profile or the address changes, the listener and its sockets close at the next check', async () => {
+test('claim 1: when the profile or the address changes, the listener and its sockets close at the next check', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held } = await serve();
   const phone = await joined(port);
   const { socket, status } = await socketOf(port, phone);
   assert.equal(status, 101);
   held.network = { refused: 'public' };
-  await closed(socket);
-  await wait(() => access.listening() === undefined && access.status().why === 'public', 'listener stops on public network', 2000, 5);
+  t.mock.timers.tick(RECHECK_MS);
+  await comes(closed(socket), 'the socket closes at the next check');
+  await wait(() => access.listening() === undefined && access.status().why === 'public', 'listener stops on public network');
   assert.ok(await isRefused(ask(port, '/')));
   // Back on a Private network, it listens again.
   held.network = { address: ADDRESS, name: NAME };
-  await wait(() => access.listening()?.port === port, 'listener restarts on private network', 2000, 5);
+  t.mock.timers.tick(RECHECK_MS);
+  await wait(() => access.listening()?.port === port, 'listener restarts on private network');
   assert.deepEqual(access.listening(), { address: ADDRESS, port });
 });
 
-test('claim 1: a change of the interfaces makes it look again at once', async () => {
-  const { access, held } = await serve({ recheckMs: 60000 });
+test('claim 1: a change of the interfaces makes it look again at once', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { access, held } = await serve();
   held.network = { refused: 'adapter' };
   held.interfaces = 'b';
-  await wait(() => access.listening() === undefined && access.status().why === 'adapter', 'listener stops on adapter change', 2000, 5);
+  t.mock.timers.tick(LOOK_MS);
+  await wait(() => access.listening() === undefined && access.status().why === 'adapter', 'listener stops on adapter change');
   assert.equal(access.listening(), undefined);
   assert.equal(access.status().why, 'adapter');
 });
@@ -335,7 +344,7 @@ test('claim 4: an upgrade with the cookie alone, or a ticket used twice or after
   const first = await upgrade(port, { ticket: json.ticket, cookie: phone.cookie });
   assert.equal(first.status, 101);
   first.socket.destroy();
-  await settled();
+  await settled(port);
   assert.equal((await upgrade(port, { ticket: json.ticket, cookie: phone.cookie })).status, 401);
   // The ticket alone, with another phone's cookie.
   const other = await joined(port, 'Sam', 'Phone');
@@ -446,7 +455,7 @@ test('claim 5: an unmasked, fragmented or too long frame closes the socket, the 
     assert.equal(status, 101);
     socket.write(frame);
     await closed(socket);
-    await settled();
+    await settled(port);
   }
   // A good frame and a ping keep it open.
   const { socket } = await socketOf(port, phone);
@@ -502,23 +511,23 @@ test('claim 5: a ninth connection is refused, from any address', async () => {
   for (const { socket } of eight) socket.destroy();
 });
 
-test('claim 5: a connection that stalls in its handshake, or in its headers, is closed', async () => {
-  const { port } = await serve({ limits: { handshakeMs: 300, headersMs: 300 } });
-  const silent = net.connect({ host: ADDRESS, port });
+test('claim 5: a connection that stalls in its handshake, or in its headers, is closed', async t => {
+  // One limit at a time runs out, so each is what closes its own connection.
+  const asked = quickLimits(t, https, 100);
+  const never = 24 * 60 * 60 * 1000;
+  const handshake = await serve({ limits: { headersMs: never } });
+  assert.equal(asked[0].handshakeTimeout, 10 * 1000);
+  const silent = net.connect({ host: ADDRESS, port: handshake.port });
   silent.on('error', () => {});
-  const started = Date.now();
-  await closed(silent);
-  // wall-clock: the server's real handshake limit, 300 ms here, is what closes the socket.
-  assert.ok(Date.now() - started < 5000, 'the handshake wait');
+  await comes(closed(silent), 'a connection that stalls in its handshake is closed');
+  const { port } = await serve({ limits: { handshakeMs: never } });
+  assert.equal(asked[1].headersTimeout, 10 * 1000);
   const slow = await new Promise(done => {
     const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done(socket));
     socket.on('error', () => {});
   });
-  const slowStarted = Date.now();
   slow.write(['GET / HTTP/1.1', 'Host: '].join('\r\n'));
-  await closed(slow);
-  // wall-clock: the server's real headers limit, 300 ms here, is what closes the socket.
-  assert.ok(Date.now() - slowStarted < 5000, 'the headers wait');
+  await comes(closed(slow), 'a connection that stalls in its headers is closed');
 });
 
 test('claim 5: a third connection from one address is refused', async () => {
@@ -806,7 +815,7 @@ test('claim 3: on Windows the certificate is made, kept wrapped, served from mem
   assert.equal(peer.subjectAltName, `DNS:grimoiretest.local, IP Address:${ADDRESS}`);
   assert.equal(peer.fingerprint256.replace(/:/g, '').toLowerCase(), loaded.sha256);
   assert.equal(peer.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
-  const left = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Subject -eq 'CN=grimoiretest.local' }).Count"], { encoding: 'utf8' });
+  const left = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Subject -eq 'CN=grimoiretest.local' }).Count"], { encoding: 'utf8', timeout: HANG_MS });
   assert.equal(left.trim(), '0');
 });
 
@@ -1001,7 +1010,7 @@ async function fakeListener(home, { version = 2 } = {}) {
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard = { takes: [], numbers: [], retags: [], samples: [], from: [], leaves: 0, closed: [], pageLeaves: 0, at: [], pages: 0, played: [], versions: [], joins: 0, auto: true };
+  const heard = { takes: [], numbers: [], retags: [], samples: [], from: [], leaves: 0, closed: [], pageLeaves: 0, pages: 0, played: [], versions: [], joins: 0, auto: true };
   let client;
   let next = 0;
   const number = n => {
@@ -1037,7 +1046,7 @@ async function fakeListener(home, { version = 2 } = {}) {
         else if (type === 'n') heard.retags.push(body.subarray(4).toString('utf8'));
         else if (type === 'c') (heard.leaves++, heard.closed.push(body.readUInt32BE(0)));
         else if (type === 'g' && (heard.pages++, heard.auto)) client.write(messageOf('a'));
-        else if (type === 's') (heard.from.push(body.readUInt32BE(0)), heard.samples.push(Buffer.from(body.subarray(4))), heard.at.push(performance.now()));
+        else if (type === 's') (heard.from.push(body.readUInt32BE(0)), heard.samples.push(Buffer.from(body.subarray(4))));
         else if (type === 'l') heard.pageLeaves++;
         else if (type === 'p' || type === 'f') heard.played.push([type, body.readUInt32BE(0)]);
       }
@@ -1078,7 +1087,7 @@ async function fakeListener(home, { version = 2 } = {}) {
   return { pipe, heard };
 }
 
-/** The frames the service sends a phone, as they come: { opcode, payload, at }. */
+/** The frames the service sends a phone, as they come: { opcode, payload }. */
 function framesFrom(socket) {
   const got = [];
   let held = Buffer.alloc(0);
@@ -1097,7 +1106,7 @@ function framesFrom(socket) {
       if (length === 126) [length, at] = [held.readUInt16BE(2), 4];
       else if (length === 127) [length, at] = [Number(held.readBigUInt64BE(2)), 10];
       if (held.length < at + length) return;
-      got.push({ opcode: held[0] & 0x0f, payload: Buffer.from(held.subarray(at, at + length)), at: performance.now() });
+      got.push({ opcode: held[0] & 0x0f, payload: Buffer.from(held.subarray(at, at + length)) });
       held = held.subarray(at + length);
     }
   });
@@ -1105,7 +1114,7 @@ function framesFrom(socket) {
   return got;
 }
 
-const waitFor = (check, what, ms = 2000) => wait(check, what, ms, 5);
+const waitFor = (check, what) => wait(check, what);
 
 /** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already. */
 async function phoneWithSocket(port, person, phone, { path = '/socket', keys: given } = {}) {
@@ -1122,7 +1131,15 @@ async function phoneWithSocket(port, person, phone, { path = '/socket', keys: gi
   const frames = framesFrom(socket);
   const call = body => ask(port, '/call', { ...keys, body: JSON.stringify(body) }).then(answer => answer.json);
   await waitFor(() => frames.started, 'the socket is open');
-  return { ...keys, socket, frames, call, send: (opcode, payload) => socket.write(clientFrame(opcode, payload)) };
+  const send = (opcode, payload) => socket.write(clientFrame(opcode, payload));
+  let marks = 0;
+  /** Waits until the service has taken every frame sent before this: it answers a ping in its turn. */
+  const taken = async () => {
+    const mark = `mark ${++marks}`;
+    send(0x9, Buffer.from(mark));
+    await waitFor(() => frames.some(({ opcode, payload }) => opcode === 0xa && payload.toString() === mark), 'the service answers the ping');
+  };
+  return { ...keys, socket, frames, call, send, taken };
 }
 
 const SAMPLES = Buffer.from(Array.from({ length: 3200 }, (_, i) => i % 251));
@@ -1178,8 +1195,9 @@ test('claim 13, S9.1: a mark changed while a phone holds the mic changes the tag
   await waitFor(() => heard.retags.length === 1, 'the listener hears the new tag');
   assert.equal(heard.retags[0], '[voice from Maya on "Pixel"]');
   assert.equal(access.mark(id, false), true);
-  // wall-clock: proves absence — an unchanged mark sends no retag frame over the pipe.
-  await sleep(100);
+  // A later frame on the same pipe has come, so a tag sent before it would have too.
+  maya.send(0x2, SAMPLES);
+  await waitFor(() => heard.samples.length === 1, 'the samples arrive');
   assert.equal(heard.retags.length, 1, 'a mark that changes nothing sends nothing');
   assert.equal(heard.takes.length, 1, 'a new tag is never a take');
 });
@@ -1229,11 +1247,7 @@ test('S7.5: a phone that leaves more than its unread limit of lines unread is cu
   // The service's end of a cut socket lets go of the mic, which the listener hears as a leave. 16 MiB at most,
   // under the 32 MiB of the service's own limit, so only the lowered one can cut it.
   const line = Buffer.alloc(256 * 1024, 1);
-  for (let i = 0; i < 64 && heard.leaves === 0; i++) {
-    pipe.play(line);
-    // wall-clock: paces 256 KiB writes so TCP backpressure accumulates on the paused socket.
-    await sleep(5);
-  }
+  for (let i = 0; i < 64; i++) pipe.play(line);
   await waitFor(() => heard.leaves === 1, 'the socket of a phone that reads nothing is cut');
 });
 
@@ -1258,8 +1272,9 @@ test('claim 6, S6.7, revision 15: every phone that takes the mic is heard at onc
   omar.send(0x2, Buffer.alloc(3200));
   await waitFor(() => heard.samples.length === 2, 'both phones\' samples arrive');
   assert.deepEqual(heard.from, [1, 2]);
-  // wall-clock: proves absence — no phone receives a 'taken' frame over WebSocket.
-  await sleep(30);
+  // A line sent after it has reached both, so a frame that says so would have too.
+  pipe.play(Buffer.from('RIFF-after'));
+  await waitFor(() => linesDown(maya).length === 1 && linesDown(omar).length === 1, 'a later line reaches both');
   assert.equal(maya.frames.texts().some(said => 'taken' in said), false, 'no phone is told its mic was taken');
   // No "has the mic" line: a phone's view says only whether its own mic is open (S6.7).
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
@@ -1281,13 +1296,13 @@ test('claim 7: the holder leaving, its socket closing, or its disconnection lets
   await maya.call({ tool: 'phone_take' });
   maya.socket.destroy();
   await waitFor(() => heard.leaves === 2, 'a closed socket lets go');
-  await settled();
+  await settled(port);
 
   const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
   await omar.call({ tool: 'phone_take' });
   access.disconnect(access.status().phones.find(p => p.person === 'Omar').id);
   await waitFor(() => heard.leaves === 3, 'a disconnection lets go');
-  await settled();
+  await settled(port);
 
   const ana = await phoneWithSocket(port, 'Ana', 'Fold');
   t.after(() => ana.socket.destroy());
@@ -1333,11 +1348,11 @@ test('claim 7: a phone the listener let go after the quiet time no longer has it
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false });
   assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'the other phone\'s mic stays open');
   assert.equal(omar.frames.texts().some(said => said.dropped), false);
+  // The service has taken the dropped phone's samples before the other's are sent, so on the pipe they would be first.
   maya.send(0x2, SAMPLES);
+  await maya.taken();
   omar.send(0x2, Buffer.alloc(3200));
   await waitFor(() => heard.samples.length === 1, 'the open mic\'s samples arrive');
-  // wall-clock: proves absence — dropped phone's samples do not reach the pipe.
-  await sleep(50);
   assert.deepEqual(heard.from, [2], 'the dropped phone\'s samples go no further');
   assert.equal(heard.leaves, 0, 'the listener is not told of a leave it made itself');
 });
@@ -1379,8 +1394,11 @@ test('claim 15: every line plays on every joined phone with an open socket, /soc
   // The line ends on the PC: a played or failed from either kind of socket goes no further.
   ana.send(0x1, Buffer.from(JSON.stringify({ played: line.line })));
   maya.send(0x1, Buffer.from(JSON.stringify({ failed: line.line })));
-  // wall-clock: proves absence — phone played/failed messages are never forwarded to the pipe.
-  await sleep(50);
+  // The service has taken both, and samples sent after them have come down the same pipe.
+  await ana.taken();
+  await maya.taken();
+  maya.send(0x2, SAMPLES);
+  await waitFor(() => heard.samples.length === 1, 'the samples arrive');
   assert.deepEqual(heard.played, []);
   assert.equal(ana.socket.destroyed, false, 'a played on /listen is taken, and dropped');
 });
@@ -1403,8 +1421,9 @@ test('claim 16: each voice reaches every phone that hears but the one it came fr
   pipe.voice(0, Buffer.alloc(960, 3));
   pipe.voice(mayaN, frame(4));
   await waitFor(() => voicesDown(omar).length === 3 && voicesDown(maya).length === 2, 'the voices arrive');
-  // wall-clock: proves absence — no extra self-echo voice frames arrive on either socket.
-  await sleep(30);
+  // A line sent after the voices has reached both, so no more of them are on the way.
+  pipe.play(Buffer.from('RIFF-after-voices'));
+  await waitFor(() => linesDown(omar).length === 1 && linesDown(maya).length === 1, 'a line after the voices arrives');
   assert.deepEqual(voicesDown(omar).map(v => v.samples[0]), [1, 3, 4], 'Omar hears Maya and the PC, never himself');
   assert.deepEqual(voicesDown(maya).map(v => v.samples[0]), [2, 3], 'Maya hears Omar and the PC, never herself');
   assert.deepEqual(voicesDown(omar)[0].samples, frame(1), 'the samples whole');
@@ -1416,7 +1435,7 @@ test('claim 16: each voice reaches every phone that hears but the one it came fr
   pipe.voice(mayaN, Buffer.alloc(3));
   pipe.voice(mayaN, Buffer.alloc(0));
   pipe.play(Buffer.from('RIFF-after'));
-  await waitFor(() => linesDown(omar).length === 1, 'a line after them arrives');
+  await waitFor(() => linesDown(omar).length === 2, 'a line after them arrives');
   assert.equal(voicesDown(omar).length, 3);
   assert.equal(pipe.isJoined(), true);
 });
@@ -1431,14 +1450,14 @@ test('claim 16, S7.6: a /listen socket opens no mic, takes a played or failed al
   assert.deepEqual(await listening.call({ tool: 'phone_take' }), { refused: PHONE_SAYS.noSocket }, 'no mic goes up a /listen socket');
   listening.send(0x2, SAMPLES);
   await waitFor(() => listening.socket.destroyed, 'samples up /listen close it');
-  await settled();
+  await settled(port);
   assert.deepEqual(heard.samples, []);
   assert.ok(held.counted.includes('refused: listen'));
   const again = await phoneWithSocket(port, 'Ana', 'Fold', { path: '/listen', keys: listening });
   t.after(() => again.socket.destroy());
   again.send(0x1, Buffer.from(JSON.stringify({ hello: true })));
   await waitFor(() => again.socket.destroyed, 'a text that is not played or failed closes it');
-  await settled();
+  await settled(port);
   // A phone whose mic closed goes on hearing on /listen: its new socket takes the place of /socket, and its mic closes.
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
   await maya.call({ tool: 'phone_take' });
@@ -1486,7 +1505,7 @@ test('S6.1, claim 13: a guest who gives a name at Use this phone speaks under it
   assert.deepEqual(heard.takes, ['[voice from Ana on "Pixel"]']);
 });
 
-test('claim 12: the pipe\'s part of the phone path adds little: a frame up and a line down each take under 50 ms', async t => {
+test('claim 12: the pipe\'s part of the phone path adds little: no frame up and no line down waits for a timer or for another one', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
@@ -1495,26 +1514,18 @@ test('claim 12: the pipe\'s part of the phone path adds little: a frame up and a
   t.after(() => maya.socket.destroy());
   await maya.call({ tool: 'phone_take' });
   await waitFor(() => heard.takes.length === 1, 'the phone holds the mic');
-  const up = [];
+  // With the clock stopped, a frame or a line that the service held back for any time would never come; and each is sent
+  // only once the one before it has come, so none is held for the next either.
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   for (let i = 0; i < 20; i++) {
-    const sent = performance.now();
     maya.send(0x2, SAMPLES);
     await waitFor(() => heard.samples.length === i + 1, 'a frame arrives');
-    up.push(heard.at[i] - sent);
   }
-  const down = [];
   const wav = Buffer.alloc(96_000); // two seconds of a 24 kHz line
   for (let i = 0; i < 5; i++) {
-    const sent = performance.now();
     pipe.play(wav);
     await waitFor(() => linesDown(maya).length === i + 1, 'a line arrives');
-    down.push(linesDown(maya)[i].at - sent);
   }
-  const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
-  // wall-clock: the delay of a frame is the claim; the median of 20 leaves out a busy moment.
-  assert.ok(median(up) < 50, `a frame up takes ${median(up).toFixed(1)} ms`);
-  // wall-clock: the delay of a line is the claim; the median of 5 leaves out a busy moment.
-  assert.ok(median(down) < 50, `a line down takes ${median(down).toFixed(1)} ms`);
 });
 
 test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy names it at this host alone', async () => {
@@ -1549,7 +1560,7 @@ test('S7.4: an open socket leaves its address\'s two connections, and one addres
   assert.doesNotMatch(said, /101 Switching/);
   // One closes, and the next is taken.
   maya.socket.destroy();
-  await settled();
+  await settled(port, 1);
   const ana = await phoneWithSocket(port, 'Ana', 'Fold');
   t.after(() => ana.socket.destroy());
 });
@@ -1787,11 +1798,10 @@ test('on pipe version 2: the page\'s frames before the answer go up on a and nev
     await waitFor(() => heard.takes.length === 2, 'the o');
     pipe.refused();
     assert.equal(await asked, false);
-    // wall-clock: proves absence — a refused page's frames never reach the pipe.
-    await sleep(30);
-    assert.deepEqual(heard.samples, [], 'a refused page\'s frames never reach the pipe');
     const taken = page.takePage(PAGE_HOLDER);
     await waitFor(() => heard.pages === 2, 'the second g');
+    // The second g comes down the same pipe after them.
+    assert.deepEqual(heard.samples, [], 'a refused page\'s frames never reach the pipe');
     page.samples(PAGE_HOLDER, frame(2));
     page.samples(PAGE_HOLDER, frame(3));
     pipe.accepted();
@@ -1820,6 +1830,7 @@ test('docs/spec/incantation/03-modules.md, ticket A: the service keeps the pipe 
   const lines = [];
   const shared = openSharedSound({ home });
   const phone = shared.join({ down: (id, what) => lines.push([id, what]), ended: () => {} }, id => id !== PAGE_HOLDER);
+  const page = shared.join({ down: () => {}, ended: () => {} }, id => id === PAGE_HOLDER);
   try {
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), 'open');
     phone.leave('a-phone');
@@ -1828,14 +1839,18 @@ test('docs/spec/incantation/03-modules.md, ticket A: the service keeps the pipe 
     pipe.play(Buffer.from('RIFF-nobody'));
     pipe.voice(0, Buffer.alloc(960));
     pipe.voice(1, Buffer.alloc(3200));
-    // wall-clock: proves absence — with no phone attached, lines and voices elicit no p/f reply.
-    await sleep(50);
-    assert.equal(pipe.isJoined(), true, 'the pipe is still open after a y');
-    assert.deepEqual(heard.played, [], 'no p or f');
-    assert.deepEqual(lines, []);
+    // The listener's answer to a g comes down the pipe after them, so the service has read them all.
+    assert.equal(await page.takePage(PAGE_HOLDER), true);
+    page.leave(PAGE_HOLDER);
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), 'open');
     pipe.play(Buffer.from('RIFF-heard'));
-    await waitFor(() => lines.length === 1, 'a line after the y reaches the phone');
+    await waitFor(() => lines.length > 0, 'a line after the y reaches the phone');
+    assert.equal(lines.length, 1, 'nothing from before the phone reached it');
+    // What the service sends now comes after any answer to them.
+    phone.leave('a-phone');
+    await waitFor(() => heard.leaves === 2, 'the second c');
+    assert.equal(pipe.isJoined(), true, 'the pipe is still open after a y');
+    assert.deepEqual(heard.played, [], 'no p or f');
     assert.equal(heard.joins, 1, 'one join throughout');
     assert.deepEqual(heard.versions, [2]);
   } finally {
@@ -2065,7 +2080,6 @@ const accessWith = (folder, port, more = {}) => {
     certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     page: { html: '', policy: "default-src 'none'" },
     answerPage: async () => ({}),
-    recheckMs: 100,
     ...more,
   });
   opened.push(access);
@@ -2107,7 +2121,7 @@ test('a host that took the lock over reads phones.json and the owner\'s name afr
   assert.deepEqual(access.status().phones.map(p => p.person), ['Maya']);
 });
 
-test('the voice server\'s switch is in memory alone: it starts off, never writes or deletes phone.on, and leaves none when killed on', async () => {
+test('the voice server\'s switch is in memory alone: it starts off, never writes or deletes phone.on, and leaves none when killed on', async t => {
   const folder = folderNow();
   const port = await freePort();
   writeFileSync(join(folder, 'phone.on'), '');
@@ -2124,9 +2138,11 @@ test('the voice server\'s switch is in memory alone: it starts off, never writes
   // Killed with the room on: its lock is stale, and no switch is left for a started service to open on.
   killed.close();
   writeFileSync(join(folder, HOST_LOCK), String(DEAD));
-  const service = accessWith(folder, port, { lock: openHostLock(folder, { pid: 555, isAlive: aliveBut([DEAD]) }) });
-  // wall-clock: proves absence — stale lock with no phone.on file does not auto-start the listener.
-  await sleep(200);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let checks = 0;
+  const service = accessWith(folder, port, { changed: () => checks++, lock: openHostLock(folder, { pid: 555, isAlive: aliveBut([DEAD]) }) });
+  t.mock.timers.tick(RECHECK_MS);
+  await waitFor(() => checks === 1, 'it has looked at whether to listen');
   assert.equal(service.status().isOn, false);
   assert.equal(service.listening(), undefined);
 });

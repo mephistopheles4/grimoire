@@ -79,7 +79,7 @@ function asks(name, fields = {}) {
   });
   return { id: recordOf(name).request?.id, given };
 }
-const waitFor = holds => wait(holds, 'condition holds', 10000);
+const waitFor = holds => wait(holds, 'condition holds');
 /** The lead's status, by member name. */
 const seen = async lead => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map(line => JSON.parse(line)).map(member => [member.name, member]));
 
@@ -152,20 +152,20 @@ test('claim 6: a request passed to the owner is denied at once with the reason o
   assert.ok(!JSON.stringify(ownerList).includes('rawInput'));
 });
 
-test('claim 5: a request nobody answers is denied at its deadline with the reason of S4.5, and is on the owner\'s list as timed out', async () => {
-  await serve({ answerMs: 300 });
+test('claim 5: a request nobody answers is denied at its deadline with the reason of S4.5, and is on the owner\'s list as timed out', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  await serve();
   const lead = await app();
   await run(lead, 'worker');
   const { events, sent } = harness.members.get('worker');
   events.state('idle');
-  const from = Date.now();
   const asked = asks('worker');
-  const to = Date.now();
   const shown = (await seen(lead)).worker.request;
-  const deadline = Date.parse(shown.deadline);
-  assert.ok(deadline >= from + 300 && deadline <= to + 300, shown.deadline);
+  assert.equal(Date.parse(shown.deadline), Date.now() + DEFAULTS.answerMs);
   assert.deepEqual([shown.kind, shown.title, shown.lines, shown.inputLength, shown.input], ['execute', 'Run npm test', 1, JSON.stringify({ rawInput: { command: 'npm test' } }).length, undefined]);
-  await waitFor(() => asked.given.length > 0);
+  t.mock.timers.tick(DEFAULTS.answerMs - 1);
+  assert.deepEqual(asked.given, []);
+  t.mock.timers.tick(1);
   assert.deepEqual(asked.given, [false]);
   assert.deepEqual(sent, [`Run npm test was denied. ${POLICY_SAYS.timedOut}`]);
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
@@ -174,20 +174,21 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   // An answer in time stops the clock; the next request has its own.
   const second = asks('worker', { title: 'Second' });
   await lead.call('answer', { request: second.id, decision: 'deny', reason: REASON });
-  // wall-clock: proves absence — wait past the 300 ms answerMs timeout to confirm the answered request never times out.
-  await new Promise(done => setTimeout(done, 500));
+  t.mock.timers.tick(2 * DEFAULTS.answerMs);
   assert.deepEqual(second.given, [false]);
   assert.equal(JSON.parse(readFileSync(listFile(), 'utf8')).length, 1);
 });
 
-test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and the others stay', async () => {
-  await serve({ answerMs: 300 });
+test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and the others stay', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  await serve();
   const lead = await app();
   await run(lead, 'worker');
   await run(lead, 'other');
   for (const name of ['worker', 'other']) harness.members.get(name).events.state('idle');
   const timed = asks('worker');
-  await waitFor(() => timed.given.length > 0);
+  t.mock.timers.tick(DEFAULTS.answerMs);
+  assert.deepEqual(timed.given, [false]);
   await lead.call('answer', { request: asks('other').id, decision: 'owner' });
   assert.deepEqual((await lead.snapshot()).ownerList.map(({ name, why }) => [name, why]), [['worker', 'timed out'], ['other', 'passed']]);
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
@@ -294,16 +295,16 @@ test('claim 9: an entry written from outside passes only the input shown, and a 
   assert.deepEqual(asks('worker').given, [true], 'what the service held is what passes');
 });
 
-test('claim 9: a pass lasts its 24 hours and no longer', async () => {
-  await serve({ passMs: 300 });
+test('claim 9: a pass lasts its 24 hours and no longer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  await serve();
   const lead = await app();
   await run(lead, 'worker');
   harness.members.get('worker').events.state('working');
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
   await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
-  // wall-clock: wait past the 300 ms passMs lifetime to verify the pass expires.
-  await new Promise(done => setTimeout(done, 400));
+  t.mock.timers.tick(DEFAULTS.passMs);
   const late = asks('worker');
   assert.deepEqual(late.given, [], 'an expired pass allows nothing');
   assert.equal(recordOf('worker').request.id, late.id, 'the lead sees it');
@@ -332,8 +333,9 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   assert.equal(refusal(await lead.press('panel_answer_entry', { entry: second, decision: 'allow' })), `Refused: ${REFUSALS.entry}.`);
 });
 
-test('claim 12: the record keeps no reason text, and the logs no input, title, reason or note, a failed call\'s included', async () => {
-  await serve({ answerMs: 200 });
+test('claim 12: the record keeps no reason text, and the logs no input, title, reason or note, a failed call\'s included', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  await serve();
   const lead = await app();
   await run(lead, 'worker');
   const fields = { title: `Title ${SECRET}`, input: JSON.stringify({ rawInput: { command: SECRET } }) };
@@ -341,7 +343,8 @@ test('claim 12: the record keeps no reason text, and the logs no input, title, r
   await lead.call('answer', { request: asks('worker', fields).id, decision: 'deny', reason: `Reason ${SECRET}` });
   await lead.call('answer', { request: asks('worker', fields).id, decision: 'owner', note: `Note ${SECRET}` });
   const late = asks('worker', fields);
-  await waitFor(() => late.given.length > 0);
+  t.mock.timers.tick(DEFAULTS.answerMs);
+  assert.deepEqual(late.given, [false]);
   const failing = asks('worker', { ...fields, answer: () => { throw new Error('the harness broke'); } });
   assert.match(await lead.call('answer', { request: failing.id, decision: 'deny', reason: `Reason ${SECRET}` }), /^Refused: the service failed/);
   const entryId = (await seen(lead)).worker.ownerList[0].id;
@@ -370,6 +373,7 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   const now = Date.now();
   const listed = n => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: now - n });
   writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1), { ...listed(-DAY), id: 'later' }, { ...listed(2), id: 'of-old', member: id, name: 'old', title: `Run ${SECRET}`, input: SECRET }]));
+  const before = Date.now();
   await serve();
   // What expired while no service ran, and an entry dated later than now, go from the file at the start,
   // and the file is written again with no input in it.
@@ -383,7 +387,7 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   assert.equal(refusal(await lead.press('panel_answer_entry', { entry: 'of-old', decision: 'allow' })), `Refused: ${REFUSALS.notKept}.`);
   const shown = (await seen(lead)).old;
   assert.deepEqual([shown.state, shown.answered[0].who, shown.request.lines, shown.request.inputLength], ['waiting', 'c-1', 2, 3]);
-  assert.ok(Date.parse(shown.request.deadline) > Date.now(), 'a missing deadline is 5 minutes after the load');
+  assert.ok(Date.parse(shown.request.deadline) >= before + DEFAULTS.answerMs, 'a missing deadline is 5 minutes after the load');
 
   await run(lead, 'one');
   await run(lead, 'two');

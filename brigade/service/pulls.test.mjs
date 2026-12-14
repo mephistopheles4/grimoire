@@ -4,7 +4,9 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { quickAction } from '../quick.ts';
@@ -18,7 +20,7 @@ import { openPullRequests } from './pulls.ts';
 import { openReports } from './reports.ts';
 import { startService } from './service.ts';
 import { checkout, request, standIn } from './stand-in.mjs';
-import { until as wait } from './wait.mjs';
+import { HANG_MS, until as wait } from './wait.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -408,7 +410,7 @@ async function serving(t, script) {
   return service;
 }
 
-const waitFor = isSo => wait(isSo, 'condition holds', 20000);
+const waitFor = isSo => wait(isSo, 'condition holds');
 
 // GRIM-204: an agent identity's gh folder in the session's environment is left out too, so gh reads the owner's own.
 test('claim 10: gh runs in the service\'s folder, for one named repository on github.com, without the session\'s variables', async t => {
@@ -439,6 +441,10 @@ test('claim 10: once it is closed, no run starts', async t => {
 test('claim 10: a gh under way ends with the service, and that is no failure', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const service = await serving(t, "require('node:fs').appendFileSync('pids', process.pid + ' '); setInterval(() => {}, 1000)");
+  const { execFile } = childProcess;
+  t.mock.method(childProcess, 'execFile', (file, args, options, done) => execFile(file, args, { ...options, timeout: 10 * HANG_MS }, done));
+  syncBuiltinESMExports();
+  t.after(() => (childProcess.execFile.mock.restore(), syncBuiltinESMExports()));
   service.pullRequests.look(APP, A);
   const pids = () => (existsSync(join(data, 'pids')) ? readFileSync(join(data, 'pids'), 'utf8').split(' ').filter(Boolean).map(Number) : []);
   const isRunning = () => {
@@ -449,13 +455,11 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
     }
   };
   await waitFor(() => pids().length === 1);
+  t.after(() => isRunning() && process.kill(pids()[0], 'SIGKILL'));
   assert.ok(isRunning());
-  const closedAt = Date.now();
   await service.close();
+  // Its own limit here is far past the wait's, so nothing but the close ends it in time.
   await waitFor(() => !isRunning());
-  // Well before the run's own limit would end it.
-  // wall-clock: the run ends either way, at the close or at its own limit, and only the time tells which.
-  assert.ok(Date.now() - closedAt < 10000);
   assert.deepEqual(warnings(), []);
 });
 

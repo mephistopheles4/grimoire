@@ -1880,6 +1880,7 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // --test-concurrency: locally (outside CI) cap parallel test files so one check
       // leaves headroom for other sessions and avoids parallel spawnSync futex storms
       // inside Docker/WSL2 containers (GRIM-373, GRIM-468). Override with GRIMOIRE_TEST_CONCURRENCY.
+      // athanor.json's "fast" and "brigade" run node --test themselves, with this limit and a cap of 4: change them together.
       const envConcurrency = Number(process.env.GRIMOIRE_TEST_CONCURRENCY);
       const testConcurrency =
         Number.isInteger(envConcurrency) && envConcurrency > 0

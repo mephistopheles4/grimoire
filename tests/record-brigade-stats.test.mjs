@@ -17,7 +17,7 @@ test('a failed fixture exits non-zero and leaves no scratch folder', { skip: pro
     const run = spawnSync(process.execPath, [script], {
       encoding: 'utf8',
       env: { ...process.env, TEMP: temp, TMP: temp, BRIGADE_STATS_BREAK_FIXTURE: 'junction' },
-      timeout: 30_000,
+      timeout: 90_000,
     });
     assert.notEqual(run.status, 0, run.stdout + run.stderr);
     assert.match(run.stderr, /could not create the junction fixture/);

@@ -391,10 +391,10 @@ type World = ReturnType<typeof makeFs> & {
   notes: string[]
   /** The rows already stored when each turn.start reached the bottom of the chain, one entry per turn. */
   rowsAtTurn: string[][]
+  /** Set to hold each appended row back until its promise settles. */
+  onAppend: (() => Promise<void>) | undefined
   /** The period of each repeating timer a plugin started. */
   everies: number[]
-  /** Milliseconds an append takes to store its row; 0 stores it at once. */
-  appendMs: number
   /** Where the security default is seated: a skill load raises no `skill.prompt`
    *  a user plugin sees. */
   seated: boolean
@@ -512,8 +512,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     releaseGh: () => {},
     notes: [] as string[],
     rowsAtTurn: [] as string[][],
+    onAppend: undefined,
     everies: [],
-    appendMs: 0,
     seated: false,
     skillAnswer: 'ran' as World['skillAnswer'],
     loadedAs: { source: 'plugin', pluginName: 'grimoire' } as Record<string, unknown>,
@@ -659,8 +659,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   on('skill.prompt', ($, e: any) => ({ text: e.text }))
   // A row a plugin appends: kept as the engine keeps it, its text recorded.
   on('session.append', async ($, e: any, next: any) => {
-    // wall-clock: simulates slow session.append (20 ms) so a caller that skips awaiting append is caught.
-    if (w.appendMs > 0) await new Promise<void>(res => setTimeout(res, w.appendMs))
+    await w.onAppend?.()
     for (const block of e.message?.content ?? []) w.notes.push(String(block.text))
     return next(e)
   })
@@ -3980,27 +3979,39 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
 })
 
 test('no step and no turn end waits on an engine call: with the clock, the session id, its usage and the file system never answering, each still returns', async ($, on) => {
-  const never = () => new Promise<never>(() => {})
-  on('clock.now', never)
-  on('session.id', never)
-  on('session.usage', never)
-  on('fs.stat', never)
-  on('fs.read', never)
-  on('fs.write', never)
-  on('state.get', never)
-  const usage = STEP_USAGE
-  on('turn.step', async function* (_$: any, e: any) {
-    yield { kind: 'stop', stopReason: 'end_turn', usage }
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage }
+  let isSilent = false
+  const unanswered = new Set<string>()
+  const orSilence = (event: string, answer: (...given: any[]) => any) => (...given: any[]) => {
+    if (!isSilent) return answer(...given)
+    unanswered.add(event)
+    return new Promise<never>(() => {})
+  }
+  const SILENCED = ['clock.now', 'session.id', 'session.usage', 'fs.stat', 'fs.read', 'fs.write']
+  const w = reminderWorld(((event: string, ...rest: any[]) =>
+    (on as any)(event, ...(SILENCED.includes(event) ? [orSilence(event, rest[0])] : rest))) as On)
+  on('state.get', orSilence('state.get', ($, e, next) => next(e)))
+  w.stepUsage = STEP_USAGE
+  await begin($, w)
+  await brigade($)
+  expect((await decide($)).ok).toBe(true)
+  // This turn end waits, on the reminder it stores. The engine ends a hook that waits at its budget, and the turn end then returns the same
+  // words, so the words cannot tell. The one below starts after this one: if it waited too, the engine would end this one first.
+  let store = () => {}
+  const waiting = new Promise<void>(begun => {
+    w.onAppend = () => {
+      begun()
+      return new Promise(done => (store = done))
+    }
   })
-  on('turn.complete', async (_$: any, e: any) => ({ text: e.answer, usage: undefined }))
-  for (let i = 0; i < 40; i++) expect((await raiseStep($)).result.usage).toEqual(usage)
-  // A hook that waits is ended by the engine, at its budget (10 s on 2.1.332, 40 s on 2.1.345), and the turn end then returns the same words.
-  // So the claim needs this bound, which is under either budget; the slowest pass of the whole test seen here was 0.2 s.
-  const begun = performance.now()
-  expect((await turnEnd($)).text).toBe('done')
-  // wall-clock: the engine's own budget for a hook is real time, and past it the turn end returns the same words.
-  expect(performance.now() - begun).toBeLessThan(9000)
+  const held = turnEnd($)
+  await waiting
+  isSilent = true
+  for (let i = 0; i < 40; i++) expect((await raiseStep($)).result.usage).toEqual(STEP_USAGE)
+  const first = await Promise.race([held.then(() => 'the one that waits'), turnEnd($).then((r: any) => r.text)])
+  expect(first).toBe('done')
+  expect([...unanswered]).toContain('session.id')
+  store()
+  await held
 })
 
 test('a plain file at the summary path is overwritten, whatever it holds, with no toast', async ($, on) => {
@@ -13475,12 +13486,29 @@ test('610 C5: a failed check leaves the turn as received, stores nothing, shows 
 
 test("610 C6: the note is stored before the turn's first request: the bottom turn.start already holds it, even when storing takes time", async ($, on) => {
   const w = await decisionsPane(on, $)
-  w.appendMs = 20
+  // The turn does not go on while the note is being stored.
+  const turnWithHeldNote = async () => {
+    let store = () => {}
+    const asked = new Promise<void>(begun => {
+      w.onAppend = () => {
+        begun()
+        return new Promise(done => (store = done))
+      }
+    })
+    const turns = w.rowsAtTurn.length
+    const turned = turn($)
+    await asked
+    await w.clock.settle()
+    expect(w.rowsAtTurn.length).toBe(turns)
+    w.onAppend = undefined
+    store()
+    await turned
+  }
   await command3($, w)
-  await turn($)
+  await turnWithHeldNote()
   expect(w.rowsAtTurn.at(-1)?.filter(n => L3_FORMS.includes(n))).toEqual([COMMAND_NOTE])
   await press($, 'level-1')
-  await turn($)
+  await turnWithHeldNote()
   expect(w.rowsAtTurn.at(-1)?.filter(n => L3_FORMS.includes(n))).toEqual([COMMAND_NOTE, LEVEL3_ENDED_NOTE])
 })
 

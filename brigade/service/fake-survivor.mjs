@@ -1,18 +1,17 @@
 // A program that outlives its agent, for the tests: node fake-survivor.mjs <folder> <outside>.
-// It swaps <folder>/inner for a link to <outside> and back, until it is killed or a minute is over.
+// It swaps <folder>/inner for a link to <outside> and back, until it is killed or <folder> is gone.
 
-import { renameSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, renameSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 const [folder, outside] = process.argv.slice(2);
 const inner = join(folder, 'inner');
 const aside = join(folder, 'aside');
-const end = Date.now() + 60000;
+const turn = () => new Promise(done => setImmediate(done));
 
 /** Windows refuses a rename while another program has a file in the folder open. */
 async function tries(act) {
-  while (Date.now() < end) {
+  while (existsSync(folder)) {
     for (let count = 0; count < 1000; count++) {
       try {
         return act();
@@ -20,17 +19,20 @@ async function tries(act) {
         // Again.
       }
     }
-    await sleep(1);
+    await turn();
   }
 }
 
-// Each state stays for a moment, so that a removal meets both.
-while (Date.now() < end) {
+// Each state stays for some turns, so that a removal meets both.
+const stays = async () => {
+  for (let count = 0; count < 500; count++) await turn();
+};
+while (existsSync(folder)) {
   await tries(() => renameSync(inner, aside));
   await tries(() => symlinkSync(outside, inner, 'junction'));
-  await sleep(5);
+  await stays();
   // Windows takes a junction away as a folder.
   await tries(() => (process.platform === 'win32' ? rmdirSync(inner) : unlinkSync(inner)));
   await tries(() => renameSync(aside, inner));
-  await sleep(5);
+  await stays();
 }

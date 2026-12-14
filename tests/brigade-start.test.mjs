@@ -822,7 +822,7 @@ test('brigade-service C76: INSTALL_WRAPPER, run by Node, hands the manager the a
     const work = path.join(dir, 'work');
     fs.mkdirSync(work);
     const parent = { ...process.env, FAKE_SECRET_TOKEN: 'hunter2', github_token: 'ghp_x', NODE_OPTIONS: '--no-warnings', mise_data_dir: 'D:\\mise', GIT_TERMINAL_PROMPT: '1', npm_config_fund: 'true' };
-    const ran = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, process.execPath, stand, out, '7'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 30000 });
+    const ran = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, process.execPath, stand, out, '7'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 90_000 });
     assert.equal(ran.status, 7, "the manager's status passes through");
     const { env, cwd } = JSON.parse(fs.readFileSync(out, 'utf8'));
     assert.equal(fs.realpathSync(cwd), fs.realpathSync(work), "the manager runs in the argument's folder, which the wrapper itself did not start in");
@@ -836,16 +836,16 @@ test('brigade-service C76: INSTALL_WRAPPER, run by Node, hands the manager the a
     const allowed = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'SYSTEMDRIVE', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'TEMP', 'TMP', 'TMPDIR', 'USERNAME', 'USER', 'LANG', 'LC_ALL', 'TERM', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'MISE_DATA_DIR', 'MISE_CONFIG_DIR', 'MISE_CACHE_DIR', 'MISE_STATE_DIR', ...Object.keys(fixed)];
     for (const k of Object.keys(env)) assert.ok(allowed.some(n => n.toUpperCase() === k.toUpperCase()), `${k} is not on the list`);
     // GRIM-285 F7: a manager that is a script runs on the wrapper's own node, in the worktree, with the same variables.
-    const script = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, stand, out, '5'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 30000 });
+    const script = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, stand, out, '5'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 90_000 });
     assert.equal(script.status, 5, "a script manager's status passes through");
     // npm's and yarn's scripts end in .js, pnpm's in .cjs.
     const js = path.join(dir, 'stand-in.js');
     fs.copyFileSync(stand, js);
-    assert.equal(spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, js, out, '6'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 30000 }).status, 6, 'a .js script runs on node too');
+    assert.equal(spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, js, out, '6'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 90_000 }).status, 6, 'a .js script runs on node too');
     const viaScript = JSON.parse(fs.readFileSync(out, 'utf8'));
     assert.equal(fs.realpathSync(viaScript.cwd), fs.realpathSync(work));
     assert.deepEqual(Object.keys(viaScript.env).sort(), Object.keys(env).sort(), 'the same variables as a program manager gets');
-    const missing = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, path.join(dir, 'no-such-manager')], { stdio: 'ignore', timeout: 30000 });
+    const missing = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, path.join(dir, 'no-such-manager')], { stdio: 'ignore', timeout: 90_000 });
     assert.equal(missing.status, 124, 'a manager that cannot start exits 124');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

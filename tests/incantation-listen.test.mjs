@@ -5,7 +5,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
 import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,16 +14,16 @@ import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
-import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, rig, wait, tick, until, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
+import { sidesAt } from '../brigade/service/stand-in.mjs';
+import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
 test('a turn goes through the engine and a waiter is told what was heard, with the timing and the ready line', async t => {
   const r = rig();
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  await tick();
   r.turn();
-  await tick(80); // the turn is queued before the wait asks
+  await written(r, 1);
   const out = await wait(r.home);
   assert.match(out, /^Heard: "hello there"$/m);
   assert.match(out, /^timing: wait 300 stt \d+$/m);
@@ -33,15 +34,16 @@ test('a turn goes through the engine and a waiter is told what was heard, with t
 
 test('T5: a turn the engine hears as a lone "you" or "Thank you." never reaches a waiter', async t => {
   for (const text of ['you', 'Thank you.']) {
-    const r = rig({ engineOptions: { text } });
+    const r = rig({ engineOptions: { text: texts(text, 'A real turn.') } });
     const l = await r.start();
     assert.match(await wait(r.home), /^ready /m);
-    await tick();
-    r.turn();
     const pending = wait(r.home);
-    const out = await within(pending, 300, 'still waiting');
-    assert.equal(out, 'still waiting', `${text}: a dropped fragment costs the session no turn (T14)`);
-    assert.equal(r.engine.calls, 1, 'it was transcribed, then dropped');
+    await asked(r.home);
+    r.turn();
+    await until(() => r.engine.calls === 1, 'it is transcribed');
+    r.turn();
+    assert.match(await pending, /^Heard: "A real turn\."$/m, `${text}: a dropped fragment costs the session no turn (T14)`);
+    assert.equal(r.engine.calls, 2);
     await l.stop();
     r.cleanup();
   }
@@ -54,7 +56,7 @@ test('T8, T11 and T18: the mic stays open while the listener plays a reply; talk
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
   r.push(1000, 34);
-  assert.equal(await say(readChannel(r.home), 'Got it, I will check the test run.', 3000), 'speaking\n');
+  assert.equal(await say(readChannel(r.home), 'Got it, I will check the test run.', HANG_MS), 'speaking\n');
   assert.equal(r.player.plays.length, 1);
   r.push(3163, 11);
   assert.equal(r.player.stops, 0, 'a cough is not a barge-in');
@@ -62,7 +64,6 @@ test('T8, T11 and T18: the mic stays open while the listener plays a reply; talk
   assert.equal(r.player.stops, 1, 'the player is killed, not asked to finish');
   assert.equal(r.player.plays[0].stopped, true);
   r.push(1000, 15);
-  await tick(80);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "hello there"$/m);
   assert.match(out, /^interrupted$/m, 'the session is told its reply was cut, with the turn that cut it');
@@ -78,10 +79,10 @@ test('T18: a reply that is cut drops what was queued behind it, and a person who
   assert.match(await wait(r.home), /^ready /m);
   r.push(1000, 34);
   const channel = readChannel(r.home);
-  const first = say(channel, 'First line.', 3000);
+  const first = say(channel, 'First line.', HANG_MS);
   assert.equal(await first, 'speaking\n');
-  const second = say(channel, 'Second line.', 3000);
-  await tick(40);
+  const second = say(channel, 'Second line.', HANG_MS);
+  await asked(r.home);
   assert.equal(r.player.plays.length, 1, 'the second line waits for the first');
   r.push(3163, 16);
   assert.equal(await second, 'say-failed\n', 'cut with the reply before it');
@@ -95,16 +96,12 @@ test('T11: only the person mutes: a spoken mute, then nothing reaches the sessio
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
   r.turn();
-  await tick(60);
-  assert.equal(statusOf(r.home), 'muted');
+  await until(() => statusOf(r.home) === 'muted', 'the spoken word mutes');
   r.turn();
-  await tick(60);
-  assert.equal(r.engine.calls, 2, 'a muted turn is still transcribed here, only to catch unmute');
+  await until(() => r.engine.calls === 2, 'a muted turn is still transcribed here, only to catch unmute');
   r.turn();
-  await tick(60);
-  assert.notEqual(statusOf(r.home), 'muted');
+  await until(() => statusOf(r.home) !== 'muted', 'the spoken word unmutes');
   r.turn();
-  await tick(60);
   const out = await wait(r.home);
   assert.match(out, /^Heard: "hello there"$/m);
   assert.match(out, /^mic-unmuted$/m);
@@ -120,14 +117,15 @@ test('T11: the mute and unmute commands work through the channel, are the person
   assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
   assert.equal(await cli(r.home, 'status'), 'muted\n');
   r.turn();
-  await tick(60);
-  assert.equal(r.engine.calls, 1, 'transcribed locally only for the unmute word');
+  await until(() => r.engine.calls === 1, 'transcribed locally only for the unmute word');
   assert.equal(await cli(r.home, 'unmute'), 'mic-unmuted\n');
-  assert.equal(await ask({ ...readChannel(r.home), token: '0'.repeat(64) }, 'mute', 1000), null, 'no mute without the token');
+  assert.equal(await ask({ ...readChannel(r.home), token: '0'.repeat(64) }, 'mute', HANG_MS), null, 'no mute without the token');
   assert.equal(await cli(r.home, 'status'), 'listening\n');
 });
 
 test('T9: the status file holds one word, listening, hearing, speaking or muted, and goes when the listener does', async t => {
+  // No time passes here, so each word comes by its event and not at a later beat.
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = rig();
   t.after(r.cleanup);
   const l = await r.start();
@@ -136,11 +134,10 @@ test('T9: the status file holds one word, listening, hearing, speaking or muted,
   r.push(3163, 3);
   assert.equal(statusOf(r.home), 'hearing');
   r.push(1000, 15);
-  assert.equal(await say(readChannel(r.home), 'A line.', 3000), 'speaking\n');
+  assert.equal(await say(readChannel(r.home), 'A line.', HANG_MS), 'speaking\n');
   assert.equal(statusOf(r.home), 'speaking', 'from the moment the player starts');
   r.player.plays[0].end();
-  await tick(30);
-  assert.notEqual(statusOf(r.home), 'speaking', 'and not a moment past its real end');
+  await until(() => statusOf(r.home) !== 'speaking', 'the word goes with the line');
   await l.stop();
   assert.equal(existsSync(join(runDir(r.home), 'status')), false);
 });
@@ -155,37 +152,50 @@ test('T9: a second start that is refused as busy leaves the first listener\'s st
 });
 
 test('T12: idle returns only once no reply is playing, and gives up after the idle wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = rig({ knobs: { idleWaitMs: 900 } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   assert.equal(await cli(r.home, 'idle'), 'idle\n', 'nothing playing: at once');
-  assert.equal(await say(readChannel(r.home), 'One.', 3000), 'speaking\n');
-  let settled = false;
-  const pending = cli(r.home, 'idle').then(v => ((settled = true), v));
-  await tick(150); // proves absence: keep the wait
-  assert.equal(settled, false, 'held while a reply plays');
+  assert.equal(await say(readChannel(r.home), 'One.', HANG_MS), 'speaking\n');
+  const pending = cli(r.home, 'idle');
+  const [{ socket: asks }] = await asked(r.home);
+  t.mock.timers.tick(500);
+  assert.equal(asks.writableEnded, false, 'held while a reply plays');
   r.player.plays[0].end();
-  await tick(100); // proves absence: keep the wait
-  assert.equal(settled, false, 'and for the tail after it');
+  await quiet(r);
+  t.mock.timers.tick(250);
+  assert.equal(asks.writableEnded, false, 'and for the tail after it');
+  t.mock.timers.tick(100);
   assert.equal(await pending, 'idle\n');
-  assert.equal(await say(readChannel(r.home), 'Two.', 3000), 'speaking\n');
-  assert.equal(await cli(r.home, 'idle'), 'idle-timeout\n', 'a reply that never ends does not hold the session for ever');
+  assert.equal(await say(readChannel(r.home), 'Two.', HANG_MS), 'speaking\n');
+  const given = cli(r.home, 'idle');
+  await asked(r.home);
+  t.mock.timers.tick(900);
+  assert.equal(await given, 'idle-timeout\n', 'a reply that never ends does not hold the session for ever');
 });
 
 test('T10: a turn cut at a breath is joined to the next; one that is left hanging goes on its own after the join wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = rig({ engineOptions: { text: texts('and then rename the', 'parse helper, please.', 'so I was thinking') }, knobs: { joinMs: 150 } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
   r.turn();
-  await tick(40);
+  await until(() => r.engine.calls === 1, 'the first half is written out');
   r.turn();
   const joined = await wait(r.home);
   assert.match(joined, /^Heard: "and then rename the parse helper, please\."$/m);
   r.turn();
-  const hung = await wait(r.home);
+  await until(() => r.engine.calls === 3, 'the turn is written out');
+  const left = wait(r.home);
+  const [{ socket: waits }] = await asked(r.home);
+  t.mock.timers.tick(149);
+  assert.equal(waits.writableEnded, false, 'it is kept for the join wait');
+  t.mock.timers.tick(10);
+  const hung = await left;
   assert.match(hung, /^Heard: "so I was thinking"$/m);
 });
 
@@ -195,7 +205,7 @@ test('T13: a second wait while one is live says a wait is already running, and d
   const l = await r.start();
   assert.match(await wait(r.home), /^ready /m);
   const first = wait(r.home);
-  await tick(50);
+  await asked(r.home);
   assert.equal(await wait(r.home), 'listener error waiting\n');
   assert.equal(await cli(r.home, 'ping'), 'alive\n');
   await l.stop();
@@ -211,10 +221,12 @@ test('three seconds of all-zero frames at start end it with mic', async t => {
 });
 
 test('a warm that fails or takes too long ends it with warm', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   for (const warm of [async () => Promise.reject(new Error('x')), () => new Promise(() => {})]) {
     const r = rig({ engineOptions: { warm }, knobs: { warmMs: 50 } });
     const l = await r.start();
-    assert.equal(await l.done, 'warm');
+    t.mock.timers.tick(50);
+    assert.equal(await comes(l.done, 'it ends'), 'warm');
     r.cleanup();
   }
   t.diagnostic('both ended with warm');
@@ -239,23 +251,29 @@ test('the channel binds 127.0.0.1 only and listen.json holds no more than the po
 });
 
 test('no token, a wrong token, or none within the handshake is closed and holds no slot; a second waiter is busy', async t => {
-  const r = rig();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = rig({ knobs: { handshakeMs: 200 } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   const channel = readChannel(r.home);
-  assert.equal(await ask({ ...channel, token: '0'.repeat(64) }, 'wait', 1000), null);
-  assert.equal(await ask({ port: channel.port, token: '' }, 'wait', 1000), null);
-  const silent = await new Promise(res => {
-    const s = connect({ host: '127.0.0.1', port: channel.port });
-    s.on('close', () => res(true));
-    s.on('error', () => {});
-  });
-  assert.equal(silent, true, 'closed after the handshake time');
+  assert.equal(await ask({ ...channel, token: '0'.repeat(64) }, 'wait', HANG_MS), null);
+  assert.equal(await ask({ port: channel.port, token: '' }, 'wait', HANG_MS), null);
+  const silent = connect({ host: '127.0.0.1', port: channel.port });
+  silent.on('error', () => {});
+  const closed = new Promise(res => silent.on('close', res));
+  await once(silent, 'connect');
+  // The two before it have closed, so the one side left is the silent one's.
+  await until(() => sidesAt(channel.port).length === 1, 'the listener has the silent connection');
+  const [{ socket: side }] = sidesAt(channel.port);
+  t.mock.timers.tick(199);
+  assert.equal(side.destroyed, false);
+  t.mock.timers.tick(1);
+  await comes(closed, 'closed after the handshake time');
   assert.match(await wait(r.home), /^ready /m, 'the ready line goes to the first waiter');
-  const first = ask(channel, 'wait', 3000);
-  await tick(50);
-  assert.equal(await ask(channel, 'wait', 1000), 'listener error waiting\n', 'T13: it says a wait is already running');
+  const first = ask(channel, 'wait', HANG_MS);
+  await asked(r.home);
+  assert.equal(await ask(channel, 'wait', HANG_MS), 'listener error waiting\n', 'T13: it says a wait is already running');
   l.stop();
   await first;
 });
@@ -265,11 +283,10 @@ test('ping answers alive, never the token, and takes no queued turn; a second st
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  await tick();
   r.turn();
-  await tick(50);
+  await until(() => r.engine.calls === 1, 'the turn is heard');
   const channel = readChannel(r.home);
-  const pong = await ask(channel, 'ping', 1000);
+  const pong = await ask(channel, 'ping', HANG_MS);
   assert.equal(pong, 'alive\n');
   assert.ok(!pong.includes(channel.token));
   await assert.rejects(rig({ home: r.home }).start(), { reason: 'busy' });
@@ -277,13 +294,17 @@ test('ping answers alive, never the token, and takes no queued turn; a second st
 });
 
 test('stop reaches the listener only through the channel; its recorder has exited and listen.json is gone', async t => {
-  const r = rig();
+  const r = rig({ recorder: fakeRecorder({ exits: 'held' }) });
   t.after(r.cleanup);
   const l = await r.start();
   assert.match(await wait(r.home), /^ready /m);
   const waiting = wait(r.home);
-  await tick(50);
-  assert.equal(await ask(readChannel(r.home), 'stop', 3000), 'stopped\n');
+  const [{ socket: waits }] = await asked(r.home);
+  const stopping = ask(readChannel(r.home), 'stop', HANG_MS);
+  await until(() => r.recorder.killed, 'the recorder is told to stop');
+  assert.equal(waits.writableEnded, false, 'nobody is told of the stop while the recorder still runs');
+  r.recorder.exit();
+  assert.equal(await stopping, 'stopped\n');
   assert.equal(await waiting, 'stopped\n', 'a waiter is told of a stop the person asked for, not an error');
   assert.equal(r.recorder.exited, true, 'the recorder had exited before stopped was sent');
   assert.equal(await l.done, 'stopped');
@@ -302,16 +323,15 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
     try {
       assert.match(await wait(r.home), /^ready /m);
       const pending = wait(r.home); // a waiter connected, the queue empty
-      await tick(50);
+      await asked(r.home);
       r.turn(); // delivered to the waiter at once
       assert.match(await pending, /^Heard/m);
       r.push(3163, 15); // a second turn, still in the gate when the parent ends
       const waiting = wait(r.home);
-      await tick(50);
-      assert.ok(checks >= 1, 'it polls the parent on its knob');
+      await asked(r.home);
+      await until(() => checks >= 1, 'it polls the parent on its knob');
       alive = false; checks = 0;
-      // A backstop against a hang, about 80 times the normal span, not a bound.
-      assert.equal(await within(l.done, 5000, 'late'), 'ended');
+      assert.equal(await comes(l.done, 'it ends with its parent'), 'ended');
       assert.equal(checks, 1, 'it ends on the first parent check after the parent goes');
       assert.equal(await waiting, 'listener error ended\n');
       assert.equal(readChannel(r.home), null, 'nothing is left to deliver');
@@ -324,24 +344,29 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
 });
 
 test('it ends with no waiter for the no-waiter time, and after the idle time with no turn', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   for (const knobs of [{ noWaiterMs: 80 }, { idleMs: 80 }]) {
     const r = rig({ knobs });
     const l = await r.start();
-    assert.equal(await l.done, 'ended');
+    t.mock.timers.tick(79);
+    assert.equal(await cli(r.home, 'ping'), 'alive\n');
+    t.mock.timers.tick(1);
+    assert.equal(await comes(l.done, 'it ends'), 'ended');
     r.cleanup();
   }
 });
 
 test('with no wait connected within the relay time of ready it ends with the fixed reason relay; a wait that connects in time keeps it up', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = rig({ knobs: { relayWaitMs: 150 } });
   const l = await r.start();
-  assert.equal(await l.done, 'relay');
+  assert.equal(await passing(t.mock, l.done, 'it ends', 50), 'relay');
   r.cleanup();
   const kept = rig({ knobs: { relayWaitMs: 150 } });
   const k = await kept.start();
   assert.match(await wait(kept.home), /^ready /m);
-  const state = await within(k.done, 500, 'still up');
-  assert.equal(state, 'still up');
+  t.mock.timers.tick(500);
+  assert.equal(await cli(kept.home, 'ping'), 'alive\n');
   await k.stop('stopped');
   kept.cleanup();
 });
@@ -387,9 +412,8 @@ test('no file under the fixture home or the temp folder holds audio or heard tex
   assert.ok(r.home.startsWith(own), "the home is in this test's temp folder");
   t.after(r.cleanup);
   const l = await r.start();
-  await tick();
   r.turn();
-  await tick(80);
+  await written(r, 1);
   assert.match(await wait(r.home), new RegExp(marker));
   await l.stop();
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
@@ -405,9 +429,10 @@ test('wait and stop with no listener, and an unparsable listen.json, print fixed
   const [home, unparsable] = [makeHome(), makeHome()];
   t.after(() => [home, unparsable].forEach(h => rmSync(h, { recursive: true, force: true })));
   writeWhole(join(runDir(unparsable), 'listen.json'), '{"port": 1, "token": "planted-key-sk-123');
+  // Each wait looks for a listener for three seconds before it gives up. None comes, so those run a hundred times sooner.
+  const quick = `data:text/javascript,${encodeURIComponent(`import { hurry } from ${JSON.stringify(new URL('../brigade/service/wait.mjs', import.meta.url).href)}; hurry();`)}`;
   // The command line, with a fixture as its home folder.
-  const run = (h, command) => new Promise(res => execFile(process.execPath, [LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 15_000 }, (e, stdout) => res(stdout)));
-  // Each wait looks for a listener for some seconds before it gives up, so the two run side by side.
+  const run = (h, command) => new Promise(res => execFile(process.execPath, ['--import', quick, LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
   assert.deepEqual(await Promise.all([run(home, 'wait'), run(unparsable, 'wait')]), ['listener error ended\n', 'listener error ended\n']);
   assert.equal(await run(home, 'stop'), 'listener: not running\n');
 });
@@ -439,9 +464,9 @@ test('each delivery says how many playbacks began since the last one: the listen
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
   const play = async text => {
-    assert.equal(await say(readChannel(r.home), text, 3000), 'speaking\n');
+    assert.equal(await say(readChannel(r.home), text, HANG_MS), 'speaking\n');
     r.player.plays.at(-1).end();
-    await tick(30);
+    await quiet(r);
     r.push(1000, 12); // past the tail
   };
   await play('One.');
@@ -471,7 +496,8 @@ test('it starts with a link or junction in place of the state folder, and keeps 
 });
 
 test('T14: a wait ends only on a real heard turn, the first ready line, a stop or an error; a quiet stretch and the other notices ride in the next real delivery', async t => {
-  const r = rig({ knobs: { quietMs: 100 } });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const r = rig({ knobs: { quietMs: 1000 } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
@@ -479,16 +505,17 @@ test('T14: a wait ends only on a real heard turn, the first ready line, a stop o
   await cli(r.home, 'mute');
   await cli(r.home, 'unmute');
   const pending = wait(r.home);
-  const early = await within(pending, 350, 'still waiting');
-  assert.equal(early, 'still waiting', 'neither a mute notice nor 350 ms of quiet ends a wait');
+  await asked(r.home);
+  t.mock.timers.tick(3500);
+  assert.equal(await wait(r.home), 'listener error waiting\n', 'neither a mute notice nor 3.5 s of quiet ends a wait');
   r.turn();
-  const out = await pending;
+  const out = await passing(t.mock, pending, 'the turn is delivered', 1);
   assert.match(out, /^Heard: "hello there"$/m);
-  assert.match(out, /^quiet [1-9]\d*$/m, 'the quiet stretch is counted in the delivery');
+  assert.match(out, /^quiet 3$/m, 'the quiet stretch is counted in the delivery');
   assert.match(out, /^mic-unmuted$/m);
   const stopping = wait(r.home);
-  await tick(30);
-  assert.equal(await ask(readChannel(r.home), 'stop', 3000), 'stopped\n');
+  await asked(r.home);
+  assert.equal(await ask(readChannel(r.home), 'stop', HANG_MS), 'stopped\n');
   assert.equal(await stopping, 'stopped\n');
 });
 
@@ -496,6 +523,8 @@ const levelsOf = home => readFileSync(join(runDir(home), 'levels'), 'utf8').trim
 const LEVELS_LINE = /^(\d{13}) (listening|hearing|thinking|speaking|muted) ([0-8]{24})$/;
 
 test('T16: the levels file holds the stamp, the state word and 24 digits, numbers only, and goes when the listener does', async t => {
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   const r = rig();
   t.after(r.cleanup);
   const l = await r.start();
@@ -505,7 +534,7 @@ test('T16: the levels file holds the stamp, the state word and 24 digits, number
   const m = LEVELS_LINE.exec(levelsOf(r.home));
   assert.equal(m[2], 'hearing');
   assert.match(m[3].slice(-4), /[1-8]/, 'the last buckets are loud');
-  assert.ok(Math.abs(Number(m[1]) - Date.now()) < 5000, 'the stamp is the wall clock in ms');
+  assert.equal(Number(m[1]), now, 'the stamp is the wall clock in ms');
   await l.stop();
   assert.equal(existsSync(join(runDir(r.home), 'levels')), false);
 });
@@ -556,42 +585,40 @@ test('while Claude speaks the digits are the line\'s own loudness, and the mic\'
 });
 
 test('T16: a click file holding mute or unmute is read once, removed, and acts like the person\'s own mute', async t => {
-  const r = rig({ knobs: { commandPollMs: 20 } });
+  const r = rig({ knobs: { commandPollMs: 20, commandFreshMs: HANG_MS } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   const click = join(runDir(r.home), 'command');
   writeFileSync(click, 'mute');
-  await tick(80);
+  await until(() => statusOf(r.home) === 'muted', 'the click mutes');
   assert.equal(existsSync(click), false, 'read once and removed');
-  assert.equal(statusOf(r.home), 'muted');
   writeFileSync(click, 'unmute\n');
-  await tick(80);
-  assert.equal(statusOf(r.home), 'listening');
+  await until(() => statusOf(r.home) === 'listening', 'the click unmutes');
   // The notice rides in the next delivery, as the voice mute's does; the last change wins.
   r.turn();
-  await tick(80);
   const out = await wait(r.home);
   assert.match(out, /^mic-unmuted$/m);
 });
 
 test('T16: a click file that is anything else is removed and acts on nothing: wrong words, too big, stale, or a link', async t => {
-  const r = rig({ knobs: { commandPollMs: 20, commandFreshMs: 1000 } });
+  const r = rig({ knobs: { commandPollMs: 20, commandFreshMs: HANG_MS } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   const click = join(runDir(r.home), 'command');
   for (const body of ['stop', 'mute now', 'mute'.padEnd(40, ' ') + 'mute', '']) {
     writeFileSync(click, body);
-    await tick(80);
-    assert.equal(existsSync(click), false, `removed: ${JSON.stringify(body.slice(0, 8))}`);
+    await until(() => !existsSync(click), `removed: ${JSON.stringify(body.slice(0, 8))}`);
     assert.equal(statusOf(r.home), 'listening');
   }
-  writeFileSync(click, 'mute');
-  const old = new Date(Date.now() - 60_000);
-  utimesSync(click, old, old);
-  await tick(80);
-  assert.equal(existsSync(click), false);
+  // Made old before it is put there, or the listener could read it while it is new.
+  const made = join(r.home, 'made.txt');
+  writeFileSync(made, 'mute');
+  const old = new Date(Date.now() - 2 * HANG_MS);
+  utimesSync(made, old, old);
+  renameSync(made, click);
+  await until(() => !existsSync(click), 'a stale click is removed');
   assert.equal(statusOf(r.home), 'listening', 'a stale click does nothing');
   const target = join(r.home, 'elsewhere.txt');
   writeFileSync(target, 'mute');
@@ -600,8 +627,7 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   } catch {
     return; // no link rights on this machine
   }
-  await tick(80);
-  assert.equal(existsSync(click), false);
+  await until(() => !lstatSync(click, { throwIfNoEntry: false }), 'the link is removed');
   assert.equal(statusOf(r.home), 'listening', 'a link is never followed');
 });
 
@@ -624,7 +650,7 @@ test('T18: say needs the token, text, and a player; and it refuses text that is 
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  assert.equal(await say({ ...readChannel(r.home), token: '0'.repeat(64) }, 'Hello.', 1000), null, 'no say without the token');
+  assert.equal(await say({ ...readChannel(r.home), token: '0'.repeat(64) }, 'Hello.', HANG_MS), null, 'no say without the token');
   assert.equal(await spoken(r, ''), 'say-refused\n');
   assert.equal(await spoken(r, '\u0000​  '), 'say-refused\n', 'nothing left once control and invisible characters go');
   assert.equal(await spoken(r, 'x'.repeat(41)), 'say-refused\n');
@@ -653,7 +679,7 @@ test('T18: a say whose audio fails is say-failed and plays nothing; a full queue
   assert.equal(await spoken(q, 'One.'), 'speaking\n');
   const two = spoken(q, 'Two.');
   const three = spoken(q, 'Three.');
-  await tick(40);
+  await asked(q.home, 2);
   assert.equal(await spoken(q, 'Four.'), 'say-busy\n', 'one playing, two waiting, the next is refused');
   q.player.plays[0].end();
   assert.equal(await two, 'speaking\n');
@@ -679,8 +705,7 @@ test('T18: a player that fails after it started frees the line and rides a say-f
   assert.match(await wait(r.home), /^ready /m);
   assert.equal(await spoken(r, 'Hello.'), 'speaking\n');
   r.player.plays[0].end('failed');
-  await tick(30);
-  assert.notEqual(statusOf(r.home), 'speaking');
+  await quiet(r);
   r.push(1000, 34);
   r.turn();
   assert.match(await wait(r.home), /^say-failed$/m);
@@ -695,11 +720,10 @@ test('T18: a reply that ends on its own is not an interruption, and the turn aft
   r.push(1000, 34);
   assert.equal(await spoken(r, 'A line.'), 'speaking\n');
   r.player.plays[0].end();
-  await tick(30);
+  await quiet(r);
   r.push(1000, 12);
   r.push(3163, 15);
   r.push(1000, 15);
-  await tick(80);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "hello there"$/m);
   assert.doesNotMatch(out, /^interrupted$/m);
@@ -719,7 +743,7 @@ test('claim 5: the listener hears the turn that follows a line as soon as it end
     const order = [];
     const heard = wait(r.home).then(out => (order.push('heard'), out));
     const idle = cli(r.home, 'idle').then(out => (order.push('idle'), out));
-    await tick(80);
+    await asked(r.home, 2);
     assert.deepEqual(order, [], 'nothing is over while it plays');
     r.player.plays[0].end();
     assert.equal(await idle, 'idle\n');
@@ -737,7 +761,7 @@ test('T18: stopping the listener kills a reply that is playing and drops the one
   const l = await r.start();
   assert.equal(await spoken(r, 'One.'), 'speaking\n');
   const two = spoken(r, 'Two.');
-  await tick(30);
+  await asked(r.home);
   await l.stop();
   assert.equal(r.player.stops, 1);
   assert.equal(r.player.plays.length, 1);
@@ -752,7 +776,7 @@ test('T18: the say command line reads the session\'s file, prints one fixed line
   const run = (home, args) =>
     new Promise(res => {
       const env = { ...process.env, HOME: home, USERPROFILE: home };
-      execFile(process.execPath, [LISTEN, ...args], { env, encoding: 'utf8', timeout: 15_000 }, (e, stdout) => res(stdout));
+      execFile(process.execPath, [LISTEN, ...args], { env, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout));
     });
   const fileFor = (home, hex) => join(observeDir(home), `say-${hex}.txt`);
   writeFileSync(fileFor(r.home, 'abcd1234'), 'Hello from a file.');
@@ -788,7 +812,7 @@ test('T18: no file under the fixture home holds the reply text or its audio afte
   const l = await r.start();
   assert.equal(await spoken(r, 'A private sentence about the migration.'), 'speaking\n');
   r.player.plays[0].end();
-  await tick(30);
+  await quiet(r);
   await l.stop();
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
   for (const file of walk(r.home)) {
@@ -804,7 +828,7 @@ const held = async (t, options) => {
   const r = heldRig(options);
   t.after(r.cleanup);
   const ready = r.ask('wait'); // before the listener is up, as a holder that asks at once does
-  await tick();
+  await until(() => r.pipe.input.readableLength > 0, 'the holder has asked');
   const l = await r.start();
   t.after(() => l.stop());
   assert.match(await ready, /^ready 42 voice everly\n$/);
@@ -831,9 +855,8 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
   const bytes = Buffer.from('{"id":906,"do":"say","text":"Café."}\n');
   const cut = bytes.indexOf(0xa9);
   r.pipe.input.write(bytes.subarray(0, cut));
-  await tick();
   r.pipe.input.write(bytes.subarray(cut));
-  await until(() => r.lines.length > before, 'the say is answered', 3000);
+  await until(() => r.lines.length > before, 'the say is answered');
   assert.deepEqual(r.lines.slice(before), [{ id: 906, answer: 'speaking' }], 'the dropped lines have no answer and did nothing');
   assert.deepEqual(r.engine.synthesized, ['Café.']);
   r.player.plays[0].end();
@@ -858,10 +881,12 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
 test('say with end answers once the line is over, with how it went, and as any say when it never started', async t => {
   const r = await held(t);
   const say = text => r.ask('say', { text, end: true });
-  const playing = n => until(() => r.player.plays.length === n, `line ${n} plays`, 3000);
+  const playing = n => until(() => r.player.plays.length === n, `line ${n} plays`);
   const played = say('One.');
   await playing(1);
-  assert.equal(await within(played, 60, 'not yet'), 'not yet');
+  // A later ask has its answer, and the line has none.
+  assert.equal(await r.ask('dip-on'), 'dip-on');
+  assert.equal(await byNow(played), 'pending');
   r.player.plays[0].end();
   assert.equal(await played, 'played');
   const broke = say('Two.');
@@ -872,7 +897,7 @@ test('say with end answers once the line is over, with how it went, and as any s
   await playing(3);
   r.voice(); // talked over
   assert.equal(await cut, 'cut');
-  assert.equal(await within(say('Four.'), 3000, 'late'), 'say-held', 'the turn that cut it is not delivered yet');
+  assert.equal(await say('Four.'), 'say-held', 'the turn that cut it is not delivered yet');
   assert.match(await r.ask('wait'), /^Heard/);
   assert.equal(await say(''), 'say-refused');
   await r.ask('mute-voice');
@@ -889,6 +914,9 @@ test('say with end answers once the line is over, with how it went, and as any s
 });
 
 test('working answers held, and leaves the state, while words are heard, written out, joined or kept back by the limit', async t => {
+  // The limit counts a minute, which the test must not outlast.
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   let write;
   const spokenTexts = [() => new Promise(resolve => (write = resolve)), () => 'and then', () => 'the rest.'];
   const r = await held(t, { engineOptions: { text: () => (spokenTexts.shift() ?? (() => 'One more.'))() }, knobs: { joinMs: 60_000 } });
@@ -898,18 +926,16 @@ test('working answers held, and leaves the state, while words are heard, written
   };
   let delivery = r.ask('wait');
   r.push(3163, 15);
-  await tick();
   await isHeld('a turn is being heard');
   r.push(1000, 15);
-  await until(() => write, 'the turn is being written out', 3000);
+  await until(() => write, 'the turn is being written out');
   await isHeld('a turn is being written out');
   write('First.');
   assert.match(await delivery, /^Heard: "First\."/);
   assert.equal(await r.ask('working'), 'working', 'delivered');
   delivery = r.ask('wait');
   r.voice();
-  await until(() => r.engine.calls === 2, 'the first half is written out', 3000);
-  await tick();
+  await until(() => r.engine.calls === 2, 'the first half is written out');
   await isHeld('a first half waits for its second');
   r.voice();
   assert.match(await delivery, /^Heard: "and then the rest\."/);
@@ -920,8 +946,9 @@ test('working answers held, and leaves the state, while words are heard, written
   }
   const fifth = r.ask('wait');
   r.voice();
-  assert.equal(await within(fifth, 150, 'kept back'), 'kept back');
+  await until(() => r.engine.calls === 6, 'the fifth turn is written out');
   await isHeld('the fifth turn within a minute');
+  assert.equal(await byNow(fifth, 'kept back'), 'kept back');
 });
 
 test('on the channel of a held listener nobody hears or speaks, and ping, status, the mute words and stop work', async t => {
@@ -931,8 +958,7 @@ test('on the channel of a held listener nobody hears or speaks, and ping, status
   r.voice();
   assert.match(await delivery, /^Heard/);
   r.voice(); // this one waits for the holder
-  await until(() => r.engine.calls === 2, 'a turn waits', 3000);
-  await tick();
+  await until(() => r.engine.calls === 2, 'a turn waits');
   assert.equal(await wait(r.home), 'listener error waiting\n', 'with no wait of the holder open either');
   assert.match(await r.ask('wait'), /^Heard/, 'and the turn is still the holder\'s');
   assert.equal(await spoken(r, 'From outside.'), 'say-failed\n');
@@ -952,13 +978,14 @@ test('with a holder, an "unmute" heard near a line does not open the muted mic, 
   const r = await held(t, { engineOptions: { text: () => 'Unmute.' } });
   await r.ask('mute');
   const heard = async n => {
-    await until(() => r.engine.calls === n, `turn ${n} is written out`, 3000);
-    await tick(60);
+    await until(() => r.engine.calls === n, `turn ${n} is written out`);
+    // Its words have been acted on by the time a later ask is answered.
+    assert.equal(await r.ask('dip-on'), 'dip-on');
     return statusOf(r.home);
   };
   // Begun over a line, whose words need not be the ones that were heard.
   const said = r.ask('say', { text: 'An mute.', end: true });
-  await until(() => r.player.plays.length === 1, 'the line plays', 3000);
+  await until(() => r.player.plays.length === 1, 'the line plays');
   r.voice();
   assert.equal(await heard(1), 'muted');
   r.player.plays[0].end();
@@ -968,9 +995,8 @@ test('with a holder, an "unmute" heard near a line does not open the muted mic, 
   r.push(1000, 60);
   // Begun before a line that then plays.
   r.push(3163, 5);
-  await tick();
   const second = r.ask('say', { text: 'Unmute.', end: true });
-  await until(() => r.player.plays.length === 2, 'the second line plays', 3000);
+  await until(() => r.player.plays.length === 2, 'the second line plays');
   r.push(3163, 10);
   r.push(1000, 15);
   assert.equal(await heard(3), 'muted', 'a line that began while the mic heard something');
@@ -991,10 +1017,12 @@ test('without a holder, an "unmute" said over a line opens the mic as before', a
   await cli(r.home, 'mute');
   assert.equal(await spoken(r, 'A line.'), 'speaking\n');
   r.turn();
-  await until(() => statusOf(r.home) !== 'muted', 'the mic opens', 3000);
+  await until(() => statusOf(r.home) !== 'muted', 'the mic opens');
 });
 
 test('with a holder the four closing phrases pass the limit of deliveries, the wait for a second half and the echo check; without one goodbye waits as before', async t => {
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   for (const phrase of ['Stop', "That's all", 'Goodbye', "we're done"]) {
     const r = await held(t, { engineOptions: { text: texts('One.', 'Two.', 'Three.', 'Four.', phrase, phrase) }, knobs: { joinMs: 60_000 } });
     for (let n = 1; n <= 5; n++) {
@@ -1012,11 +1040,20 @@ test('with a holder the four closing phrases pass the limit of deliveries, the w
   const l = await r.start();
   t.after(() => l.stop());
   assert.match(await wait(r.home), /^ready /m);
+  const waiting = wait(r.home);
+  const [{ socket: waits }] = await asked(r.home);
   r.turn();
-  assert.equal(await within(wait(r.home), 300, 'still waiting'), 'still waiting');
+  await until(() => r.engine.calls === 1, 'it is written out');
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  assert.equal(waits.writableEnded, false, 'still waiting');
+  // It ends here: a later test's mocked clock would leave its time limit set.
+  await l.stop();
+  await waiting;
 });
 
-test('it ends within a second of its input closing, its recorder with it, and no file holds a line or a heard word', async t => {
+test('it ends when its input closes, its recorder with it, and no file holds a line or a heard word', async t => {
+  // No time passes here: the input's end alone ends it.
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const home = makeHome();
   const shown = join(runDir(home), 'spoken');
   writeFileSync(shown, '{"from":0,"lines":["left by a killed listener"]}');
@@ -1033,19 +1070,19 @@ test('it ends within a second of its input closing, its recorder with it, and no
     for (const file of readdirSync(home, { recursive: true, withFileTypes: true }).filter(e => e.isFile())) assert.doesNotMatch(readFileSync(join(file.parentPath, file.name), 'utf8'), /secret/, `${file.name}, ${when}`);
   };
   const line = r.ask('say', { text: 'A spoken secret.', end: true });
-  await until(() => r.player.plays.length === 1, 'the line plays', 3000);
+  await until(() => r.player.plays.length === 1, 'the line plays');
   noText('while a line plays');
   r.player.plays[0].end('failed');
   assert.equal(await line, 'say-failed');
   assert.equal(await r.ask('say', { text: 'Fail on a spoken secret.' }), 'say-failed');
   r.voice();
-  await until(() => r.engine.calls === 1, 'the turn that fails', 3000);
+  await until(() => r.engine.calls === 1, 'the turn that fails');
   r.voice();
   assert.match(await r.ask('wait'), /a heard secret/);
   noText('after a line that failed and a heard turn');
   assert.equal(existsSync(shown), false);
   r.pipe.input.end();
-  assert.equal(await within(r.done, 1000, 'late'), 'stopped');
+  assert.equal(await comes(r.done, 'it ends with its input'), 'stopped');
   assert.equal(r.recorder.exited, true);
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
   assert.equal(readChannel(home), null);
@@ -1065,9 +1102,8 @@ test('a holder that goes or says stop while the listener is still starting ends 
     const r = heldRig(options);
     t.after(r.cleanup);
     const starting = r.start().then(() => 'started', e => e.reason);
-    await tick();
     leave(r);
-    assert.equal(await within(starting, 1000, 'late'), 'stopped');
+    assert.equal(await comes(starting, 'the start ends'), 'stopped');
     assert.equal(r.recorder.spawned.length, 0);
     assert.deepEqual(r.lines, [...lines, { ended: 'stopped' }]);
   }
@@ -1084,21 +1120,21 @@ test('the command line start pipe writes nothing but the holder\'s lines, when t
     const closed = new Promise(r => child.on('close', r));
     child.stdin.write('{"id":1,"do":"say","text":"A spoken secret."}\n');
     await act(child);
-    return [await within(closed, 15_000, 'late'), out, err];
+    return [await comes(closed, 'the command ends'), out, err];
   };
   const home = makeHome(); // its pinned recorder is on no machine
   t.after(() => rmSync(home, { recursive: true, force: true }));
   assert.deepEqual(await run(home, () => {}), [1, '{"ended":"recorder"}\n', '']);
   if (process.platform === 'win32') return; // the stand-in recorder is a shell script
-  // A recorder whose listing hangs, so the start is under way when the input closes. It opens no mic.
+  // A recorder whose listing hangs, so the start is under way when the input closes. It opens no mic, and ends with the pipe it reads.
   const bin = realpathSync(mkdtempSync(join(tmpdir(), 'incantation-bin-')));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
   const ffmpeg = join(bin, 'ffmpeg');
-  writeFileSync(ffmpeg, `#!/bin/sh\n: > "${bin}/asked"\nexec sleep 10\n`, { mode: 0o755 });
+  writeFileSync(ffmpeg, `#!/bin/sh\n: > "${bin}/asked"\nexec cat\n`, { mode: 0o755 });
   const hung = makeHome({ recorder: ffmpeg });
   t.after(() => rmSync(hung, { recursive: true, force: true }));
   const close = async child => {
-    await until(() => existsSync(join(bin, 'asked')), 'the listing is asked for', 10_000);
+    await until(() => existsSync(join(bin, 'asked')), 'the listing is asked for');
     child.stdin.end();
   };
   assert.deepEqual(await run(hung, close, { PATH: `${bin}:${process.env.PATH}` }), [0, '{"ended":"stopped"}\n', '']);
@@ -1124,9 +1160,8 @@ test('incantation C61: a turn in another language than the voice\'s tells the mo
     t.after(r.cleanup);
     const l = await r.start();
     t.after(() => l.stop());
-    await tick();
     r.turn();
-    await tick(80);
+    await written(r, 1);
     const out = await wait(r.home);
     assert.match(out, /^Heard: "/m);
     if (line) assert.match(out, new RegExp(`^${line}$`, 'm'));
