@@ -20,17 +20,17 @@ import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts'
 
-/** The one interface the service may listen on, or why there is none (S4.2). */
-export type Network = { address: string; name: string } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
+/** The one interface the service may listen on, with this computer's name where the certificate holds one, or why there is none (S4.2). */
+export type Network = { address: string; name?: string } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
 
-/** What TLS serves: the PFX and its passphrase, as S5.1 keeps them, or a PEM pair, for the tests. */
+/** What TLS serves: the PFX and its passphrase, as S5.1 keeps them, or a PEM pair, as the certificate kept in memory has it. */
 export type Tls = { pfx: Buffer; passphrase: string } | { cert: string; key: string }
 
 export type Certificate = {
-  /** The certificate for this network, unwrapped into memory, or why there is none. `none` makes one. */
-  load(network: { address: string; name: string }): Promise<{ tls: Tls; endsAt: number; sha256: string } | { refused: 'none' | 'other' | 'failed' }>
-  /** Makes a new one, for this network, and keeps it wrapped (S5.1). Answers whether it did. */
-  make(network: { address: string; name: string }): Promise<boolean>
+  /** The certificate for this network, in memory, or why there is none. `none` makes one. */
+  load(network: { address: string; name?: string }): Promise<{ tls: Tls; endsAt: number; sha256: string } | { refused: 'none' | 'other' | 'failed' }>
+  /** Makes a new one, for this network, and keeps it: wrapped in files (S5.1), or in memory alone. Answers whether it did. */
+  make(network: { address: string; name?: string }): Promise<boolean>
   /** Deletes what is kept of it. */
   erase(): void
 }
@@ -354,7 +354,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   let isClosed = false
   let why: Why | undefined
   let server: https.Server | undefined
-  let at: { address: string; name: string } | undefined
+  let at: { address: string; name?: string } | undefined
   let hosts: string[] = []
   let cert: { endsAt: number; sha256: string } | undefined
   let seenInterfaces = interfaces()
@@ -495,7 +495,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
     if (isClosed || !isOn) return stop()
     at = network
-    hosts = [`${network.address}:${port}`, `${network.name}.local:${port}`]
+    hosts = [`${network.address}:${port}`, ...(network.name === undefined ? [] : [`${network.name}.local:${port}`])]
     why = undefined
     if (nonMineCount() > 0) pushRoom()
   }

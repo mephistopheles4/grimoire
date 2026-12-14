@@ -110,11 +110,11 @@ export function openPhoneCertificate(folder: string, start: Start = spawn as unk
   }
 
   return {
-    async load(network) {
+    async load({ address, name }) {
       const facts = readFacts()
       if (!facts || !existsSync(join(folder, PFX_BLOB)) || !existsSync(join(folder, PASS_BLOB))) return { refused: 'none' }
       // The phone would warn of a name that is not in it: the band asks for a renew (S5.4).
-      if (facts.for !== networkMark(network)) return { refused: 'other' }
+      if (name === undefined || facts.for !== networkMark({ address, name })) return { refused: 'other' }
       const out = await runScript(start, unwrapScript(folder), '')
       if (!out || out.length < 4) return { refused: 'failed' }
       const length = out.readUInt32BE(0)
@@ -123,13 +123,15 @@ export function openPhoneCertificate(folder: string, start: Start = spawn as unk
       const passphrase = out.subarray(4 + length).toString('utf8')
       return { tls: { pfx: Buffer.from(pfx), passphrase }, endsAt: facts.endsAt, sha256: facts.sha256 }
     },
-    async make(network) {
+    async make({ address, name }) {
+      // The certificate is for a name and an address: with no name there is none to make.
+      if (name === undefined) return false
       mkdirSync(folder, { recursive: true })
       const passphrase = randomBytes(24).toString('base64url')
-      const out = await runScript(start, makeScript(folder, network.name, network.address), `${passphrase}\n`)
+      const out = await runScript(start, makeScript(folder, name, address), `${passphrase}\n`)
       const said = /^(\d+) ([0-9a-f]{64})\s*$/.exec(out?.toString('utf8') ?? '')
       if (!said) return false
-      writeFileSync(factsFile, JSON.stringify({ for: networkMark(network), endsAt: Number(said[1]), sha256: said[2] }))
+      writeFileSync(factsFile, JSON.stringify({ for: networkMark({ address, name }), endsAt: Number(said[1]), sha256: said[2] }))
       return true
     },
     erase() {
