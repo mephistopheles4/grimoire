@@ -2025,6 +2025,64 @@ test("GRIM-452: a compaction that the adapter runs in an idle member makes it wo
   assert.equal(recordOf().state, 'idle');
 });
 
+/** The fake agent as a Claude Code member, with what its adapter hands the service: `running`, and how often it was `active`. */
+async function heldByTest(t) {
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
+  const harnesses = setup.harnesses();
+  const adapter = harnesses.get('claude-code');
+  const seat = { active: 0 };
+  const start = async (member, events) => (seat.running = await adapter.start(member, { ...events, activity: () => (seat.active++, events.activity()) }));
+  await serve(new Map([...harnesses, ['claude-code', { ...adapter, start }]]));
+  const lead = await connect(at, { folder });
+  await runClaude(lead);
+  await becomes('idle');
+  return { lead, seat };
+}
+
+test('C105: an ACP member says that it is idle or works, and suspects an idle one only after two silent minutes of an open prompt', LIMIT, async t => {
+  const { lead, seat: held } = await heldByTest(t);
+  const status = () => held.running.status();
+  assert.equal(status(), 'idle');
+  await lead.call('send', { member: 'worker', message: 'unanswered' });
+  await waitFor('its turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Over.'));
+  assert.equal(status(), 'working', 'the word alone is no proof');
+  // The word came right after the text: the clock's start is after both once the agent has had an answer to a later call.
+  await waitFor('the word has been read', () => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 60 * 1000 + 1000 });
+    const said = status();
+    t.mock.timers.reset();
+    return said === 'suspected-idle';
+  });
+  const before = held.active;
+  writeFileSync(join(seat, 'more'), '');
+  await waitFor('a thought is a sign of life', () => held.active > before);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60 * 60 * 1000 });
+  assert.equal(status(), 'working', 'what it did after the word outdates it');
+  t.mock.timers.reset();
+  assert.equal(recordOf().state, 'working');
+});
+
+test('C106: text, a thought and a tool call are each a sign of life, and usage is none', LIMIT, async t => {
+  const { lead, seat: held } = await heldByTest(t);
+  // The first turn: a thought, two pieces of text, a call, its end and a last text.
+  assert.equal(held.active, 6);
+  await lead.call('send', { member: 'worker', message: 'costed' });
+  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
+  writeFileSync(join(seat, 'costed-end'), '');
+  await becomes('idle');
+  assert.equal(held.active, 8, 'its two texts, and not its usage');
+});
+
+test('C107: a program that has just ended is neither idle nor at work, so the monitor leaves it to its own end', LIMIT, async t => {
+  const { lead, seat: held } = await heldByTest(t);
+  await lead.call('send', { member: 'worker', message: 'exit 3' });
+  await becomes('failed');
+  assert.equal(recordOf().reason, 'ended');
+  assert.equal(held.running.status(), 'unknown');
+});
+
 test("GRIM-452: a compaction leaves a paused member paused, and a turn of its own that follows ends the pause", LIMIT, async t => {
   const { lead } = await claudeReady(t);
   await runClaude(lead);

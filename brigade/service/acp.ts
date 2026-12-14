@@ -18,7 +18,7 @@ import type { AdapterInstall } from './adapters.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import { openFiles } from './files.ts'
 import type { Noted } from './files.ts'
-import type { Adapter, Ask, Events, Running, Steered } from './members.ts'
+import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
 import type { npmCi } from './npm.ts'
@@ -579,6 +579,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
     child.on('exit', (code, by) => {
+      isExiting = true
       endGroup(child.pid as number)
       resolve(new AgentEnded(code ?? by))
     })
@@ -595,9 +596,15 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   let isOwnTurn = false
   /** Whether all that its own turn did so far is compact the session's context. */
   let isCompacting = false
+  /** When Claude Code last said that its session is idle, with no sign of work since. */
+  let idleWordAt: number | undefined
+  /** Its program has ended, and what it wrote last may still be read. */
+  let isExiting = false
 
   const agent = talk(child, ended, events, (kind, fields) => {
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
+    if (kind === SESSION_STATE) idleWordAt = fields.state === 'idle' ? Date.now() : undefined
+    else if (SIGNS_OF_WORK.has(kind)) idleWordAt = undefined
     if (!own.peerTurns || !isOpen || isStopped || isPrompted) return
     const endOwnTurn = () => {
       isOwnTurn = false
@@ -653,6 +660,12 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     const answer = await Promise.race([asked, sleep(STEER_MS, undefined, { ref: false })])
     return object(answer).outcome === 'injected' ? 'injected' : 'idle'
   }
+  /** What the harness is known to be doing, for the service's monitor (brigade-service C105). */
+  function status(): HarnessStatus {
+    if (!isOpen || isStopped || isExiting) return 'unknown'
+    if (!isPrompted && !isOwnTurn) return isIdle ? 'idle' : 'unknown'
+    return idleWordAt !== undefined && Date.now() - idleWordAt >= SUSPECT_MS ? 'suspected-idle' : 'working'
+  }
   /** Resolved each time the member goes idle: what a cancel waits for. */
   let idled: (() => void)[] = []
   const toIdle = () => {
@@ -671,10 +684,10 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
 
   // Told before the agent has opened, so that a service that crashes meanwhile
   // leaves a record of what it ran.
-  let running: Running = { send, stop, steer, cancel }
+  let running: Running = { send, stop, steer, cancel, status }
   const told = (async () => {
     const facts = child.pid === undefined ? 'none' : await runningAs(child.pid)
-    if (typeof facts === 'object') running = { child: facts, send, stop, steer, cancel }
+    if (typeof facts === 'object') running = { child: facts, send, stop, steer, cancel, status }
     if (!isStopped) events.runs(running)
   })()
 
@@ -683,6 +696,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     isIdle = false
     isPrompted = true
     isOwnTurn = false
+    idleWordAt = undefined
     agent.newParagraph()
     agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
       ({ usage }) => {
@@ -991,6 +1005,11 @@ const QUIET = new Set<unknown>(['usage_update', 'tool_call_update', 'available_c
 /** Claude Code's own word for whether its session works or is idle, which its adapter passes on when the session asks for it (brigade-service C93). */
 const SESSION_STATE = 'session_state_changed'
 
+/** The updates that show an agent at work: its text, its thoughts, its plan and its tool calls (brigade-service C106). */
+const SIGNS_OF_WORK = new Set<unknown>(['agent_message_chunk', 'agent_thought_chunk', 'plan', 'tool_call', 'tool_call_update'])
+/** How long Claude Code's word that it is idle stands inside an open prompt, with no sign of work after it, before the monitor suspects it. */
+const SUSPECT_MS = 2 * 60 * 1000
+
 /** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
 type Heard = (kind: unknown, fields: Message) => void
 
@@ -1131,6 +1150,8 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
   /** An update of the session's, or another's, as it counts for the member: its state, then what it tells. */
   function live(kind: unknown, isOwn: boolean, fields: Message): void {
     if (isOwn) heard(kind, fields)
+    // Another session's is a helper's of the agent's own, so the member works.
+    if (SIGNS_OF_WORK.has(kind)) events.activity()
     tell(kind, isOwn, fields)
   }
 
