@@ -10,8 +10,8 @@
 //      text in brackets; no `timers` module, `Atomics`, `scheduler` or `AbortSignal.timeout`; no `globalThis` handed on whole.
 //      A program that a test writes as text has none either, but for the interval that does nothing and keeps it alive.
 //   2. No stopwatch: `performance.now`, `hrtime`, `timeStamp`, or `Date.now` handed on uncalled.
-//   3. No limit on elapsed time: a difference of two clock reads that must be under something, and no read of the clock compared
-//      with a moment, as a loop that waits by the clock does.
+//   3. No limit on elapsed time: no difference of two clock reads that must be under something, which a slow machine fails, or
+//      over it, which the test must wait out; and no read of the clock compared with a moment, as a loop that waits by it does.
 //   4. No deadline of its own: `until`, `untilEnded` and `comes` take no time, and `ask`, `say`, `within` and `raced` none
 //      under HANG_MS's floor, LONG_MS.
 //   5. No `timeout:` under LONG_MS, and no spawnSync, execFileSync or execSync without one.
@@ -277,6 +277,8 @@ test('the guard catches each way to wait by the clock, and lets the rest by (GRI
     'the difference in place': 'assert.ok(Date.now() - started < 1000);',
     'with a reason': 'assert.ok(Date.now() - started < 1000); // wall-clock: the parse itself is timed.',
     'the other way round': 'assert.ok(1000 > Date.now() - started);',
+    'a least time, which a test must wait out': "assert.ok(Date.now() - started >= 4500, 'it waited');",
+    'a least time of a kept name': 'const took = Date.now() - started;\nassert.ok(took > 4500);',
     'over lines': 'assert.ok(\n  Date.now() - started\n    < 1000,\n);',
     'a kept name': 'const took = Date.now() - started;\nassert.ok(took < 15000);',
     'a rounded one': 'const took = Math.round(Date.now() - started);\nassert.ok(took <= 500);',
@@ -308,9 +310,8 @@ test('the guard catches each way to wait by the clock, and lets the rest by (GRI
     'a count of calls': "const looks = t.mock.method(globalThis, 'setInterval').mock;\nDate.now.mock.mockImplementation(() => 5);",
     "a hook's own limit": "const entry = { hooks: [{ type: 'command', command: 'node', timeout: 10 }] };",
     'a program that stays': "spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);",
-    'a lower limit': 'const took = Date.now() - started;\nassert.ok(took >= 4500);\nassert.ok(Date.now() - started >= 4500);',
     'a shared wait': "await until(() => done, 'it');\nawait comes(promise, 'it');",
-    'a long patience': "await ask(channel, 'ping', 30_000);\ntest('it', { timeout: 120_000 }, () => {});",
+    'a long patience': "await ask(channel, 'ping', 90_000);\ntest('it', { timeout: 120_000 }, () => {});",
     'a number to say': "await ask(5, 'how many?');\nawait say(12, 'Hello.');",
     'two other numbers': 'const from = Date.now();\nassert.ok(list.end - list.start < 500);',
     'a date': 'assert.ok(Date.now() - Date.parse(when) < HOUR);',

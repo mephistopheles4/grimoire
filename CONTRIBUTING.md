@@ -328,11 +328,13 @@ every test file and test helper (GRIM-491). What to do instead, in this order:
   the file from ending. `passing` moves that clock on until a promise comes. In the mod's
   tests, `mock.clock`, or `handClock` from `brigade/test-kit.ts` where the world holds an
   engine call open: the engine's own clock waits a real second for such a call.
+- For a product limit on an answer or an end that never comes, `cutShort` ends that one
+  sleep at once. In a program a test starts, `hurry` runs its timers a hundred times sooner.
 - For "it is fast", count the work: the reads, the parses, the calls.
 
 Put a socket under `shortTmp()`, since macOS caps a socket path at 104 bytes. Import these
 helpers rather than copy them, and give every `spawnSync`, `execFileSync` and `execSync` a
-`timeout`. A test that can be shown in none of these ways goes to the owner by name, with
+`timeout` of a minute or more. A test that can be shown in none of these ways goes to the owner by name, with
 what you tried and the time it takes.
 
 A `timeout` that only stops a hang is about ten times the slowest pass seen; raising one to
