@@ -285,9 +285,6 @@ export const WEB_SAYS = {
   popOut: 'Opening this page in your browser. This copy ends.',
 } as const
 
-/** What a press on End older pages ended in the Brigade panel (GRIM-479). */
-export const endedOlder = (count: number) => `Ended ${count} older ${count === 1 ? 'page' : 'pages'}.`
-
 /** What the owner is told of the Incantation page in a browser, and on it (incantation C27). */
 export const VOICE_PAGE_SAYS = {
   opened: 'Opened the Incantation page in your browser.',

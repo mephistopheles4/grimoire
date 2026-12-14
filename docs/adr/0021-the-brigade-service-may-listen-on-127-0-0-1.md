@@ -71,7 +71,8 @@ and at most 8, because the owner leads from several chats and each new page
 ended the last. One page had been the rule for two reasons: it was simpler, and
 a new link ended the old page, so whoever held that could not keep the new one
 out. The second still holds another way. Each page has its own port, sign-in and
-connections, a new one is never refused, and it can end every page made before
-it. What is lost is that a new link ended the sign-ins of other chats by itself.
-The owner accepted that on 2026-12-14, through the oracle session (GRIM-479).
+connections, and a new one is never refused. No page says that others are open
+or can end them, since the owner wants no such line or button. What is lost is
+that a new link ended the sign-ins of other chats by itself. The owner accepted
+that on 2026-12-14, through the oracle session (GRIM-479).
 The Incantation page stays one at a time.

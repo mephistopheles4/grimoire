@@ -77,8 +77,8 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 @media (max-width: 639px) { .lead > .grow:first-child { flex-basis: 100%; } }
 /* The pop-out sign of the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
 .lead .popout { width: var(--low); height: var(--low); }
-/* What is said of the other signed-in pages (B5b). */
-header > .other-pages, header > .note { margin: 0; padding: 6px var(--side); }
+/* What came of the pop-out sign's press (B5a). */
+header > .note { margin: 0; padding: 6px var(--side); }
 .popout-line { display: flex; flex-direction: column; align-items: flex-end; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 0 var(--side); }
 .tabs button { display: flex; align-items: center; gap: 6px; height: max(40px, var(--tall)); margin: 0 -4px -1px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-weight: 500; white-space: nowrap; }

@@ -2084,16 +2084,14 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.equal(web.links.length, 2);
 });
 
-// --- several pages at once (GRIM-479; brigade-panel C109 to C113) ---
+// --- several pages at once (GRIM-479; brigade-panel C109, C112 and C113) ---
 
 const THREE = ONE.replace(/1$/, '3');
-const FOUR = ONE.replace(/1$/, '4');
 /** Opens a page from a chat, and signs it in. */
 async function pageFrom(web, session) {
   assert.equal(await web.service.web.open(session), 'opened');
   return web.signIn();
 }
-const countsIn = ({ olderPages, newerPages }) => [olderPages, newerPages];
 
 test('GRIM-479: after a seat moves to a new session id, an open from it ends the page opened under the old id and the one the new id had', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
@@ -2108,55 +2106,6 @@ test('GRIM-479: after a seat moves to a new session id, an open from it ends the
   const now = await web.signIn();
   for (const page of [underOld, ofNew]) await assert.rejects(page.snapshot());
   for (const page of [now, ofOther]) assert.ok(await page.snapshot());
-});
-
-test('GRIM-479: End older pages ends each page and link made before the page it was pressed on, and none made after', { timeout: 120_000 }, async t => {
-  const web = await serveWeb(t);
-  const first = await pageFrom(web, ONE);
-  await web.service.web.open(TWO);
-  const { origin: waiting } = web.links.at(-1);
-  const second = await pageFrom(web, THREE);
-  const newest = await pageFrom(web, FOUR);
-  const end = (page, inputs = {}) => page.call('panel_end_older', inputs);
-  assert.deepEqual(await end(first), { data: { said: 'Ended 0 older pages.' } });
-  assert.deepEqual(await end(newest, { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
-  for (const page of [first, second, newest]) assert.ok(await page.snapshot());
-  assert.equal((await fetch(waiting)).status, 200);
-
-  assert.deepEqual(await end(newest, { lead: ONE }), { data: { said: 'Ended 2 older pages.' } });
-  for (const page of [first, second]) await assert.rejects(page.snapshot());
-  await assert.rejects(fetch(waiting), 'the link that waited');
-  assert.ok(await newest.snapshot());
-});
-
-test("GRIM-479: a page is told how many signed-in pages are older and newer, also while its call is held, and no app's panel, pane or lead's view is", { timeout: 120_000 }, async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const web = await serveWeb(t);
-  const first = await pageFrom(web, ONE);
-  const before = await first.snapshot();
-  assert.deepEqual(countsIn(before), [0, 0]);
-  const held = first.snapshot({ page: 'p1', epoch: before.epoch, version: before.version });
-  await web.service.web.open(TWO);
-  assert.deepEqual(countsIn(await first.snapshot()), [0, 0], 'a link that waits is not counted');
-  const second = await web.signIn();
-  const told = await passing(t.mock, held, 'the held call is told of the new page', LOOK_MS);
-  assert.deepEqual(countsIn(told), [0, 1]);
-  const third = await pageFrom(web, THREE);
-  assert.deepEqual([await first.snapshot(), await second.snapshot(), await third.snapshot()].map(countsIn), [[0, 2], [1, 1], [2, 0]]);
-  const now = await third.snapshot();
-  const waits = third.snapshot({ page: 'p1', epoch: now.epoch, version: now.version });
-  await second.leave();
-  assert.deepEqual(countsIn(await passing(t.mock, waits, 'the held call is told that a page left', LOOK_MS)), [1, 0]);
-
-  const lead = await claude();
-  await lead.report(ONE, shown());
-  const app = await connect(at, { folder });
-  await app.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
-  const inApp = (await app.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: { 'antigravity.google/conversation_id': FOUR } })).structuredContent;
-  for (const answer of [JSON.stringify(inApp), JSON.stringify(await lead.look()), await lead.call('view')]) {
-    assert.match(answer, /"header"/);
-    assert.doesNotMatch(answer, /olderPages|newerPages/);
-  }
 });
 
 test('GRIM-479: with a page in the pane and one in the default browser, only the first may pop out, and that ends its own page alone', { timeout: 120_000 }, async t => {
@@ -2197,7 +2146,6 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
   const popped = await web.signIn();
   assert.equal(popped.lead, TWO, 'it starts on the lead shown');
   await assert.rejects(pane.snapshot());
-  assert.deepEqual(countsIn(await popped.snapshot()), [1, 0], 'it counts as new');
   assert.ok(await beside.snapshot(), "the page of the lead shown is another chat's, and stays");
 
   // It is the page of the chat that it was popped out from.
