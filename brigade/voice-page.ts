@@ -43,7 +43,11 @@ export { PANE_TOOL, SHOW_TOOL }
 
 /** In `$.store`, so for every chat: `true` when the page does not open by itself. */
 const PAGE_OFF = 'voicePageOff'
-/** Where the owner last sent the page: `true` by `/incantation browser default`, `false` by `/incantation browser`. Open page and the page that opens with voice go there too (GRIM-326). */
+/**
+ * Where the owner last sent the page: `true` by `/incantation browser default`, `'pane'` by `/incantation browser` beside a Browser pane.
+ * Open page and the page that opens with voice go there too (GRIM-326). `false` is no choice: before GRIM-218 any `/incantation browser` wrote it,
+ * also in a terminal, and then it only opened the page.
+ */
 const IN_DEFAULT = 'voicePageInDefault'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
@@ -130,7 +134,7 @@ export async function openVoicePage($: EngineInterface, inDefault = false, setup
  */
 export async function opensInDefault($: EngineInterface): Promise<boolean> {
   const chosen = await $.store.get(IN_DEFAULT).catch(() => undefined)
-  if (typeof chosen === 'boolean') return chosen
+  if (chosen === true || chosen === 'pane') return chosen === true
   // Without the pane every page opens there, so nothing is asked.
   if (!(await hasPane($))) return true
   const at = await place($)
@@ -175,7 +179,7 @@ async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off
     if (!isHere(origin)) return BROWSER_SAYS.elsewhere
     // The owner's last choice of where the page goes is kept for the band's Open page and for voice's start. Unkept, it still opens.
     try {
-      await $.store.set(IN_DEFAULT, asked === 'default')
+      await $.store.set(IN_DEFAULT, asked === 'default' || ((await hasPane($)) && 'pane'))
     } catch {}
     return openVoicePage($, asked === 'default')
   }

@@ -263,6 +263,21 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  test('GRIM-218: `browser` typed where there is no Browser pane, or before this version, is no choice of the pane', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    expect((await typed($, 'browser')).text).toBe(OPENED)
+    w.tools = [PANE_TOOL, SHOW_TOOL]
+    for (const kept of [w.store.get('voicePageInDefault'), false]) {
+      w.store.set('voicePageInDefault', kept)
+      w.asked.length = 0
+      await band.press({ key: 'open-page' })
+      expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid } }])
+    }
+    expect(w.called).toEqual([])
+    await finish($, w, band)
+  })
+
   test('claim 5: with the page\'s mic off, in Claude Desktop the page opens in the Browser pane, which is then shown, and no browser is asked for', async ($, on) => {
     const w = world(on, { hasPane: true })
     w.isPageMicOff = true
