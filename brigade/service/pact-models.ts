@@ -155,6 +155,60 @@ function expandAllowed(templates: readonly string[], efforts: readonly string[])
   return out
 }
 
+type TiersEdit = { op: unknown; file: unknown; blocks: string }
+
+function tiersEditIn(config: Record<string, unknown>, blocks: string): TiersEdit | undefined {
+  if (!Array.isArray(config.edits)) return undefined
+  const edit = config.edits.find(e => isRecord(e) && e.mark === 'tiers') as Record<string, unknown> | undefined
+  return edit === undefined ? undefined : { op: edit.op, file: edit.file, blocks }
+}
+
+// The tiers part as the pact's renderer writes it, or undefined when there is none (GRIM-472).
+// The person's own edit wins. Without one, the pact's default configuration edits the part
+// when config.json names it as its base, or when there is no config.json.
+function renderedTiers(pactDir: string, config: Record<string, unknown> | undefined): string | undefined | 'unreadable' {
+  if (config !== undefined && Object.hasOwn(config, 'base') && config.base !== 'default') return 'unreadable'
+  let edit = config === undefined ? undefined : tiersEditIn(config, join(pactDir, 'blocks'))
+  if (edit === undefined && (config === undefined || config.base === 'default')) {
+    const folder = join(pactDir, 'builder', 'builder', 'default-config')
+    const read = readCapped(join(folder, 'config.json'))
+    if ('unreadable' in read) return 'unreadable'
+    if ('text' in read) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(read.text)
+      } catch {
+        return 'unreadable'
+      }
+      if (!isRecord(parsed)) return 'unreadable'
+      edit = tiersEditIn(parsed, join(folder, 'blocks'))
+    } else if (config !== undefined) {
+      return 'unreadable'
+    }
+    // With no config.json either, this is a pact from before it shipped a default: its source rules hold.
+  }
+
+  if (edit?.op === 'remove') return undefined
+  let block = ''
+  if (edit !== undefined) {
+    const { op, file, blocks } = edit
+    if (op !== 'replace' && op !== 'add-after') return 'unreadable'
+    if (typeof file !== 'string' || !BLOCK_FILE.test(file) || file === '.' || file.includes('..')) return 'unreadable'
+    const read = readCapped(join(blocks, file))
+    if (!('text' in read)) return 'unreadable'
+    if (op === 'replace') return read.text
+    block = read.text
+  }
+
+  const rules = readCapped(join(pactDir, 'builder', 'pact', 'rules.source.md'))
+  if ('unreadable' in rules) return 'unreadable'
+  if ('missing' in rules) return edit === undefined ? undefined : 'unreadable'
+  const start = rules.text.indexOf(TIERS_BEGIN)
+  const end = start === -1 ? -1 : rules.text.indexOf(TIERS_END, start + TIERS_BEGIN.length)
+  if (end === -1) return 'unreadable'
+  return rules.text.slice(start + TIERS_BEGIN.length, end) + block
+}
+
 export type PactStartRequest = {
   harness: string
   stage?: Stage
@@ -252,38 +306,10 @@ export function resolvePactStart(req: PactStartRequest): PactResolution {
     return { kind: 'unreadable' }
   }
 
-  // Tier table resolution
-  let tierTable: Map<string, TierRow> | undefined
-  let tiersEditFile: string | undefined
-  if (config !== undefined && Array.isArray(config.edits)) {
-    for (const edit of config.edits) {
-      if (isRecord(edit) && edit.mark === 'tiers' && edit.op === 'replace' && typeof edit.file === 'string') {
-        tiersEditFile = edit.file
-        break
-      }
-    }
-  }
-
-  if (tiersEditFile !== undefined) {
-    if (!BLOCK_FILE.test(tiersEditFile) || tiersEditFile === '.' || tiersEditFile === '..' || tiersEditFile.includes('..')) {
-      return { kind: 'unreadable' }
-    }
-    const blockRead = readCapped(join(pactDir, 'blocks', tiersEditFile))
-    if (!('text' in blockRead)) return { kind: 'unreadable' }
-    tierTable = parseTierTable(blockRead.text)
-    if (tierTable === undefined) return { kind: 'unreadable' }
-  } else {
-    const rulesRead = readCapped(join(pactDir, 'builder', 'pact', 'rules.source.md'))
-    if ('unreadable' in rulesRead) return { kind: 'unreadable' }
-    if ('text' in rulesRead) {
-      const startIdx = rulesRead.text.indexOf(TIERS_BEGIN)
-      const endIdx = startIdx === -1 ? -1 : rulesRead.text.indexOf(TIERS_END, startIdx + TIERS_BEGIN.length)
-      if (startIdx === -1 || endIdx === -1) return { kind: 'unreadable' }
-      const slice = rulesRead.text.slice(startIdx + TIERS_BEGIN.length, endIdx)
-      tierTable = parseTierTable(slice)
-      if (tierTable === undefined) return { kind: 'unreadable' }
-    }
-  }
+  const tiers = renderedTiers(pactDir, config)
+  if (tiers === 'unreadable') return { kind: 'unreadable' }
+  const tierTable = tiers === undefined ? undefined : parseTierTable(tiers)
+  if (tiers !== undefined && tierTable === undefined) return { kind: 'unreadable' }
 
   // Pact configured with models but NO tier table (S3.5 / S5.1)
   if (tierTable === undefined) {

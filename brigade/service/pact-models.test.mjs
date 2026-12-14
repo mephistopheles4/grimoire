@@ -247,3 +247,87 @@ test('C8: clampEffort clamps max to xhigh on Antigravity', () => {
     assert.equal(r.alternateModel, 'gemini-4-neon-xhigh')
   })
 })
+
+const tiersOf = (plan, build) => `| Tier | Fits | Plan | Build |
+| --- | --- | --- | --- |
+| **Standard** | Medium | ${plan} | ${build} |
+`
+const TIERS_EDIT = { mark: 'tiers', op: 'replace', file: 'tiers.md' }
+const DEFAULT_CONFIG = '.pact/builder/builder/default-config'
+
+// The source rules say medium, the pact's default configuration low, and the person's own block high.
+function threeTables(home, config, defaultEdits = [TIERS_EDIT]) {
+  writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
+  writeFile(home, '.pact/builder/pact/rules.source.md', `<!-- pact:begin tiers -->\n${tiersOf('planning model, medium', 'executor model, medium')}<!-- pact:end tiers -->\n`)
+  writeFile(home, `${DEFAULT_CONFIG}/config.json`, JSON.stringify({ schema: 1, edits: defaultEdits }))
+  writeFile(home, `${DEFAULT_CONFIG}/blocks/tiers.md`, tiersOf('planning model, low', 'executor model, low'))
+  writeFile(home, '.pact/blocks/tiers.md', tiersOf('planning model, high', 'executor model, high'))
+  if (config !== undefined) writeFile(home, '.pact/config.json', JSON.stringify(config))
+}
+
+const standardBuild = home => resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'standard', home })
+
+test('GRIM-472: the tier table is the one the pact renders, for each base and tiers edit', () => {
+  const cases = [
+    ['base default, no tiers edit', { base: 'default' }, undefined, 'low'],
+    ['base default, another part edited', { base: 'default', edits: [{ mark: 'moves', op: 'remove' }] }, undefined, 'low'],
+    ['base default, own tiers edit', { base: 'default', edits: [TIERS_EDIT] }, undefined, 'high'],
+    ['base default that edits no tiers', { base: 'default' }, [], 'medium'],
+    ['no config file', undefined, undefined, 'low'],
+    ['a config file with no base', {}, undefined, 'medium'],
+  ]
+  for (const [name, config, defaultEdits, effort] of cases) {
+    withHome(home => {
+      threeTables(home, config, defaultEdits)
+      const r = standardBuild(home)
+      assert.deepEqual([r.kind, r.effort], ['resolved', effort], name)
+    })
+  }
+})
+
+test('GRIM-472: rows a tiers edit adds join the source table, and a removed part leaves no table', () => {
+  withHome(home => {
+    threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'add-after', file: 'more.md' }] })
+    writeFile(home, '.pact/blocks/more.md', '| **Huge** | Big | planning model, max | executor model, xhigh |\n')
+    const r = resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'huge', home })
+    assert.deepEqual([r.kind, r.effort], ['resolved', 'xhigh'])
+    assert.equal(standardBuild(home).effort, 'medium')
+  })
+  withHome(home => {
+    threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'remove' }] })
+    const r = resolvePactStart({ harness: 'claude-code', model: 'opus', effort: 'max', home })
+    assert.deepEqual(r, { kind: 'allowed', model: 'opus', effort: 'max' })
+  })
+})
+
+test('GRIM-472: fails closed on an unknown base and on a default configuration it cannot read', () => {
+  withHome(home => {
+    threeTables(home, { base: 'other' })
+    assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
+  })
+  for (const config of [{ base: 'default' }, undefined]) {
+    withHome(home => {
+      threeTables(home, config)
+      writeFile(home, `${DEFAULT_CONFIG}/config.json`, '{broken')
+      assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
+    })
+    withHome(home => {
+      threeTables(home, config)
+      rmSync(join(home, DEFAULT_CONFIG, 'blocks'), { recursive: true })
+      assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
+    })
+  }
+  withHome(home => {
+    threeTables(home, { base: 'default' })
+    rmSync(join(home, DEFAULT_CONFIG), { recursive: true })
+    assert.deepEqual(standardBuild(home), { kind: 'unreadable' })
+  })
+})
+
+test('GRIM-472: with no config file, a pact that ships no default configuration keeps its source table', () => {
+  withHome(home => {
+    threeTables(home)
+    rmSync(join(home, DEFAULT_CONFIG), { recursive: true })
+    assert.equal(standardBuild(home).effort, 'medium')
+  })
+})
