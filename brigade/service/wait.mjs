@@ -79,8 +79,9 @@ export async function passing(mock, promise, what, ms = 1000) {
 /**
  * The first sleep of `ms` that the product takes from here on is over at once. For a product limit on an answer or an end
  * that never comes: nothing races it, so waiting it out shows nothing more. Later ones of the same length are real.
+ * When the test reads what the other side got in that time, `seen` says that it came, and the sleep is over only then.
  */
-export function cutShort(t, ms) {
+export function cutShort(t, ms, seen = () => true, what = 'the event that ends the sleep') {
   const { setTimeout: real } = sleeps;
   const put = sleep => {
     sleeps.setTimeout = sleep;
@@ -89,7 +90,7 @@ export function cutShort(t, ms) {
   put((asked, ...more) => {
     if (asked !== ms) return real(asked, ...more);
     put(real);
-    return real(0, ...more);
+    return until(seen, what).then(() => real(0, ...more));
   });
   t.after(() => put(real));
 }

@@ -381,7 +381,7 @@ for (const [what, fails, sent] of [
   ['the effort stays the old one', { thought_level: 'keeps' }, 2],
 ]) {
   test(`claim 36: a start fails when ${what}`, LIMIT, async t => {
-    if (fails.model === 'hangs') cutShort(t, 5000);
+    if (fails.model === 'hangs') cutShort(t, 5000, () => settings().length > 0, 'the agent is asked for the model');
     const lead = await ready({ offers: { efforts: { first: ['low'], second: ['high', 'max'] }, fails } });
     assert.equal(await run(lead, { model: 'second', effort: 'max' }), 'Refused: its harness did not take the model or the effort.');
     assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
@@ -1068,7 +1068,7 @@ test('claim 29: a service that stops ends its ACP members, one that will not end
   plan({ hangs: 'session/prompt' });
   void run(lead, { name: 'late' }).catch(() => {});
   await waitFor('the other is starting', () => recordOf('late'));
-  cutShort(t, 3000);
+  cutShort(t, 3000, () => got('session/cancel').length > 0, 'the agent is told to cancel');
   await service.close();
   assert.deepEqual([recordOf().state, recordOf('late').state], ['stopped', 'stopped']);
   await untilEnded(seen().flatMap(({ pid }) => pid ?? []), 'every agent has ended');
@@ -2286,7 +2286,7 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   const [agent, helper] = seen().flatMap(({ pid }) => pid ?? []);
   assert.ok(isLocked());
   // The program under it keeps the agent from ending by itself.
-  cutShort(t, 3000);
+  cutShort(t, 3000, () => got('session/cancel').length > 0, 'the agent is told to cancel');
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.equal(got('session/cancel').length, 1);
   assert.equal(isLocked(), false);

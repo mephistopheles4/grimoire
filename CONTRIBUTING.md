@@ -329,7 +329,9 @@ every test file and test helper (GRIM-491). What to do instead, in this order:
   tests, `mock.clock`, or `handClock` from `brigade/test-kit.ts` where the world holds an
   engine call open: the engine's own clock waits a real second for such a call.
 - For a product limit on an answer or an end that never comes, `cutShort` ends that one
-  sleep at once. In a program a test starts, `hurry` runs its timers a hundred times sooner.
+  sleep at once. When the test also checks what the other side got in that time, give
+  `cutShort` that event, and the sleep ends once it was seen. In a program a test starts,
+  `hurry` runs its timers a hundred times sooner.
 - For "it is fast", count the work: the reads, the parses, the calls.
 
 Put a socket under `shortTmp()`, since macOS caps a socket path at 104 bytes. Import these
