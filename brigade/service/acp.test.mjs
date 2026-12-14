@@ -1612,7 +1612,7 @@ test('a confirmed restart resumes two ACP members, and names one it cannot resum
 // --- Claude Code over ACP (ADR 0041) ---
 
 const CLAUDE_PROGRAM = WINDOWS ? 'claude.exe' : 'claude';
-const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Claude Agent', version: '0.115.0' };
+const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Claude Agent', version: '0.117.1' };
 const claudeModes = (current = 'default') => ({ currentModeId: current, availableModes: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map(id => ({ id, name: id })) });
 const RC_TEXT = 'Remote Control is active.';
 const RC_URL = 'https://claude.ai/code/session_';
@@ -1847,7 +1847,7 @@ test('a start declares notices, sets the model and the effort, starts Remote Con
   const leadId = await leadIdOf(lead);
   const said = await runClaude(lead);
   assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. /);
-  assert.ok(said.endsWith(' Model opus and effort low are set. Claude Code 2.1.337 runs it, through adapter 0.115.0. Its mode is default. Remote Control started.'), said);
+  assert.ok(said.endsWith(' Model opus and effort low are set. Claude Code 2.1.337 runs it, through adapter 0.117.1. Its mode is default. Remote Control started.'), said);
   assert.doesNotMatch(said, /Job|claude\.ai/);
   await becomes('idle');
   const { id } = recordOf();
@@ -1967,6 +1967,37 @@ test('a send prompts an idle Claude Code member, and a turn it starts with no pr
   await becomes('working');
   await waitFor('the agent has the prompt', () => prompts().at(-1).endsWith('hang'));
   assert.equal(recordOf().state, 'working');
+});
+
+/** A Claude Code member with two tool calls under way, the second waiting, on an adapter of `version` that steers at `steering`. */
+async function claudeInCalls(t, version, steering) {
+  const { lead } = await claudeReady(t, { agentInfo: { ...ADAPTER_INFO, version }, steering, cancels: true });
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'calls' });
+  await readUntil(lead, 'Calls are open.');
+  return lead;
+}
+
+for (const version of ['0.99.0', '0.116.0', undefined]) {
+  test(`brigade-service C21: a message to a working Claude Code member on adapter ${version}, whose steer cancels, is held with why, and cancels no tool call`, LIMIT, async t => {
+    const lead = await claudeInCalls(t, version, 'now');
+    const said = await lead.call('send', { member: 'worker', message: 'say After.' });
+    writeFileSync(join(seat, 'calls-end'), '');
+    const text = await readUntil(lead, 'After.');
+    assert.ok(text.includes('Call 2 ran.') && !text.includes('refused'), text);
+    assert.deepEqual([said, got('_session/steering').length], [INBOX_SAYS.noSteer('worker'), 0]);
+  });
+}
+
+test('brigade-service C21: a working Claude Code member on the shipped adapter takes a message into its turn, read once its tool calls have ended', LIMIT, async t => {
+  const lead = await claudeInCalls(t, '0.117.1', 'next');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Leave the mute buttons.' }), INBOX_SAYS.midWork('worker'));
+  writeFileSync(join(seat, 'calls-end'), '');
+  const text = await readUntil(lead, 'steered Leave the mute buttons.');
+  assert.ok(text.indexOf('Call 2 ran.') >= 0 && text.indexOf('Call 2 ran.') < text.indexOf('steered') && !text.includes('refused'), text);
+  await becomes('idle');
+  assert.ok(prompts().at(-1).endsWith('calls'), 'it went into the turn, as no prompt of its own');
 });
 
 test('a costed usage inside a prompted turn ends nothing: the member stays working and a held message stays held until the answer', LIMIT, async t => {
@@ -2553,14 +2584,14 @@ const installedVersion = () => JSON.parse(readFileSync(join(installed(), 'node_m
 
 test("with no agents[\"claude-code\"], the first start installs the plugin's lockfile with npm ci, runs it and says so; a later start installs nothing; a changed lockfile installs again", LIMIT, async t => {
   const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.115.0'));
+  npm.ship(npm.publish('0.117.1'));
   const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
 
   const said = await runClaude(lead);
   assert.ok(said.startsWith('Started worker: ') && said.includes(` ${INSTALLED_FIRST} `), said);
   // npm runs in a folder beside the one it ends up in.
   assert.deepEqual(npm.runs, [`${installed()}.new`]);
-  assert.equal(installedVersion(), '0.115.0');
+  assert.equal(installedVersion(), '0.117.1');
   assert.equal(seen()[0].member, recordOf().id, "the installed adapter's file is what ran");
   assert.ok(!existsSync(join(installed(), 'node_modules', 'fake-optional')), 'no optional package, though the settings include them');
   assert.ok(!scriptRan(), 'no install script, though the settings turn them on');
@@ -2570,15 +2601,15 @@ test("with no agents[\"claude-code\"], the first start installs the plugin's loc
   assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
   assert.equal(npm.runs.length, 1, 'a later start installs nothing');
 
-  npm.ship(npm.publish('0.115.1'));
+  npm.ship(npm.publish('0.117.2'));
   const changed = await runClaude(lead, { name: 'third' });
   assert.ok(changed.startsWith('Started third: ') && changed.includes(INSTALLED_FIRST), changed);
-  assert.deepEqual([npm.runs.length, installedVersion()], [2, '0.115.1']);
+  assert.deepEqual([npm.runs.length, installedVersion()], [2, '0.117.2']);
 });
 
 test('an install that fails, or runs past its time, refuses with claudeInstall, leaves no half-made folder, and the next start tries again', LIMIT, async t => {
   const npm = await adapterRegistry(t);
-  const entry = npm.publish('0.115.0');
+  const entry = npm.publish('0.117.1');
   // A package whose hash is not the lockfile's: npm ci fails on it.
   npm.ship({ ...entry, integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
   const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 2500 }, null);
@@ -2608,32 +2639,32 @@ test('an install that fails, or runs past its time, refuses with claudeInstall, 
 
 test('a new install goes in beside the old one and takes its place once whole; a failed one leaves the old one to its members', LIMIT, async t => {
   const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.115.0'));
+  npm.ship(npm.publish('0.117.1'));
   const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
   assert.match(await runClaude(lead), /^Started worker/);
   await becomes('idle');
 
-  npm.ship({ ...npm.publish('0.115.1'), integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
+  npm.ship({ ...npm.publish('0.117.2'), integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
   assert.equal(await runClaude(lead, { name: 'second' }), `Refused: ${REFUSALS.claudeInstall}.`);
-  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.115.0', false, false]);
+  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.117.1', false, false]);
   await lead.call('send', { member: 'worker', message: 'say still here' });
   await readUntil(lead, 'still here');
 
   // While the next one installs, the old one stays where it is.
-  npm.ship(npm.publish('0.115.2'));
+  npm.ship(npm.publish('0.117.3'));
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
   const third = runClaude(lead, { name: 'third' });
-  await waitFor('npm asks for the new package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
-  assert.equal(installedVersion(), '0.115.0');
+  await waitFor('npm asks for the new package', () => npm.registry.asked.some(path => path.endsWith('0.117.3.tgz')));
+  assert.equal(installedVersion(), '0.117.1');
   release();
   assert.ok((await third).includes(INSTALLED_FIRST));
-  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.115.2', false, false]);
+  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.117.3', false, false]);
 });
 
 test('a start refused for its name, a worktree that is there or a full brigade runs no npm, and one that waited on an install still keeps to the limit', LIMIT, async t => {
   const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.115.0'));
+  npm.ship(npm.publish('0.117.1'));
   const setup = claudeSetup(t);
   claudeTrust([folder]);
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
@@ -2641,7 +2672,7 @@ test('a start refused for its name, a worktree that is there or a full brigade r
   const lead = await connect(at, { folder });
   assert.match(await runClaude(lead), /^Started worker/);
   // A start that passed every check would install this one.
-  npm.ship(npm.publish('0.115.1'));
+  npm.ship(npm.publish('0.117.2'));
   assert.match(await runClaude(lead), /^Refused: name: /);
   mkdirSync(join(folder, '.claude', 'worktrees', 'there'), { recursive: true });
   assert.match(await runClaude(lead, { name: 'there' }), /^Refused: name: /);
@@ -2651,24 +2682,24 @@ test('a start refused for its name, a worktree that is there or a full brigade r
   assert.equal(npm.runs.length, 2);
 
   // Two starts for the last place wait on one install: the place is checked again once it is done.
-  npm.ship(npm.publish('0.115.2'));
+  npm.ship(npm.publish('0.117.3'));
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
   const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'fourth' })];
-  await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
+  await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.117.3.tgz')));
   release();
   const said = await Promise.all(both);
   assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.full}.`, 'started'].sort(), said.join(' | '));
   assert.equal(npm.runs.length, 3);
 
-  npm.ship(npm.publish('0.115.3'));
+  npm.ship(npm.publish('0.117.4'));
   assert.ok((await runClaude(lead, { name: 'fifth' })).startsWith(`Refused: ${REFUSALS.full}`));
   assert.equal(npm.runs.length, 3);
 });
 
 test("the service's end stops an install under way, and leaves no half-made folder", LIMIT, async t => {
   const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.115.0'));
+  npm.ship(npm.publish('0.117.1'));
   npm.registry.held = new Promise(() => {});
   const ends = [];
   const ci = (...args) => npm.ci(...args).then(end => (ends.push(end.end), end));
@@ -2705,7 +2736,7 @@ test("brigade-service C31: under the plugin's own install of the adapter, a Clau
     { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: codeToolMeta('mcp__brigade__code_rename') },
   ];
   const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.115.0'));
+  npm.ship(npm.publish('0.117.1'));
   const { lead } = await claudeReady(t, { asks: [...allowed, ...held] }, { adapters: npm.shipped, ci: npm.ci }, null);
   const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
   const ask = async n => {
@@ -2737,7 +2768,7 @@ test("brigade-service C16: the plugin's lockfile pins every package to the regis
   const shipped = join(import.meta.dirname, '..', 'adapters', 'claude-code');
   const manifest = JSON.parse(readFileSync(join(shipped, 'adapter-package.json'), 'utf8'));
   const lock = JSON.parse(readFileSync(join(shipped, 'adapter-package-lock.json'), 'utf8'));
-  assert.deepEqual(manifest.dependencies, { [ADAPTER_PACKAGE]: '0.115.0' });
+  assert.deepEqual(manifest.dependencies, { [ADAPTER_PACKAGE]: '0.117.1' });
   assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
   const entries = Object.entries(lock.packages).filter(([path]) => path !== '');
   assert.ok(entries.length > 0 && entries.every(([path]) => path.startsWith('node_modules/')));
@@ -2747,12 +2778,12 @@ test("brigade-service C16: the plugin's lockfile pins every package to the regis
     assert.ok(!entry.link && !entry.hasInstallScript, path);
     assert.ok(!/^(git|file|link)[+:]/.test(entry.version ?? ''), path);
   }
-  assert.equal(lock.packages[`node_modules/${ADAPTER_PACKAGE}`].version, '0.115.0');
+  assert.equal(lock.packages[`node_modules/${ADAPTER_PACKAGE}`].version, '0.117.1');
 });
 
 test('two starts at once run one install, and both wait for it', LIMIT, async t => {
   const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.115.0'));
+  npm.ship(npm.publish('0.117.1'));
   let release;
   npm.registry.held = new Promise(resolve => (release = resolve));
   const { lead, setup } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);

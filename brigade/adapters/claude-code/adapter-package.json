@@ -3,6 +3,6 @@
   "private": true,
   "description": "The ACP adapter that the Brigade service installs for Claude Code members (brigade-service C16).",
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.115.0"
+    "@agentclientprotocol/claude-agent-acp": "0.117.1"
   }
 }
