@@ -13,7 +13,7 @@ import { MARK, openRegistry } from './fake-registry.mjs';
 import { DEFAULTS, readSettings } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { until as wait } from './wait.mjs';
+import { HANG_MS, until as wait } from './wait.mjs';
 import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -41,7 +41,9 @@ after(async () => {
 
 async function serve(settings = {}) {
   const harness = standIn();
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness]]) });
+  // The service reads them at each use, so a test may change one.
+  harness.settings = { ...DEFAULTS, ...settings };
+  const service = await startService({ place: at, version: '0.0.1', settings: harness.settings, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return harness;
 }
@@ -64,7 +66,7 @@ const runs = pid => {
     return false;
   }
 };
-const waitFor = holds => wait(holds, 'condition holds', 20000);
+const waitFor = holds => wait(holds, 'condition holds');
 
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
 const PY = { 'pyproject.toml': '', 'a.py': 'foo = 1\nb = foo + BAD\n', 'lib/b.py': 'from a import foo\n' };
@@ -356,19 +358,24 @@ test('claim 26: a seventh server stops the one idle longest', async () => {
   await waitFor(() => !started().some(({ pid }) => runs(pid)));
 });
 
-test('claim 29: a language server stops after its idle limit, counted from its last call', async () => {
-  await serve({ languageServerIdleMs: 600 });
+test('claim 29: a language server stops after its idle limit, counted from its last call', async t => {
+  // Before the service starts: a mocked clearTimeout leaves a real timer set, and the idle one would keep this program for ten minutes.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await serve();
+  const idle = DEFAULTS.languageServerIdleMs;
   write(repo, TS);
   const lead = await connect(at, { folder: repo });
   const call = () => lead.call('code_diagnostics', { file: 'a.ts' });
   await call();
   const [{ pid }] = started();
   for (let calls = 0; calls < 2; calls++) {
-    // wall-clock: subprocess language server idle limit is 600 ms; 350 ms keeps it alive across calls.
-    await new Promise(done => setTimeout(done, 350));
-    assert.ok(runs(pid));
+    t.mock.timers.tick(idle - 1);
     await call();
+    // The same one answered: the call before started its time again.
+    assert.equal(started().length, 1);
   }
+  assert.ok(runs(pid));
+  t.mock.timers.tick(idle);
   await waitFor(() => !runs(pid));
   assert.match(await call(), /^a\.ts has 1 problem/);
   assert.equal(started().length, 2);
@@ -609,13 +616,20 @@ test('S3.9: an install that fails says so in fixed words, the service log has th
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
 
+/** Ends the npm that the service runs, from outside. The service is in this process, so npm is a child of it. */
+function endNpm() {
+  const npm = process._getActiveHandles().find(handle => handle.spawnargs?.some(arg => arg.endsWith('npm-cli.js')));
+  // By another program, as this process would know of a signal it sent itself.
+  execFileSync(process.execPath, ['-e', `process.kill(${npm.pid}, 'SIGKILL')`], { timeout: HANG_MS });
+}
+
 test('while npm works, its language waits and no second install starts; one that is stopped leaves no half of a package', async t => {
   const registry = await openNpm(t);
   registry.publish('typescript-language-server', '6.1.0');
   registry.publish('typescript', '6.0.3');
   registry.publish('@types/node', '26.6.11');
   registry.publish('pyright', '1.1.414');
-  await serve({ installMs: 2500 });
+  const { settings } = await serve({ installMs: HANG_MS });
   write(repo, { ...TS, ...PY });
   const lead = await connect(at, { folder: repo });
   const install = language => lead.call('install_language_server', { language });
@@ -635,9 +649,14 @@ test('while npm works, its language waits and no second install starts; one that
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   // As if npm had written the package's entry file and not yet the rest.
   installFakes(tools);
+  endNpm();
   assert.match(await stopped, /^Refused: npm was stopped before it was done/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: no language server for Python is installed/);
+  // The registry still holds its answer, so this one is ended by its own time.
+  settings.installMs = 1;
+  assert.match(await install('python'), /^Refused: npm was stopped before it was done/);
 
+  settings.installMs = HANG_MS;
   release();
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.415.');
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
@@ -655,10 +674,7 @@ test('npm that is ended from outside was cut short, whatever it had written', as
   const lead = await connect(at, { folder: repo });
   const stopped = lead.call('install_language_server', { language: 'python' });
   await waitFor(() => registry.asked.some(path => path.endsWith('.tgz')));
-  // The service runs in this process, so npm is a child of it.
-  const npm = process._getActiveHandles().find(handle => handle.spawnargs?.some(arg => arg.endsWith('npm-cli.js')));
-  // By another program, as this process would know of a signal it sent itself.
-  execFileSync(process.execPath, ['-e', `process.kill(${npm.pid}, 'SIGKILL')`]);
+  endNpm();
   assert.match(await stopped, /^Refused: npm was stopped before it was done/);
   assert.ok(existsSync(join(tools, 'unfinished-python')));
 });

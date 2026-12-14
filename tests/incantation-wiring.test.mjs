@@ -13,7 +13,7 @@ import { PassThrough } from 'node:stream';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { ask, readChannel, say, startListener } from '../skills/incantation/scripts/listen.mjs';
 import { ensureState, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
-import { within } from './incantation-listen-fixture.mjs';
+import { HANG_MS, asked, until, written } from './incantation-listen-fixture.mjs';
 
 const RECORDER = process.platform === 'win32' ? 'C:\\fake\\bin\\ffmpeg.exe' : '/fake/bin/ffmpeg';
 const LISTINGS = {
@@ -30,8 +30,12 @@ const frame = amp => {
   for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
   return b;
 };
-const raced = (p, ms = 300) => within(p, ms, 'still waiting');
-const wait = home => ask(readChannel(home), 'wait', 5000);
+/** Whether the listener still holds the one wait it was asked, once it has acted on every frame pushed so far. */
+const isHeld = async (home, ear) => {
+  assert.equal(await ask(readChannel(home), 'ping', HANG_MS), 'alive\n');
+  return !ear.writableEnded;
+};
+const wait = home => ask(readChannel(home), 'wait', HANG_MS);
 
 async function rig(t, { text = 'hello there', ...layers } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'incantation-wiring-'));
@@ -67,7 +71,7 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
       r.t += 30;
     }
   };
-  const l = await startListener({ home, engine, recorder, player, clock: () => r.t, parentPid: 1234, ppid: () => 1234, parentAlive: () => true, knobs: { parentPollMs: 20, handshakeMs: 200, joinMs: 0 }, ...layers });
+  const l = await startListener({ home, engine, recorder, player, clock: () => r.t, parentPid: 1234, ppid: () => 1234, parentAlive: () => true, knobs: { parentPollMs: 20, handshakeMs: HANG_MS, joinMs: 0 }, ...layers });
   t.after(async () => {
     await l.stop();
     rmSync(home, { recursive: true, force: true });
@@ -79,11 +83,13 @@ async function rig(t, { text = 'hello there', ...layers } = {}) {
 test('claim 9: a turn that starts over a line just spoken and repeats its words is dropped; a stop word over it is kept', async t => {
   const r = await rig(t, { text: n => (n === 1 ? 'I will run the tests now and tell you what they say' : 'stop') });
   r.push(1000, 34);
-  assert.equal(await say(readChannel(r.home), 'I will run the tests now and tell you what they say.', 3000), 'speaking\n');
+  assert.equal(await say(readChannel(r.home), 'I will run the tests now and tell you what they say.', HANG_MS), 'speaking\n');
   r.push(3163, 15); // voice over the line: its echo
   r.push(1000, 15);
   const pending = wait(r.home);
-  assert.equal(await raced(pending, 400), 'still waiting', 'the echo is not a turn');
+  await written(r, 1);
+  const [{ socket }] = await asked(r.home);
+  assert.ok(await isHeld(r.home, socket), 'the echo is not a turn');
   assert.equal(r.engine.calls, 1);
   r.push(3163, 15);
   r.push(1000, 15);
@@ -97,8 +103,11 @@ test('claim 9: a canceller that is active cleans the frames the gate hears; one 
   a.push(1000, 34);
   a.push(3163, 15);
   a.push(1000, 15);
-  assert.equal(await raced(wait(a.home), 300), 'still waiting', 'loud mic, cleaned to silence: no turn');
-  assert.ok(calls >= 60, 'every frame went through the canceller');
+  wait(a.home);
+  const [{ socket }] = await asked(a.home);
+  await until(() => calls >= 64, 'every frame went through the canceller');
+  assert.ok(await isHeld(a.home, socket), 'loud mic, cleaned to silence: no turn');
+  assert.equal(a.engine.calls, 0);
 
   const broken = { active: true, close() {}, process: async () => Promise.reject(new Error('worker')) };
   const b = await rig(t, { aec: broken });
@@ -116,7 +125,8 @@ test('claim 9: a turn that sounds unfinished is held and joined with what follow
   r.push(3163, 15);
   r.push(1000, 15);
   const held = wait(r.home);
-  assert.equal(await raced(held, 300), 'still waiting', 'held, not delivered');
+  let [{ socket }] = await asked(r.home);
+  assert.ok(await isHeld(r.home, socket), 'held, not delivered');
   assert.equal(r.engine.calls, 0, 'and not transcribed yet');
   r.push(1000, 30); // 0.9 s of quiet: still under the hold
   r.push(3163, 15);
@@ -130,7 +140,8 @@ test('claim 9: a turn that sounds unfinished is held and joined with what follow
   s.push(3163, 15);
   s.push(1000, 15);
   const lone = wait(s.home);
-  assert.equal(await raced(lone, 200), 'still waiting');
+  [{ socket }] = await asked(s.home);
+  assert.ok(await isHeld(s.home, socket));
   s.push(1000, 100); // 3 s of quiet: past the hold
   assert.match(await lone, /Heard.*"hello there"/, 'the hold lets the turn go when nothing follows');
 });

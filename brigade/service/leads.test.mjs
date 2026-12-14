@@ -52,12 +52,14 @@ const warnings = () => readFileSync(join(at.folder, 'service.log'), 'utf8').spli
 
 test('claim 5: a roster is kept as { cards, todos } alone, and a call that breaks its shape changes nothing', async () => {
   const leads = leadsIn();
+  const begun = Date.now();
   assert.deepEqual(leads.roster(A), { value: undefined });
   assert.deepEqual(await leads.setRoster(A, { cards: [card({ status: 'needs-you' })], todos: [todo('t1')] }), { value: { cards: 1, todos: 1 } });
   const kept = stored(A, 'roster');
   assert.deepEqual(Object.keys(kept), ['cards', 'todos']);
   assert.equal(kept.cards[0].status, 'idle');
-  assert.ok(Math.abs(kept.cards[0].since - Date.now()) < 60000);
+  const ended = Date.now();
+  assert.ok(kept.cards[0].since >= begun && kept.cards[0].since <= ended);
   plant(A, 'roster', { ...kept, cards: [{ ...kept.cards[0], since: 5000 }] });
   await leads.setRoster(A, { cards: [card({ status: 'idle' })], todos: [todo('t1')] });
   assert.equal(stored(A, 'roster').cards[0].since, 5000);
@@ -406,7 +408,7 @@ const waitsOn = (name, given = []) => {
   harness.members.get(name).events.asks({ kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: allow => (given.push(allow), true) });
   return { request: recordOf(name).request.id, given };
 };
-const waitFor = holds => wait(holds, 'condition holds', 10000);
+const waitFor = holds => wait(holds, 'condition holds');
 
 test('claim 5: a lead is its own conversation id, and a root id beside another one or none is a subagent', () => {
   assert.deepEqual(conversationOf({ [CONVERSATION]: A.toUpperCase(), [ROOT]: A }), { lead: A });

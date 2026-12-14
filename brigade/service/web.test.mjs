@@ -6,16 +6,16 @@
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULTS } from './names.ts';
-import { until } from './wait.mjs';
+import { comes, until } from './wait.mjs';
 import { startService } from './service.ts';
-import { connect, WINDOWS_FOLDER } from './stand-in.mjs';
+import { connect, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mjs';
 import { WEB_SAYS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -44,8 +44,9 @@ async function serve({ answer = async () => ({}), program = EXITS_1, platform = 
   mkdirSync(folder);
   const opened = [];
   const start = (path, args, options) => {
-    opened.push({ path, args, options });
-    return spawn(program[0], program[1] ?? args, options);
+    const child = spawn(program[0], program[1] ?? args, options);
+    opened.push({ path, args, options, child });
+    return child;
   };
   const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, windowsFolder: WINDOWS_FOLDER, ...(answer ? { answer } : {}) } });
   services.push(service);
@@ -115,12 +116,12 @@ const takes = (port, host = '127.0.0.1') =>
     socket.on('error', () => done(false));
   });
 
-const closes = port => until(async () => !(await takes(port)), 'the port is still open', 10000, 50);
+const closes = port => until(async () => !(await takes(port)), 'the port is still open');
 
 /** Waits until this process listens on so many network ports. A pipe is none. */
 async function listensOn(ports) {
   const listening = () => process.getActiveResourcesInfo().filter(kind => kind === 'TCPServerWrap').length;
-  await until(() => listening() === ports, `listening on ${ports} port(s)`, 2000, 20);
+  await until(() => listening() === ports, `listening on ${ports} port(s)`);
 }
 
 /** A connection that sends nothing. `ended` is for its end. */
@@ -132,8 +133,11 @@ async function hold(port) {
   return { socket, ended };
 }
 
-// wall-clock: deadline guard so held connections close promptly (< 3 s) instead of waiting for idle timeout.
-const soon = wanted => Promise.race([wanted, sleep(3000, undefined, { ref: false }).then(() => assert.fail('it took over 3 seconds'))]);
+/** Waits until the server has this many connections open, and gives its sides of them. */
+async function hasOpen(port, count) {
+  await until(() => sidesAt(port).length === count, `${count} connections are open`);
+  return sidesAt(port);
+}
 
 test('claim 1: the service listens on 127.0.0.1 alone, from a link until no page and no link is left, or its own end', async t => {
   const { service, link, open } = await serve();
@@ -185,19 +189,20 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   const { link, open, opened } = await serve();
   const before = await link();
   const { token } = await signIn(before);
-  // wall-clock: lets sign-in socket close before opening 31 held connections against the 32-connection cap.
-  await sleep(100);
+  // Each request's own connection has to close first, for it counts toward the 32.
+  await hasOpen(before.port, 0);
   const held = [];
   for (let i = 0; i < 31; i++) held.push(await hold(before.port));
   await says(200, '{}', ask(before.port, '/call', { token }));
-  // wall-clock: lets the /call socket close before opening the 32nd held connection.
-  await sleep(100);
+  await hasOpen(before.port, 31);
   held.push(await hold(before.port));
+  const sides = await hasOpen(before.port, 32);
   await assert.rejects(ask(before.port, '/call', { token }), UNCONNECTED, 'a 33rd connection is closed');
 
   const next = await link();
-  // Long before they would be cut off for sending nothing.
-  await soon(Promise.all(held.map(({ ended }) => ended)));
+  // By the link itself, and not later for sending nothing.
+  assert.equal(sides.filter(({ socket }) => !socket.destroyed).length, 0, 'the new link ended every connection');
+  await comes(Promise.all(held.map(({ ended }) => ended)), 'the held connections end');
   assert.notEqual(next.port, before.port);
   assert.equal(await takes(before.port), false);
   await says(401, '', ask(next.port, '/call', { token }));
@@ -239,10 +244,11 @@ test("GRIM-479: a new page opens, signs in and is answered while all the connect
   const { link } = await serve();
   const before = await link(chat(2));
   const { token } = await signIn(before);
-  // wall-clock: lets the sign-in's connection close before all 32 are held.
-  await sleep(100);
+  // The sign-in's own connection has to close first, for it counts toward the 32.
+  await hasOpen(before.port, 0);
   const held = [];
   for (let i = 0; i < 32; i++) held.push(await hold(before.port));
+  await hasOpen(before.port, 32);
   await assert.rejects(ask(before.port, '/call', { token }), UNCONNECTED, 'the old page is full');
   await (await pageOf(link, chat(3))).works();
   assert.equal(held.filter(({ socket }) => socket.destroyed).length, 0, 'and nothing of the old page was ended for it');
@@ -253,9 +259,12 @@ test("GRIM-479: a second open from one chat ends that chat's page, its connectio
   const { link } = await serve();
   const other = await pageOf(link, chat(2));
   const first = await pageOf(link, chat(3));
+  await hasOpen(first.port, 0);
   const silent = await hold(first.port);
+  const [side] = await hasOpen(first.port, 1);
   const second = await pageOf(link, chat(3));
-  await soon(silent.ended);
+  assert.equal(side.socket.destroyed, true, 'the second open ended the connection');
+  await comes(silent.ended, 'the held connection ends');
   await isGone(first);
   await second.works();
   await other.works();
@@ -307,7 +316,7 @@ test('claim 6: a connection carries one request, so none is left waiting behind 
     const { socket, ended } = await hold(port);
     socket.write(sent);
     // Before the first has its answer.
-    await soon(ended);
+    await comes(ended, 'the connection with a second request ends');
   }
   for (const release of releases) release({});
   await until(() => service.web.answering() === 0, 'in-flight web answers drained');
@@ -315,15 +324,14 @@ test('claim 6: a connection carries one request, so none is left waiting behind 
   assert.equal(await takes(port), true);
 });
 
-test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, async () => {
+test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, async t => {
+  const asked = quickLimits(t, http, 100);
   const { link } = await serve();
   const { port } = await link();
-  const begun = Date.now();
+  assert.deepEqual(asked.map(({ headersTimeout, requestTimeout }) => [headersTimeout, requestTimeout]), [[10000, 10000]]);
   const silent = await hold(port);
   const half = ask(port, '/sign-in', { headers: { 'Content-Length': 100 } });
-  await Promise.all([silent.ended, assert.rejects(half, UNCONNECTED)]);
-  const took = Date.now() - begun;
-  assert.ok(took >= 9000, `${took} ms`);
+  await comes(Promise.all([silent.ended, assert.rejects(half, UNCONNECTED)]), 'both connections are cut');
 });
 
 /** The name and text of every file in a folder. */
@@ -378,7 +386,7 @@ test('claim 3: an opener that exits 1 or still runs has opened it, one that cann
   const opens = 'Opened the Brigade panel in your browser.';
   for (const [program, platform, said, links, ports] of [
     [EXITS_1, 'win32', opens, 1, 1],
-    [[process.execPath, ['-e', 'setTimeout(() => {}, 3000)']], 'win32', opens, 1, 1],
+    [[process.execPath, ['-e', 'setInterval(() => {}, 1000)']], 'win32', opens, 1, 1],
     // Nobody has that link, so it does not wait.
     [[join(work, 'none.exe')], 'win32', 'The browser could not be opened on this machine.', 1, 0],
     // ADR 0021: macOS and Linux open it too, each through its own opener; another system has none.
@@ -389,6 +397,11 @@ test('claim 3: an opener that exits 1 or still runs has opened it, one that cann
     const { at, service, opened, open } = await serve({ program, platform });
     assert.deepEqual([WEB_SAYS[await open()], opened.length], [said, links]);
     await listensOn(ports);
+    if (program[1]?.[1].startsWith('setInterval')) {
+      const { child } = opened[0];
+      assert.deepEqual([child.exitCode, child.signalCode], [null, null], 'the opener still runs');
+      child.kill();
+    }
     if (links > ports) {
       // The problem has the address in it.
       assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"browser"/);
@@ -467,16 +480,17 @@ test('claim 5: a token ends at sign-out, and not by its age', async t => {
   t.mock.timers.reset();
 });
 
-test('claim 6: a signed-in page neither keeps the service alive nor holds up a restart', LIMIT, async () => {
-  const idle = await serve({ settings: { idleExitMs: 500 } });
+test('claim 6: a signed-in page neither keeps the service alive nor holds up a restart', LIMIT, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const idle = await serve({ settings: { idleExitMs: 5 * MINUTE } });
   const made = await idle.link();
   const { token } = await signIn(made);
-  let ended;
-  idle.service.done.then(why => (ended = why));
-  await until(async () => {
-    await ask(made.port, '/call', { token }).catch(() => {});
-    return ended === 'idle';
-  }, 'signed-in page does not keep idle service alive', 10000, 50);
+  t.mock.timers.tick(5 * MINUTE - 1);
+  // Its call starts the time over no more than the page itself does.
+  await says(200, '{}', ask(made.port, '/call', { token }));
+  t.mock.timers.tick(1);
+  assert.equal(await comes(idle.service.done, 'a signed-in page does not keep an idle service alive'), 'idle');
+  t.mock.timers.reset();
 
   const old = await serve();
   await signIn(await old.link());
@@ -499,8 +513,8 @@ test('claim 6: a call from the page that is being answered holds up a restart, a
   const newer = await connect(at, { folder: work });
   newer.restart();
   await until(() => newer.told.at(-1) === 'waits', 'restart reports waiting for in-flight call');
-  // wall-clock: proves absence — service stays alive while /call is held open.
-  await sleep(500);
+  // It still answers while the call is held, so the restart waits for it.
+  await newer.tools();
   assert.equal(ended, undefined);
   release();
   assert.equal(JSON.parse((await call).text).long, long);
@@ -516,6 +530,8 @@ async function browser(t) {
   const profile = mkdtempSync(join(work, 'profile-'));
   assert.ok(chrome, 'the runner has a Chrome');
   const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
+  await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill(), gone));
   const portFile = join(profile, 'DevToolsActivePort');
@@ -523,9 +539,9 @@ async function browser(t) {
   // Whole only when the port is digits and the path is the browser's: a file read while Chrome writes it has held a
   // part of that, and the socket below then failed with "Invalid URL" on Windows (GRIM-331).
   const whole = () => /^\d+$/.test(lines[0] ?? '') && /^\/devtools\/browser\/[\w-]+$/.test(lines[1] ?? '');
-  // A cold Chrome on a Windows runner has taken more than 30 s to write it; 90 s bounds a hang. A read that throws
+  // A cold Chrome on a Windows runner has taken more than 30 s to write it. A read that throws
   // finds the file not there yet, and `until` counts that as not yet.
-  await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`, 90000, 100);
+  await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
   let last = 0;
@@ -547,14 +563,14 @@ async function browser(t) {
     return {
       run,
       /**
-       * Waits until the page starts with these words, on however many lines. 60 s bounds a hang: a cold Chrome on a
-       * Windows runner once drew nothing in 10 s (GRIM-331), and the test's own limit is 150 s.
+       * Waits until the page starts with these words, on however many lines. A cold Chrome on a
+       * Windows runner once drew nothing in 10 s (GRIM-331).
        */
       async shows(wanted) {
         let text = '';
         const read = async () => (text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim()).startsWith(wanted);
         // On a timeout the comparison below says what the page showed instead.
-        await until(read, `the page shows ${wanted}`, 60000, 50).catch(() => {});
+        await until(read, `the page shows ${wanted}`).catch(() => {});
         assert.equal(text.slice(0, wanted.length), wanted);
       },
       /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere; Debian's Chromium lists it as its error page, which loaded nothing. */

@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tree, work, checkIn } from './check-fixture.mjs';
 import { run } from './helpers.mjs';
+import { HANG_MS } from '../brigade/service/wait.mjs';
 
 const emptyConfig = join(work, 'empty.gitconfig');
 writeFileSync(emptyConfig, '');
@@ -44,7 +45,7 @@ const gitEnv = (() => {
 function git(dir, ...args) {
   const env = { ...process.env, ...gitEnv };
   for (const [k, v] of Object.entries(env)) if (v === null) delete env[k];
-  return execFileSync('git', args, { cwd: dir, env, stdio: 'pipe' }).toString();
+  return execFileSync('git', args, { cwd: dir, env, stdio: 'pipe', timeout: HANG_MS }).toString();
 }
 
 function committed(dir) {

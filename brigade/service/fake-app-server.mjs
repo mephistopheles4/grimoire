@@ -7,12 +7,13 @@
 // It ends when the arguments are not the fixed ones, or when the read comes before `initialized`.
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { stayOpen } from './wait.mjs';
 
 const mode = process.env.FAKE_CODEX ?? 'ok';
 if (process.argv.slice(2).join(' ') !== '-s read-only -a never app-server' || mode === 'exit') process.exit(3);
 
 if (process.env.FAKE_PID) writeFileSync(process.env.FAKE_PID, String(process.pid));
-if (mode === 'hang') setInterval(() => {}, 1000);
+if (mode === 'hang') stayOpen();
 const write = message => process.stdout.write(`${JSON.stringify(message)}\n`);
 const window = (usedPercent, windowDurationMins, resetsAt) => ({ usedPercent, windowDurationMins, resetsAt });
 const resets = Number(process.env.FAKE_RESETS);

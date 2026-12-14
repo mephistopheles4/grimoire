@@ -42,6 +42,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { types } from 'node:util';
+import { stayOpen, until } from './wait.mjs';
 
 const LOG = 'servers.log';
 const addressOf = path => (path.startsWith('file:') ? path : pathToFileURL(path).href);
@@ -100,7 +101,7 @@ export function plantTypescript(modules, version, { ran, scratch, broken = false
   const starter = join(scratch, 'starter.exe');
   if (!existsSync(starter)) {
     writeFileSync(join(scratch, 'starter.cs'), STARTER);
-    execFileSync(join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', `-out:${starter}`, join(scratch, 'starter.cs')]);
+    execFileSync(join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', `-out:${starter}`, join(scratch, 'starter.cs')], { timeout: 60_000 });
   }
   copyFileSync(starter, join(modules, PROGRAM));
   file(`${PROGRAM}.txt`, [ran, process.execPath, script].join('\n'));
@@ -183,7 +184,10 @@ export function serve(language, native) {
       });
     });
   const released = async uri => {
-    while (open.get(uri).includes('SLOW') && !existsSync('go')) await new Promise(done => setTimeout(done, 10));
+    const isHeld = () => open.get(uri)?.includes('SLOW') && !existsSync('go');
+    if (!isHeld()) return;
+    log({ held: uri });
+    await until(() => !isHeld(), 'the test lets the answer go');
   };
 
   function initialize({ rootUri, initializationOptions: given, capabilities }) {
@@ -221,7 +225,7 @@ export function serve(language, native) {
     }
     log({ interpreter: settings?.pythonPath ?? null, packages });
     try {
-      execFileSync(settings?.pythonPath ?? 'python', ['run.cjs'], { cwd: root, stdio: 'ignore' });
+      execFileSync(settings?.pythonPath ?? 'python', ['run.cjs'], { cwd: root, stdio: 'ignore', timeout: 60_000 });
     } catch {
       // No such program, as pyright takes it.
     }

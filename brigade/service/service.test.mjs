@@ -24,7 +24,7 @@ import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run, runningAs } from './processes.ts';
-import { shortTmp, until as wait, untilEnded } from './wait.mjs';
+import { HANG_MS, comes, shortTmp, until as wait, untilEnded } from './wait.mjs';
 import { logEnds, startService, writeAnswer } from './service.ts';
 import { ownOptions, runShim } from './shim.ts';
 import { SCRIPT, startApart } from './start-apart.ts';
@@ -46,7 +46,8 @@ const TOOLS = [
 
 // For the tests that wait for a service to end: one that never does fails them.
 const LIMIT = { timeout: 60000 };
-const IDLE_MS = 1000;
+// Far off, so that no slow machine meets it. The end of this file ends each service.
+const IDLE_MS = 2 * 60_000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
 // The home folder of the copies of the plugin below. Its path is short, because a socket's is at most 103 bytes on macOS.
 const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbh-')));
@@ -54,9 +55,7 @@ const homePlaces = [];
 const shims = new Set();
 let places = 0;
 
-// wall-clock: real-subprocess idle/restart/outlive tests over pipes and shims.
-const sleep = ms => new Promise(done => setTimeout(done, ms));
-const waitFor = (what, holds, gap = 50) => wait(holds, what, 20000, gap);
+const waitFor = (what, holds) => wait(holds, what);
 
 function place() {
   const folder = join(work, String(places++));
@@ -72,6 +71,21 @@ const answers = ({ address }) =>
     socket.on('connect', () => socket.destroy());
     socket.on('error', () => done(false));
   });
+
+/** Whether the service there takes a connection and answers a call on it. A pipe alone can take one for a program that was just killed. */
+async function serves(at) {
+  const client = await connect(at, { folder: work });
+  const tools = await client.tools();
+  await client.close();
+  return tools.length > 0;
+}
+
+/** Ends the service there, if one is, as a newer copy does. */
+async function endService(at, what) {
+  if (!(await answers(at))) return;
+  (await connect(at, { folder: work, version: '9999.0.0' })).restart();
+  await waitFor(what, async () => !(await answers(at)));
+}
 
 // A shim in a process of its own, as a harness runs one, and off Windows in a
 // process group of its own, so that a test can kill the group.
@@ -101,13 +115,9 @@ function shimOf(args, env, cwd = work) {
   });
   const ask = (method, params = {}) => {
     const mine = ++id;
-    const answer = new Promise((done, failed) => {
-      // wall-clock: deadline guard so a wedged shim RPC fails cleanly instead of hanging.
-      const timer = setTimeout(() => failed(new Error(`no answer to ${method}`)), 25000);
-      waiting.set(mine, message => (clearTimeout(timer), done(message)));
-    });
+    const answer = new Promise(done => waiting.set(mine, done));
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: mine, method, params })}\n`);
-    return answer;
+    return comes(answer, `the answer to ${method}`);
   };
   return {
     child,
@@ -121,16 +131,12 @@ function shimOf(args, env, cwd = work) {
 
 after(async () => {
   for (const child of shims) child.kill();
-  // The services the shims started end by themselves. Each look is a connection,
-  // which starts the idle time again, so the looks are further apart than it is.
-  // wall-clock: let subprocess services pass their 1000 ms idle exit before polling so probing doesn't reset idle timers.
-  await sleep(IDLE_MS + 500);
   for (let i = 0; i < places; i++) {
     const folder = join(work, String(i));
     const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-test-${process.pid}-${i + 1}` : join(folder, 's');
-    await waitFor(`service ${i} has ended`, async () => !(await answers({ address })), IDLE_MS + 500);
+    await endService({ address }, `service ${i} has ended`);
   }
-  for (const at of homePlaces) await waitFor('the service of a copy has ended', async () => !(await answers(at)), IDLE_MS + 500);
+  for (const at of homePlaces) await endService(at, 'the service of a copy has ended');
   rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
@@ -174,7 +180,7 @@ test('claim 2: two shims at once both reach a service, and of services started a
 
 function leaveStaleSocket(address) {
   const code = `require('node:net').createServer().listen(${JSON.stringify(address)}, () => process.kill(process.pid, 'SIGKILL'))`;
-  spawnSync(process.execPath, ['-e', code], { timeout: 10000 });
+  spawnSync(process.execPath, ['-e', code], { timeout: 60_000 });
   assert.equal(existsSync(address), true);
 }
 
@@ -220,7 +226,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'codex', 'desktop'], ['checkout'], ['worktree']]);
 
   // As Codex starts it, with no service running: by its registration, in the plugin's folder, with a short environment.
-  await waitFor('the shared service has ended', async () => !(await answers(owners[0])), IDLE_MS + 500);
+  await endService(owners[0], 'the shared service has ended');
   const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
   assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);
   const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...(env.GRIMOIRE_DEPS_DIR ? ['GRIMOIRE_DEPS_DIR'] : []), ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
@@ -303,37 +309,44 @@ test('S3.12: the service outlives the shim that started it, when the whole proce
   const lead = shim(at);
   await lead.open();
   const gone = new Promise(done => lead.child.once('exit', done));
-  if (WINDOWS) execFileSync('taskkill', ['/PID', String(lead.child.pid), '/T', '/F'], { stdio: 'ignore' });
+  if (WINDOWS) execFileSync('taskkill', ['/PID', String(lead.child.pid), '/T', '/F'], { stdio: 'ignore', timeout: HANG_MS });
   else process.kill(-lead.child.pid, 'SIGKILL');
   await gone;
-  // wall-clock: proves the detached service outlives its killed shim process tree.
-  await sleep(500);
-  assert.equal(await answers(at), true);
+  assert.equal(await serves(at), true);
   // Linux and macOS never ask Windows, so no start there falls back.
   if (!WINDOWS) assert.deepEqual(fellBack(at), []);
 });
 
-test('claim 29: the service exits when idle, and a connection or a live member keeps it', LIMIT, async () => {
+test('claim 29: the service exits when idle, and a connection or a live member keeps it', LIMIT, async t => {
   const at = place();
   const harness = standIn();
   const folder = checkout(join(work, 'idle'));
-  const service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, idleExitMs: 150 }, harnesses: new Map([['stand-in', harness]]) });
+  // Before the service starts: a mocked clearTimeout leaves a real timer set, and the idle one would keep this program for ten minutes.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
   let ended;
   service.done.then(why => (ended = why));
 
+  const idle = () => t.mock.timers.tick(DEFAULTS.idleExitMs);
+
   const lead = await connect(at, { folder: work });
-  // wall-clock: proves a live connection keeps the service alive past its 150 ms idleExitMs.
-  await sleep(450);
+  idle();
+  assert.equal(await serves(at), true);
   assert.equal(ended, undefined, 'a connection keeps it');
 
   await lead.call('start', request({ folder, name: 'idler' }));
   await lead.close();
-  // wall-clock: proves a live member keeps the service alive past its 150 ms idleExitMs.
-  await sleep(450);
+  // The second look is at a service that knows that nobody is connected.
+  for (let looks = 0; looks < 2; looks++) {
+    idle();
+    assert.equal(await serves(at), true);
+  }
   assert.equal(ended, undefined, 'a live member keeps it');
 
   harness.members.get('idler').events.state('done');
-  assert.equal(await service.done, 'idle');
+  // Its time starts once the last connection's end has reached it.
+  await waitFor('the service ends', () => (idle(), ended));
+  assert.equal(ended, 'idle');
   assert.equal(await answers(at), false);
 });
 
@@ -404,8 +417,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   const lead = await connect(at, { folder: work });
   await lead.call('start', request({ folder: checkout(join(work, 'copy-waits')), name: 'keeper' }));
   const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
-  // wall-clock: proves absence — unchanged print triggers no restart across several 50 ms copy polls.
-  await sleep(200);
+  await waitFor('a few looks at a print that is as it was', () => looks >= 5);
   assert.equal(await lead.call('restart'), nothing);
   // A print that can't be read, and one that has not held still, restart nothing.
   for (const state of ['unread', 'changing']) {
@@ -450,9 +462,8 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   const lost = /The registered oracle is lost/;
   assert.match(await restart(lead), lost);
   assert.match(await restart(lead), /^The Brigade service is version 0\.0\.2, and this chat's copy of the plugin is another build of that version\. Nothing restarts until you call restart again with confirm yes\. It ends no member\./);
-  // wall-clock: proves absence — unconfirmed restart leaves service answering.
-  await sleep(200);
-  assert.ok(await answers(at), 'nothing restarts without confirm');
+  assert.ok(await serves(at), 'nothing restarts without confirm');
+  assert.ok(!older.told.includes('bye'), 'nobody is told that it ends');
 
   const confirmed = await restart(lead, { confirm: 'yes' });
   assert.match(confirmed, /^The Brigade service restarts now from this chat's copy, or from a newer one that is installed\. It ends no member\./);
@@ -521,9 +532,8 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
 
   const asked = await lead.call('restart');
   assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./);
-  // wall-clock: proves absence — unconfirmed restart leaves service answering.
-  await sleep(200);
-  assert.ok(await answers(at), 'nothing restarts without confirm');
+  assert.ok(await serves(at), 'nothing restarts without confirm');
+  assert.ok(!lead.told.includes('bye'), 'nobody is told that it ends');
 
   assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members, and each loses its lead: keeper\./);
   assert.equal(await old.done, 'restart');
@@ -667,11 +677,17 @@ test("claim 17: a program runs in its folder, and the install's own gives its ex
   assert.equal(realpathSync.native(stdout), folder);
 
   const spawned = (code, capMs, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
-  const hangs = 'setTimeout(() => {}, 90000)';
+  const up = join(folder, 'up');
+  const hangs = `fs.writeFileSync(${JSON.stringify(up)}, ''); setInterval(() => {}, 1000)`;
   assert.equal(await spawned("process.exit(fs.existsSync('.git') ? 7 : 1)", 15000), 7);
-  // Each of these outlives the test's own limit unless it is ended.
+  // Each of these goes on until it is ended.
   assert.notEqual(await spawned(hangs, 100), 0);
-  assert.notEqual(await spawned(hangs, 90000, AbortSignal.timeout(100)), 0);
+  rmSync(up, { force: true });
+  const call = new AbortController();
+  const interrupted = spawned(hangs, HANG_MS, call.signal);
+  await waitFor('it runs', () => existsSync(up));
+  call.abort();
+  assert.notEqual(await interrupted, 0);
   const file = join(folder, 'ran');
   assert.equal(await spawned(`fs.writeFileSync(${JSON.stringify(file)}, '')`, 15000, AbortSignal.abort()), undefined);
   assert.ok(!existsSync(file));
@@ -770,7 +786,7 @@ test('brigade-service C30: the shim takes a secret on its first connection only,
     await waitFor('shim reconnects', async () => {
       await lead.ask('ping').catch(() => {});
       return sockets.length > before;
-    }, 20);
+    });
   };
   const [s1, x, y] = ['1', '2', '3'].map(c => c.repeat(64));
 
@@ -902,7 +918,7 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   assert.equal(await served(older), '0.0.3');
   assert.equal(await served(checkout), '0.0.2');
 
-  await waitFor('the shared service has ended', async () => !(await answers(ownPlace(older, at))), IDLE_MS + 500);
+  await endService(ownPlace(older, at), 'the shared service has ended');
   writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), 'process.exit(1)');
   assert.equal(await served(older), '0.0.1');
 });
@@ -996,15 +1012,13 @@ test('GRIM-460: a service that a shim started inside a job still answers after t
   const env = { ...process.env, TEST_NODE: process.execPath, TEST_PROGRAM: program, GRIMOIRE_BRIGADE_MEMBER: undefined };
   const helper = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { env, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
   shims.add(helper);
-  const { pid, line } = await wait(() => JSON.parse(readFileSync(said, 'utf8')), 'the shim in the job has its answer', 40000);
+  const { pid, line } = await wait(() => JSON.parse(readFileSync(said, 'utf8')), 'the shim in the job has its answer');
   assert.ok(JSON.parse(line).result, line);
 
   helper.kill();
   // Only the job ends the shim: a kill of the helper alone leaves its child.
   await untilEnded(pid, 'the job ended the shim');
-  // wall-clock: a service in the job ends with the shim, and Windows can report that a moment later.
-  await sleep(500);
-  assert.equal(await answers(at), true);
+  assert.equal(await serves(at), true);
   assert.deepEqual(fellBack(at), []);
 });
 
@@ -1013,12 +1027,14 @@ test('GRIM-460: a service that Windows starts has the environment and folder it 
   const main = join(work, 'says env.mjs');
   writeFileSync(main, `
     import net from 'node:net';
+    import { until } from ${JSON.stringify(new URL('./wait.mjs', import.meta.url).href)};
     const said = JSON.stringify({ env: process.env, cwd: process.cwd(), args: process.argv.slice(2) });
     net.createServer(socket => {
       socket.on('error', () => {});
       socket.on('data', () => socket.end(said, () => process.exit(0)));
     }).listen(process.argv[4]);
-    setTimeout(() => process.exit(1), 20000);`);
+    // Nobody asked.
+    until(() => false, 'a question').catch(() => process.exit(1));`);
   const env = {
     ...process.env,
     T_QUOTES: `a "b" 'c' \`d\``, T_SIGNS: '%PATH% $env:PATH $(1) & | ^ ;', T_SLASH: 'C:\\x\\', T_ACCENT: 'é ü ñ', T_EMOJI: '🧙', T_LINES: 'one\r\ntwo\n', T_EMPTY: '', T_LONG: 'x'.repeat(30000),
@@ -1081,8 +1097,7 @@ test('GRIM-460: a service that starts late, while another holds the pipe, exits 
   const late = spawn(process.execPath, [MAIN, 'service', at.folder, at.address], { cwd: at.folder, stdio: 'ignore', windowsHide: true });
   shims.add(late);
   const exit = new Promise(done => late.once('exit', done));
-  // A claim on time: 5 s, against 0.3 s measured.
-  await wait(() => late.exitCode !== null, 'the late service has ended', 5000);
+  await wait(() => late.exitCode !== null, 'the late service has ended');
   assert.equal(await exit, 0);
   assert.deepEqual(files(), before);
   assert.ok((await lead.ask('tools/list')).result);
@@ -1127,7 +1142,7 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
     // Windows refuses a folder that is not there, with a code of its own.
     [missing, { limitMs: 20000 }, { isApart: false, why: 'refused' }],
     // Out of time once the script has read its whole input.
-    [place(), { args: ['-NoProfile', '-NonInteractive', '-Command', SCRIPT.replace('if (', 'Start-Sleep 60\nif (')] }, { isApart: false, why: 'timeout' }],
+    [place(), { args: ['-NoProfile', '-NonInteractive', '-Command', SCRIPT.replace('if (', 'Wait-Event\nif (')] }, { isApart: false, why: 'timeout' }],
     [place(), { limitMs: 20000, shell: process.execPath, args: [cut] }, { isApart: false, why: '201' }],
   ];
   for (const [at, options, expected] of cases) {

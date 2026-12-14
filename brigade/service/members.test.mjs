@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { hmacSha256Hex, keyOf, lookMessage, reportMessage } from '../pane-key.ts';
+import { LOOK_MS } from './holds.ts';
 import { metaOf, metaOfChat } from './hosts.ts';
 import { openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
@@ -63,7 +63,7 @@ const ask = (name, fields = {}) => {
   });
   return given;
 };
-const waitFor = holds => wait(holds, 'condition holds', 10000);
+const waitFor = holds => wait(holds, 'condition holds');
 const NOT_YOURS = /^Refused: you did not start that member/;
 const REASON = 'Run the unit tests alone, with npm run unit.';
 const deny = (who, request, reason = REASON) => who.call('answer', { request, decision: 'deny', reason });
@@ -262,7 +262,7 @@ test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, an
   t.mock.timers.tick(90000);
   assert.equal(recordOf('worker').state, 'idle');
   t.mock.timers.tick(60000);
-  await wait(() => recordOf('worker').state !== 'idle', 'worker marked failed after missed heartbeat', 10000);
+  await wait(() => recordOf('worker').state !== 'idle', 'worker marked failed after missed heartbeat');
   assert.deepEqual([recordOf('worker').state, recordOf('worker').reason], ['failed', 'crash']);
   await next.close();
 });
@@ -1775,9 +1775,10 @@ test("brigade-service C36: a member's messages are kept by themselves, and read 
   events.text('Ready.', true);
   // A change of state writes them at once.
   events.state('idle');
+  const ended = Date.now();
   const { messages, isCut } = keptOf('worker');
   assert.deepEqual([messages.map(({ n, text }) => [n, text]), isCut], [[[1, 'Hello.'], [2, 'Ready.']], false]);
-  assert.ok(messages.every(({ at: time }) => time >= begun && time <= Date.now()));
+  assert.ok(messages.every(({ at: time }) => time >= begun && time <= ended));
 
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   assert.deepEqual(keptOf('worker').messages, messages);
@@ -2174,13 +2175,20 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
 
   // Two quick presses open one link, also when both are past the page's first check at once.
   const { popOut } = web.service.web;
-  t.mock.method(web.service.web, 'popOut', (...given) => Promise.all([popOut(...given), popOut(...given)]));
+  const made = [];
+  t.mock.method(web.service.web, 'popOut', (...given) => (made.push(popOut(...given), popOut(...given)), Promise.all(made)));
+  // Each press opens its link 200 ms after its answer.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const opens = async () => {
+    made.length = 0;
+    t.mock.timers.tick(1000);
+    assert.ok(made.length > 0);
+    await Promise.all(made);
+  };
   const links = web.links.length;
   const said = { data: { said: 'Opening this page in your browser. This copy ends.' } };
   assert.deepEqual(await Promise.all([pane, pane].map(page => page.call('panel_popout', { lead: TWO }))), [said, said]);
-  await waitFor(() => web.links.length > links);
-  // wall-clock: proves absence: the second press would have opened its link 200 ms after it.
-  await sleep(500);
+  await opens();
   assert.equal(web.links.length, links + 1);
   const popped = await web.signIn();
   assert.equal(popped.lead, TWO, 'it starts on the lead shown');
@@ -2197,8 +2205,7 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
   assert.deepEqual(await again.call('panel_popout', {}), said);
   const opened = web.links.length;
   const newer = await pageFrom(web, ONE);
-  // wall-clock: proves absence, as above.
-  await sleep(500);
+  await opens();
   assert.equal(web.links.length, opened + 1, 'the newer page alone');
   assert.ok(await newer.snapshot());
 });
@@ -2607,17 +2614,26 @@ test("C64: a report that is not signed with its connection's own key, or was cha
   }
 });
 
-test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, with no page open, and one held call tells it of a change", { timeout: 20000 }, async () => {
+test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, with no page open, and one held call tells it of a change", { timeout: 20000 }, async t => {
   await serve();
   const lead = await claude();
   await lead.report(ONE, shown({ level: { level: 2, setAt: 3000 } }));
   const first = await lead.look({ page: 'pane' });
   assert.deepEqual([first.header.schema, first.header.audience, first.autonomy.level], ['brigade.view/1', 'page', 2]);
   const { epoch, version } = first.header;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let came;
   const next = lead.look({ page: 'pane', epoch, version });
-  // wall-clock: proves absence — long-poll stays held while no snapshot change arrives.
-  assert.equal(await Promise.race([next, sleep(700, 'held')]), 'held');
+  void next.then(answer => (came = answer));
+  // The service answers one pipe in order, so an answer to the held call would be here before each of these.
+  for (let looks = 0; looks < 3; looks++) {
+    await lead.pane({ waiting: true });
+    t.mock.timers.tick(LOOK_MS);
+  }
+  await lead.pane({ waiting: true });
+  assert.equal(came, undefined);
   await lead.report(ONE, shown({ level: { level: 3, setAt: 4000 } }));
+  t.mock.timers.tick(LOOK_MS);
   const second = await next;
   assert.deepEqual([second.autonomy.level, second.header.epoch, second.header.version === version], [3, epoch, false]);
   // Of one pane only its newest call is held: the one before ends with no change.

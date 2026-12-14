@@ -5,14 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { connect } from 'node:net';
-import { once } from 'node:events';
 import { ask, main, pickSource, readChannel, say } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { levelsPath, readSettings } from '../skills/incantation/scripts/lib.mjs';
-import { rig, texts, wait, tick, until, shortTmp } from './incantation-listen-fixture.mjs';
+import { HANG_MS, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mjs';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 
@@ -46,10 +44,9 @@ const WAV = (() => {
 /** The test as the service, joined with run/phone's token and pipe version 2 (docs/spec/incantation/03-modules.md). */
 async function service(home) {
   const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
-  const socket = connect(given.pipe);
-  socket.on('error', () => {});
-  await once(socket, 'connect');
-  const s = { socket, given, wavs: [], stops: [], mutes: [], drops: [], refusals: [], accepts: [], closed: false, answer: 'p' };
+  const pipeEnds = await joinPipe(home, given.pipe);
+  const { socket } = pipeEnds;
+  const s = { ...pipeEnds, given, wavs: [], stops: [], mutes: [], drops: [], refusals: [], accepts: [], closed: false, answer: 'p' };
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
@@ -95,7 +92,7 @@ async function pageRig(t, options = {}) {
     r.page(3163, 23); // voice, 10 dB over it
     r.page(1000, 23); // the end of the turn
   };
-  r.status = () => ask(readChannel(r.home), 'status', 1000);
+  r.status = () => ask(readChannel(r.home), 'status', HANG_MS);
   r.mic = () => (existsSync(micPath(r.home)) ? readFileSync(micPath(r.home), 'utf8') : null);
   return { r, l, s };
 }
@@ -104,9 +101,9 @@ async function pageRig(t, options = {}) {
 async function takes(r, s) {
   const answered = s.accepts.length;
   s.send('g');
-  await until(() => s.accepts.length === answered + 1, 'the service is told the take is taken', 2000);
-  await until(() => r.recorder.killed, 'ffmpeg closes when the page takes the mic', 2000);
-  await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
+  await until(() => s.accepts.length === answered + 1, 'the service is told the take is taken');
+  await until(() => r.recorder.killed, 'ffmpeg closes when the page takes the mic');
+  await until(() => r.mic() === 'page\n', 'run/mic names the page');
 }
 
 test('S5.4: run/phone says the listener knows the page\'s take', async t => {
@@ -119,12 +116,11 @@ test('claim 1: on g ffmpeg closes, the page\'s words come in as the owner\'s own
   const { r, s } = await pageRig(t);
   await takes(r, s);
   r.pageTurn();
-  await tick(150);
   const out = await wait(r.home);
   assert.match(out, /^Heard: "hello there"$/m);
   assert.doesNotMatch(out, /^from /m, 'no speaker line: the page is the PC\'s own mic');
-  const spoken = say(readChannel(r.home), 'On it.', 3000);
-  await until(() => s.wavs.length === 1, 'the line goes down the pipe', 3000);
+  const spoken = say(readChannel(r.home), 'On it.', HANG_MS);
+  await until(() => s.wavs.length === 1, 'the line goes down the pipe');
   assert.equal(await spoken, 'speaking\n');
   assert.equal(r.player.plays.length, 0, 'nothing plays on the PC\'s player while the page holds the mic');
 });
@@ -133,11 +129,9 @@ test('S4.3: a turn ffmpeg had open when the page takes ends as a turn, and the p
   const { r, s } = await pageRig(t);
   r.push(1000, 34);
   r.push(3163, 15); // speaking into ffmpeg, and the page takes mid-turn
-  await tick(50);
   await takes(r, s);
   assert.match(await wait(r.home), /^Heard: "hello there"$/m, 'the turn heard so far is a turn');
   r.pageTurn();
-  await tick(150);
   assert.match(await wait(r.home), /^Heard: "hello there"$/m, 'the page\'s next turn is heard');
 });
 
@@ -149,7 +143,6 @@ test('S5.5: the page\'s frames pass no canceller', async t => {
   assert.ok(before > 0, 'ffmpeg\'s frames went through the canceller');
   await takes(r, s);
   r.pageTurn();
-  await tick(150);
   assert.match(await wait(r.home), /^Heard: "hello there"$/m);
   assert.equal(processed.length, before, 'no page frame went through the canceller');
 });
@@ -159,14 +152,13 @@ test('S5.5: a page turn that repeats the line it talked over is dropped as its e
   await takes(r, s);
   s.answer = null; // the page holds the line, so the turn begins over it
   r.page(1000, 50);
-  assert.equal(await say(readChannel(r.home), 'hello there', 3000), 'speaking\n');
-  await until(() => s.wavs.length === 1, 'the line is on the page', 2000);
+  assert.equal(await say(readChannel(r.home), 'hello there', HANG_MS), 'speaking\n');
+  await until(() => s.wavs.length === 1, 'the line is on the page');
   r.page(3163, 23); // the line heard back through the room
   r.page(1000, 23);
-  await tick(150);
+  await written(r, 1);
   r.page(1000, 200); // past the echo hold
   r.pageTurn();
-  await tick(150);
   const out = await wait(r.home);
   assert.match(out, /^Heard[^:]*: "Something new\."$/m);
   assert.doesNotMatch(out, /hello there/, 'the echo of the line is not a turn');
@@ -177,8 +169,8 @@ test('S5.6: while the page holds the mic each line comes lifted by the dip\'s dB
   const { r, s } = await pageRig(t, { dip, engineOptions: { synth: WAV } });
   await takes(r, s);
   r.page(1000, 10);
-  assert.equal(await say(readChannel(r.home), 'A lifted line.', 3000), 'speaking\n');
-  await until(() => s.wavs.length === 1, 'the line is on the page', 3000);
+  assert.equal(await say(readChannel(r.home), 'A lifted line.', HANG_MS), 'speaking\n');
+  await until(() => s.wavs.length === 1, 'the line is on the page');
   assert.deepEqual(s.wavs[0].wav, liftWav(WAV, KNOBS.dipDb));
   assert.notDeepEqual(s.wavs[0].wav, WAV);
 });
@@ -187,10 +179,10 @@ test('S5.8: the page\'s frames feed the meter', async t => {
   const { r, s } = await pageRig(t);
   await takes(r, s);
   r.page(0, 30);
-  await tick(100);
+  await s.heard();
   const quiet = readFileSync(levelsPath(r.home), 'utf8');
   r.page(8000, 30);
-  await until(() => readFileSync(levelsPath(r.home), 'utf8').split(' ').slice(1).join(' ') !== quiet.split(' ').slice(1).join(' '), 'the level moves with the page\'s sound', 2000);
+  await until(() => readFileSync(levelsPath(r.home), 'utf8').split(' ').slice(1).join(' ') !== quiet.split(' ').slice(1).join(' '), 'the level moves with the page\'s sound');
 });
 
 test('claim 3: the page leaving ends its turn as a turn, and ffmpeg holds the mic again, unmuted, with the band\'s line', async t => {
@@ -198,9 +190,8 @@ test('claim 3: the page leaving ends its turn as a turn, and ffmpeg holds the mi
   await takes(r, s);
   r.page(1000, 50);
   r.page(3163, 23); // speaking, and then the page goes mid-turn
-  await tick(100);
   s.send('l');
-  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again', 2000);
+  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again');
   assert.equal(r.mic(), 'page-left\n', 'the band can say the page let go');
   const out = await wait(r.home);
   assert.match(out, /^Heard: "hello there"$/m, 'the turn heard so far is a turn');
@@ -208,7 +199,6 @@ test('claim 3: the page leaving ends its turn as a turn, and ffmpeg holds the mi
   assert.deepEqual(s.drops, [], 'the service already knows of a leave');
   r.push(1000, 40);
   r.turn();
-  await tick(150);
   assert.match(await wait(r.home), /^Heard: "hello there"$/m, 'ffmpeg is heard again');
 });
 
@@ -217,27 +207,29 @@ test('claim 3: a line playing on the page when it leaves is failed and stopped t
   await takes(r, s);
   s.answer = null; // the page holds each line
   r.page(1000, 10);
-  assert.equal(await say(readChannel(r.home), 'A long answer.', 3000), 'speaking\n');
-  await until(() => s.wavs.length === 1, 'the line is on the page', 2000);
+  assert.equal(await say(readChannel(r.home), 'A long answer.', HANG_MS), 'speaking\n');
+  await until(() => s.wavs.length === 1, 'the line is on the page');
   s.send('l');
-  await until(() => s.stops.includes(s.wavs[0].id), 'the page is told to stop the line', 2000);
-  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again', 2000);
+  await until(() => s.stops.includes(s.wavs[0].id), 'the page is told to stop the line');
+  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again');
   r.push(1000, 40);
   r.turn();
-  await tick(150);
   assert.match(await wait(r.home), /^say-failed$/m, 'the session hears the line failed');
 });
 
 test('claim 3: a page that sends nothing for the quiet time is let go with d, and its silence frames keep it held', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { r, s } = await pageRig(t, { knobs: { phoneQuietMs: 300 } });
   await takes(r, s);
   for (let i = 0; i < 6; i++) {
     s.send('s', Buffer.concat([numberOf(0), Buffer.alloc(640)])); // the page's own mute sends silence
-    await tick(100);
+    await s.heard();
+    t.mock.timers.tick(299);
   }
   assert.equal(r.recorder.spawned.length, 1, 'silence keeps the page held');
-  await until(() => r.recorder.spawned.length === 2, 'no frame for the quiet time hands the mic back to ffmpeg', 3000);
-  await until(() => s.drops.length === 1, 'the service is told', 2000);
+  t.mock.timers.tick(1);
+  await until(() => r.recorder.spawned.length === 2, 'no frame for the quiet time hands the mic back to ffmpeg');
+  await until(() => s.drops.length === 1, 'the service is told');
   assert.deepEqual(s.drops, [0], 'with the page\'s number, 0');
   assert.equal(await r.status(), 'listening\n');
 });
@@ -246,20 +238,20 @@ test('claim 3: a service restart (the pipe closing) hands the mic back to ffmpeg
   const { r, s } = await pageRig(t);
   await takes(r, s);
   s.socket.destroy();
-  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again', 2000);
+  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again');
   assert.equal(await r.status(), 'listening\n');
   assert.equal(r.mic(), 'page-left\n');
 });
 
 test('claims 3 and 5: a mute the person set holds through the take and the hand-back', async t => {
   const { r, s } = await pageRig(t);
-  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
   await takes(r, s);
   assert.equal(await r.status(), 'muted\n', 'the take keeps the mute');
-  await until(() => s.mutes.length === 1, 'the service is told the mute holds', 2000);
+  await until(() => s.mutes.length === 1, 'the service is told the mute holds');
   assert.deepEqual(s.mutes, [{ isMuted: true }]);
   s.send('l');
-  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again', 2000);
+  await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again');
   assert.equal(await r.status(), 'muted\n', 'the hand-back keeps the mute');
 });
 
@@ -267,20 +259,19 @@ test('claim 5: mute and unmute words from the page do what they do from ffmpeg',
   const { r, s } = await pageRig(t, { engineOptions: { text: texts('Mute.', 'Unmute.', 'hello there') } });
   await takes(r, s);
   r.pageTurn(); // "Mute."
-  await until(async () => (await r.status()) === 'muted\n', 'the page\'s mute word mutes', 2000);
+  await until(async () => (await r.status()) === 'muted\n', 'the page\'s mute word mutes');
   r.pageTurn(); // "Unmute."
-  await until(async () => (await r.status()) === 'listening\n', 'the page\'s unmute word unmutes: they are the owner\'s words', 2000);
+  await until(async () => (await r.status()) === 'listening\n', 'the page\'s unmute word unmutes: they are the owner\'s words');
 });
 
 test('a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and the phone leaving mutes nothing', async t => {
   const { r, s } = await pageRig(t, { engineOptions: { text: texts('From the page.', 'From Ana.') } });
   await takes(r, s);
   s.send('o', Buffer.concat([numberOf(1), Buffer.from(TAG)]));
-  await tick(100);
+  await s.heard();
   assert.equal(r.mic(), 'page\n', 'the page is still the PC\'s mic');
   assert.equal(r.recorder.spawned.length, 1, 'ffmpeg stays closed');
   r.pageTurn();
-  await tick(150);
   const first = await wait(r.home);
   assert.match(first, /^Heard: "From the page\."$/m);
   assert.doesNotMatch(first, /^from /m, 'the page\'s words are the owner\'s own');
@@ -298,16 +289,15 @@ test('a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and
   fromPhone(1000, 34);
   fromPhone(3163, 15);
   fromPhone(1000, 15);
-  await tick(150);
   const second = await wait(r.home);
   assert.match(second, /^from \[voice from Ana on "Kitchen"\]$/m);
   assert.match(second, /^Heard: "From Ana\."$/m);
   s.send('c', numberOf(1));
-  await tick(100);
+  await s.heard();
   assert.doesNotMatch(await r.status(), /muted/, 'a phone closing mutes nothing');
   assert.equal(r.mic(), 'page\n');
   s.send('g'); // a g again while the page holds is refused, and the page holds on
-  await until(() => s.refusals.length === 1, 'answered', 2000);
+  await until(() => s.refusals.length === 1, 'answered');
   assert.deepEqual([s.accepts, s.refusals], [[0], [0]], 'each answer with no body');
   assert.equal(r.mic(), 'page\n');
 });
@@ -315,9 +305,9 @@ test('a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and
 test('claim 13: with pageMic off the listener refuses g, and ffmpeg keeps the mic', async t => {
   const { r, s } = await pageRig(t, { settings: { pageMic: false } });
   s.send('g');
-  await until(() => s.refusals.length === 1, 'the take is refused', 2000);
+  await until(() => s.refusals.length === 1, 'the take is refused');
   assert.deepEqual(s.refusals, [0], 'an r with no body');
-  await tick(100);
+  assert.equal(await r.status(), 'listening\n');
   assert.equal(r.recorder.killed, false, 'ffmpeg still holds the mic');
   assert.equal(r.mic(), null);
 });
@@ -336,19 +326,21 @@ test('S4.1: a g before ffmpeg has given any sound is refused, so a listener with
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
   s.send('g');
-  await until(() => s.refusals.length === 1, 'the take is refused', 2000);
+  await until(() => s.refusals.length === 1, 'the take is refused');
   assert.equal(r.recorder.killed, false, 'ffmpeg keeps the mic');
   r.push(0, 120); // only silence: the listener ends with `mic`, as before
   assert.equal(await l.done, 'mic');
 });
 
 test('S5.3: a refused g changes nothing for an open phone mic, and d names each source by its number', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { r, s } = await pageRig(t, { settings: { pageMic: false }, knobs: { phoneQuietMs: 300 } });
   s.send('o', Buffer.concat([numberOf(4), Buffer.from(TAG)]));
   s.send('g');
-  await until(() => s.refusals.length === 1, 'refused', 2000);
+  await until(() => s.refusals.length === 1, 'refused');
   assert.deepEqual(s.accepts, [], 'a refused take is answered only with r');
-  await until(() => s.drops.length === 1, 'the phone goes quiet and is dropped', 3000);
+  t.mock.timers.tick(300);
+  await until(() => s.drops.length === 1, 'the phone goes quiet and is dropped');
   assert.deepEqual(s.drops, [4], 'd names the phone by its own number');
   assert.equal(r.recorder.killed, false, 'ffmpeg keeps the PC\'s mic throughout');
 });
@@ -356,8 +348,8 @@ test('S5.3: a refused g changes nothing for an open phone mic, and d names each 
 test('S5.3: a g with a body closes the pipe, and takes nothing', async t => {
   const { r, s } = await pageRig(t);
   s.send('g', 'x');
-  await until(() => s.closed, 'the listener drops the client', 2000);
-  await tick(100);
+  await until(() => s.closed, 'the listener drops the client');
+  assert.equal(await r.status(), 'listening\n');
   assert.equal(r.recorder.killed, false);
 });
 
@@ -382,7 +374,7 @@ test('claim 9: with no source given, the listener opens the pipe on this OS, and
   if (process.platform === 'win32') assert.match(s.given.pipe, /^\\\\\.\\pipe\\/, 'a named pipe');
   else assert.match(s.given.pipe, /phone-[0-9a-f]{8}\.sock$/, 'a Unix socket in the run folder');
   s.send('g');
-  await until(() => r.recorder.killed, 'the page takes the mic', 2000);
+  await until(() => r.recorder.killed, 'the page takes the mic');
 });
 
 test('claim 13: page-mic-off and page-mic-on write the setting, with no listener running', async t => {
@@ -422,13 +414,13 @@ test('live preview uses z PC-only frame on page mic and phone-sound routes z str
   assert.equal(await ps.take('phone', TAG), 'open');
   // Trigger preview over TCP channel: must send `z` down-frame (strictly to page, zero to phone).
   const previewP = previewMic('One sec.', r.home, 5000);
-  await until(() => got.page.length === 1, 'page received preview WAV', 2000);
+  await until(() => got.page.length === 1, 'page received preview WAV');
   assert.equal(got.phone.length, 0, 'guest phone receives zero preview WAVs');
   ps.played('page', got.page[0].line, true);
   assert.deepEqual(await previewP, { ok: true });
   // Confirm normal `say` sends `w` to both page and phone (sanity contrast).
   const sayP = say(readChannel(r.home), 'Hello room.');
-  await until(() => got.phone.length === 1, 'phone received normal say WAV', 2000);
+  await until(() => got.phone.length === 1, 'phone received normal say WAV');
   assert.ok(got.page.length >= 2);
   ps.played('page', got.page.at(-1).line, true);
   await sayP;
@@ -465,7 +457,7 @@ test('live reload emits name notice (when !holder) and refreshes cues; preview e
 
   // PC-mic live preview succeeds via local player.
   const prevP = previewMic('Custom cue!', r.home, 5000);
-  await until(() => r.player.plays.length >= 1, 'local preview played', 2000);
+  await until(() => r.player.plays.length >= 1, 'local preview played');
   // Concurrent preview while playing is refused as busy.
   assert.deepEqual(await previewMic('Another cue!', r.home, 5000), { status: 'busy' });
   r.player.plays.at(-1).end();
@@ -523,7 +515,10 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     ? `\\\\.\\pipe\\grimoire-phone-${'bb'.repeat(16)}`
     : join(compatHome, '.grimoire', 'incantation', 'run', 'phone-deadbeef.sock');
   const compatFrames = [];
+  let compatTo;
+  let compatLine;
   const compatServer = createServer(sock => {
+    compatTo = sock;
     readMessages(sock, type => compatFrames.push(type), { max: 1 << 16 });
   });
   await new Promise(res => compatServer.listen(compatPipe, res));
@@ -534,18 +529,22 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
     pipe_version: 2,
     page: 1,
   }));
-  const compatSound = openPhoneSound({ home: compatHome, down: () => {}, ended: () => {} });
+  const compatSound = openPhoneSound({ home: compatHome, down: (_, what) => (compatLine = what.line), ended: () => {} });
   t.after(() => compatSound.close());
   // Trigger a pipe connection via takePage so we verify `k` + `v` arrive without `u`.
   const takeP = compatSound.takePage('page');
   await until(() => compatFrames.includes('v') && compatFrames.includes('g'), 'compat pipe sent k, v, g');
   compatSound.room(2);
   compatSound.syncRoom();
-  // Time is the claim: wait 40 ms after room()/syncRoom() to confirm no `u` frame is written.
-  await tick(40);
+  // A line the page has played is told on the same pipe, so a `u` would come before its `p`.
+  compatTo.write(messageOf('a'));
+  assert.equal(await takeP, true);
+  compatTo.write(messageOf('w', Buffer.concat([numberOf(1), Buffer.from('RIFF')])));
+  await until(() => compatLine !== undefined, 'a line for the page');
+  compatSound.played('page', compatLine, true);
+  await until(() => compatFrames.includes('p'), 'the line is told as played');
   assert.equal(compatFrames.includes('u'), false, 'C10: older listener without room: 1 receives no u frame');
   compatSound.close();
-  await takeP;
 
   // C10: pre-joined phones recorded via room(1) before run/phone exists sync on syncRoom() once listener starts.
   const preSpy = spyRoom();
@@ -712,9 +711,9 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
 
   // 8) C14: reload to preset: 'quiet' (cues: []) yields zero cues on addressed turn.
   const beforeQuiet = r.player.spinners.length;
-  r.t += 5000;
+  r.t += 60_000; // past the limit on deliveries in a minute, which would hold this one back
   r.turn();
-  await wait(r.home);
+  assert.match(await wait(r.home), /^Heard: "Back to solo room\."$/m);
   assert.equal(r.player.spinners.length, beforeQuiet, 'C14: quiet preset plays zero cues');
 });
 
@@ -730,19 +729,18 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
     knobs: { maxTurnMs: 600, softTurnMs: 500 },
     engineOptions: { text: () => new Promise(res => { resolveStt = res; }) },
   });
-  await until(() => cutRig.r.engine.spun === 1, 'cue synthesized', 2000);
+  await until(() => cutRig.r.engine.spun === 1, 'cue synthesized');
   const cutShared = openSharedSound({ home: cutRig.r.home });
   t.after(() => cutShared.close());
   cutShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
-  await until(() => cutSpy.state.peers === 1, 'cutRig received room(1)', 2000);
+  await until(() => cutSpy.state.peers === 1, 'cutRig received room(1)');
   cutRig.r.push(1000, 34);
   cutRig.r.push(3163, 21); // triggers cut=true
   cutRig.r.push(1000, 20); // triggers cut-over while STT is still pending
-  // Time is the claim: wait 40 ms while STT is still pending to confirm no pre-STT cue fires on cut-over.
-  await tick(40);
+  await written(cutRig.r, 1);
   assert.equal(cutRig.r.player.spinners.length, 0, 'no pre-STT cue on cut-over');
   resolveStt('Wisp, check the deploy.');
-  await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles', 1500);
+  await until(() => cutRig.r.player.spinners.length === 1, 'plays 1 post-STT cue after cut-over settles');
   assert.match(await wait(cutRig.r.home), /^Heard: "Wisp, check the deploy\."$/m);
 
   // (b) 3-chunk cut turn: chunk 1 addresses Wisp, chunks 2 & 3 do not -> chainNamed persists across chunk 2 and plays 1 cue at end.
@@ -755,21 +753,21 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
     knobs: { maxTurnMs: 600, softTurnMs: 500 },
     engineOptions: { text: () => multiTexts[chunkCalls++] ?? '' },
   });
-  await until(() => multiRig.r.engine.spun === 1, 'multiRig cue synthesized', 2000);
+  await until(() => multiRig.r.engine.spun === 1, 'multiRig cue synthesized');
   const multiShared = openSharedSound({ home: multiRig.r.home });
   t.after(() => multiShared.close());
   multiShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
-  await until(() => multiSpy.state.peers === 1, 'multiRig received room(1)', 2000);
+  await until(() => multiSpy.state.peers === 1, 'multiRig received room(1)');
   multiRig.r.push(1000, 34);
   multiRig.r.push(3163, 21); // chunk 1 (cut=true): "Wisp, start a long task"
-  await until(() => chunkCalls === 1, 'chunk 1 transcribed', 1500);
+  await until(() => chunkCalls === 1, 'chunk 1 transcribed');
   assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 1 is still cut');
   multiRig.r.push(3163, 21); // chunk 2 (cut=true): "through all the files and"
-  await until(() => chunkCalls === 2, 'chunk 2 transcribed', 1500);
+  await until(() => chunkCalls === 2, 'chunk 2 transcribed');
   assert.equal(multiRig.r.player.spinners.length, 0, 'no cue while chunk 2 is still cut');
   multiRig.r.push(3163, 10);
   multiRig.r.push(1000, 20); // chunk 3 (cut=false): "tell me what fails."
-  await until(() => multiRig.r.player.spinners.length === 1, 'C13: 3-chunk cut turn retains chainNamed and plays 1 cue at end', 1500);
+  await until(() => multiRig.r.player.spinners.length === 1, 'C13: 3-chunk cut turn retains chainNamed and plays 1 cue at end');
   const multiOut = await wait(multiRig.r.home);
   assert.match(multiOut, /Wisp, start a long task/);
   assert.match(multiOut, /tell me what fails\./);
@@ -781,13 +779,13 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
     settings: { cues: ['One sec.'], customCues: [] },
     engineOptions: { text: texts('Wisp, stop talking.') },
   });
-  await until(() => bargeRig.r.engine.spun === 1, 'cue synthesized', 2000);
+  await until(() => bargeRig.r.engine.spun === 1, 'cue synthesized');
   const bargeShared = openSharedSound({ home: bargeRig.r.home });
   t.after(() => bargeShared.close());
   bargeShared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER).room(1);
-  await until(() => bargeSpy.state.peers === 1, 'bargeRig received room(1)', 2000);
+  await until(() => bargeSpy.state.peers === 1, 'bargeRig received room(1)');
   const sayP = say(readChannel(bargeRig.r.home), 'Here is a long reply.');
-  await until(() => bargeRig.r.player.plays.length === 1, 'reply playing', 1500);
+  await until(() => bargeRig.r.player.plays.length === 1, 'reply playing');
   bargeRig.r.push(3163, 15); // > bargeMs
   bargeRig.r.push(1000, 15);
   const bargeOut = await wait(bargeRig.r.home);

@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HANG_MS } from '../brigade/service/wait.mjs';
 import { add, freeze, REFUSED_NEXT, takeInbox } from '../skills/incantation/scripts/observe.mjs';
 
 const OBSERVE = fileURLToPath(new URL('../skills/incantation/scripts/observe.mjs', import.meta.url));
@@ -24,7 +25,7 @@ const home = t => {
 };
 // The command line, with this fixture as its home. For `add`, the line goes
 // where the session's write tool puts it: a fresh inbox file, passed by name.
-const run = (h, args) => spawnSync(process.execPath, [OBSERVE, ...args], { env: { HOME: h, USERPROFILE: h, PATH: process.env.PATH }, encoding: 'utf8', timeout: 8000 });
+const run = (h, args) => spawnSync(process.execPath, [OBSERVE, ...args], { env: { HOME: h, USERPROFILE: h, PATH: process.env.PATH }, encoding: 'utf8', timeout: HANG_MS });
 const cli = (h, args, input) => {
   if (args[0] !== 'add' || input === undefined) return run(h, args);
   const hex = randomBytes(4).toString('hex');

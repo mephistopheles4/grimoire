@@ -1,6 +1,6 @@
 // Automatic idle and PR wake notes for Antigravity leads (brigade-panel C17).
 
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,12 +55,18 @@ beforeEach(() => {
   rmSync(join(folder, '.claude'), { recursive: true, force: true });
 });
 
+afterEach(() => mock.timers.reset());
+
 after(async () => {
   await Promise.all(open.map(service => service.close()));
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function serve({ wake = {}, ...options } = {}) {
+/** A service whose timers and date stand still, but for `pass` and `answered`. With `isInRealTime` they run. */
+async function serve({ wake = {}, isInRealTime = false, ...options } = {}) {
+  mock.timers.reset();
+  // Before the service starts: a mocked clearTimeout leaves a real timer set, which would keep this program alive.
+  if (!isInRealTime) mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const service = await startService({
     place: at, version: '0.0.1', settings: DEFAULTS,
     harnesses: new Map([['stand-in', harness], ['codex', harness]]),
@@ -71,6 +77,32 @@ async function serve({ wake = {}, ...options } = {}) {
   return service;
 }
 
+/**
+ * Moves the clock on by 5 ms. The service takes one connection's lines in order, so once it has answered one on `who`,
+ * what came before the step is done; and then once more for what the step itself brought.
+ */
+async function step(who) {
+  const settled = () => (who ? who.tools() : new Promise(done => setImmediate(done)));
+  await settled();
+  mock.timers.tick(5);
+  await settled();
+}
+/** Moves the clock on by `ms`. */
+async function pass(ms, who) {
+  for (let left = ms; left > 0; left -= 5) await step(who);
+}
+/** What `call` on `who` comes to, with the clock moved on until it does. */
+async function answered(call, who) {
+  let given;
+  void call.then(answer => (given = { answer }), problem => (given = { problem }));
+  for (let steps = 0; !given; steps++) {
+    assert.ok(steps < 2000, 'an answer within 10 seconds of the clock');
+    await step(who);
+  }
+  if (given.problem) throw given.problem;
+  return given.answer;
+}
+
 const ofModel = (id, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
 const ofPanel = id => (id == null ? {} : { _meta: { [CONVERSATION]: id } });
 
@@ -79,7 +111,7 @@ async function app(hello = { folder }) {
   await client.ask('initialize', UI);
   const tool = (name, args = {}, params = {}) => client.ask('tools/call', { ...params, name, arguments: args });
   const press = (name, args = {}, id = A) => tool(name, args, ofPanel(id));
-  const nextWake = (id = A) => press('panel_next_wake', {}, id);
+  const nextWake = (id = A) => answered(press('panel_next_wake', {}, id), client);
   const ackWake = (wakeId, how = 'taken', id = A) => press('panel_wake_sent', { id: wakeId, how }, id);
   return { ...client, tool, press, nextWake, ackWake };
 }
@@ -96,8 +128,6 @@ const recordOf = name => records().find(r => r.name === name);
 const run = (who, name, params = ofModel(A), extra = {}) => who.call('start', request({ folder, name, ...extra }), params);
 const noteMarkOf = text => /· note ([1-9][0-9]*-[a-z0-9]{4})$/.exec(text)?.[1];
 const serviceLog = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
-// wall-clock: real-time wake debounce, silence, and prPoll timers over the service pipe.
-const waits = ms => new Promise(done => setTimeout(done, ms));
 
 test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (idle, done, failed); pre-existing ended, waitsOnLead, read/send/stop suppression, cross-lead isolation, and leadGone hold', async () => {
   plant(A, 'roster', { cards: [card({ title: 'paused-card', status: 'idle', waitsOnLead: true })], todos: [] });
@@ -166,7 +196,7 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
   // Lead send past settle suppresses pending idle wake.
   await run(lead, 'worker-send');
   harness.members.get('worker-send').events.state('idle');
-  await waits(45);
+  await pass(45, lead);
   await lead.call('send', { member: 'worker-send', message: 'continue' }, ofModel(A));
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
@@ -234,7 +264,7 @@ test('C3: hidden-tab PR watch uses pulls.keep/drop cleanly, tolerates merged PR 
   // Merge PR 42 externally -> next watch pass calls immediate pulls.keep(conn, A, 'owner/repo-a') and emits no error or sibling duplicate.
   openInA = false;
   mergedInA = true;
-  await waits(270);
+  await pass(270, lead);
   const wAfterMerge = await lead.nextWake(A);
   assert.deepEqual(wAfterMerge.structuredContent, {});
   assert.ok(ghCalls.some(c => c.op === 'list' && c.repo === 'owner/repo-a'), 'vanished PR must query pulls.keep immediately');
@@ -242,7 +272,7 @@ test('C3: hidden-tab PR watch uses pulls.keep/drop cleanly, tolerates merged PR 
 
   const callsBeforeClose = ghCalls.length;
   await lead.close();
-  await waits(320);
+  await pass(320);
   assert.equal(ghCalls.length, callsBeforeClose, 'gh polling must stop cleanly after panel detach/drop');
 });
 
@@ -290,9 +320,9 @@ test('C3 failure & repo isolation: sanitized log on gh failure, truncation/repo 
   const leadA = await app();
   assert.deepEqual((await leadA.nextWake(A)).structuredContent, {});
   badMode = 'trunc';
-  await waits(100);
+  await pass(100, leadA);
   badMode = 'wrongRepo';
-  await waits(100);
+  await pass(100, leadA);
   const wErr = await leadA.nextWake(A);
   assert.match(wErr.structuredContent.wake?.text ?? '', /can't be read for bad-gh/i);
   assert.doesNotMatch(wErr.structuredContent.wake?.text ?? '', /wrong/);
@@ -332,7 +362,7 @@ test('C3 failure & repo isolation: sanitized log on gh failure, truncation/repo 
   await leadB.press('panel_snapshot', {}, A);
   assert.deepEqual((await leadB.nextWake(A)).structuredContent, {});
   vanishNamed = true;
-  await waits(300);
+  await pass(300, leadB);
   const wVanishErr = await leadB.nextWake(A);
   assert.match(wVanishErr.structuredContent.wake?.text ?? '', /can't be read for named-vanish/i);
   await leadB.close();
@@ -343,7 +373,7 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   const lead = await app();
   await run(lead, 'worker');
   harness.members.get('worker').events.state('idle');
-  await waits(40);
+  await pass(40, lead);
 
   // Antigravity model call (carries CONVERSATION + ROOT) pings activity!
   await lead.call('status', {}, ofModel(A));
@@ -352,7 +382,7 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   assert.deepEqual(early.structuredContent, {});
 
   // Wait 25ms (t~95ms of 160ms debounce) then flood invalid/spoofed errors_since_edit variants (must NOT delay A's wake or allocate MAX_LEADS!).
-  await waits(25);
+  await pass(25, lead);
   await lead.tool('errors_since_edit', { step: 'after', session: SUB, file: 'x.ts', made: { isNew: true }, ms: 1 }, {});
   await lead.tool('errors_since_edit', { step: 'after', session: A, file: 'x.ts', made: { isNew: true }, ms: 1 }, ofModel(B));
   await lead.tool('errors_since_edit', { step: 'before', session: A, file: 'x.ts', made: { isNew: true }, ms: 1 }, {});
@@ -371,10 +401,10 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   // Valid hook errors_since_edit for existing A DOES reset cooldown when armed!
   await lead.call('send', { member: 'worker', message: 'ping-test' }, ofModel(A));
   harness.members.get('worker').events.state('idle');
-  await waits(100);
+  await pass(100, lead);
   await lead.tool('errors_since_edit', { step: 'after', session: A, file: 'x.ts', made: { isNew: true }, ms: 1 }, {});
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'valid hook ping must hold wake for full idleDebounceMs');
-  await waits(120);
+  await pass(120, lead);
   const afterValidPing = await lead.nextWake(A);
   assert.ok(afterValidPing.structuredContent.wake?.id);
 
@@ -384,7 +414,7 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
     await lead.ackWake(currentId, 'deferred', A);
     const duringCooldown = await lead.nextWake(A);
     assert.deepEqual(duringCooldown.structuredContent, {});
-    await waits(110);
+    await pass(110, lead);
     const nextTry = await lead.nextWake(A);
     assert.ok(nextTry.structuredContent.wake?.id, `deferral ${i + 1} must reissue`);
     currentId = nextTry.structuredContent.wake.id;
@@ -396,10 +426,10 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   await lead.press('panel_set_autonomy', { level: 2 }, A);
   await lead.call('send', { member: 'worker', message: 'drop-test' }, ofModel(A));
   harness.members.get('worker').events.state('idle');
-  await waits(100);
+  await pass(100, lead);
   await lead.press('panel_set_autonomy', { level: 1 }, A);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'autonomyDropped must reset idleDebounceMs');
-  await waits(120);
+  await pass(120, lead);
   const afterDrop = await lead.nextWake(A);
   assert.ok(afterDrop.structuredContent.wake?.id);
   await lead.ackWake(afterDrop.structuredContent.wake.id, 'taken', A);
@@ -407,14 +437,14 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   // inFlight > 0 (held wait call) holds another member's settled idle wake past idleDebounceMs.
   await run(lead, 'worker-2');
   const waitP = lead.call('wait', { member: 'worker-2' }, ofModel(A));
-  await waits(20);
+  await pass(20, lead);
   await lead.call('send', { member: 'worker', message: 'inflight' }, ofModel(A));
   harness.members.get('worker').events.state('idle');
-  await waits(200);
+  await pass(200, lead);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'open wait call (inFlight > 0) must hold wakes');
   harness.members.get('worker-2').events.state('idle');
   await waitP;
-  await waits(180);
+  await pass(180, lead);
   const afterInFlight = await lead.nextWake(A);
   assert.match(afterInFlight.structuredContent.wake?.text ?? '', /worker .*went idle/);
   await lead.ackWake(afterInFlight.structuredContent.wake.id, 'taken', A);
@@ -546,7 +576,7 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
   // Live worker wait() suppresses wake.
   assert.match(await run(lead, 'worker'), /^Started /);
   const waitP = lead.call('wait', { member: 'worker' }, ofModel(A));
-  await waits(30);
+  await pass(30, lead);
   harness.members.get('worker').events.state('idle');
   assert.match(await waitP, /^Changed\./);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
@@ -558,13 +588,13 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
   }, ofModel(A));
   await run(lead, 'worker-wait');
   const busyWait = lead.call('wait', { member: 'worker-wait' }, ofModel(A));
-  await waits(80);
+  await pass(80, lead);
   prStatus = 'SUCCESS';
-  await waits(80);
+  await pass(80, lead);
   harness.members.get('worker-wait').events.state('done');
   await busyWait;
   await lead.call('stop', { member: 'worker-wait' }, ofModel(A)).catch(() => {});
-  await waits(160);
+  await pass(160, lead);
   const wPr = await lead.nextWake(A);
   assert.deepEqual(wPr.structuredContent, {}, 'draft PR flipped FAILURE->SUCCESS before idle must never buffer stale failure');
 });
@@ -598,11 +628,11 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   // Hold empty poll 220ms (> pageGoneMs 90ms): status() right after resolves MUST NOT say paused; waiting >90ms with no poll DOES pause!
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
   assert.doesNotMatch(await lead.call('status', {}, ofModel(A)), /Automatic wake notes are paused/);
-  await waits(130);
+  await pass(130, lead);
   assert.match(await lead.call('status', {}, ofModel(A)), /Automatic wake notes are paused/);
 
   // Reattach clears pause & triggers immediate runPrPass -> PR 12 failure wakes!
-  await waits(160); // let status() activity and prPollMs (140ms) settle so reattach polls immediately
+  await pass(160, lead); // let status() activity and prPollMs (140ms) settle so reattach polls immediately
   checkStatus = 'FAILURE';
   const wPrAttach = await lead.nextWake(A);
   assert.match(wPrAttach.structuredContent.wake?.text ?? '', /feat-pr PR 12 has failed checks/);
@@ -628,7 +658,7 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   assert.ok(wPeerRace.structuredContent.wake?.id);
   await lead.ackWake(wPeerRace.structuredContent.wake.id, 'refused', A);
   assert.equal(await peerConn.call('send', { member: 'worker', message: 'wake up from peer' }), 'delivered');
-  await waits(70);
+  await pass(70, lead);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'peer send moving worker to working mid-retry must cancel stale wake');
   await peerConn.close();
 
@@ -637,16 +667,16 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   const w3 = await lead.nextWake(A);
   const silentId = w3.structuredContent.wake?.id;
   assert.ok(silentId);
-  await waits(100);
+  await pass(100, lead);
   assert.deepEqual((await lead.ackWake(silentId, 'refused', A)).structuredContent, {});
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
   // Open waiter while a live member exists does NOT count in `restart`'s "calls not answered yet".
-  const liveWaitPoll = lead.nextWake(A);
-  await waits(20);
+  const liveWaitPoll = lead.press('panel_next_wake', {}, A);
+  await lead.tools();
   const rLiveText = await lead.call('restart', {}, ofModel(A));
   assert.doesNotMatch(rLiveText, /calls? not answered yet/);
-  assert.deepEqual((await liveWaitPoll).structuredContent, {});
+  assert.deepEqual((await answered(liveWaitPoll, lead)).structuredContent, {});
 
   // Stop & flush both members so live members = 0 for isolated restart test; verify a flood of leads with no page does NOT evict A!
   // This flood used Codex chats while Codex had no page. A Codex chat now keeps wake state of its own (brigade-panel C42 to C45),
@@ -661,7 +691,7 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
   }
 
   // Detached A still retains pause status & issued mark after 102 start/stop calls of leads with no page!
-  await waits(120);
+  await pass(120, lead);
   const afterFlood = await lead.call('status', { note: silentId }, ofModel(A));
   assert.match(afterFlood.split('\n')[0], new RegExp(`^Wake note ${silentId}: verified \\(`));
   assert.match(afterFlood.split('\n')[0], /Automatic wake notes are paused while the Brigade panel is closed\.$/);
@@ -669,10 +699,10 @@ test('C6 & C7: pageGoneMs < nextMs stays attached during polls & detaches after 
 
 test('C6 & C7: a restart with no live member answers an open poll itself, and does not wait for it', async () => {
   // The poll's own limit is an hour, so only the restart can answer it here (GRIM-488).
-  const service = await serve({ wake: { nextMs: 60 * 60_000 } });
+  const service = await serve({ isInRealTime: true, wake: { nextMs: 60 * 60_000 } });
   const lead = await app();
   let answer, ended;
-  void lead.nextWake(A).then(given => (answer = given));
+  void lead.press('panel_next_wake', {}, A).then(given => (answer = given));
   void service.done.then(why => (ended = why));
   // The service takes one connection's lines in order, so once it has answered this, the poll is open.
   await lead.tools();
@@ -963,10 +993,10 @@ test("brigade-panel C42: the Antigravity page takes each inbox entry out, it lea
   const other = await connect(at, { folder });
 
   // A wait that is open is cut short by the message.
-  const waiting = lead.nextWake(A);
-  await waits(20);
+  const waiting = lead.press('panel_next_wake', {}, A);
+  await lead.tools();
   assert.equal(await other.call('send', { member: id, message: 'First.' }), 'delivered', 'a deliverer waits');
-  const first = (await waiting).structuredContent.wake;
+  const first = (await answered(waiting, lead)).structuredContent.wake;
   assert.equal(first.id, 'm1');
   assert.deepEqual(ENTRY.exec(first.text)?.slice(1), ['1', 'First.']);
 
@@ -1016,7 +1046,8 @@ test('brigade-panel C44: with no page for over a minute the pull takes over, and
 
   // A minute after the page's last call it is no deliverer, and the model's next answer takes the inbox.
   await other.call('send', { member: id, message: 'Late.' });
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  const later = Date.now() + 61_000;
+  t.mock.method(Date, 'now', () => later);
   assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))), ['Late.']);
 });
 
@@ -1042,7 +1073,7 @@ test('brigade-panel C43: the Codex page delivers with the code its sentence name
   const newer = await app();
   await newer.call('join_as_lead', { id }, ofModel(A));
   await other.call('send', { member: id, message: 'To the newer chat.' });
-  assert.deepEqual((await codex.ask('tools/call', { name: 'panel_next_wake', arguments: {}, ...page })).structuredContent, {});
+  assert.deepEqual((await answered(codex.ask('tools/call', { name: 'panel_next_wake', arguments: {}, ...page }), codex)).structuredContent, {});
   assert.deepEqual(ENTRY.exec((await newer.nextWake(A)).structuredContent.wake.text)?.[2], 'To the newer chat.');
   await codex.close();
 });

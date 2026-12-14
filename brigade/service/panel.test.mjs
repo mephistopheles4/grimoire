@@ -14,6 +14,7 @@ import { delimiter, join } from 'node:path';
 import { assembleBrowserPage, assemblePage, slim } from '../panel/assemble.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
+import { LOOK_MS } from './holds.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mjs';
@@ -85,7 +86,7 @@ const waitsOn = (name, input = 'npm test', given = []) => {
   harness.members.get(name).events.asks({ kind: 'execute', title: 'Run', input, options: ['Allow once', 'Reject'], answer: allow => (given.push(allow), true) });
   return { request: recordOf(name).request.id, given };
 };
-const waitFor = holds => wait(holds, 'condition holds', 10000);
+const waitFor = holds => wait(holds, 'condition holds');
 const card = fields => ({ title: 'build-1', work: 'GRIM-1', settings: 'opus', status: 'working', ...fields });
 const entry = fields => ({ source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', ...fields });
 
@@ -500,15 +501,15 @@ test('C66: the whole answer is at most 24 KiB, line and all, and so is each sect
 
 // --- what the owner presses ---
 
-test('claim 9: the owner answers a request once, and allows a long one with no load first', async () => {
+test('claim 9: the owner answers a request once, and allows a long one with no load first', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await serve();
   const lead = await app();
   await run(lead, 'worker');
   const short = waitsOn('worker', 'x'.repeat(2000));
   const [{ firstSeenAt, ...asked }] = (await lead.snapshot()).requests;
   assert.deepEqual(asked, { id: short.request, member: recordOf('worker').id, name: 'worker', kind: 'execute', title: 'Run', options: ['Allow once', 'Reject'], input: 'x'.repeat(2000), fullLength: 2000, detailLoaded: false, canAllow: true });
-  // wall-clock: advance Date.now() past the first snapshot ms to verify firstSeenAt does not drift.
-  await new Promise(done => setTimeout(done, 5));
+  t.mock.timers.tick(5);
   assert.equal((await lead.snapshot()).requests[0].firstSeenAt, firstSeenAt);
   isRefused(await lead.press('panel_answer_request', { request: short.request, decision: 'always' }), REFUSALS.decision);
   assert.equal((await lead.press('panel_answer_request', { request: short.request, decision: 'allow' })).isError, undefined);
@@ -534,16 +535,33 @@ test('claim 9: the owner answers a request once, and allows a long one with no l
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
 });
 
-/** Nothing outside the service says that a call is held, so this gives two calls on this computer the time to arrive, some ms each. */
-// wall-clock: proves absence — gives long-poll calls time to park before checking restart behavior.
-const areHeld = () => new Promise(done => setTimeout(done, 300));
-
-/** What a held call came to, and after how long. */
-const timed = async call => {
-  const began = Date.now();
-  const given = await call;
-  return { ...given, ms: Date.now() - began };
+/** Waits until the service has the calls made before this: the lead's, as it answers one pipe in order, and those of `pages` pages. */
+const haveArrived = async (web, lead, pages) => {
+  await lead.snapshot();
+  await wait(() => web.service.web.answering() === pages, `${pages} page(s) wait for an answer`);
 };
+
+/** Puts the looks of held calls on the test's word. The date stands still, so no call is held for its 20 seconds and only a look ends one. */
+function looksOf(t) {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const date = t.mock.method(Date, 'now', () => now);
+  return {
+    look: () => t.mock.timers.tick(LOOK_MS),
+    end: () => (t.mock.timers.reset(), date.mock.restore()),
+  };
+}
+/** The calls, with how many are answered: after two looks with nothing new, none may be. */
+async function areHeld(web, lead, looks, pages, calls) {
+  let answered = 0;
+  for (const call of calls) void call.finally(() => answered++);
+  for (let n = 0; n < 2; n++) {
+    await haveArrived(web, lead, pages);
+    looks.look();
+  }
+  await haveArrived(web, lead, pages);
+  assert.equal(answered, 0, 'each is held');
+}
 const held = ({ header, epoch, version }, more = {}) => ({ page: 'p1', epoch: header?.epoch ?? epoch, version: header?.version ?? version, ...more });
 
 test("C61: the page's question is held until its lead's view changes, whoever changes it, and the messages it reads count", async t => {
@@ -562,23 +580,18 @@ test("C61: the page's question is held until its lead's view changes, whoever ch
     ['a message that grew', () => events.text(' More.')],
     ['a file that another program wrote', () => plant(A, 'roster', { cards: [card({ title: 'worker', work: 'GRIM-2' })], todos: [] })],
   ];
+  const looks = looksOf(t);
   for (const [what, change] of changes) {
-    const calls = [lead.snapshot({ ...held(now[0]), ...reading }), page.snapshot({ lead: A, ...held(now[1]), ...reading })].map(timed);
-    // wall-clock: the time is the claim — nothing has changed, so nothing comes before the service has looked again.
-    await new Promise(done => setTimeout(done, 700));
+    const calls = [lead.snapshot({ ...held(now[0]), ...reading }), page.snapshot({ lead: A, ...held(now[1]), ...reading })];
+    await areHeld(web, lead, looks, 1, calls);
     await change();
-    const changedAt = Date.now();
+    // The next look brings it. How often one comes is held by holds.test.mjs.
+    looks.look();
     const came = await Promise.all(calls);
-    // That it came by a look, and not at the end of the 20 seconds. The second itself is held by holds.test.mjs, on a
-    // stand-in clock. A look comes every 500 ms, so ten times the slowest pass is 5 seconds.
-    // wall-clock: the real look, every 500 ms, is what is timed, against the 20 seconds a held call may take.
-    assert.ok(Date.now() - changedAt < 5000, `${what}: ${Date.now() - changedAt} ms`);
-    came.forEach((one, i) => {
-      assert.ok(one.ms >= 650, `${what}: it was held`);
-      assert.notEqual(one.header.version, now[i].header.version, what);
-    });
+    came.forEach((one, i) => assert.notEqual(one.header.version, now[i].header.version, what));
     now.splice(0, 2, ...came);
   }
+  looks.end();
   const marks = now.map(({ cards }) => cards[0].member.wrote);
   assert.ok(marks[0] && marks[0] === marks[1]);
   assert.equal((await lead.snapshot()).cards[0].member.wrote, undefined, 'only for a member the page names');
@@ -591,7 +604,7 @@ test("C61: the page's question is held until its lead's view changes, whoever ch
   newer.restart();
   await waitFor(() => newer.told.includes('waits'));
   const calls = ask();
-  await areHeld();
+  await haveArrived(web, lead, 1);
   const said = await lead.call('restart', {}, ofModel(A));
   assert.match(said, /worker/);
   assert.doesNotMatch(said, /not answered yet/);
@@ -605,15 +618,17 @@ test('C61: a page with no lead is told when one comes, and a held question holds
   const page = await inBrowser(web, lead);
   await lead.call('set_roster', { cards: [card()], todos: [] }, ofModel(A));
   const none = await page.snapshot();
-  const waits = timed(page.snapshot(held(none)));
-  await new Promise(done => setTimeout(done, 600)); // wall-clock: the time is the claim — held while no lead comes.
+  const looks = looksOf(t);
+  const waits = page.snapshot(held(none));
+  await areHeld(web, lead, looks, 1, [waits]);
   await lead.call('read_autonomy', {}, ofModel(B));
+  looks.look();
   const came = await waits;
-  assert.ok(came.ms >= 550);
+  looks.end();
   assert.deepEqual(came.leads.map(one => one.lead).sort(), [A, B]);
 
   const calls = [lead.snapshot(held(await lead.snapshot())), page.snapshot({ lead: A, ...held(await page.snapshot({ lead: A })) })];
-  await areHeld();
+  await haveArrived(web, lead, 1);
   const newer = await connect(at, { folder });
   newer.restart();
   assert.deepEqual(await Promise.all(calls), [{ unchanged: true }, { unchanged: true }]);
@@ -696,7 +711,8 @@ test('claim 7: the owner sets the level with a goal, and is told the one before'
   assert.deepEqual(stored(A, 'decisions').entries.map(({ source, pick }) => [source, pick]), [['owner', '3 Turbo'], ['owner', '1 Manual']]);
 });
 
-test('claim 8: the owner reviews a question with its answer in one press, flags, unflags, skips, searches and marks all as read', async () => {
+test('claim 8: the owner reviews a question with its answer in one press, flags, unflags, skips, searches and marks all as read', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await serve();
   const lead = await app();
   const log = fields => lead.call('log_decision', entry(fields), ofModel(A));
@@ -705,8 +721,8 @@ test('claim 8: the owner reviews a question with its answer in one press, flags,
   await log({ question: 'May I?', source: 'relayed', answers: '1' });
   await lead.call('log_decision', entry({ question: 'Of another lead' }), ofModel(B));
   const decisions = async args => (await lead.snapshot(args)).decisions;
-  // wall-clock: of two marks in one millisecond the first counts, so space consecutive marks past 1 ms.
-  const mark = async args => (await new Promise(done => setTimeout(done, 5)), lead.press('panel_mark_decision', args));
+  // Of two marks in one millisecond the first counts.
+  const mark = async args => (t.mock.timers.tick(5), lead.press('panel_mark_decision', args));
 
   const first = await decisions();
   const pair = [first.toReview.entry.key, first.toReview.answer.key];
@@ -1018,25 +1034,26 @@ async function readThroughFake(mode, resets, pidFile = '') {
 }
 
 test('GRIM-250: the app server is asked after the handshake, and only its figures are kept', async () => {
-  const resets = Math.floor(Date.now() / SECOND) + 3600;
+  const begun = Date.now();
+  const resets = Math.floor(begun / SECOND) + 3600;
   const reading = await readThroughFake('ok', resets);
-  assert.ok(Math.abs(reading.readAt - Date.now()) < 10 * SECOND);
+  const ended = Date.now();
+  assert.ok(reading.readAt >= begun && reading.readAt <= ended);
   assert.deepEqual({ ...reading, readAt: 0 }, { readAt: 0, hours: { percent: 70, resetsAt: resets * SECOND }, week: { percent: 29, resetsAt: (resets + 6000) * SECOND } });
   assert.deepEqual((await readThroughFake('empty', resets)).hours, { percent: 70, resetsAt: resets * SECOND }, 'an empty first read is asked again');
   assert.equal(await readThroughFake('refuse', resets), undefined);
   assert.equal(await readThroughFake('exit', resets), undefined);
 });
 
-test('GRIM-250: the app server is ended once it has answered, and a flood of output ends the read', async () => {
+test('GRIM-250: the app server is ended once it has answered, and a flood of output ends the read', async t => {
   const resets = Math.floor(Date.now() / SECOND) + 3600;
   const pidFile = join(work, 'fake-codex.pid');
   assert.equal((await readThroughFake('hang', resets, pidFile)).hours.percent, 70);
   const pid = Number(readFileSync(pidFile, 'utf8'));
-  await untilEnded(pid, 'no app server is left running', 5000);
-  const started = Date.now();
+  await untilEnded(pid, 'no app server is left running');
+  // On this clock the read's own limit never comes, so it ends by the flood or not at all.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   assert.equal(await readThroughFake('flood', resets), undefined);
-  // wall-clock: the read ends either way, at 256 KiB or at its 15 s limit, and only the time tells which.
-  assert.ok(Date.now() - started < 10 * SECOND, 'past 256 KiB the read ends, well before the 15 s limit');
 });
 
 test('GRIM-250: of an answer, the codex bucket counts, and a window it cannot place or trust is left out', () => {
@@ -1251,12 +1268,11 @@ test('GRIM-479: two pages on one lead each have their call held, and an Allow on
   const { request: id, given } = waitsOn('worker');
   const now = [await first.snapshot({ lead: A }), await second.snapshot({ lead: A })];
   assert.deepEqual(now.map(({ requests }) => requests.length), [1, 1]);
-  let answered = 0;
-  const calls = [first, second].map((page, i) => timed(page.snapshot({ lead: A, ...held(now[i]) })).finally(() => answered++));
-  // wall-clock: the time is the claim: the service has looked twice by now, with nothing new to tell.
-  await new Promise(done => setTimeout(done, 1200));
-  assert.equal(answered, 0, 'both are held');
+  const looks = looksOf(t);
+  const calls = [first, second].map((page, i) => page.snapshot({ lead: A, ...held(now[i]) }));
+  await areHeld(web, lead, looks, 2, calls);
   assert.match((await first.call('panel_answer_request', { lead: A, request: id, decision: 'allow' })).data.said, /^Allowed request/);
+  looks.look();
   for (const came of await Promise.all(calls)) assert.deepEqual(came.requests, []);
   assert.deepEqual([given, recordOf('worker').answered.length], [[true], 1]);
 });

@@ -12,7 +12,7 @@ import { PARTS, runtimeDir } from '../skills/incantation/scripts/runtime/install
 import { HOSTS } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { runSetup } from '../skills/incantation/scripts/setup.mjs';
 import { LEVEL_METER, PLAY_ASKS, PLAY_GREETINGS, WIZARD_LINES, playLine } from '../skills/incantation/scripts/wizard.mjs';
-import { until } from '../brigade/service/wait.mjs';
+import { passing, until } from '../brigade/service/wait.mjs';
 
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
@@ -30,16 +30,18 @@ const DEVICES = {
 const STAMP = stampOf(DEVICES);
 const engine = { profiles: async () => [{ id: 'everly', name: 'Everly', engine: 'phonon' }] };
 
-// A mic that gives `frames` 30 ms frames at `amp`, then ends unless `ends` is false; it says whether it was stopped.
+// A mic that gives `frames` 30 ms frames at `amp`, then ends unless `ends` is false; it says whether it was stopped. `read`
+// resolves once they have all been read.
 function fakeMic(frames, amp = 8000, ends = true) {
   const mic = { stopped: false, device: undefined };
+  mic.read = new Promise(done => (mic.isRead = done));
   mic.capture = device => {
     mic.device = device;
     const stdout = new PassThrough();
     const frame = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) frame.writeInt16LE(i % 2 ? amp : -amp, i * 2);
     setImmediate(() => {
-      for (let i = 0; i < frames; i++) stdout.write(frame);
+      for (let i = 0; i < frames; i++) stdout.write(frame, i === frames - 1 ? mic.isRead : undefined);
       if (ends) stdout.end();
     });
     return { stdout, stop: () => (mic.stopped = true) };
@@ -103,14 +105,11 @@ test('incantation C62: devices lists the mics by name with the stamp, and marks 
 });
 
 test('incantation C62: level answers digits alone while the page asks, and ends its capture when it stops asking', async t => {
+  // The clock stands still, so only the page can end it, and not its most.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const mic = fakeMic(40, 8000, false);
-  // wall-clock: keeps stdin open 100 ms so level streams frames before closing cleanly.
-  const asked = new Promise(done => setTimeout(done, 100));
-  const began = Date.now();
-  const r = await wizard(['level', '1', STAMP], { capture: mic.capture, stdinEnded: () => asked, levelMs: 20_000, clock: (() => { let t = 0; return () => (t += 30); })() });
+  const r = await wizard(['level', '1', STAMP], { capture: mic.capture, stdinEnded: () => mic.read, clock: (() => { let t = 0; return () => (t += 30); })() });
   t.after(r.remove);
-  // wall-clock: the level ends either way, when the page stops asking or at its 20 s, and only the time tells which.
-  assert.ok(Date.now() - began < 5_000, 'it ended when the page stopped asking, not at its most');
   assert.equal(r.code, 0);
   assert.equal(mic.device.name, 'Headset Mic Two');
   assert.ok(mic.stopped, 'the capture ended');
@@ -125,15 +124,14 @@ test('incantation C62: level answers digits alone while the page asks, and ends 
   assert.equal(r.emitted.length, 39);
   const stale = await wizard(['level', '1', '0123456789abcdef'], { home: r.home, capture: fakeMic(1).capture });
   assert.deepEqual([stale.code, stale.lines], [1, [WIZARD_LINES.stale]]);
-  const silent = await wizard(['level', '0', STAMP], { home: r.home, capture: fakeMic(0).capture, levelMs: 50 });
+  const silent = await passing(t.mock, wizard(['level', '0', STAMP], { home: r.home, capture: fakeMic(0).capture }), 'a level with no sound ends at its most');
   assert.deepEqual([silent.code, silent.lines], [1, [WIZARD_LINES.capture]]);
 });
 
 test('GRIM-386: level listed takes the list the voice server sends on stdin when its stamp matches, and lists the mics itself when not', async t => {
   let listings = 0;
   const list = async () => (listings++, LISTING);
-  // wall-clock: keeps stdin open 100 ms while level listed streams frames.
-  const listed = (line, mic) => wizard(['level', '1', STAMP, 'listed'], { capture: mic.capture, list, stdinFirst: async () => line, stdinEnded: () => new Promise(done => setTimeout(done, 100)), clock: (() => { let at = 0; return () => (at += 30); })() });
+  const listed = (line, mic) => wizard(['level', '1', STAMP, 'listed'], { capture: mic.capture, list, stdinFirst: async () => line, stdinEnded: () => mic.read, clock: (() => { let at = 0; return () => (at += 30); })() });
   const good = fakeMic(20, 8000, false);
   const r = await listed(JSON.stringify({ row: 0, devices: DEVICES }), good);
   t.after(r.remove);

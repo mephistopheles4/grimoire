@@ -60,7 +60,51 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-const waitFor = (fn, timeoutMs = 10_000, msg = 'timed out waiting for condition') => wait(fn, msg, timeoutMs, 25);
+const waitFor = (fn, what = 'the condition holds') => wait(fn, what);
+
+/** Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its connections. */
+const WATCHED = `(() => {
+  const { setTimeout: later, clearTimeout: drop, WebSocket: Socket } = window;
+  const due = new Map();
+  window.__connections = 0;
+  window.setTimeout = (act, ...rest) => {
+    const id = later((...given) => {
+      due.delete(id);
+      act(...given);
+    }, ...rest);
+    due.set(id, act);
+    return id;
+  };
+  window.clearTimeout = id => {
+    due.delete(id);
+    drop(id);
+  };
+  window.WebSocket = class extends Socket {
+    constructor(...given) {
+      super(...given);
+      window.__connections++;
+    }
+  };
+  window.__runDue = () => {
+    for (const [id, act] of [...due]) {
+      window.clearTimeout(id);
+      act();
+    }
+    return window.__connections;
+  };
+})()`;
+
+/**
+ * Two copies of a page stay as they are: every timer they have set runs now, and neither connects to the service again, which
+ * is how a copy takes the page. Before the fix a paused copy did that about four times a second.
+ */
+async function staysQuiet(copies, skill) {
+  for (const copy of copies) {
+    const connections = await copy.js('window.__connections');
+    assert.equal(await copy.js('window.__runDue()'), connections, `${skill}: a copy connects again by itself`);
+  }
+  for (const copy of copies) assert.deepEqual(await copy.js('window.__changes'), [], `${skill}: a copy did not stay quiet`);
+}
 
 let chromePromise;
 async function getBrowser() {
@@ -73,13 +117,14 @@ async function getBrowser() {
       ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
       { stdio: 'ignore' },
     );
+    await once(child, 'spawn');
     const exited = new Promise(done => child.once('exit', done));
     const portFile = join(profile, 'DevToolsActivePort');
     const portLines = await waitFor(() => {
       if (!existsSync(portFile)) return null;
       const lines = readFileSync(portFile, 'utf8').split(/\r?\n/);
       return lines[0] && lines[1] ? lines : null;
-    }, 15_000, 'Chrome DevToolsActivePort did not appear');
+    }, 'Chrome DevToolsActivePort did not appear');
 
     const socket = new WebSocketClient(`ws://127.0.0.1:${portLines[0]}${portLines[1]}`);
     await new Promise((resolveOpen, rejectOpen) => {
@@ -146,6 +191,7 @@ async function getBrowser() {
         await cdp('Runtime.enable', {}, sessionId);
         await cdp('Network.enable', {}, sessionId);
         await cdp('Page.enable', {}, sessionId);
+        await cdp('Page.addScriptToEvaluateOnNewDocument', { source: WATCHED }, sessionId);
         await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
         const ft = await cdp('Page.getFrameTree', {}, sessionId);
         mainFrameId = ft?.frameTree?.frame?.id || null;
@@ -185,7 +231,7 @@ async function getBrowser() {
           if (childSessionId) return { targetSession: childSessionId };
           const ctx = [...contexts].reverse().find(c => c.origin === 'null' || (mainFrameId && c.auxData?.frameId && c.auxData.frameId !== mainFrameId));
           return ctx ? { targetSession: sessionId, contextId: ctx.id } : null;
-        }, 5_000, 'sandboxed iframe execution context did not appear');
+        }, 'sandboxed iframe execution context did not appear');
         const params = { expression, awaitPromise: true, returnByValue: true, userGesture };
         if (target.contextId !== undefined) params.contextId = target.contextId;
         const answer = await cdp('Runtime.evaluate', params, target.targetSession);
@@ -764,7 +810,7 @@ test('the hosted bar stays at the bottom edge of every skill page, and the page 
         await waitFor(async () => {
           const end = await look(1e6);
           return end.sheetBottom <= end.dockTop + 1;
-        }, 5_000, `${where}: the end of the page is under the bar`);
+        }, `${where}: the end of the page is under the bar`);
         for (const y of [0, 1e6]) {
           assert.ok(Math.abs((await look(y)).barBottom - height) <= 1, `${where}: the bar is not at the bottom edge`);
         }
@@ -843,14 +889,12 @@ test('a page open in two copies: the older one pauses and stays quiet, and Use i
     const second = await openTab(url, { apart: true });
     cleanups.push(() => second.close());
     await waitFor(async () => (await statusOf(second)) === 'Live');
-    await waitFor(async () => (await statusOf(first)) === 'Open elsewhere', 5_000, `${skill}: the older copy did not pause`);
+    await waitFor(async () => (await statusOf(first)) === 'Open elsewhere', `${skill}: the older copy did not pause`);
     assert.equal(await first.js(`[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)`), true, `${skill}: the paused copy takes input`);
 
     await countStatus(first);
     await countStatus(second);
-    // wall-clock: nothing changes is the claim. Before the fix the copies changed about four times a second.
-    await new Promise(done => setTimeout(done, 1_500));
-    assert.deepEqual([await first.js('window.__changes'), await second.js('window.__changes')], [[], []], `${skill}: a copy did not stay quiet`);
+    await staysQuiet([first, second], skill);
 
     assert.equal(await pressByText(first, 'Use it here'), true);
     await waitFor(async () => (await statusOf(first)) === 'Live');
@@ -875,17 +919,17 @@ test('contract answers follow the page from copy to copy, and a Reset in one hol
 
   const second = await openTab(url, { apart: true });
   cleanups.push(() => second.close());
-  await waitFor(async () => (await ids(second)).length > 0, 5_000, 'the new copy has no answers');
+  await waitFor(async () => (await ids(second)).length > 0, 'the new copy has no answers');
   assert.deepEqual(await ids(second), given);
 
   // The answer is changed there, and then back.
   await waitFor(async () => (await statusOf(first)) === 'Open elsewhere');
   await second.js(`(() => { const field = [...document.querySelectorAll('input, textarea')].find(n => n.value === 'release-notes');
     field.value = 'notes-changed-there'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(async () => (await answersIn(second)).includes('notes-changed-there'), 5_000, 'the changed answer was not taken');
+  await waitFor(async () => (await answersIn(second)).includes('notes-changed-there'), 'the changed answer was not taken');
   await pressByText(first, 'Use it here');
   await waitFor(async () => (await statusOf(first)) === 'Live');
-  await waitFor(async () => (await answersIn(first)).includes('notes-changed-there'), 5_000, 'the copy that came back shows its old answer');
+  await waitFor(async () => (await answersIn(first)).includes('notes-changed-there'), 'the copy that came back shows its old answer');
 
   await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
   await first.js(`document.querySelector('.reset').click()`);
@@ -920,13 +964,13 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     await waitFor(async () => (await icon(pane)) === 'on');
     const before = changed(await stateOf(pane));
     await pane.js(change);
-    await waitFor(async () => changed(await stateOf(pane)) !== before, 5_000, `${skill}: nothing changed on the page`);
+    await waitFor(async () => changed(await stateOf(pane)) !== before, `${skill}: nothing changed on the page`);
     const kept = changed(await stateOf(pane));
 
     // It can't open: the copy stays live and says so.
     opener = () => false;
     await pressIcon(pane);
-    await waitFor(async () => /did not open in your browser.*NEXT: /.test(await notice(pane)), 5_000, `${skill}: no word of the failure`);
+    await waitFor(async () => /did not open in your browser.*NEXT: /.test(await notice(pane)), `${skill}: no word of the failure`);
     assert.deepEqual([await statusOf(pane), await icon(pane), changed(await stateOf(pane))], ['Live', 'on', kept]);
 
     // It opens. A second press meanwhile opens nothing more.
@@ -942,17 +986,15 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     assert.equal(opened.length, 1);
     assert.equal(await icon(browser), 'on', `${skill}: no icon in the default browser`);
     assert.equal(await browser.js('location.hash'), '');
-    await waitFor(async () => changed(await stateOf(browser)) === kept, 5_000, `${skill}: the page came without its answers`);
+    await waitFor(async () => changed(await stateOf(browser)) === kept, `${skill}: the page came without its answers`);
 
     await waitFor(async () => (await statusOf(pane)) === 'Open elsewhere');
     assert.equal(await icon(pane), 'hidden');
     assert.match(await pane.js(`document.querySelector('#sp-elsewhere-banner').textContent`), /now open in your browser/);
     await countStatus(pane);
     await countStatus(browser);
-    // wall-clock: nothing changes is the claim, as in the two-copies test.
-    await new Promise(done => setTimeout(done, 1_000));
-    assert.deepEqual([await pane.js('window.__changes'), await browser.js('window.__changes')], [[], []], `${skill}: a copy did not stay quiet`);
-    assert.equal(opened.length, 1, `${skill}: a copy opened another by itself`);
+    await staysQuiet([pane, browser], skill);
+    assert.equal(opened.length, `${skill}: a copy opened another by itself`);
 
     // A press in the default browser opens a working copy there, and pauses the one it was made in.
     await pressIcon(browser);
@@ -962,7 +1004,7 @@ test('Open in your browser: the icon moves the page and its answers to the defau
     await waitFor(async () => (await statusOf(next)) === 'Live');
     await waitFor(async () => (await statusOf(browser)) === 'Open elsewhere');
     assert.deepEqual([await icon(next), await icon(browser), await icon(pane)], ['on', 'hidden', 'hidden']);
-    await waitFor(async () => changed(await stateOf(next)) === kept, 5_000, `${skill}: the next copy came without the answers`);
+    await waitFor(async () => changed(await stateOf(next)) === kept, `${skill}: the next copy came without the answers`);
     assert.equal(opened.length, 2);
     assert.deepEqual([pane.exceptions, browser.exceptions, next.exceptions], [[], [], []]);
   }

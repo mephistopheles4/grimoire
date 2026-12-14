@@ -33,22 +33,22 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
     await page.start();
     const relayed = relay(page);
     const { done } = await started;
-    await until(() => relayed.lines.length === 1, 'the ready line', 5000);
+    await until(() => relayed.lines.length === 1, 'the ready line');
     assert.match(bodies(relayed)[0], /^ready \d+ voice everly · name Wisp$/);
     rig.turn();
-    await until(() => relayed.lines.length === 2, 'the heard line', 5000);
+    await until(() => relayed.lines.length === 2, 'the heard line');
     assert.equal(bodies(relayed)[1], 'Heard: "rename the file" · plays 0');
     const said = app.model(A).say('Renaming it.', relayed.lines[1].id, { goOn: true });
-    await until(() => rig.player.plays.length === 1, 'the line to play', 5000);
+    await until(() => rig.player.plays.length === 1, 'the line to play');
     rig.player.plays[0].end();
     assert.equal(await said, 'go on');
     rig.turn();
-    await until(() => rig.player.plays.length === 2, 'the goodbye to play', 5000);
+    await until(() => rig.player.plays.length === 2, 'the goodbye to play');
     const goodbye = rig.engine.synthesized.at(-1);
     assert.ok(typeof goodbye === 'string' && goodbye !== '' && !rig.engine.synthesized.slice(0, -1).includes(goodbye), 'a goodbye of its own is spoken');
     rig.player.plays[1].end();
     assert.equal(await done, 'stopped');
-    await until(() => relayed.ended, 'the end at the page', 5000);
+    await until(() => relayed.ended, 'the end at the page');
     assert.match(bodies(relayed)[2], /^Heard(?: \(after reply\))?: "stop" · plays 1 · voice ended: the owner said so$/);
   } finally {
     app.close();
@@ -72,10 +72,10 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
     await page.start();
     const relayed = relay(page);
     const { done } = await started;
-    await until(() => relayed.lines.length === 1, 'the ready line', 5000);
+    await until(() => relayed.lines.length === 1, 'the ready line');
     for (const [word, isMuted] of [['mute', true], ['unmute', false]]) {
       assert.deepEqual(writeMicCommand(word, rig.home), { written: word });
-      await until(() => (readMic(rig.home)?.word === 'muted') === isMuted, word, 5000);
+      await until(() => (readMic(rig.home)?.word === 'muted') === isMuted, word);
       const { mic } = await page.view();
       assert.deepEqual([mic.word === 'muted', mic.voice, mic.digits.length], [isMuted, 'on', 24]);
     }
@@ -83,7 +83,7 @@ test('the Brigade panel mutes and stops the skill\'s own listener, the voice pag
     assert.equal(rig.recorder.exited, true, 'the mic is closed when the answer comes');
     assert.equal(readMic(rig.home), null);
     assert.equal(await done, 'stopped');
-    await until(() => relayed.ended, 'the end at the page', 5000);
+    await until(() => relayed.ended, 'the end at the page');
     assert.match(bodies(relayed).at(-1), /voice ended: the owner pressed Stop$/);
     assert.deepEqual(rig.engine.synthesized, []);
     assert.match((await stopMic(rig.home)).refused, /did not answer/);

@@ -8,11 +8,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { connect } from 'node:net';
-import { once } from 'node:events';
 import { ask, readChannel } from '../skills/incantation/scripts/listen.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
-import { rig, tick, until, wait } from './incantation-listen-fixture.mjs';
+import { HANG_MS, joinPipe, rig, until, wait } from './incantation-listen-fixture.mjs';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 const ROOM = 1000;
@@ -30,10 +28,9 @@ const detector = () => f => ampOf(f) > 1200;
 /** The test as the service: it joins the pipe and keeps every voice sent down, as { n, frame }. */
 async function service(home) {
   const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
-  const socket = connect(given.pipe);
-  socket.on('error', () => {});
-  await once(socket, 'connect');
-  const s = { socket, voices: [] };
+  const pipeEnds = await joinPipe(home, given.pipe);
+  const { socket } = pipeEnds;
+  const s = { ...pipeEnds, voices: [] };
   readMessages(socket, (type, body) => {
     if (type === 'y') s.voices.push({ n: body.readUInt32BE(0), frame: Buffer.from(body.subarray(4)) });
   }, { max: 1 << 24 });
@@ -85,7 +82,7 @@ async function voicesRig(t, options = {}) {
   r.opens = async (n = 1) => {
     s.send('o', Buffer.concat([numberOf(n), Buffer.from(TAG, 'utf8')]));
     r.phone(ROOM, 34, n);
-    await tick(100);
+    await s.settled();
   };
   r.words = () => (existsSync(voicesPath(r.home)) ? readFileSync(voicesPath(r.home), 'utf8').split('\n').filter(Boolean).sort() : []);
   return { r, l, s };
@@ -98,8 +95,8 @@ test('claim 17: a phone\'s voice goes down as `y` under its number only while it
   assert.equal(s.of(1).length, 0, 'the room\'s level alone sends nothing');
   r.phone(SPEECH, 15);
   r.phone(ROOM, 15);
-  await until(() => s.of(1).length >= 25, 'the voice goes down', 2000);
-  await tick(100);
+  await until(() => s.of(1).length >= 25, 'the voice goes down');
+  await s.settled();
   assert.equal(s.of(1).length, 25, '15 frames of speech and 300 ms after them, and not the rest of the room');
   assert.equal(ampOf(s.of(1)[0].frame), SPEECH, 'the phone\'s own frame, which its browser already cleaned');
   assert.equal(s.of(1)[0].frame.length, 960);
@@ -114,8 +111,8 @@ test('claim 20: with no echo canceller on the PC\'s mic no voice 0 goes down, an
   r.push(ROOM, 15);
   r.phone(SPEECH, 15);
   r.phone(ROOM, 15);
-  await until(() => s.of(1).length >= 25, 'the phone\'s voice still goes down', 2000);
-  await tick(100);
+  await until(() => s.of(1).length >= 25, 'the phone\'s voice still goes down');
+  await s.settled();
   assert.equal(s.of(0).length, 0, 'the PC\'s mic hears the phones\' voices the PC plays, so it sends none');
   assert.deepEqual(r.words(), ['no-echo', 'unmixed'], 'and the band says both');
   await l.stop();
@@ -128,29 +125,29 @@ test('claim 17: with an echo canceller, the PC\'s voice goes down as voice 0 aft
   await r.opens(1);
   r.push(SPEECH, 15);
   r.push(ROOM, 15);
-  await until(() => s.of(0).length >= 25, 'voice 0 goes down', 2000);
-  await tick(100);
+  await until(() => s.of(0).length >= 25, 'voice 0 goes down');
+  await s.settled();
   assert.equal(s.of(0).length, 25);
   assert.equal(ampOf(s.of(0)[0].frame), Math.trunc(SPEECH / 2), 'what the canceller left, not the raw frame');
   assert.equal(output.stream.voices.some(v => v.n === 0), false, 'voice 0 never plays on the PC');
   assert.deepEqual(r.words(), ['heard'], 'the band says joined phones hear this mic');
-  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
   const before = s.of(0).length;
   r.push(SPEECH, 15);
   r.push(ROOM, 15);
-  await tick(200);
+  await s.settled();
   assert.equal(s.of(0).length, before, 'a muted device sends none');
   assert.deepEqual(r.words(), [], 'and the band no longer says this mic is heard');
   // Muted mid-speech: the 300 ms after it do not carry over the unmute.
-  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
   r.push(SPEECH, 5);
-  await until(() => s.of(0).length === before + 5, 'speech goes down again', 2000);
-  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  await until(() => s.of(0).length === before + 5, 'speech goes down again');
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
   r.push(ROOM, 3); // the mic stays open while muted
-  await tick(100);
-  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  await s.settled();
+  assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
   r.push(ROOM, 15);
-  await tick(200);
+  await s.settled();
   assert.equal(s.of(0).length, before + 5, 'an unmuted device sends nothing until it hears speech');
 });
 
@@ -159,15 +156,15 @@ test('claim 17: with no speech detector, a device\'s voice goes down while its g
   await r.opens(1);
   const room = s.of(1).length;
   r.phone(ROOM, 15);
-  await tick(150);
+  await s.settled();
   assert.equal(s.of(1).length, room, 'the room\'s level alone sends nothing more');
   r.phone(SPEECH, 15);
-  await until(() => s.of(1).some(v => ampOf(v.frame) === SPEECH), 'speech the gate hears goes down', 2000);
+  await until(() => s.of(1).some(v => ampOf(v.frame) === SPEECH), 'speech the gate hears goes down');
   r.phone(ROOM, 40);
-  await tick(200);
+  await s.settled();
   const after = s.of(1).length;
   r.phone(ROOM, 15);
-  await tick(150);
+  await s.settled();
   assert.equal(s.of(1).length, after, 'once the gate has stopped hearing and the 300 ms are past, nothing goes down');
 });
 
@@ -179,7 +176,7 @@ test('claim 17: no voice frame is written to a file', async t => {
   r.phone(SPEECH, 15);
   r.push(ROOM, 15);
   r.phone(ROOM, 15);
-  await until(() => s.of(0).length >= 25 && s.of(1).length >= 25, 'both voices go down', 2000);
+  await until(() => s.of(0).length >= 25 && s.of(1).length >= 25, 'both voices go down');
   const files = [];
   const walk = dir => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -207,7 +204,7 @@ test('claim 17: while the PC\'s page is its mic and its output, its voice goes d
   const { r, s } = await voicesRig(t, { output });
   await r.opens(1);
   s.send('g');
-  await tick(100);
+  await s.settled();
   const page = (amp, count) => {
     for (let i = 0; i < count; i++) {
       s.send('s', Buffer.concat([numberOf(0), frame(amp)]));
@@ -217,11 +214,11 @@ test('claim 17: while the PC\'s page is its mic and its output, its voice goes d
   page(ROOM, 34);
   page(SPEECH, 15);
   page(ROOM, 15);
-  await until(() => s.of(0).length >= 25, 'the page\'s voice goes down', 2000);
+  await until(() => s.of(0).length >= 25, 'the page\'s voice goes down');
   assert.equal(ampOf(s.of(0)[0].frame), SPEECH, 'its browser cleaned it already');
   assert.deepEqual(r.words(), ['heard'], 'the page\'s browser is the canceller, so no no-echo');
   r.phone(SPEECH, 15);
   r.phone(ROOM, 15);
-  await until(() => s.of(1).length >= 25, 'the phone\'s voice goes down', 2000);
+  await until(() => s.of(1).length >= 25, 'the phone\'s voice goes down');
   assert.equal(output.stream.voices.length, 0, 'the listener plays no voice while the page is the PC\'s output');
 });

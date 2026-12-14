@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OUT_RATE, makeStreamPlayer } from '../skills/incantation/scripts/stream.mjs';
 import { runDir } from '../skills/incantation/scripts/lib.mjs';
-import { rig, spoken, tick } from './incantation-listen-fixture.mjs';
+import { rig, spoken } from './incantation-listen-fixture.mjs';
 
 const FRAME_MS = 30;
 const LEAD_MS = 300; // as makeOutput sets it
@@ -86,7 +86,7 @@ test('GRIM-294: after the mic stalls and catches up in a burst, the voice from t
     for (let i = 0; i < n; i++, pumped++) {
       r.recorder.child.stdout.write(frame(1000));
       if (!burst) r.t += FRAME_MS;
-      await tick(0);
+      await new Promise(setImmediate);
       out.drain();
     }
   };

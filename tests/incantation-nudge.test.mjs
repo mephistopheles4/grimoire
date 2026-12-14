@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HANG_MS } from '../brigade/service/wait.mjs';
 import { EVERY_MS, FRESH_MS, LINES, MARKER, nudge } from '../skills/incantation/scripts/nudge.mjs';
 import { observeDir, runDir, ensureState, statusPath } from '../skills/incantation/scripts/lib.mjs';
 
@@ -119,7 +120,7 @@ test('run from the command line with no listener it exits 0 and touches nothing,
   const h = home(t);
   const env = { ...process.env, HOME: h, USERPROFILE: h };
   for (const args of [[], ['progress'], ['hello'], ['progress', 'extra']]) {
-    execFileSync(process.execPath, [SCRIPT, ...args], { env, stdio: 'ignore' });
+    execFileSync(process.execPath, [SCRIPT, ...args], { env, stdio: 'ignore', timeout: HANG_MS });
   }
   assert.equal(existsSync(join(runDir(h), MARKER)), false);
 });

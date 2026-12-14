@@ -5,6 +5,7 @@
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { connect } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { fileURLToPath } from 'node:url';
@@ -37,8 +38,9 @@ const frame = amp => {
 };
 
 // The phone pipe's socket sits in the home's run folder, some 70 bytes below the temp folder: `shortTmp` keeps it under macOS's limit.
-import { shortTmp } from '../brigade/service/wait.mjs';
-export { shortTmp, until } from '../brigade/service/wait.mjs';
+import { HANG_MS, comes, shortTmp, until } from '../brigade/service/wait.mjs';
+import { pipeSide, sidesAt } from '../brigade/service/stand-in.mjs';
+export { HANG_MS, comes, onMockedClock, passing, shortTmp, until } from '../brigade/service/wait.mjs';
 
 export function makeHome(overrides = {}) {
   const home = mkdtempSync(join(shortTmp(), 'incantation-home-'));
@@ -75,8 +77,9 @@ export function fakeEngine({ text = 'hello there', warm = async () => 42, health
 }
 
 // A player the test drives: each play is a handle that ends when the test says so.
-// A spinner word is not a reply: it is kept apart in `spinners`, and ends by itself after a moment, as a short clip does.
-export function fakePlayer({ available = true, spinnerMs = 20 } = {}) {
+// A spinner word is not a reply: it is kept apart in `spinners`, and ends by itself at the loop's next turn, as a short clip
+// does, or with `spins: 'held'` when the test ends it.
+export function fakePlayer({ available = true, spins = 'short' } = {}) {
   const p = { available, plays: [], spinners: [], stops: 0 };
   p.play = wav => {
     if (!available) return null;
@@ -88,7 +91,7 @@ export function fakePlayer({ available = true, spinnerMs = 20 } = {}) {
       h.word = wav.toString().slice('RIFF-spin-'.length);
       h.stop = () => ((h.stopped = true), resolve('killed'));
       p.spinners.push(h);
-      setTimeout(() => h.end(), spinnerMs);
+      if (spins === 'short') setImmediate(() => h.end());
       return h;
     }
     p.plays.push(h);
@@ -97,20 +100,21 @@ export function fakePlayer({ available = true, spinnerMs = 20 } = {}) {
   return p;
 }
 
-export function fakeRecorder({ path = RECORDER, list = listing } = {}) {
+// The recorder exits at the loop's next turn after it is told to, or with `exits: 'held'` when the test calls `exit`.
+export function fakeRecorder({ path = RECORDER, list = listing, exits = 'soon' } = {}) {
   const r = { path, spawned: [], killed: false, exited: false, listed: 0 };
   r.list = async () => (r.listed++, list);
   r.spawn = (file, args) => {
     const child = new EventEmitter();
     child.stdout = new PassThrough();
-    // The recorder takes a moment to exit, so a stop that does not wait for it shows.
+    r.exit = () => {
+      r.exited = true;
+      child.emit('exit', 0);
+    };
     child.kill = signal => {
       r.killed = true;
       r.signals = [...(r.signals ?? []), signal];
-      setTimeout(() => {
-        r.exited = true;
-        child.emit('exit', 0);
-      }, 40);
+      if (exits === 'soon') setImmediate(r.exit);
     };
     r.child = child;
     r.spawned.push({ file, args });
@@ -146,7 +150,8 @@ export function rig(options = {}) {
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),
       parentAlive: options.parentAlive ?? (() => true),
-      knobs: { parentPollMs: 20, handshakeMs: 200, joinMs: 0, ...options.knobs },
+      // Each of these limits is the shared deadline, so no test has to beat it unless it sets one of its own.
+      knobs: { parentPollMs: 20, joinMs: 0, handshakeMs: HANG_MS, commandFreshMs: HANG_MS, phoneQuietMs: HANG_MS, sttTimeoutMs: HANG_MS, relayWaitMs: HANG_MS, ...options.knobs },
     });
   r.push = (amp, n = 1) => {
     for (let i = 0; i < n; i++) {
@@ -187,29 +192,64 @@ export function heldRig(options = {}) {
     const answer = new Promise(resolve => waiting.set(id, resolve));
     // As over a real pipe, an ask never comes in the same turn of the loop as the answer before it.
     setImmediate(() => pipe.input.write(`${JSON.stringify({ id, do: verb, ...more })}\n`));
-    return within(answer, 5000, 'no answer');
+    return comes(answer, `an answer to ${verb}`);
   };
   return r;
 }
 
-export const wait = home => ask(readChannel(home), 'wait', 5000);
-export const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
+export const wait = home => ask(readChannel(home), 'wait', HANG_MS);
 
-// The promise's value, or `late` once `ms` has passed. The limit's timer is
-// cleared when the race settles, so it keeps no test file alive.
-export async function within(promise, ms, late) {
-  let timer;
-  const limit = new Promise(r => {
-    timer = setTimeout(() => r(late), ms);
-  });
-  try {
-    return await Promise.race([promise, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
+/** What `promise` has come to already, or `none`. Ask this only once the event that would have settled it is past. */
+export const byNow = (promise, none = 'pending') => Promise.race([promise, new Promise(r => setImmediate(r, none))]);
+
+/**
+ * Waits until the listener has read what `count` connections ask of it and has answered none of them, and gives its sides of
+ * them. One that it has answered since has `socket.writableEnded`.
+ */
+export async function asked(home, count = 1) {
+  const { port } = readChannel(home);
+  const open = () => sidesAt(port).filter(({ socket }) => socket.bytesRead > 0 && !socket.writableEnded);
+  await until(() => open().length === count, `the listener holds ${count} unanswered`);
+  return open();
 }
+
+/** Waits until the engine has written out `count` turns and the listener has acted on the last: it answers a later ask. */
+export async function written(r, count) {
+  await until(() => r.engine.calls >= count, `turn ${count} is written out`);
+  if ((await cli(r.home, 'ping')) !== 'alive\n') throw new Error('the listener is not there');
+}
+
+/** Shows that a line whose audio is made is kept from the player: the listener answers a later ask, and not the line's. */
+export async function heldBack(r, text) {
+  await until(() => r.engine.synthesized.includes(text), `the audio of "${text}" is made`);
+  const plays = r.player.plays.length;
+  if ((await cli(r.home, 'ping')) !== 'alive\n') throw new Error('the listener is not there');
+  const [{ socket }] = await asked(r.home);
+  return plays === r.player.plays.length && !socket.writableEnded;
+}
+
+/**
+ * Connects to the listener's phone pipe. `side` is the listener's side of it, and `heard()` waits until the listener has
+ * read, and so acted on, all that was sent: it acts on a message as it reads it. `settled()` waits until the PC's frames are
+ * worked through too, and all that the listener has sent down by then has come.
+ */
+export async function joinPipe(home, address) {
+  const { client: socket, side } = await pipeSide(address, () => connect(address));
+  socket.on('error', () => {});
+  const heard = () => until(() => side.bytesRead === socket.bytesWritten, 'the listener has read all that was sent');
+  const settled = async () => {
+    await heard();
+    if ((await cli(home, 'ping')) !== 'alive\n') throw new Error('the listener is not there');
+    const sent = side.bytesWritten;
+    await until(() => socket.bytesRead >= sent, 'all that the listener sent has come');
+  };
+  return { socket, side, heard, settled, gone: () => until(() => side.closed, 'the listener hears that the service left') };
+}
+
+/** Waits until a line that ended is over for the listener too. */
+export const quiet = r => until(() => statusOf(r.home) !== 'speaking', 'the listener hears that the line is over');
 
 export const statusOf = home => readFileSync(join(runDir(home), 'status'), 'utf8').trim();
 export const texts = (...list) => () => list.shift() ?? 'hello there';
-export const cli = (home, command) => ask(readChannel(home), command, 3000);
-export const spoken = (r, text) => say(readChannel(r.home), text, 3000);
+export const cli = (home, command) => ask(readChannel(home), command, HANG_MS);
+export const spoken = (r, text) => say(readChannel(r.home), text, HANG_MS);

@@ -17,6 +17,7 @@ import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts'
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { browserVoicePage, KEY_MARK, phoneVoicePage, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
+import { comes } from '../brigade/service/wait.mjs';
 import { REFUSED } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
@@ -772,17 +773,49 @@ test('a service that does not answer leaves the page saying that the mic may be 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));
 
+/**
+ * Runs in the frame before the page's own script: a clock that stands still until the app sends `pass`. A browser's virtual
+ * time does not hold for a sandboxed frame. After each timer it waits until the app has answered what the timer asked.
+ */
+const CLOCK = `
+  const timers = new Map();
+  let [at, last] = [Date.now(), 0];
+  Date.now = performance.now = () => at;
+  const later = (act, ms = 0) => (timers.set(++last, { act, due: at + ms }), last);
+  window.setTimeout = later;
+  window.clearTimeout = window.cancelAnimationFrame = id => void timers.delete(id);
+  window.requestAnimationFrame = act => later(() => act(at), 16);
+  let heard;
+  const answered = () => new Promise(done => ((heard = done), parent.postMessage({ ping: true }, '*')));
+  addEventListener('message', async ({ data }) => {
+    if (data.pong) heard();
+    if (!data.pass) return;
+    const end = at + data.pass;
+    for (;;) {
+      await answered();
+      const next = [...timers].sort(([, a], [, b]) => a.due - b.due)[0];
+      if (!next || next[1].due > end) break;
+      timers.delete(next[0]);
+      at = Math.max(at, next[1].due);
+      next[1].act();
+    }
+    at = end;
+    parent.postMessage({ passed: true }, '*');
+  });
+`;
+
 /** Runs in the frame, added to the page's own script: it tries to leave the policy, and says what the page shows. */
 const PROBE = `
   const tried = {};
   try { document.createElement('p').innerHTML = '<img src=x>'; tried.markup = 'made'; } catch (problem) { tried.markup = problem.name; }
   try { const other = document.createElement('script'); other.append("document.body.dataset.other = 'ran'"); document.body.append(other); } catch {}
-  fetch('/loaded').then(() => (tried.load = 'came'), problem => (tried.load = problem.name));
-  addEventListener('message', ({ data }) => {
+  const loading = fetch('/loaded').then(() => (tried.load = 'came'), problem => (tried.load = problem.name));
+  addEventListener('message', async ({ data }) => {
     if (data.press) [...document.querySelectorAll('button')].find(node => node.textContent === data.press)?.click();
+    if (!data.look) return;
+    await loading;
     const canvas = document.getElementById('creature');
     const drawn = canvas.hidden ? undefined : canvas.toDataURL();
-    if (!data.look) return;
     const root = document.getElementById('page');
     const shown = node => node.getBoundingClientRect().height > 0;
     parent.postMessage({ shown: {
@@ -804,10 +837,13 @@ async function beTheApp(html, steps) {
   let view = steps[0].view;
   let give;
   let show;
+  let passed;
   const say = message => frame.contentWindow.postMessage(message, '*');
   const tools = new Map([['voice_view', () => view], ['voice_setup', () => ({ set: true, runtime: true })], ['voice_start', () => ({ state: 'starting' })], ['voice_next', () => new Promise(done => (give = done))]]);
   addEventListener('message', async ({ data }) => {
     if (data.shown) return show(data.shown);
+    if (data.ping) return say({ pong: true });
+    if (data.passed) return passed();
     const { id, method, params } = data;
     const answer = result => say({ jsonrpc: '2.0', id, result });
     if (method === 'ui/initialize') answer({ hostCapabilities: { message: {} }, hostContext: { displayMode: 'fullscreen', theme: 'light' } });
@@ -832,8 +868,10 @@ async function beTheApp(html, steps) {
     }
     if (step.press) say({ press: step.press });
     if (step.line) give({ state: 'on', line: step.line });
-    // wall-clock: real Chrome sandboxed iframe step pacing (virtual time does not hold across sandboxed frames).
-    await new Promise(done => setTimeout(done, step.wait ?? 650));
+    await new Promise(done => {
+      passed = done;
+      say({ pass: step.wait ?? 650 });
+    });
     seen.shown.push(await new Promise(done => {
       show = done;
       say({ look: true });
@@ -842,7 +880,6 @@ async function beTheApp(html, steps) {
   await fetch('/seen', { method: 'POST', body: JSON.stringify(seen) });
 }
 
-// In real time, as a browser's virtual time does not hold for a sandboxed frame.
 async function runInChrome(html, steps, flags) {
   const inputs = JSON.stringify([html, steps]).replaceAll('<', '\\u003c');
   const seen = Promise.withResolvers();
@@ -857,12 +894,9 @@ async function runInChrome(html, steps, flags) {
   const browser = spawn(chrome, ['--headless=new', ...flags, '--no-sandbox', `--user-data-dir=${folder}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
   const isOver = once(browser, 'exit');
   isOver.then(() => seen.reject(new Error('Chrome ended before the page was done')));
-  // wall-clock: 60 s deadline guard so a wedged headless Chrome fails instead of hanging.
-  const patience = setTimeout(() => seen.reject(new Error('the page was not done in a minute')), 60_000);
   try {
-    return await seen.promise;
+    return await comes(seen.promise, 'the page is done');
   } finally {
-    clearTimeout(patience);
     browser.kill();
     server.close();
     server.closeAllConnections();
@@ -874,14 +908,13 @@ async function runInChrome(html, steps, flags) {
 test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its policy, draws each state and sends the server\'s line', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage());
-  const probed = assemblePage(style, script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
+  const probed = assemblePage(style, CLOCK + script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
   const run = (html, steps) => runInChrome(html, steps, ['--disable-gpu']);
   const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
   await Promise.all(APPS.map(async name => {
     const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
     const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
-      // The first picture waits for the runner's Chrome to say that it has no graphics card.
-      ...STATES.map(([view], n) => ({ view, wait: n === 0 ? 5000 : undefined })),
+      ...STATES.map(([view]) => ({ view })),
       { view: { state: 'elsewhere' } },
       { view: ready, wait: 100 },
       { press: 'Start listening', wait: 900 },
@@ -897,7 +930,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
   // The runner has no graphics card, so here the processor may draw, which the page itself refuses.
-  const picture = assemblePage(style, (script + PROBE).replace('failIfMajorPerformanceCaveat: true', 'preserveDrawingBuffer: true').replace('SwiftShader|', ''), readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
+  const picture = assemblePage(style, (CLOCK + script + PROBE).replace('failIfMajorPerformanceCaveat: true', 'preserveDrawingBuffer: true').replace('SwiftShader|', ''), readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
   const moments = await runInChrome(picture, ['hearing', 'hearing', 'speaking'].map(word => ({ view: on({ mic: mic(word) }), height: 500, wait: 2000 })), ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']);
   const pictures = moments.shown.map(({ drawn }) => drawn);
   assert.ok(pictures.every(drawn => drawn?.length > 20_000), `brigade/voice/DESIGN.md: there is a picture, and not one colour alone: ${pictures.map(drawn => drawn?.length)}`);
