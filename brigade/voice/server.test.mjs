@@ -249,6 +249,13 @@ test('claim 10: the page shows what the listener\'s files say at that moment', a
   assert.equal((await page.view()).mic.word, 'muted');
 });
 
+test('the room\'s word is working only while the model works, as the page\'s own word is', async () => {
+  const { page, listener } = await voiceOn({ readMic: () => ({ word: 'muted', room: 'working', digits: '0'.repeat(24), voice: 'on' }) });
+  assert.equal((await page.view()).mic.room, 'working');
+  await listener.hears('and then?');
+  assert.equal((await page.view()).mic.room, 'listening');
+});
+
 test('claim 10: the page can look while voice is off, and gets what stands between the owner and a start', async () => {
   let mic = null;
   const app = await connection({ readMic: () => mic });

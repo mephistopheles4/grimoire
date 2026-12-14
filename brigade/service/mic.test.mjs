@@ -228,3 +228,27 @@ test('a stale, absent, oversized or misshapen speakers file gives no one', () =>
   mkdirSync(join(run, 'speakers'));
   assert.deepEqual(readSpeakers(home, NOW), [], 'a folder');
 });
+
+// incantation C55: the word joined devices show while this computer is muted.
+test('the room\'s word comes with a muted mic alone, and only as a fresh word the listener writes', () => {
+  const write = (word, body) => {
+    writeFileSync(join(run, 'voice'), 'on\n');
+    writeFileSync(join(run, 'levels'), `${NOW} ${word} ${DIGITS}\n`);
+    rmSync(join(run, 'speakers'), { recursive: true, force: true });
+    if (body) writeFileSync(join(run, 'speakers'), JSON.stringify(body));
+  };
+  const room = () => readMic(home, NOW).room;
+  write('muted', { stamp: NOW, tags: [SAM], room: 'hearing' });
+  assert.equal(room(), 'hearing');
+  assert.deepEqual(readSpeakers(home, NOW), [SAM]);
+  write('listening', { stamp: NOW, tags: [], room: 'hearing' });
+  assert.equal(room(), undefined, 'not muted');
+  write('muted', { stamp: NOW, tags: [] });
+  assert.equal(room(), undefined, 'an older listener');
+  write('muted', { stamp: NOW, tags: [], room: 'Sam said hello' });
+  assert.equal(room(), undefined, 'no state word');
+  write('muted', { stamp: NOW - FRESH_MS - 1, tags: [], room: 'hearing' });
+  assert.equal(room(), undefined, 'stale');
+  write('muted');
+  assert.equal(room(), undefined, 'absent');
+});

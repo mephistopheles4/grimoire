@@ -599,7 +599,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     if (!isOn()) return { state: phase, why: end?.word }
     const mic = readMic()
     // The listener is asked for `working` before a mute too, when the model does nothing.
-    const shown = mic?.word === 'working' && !isWorking ? { ...mic, word: 'listening' as const } : mic
+    const isIdle = (word: unknown) => word === 'working' && !isWorking
+    const shown = mic && { ...mic, ...(isIdle(mic.word) && { word: 'listening' as const }), ...(isIdle(mic.room) && { room: 'listening' as const }) }
     const notices = [...(fallback === undefined ? [] : [{ what: 'mic-fallback', name: fallback }]), ...(hasLostTurn ? [{ what: 'stt-dropped' }] : []), ...(unplayed ? [{ what: unplayed }] : [])]
     const chatName = readWispSettings(home).name
     const liveLines = transcript.map(item => (item.from === 'chat' ? { ...item, who: chatName } : item))

@@ -485,7 +485,9 @@ export async function startListener(options = {}) {
     // Is the session acting now (`working`), and has the status word not lapsed?
     const isWorking = () => workingUntil !== null && clock() < workingUntil;
     // The one word on screen (T9): muted, hearing, speaking, working, thinking or listening.
-    const stateWord = () => (silenced() ? 'muted' : anyHearing() ? 'hearing' : playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < thinkingUntil ? 'thinking' : 'listening');
+    const stateWord = () => (silenced() ? 'muted' : roomWord());
+    // The word without this computer's mute, which is its own: joined devices show it while this computer is muted (incantation C55).
+    const roomWord = () => ((silenced() ? phonesHearing() : anyHearing()) ? 'hearing' : playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < thinkingUntil ? 'thinking' : 'listening');
     const writeStatus = (force = false) => {
       const word = stateWord();
       writeLevels(force);
@@ -514,12 +516,14 @@ export async function startListener(options = {}) {
     function writeSpeakers(force = false) {
       const now = clock();
       const heard = [...(gate.hearing ? [''] : []), ...[...phones.values()].filter(phone => phone.gate.hearing).map(phone => phone.tag)];
-      const tags = speakers.note(heard, now);
-      const body = JSON.stringify(tags);
+      // A muted mic is heard by no one, so it is not named.
+      const tags = speakers.note(heard, now).filter(tag => tag !== '' || !silenced());
+      const shown = { tags, ...(silenced() && { room: roomWord() }) };
+      const body = JSON.stringify(shown);
       if (!force && body === lastSpeakers) return;
       lastSpeakers = body;
       try {
-        writeWhole(speakersPath(home), `${JSON.stringify({ stamp: Date.now(), tags })}\n`);
+        writeWhole(speakersPath(home), `${JSON.stringify({ stamp: Date.now(), ...shown })}\n`);
         wroteSpeakers = true;
       } catch {
         // A convenience, like the status word.

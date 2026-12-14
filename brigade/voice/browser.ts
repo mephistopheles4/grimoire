@@ -14,6 +14,7 @@ import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
 import { TAG_NAME as NAME } from '../mic-view.ts'
 import { askStart, previewMic, readMic, readMicFrom, readPageMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from '../service/mic.ts'
+import type { Mic } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
@@ -157,6 +158,9 @@ export function namedLines(kept: readonly Line[], owner: string | undefined, cha
   })
 }
 
+/** The mic as a joined device sees it: the room's word in place of this computer's own mute (incantation C55). */
+export const micOfRoom = (mic: Mic): Mic => (mic.word === 'muted' && mic.room ? { ...mic, word: mic.room } : mic)
+
 /**
  * Who is heard now, in the listener's order (incantation C55), from its tags ('' the PC's mic). The owner's mic and
  * phone are the host, under the display name when one is set; any other phone is its person's name. `me` marks the
@@ -271,7 +275,8 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   const speakersNow = (me: string | undefined): Speaker[] => speakersOf(readSpeakers(home), ownerName(), me)
 
   function view(isPhone: boolean, me?: string): PageAnswer {
-    const mic = readMic(home)
+    const pcMic = readMic(home)
+    const mic = pcMic && isPhone ? micOfRoom(pcMic) : pcMic
     // A phone's page says whose session it is (docs/spec/incantation/03-modules.md).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
