@@ -812,7 +812,7 @@ folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `.codex-plugin/`, 
 hold nothing but `modules`, because a settings hook there would run a command
 no rule reads. The one exception is `hooks/hooks.json` with the two hooks around an
 edit, which rule 6b holds to one text ([brigade-service C46](docs/spec/brigade-service/04-claims.md#code-tools)). A mod kept in any other folder is outside those rules until
-`MOD_DIRS` in `scripts/check.mjs` names it. The engine writes its own type declarations into
+`MOD_DIRS` in `scripts/lib/shipped.mjs` names it. The engine writes its own type declarations into
 `.claude-plugin/types/` at every load; `.gitignore` excludes them, so never
 commit them and the check never reads them.
 
@@ -826,7 +826,7 @@ of those places, in any case, and on a key in `plugin.json` or
 it reads (`hooks`, `types` and `mcpServers`, which names `brigade/mcp.json`). It reads the root from the disk, so an untracked `.mcp.json` fails
 too: the engine loads one when it loads this folder as a plugin directory, as
 `claude --plugin-dir .` does. It reads names only and never opens the file.
-The lists are in rule 6c of `scripts/check.mjs`. To use a place, take it off
+The lists are in `scripts/lib/load-surface.mjs`, rule 6c of the check. To use a place, take it off
 `LOAD_ROOTS` and hold it to the rules the mod's folders are held to. To use a
 key, add it to its allow-list with a reason; a key that loads or runs
 something also needs a rule that reads where it points, as the `hooks` key is
