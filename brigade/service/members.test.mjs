@@ -18,7 +18,7 @@ import { ownConfig } from './ports.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { until as wait } from './wait.mjs';
+import { passing, until as wait } from './wait.mjs';
 import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -2130,6 +2130,7 @@ test('GRIM-479: End older pages ends each page and link made before the page it 
 });
 
 test("GRIM-479: a page is told how many signed-in pages are older and newer, also while its call is held, and no app's panel, pane or lead's view is", { timeout: 120_000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const first = await pageFrom(web, ONE);
   const before = await first.snapshot();
@@ -2138,14 +2139,14 @@ test("GRIM-479: a page is told how many signed-in pages are older and newer, als
   await web.service.web.open(TWO);
   assert.deepEqual(countsIn(await first.snapshot()), [0, 0], 'a link that waits is not counted');
   const second = await web.signIn();
-  const told = await held;
+  const told = await passing(t.mock, held, 'the held call is told of the new page', LOOK_MS);
   assert.deepEqual(countsIn(told), [0, 1]);
   const third = await pageFrom(web, THREE);
   assert.deepEqual([await first.snapshot(), await second.snapshot(), await third.snapshot()].map(countsIn), [[0, 2], [1, 1], [2, 0]]);
   const now = await third.snapshot();
   const waits = third.snapshot({ page: 'p1', epoch: now.epoch, version: now.version });
   await second.leave();
-  assert.deepEqual(countsIn(await waits), [1, 0]);
+  assert.deepEqual(countsIn(await passing(t.mock, waits, 'the held call is told that a page left', LOOK_MS)), [1, 0]);
 
   const lead = await claude();
   await lead.report(ONE, shown());

@@ -11,10 +11,11 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { DIP_WORKER, liftWav, makeDip } from '../skills/incantation/scripts/dip.mjs';
-import { main, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { main, readChannel, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { FAMILIAR_PRESETS, readSettings, settingsPath } from '../skills/incantation/scripts/lib.mjs';
 import { OUT_RATE, makeStreamPlayer, wavSamples } from '../skills/incantation/scripts/stream.mjs';
-import { HANG_MS, asked, cli, rig, spoken, texts, until, wait } from './incantation-listen-fixture.mjs';
+import { sidesAt } from '../brigade/service/stand-in.mjs';
+import { HANG_MS, asked, cli, passing, rig, spoken, texts, until, wait } from './incantation-listen-fixture.mjs';
 
 
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'], { timeout: HANG_MS }).status === 0);
@@ -195,8 +196,11 @@ function fakeDip({ lift = 0, missing = false, hold = () => {} } = {}) {
 const started = async (t, options) => {
   const r = rig(options);
   const listener = await r.start();
+  const { port } = readChannel(r.home);
   t.after(async () => {
     await listener.stop();
+    // Each clears its own timer as it closes, which a later test's mocked clock would not do.
+    await until(() => sidesAt(port).length === 0, 'every connection to the listener is closed');
     r.cleanup();
   });
   assert.match(await wait(r.home), /^ready /m);
@@ -335,15 +339,16 @@ test('with no settings the commands say so and write nothing', async t => {
 });
 
 test('dip-none comes once, with another delivery, and never with the dip off', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   assert.equal(waitLines('dip-none\n'), 'dip-none\n');
   const hear = async r => {
     r.turn();
-    return wait(r.home);
+    return passing(t.mock, wait(r.home), 'the turn is delivered', 50);
   };
   const line = async r => {
     await spoken(r, 'A line.');
     r.player.plays.at(-1).end();
-    await cli(r.home, 'idle');
+    await passing(t.mock, cli(r.home, 'idle'), 'the listener is idle', 50);
   };
   const { r } = await started(t, { dip: fakeDip({ missing: true }), knobs: { echoHoldMs: 0 } });
   const pending = wait(r.home);
@@ -351,7 +356,7 @@ test('dip-none comes once, with another delivery, and never with the dip off', a
   assert.equal(await cli(r.home, 'ping'), 'alive\n');
   assert.equal((await asked(r.home)).length, 1, 'it wakes nobody');
   r.turn();
-  assert.match(await pending, /Heard[^]*\ndip-none\n/);
+  assert.match(await passing(t.mock, pending, 'the turn is delivered', 50), /Heard[^]*\ndip-none\n/);
   await line(r);
   assert.doesNotMatch(await hear(r), /dip-none/);
 
