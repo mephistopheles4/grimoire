@@ -338,7 +338,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     const appended = append(lead, checked.value, level)
     if ('error' in appended) return appended
     const { entry } = appended.value
-    const base = `Logged decision ${entry.id} at ${new Date(entry.at).toISOString()}, at level ${level} (${LEVEL_NAMES[level]}).`
+    const base = `Logged decision ${entry.id} at ${new Date(entry.at).toISOString()}, at ${LEVEL_NAMES[level]}.`
     return { value: logAnswer(base, notes, appended.value) }
   }
 
