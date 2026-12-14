@@ -37,10 +37,10 @@ release config.
 
 ## Wait for a state
 
-A test waits until the thing it needs is true, with a limit, through the shared
-wait helpers. A fixed sleep stays only where the test proves that something
-does *not* happen. When the awaited state comes first, the test clears
-its time-limit timer.
+A test waits until the thing it needs is true, through the shared wait helpers, which
+hold the one limit. It never sleeps, times itself or sets a deadline of its own, and no
+comment lets it. To show that something does *not* happen, it makes a later event arrive
+on the same path with nothing before it. The product's own times run on a mocked clock.
 
 ## A refusal names the next step
 

@@ -35,7 +35,7 @@ export function fakeCertificate(names, days = 30) {
   const algorithm = seq(oid('1.2.840.10045.4.3.2'));
   const name = seq(der(0x31, seq(oid('2.5.4.3'), utf8('grimoire test'))));
   const from = new Date(Date.now() - 24 * 3600 * 1000);
-  const until = new Date(Date.now() + days * 24 * 3600 * 1000);
+  const endsAt = new Date(Date.now() + days * 24 * 3600 * 1000);
   const alt = seq(...names.map(n => (isIP(n) === 4 ? der(0x87, ipBytes(n)) : der(0x82, Buffer.from(n)))));
   const extensions = der(0xa3, seq(seq(oid('2.5.29.17'), der(0x04, alt))));
   const tbs = seq(
@@ -43,7 +43,7 @@ export function fakeCertificate(names, days = 30) {
     der(0x02, Buffer.from([0x01, ...createHash('sha256').update(String(Math.random())).digest().subarray(0, 8)])),
     algorithm,
     name,
-    seq(time(from), time(until)),
+    seq(time(from), time(endsAt)),
     name,
     publicKey.export({ type: 'spki', format: 'der' }),
     extensions,
@@ -54,7 +54,7 @@ export function fakeCertificate(names, days = 30) {
   return {
     cert: pem,
     key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
-    endsAt: until.getTime(),
+    endsAt: endsAt.getTime(),
     sha256: createHash('sha256').update(certificate).digest('hex'),
   };
 }

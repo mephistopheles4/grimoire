@@ -27,6 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mjs';
+import { HANG_MS } from '../brigade/service/wait.mjs';
 import { ARTIFACTS } from '../scripts/lib/registry.mjs';
 
 // The engine writes its own type declarations into .claude-plugin/types/ at
@@ -207,6 +208,7 @@ export function fixturePlugin(dir, name = 'fixture-plugin') {
 export function repo(dir) {
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
+      timeout: HANG_MS,
       cwd: dir,
       stdio: 'pipe',
     });

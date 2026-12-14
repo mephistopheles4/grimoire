@@ -163,7 +163,7 @@ such a package without asking when no one is at a terminal.
   does not cover the plugin validator, SkillSpector or zizmor. `validate` runs the
   first and `scan` the second; zizmor stays in CI.
 - Exit 124, 125 and 137 mean athanor produced no result, whether from a time
-  limit, Docker or its configuration. A run is stopped, with exit 124, after 20
+  limit, Docker or its configuration. A run is stopped, with exit 124, after 10
   minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
   free slot and building the image do not count. An older athanor refuses every command
   here, with "must be an array of strings" or with an unknown key
@@ -311,28 +311,39 @@ the public site. Read the artifact the skill already ships, or write the
 malformed one to a temporary directory at run time. `tests/render.test.mjs` and
 `tests/groundtrack-render.test.mjs` both do this.
 
-**Wait for the event, not for a time.** A test that sleeps a fixed time and
-then checks passes or fails on how busy the runner is. Wait for what you check
-with `until` from `brigade/service/wait.mjs`, which polls up to a deadline; check that a
-process has ended with `untilEnded`, never once right after the act, since
-Windows reports a child's exit late; and put a socket under `shortTmp()`, since
-macOS caps a socket path at 104 bytes. Import them rather than copy them. A
-sleep stays only where the time is the claim ("nothing arrives within 300 ms"),
-with a `// wall-clock: <reason>` comment beside it saying so. `tests/test-hygiene.test.mjs`
-enforces this rule across every test file (no untimed `spawnSync`, no local copies of
-`until`/`shortTmp` or `setTimeout`-based `sleep`/`tick`/`settle` helpers, and no
-unapproved real-clock timers). It also refuses an upper limit on elapsed time
-(`Date.now() - started < 1000`) and an `until` deadline of 1 second or less, which a slow
-machine fails with nothing wrong (GRIM-488): check the order of events instead, such as
-holding the slow part back and checking that the answer comes first, or use a fake clock.
-Where only real time can show the claim, the same `// wall-clock: <reason>` comment lets it stay. A bound on time, a `timeoutMs` or a deadline that is a
-claim, names in a comment what it guards and the slowest pass seen, and keeps
-about ten times that; raising one to pass a red test cites the measured times
-(GRIM-301). The mod's tests, `brigade/*.test.ts` and `*.test.tsx`, share one limit:
-they import `test` from `brigade/test-kit.ts`, never from `claude-code/testing`, and no
-test sets its own (GRIM-459); `tests/brigade-test-kit.test.mjs` holds the import. That
-limit is past the engine's budget for a hook, so a test that a hook never waits bounds
-the time itself.
+**Wait for the event, not for a time.** A test that sleeps, reads a stopwatch or sets a
+short deadline passes or fails on how busy the runner is, and makes every run longer.
+None does, and no comment excuses one: `tests/test-hygiene.test.mjs` refuses each in
+every test file and test helper (GRIM-491). What to do instead, in this order:
+
+- Wait for what you check with `until`, `untilEnded` or `comes` from
+  `brigade/service/wait.mjs`. They take no time from you: each gives up after 90 seconds
+  and says what it waited for. Check that a process has ended with `untilEnded`, never once
+  right after the act, since Windows reports a child's exit late.
+- For "nothing more comes", make something later happen on the same path and see it
+  arrive with nothing before it, or count what the other side has read.
+- For "it does not wait", hold the slow part back and check that the answer comes first.
+- For the product's own times, use a mocked clock: `t.mock.timers`, set **before** the
+  service starts, since a mocked `clearTimeout` clears no real timer and the one left keeps
+  the file from ending. `passing` moves that clock on until a promise comes. In the mod's
+  tests, `mock.clock`, or `handClock` from `brigade/test-kit.ts` where the world holds an
+  engine call open: the engine's own clock waits a real second for such a call.
+- For a product limit on an answer or an end that never comes, `cutShort` ends that one
+  sleep at once. When the test also checks what the other side got in that time, give
+  `cutShort` that event, and the sleep ends once it was seen. In a program a test starts,
+  `hurry` runs its timers a hundred times sooner.
+- For "it is fast", count the work: the reads, the parses, the calls.
+
+Put a socket under `shortTmp()`, since macOS caps a socket path at 104 bytes. Import these
+helpers rather than copy them, and give every `spawnSync`, `execFileSync` and `execSync` a
+`timeout` of a minute or more. A test that can be shown in none of these ways goes to the owner by name, with
+what you tried and the time it takes.
+
+A `timeout` that only stops a hang is about ten times the slowest pass seen; raising one to
+pass a red test cites the measured times (GRIM-301). The mod's tests, `brigade/*.test.ts`
+and `*.test.tsx`, share one limit: they import `test` from `brigade/test-kit.ts`, never
+from `claude-code/testing`, and no test sets its own (GRIM-459);
+`tests/brigade-test-kit.test.mjs` holds the import.
 
 **Test what the code does, not how it is written.** A test runs the code and checks what comes of it. It does not
 search our own source, a skill's prompt, or a page built from them, for a name, a statement or a phrase: such a test

@@ -22,6 +22,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { stayOpen, until } from './wait.mjs';
 
 const folder = process.argv[2];
 const plan = existsSync(join(folder, 'plan.json')) ? JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')) : {};
@@ -46,7 +47,7 @@ if (plan.swaps) {
   survivor.unref();
   note({ pid: survivor.pid });
 }
-const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
+const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore', timeout: 60_000 });
 const LEAVES = {
   file: () => writeFileSync('left.txt', ''),
   change: () => writeFileSync('file.txt', 'changed'),
@@ -62,7 +63,7 @@ const LEAVES = {
 };
 if (plan.leaves) LEAVES[plan.leaves]();
 if (plan.stderr) console.error(plan.stderr);
-if (plan.stays) setInterval(() => {}, 1000);
+if (plan.stays) stayOpen();
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
 if (plan.server) {
   const [program, ...args] = plan.server.command;
@@ -70,11 +71,13 @@ if (plan.server) {
   createInterface({ input: server.stdout }).on('line', line => note({ server: JSON.parse(line) }));
   const lines = join(folder, 'lines.jsonl');
   let given = 0;
-  setInterval(() => {
-    const text = existsSync(lines) ? readFileSync(lines, 'utf8') : '';
-    server.stdin.write(text.slice(given));
-    given = text.length;
-  }, 30).unref();
+  const more = () => (existsSync(lines) ? readFileSync(lines, 'utf8') : '').slice(given);
+  const pass = text => {
+    server.stdin.write(text);
+    given += text.length;
+    void until(more, 'another line for the server').then(pass);
+  };
+  pass(more());
 }
 
 // `plan.offers.efforts` has each model's efforts, and the model with no name is an agent that
@@ -119,9 +122,7 @@ let isAskingIdle = false;
 let isInTurn = false;
 const endTurn = () => ((isInTurn = false), write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } }));
 /** Calls `then` once a test has made `<folder>/<name>`. */
-const whenMade = (name, then) => {
-  const timer = setInterval(() => existsSync(join(folder, name)) && (clearInterval(timer), then()), 30);
-};
+const whenMade = (name, then) => void until(() => existsSync(join(folder, name)), `the test makes ${name}`).then(then);
 
 /** The messages that came while a late answer was due, handled once it is given. */
 let queued;
@@ -135,7 +136,7 @@ function remote(id, name) {
     queued = [];
     // The late answer and what the messages held behind it bring go out in one write, as a slow reader takes them:
     // the service reads all of it before any of its promises settle.
-    return void setTimeout(() => {
+    return whenMade('remote-late', () => {
       const lines = queued;
       queued = null;
       batch = [];
@@ -145,7 +146,7 @@ function remote(id, name) {
       const written = batch.join('');
       batch = undefined;
       writeSync(1, written);
-    }, late);
+    });
   }
   if (error) return write({ id, error: { code: -32603, message: error } });
   if (tool) update({ sessionUpdate: 'tool_call', toolCallId: 'r1', status: 'completed', title: 'a skill', rawInput: 'x' });
@@ -192,22 +193,23 @@ const acts = {
   error: text => write({ id: turn, error: { code: text, message: text, data: text } }),
   // As text: this program's own JSON.stringify could not write it either.
   nest: () => writeSync(1, `{"id":"p2","method":"session/request_permission","params":{"toolCall":{"rawInput":${'['.repeat(20000)}${']'.repeat(20000)}}}}\n`),
+  // Asks between two turns, once the test makes `ask-idle`.
   askIdle() {
     isAskingIdle = true;
     endTurn();
-    setTimeout(acts.ask, 200);
+    whenMade('ask-idle', () => acts.ask());
   },
-  // A turn that the agent starts by itself, with no prompt open, as Claude Code does for a peer's message. Once the
-  // test makes `peer-mid`, a usage of the turn's middle comes, with no cost, then more text; its last usage, with the
+  // A turn that the agent starts by itself, with no prompt open, once the test makes `peer`, as Claude Code does for a
+  // peer's message. Once the test makes `peer-mid`, a usage of the turn's middle comes, with no cost, then more text; its last usage, with the
   // cost and its origin, once the test makes `peer-end`.
   peer() {
     endTurn();
-    setTimeout(() => {
+    whenMade('peer', () => {
       say('A peer turn.');
       update({ sessionUpdate: 'tool_call', toolCallId: 'c9', status: 'completed', title: 'a peer tool', rawInput: 'x' });
       whenMade('peer-mid', () => (update({ sessionUpdate: 'usage_update', used: 15, size: 100 }), say('Mid.')));
       whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } }));
-    }, 100);
+    });
   },
   // The adapter compacts a session long idle by itself: a tool call, and a usage with no cost. Then Claude Code says that
   // its session is idle, once the test makes `compact-end`.
@@ -247,10 +249,11 @@ const acts = {
     state('idle');
     whenMade('more', () => update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } }));
   },
-  // A prompted turn whose usage carries a cost before its answer, which comes once the test makes `costed-end`.
+  // A prompted turn whose usage carries a cost, with a mode after it, which is no sign of work, before its answer, which comes once the test makes `costed-end`.
   costed() {
-    say('Costed.');
+    say('Costs.');
     update({ sessionUpdate: 'usage_update', used: 12, size: 100, cost: { amount: 0.01, currency: 'USD' } });
+    update({ sessionUpdate: 'current_mode_update', currentModeId: 'bypassPermissions' });
     whenMade('costed-end', () => (say('Answered.'), endTurn()));
   },
   // A turn the agent starts by itself whose first update is a thought, once the test makes `thought`; its last usage

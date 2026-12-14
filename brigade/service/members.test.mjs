@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { hmacSha256Hex, keyOf, lookMessage, reportMessage } from '../pane-key.ts';
+import { LOOK_MS } from './holds.ts';
 import { metaOf, metaOfChat } from './hosts.ts';
 import { openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
@@ -18,7 +18,7 @@ import { ownConfig } from './ports.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { until as wait } from './wait.mjs';
+import { passing, until as wait } from './wait.mjs';
 import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -63,7 +63,7 @@ const ask = (name, fields = {}) => {
   });
   return given;
 };
-const waitFor = holds => wait(holds, 'condition holds', 10000);
+const waitFor = holds => wait(holds, 'condition holds');
 const NOT_YOURS = /^Refused: you did not start that member/;
 const REASON = 'Run the unit tests alone, with npm run unit.';
 const deny = (who, request, reason = REASON) => who.call('answer', { request, decision: 'deny', reason });
@@ -262,7 +262,7 @@ test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, an
   t.mock.timers.tick(90000);
   assert.equal(recordOf('worker').state, 'idle');
   t.mock.timers.tick(60000);
-  await wait(() => recordOf('worker').state !== 'idle', 'worker marked failed after missed heartbeat', 10000);
+  await wait(() => recordOf('worker').state !== 'idle', 'worker marked failed after missed heartbeat');
   assert.deepEqual([recordOf('worker').state, recordOf('worker').reason], ['failed', 'crash']);
   await next.close();
 });
@@ -621,7 +621,7 @@ test("brigade-service C52: the 21st message is refused, the members' messages pa
   assert.match(await member.call('send', { member: id, message: 'Still there?' }), /^held: in the inbox/);
 });
 
-test('brigade-service C53: wait with no member answers a message that comes, and wait on a member returns early for one and says so', { timeout: 20000 }, async () => {
+test('brigade-service C53: wait with no member answers a message that comes, and wait on a member returns early for one and says so', { timeout: 120_000 }, async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
@@ -651,7 +651,7 @@ test('brigade-service C53: wait with no member answers a message that comes, and
   assert.equal(await member.call('wait'), `Refused: ${REFUSALS.member}.`, 'a member has no inbox to wait on');
 });
 
-test('brigade-service C53: wait with no member and nothing in the inbox answers within 50 seconds', { timeout: 20000 }, async t => {
+test('brigade-service C53: wait with no member and nothing in the inbox answers within 50 seconds', { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
@@ -672,7 +672,7 @@ const queueOf = async (who, queue) => {
   return said.startsWith('Refused') ? said : JSON.parse(said);
 };
 
-test("brigade-service C54: the mod's queue call answers the entries numbered and tagged, took takes each out, and a call carrying engine leaves the inbox whole", { timeout: 20000 }, async () => {
+test("brigade-service C54: the mod's queue call answers the entries numbered and tagged, took takes each out, and a call carrying engine leaves the inbox whole", { timeout: 120_000 }, async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   const id = idOf(await lead.call('status'));
@@ -706,7 +706,7 @@ test("brigade-service C54: the mod's queue call answers the entries numbered and
   assert.equal(await queueOf(member, { wait: true }), `Refused: ${REFUSALS.leadOnly}.`);
 });
 
-test("brigade-service C54: an entry the mod never acknowledges is offered again after 30 seconds, and after three tries goes to the pull", { timeout: 20000 }, async t => {
+test("brigade-service C54: an entry the mod never acknowledges is offered again after 30 seconds, and after three tries goes to the pull", { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
@@ -766,7 +766,7 @@ test('GRIM-453: a service that has closed writes no more to a record, which the 
 });
 
 for (const [kind, message] of [['moving', 'Moving.'], ['progress', 'PROGRESS: 3 of 5 tests pass.\nStill on it.']]) {
-  test(`GRIM-403: a member's ${kind} message ends no wait of the mod's, and rides the lead's next turn`, { timeout: 20000 }, async () => {
+  test(`GRIM-403: a member's ${kind} message ends no wait of the mod's, and rides the lead's next turn`, { timeout: 120_000 }, async () => {
     await serve();
     const lead = await asLead();
     await run(lead, 'worker');
@@ -783,7 +783,7 @@ for (const [kind, message] of [['moving', 'Moving.'], ['progress', 'PROGRESS: 3 
   });
 }
 
-test("GRIM-403: a member's message of another kind, or another lead's, wakes the lead, and the routine ones waiting go with it", { timeout: 20000 }, async () => {
+test("GRIM-403: a member's message of another kind, or another lead's, wakes the lead, and the routine ones waiting go with it", { timeout: 120_000 }, async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
@@ -804,7 +804,7 @@ test("GRIM-403: a member's message of another kind, or another lead's, wakes the
   }
 });
 
-test("GRIM-403: a member's message the same as one it sent this lead in the last hour waits; one past the hour wakes", { timeout: 20000 }, async t => {
+test("GRIM-403: a member's message the same as one it sent this lead in the last hour waits; one past the hour wakes", { timeout: 120_000 }, async t => {
   const { members, lead, id, say, going } = await leadAndWorker();
   await say('Done: PR 12.');
   const [first] = members.deliverable(lead, undefined, 20);
@@ -1443,7 +1443,7 @@ test('GRIM-403: a routine message no turn takes wakes the lead after 15 minutes,
   assert.deepEqual(going(), ['moving']);
 });
 
-test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone", { timeout: 20000 }, async () => {
+test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1464,7 +1464,7 @@ test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a bool
   for (const ride of [{ ride: 'yes' }, { ride: true, took: 1 }, { wait: true, ride: 1 }, { back: 0 }, { back: 1, wait: true }]) assert.equal(await queueOf(lead, ride), `Refused: ${REFUSALS.input}.`, JSON.stringify(ride));
 });
 
-test("a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 20000 }, async t => {
+test("a lead that waits on its inbox is woken when a member's message the cap held frees as the hour turns", { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxWakesPerHour: 1 }, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
@@ -1763,7 +1763,8 @@ test('claim 13: read answers the last 20,000 characters of the member\'s message
 // The claims of brigade-service C36.
 const keptOf = name => JSON.parse(readFileSync(join(at.folder, 'messages', `${recordOf(name).id}.json`), 'utf8'));
 
-test("brigade-service C36: a member's messages are kept by themselves, and read neither sees nor empties them", async () => {
+test("brigade-service C36: a member's messages are kept by themselves, and read neither sees nor empties them", async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1775,14 +1776,17 @@ test("brigade-service C36: a member's messages are kept by themselves, and read 
   events.text('Ready.', true);
   // A change of state writes them at once.
   events.state('idle');
+  const ended = Date.now();
   const { messages, isCut } = keptOf('worker');
   assert.deepEqual([messages.map(({ n, text }) => [n, text]), isCut], [[[1, 'Hello.'], [2, 'Ready.']], false]);
-  assert.ok(messages.every(({ at: time }) => time >= begun && time <= Date.now()));
+  assert.ok(messages.every(({ at: time }) => time >= begun && time <= ended));
 
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   assert.deepEqual(keptOf('worker').messages, messages);
   events.text(' And on.');
-  // While it only writes, they follow within a second or so.
+  // While it only writes, they follow a second later.
+  assert.deepEqual(keptOf('worker').messages, messages);
+  t.mock.timers.tick(1000);
   await waitFor(() => keptOf('worker').messages[1].text === 'Ready. And on.');
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\n And on\.$/);
 });
@@ -1820,7 +1824,7 @@ test('brigade-service C36: the messages go with the record, 30 days after the en
   assert.deepEqual(files(), [`${recordOf('lives').id}.json`]);
 });
 
-test('claim 14: wait returns at once on a change', { timeout: 20000 }, async () => {
+test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1835,7 +1839,7 @@ test('claim 14: wait returns at once on a change', { timeout: 20000 }, async () 
   assert.match(await lead.call('wait', { member: 'worker' }), /^No change\./, 'an ended member is not waited for');
 });
 
-test('claim 14: wait returns within 60 seconds with no change', { timeout: 20000 }, async t => {
+test('claim 14: wait returns within 60 seconds with no change', { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   const started = members.call('start', lead, request({ folder, name: 'worker' }));
@@ -2021,7 +2025,7 @@ async function seated(web, session = ONE, fields = {}) {
   return { lead, seat, tell: more => lead.report(session, shown({ ...fields, ...more })), listen: (results = []) => lead.ask({ seat, listen: { results } }) };
 }
 
-test("an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 20000 }, async t => {
+test("an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const worker = await asLead();
   await run(worker, 'worker');
@@ -2050,7 +2054,7 @@ test("an app's chat and a member get no seat, and a Claude Code session gets one
   assert.equal(web.links.length, 1);
 });
 
-test('in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the seat kept', { timeout: 20000 }, async t => {
+test('in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the seat kept', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   const given = await lead.ask({ open: { session: ONE, isInPane: true } });
@@ -2091,7 +2095,7 @@ async function pageFrom(web, session) {
 }
 const countsIn = ({ olderPages, newerPages }) => [olderPages, newerPages];
 
-test('GRIM-479: after a seat moves to a new session id, an open from it ends the page opened under the old id and the one the new id had', { timeout: 20000 }, async t => {
+test('GRIM-479: after a seat moves to a new session id, an open from it ends the page opened under the old id and the one the new id had', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   const { seat } = await lead.open(ONE);
@@ -2106,7 +2110,7 @@ test('GRIM-479: after a seat moves to a new session id, an open from it ends the
   for (const page of [now, ofOther]) assert.ok(await page.snapshot());
 });
 
-test('GRIM-479: End older pages ends each page and link made before the page it was pressed on, and none made after', { timeout: 20000 }, async t => {
+test('GRIM-479: End older pages ends each page and link made before the page it was pressed on, and none made after', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const first = await pageFrom(web, ONE);
   await web.service.web.open(TWO);
@@ -2125,7 +2129,8 @@ test('GRIM-479: End older pages ends each page and link made before the page it 
   assert.ok(await newest.snapshot());
 });
 
-test("GRIM-479: a page is told how many signed-in pages are older and newer, also while its call is held, and no app's panel, pane or lead's view is", { timeout: 20000 }, async t => {
+test("GRIM-479: a page is told how many signed-in pages are older and newer, also while its call is held, and no app's panel, pane or lead's view is", { timeout: 120_000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const first = await pageFrom(web, ONE);
   const before = await first.snapshot();
@@ -2134,14 +2139,14 @@ test("GRIM-479: a page is told how many signed-in pages are older and newer, als
   await web.service.web.open(TWO);
   assert.deepEqual(countsIn(await first.snapshot()), [0, 0], 'a link that waits is not counted');
   const second = await web.signIn();
-  const told = await held;
+  const told = await passing(t.mock, held, 'the held call is told of the new page', LOOK_MS);
   assert.deepEqual(countsIn(told), [0, 1]);
   const third = await pageFrom(web, THREE);
   assert.deepEqual([await first.snapshot(), await second.snapshot(), await third.snapshot()].map(countsIn), [[0, 2], [1, 1], [2, 0]]);
   const now = await third.snapshot();
   const waits = third.snapshot({ page: 'p1', epoch: now.epoch, version: now.version });
   await second.leave();
-  assert.deepEqual(countsIn(await waits), [1, 0]);
+  assert.deepEqual(countsIn(await passing(t.mock, waits, 'the held call is told that a page left', LOOK_MS)), [1, 0]);
 
   const lead = await claude();
   await lead.report(ONE, shown());
@@ -2154,7 +2159,7 @@ test("GRIM-479: a page is told how many signed-in pages are older and newer, als
   }
 });
 
-test('GRIM-479: with a page in the pane and one in the default browser, only the first may pop out, and that ends its own page alone', { timeout: 20000 }, async t => {
+test('GRIM-479: with a page in the pane and one in the default browser, only the first may pop out, and that ends its own page alone', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   const inPane = async () => {
@@ -2174,13 +2179,20 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
 
   // Two quick presses open one link, also when both are past the page's first check at once.
   const { popOut } = web.service.web;
-  t.mock.method(web.service.web, 'popOut', (...given) => Promise.all([popOut(...given), popOut(...given)]));
+  const made = [];
+  t.mock.method(web.service.web, 'popOut', (...given) => (made.push(popOut(...given), popOut(...given)), Promise.all(made)));
+  // Each press opens its link 200 ms after its answer.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const opens = async () => {
+    made.length = 0;
+    t.mock.timers.tick(1000);
+    assert.ok(made.length > 0);
+    await Promise.all(made);
+  };
   const links = web.links.length;
   const said = { data: { said: 'Opening this page in your browser. This copy ends.' } };
   assert.deepEqual(await Promise.all([pane, pane].map(page => page.call('panel_popout', { lead: TWO }))), [said, said]);
-  await waitFor(() => web.links.length > links);
-  // wall-clock: proves absence: the second press would have opened its link 200 ms after it.
-  await sleep(500);
+  await opens();
   assert.equal(web.links.length, links + 1);
   const popped = await web.signIn();
   assert.equal(popped.lead, TWO, 'it starts on the lead shown');
@@ -2197,13 +2209,12 @@ test('GRIM-479: with a page in the pane and one in the default browser, only the
   assert.deepEqual(await again.call('panel_popout', {}), said);
   const opened = web.links.length;
   const newer = await pageFrom(web, ONE);
-  // wall-clock: proves absence, as above.
-  await sleep(500);
+  await opens();
   assert.equal(web.links.length, opened + 1, 'the newer page alone');
   assert.ok(await newer.snapshot());
 });
 
-test('GRIM-479: signing out of one of two pages leaves the other and the seats, and signing out of the last drops the seats and every port', { timeout: 20000 }, async t => {
+test('GRIM-479: signing out of one of two pages leaves the other and the seats, and signing out of the last drops the seats and every port', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const one = await seated(web, ONE);
   const first = await web.signIn();
@@ -2220,7 +2231,7 @@ test('GRIM-479: signing out of one of two pages leaves the other and the seats, 
   assert.equal(web.service.web.isOpen(), false);
 });
 
-test("GRIM-482: the page in the Browser pane opens the service's own copy of a link it was shown, and no other address", { timeout: 20000 }, async t => {
+test("GRIM-482: the page in the Browser pane opens the service's own copy of a link it was shown, and no other address", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   const PULL = 'https://github.com/owner/repo/pull/7';
@@ -2259,7 +2270,7 @@ test("GRIM-482: the page in the Browser pane opens the service's own copy of a l
   assert.equal(opened().length, 4, 'the new page alone');
 });
 
-test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
+test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const old = "This chat runs Brigade 0.0.0, older than the service's 0.0.1: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.";
   const copy = async who => JSON.parse(await who.call('status', { engine: { copy: true } }));
@@ -2276,7 +2287,7 @@ test('GRIM-173: a chat whose copy is older than the service reads so from /briga
   assert.deepEqual(await copy(await claude()), {});
 });
 
-test('GRIM-316: an open chat reads that a newer copy is installed only when it is where Claude loads from', { timeout: 20000 }, async t => {
+test('GRIM-316: an open chat reads that a newer copy is installed only when it is where Claude loads from', { timeout: 120_000 }, async t => {
   const kept = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]]);
   for (const [name] of kept) delete process.env[name];
   t.after(() => kept.forEach(([name, value]) => value !== undefined && (process.env[name] = value)));
@@ -2302,7 +2313,7 @@ test('GRIM-316: an open chat reads that a newer copy is installed only when it i
   assert.match((await copy(old)).said, /^This chat runs Brigade 0\.0\.0, older than the service's 0\.0\.1: /, 'one line at a time');
 });
 
-test('the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
+test('the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 120_000 }, async t => {
   const { web } = await withLeft(t);
   // What `gh` said, for the reported cards alone (GRIM-443).
   const row = { number: 7, title: 'A pull request', state: 'open', additions: 1, deletions: 2, updatedAt: 5000, repo: 'owner/repo' };
@@ -2372,7 +2383,7 @@ async function withLeft(t) {
   return { web };
 }
 
-test('from the page a member\'s request is answered, and one taken over there is the lead\'s own', { timeout: 20000 }, async t => {
+test('from the page a member\'s request is answered, and one taken over there is the lead\'s own', { timeout: 120_000 }, async t => {
   const { web } = await withLeft(t);
   const { lead } = await seated(web, ONE, { roster: { cards: [card({ title: 'left' })], todos: [] } });
   await run(lead, 'worker');
@@ -2393,7 +2404,7 @@ test('from the page a member\'s request is answered, and one taken over there is
   assert.equal(now['not-mine'].id, undefined);
 });
 
-test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex member's chat opens, and its mod hears nothing of it", { timeout: 20000 }, async t => {
+test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex member's chat opens, and its mod hears nothing of it", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   harnesses.set('codex', harness);
   t.after(() => harnesses.delete('codex'));
@@ -2413,7 +2424,7 @@ test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex membe
   assert.deepEqual(web.links.slice(before).map(String), [`codex://threads/${TWO}`]);
 });
 
-test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 20000 }, async t => {
+test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 120_000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const entries = [decided(), decided({ id: '2', at: 2000 })];
@@ -2472,7 +2483,7 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
   assert.deepEqual(await unsure, {});
 });
 
-test('a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 20000 }, async t => {
+test('a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 120_000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const { lead, seat, listen } = await seated(web);
@@ -2537,7 +2548,7 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   await refused(lead.ask({ seat: again.seat, move: { session: ONE } }), SEAT_REFUSALS.seat);
 });
 
-test("GRIM-439: what a lead's mod reports before any page is open is what a page shows when one opens", { timeout: 20000 }, async t => {
+test("GRIM-439: what a lead's mod reports before any page is open is what a page shows when one opens", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   assert.deepEqual(await lead.report(ONE, shown({ level: { level: 2, setAt: 3000 } })), {});
@@ -2552,7 +2563,7 @@ test("GRIM-439: what a lead's mod reports before any page is open is what a page
   assert.deepEqual((await (await web.signIn()).snapshot()).leads.map(one => one.lead), [ONE]);
 });
 
-test("C66: a Claude Code lead's view has what its own mod reported, and no other lead's", { timeout: 20000 }, async () => {
+test("C66: a Claude Code lead's view has what its own mod reported, and no other lead's", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await claude();
   const other = await claude();
@@ -2574,7 +2585,7 @@ test("C66: a Claude Code lead's view has what its own mod reported, and no other
   assert.deepEqual([await cards(lead), await cards(other)], [['build-1'], ['build-2']]);
 });
 
-test("C64: a report that is not signed with its connection's own key, or was changed, is refused and changes nothing, and the seat takes none", { timeout: 20000 }, async t => {
+test("C64: a report that is not signed with its connection's own key, or was changed, is refused and changes nothing, and the seat takes none", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const { lead, seat } = await seated(web, ONE, { level: { level: 2, setAt: 3000 } });
   const page = await web.signIn();
@@ -2607,17 +2618,26 @@ test("C64: a report that is not signed with its connection's own key, or was cha
   }
 });
 
-test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, with no page open, and one held call tells it of a change", { timeout: 20000 }, async () => {
+test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, with no page open, and one held call tells it of a change", { timeout: 120_000 }, async t => {
   await serve();
   const lead = await claude();
   await lead.report(ONE, shown({ level: { level: 2, setAt: 3000 } }));
   const first = await lead.look({ page: 'pane' });
   assert.deepEqual([first.header.schema, first.header.audience, first.autonomy.level], ['brigade.view/1', 'page', 2]);
   const { epoch, version } = first.header;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let came;
   const next = lead.look({ page: 'pane', epoch, version });
-  // wall-clock: proves absence — long-poll stays held while no snapshot change arrives.
-  assert.equal(await Promise.race([next, sleep(700, 'held')]), 'held');
+  void next.then(answer => (came = answer));
+  // The service answers one pipe in order, so an answer to the held call would be here before each of these.
+  for (let looks = 0; looks < 3; looks++) {
+    await lead.pane({ waiting: true });
+    t.mock.timers.tick(LOOK_MS);
+  }
+  await lead.pane({ waiting: true });
+  assert.equal(came, undefined);
   await lead.report(ONE, shown({ level: { level: 3, setAt: 4000 } }));
+  t.mock.timers.tick(LOOK_MS);
   const second = await next;
   assert.deepEqual([second.autonomy.level, second.header.epoch, second.header.version === version], [3, epoch, false]);
   // Of one pane only its newest call is held: the one before ends with no change.
@@ -2627,7 +2647,7 @@ test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, wi
   assert.deepEqual(await before, { unchanged: true });
 });
 
-test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or that was changed, gets none, nor does a lead that reported nothing", { timeout: 20000 }, async () => {
+test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or that was changed, gets none, nor does a lead that reported nothing", { timeout: 120_000 }, async () => {
   await serve();
   const [lead, other] = [await claude(), await claude()];
   await lead.report(ONE, shown());
@@ -2642,7 +2662,7 @@ test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or tha
   assert.equal((await lead.pane({ look: good })).header.schema, 'brigade.view/1');
 });
 
-test('two seats that each have a held call hold up no restart', { timeout: 20000 }, async t => {
+test('two seats that each have a held call hold up no restart', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const [first, second] = [await seated(web, ONE), await seated(web, TWO)];
   await (await web.signIn()).snapshot();
@@ -2751,7 +2771,7 @@ test('requests stand side by side, one a caller, three a member and eight in all
   assert.match(await quiet.call('rejoin', { member: 'c' }), /^Asked to rejoin/, 'a request untold for an hour is gone');
 });
 
-test('brigade-service C34: only the steering lead sees a request, unverified, with three facts and no text of the asker', { timeout: 20000 }, async () => {
+test('brigade-service C34: only the steering lead sees a request, unverified, with three facts and no text of the asker', { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
   const other = await asLead();
@@ -2773,7 +2793,7 @@ test('brigade-service C34: only the steering lead sees a request, unverified, wi
   assert.match((await seen(lead)).worker.rejoin.more, /more than one session asks under this name/);
 });
 
-test('a wait on an ended member waits while a request is open, and a second request within 10 minutes wakes none', { timeout: 20000 }, async t => {
+test('a wait on an ended member waits while a request is open, and a second request within 10 minutes wakes none', { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   await members.call('start', lead, request({ folder, name: 'worker' }));
@@ -3017,7 +3037,7 @@ test('GRIM-425: a turn that ends on routine text marks its record with the turn 
   assert.equal(recordOf('worker').routineEnd, undefined, 'cleared once it works again');
 });
 
-test('GRIM-425: a turn whose last word was a send to its lead marks its record; text written after the send counts instead', { timeout: 20000 }, async () => {
+test('GRIM-425: a turn whose last word was a send to its lead marks its record; text written after the send counts instead', { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -3043,7 +3063,7 @@ test('GRIM-425: a turn whose last word was a send to its lead marks its record; 
   assert.equal(after.routineEnd, undefined, 'real text after the send');
 });
 
-test("GRIM-425: a message to a lead from a session the service runs no member for carries that session's launch folder; a member's carries none", { timeout: 20000 }, async () => {
+test("GRIM-425: a message to a lead from a session the service runs no member for carries that session's launch folder; a member's carries none", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');

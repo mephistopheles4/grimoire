@@ -1,20 +1,31 @@
-// The waits the test files share (GRIM-301). A test that sleeps a fixed time and then checks passes or fails on how busy the
-// machine is; one that waits for the event it needs, with a deadline, does not. Import these rather than copy them.
+// The waits the test files share (GRIM-301, GRIM-491). A test that waits a fixed time and then checks passes or fails on how
+// busy the machine is; one that waits for the event it needs does not. Import these rather than copy them.
 //
-// A deadline here bounds a hang and is not a timing claim: it sits far above the slowest pass seen, and under the test's own
-// time limit. A test whose claim is about time ("nothing arrives within N ms") keeps its own sleep, with a comment saying so.
+// This is the one file of the tests that may name a timer: tests/test-hygiene.test.mjs refuses one anywhere else, whatever
+// is written beside it. So no wait here takes a time from its caller. HANG_MS bounds a hang and claims nothing: no test
+// passes or fails by how long a thing took, only by whether it came.
 
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
+import sleeps from 'node:timers/promises';
 
-const pause = ms => new Promise(done => setTimeout(done, ms));
+// Taken before any test can put a mocked clock in their place, so that these waits go on in real time under one.
+const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
+
+/** The one deadline of every wait in the tests: long enough for a real Chrome to start on a busy runner, which was the longest wait there was. */
+export const HANG_MS = 90_000;
+const EVERY_MS = 10;
+
+const pause = ms => new Promise(done => realSetTimeout(done, ms));
 
 /**
- * Polls `check` every `every` ms until it returns a truthy value, and returns that value. `check` may be async; a throw
- * counts as not yet. On reaching `ms` it calls `check` once more, and only if that is falsy too does it fail with `what`
- * and the last error, if there was one.
+ * Polls `check` until it returns a truthy value, and returns that value. `check` may be async; a throw counts as not yet.
+ * At the deadline it calls `check` once more, and only if that is falsy too does it fail with `what` and the last error, if
+ * there was one.
  */
-export async function until(check, what, ms = 10000, every = 10) {
-  const end = performance.now() + ms;
+export async function until(check, what, ...more) {
+  if (more.length > 0) throw new Error(`until takes no time of its own: ${what}`);
+  const end = performance.now() + HANG_MS;
   let failed;
   for (;;) {
     const last = performance.now() >= end;
@@ -24,10 +35,73 @@ export async function until(check, what, ms = 10000, every = 10) {
     } catch (e) {
       failed = e;
     }
-    if (last) throw new Error(`not within ${ms} ms: ${what}${failed ? ` (last error: ${failed.message})` : ''}`, { cause: failed });
-    await pause(Math.max(Math.min(end - performance.now(), every), 0));
+    if (last) throw new Error(`not within ${HANG_MS} ms: ${what}${failed ? ` (last error: ${failed.message})` : ''}`, { cause: failed });
+    await pause(EVERY_MS);
   }
 }
+
+/** What `promise` comes to. Fails with `what` when it is still pending at the deadline. */
+export async function comes(promise, what, ...more) {
+  if (more.length > 0) throw new Error(`comes takes no time of its own: ${what}`);
+  let timer;
+  const hung = new Promise((_, failed) => {
+    timer = realSetTimeout(() => failed(new Error(`not within ${HANG_MS} ms: ${what}`)), HANG_MS);
+  });
+  try {
+    return await Promise.race([promise, hung]);
+  } finally {
+    realClearTimeout(timer);
+  }
+}
+
+/** Resolves with `value` once the test's own mocked clock has moved on by `ms`. Refused on the real clock, where it would be a sleep. */
+export function onMockedClock(ms, value) {
+  if (globalThis.setTimeout === realSetTimeout) throw new Error('onMockedClock needs mock.timers.enable with setTimeout first');
+  return new Promise(done => globalThis.setTimeout(done, ms, value));
+}
+
+/**
+ * What `promise` comes to while the test's mocked clock moves on, `ms` at each look. For a product limit on a path that the
+ * test cannot see being reached: a tick before the limit is set would be lost, and the test would hang.
+ */
+export async function passing(mock, promise, what, ms = 1000) {
+  if (globalThis.setTimeout === realSetTimeout) throw new Error('passing needs mock.timers.enable with setTimeout first');
+  let come;
+  promise.then(
+    value => (come = { value }),
+    error => (come = { error }),
+  );
+  await until(() => come ?? void mock.timers.tick(ms), what);
+  if ('error' in come) throw come.error;
+  return come.value;
+}
+
+/**
+ * The first sleep of `ms` that the product takes from here on is over at once. For a product limit on an answer or an end
+ * that never comes: nothing races it, so waiting it out shows nothing more. Later ones of the same length are real.
+ * When the test reads what the other side got in that time, `seen` says that it came, and the sleep is over only then.
+ */
+export function cutShort(t, ms, seen = () => true, what = 'the event that ends the sleep') {
+  const { setTimeout: real } = sleeps;
+  const put = sleep => {
+    sleeps.setTimeout = sleep;
+    syncBuiltinESMExports();
+  };
+  put((asked, ...more) => {
+    if (asked !== ms) return real(asked, ...more);
+    put(real);
+    return until(seen, what).then(() => real(0, ...more));
+  });
+  t.after(() => put(real));
+}
+
+/** Runs each timer of this program a hundred times sooner. For a program a test starts, whose wait nothing can end. */
+export function hurry() {
+  globalThis.setTimeout = (then, ms, ...given) => realSetTimeout(then, ms / 100, ...given);
+}
+
+/** Keeps this program running until something ends it: for a stand-in that must not end by itself. */
+export const stayOpen = () => void setInterval(() => {}, HANG_MS);
 
 /** Whether a process with this pid is still there. */
 export const isRunning = pid => {
@@ -53,11 +127,11 @@ export const endLeft = pids => {
  * Waits until none of `pids` is running. Check this with a wait, never once right after the act: Windows reports a
  * child's exit late, so a process that is ending can still answer for a moment (GRIM-261).
  */
-export const untilEnded = (pids, what = 'every process has ended', ms = 20000) => {
+export const untilEnded = (pids, what = 'every process has ended') => {
   const all = [pids].flat();
   // A pid that is not a number would read as ended with nothing checked.
   if (!all.length || !all.every(pid => Number.isInteger(pid) && pid > 0)) throw new Error(`untilEnded needs pids, not ${JSON.stringify(pids)}: ${what}`);
-  return until(() => !all.some(isRunning), what, ms);
+  return until(() => !all.some(isRunning), what);
 };
 
 // macOS caps a unix socket path at 104 bytes (Linux at 108), and a socket a test makes can sit some 70 bytes below the temp

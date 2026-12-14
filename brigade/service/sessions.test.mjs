@@ -92,24 +92,34 @@ test("C97: a session's own summary file gives the model and the figures of a tra
   assert.deepEqual([found.get('one').model, found.get('one').cache, found.get('one').meter.context], ['opus', { kind: 'call', at: now - 1000, tokens: 151_006, windowMs: 60 * MINUTE }, [151_006]]);
 });
 
-test('C97: it reads every 10 s while somebody looks, keeps what it knew when the folder cannot be read, and reads for nobody else', async () => {
+test('C97: it reads every 10 s while somebody looks, keeps what it knew when the folder cannot be read, and reads for nobody else', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   plantSession(11, 'one', S1);
-  const sessions = openSessions({ config, everyMs: 50 });
+  const sessions = openSessions({ config });
   const { look } = await looked(sessions, [card('one')]);
   const state = () => look().get('one')?.session?.state;
   assert.equal(state(), 'idle');
   plantSession(11, 'one', S1, { status: 'busy' });
+  const nextRead = () => t.mock.timers.tick(10_000);
+  /** Reads what there is now, and gives `sessions` time for its own read: this one starts after it, over the same files. */
+  const readAfter = async () => {
+    nextRead();
+    state();
+    const other = openSessions({ config });
+    const lead = {};
+    other.look(lead, [card('one')], []);
+    await other.first(lead);
+  };
+  nextRead();
   await until(() => state() === 'busy', 'the change was read');
   rmSync(join(config, 'sessions'), { recursive: true });
-  const end = Date.now() + 300;
-  await until(() => (state(), Date.now() > end), 'some reads failed');
+  for (let reads = 0; reads < 3; reads++) await readAfter();
   assert.equal(state(), 'busy');
   mkdirSync(join(config, 'sessions'));
-  await until(() => state() === undefined, 'the session has gone');
+  await until(() => (nextRead(), state() === undefined), 'the session has gone');
   sessions.close();
   plantSession(11, 'one', S1);
-  const later = Date.now() + 300;
-  await until(() => (state(), Date.now() > later), 'time passed');
+  for (let reads = 0; reads < 3; reads++) await readAfter();
   assert.equal(state(), undefined, 'nothing is read after the close');
 });
 

@@ -13,12 +13,11 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, stopRecorder, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
-import { LISTEN, RECORDER, PARSED, makeHome, rig, wait, tick, until, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
+import { LISTEN, RECORDER, PARSED, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
 // ---- GRIM-36 ticket 2 (S5.1 to S5.7): the listener the prototype proved ----
 
 const voiceOf = home => readFileSync(join(runDir(home), 'voice'), 'utf8').trim();
-const raced = (promise, ms = 300) => within(promise, ms, 'still waiting');
 // The listener makes the active Wisp preset cues after ready; until then no turn gets one.
 const wordsMade = r => until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the default Wisp cues are made');
 // The listener plays the cue in the same turn of the event loop as the frame that ends the speech. So one turn of the loop
@@ -43,7 +42,7 @@ test('claim 3: working, mute-voice and unmute-voice answer fixed lines, and the 
   assert.equal(voiceOf(r.home), 'muted');
   assert.equal(await cli(r.home, 'unmute-voice'), 'voice-unmuted\n');
   assert.equal(voiceOf(r.home), 'on');
-  assert.equal(await ask({ ...readChannel(r.home), token: '0'.repeat(64) }, 'mute-voice', 1000), null, 'no voice mute without the token');
+  assert.equal(await ask({ ...readChannel(r.home), token: '0'.repeat(64) }, 'mute-voice', HANG_MS), null, 'no voice mute without the token');
 });
 
 test('claim 3: a working word lapses after workingMs, ends on a line spoken, and ends on a turn heard', async t => {
@@ -54,12 +53,12 @@ test('claim 3: a working word lapses after workingMs, ends on a line spoken, and
   assert.equal(await cli(r.home, 'working'), 'working\n');
   assert.equal(await spoken(r, 'A line.'), 'speaking\n');
   r.player.plays[0].end();
-  await tick(30);
+  await quiet(r);
   assert.notEqual(await cli(r.home, 'status'), 'working\n', 'a spoken line ends it');
   const again = await live(t);
   assert.equal(await cli(again.home, 'working'), 'working\n');
   again.turn();
-  await tick(80);
+  await written(again, 1);
   assert.notEqual(await cli(again.home, 'status'), 'working\n', 'a heard turn ends it');
 });
 
@@ -73,7 +72,6 @@ test('claim 3: a muted voice makes no synthesis call and plays nothing, and the 
   assert.equal(r.player.plays.length, 0, 'nothing played');
   r.player.spinners.length = 0;
   r.turn(); // the person says yes
-  await tick(80);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "Yes\."$/m, 'a reply, though nobody heard the line');
   assert.match(out, /^plays 1$/m, 'the say is counted');
@@ -96,7 +94,7 @@ test('claim 3: a listener older than a command closes the connection, and the cl
   t.after(() => server.close());
   writeWhole(join(runDir(home), 'listen.json'), JSON.stringify({ port: server.address().port, token }));
   const run = (h, command) =>
-    new Promise(res => execFile(process.execPath, [LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 15_000 }, (e, stdout) => res(stdout)));
+    new Promise(res => execFile(process.execPath, [LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
   for (const command of ['working', 'mute-voice', 'unmute-voice']) assert.equal(await run(home, command), 'listener: restart needed for this command\n', command);
   const none = makeHome();
   t.after(() => rmSync(none, { recursive: true, force: true }));
@@ -117,13 +115,14 @@ test('claim 4: a kept turn plays one spinner word at once, never the same twice 
     assert.equal(r.player.spinners.length, i + 1, `turn ${i}: still one word`);
     seen.push(r.player.spinners[i].word);
   }
-  await tick(70); // proves absence of a late extra word: keep the wait
+  // Every turn has been written out and delivered, so no word of theirs is still to come.
+  await written(r, 50);
+  const out = await wait(r.home);
   assert.equal(r.player.spinners.length, 50, 'one word for each turn');
   for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1], 'never the same twice running');
   assert.equal(new Set(seen).size >= 4, true, 'a spread of the default Wisp cues');
   assert.ok(seen.every(w => SPINNERS.includes(w)));
   assert.equal(r.player.plays.length, 0, 'a spinner is not a reply');
-  const out = await wait(r.home);
   assert.match(out, /^plays 0$/m);
 });
 
@@ -136,44 +135,47 @@ test('follow-up 1: the spinner word plays when the gate hears the end of speech,
   assert.equal(r.player.spinners.length, 1, 'the cue came with the end of speech, not after the text');
   assert.equal(r.engine.calls, 1, 'and the engine is still working on the turn');
   const pending = wait(r.home);
-  assert.equal(await raced(pending, 100), 'still waiting', 'nothing delivered yet');
-  assert.equal(r.player.spinners.length, 1, 'and no second word in that time');
+  const [{ socket: waits }] = await asked(r.home);
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  assert.equal(waits.writableEnded, false, 'nothing delivered yet');
   transcribed('Run the tests.');
   assert.match(await pending, /^Heard: "Run the tests\."$/m);
+  assert.equal(r.player.spinners.length, 1, 'and no second word by then');
 });
 
 test('follow-up 1: a cue that turns out to be for a stop word, a mute word or a fragment is cut short; none for a muted mic or a muted voice, and one for a turn over a line', async t => {
   const words = ['stop', 'Mute.', 'Unmute.', 'you', 'Run the tests.'];
-  const r = await live(t, { engineOptions: { text: texts(...words) } });
+  // A cue here ends only when it is stopped, so one that is not cut short still plays.
+  const r = await live(t, { player: fakePlayer({ spins: 'held' }), engineOptions: { text: texts(...words) } });
   await wordsMade(r);
   const turn = () => {
     r.t += 1600; // each sentence comes more than echoHoldMs after the last sound
     r.turn();
   };
   turn(); // stop
-  await tick(70);
+  await written(r, 1);
   assert.equal(r.player.spinners.length, 1);
   assert.equal(r.player.spinners[0].stopped, true, 'a stop word: the stray cue is stopped as soon as the text says so');
   turn(); // mute
-  await tick(70);
+  await written(r, 2);
   assert.equal(r.player.spinners.length, 2);
   assert.equal(r.player.spinners[1].stopped, true, 'a mute word: stopped');
   turn(); // unmute, said while the mic is muted: heard for that word only, so no cue
-  await tick(70);
+  await written(r, 3);
   assert.equal(r.player.spinners.length, 2, 'none while the mic is muted');
   turn(); // a fragment
-  await tick(70);
+  await written(r, 4);
   assert.equal(r.player.spinners.length, 3);
   assert.equal(r.player.spinners[2].stopped, true, 'a fragment: stopped');
   // A person who talks over a line still gets the cue: it always plays when a turn ends.
   assert.equal(await spoken(r, 'First line.'), 'speaking\n');
   turn();
-  await tick(70);
+  await written(r, 5);
   assert.equal(r.player.spinners.length, 4, 'a cue over a line');
   // A muted voice plays nothing.
   assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
   turn();
-  await tick(70);
+  await written(r, 6);
   assert.equal(r.player.spinners.length, 4, 'none while the voice is muted');
 });
 
@@ -181,12 +183,10 @@ test('follow-up 1: a quick turn inside the echo window still gets a cue, and our
   const r = await live(t, { engineOptions: { text: texts('Run the tests.', 'One sec.') } });
   await wordsMade(r);
   r.turn();
-  await tick(70);
-  assert.equal(r.player.spinners.length, 1);
+  await until(() => r.player.spinners[0]?.ended, 'the cue has played');
   r.push(3163, 12); // the mic hears the spinner word's own tail, within echoHoldMs of its end
   r.push(1000, 15);
-  await tick(150); // proves absence of the echoed turn in the delivery: keep the wait
-  assert.ok(r.player.spinners.length >= 1, 'the first cue played');
+  await written(r, 2); // the echo is heard and judged before the delivery is asked for
   const out = await wait(r.home);
   assert.match(out, /^Heard: "Run the tests."$/m);
   assert.doesNotMatch(out, /One sec/, 'our own word is not a turn');
@@ -196,30 +196,28 @@ test('follow-up 2: a say queued behind a playing line holds while a new turn is 
   const r = await live(t, { engineOptions: { text: texts('you', 'Hold on.') } });
   r.push(1000, 34);
   const channel = readChannel(r.home);
-  assert.equal(await say(channel, 'First line.', 3000), 'speaking\n');
-  let answered = null;
-  const queued = say(channel, 'Second line.', 3000).then(v => ((answered = v), v));
-  await tick(40);
+  assert.equal(await say(channel, 'First line.', HANG_MS), 'speaking\n');
+  const queued = say(channel, 'Second line.', HANG_MS);
+  await asked(r.home);
   r.push(3163, 5); // the person begins a new turn, short of a barge-in
   assert.equal(r.player.stops, 0);
   r.player.plays[0].end(); // the first line ends: the queued one would start now
-  await tick(250); // proves absence: keep the wait
-  assert.equal(answered, null, 'held while they talk');
+  assert.ok(await heldBack(r, 'Second line.'), 'held while they talk');
   assert.equal(r.player.plays.length, 1, 'and not started');
   r.push(1000, 15); // a fragment: dropped
   assert.equal(await queued, 'speaking\n', 'played once they stopped');
   assert.equal(r.player.plays.length, 2);
   r.player.plays[1].end();
-  await tick(30);
+  await quiet(r);
   // The same again, with a turn that lands.
-  assert.equal(await say(channel, 'Third line.', 3000), 'speaking\n');
-  const fourth = say(channel, 'Fourth line.', 3000);
-  await tick(40);
+  assert.equal(await say(channel, 'Third line.', HANG_MS), 'speaking\n');
+  const fourth = say(channel, 'Fourth line.', HANG_MS);
+  await asked(r.home);
   r.push(1000, 34);
   r.push(3163, 5);
   r.player.plays[2].end();
-  await tick(150); // proves absence: keep the wait
-  assert.equal(r.player.plays.length, 3, 'held');
+  assert.ok(await heldBack(r, 'Fourth line.'), 'held');
+  assert.equal(r.player.plays.length, 3);
   r.push(3163, 5);
   r.push(1000, 15);
   assert.equal(await fourth, 'say-held\n', 'a turn landed: the line is stale');
@@ -261,20 +259,26 @@ test('claim 5: with the status working and no line or turn for progressMs, a wai
   const r = await live(t, { knobs: { progressMs: 600 } });
   r.push(1000, 34);
   assert.equal(await cli(r.home, 'working'), 'working\n');
+  // The listener answers in the same turn of the loop as the frame that ends the time.
+  const isWaiting = async () => (await asked(r.home))[0].socket;
   const first = wait(r.home);
+  let waits = await isWaiting();
   r.push(1000, 19); // 570 ms on the fake clock
-  assert.equal(await raced(first, 100), 'still waiting', 'not yet');
+  assert.equal(waits.writableEnded, false, 'not yet');
   r.push(1000, 2);
   assert.equal(await first, 'progress-due\n', 'a notice the session acts on ends the wait');
   const second = wait(r.home);
+  await isWaiting();
   r.push(1000, 21);
   assert.equal(await second, 'progress-due\n', 'and again after another beat');
   // A line spoken ends the working state: no more beats until the session says working again.
   assert.equal(await spoken(r, 'Still on it.'), 'speaking\n');
   r.player.plays[0].end();
+  await quiet(r);
   const third = wait(r.home);
+  waits = await isWaiting();
   r.push(1000, 60);
-  assert.equal(await raced(third, 150), 'still waiting');
+  assert.equal(waits.writableEnded, false);
   // Working again, then a heard turn: it ends the state and the turn is what the wait gets.
   assert.equal(await cli(r.home, 'working'), 'working\n');
   r.push(3163, 12);
@@ -282,9 +286,10 @@ test('claim 5: with the status working and no line or turn for progressMs, a wai
   const out = await third;
   assert.match(out, /^Heard \(after reply\): "hello there"$/m, 'after the progress line the session spoke');
   assert.doesNotMatch(out, /progress-due/);
-  const fourth = wait(r.home);
+  wait(r.home);
+  waits = await isWaiting();
   r.push(1000, 80);
-  assert.equal(await raced(fourth, 150), 'still waiting', 'no beat after a turn was heard');
+  assert.equal(waits.writableEnded, false, 'no beat after a turn was heard');
 });
 
 test('claim 5: a repeat of working does not push the beat back', async t => {
@@ -292,6 +297,7 @@ test('claim 5: a repeat of working does not push the beat back', async t => {
   r.push(1000, 34);
   assert.equal(await cli(r.home, 'working'), 'working\n');
   const pending = wait(r.home);
+  await asked(r.home);
   for (let i = 0; i < 4; i++) {
     r.push(1000, 6);
     assert.equal(await cli(r.home, 'working'), 'working\n');
@@ -304,14 +310,13 @@ test('claim 6: a kept turn during a line stops it, drops the lines queued behind
   const r = await live(t, { engineOptions: { text: 'Hold on.' } });
   r.push(1000, 34);
   const channel = readChannel(r.home);
-  assert.equal(await say(channel, 'First line.', 3000), 'speaking\n');
-  const queued = say(channel, 'Second line.', 3000);
-  await tick(40);
+  assert.equal(await say(channel, 'First line.', HANG_MS), 'speaking\n');
+  const queued = say(channel, 'Second line.', HANG_MS);
+  await asked(r.home);
   r.push(3163, 11); // a short turn: under the barge-in, so the kept turn itself is what moves on
   assert.equal(r.player.stops, 0, 'no barge-in yet');
   r.push(1000, 15);
-  await tick(80);
-  assert.equal(r.player.stops, 1, 'the line in the player is stopped');
+  await until(() => r.player.stops === 1, 'the line in the player is stopped');
   assert.equal(await queued, 'say-held\n', 'the queued line never plays');
   assert.equal(r.player.plays.length, 1);
   const out = await wait(r.home);
@@ -351,7 +356,6 @@ test('claim 7: the saved mic is found by its digests, a changed list falls back 
   const al = await again.start();
   assert.match(await wait(again.home), /^mic-fallback /m);
   again.turn();
-  await tick(80);
   assert.doesNotMatch(await wait(again.home), /mic-fallback/);
   await al.stop();
 });
@@ -368,29 +372,34 @@ test('S5.7: a turn begun over a reply is flagged overlap, so a spinner word hear
   r.push(1000, 34);
   assert.equal(await spoken(r, 'A line.'), 'speaking\n');
   r.player.plays[0].end();
-  await tick(30);
+  await quiet(r);
   r.push(3163, 12); // the mic hears the speaker's own tail: a turn over the end of a reply
   r.push(1000, 15);
-  await tick(60);
-  assert.equal(await raced(wait(r.home), 150), 'still waiting', 'our own spinner word, heard back, is not a turn');
+  await written(r, 1);
+  r.push(1000, 60); // past the echo of the line
+  r.turn();
+  const out = await wait(r.home);
+  assert.match(out, /"Run the tests\."$/m);
+  assert.doesNotMatch(out, /Pondering/, 'our own spinner word, heard back, is not a turn');
 });
 
 // The two bugs the owner hit (idle and say over a person mid-sentence; a long turn cut and its rest lost).
 
 test('bug b: idle holds while a turn is being heard and returns once it has been settled', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = await live(t, { engineOptions: { text: 'Run the tests.' } });
   r.push(1000, 34);
   r.push(3163, 5); // the person is mid-sentence
   assert.equal(statusOf(r.home), 'hearing');
-  let settled = false;
-  const pending = cli(r.home, 'idle').then(v => ((settled = true), v));
-  await tick(200); // proves absence: keep the wait
-  assert.equal(settled, false, 'held while a turn is being heard');
+  const pending = cli(r.home, 'idle');
+  const [{ socket: asks }] = await asked(r.home);
+  t.mock.timers.tick(2000);
+  assert.equal(asks.writableEnded, false, 'held while a turn is being heard');
   r.push(3163, 10);
-  await tick(100); // proves absence: keep the wait
-  assert.equal(settled, false, 'and while the voice goes on');
+  t.mock.timers.tick(2000);
+  assert.equal(asks.writableEnded, false, 'and while the voice goes on');
   r.push(1000, 15); // the turn ends: its text must settle first
-  assert.equal(await pending, 'idle\n');
+  assert.equal(await passing(t.mock, pending, 'the listener is idle', 50), 'idle\n');
   assert.equal(r.engine.calls, 1, 'idle came back after the text was settled, not before');
 });
 
@@ -399,21 +408,19 @@ test('bug b: a say waits while the person is mid-sentence and then speaks when t
   r.push(1000, 34);
   const channel = readChannel(r.home);
   r.push(3163, 5); // mid-sentence
-  let answered = null;
-  const line = say(channel, 'A reply that must not talk over them.', 3000).then(v => ((answered = v), v));
-  await tick(250); // proves absence: keep the wait
-  assert.equal(answered, null, 'not answered while they talk');
+  const line = say(channel, 'A reply that must not talk over them.', HANG_MS);
+  assert.ok(await heldBack(r, 'A reply that must not talk over them.'), 'not answered while they talk');
   assert.equal(r.player.plays.length, 0, 'and nothing plays over them');
   r.push(1000, 15); // the turn is a fragment: dropped
   assert.equal(await line, 'speaking\n', 'the line goes on once the turn is settled and dropped');
   assert.equal(r.player.plays.length, 1);
   r.player.plays[0].end();
-  await tick(30);
+  await quiet(r);
   // A turn that is kept: the line waiting is stale.
   r.push(1000, 34);
   r.push(3163, 5);
-  const stale = say(channel, 'A second reply.', 3000);
-  await tick(150); // proves absence: keep the wait
+  const stale = say(channel, 'A second reply.', HANG_MS);
+  assert.ok(await heldBack(r, 'A second reply.'));
   assert.equal(r.player.plays.length, 1);
   r.push(3163, 5);
   r.push(1000, 15);
@@ -422,10 +429,25 @@ test('bug b: a say waits while the person is mid-sentence and then speaks when t
 });
 
 test('bug b: a line waits at most holdSayMs for the person to finish, then fails rather than speak over them', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = await live(t, { knobs: { holdSayMs: 200 } });
   r.push(1000, 34);
   r.push(3163, 5);
-  assert.equal(await say(readChannel(r.home), 'Too late.', 3000), 'say-failed\n');
+  const line = say(readChannel(r.home), 'Too late.', HANG_MS);
+  assert.ok(await heldBack(r, 'Too late.'), 'held at first');
+  const [{ socket: asks }] = await asked(r.home);
+  // Each step lets the listener look once: it answers an ask of its own in between.
+  const steps = async n => {
+    for (let i = 0; i < n; i++) {
+      t.mock.timers.tick(50);
+      assert.equal(await cli(r.home, 'ping'), 'alive\n');
+    }
+  };
+  await steps(3);
+  assert.equal(asks.writableEnded, false, 'held for its time');
+  await steps(4);
+  assert.equal(asks.writableEnded, true, 'and no longer');
+  assert.equal(await line, 'say-failed\n');
   assert.equal(r.player.plays.length, 0);
 });
 
@@ -435,7 +457,7 @@ test('GRIM-67: with the mic muted the session still speaks: talk at the muted mi
   assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
   r.push(3163, 5); // a turn is open: the person is talking to someone else
   assert.equal(await cli(r.home, 'idle'), 'idle\n');
-  assert.equal(await say(readChannel(r.home), 'Still here.', 3000), 'speaking\n');
+  assert.equal(await say(readChannel(r.home), 'Still here.', HANG_MS), 'speaking\n');
   assert.equal(r.player.plays.length, 1);
 });
 
@@ -458,7 +480,7 @@ const longTurn = r => {
 test('bug a: a turn cut at 30 s and its rest reach the session as one turn, in order, with nothing lost', async t => {
   const r = await live(t, { engineOptions: { text: texts('This is the first part of a long turn.', 'And this is the rest of it.') } });
   longTurn(r);
-  await tick(150); // proves absence of a second word: keep the wait
+  await written(r, 2);
   const out = await wait(r.home);
   assert.match(out, /^Heard: "This is the first part of a long turn\. And this is the rest of it\."$/m);
   assert.equal(r.engine.calls, 2);
@@ -473,10 +495,11 @@ test('GRIM-51: no spinner word plays at a cut for length; one plays when the per
   await wordsMade(r);
   r.push(1000, 34);
   r.push(3163, 1010); // past the limit, and still talking
-  await tick(100); // proves absence: keep the wait
+  await written(r, 1);
   assert.equal(r.player.spinners.length, 0, 'nothing while they talk');
   r.push(1000, 15);
-  await tick(100); // proves absence of a second word: keep the wait
+  await until(() => r.player.spinners[0]?.ended, 'the cue has played');
+  await written(r, 2);
   assert.equal(r.player.spinners.length, 1, 'one at the end');
 });
 
@@ -486,13 +509,13 @@ test('GRIM-51: a person who stops right at the cut still gets one spinner word, 
     await wordsMade(r);
     r.push(1000, 34);
     r.push(3163, 1000); // exactly the limit
-    await tick(100); // proves absence: keep the wait
+    await written(r, 1);
     assert.equal(r.player.spinners.length, 0, 'none at the cut itself');
     if (click) r.push(3163, 2); // too short to be a turn
     r.push(1000, 60);
-    await tick(100); // proves absence of a second word: keep the wait
+    await until(() => r.player.spinners[0]?.ended, 'the cue has played');
+    assert.match(await wait(r.home), /^Heard: "a lone part with no rest"$/m);
     assert.equal(r.player.spinners.length, 1, click ? 'after a click' : 'after silence');
-    assert.match(await within(wait(r.home), 2000, 'never'), /^Heard: "a lone part with no rest"$/m);
   }
 });
 
@@ -502,9 +525,9 @@ test('GRIM-51: a cut part that was lost or was only noise, with no rest, gets no
     await wordsMade(r);
     r.push(1000, 34);
     r.push(3163, 1000); // exactly the limit
-    await until(() => r.engine.calls === 1, 'the cut part is transcribed'); // its text has settled before the chain ends
+    await written(r, 1); // its text has settled before the chain ends
     r.push(1000, 60);
-    await tick(100); // proves absence: keep the wait
+    assert.equal(await cli(r.home, 'ping'), 'alive\n');
     assert.equal(r.player.spinners.length, 0, String(text));
   }
 });
@@ -513,7 +536,7 @@ test('bug a: a cut turn that ends on no sentence mark still waits for its rest, 
   let calls = 0;
   const r = await live(t, { engineOptions: { text: () => (calls++ === 0 ? 'first part with no end' : null) } });
   longTurn(r);
-  const out = await within(wait(r.home), 2000, 'never');
+  const out = await wait(r.home);
   assert.match(out, /^Heard: "first part with no end"$/m, 'the part we have is delivered, not held for ever');
   assert.match(out, /^stt-dropped$/m, 'and the loss is named in the same delivery, which ended the wait');
 });
@@ -521,12 +544,12 @@ test('bug a: a cut turn that ends on no sentence mark still waits for its rest, 
 test('bug a: a cut turn whose rest is a fragment delivers the first part at once, and one with no rest at all is not held for the long bound', async t => {
   const r = await live(t, { engineOptions: { text: texts('only the first part', 'you') } });
   longTurn(r);
-  assert.match(await within(wait(r.home), 2000, 'never'), /^Heard: "only the first part"$/m);
+  assert.match(await wait(r.home), /^Heard: "only the first part"$/m);
   const lone = await live(t, { engineOptions: { text: 'a lone part with no rest' } });
   lone.push(1000, 34);
   lone.push(3163, 1000); // exactly the limit, then silence: nothing continues it
   lone.push(1000, 20);
-  const out = await within(wait(lone.home), 2000, 'never');
+  const out = await wait(lone.home);
   assert.match(out, /^Heard: "a lone part with no rest"$/m, 'the gate said no rest came');
 });
 
@@ -565,7 +588,7 @@ test('GRIM-103: each line said is kept for the band in order, from when it start
   assert.equal(await spoken(r, 'The first "line".'), 'speaking\n');
   assert.deepEqual(shownOf(home), ['The first "line".'], 'while it plays');
   r.player.plays[0].end();
-  await tick();
+  await quiet(r);
   assert.equal(await cli(home, 'mute-voice'), 'voice-muted\n');
   assert.equal(await spoken(r, 'The second line.'), 'speaking\n');
   assert.deepEqual(shownOf(home), ['The first "line".', 'The second line.']);
@@ -575,14 +598,14 @@ test('GRIM-103: each line said is kept for the band in order, from when it start
 
 test('GRIM-103: a line that is refused, held, not made or failed by the player is not kept', async t => {
   const r = await live(t, { engineOptions: { synth: text => (text === 'No audio.' ? null : Buffer.from('RIFF-made-up-audio')) } });
-  assert.equal(await say(readChannel(r.home), 'x'.repeat(801), 3000), 'say-refused\n');
+  assert.equal(await say(readChannel(r.home), 'x'.repeat(801), HANG_MS), 'say-refused\n');
   assert.equal(await spoken(r, 'No audio.'), 'say-failed\n');
   assert.equal(await spoken(r, 'The player fails.'), 'speaking\n');
   r.player.plays[0].end('failed');
   await until(() => shownOf(r.home).length === 0, 'the failed line goes');
   r.turn();
-  await tick(80);
-  assert.equal(await say(readChannel(r.home), 'Held.', 3000), 'say-held\n');
+  await written(r, 1);
+  assert.equal(await say(readChannel(r.home), 'Held.', HANG_MS), 'say-held\n');
   assert.deepEqual(shownOf(r.home), []);
 });
 
@@ -591,7 +614,7 @@ test('GRIM-103: a heard turn or a typed message changes nothing until the next l
   await wordsMade(r);
   assert.equal(await spoken(r, 'One.'), 'speaking\n');
   r.player.plays[0].end();
-  await tick();
+  await quiet(r);
   r.turn();
   assert.match(await wait(r.home), /^Heard/m);
   assert.ok(r.player.spinners.length > 0);
@@ -599,7 +622,7 @@ test('GRIM-103: a heard turn or a typed message changes nothing until the next l
   assert.equal(await spoken(r, 'Two.'), 'speaking\n');
   assert.deepEqual(shownFile(r.home), { from: 1, lines: ['One.', 'Two.'] });
   r.player.plays[1].end();
-  await tick();
+  await quiet(r);
   const mark = join(runDir(r.home), 'typed');
   writeFileSync(mark, 'typed');
   await until(() => !existsSync(mark), 'the typed mark is read');
@@ -632,15 +655,15 @@ test('claim 12 (listener side): the click file accepts mute-voice and unmute-voi
 test('GRIM-53: a say that lands while a kept turn is undelivered is held and plays nothing; once a wait delivers the turn, a say plays', async t => {
   const r = await live(t, { engineOptions: { text: 'Actually, make it the other file.' } });
   r.turn(); // kept and queued; no wait has delivered it
-  await tick(80);
+  await written(r, 1);
   const channel = readChannel(r.home);
-  assert.equal(await say(channel, 'Running the tests now.', 3000), 'say-held\n', 'the line was written without the turn in hand');
+  assert.equal(await say(channel, 'Running the tests now.', HANG_MS), 'say-held\n', 'the line was written without the turn in hand');
   assert.equal(r.player.plays.length, 0, 'nothing plays');
   assert.equal(r.engine.synthesized.length, 0, 'and no audio is made');
   const out = await wait(r.home);
   assert.match(out, /^Heard: "Actually, make it the other file\."$/m, 'the turn is still delivered');
   assert.match(out, /^plays 0$/m, 'a held line is no play');
-  assert.equal(await say(channel, 'Switching to the other file.', 3000), 'speaking\n', 'with the turn seen, the session may speak');
+  assert.equal(await say(channel, 'Switching to the other file.', HANG_MS), 'speaking\n', 'with the turn seen, the session may speak');
   assert.equal(r.player.plays.length, 1);
 });
 
@@ -649,8 +672,8 @@ test('GRIM-53: a line already waiting when a kept turn lands is held, and a held
   const channel = readChannel(r.home);
   r.push(1000, 34);
   r.push(3163, 5); // the person is mid-sentence
-  const line = say(channel, 'Merging it now.', 3000);
-  await tick(150); // proves absence: keep the wait
+  const line = say(channel, 'Merging it now.', HANG_MS);
+  assert.ok(await heldBack(r, 'Merging it now.'));
   assert.equal(r.player.plays.length, 0, 'nothing plays over them');
   r.push(3163, 5);
   r.push(1000, 15); // the turn is kept
@@ -660,12 +683,14 @@ test('GRIM-53: a line already waiting when a kept turn lands is held, and a held
 });
 
 test('GRIM-53: a line whose audio is still being made when a kept turn lands is held, and nothing plays', async t => {
-  // wall-clock: simulates slow TTS synth (300 ms) so an arriving turn overtakes and holds the line.
-  const slow = () => new Promise(res => setTimeout(() => res(Buffer.from('RIFF-slow-audio')), 300));
+  let made;
+  const slow = () => new Promise(res => (made = () => res(Buffer.from('RIFF-slow-audio'))));
   const r = await live(t, { engineOptions: { text: 'Wait, not that one.', synth: slow } });
-  const line = say(readChannel(r.home), 'Deleting it now.', 3000);
-  await tick(60); // the engine is still making the audio
+  const line = say(readChannel(r.home), 'Deleting it now.', HANG_MS);
+  await until(() => made, 'the engine is making the audio');
   r.turn(); // a turn is kept meanwhile
+  await written(r, 1);
+  made();
   assert.equal(await line, 'say-held\n');
   assert.equal(r.player.plays.length, 0);
 });
@@ -675,19 +700,19 @@ test('GRIM-53: a say that lands while the first part of a turn waits for its res
   r.turn(); // kept, but it ends on no sentence mark: held for its rest, so not yet queued
   await until(() => r.engine.calls === 1, 'the first part is transcribed');
   // The rest would be waited for an hour, so a line that waited for it has no answer when the client gives up.
-  assert.equal(await say(readChannel(r.home), 'Running it now.', 10_000), 'say-held\n', 'held at once, not waiting for the rest');
+  assert.equal(await say(readChannel(r.home), 'Running it now.', HANG_MS), 'say-held\n', 'held at once, not waiting for the rest');
   assert.equal(r.player.plays.length, 0);
 });
 
 test('GRIM-53: the say command prints say-held for a held line, and deletes its file', async t => {
   const r = await live(t, { engineOptions: { text: 'Actually, stop.' } });
   r.turn();
-  await tick(80);
+  await written(r, 1);
   const file = join(observeDir(r.home), 'say-abcd1236.txt');
   writeFileSync(file, 'A line the turn overtook.');
   const out = await new Promise(res => {
     const env = { ...process.env, HOME: r.home, USERPROFILE: r.home };
-    execFile(process.execPath, [LISTEN, 'say', 'abcd1236'], { env, encoding: 'utf8', timeout: 15_000 }, (e, stdout) => res(stdout));
+    execFile(process.execPath, [LISTEN, 'say', 'abcd1236'], { env, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout));
   });
   assert.equal(out, 'say-held\n', 'not "listener: not running"');
   assert.equal(existsSync(file), false);
@@ -710,15 +735,20 @@ const stubbornRecorder = endsOn => {
 test('GRIM-57: stop ends the macOS recorder with SIGINT, the signal it answers', async () => {
   const child = stubbornRecorder(['SIGINT']);
   const exited = new Promise(r => child.once('exit', r));
-  await stopRecorder(child, exited, { platform: 'darwin', graceMs: 200 });
+  await stopRecorder(child, exited, { platform: 'darwin', graceMs: HANG_MS });
   assert.deepEqual(child.signals, ['SIGINT']);
 });
 
-test('GRIM-57: a recorder that ignores the stop signal is killed once the grace is over, so it outlives no listener', async () => {
+test('GRIM-57: a recorder that ignores the stop signal is killed once the grace is over, so it outlives no listener', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const child = stubbornRecorder(['SIGKILL']);
   let gone = false;
   const exited = new Promise(r => child.once('exit', () => r((gone = true))));
-  await stopRecorder(child, exited, { platform: 'linux', graceMs: 50 });
+  const stopped = stopRecorder(child, exited, { platform: 'linux', graceMs: 50 });
+  t.mock.timers.tick(49);
+  assert.deepEqual(child.signals, ['SIGTERM']);
+  t.mock.timers.tick(1);
+  await stopped;
   assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
   assert.equal(gone, true, 'stop returns once the recorder has exited');
 });

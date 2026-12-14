@@ -21,6 +21,7 @@ import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
+import { findings } from '../skills/groundtrack/scripts/page.mjs';
 import { root, groundtrack, examples, exampleFlightpath, layeredFlightpath, run, errorPastTwoSites, scriptBlocks } from './helpers.mjs';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-groundtrack-'));
@@ -1594,10 +1595,9 @@ test('comparing args with params costs their sum, not their product', () => {
   // shape pass now refuses that callee, so one callee carries the same
   // product instead.
   //
-  // A cheaper mistake passes this bound: keeping names in a list rather than
-  // a Set (1.49 s on the two-callee file; 18.5 s against 1.9 s on an 8 MB
-  // file built for it). The gap is not wide enough for a wall-clock bound
-  // that a slow runner keeps.
+  // A cheaper mistake passes this count of reads: keeping names in a list
+  // rather than a Set (1.49 s on the two-callee file; 18.5 s against 1.9 s on
+  // an 8 MB file built for it).
   const calls = 28300;
   const file = derive(prog => {
     delete prog.layers;
@@ -1608,16 +1608,17 @@ test('comparing args with params costs their sum, not their product', () => {
     steps.push({ op: 'return', expr: 'null' });
     prog.nodes.far = node('far', { steps });
   });
-  const started = performance.now();
-  const r = check(file);
-  const took = performance.now() - started;
-  assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(argLines(r.stdout), []);
-  // On the machine #247 was built on, this file checks in 0.14 s, and a
-  // renderer that works each callee out again at every call takes 74 s. The
-  // bound sits far from both, so a slow runner passes and the product fails.
-  // wall-clock: the cost of the check is the claim: 0.14 s as it is, and 74 s for the product it guards against.
-  assert.ok(took < 15000, `--check took ${Math.round(took)} ms`);
+  const prog = JSON.parse(readFileSync(file, 'utf8'));
+  let reads = 0;
+  prog.nodes.wide.params = new Proxy(prog.nodes.wide.params, {
+    get(list, key) {
+      // Past this the product has shown itself, and the rest of it takes a minute.
+      if (++reads > 10 * calls) throw new Error(`the params of one callee are read more than ${10 * calls} times for ${calls} calls`);
+      return Reflect.get(list, key);
+    },
+  });
+  assert.deepEqual(argLines(findings(prog).join('\n')), []);
+  assert.ok(reads >= calls, 'every param is read');
 });
 
 /* -- the text output ------------------------------------------------------ */

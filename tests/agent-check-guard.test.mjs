@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decide, MERGE_REFUSAL, REFUSAL } from '../scripts/agent-check-guard.mjs';
-import { untilEnded } from '../brigade/service/wait.mjs';
+import { HANG_MS, isRunning, until, untilEnded } from '../brigade/service/wait.mjs';
 
 const present = async () => true;
 const missing = async () => false;
@@ -35,7 +35,7 @@ const FORMS = [
   'FOO=1 node scripts/check.mjs',
   'timeout 600 node scripts/check.mjs',
   'node --disable-warning=X scripts/check.mjs',
-  'sleep 1 & node scripts/check.mjs',
+  'npm ls & node scripts/check.mjs',
   '(node scripts/check.mjs)',
   'env FOO=1 node scripts/check.mjs',
   'time node scripts/check.mjs',
@@ -281,16 +281,16 @@ test('no athanor on PATH counts as missing', async () => {
   assert.equal(await probeAthanor({ env: envWith(folder()) }), false);
 });
 
-test('a hang ends at the limit, and the child and its tree are gone', async () => {
+test('a hang ends at the limit, and the child and its tree are gone', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const dir = fake('hang');
-  const started = Date.now();
-  assert.equal(await probeAthanor({ env: envWith(dir), limitMs: 1500 }), false);
-  // wall-clock: the probe's real limit, 1.5 s here, ends a real child.
-  assert.ok(Date.now() - started < 10000, 'the probe returned at its limit');
-  const pidFile = join(dir, 'pid.txt');
-  assert.ok(existsSync(pidFile), 'the fake started');
-  const pid = Number(readFileSync(pidFile, 'utf8'));
-  await untilEnded(pid, 'the hung child is gone', 10000);
+  const probed = probeAthanor({ env: envWith(dir), limitMs: 1500 });
+  const pid = await until(() => Number(readFileSync(join(dir, 'pid.txt'), 'utf8')), 'the fake started');
+  t.mock.timers.tick(1499);
+  assert.ok(isRunning(pid), 'it has its whole time');
+  t.mock.timers.tick(1);
+  assert.equal(await probed, false);
+  await untilEnded(pid, 'the hung child is gone');
 });
 
 // The working folder is the branch, so a file there is outside input. On
@@ -322,7 +322,7 @@ const hook = (input, path) => spawnSync(process.execPath, [guard], {
   input: typeof input === 'string' ? input : JSON.stringify(input),
   env: envWith(path),
   encoding: 'utf8',
-  timeout: 10_000,
+  timeout: HANG_MS,
 });
 const call = (command, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: scratch });
 
@@ -442,7 +442,7 @@ for (const [file, entry, tool, refused, passed, verdict] of wired) {
   test(`${file} refuses in its harness's format, from a folder below the root, and passes the rest silently`, () => {
     const [group] = entry(JSON.parse(readFileSync(join(root, file), 'utf8'))).PreToolUse;
     assert.match(tool, new RegExp(group.matcher));
-    const run = input => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8', timeout: 10_000 });
+    const run = input => spawnSync('sh', ['-c', group.hooks[0].command], { cwd: join(root, 'docs', 'agents'), input: JSON.stringify(input), encoding: 'utf8', timeout: HANG_MS });
     const r = run(refused);
     assert.equal(r.status, 0);
     const v = verdict(JSON.parse(r.stdout));

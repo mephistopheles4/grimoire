@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
-import { until } from '../service/wait.mjs';
+import { onMockedClock, until } from '../service/wait.mjs';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
@@ -206,7 +206,7 @@ test('claim 9: a refused line is given again within two seconds, and is lost aft
   assert.equal(await model.working(relayed.lines.at(-1).id), 'working');
 });
 
-for (const [how, take] of [['the page says so after its 30 seconds', n => (n === 2 ? new Promise(done => setTimeout(done, 30_000, 'silent')) : 'taken')], ['the page says nothing', n => (n === 2 ? undefined : 'taken')]]) {
+for (const [how, take] of [['the page says so after its 30 seconds', n => (n === 2 ? onMockedClock(30_000, 'silent') : 'taken')], ['the page says nothing', n => (n === 2 ? undefined : 'taken')]]) {
   test(`claim 9: a line the app does not answer is lost and not sent again, when ${how}`, async () => {
     const { listener, relayed, page } = await voiceOn({ take: async (_, n) => take(n) });
     await listener.hears('yes');
@@ -563,7 +563,7 @@ test('claim 13: with the page gone for ten seconds the mic is muted, and then th
 });
 
 test('claim 13: a page that lives keeps voice on, also while the app takes 30 seconds for a line', async () => {
-  const { listener, relayed } = await voiceOn({ take: () => new Promise(done => setTimeout(done, 29_500, 'taken')) });
+  const { listener, relayed } = await voiceOn({ take: () => onMockedClock(29_500, 'taken') });
   await listener.hears('hello');
   await pass(10 * MINUTE);
   assert.equal(listener.isOver, false);
@@ -940,7 +940,7 @@ test('voice.ts returns chronological lines while on (capped at 40 and 4,000 char
 
 test('batched and multi-line lost deliveries keep missed entries aligned with view.lines (capped at 4,000 chars)', async () => {
   const { page, listener } = await voiceOn({
-    take: async (_, n) => (n === 2 ? new Promise(done => setTimeout(() => done('taken'), 200)) : undefined),
+    take: async (_, n) => (n === 2 ? onMockedClock(200, 'taken') : undefined),
   });
   await listener.hears('blocker');
   await pass(20);
@@ -1250,7 +1250,7 @@ test('the room opens on the starter page\'s press, gives no join code, tells the
     await page.stop();
     await settle();
     await page.view();
-    await until(() => !existsSync(join(folder, 'phone-host.lock')), 'voice stopping closed the room and let the lock go', 10000, 20);
+    await until(() => !existsSync(join(folder, 'phone-host.lock')), 'voice stopping closed the room and let the lock go');
     app.close();
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -1426,7 +1426,7 @@ test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s
     assert.ok((await page.call('voice_mute', { act: 'mute' })).data, 'it mutes as the PC\'s page does');
     await page.call('voice_stop');
     await settle();
-    await until(() => page.call('voice_view').then(() => false, () => true), 'pop-out closes after Stop', 10000, 20);
+    await until(() => page.call('voice_view').then(() => false, () => true), 'pop-out closes after Stop');
     await assert.rejects(page.call('voice_view'), 'its Stop ends voice, and the pop-out with it: the next voice needs a new press');
   } finally {
     await app.close();

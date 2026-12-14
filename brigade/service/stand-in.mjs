@@ -2,13 +2,55 @@
 // start from, and a bare connection to the service's pipe.
 
 import { execFileSync } from 'node:child_process';
+import { subscribe } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { systemFolder } from './opener.ts';
+import { HANG_MS, comes, until } from './wait.mjs';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
+
+/** The server's side of each connection to a server in this process, until it has closed: { socket, address, port, from }. `address` is a pipe's path. */
+const sides = new Set();
+subscribe('net.server.socket', ({ socket }) => {
+  const side = { socket, address: socket.server?.address(), port: socket.localPort, from: socket.remotePort };
+  sides.add(side);
+  socket.once('close', () => sides.delete(side));
+});
+
+/** The server's sides of the connections to this port. A client hears of its connection's end before the server does, so a test that fills a server's room counts these. */
+export const sidesAt = port => [...sides].filter(side => side.port === port);
+
+/** Connects `client`, made by `open`, to the pipe at `address`, and gives the server's side of it. */
+export async function pipeSide(address, open) {
+  const known = new Set(sides);
+  const client = open();
+  const side = await until(() => [...sides].find(one => !known.has(one) && one.address === address), 'the server takes the connection');
+  return { client, side: side.socket };
+}
+
+/** Waits until the server has closed its side of the connection that came from the client port `from`. */
+export async function sideClosed(port, from) {
+  const side = sidesAt(port).find(one => one.from === from);
+  if (side) await comes(new Promise(done => side.socket.once('close', done)), `the server closes the connection from ${from}`);
+}
+
+/**
+ * Makes the servers that `module` (node:http or node:https) creates in this test run their limits `parts` times as fast,
+ * and gives back the options each was asked for. Node keeps these limits on a clock of its own, which no test can mock.
+ */
+export function quickLimits(t, module, parts) {
+  const asked = [];
+  const { createServer } = module;
+  t.mock.method(module, 'createServer', (options, ...more) => {
+    asked.push(options);
+    const quick = Object.fromEntries(['handshakeTimeout', 'headersTimeout', 'requestTimeout', 'connectionsCheckingInterval'].filter(name => options[name]).map(name => [name, Math.ceil(options[name] / parts)]));
+    return createServer.call(module, { ...options, ...quick }, ...more);
+  });
+  return asked;
+}
 
 /** What a refusal says failed. Every refusal says what failed, then its next step on a line of its own
  *  (AGENTS.md, "Every refusal names its way out"): this fails a refusal with no next step, or with the one
@@ -108,8 +150,8 @@ export function browser(platform = 'win32') {
 /** A main checkout of `owner/repo`, with no commit in it. */
 export function checkout(folder, origin = 'https://github.com/owner/repo.git') {
   mkdirSync(folder, { recursive: true });
-  execFileSync('git', ['init', '--quiet', folder]);
-  execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', origin]);
+  execFileSync('git', ['init', '--quiet', folder], { timeout: HANG_MS });
+  execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', origin], { timeout: HANG_MS });
   return folder;
 }
 

@@ -1576,11 +1576,12 @@ function measure(t, snapshot, widths, ready, probe) {
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const tail = `
-    const look = setInterval(() => {
+    const look = new MutationObserver(() => {
       if (!document.querySelector(${JSON.stringify(ready)})) return;
-      clearInterval(look);
+      look.disconnect();
       window.parent.postMessage({ measured: (${probe})() }, '*');
-    }, 20);`;
+    });
+    look.observe(document, { subtree: true, childList: true, attributes: true });`;
   writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
   const outer = (snapshot, widths) => {
     const measured = {};

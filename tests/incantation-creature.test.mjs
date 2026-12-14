@@ -26,7 +26,7 @@ async function openPage(view, { isCalm = false, colours = LIGHT, card = 'ANGLE (
     drawArrays: () => pictures.push({ ...given }),
   }, { get: (card, name) => card[name] ?? (() => ({})) });
   const around = window => {
-    const { document, setTimeout, clearTimeout, Date } = window;
+    const { document, Date } = window;
     const canvas = document.getElementById('creature');
     Object.assign(canvas, { getContext: () => gl, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 640 }) });
     const make = document.createElement;

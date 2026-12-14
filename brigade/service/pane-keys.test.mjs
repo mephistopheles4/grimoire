@@ -15,7 +15,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { until } from './wait.mjs';
+import { comes, until } from './wait.mjs';
 import { projectFolder } from '../roster.ts';
 import { PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 
@@ -443,13 +443,20 @@ test('a wrong proof, a stale nonce, a second try or a shim that says no gives no
   assert.equal(await model.pane({ key: true, renew: { nonce: m, mac: renewMac(secretOf(old), m) } }, null), refused(REFUSALS.config));
 });
 
-test('a shim that does not answer the check within 5 seconds gives no key', { timeout: 20000 }, async () => {
+test('a shim that does not answer the check within 5 seconds gives no key', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   await serve();
   const old = 'cd'.repeat(32);
   const silent = await lead(AGAIN, { check: () => undefined });
-  const started = Date.now();
-  assert.equal(await renew(silent, secretOf(old)), refused(PANE_KEY_REFUSALS.renew));
-  assert.ok(Date.now() - started >= 4500, 'it waited for the shim');
+  let answer;
+  const renewed = renew(silent, secretOf(old)).then(said => (answer = said));
+  await until(() => controls(silent, 'check').length === 1, 'the shim is asked');
+  t.mock.timers.tick(4999);
+  // A later answer on the same connection comes first.
+  await silent.pane({ waiting: true });
+  assert.equal(answer, undefined, 'it waits for the shim');
+  t.mock.timers.tick(1);
+  assert.equal(await comes(renewed, 'the renewal is refused'), refused(PANE_KEY_REFUSALS.renew));
 });
 
 test('brigade-service C30: a second key ask on a connection that gave a key contests it, and the shim is told to forget its secret', async () => {

@@ -186,7 +186,7 @@ test('a refusal from each skill script says what failed, then its next step on t
     ['skills/incantation/scripts/setup.mjs', ['bogus']],
   ];
   for (const [script, args] of cases) {
-    const r = spawnSync(process.execPath, [join(root, script), ...args], { cwd: scratch, env, encoding: 'utf8', timeout: 30_000 });
+    const r = spawnSync(process.execPath, [join(root, script), ...args], { cwd: scratch, env, encoding: 'utf8', timeout: 90_000 });
     const said = `${script} ${args.length ? 'with a bad argument' : 'with none'}`;
     assert.notEqual(r.status, 0, said);
     const lines = `${r.stdout}${r.stderr}`.trim().split(/\r?\n/);

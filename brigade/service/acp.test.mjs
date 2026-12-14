@@ -3,7 +3,7 @@
 // a real worktree of a real checkout. Nothing reaches the network: git is told to
 // fetch from a folder. The claim numbers are spec 0017's, which Git keeps (docs/spec/README.md).
 
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
-import { endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
+import { HANG_MS, cutShort, endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -29,6 +29,7 @@ const SECRET = 'PLANTED_SECRET_0123456789';
 const AGENT = join(import.meta.dirname, 'fake-agent.mjs');
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gba-')));
 const open = [];
+const closing = [];
 const strays = [];
 const agents = new Set();
 let at, folder, home, seat, count = 0;
@@ -37,7 +38,7 @@ process.env.GRIMOIRE_BRIGADE_MEMBER = 'f'.repeat(32);
 // The tests' Codex has its settings in their own home folder.
 delete process.env.CODEX_HOME;
 
-const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 /** A main checkout of owner/repo whose origin is a folder, one commit behind it. */
 function clone(name) {
@@ -77,8 +78,16 @@ beforeEach(() => {
   at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-acp-${process.pid}-${count}` : join(data, 's') };
 });
 
+// A service ends its agents as it closes. Kept until the end of the file, the agents of all its tests together met the limit of
+// programs a container or a runner sets, and tests of other files could start none (GRIM-491). The next test does not wait for it.
+afterEach(() => {
+  const ended = Promise.all(open.splice(0).map(service => service.close()));
+  ended.catch(() => {});
+  closing.push(ended);
+});
+
 after(async () => {
-  await Promise.all(open.map(service => service.close()));
+  await Promise.all(closing);
   for (const child of strays) child.kill('SIGKILL');
   // A test that failed may have left its agents.
   endLeft([...agents]);
@@ -118,7 +127,7 @@ const records = () =>
 const recordOf = (name = 'worker') => records().find(record => record.name === name);
 const leadIdOf = async lead => /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))?.[1];
 const isLocked = (name = 'worker') => new RegExp(`/${name}\\n(?:(?!\\n\\n)[^])*\\nlocked`).test(`${git(folder, 'worktree', 'list', '--porcelain')}`);
-const waitFor = (what, holds) => wait(holds, what, 20000);
+const waitFor = (what, holds) => wait(holds, what);
 const becomes = (state, name) => waitFor(`it is ${state}`, () => recordOf(name)?.state === state);
 
 test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
@@ -317,7 +326,8 @@ for (const [what, offered] of [['offers no auto mode', modes('default', 'accept-
 }
 
 for (const [what, planned] of [['refuses', { errors: { 'session/set_mode': { code: -32603, message: SECRET } } }], ['never answers', { hangs: 'session/set_mode' }]]) {
-  test(`S4.4: an Antigravity that ${what} the auto mode starts, and is asked for no other`, LIMIT, async () => {
+  test(`S4.4: an Antigravity that ${what} the auto mode starts, and is asked for no other`, LIMIT, async t => {
+    if (planned.hangs) cutShort(t, 5000);
     const { methods, set } = await opened('antigravity', { modes: OFFERED, ...planned });
     assert.equal(methods.at(-1), 'session/prompt');
     assert.deepEqual(set.map(({ modeId }) => modeId), ['auto']);
@@ -370,7 +380,8 @@ for (const [what, fails, sent] of [
   ['the effort gets an error', { thought_level: 'error' }, 2],
   ['the effort stays the old one', { thought_level: 'keeps' }, 2],
 ]) {
-  test(`claim 36: a start fails when ${what}`, LIMIT, async () => {
+  test(`claim 36: a start fails when ${what}`, LIMIT, async t => {
+    if (fails.model === 'hangs') cutShort(t, 5000, () => settings().length > 0, 'the agent is asked for the model');
     const lead = await ready({ offers: { efforts: { first: ['low'], second: ['high', 'max'] }, fails } });
     assert.equal(await run(lead, { model: 'second', effort: 'max' }), 'Refused: its harness did not take the model or the effort.');
     assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
@@ -581,6 +592,8 @@ test('claims 6 and 7, and ADR 0036: a request is held whole, denied once with th
   // A request between two turns leaves the member idle, as it was, and so it is told at once.
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'askIdle' });
+  await becomes('idle');
+  writeFileSync(join(seat, 'ask-idle'), '');
   await becomes('waiting');
   await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: REASON });
   await waitFor('the idle agent has the reason', () => prompts().filter(text => text.endsWith(REASON)).length === 2);
@@ -651,16 +664,18 @@ test('brigade-service C31: an Antigravity member\'s request named for a member c
   }
 });
 
-test("brigade-service C27: a request nobody answers, a Codex file change among them, is denied at its deadline and is on the owner's list", LIMIT, async () => {
+test("brigade-service C27: a request nobody answers, a Codex file change among them, is denied at its deadline and is on the owner's list", LIMIT, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   // Codex's adapter offers a file change one option alone, cancel, of kind reject_once (M6).
   const call = { kind: 'edit', title: 'Edit file.txt', rawInput: { path: 'file.txt' }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
   plan({ ask: { call, options: [{ optionId: 'cancel', name: 'No, and tell Codex what to do differently', kind: 'reject_once' }] } });
-  await serve(undefined, { ...DEFAULTS, answerMs: 300 });
+  await serve();
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'ask' });
   await becomes('waiting');
+  t.mock.timers.tick(DEFAULTS.answerMs);
   await waitFor('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose cancel'));
   await waitFor('the reason reaches it', () => prompts().at(-1)?.endsWith('Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.'));
   assert.deepEqual(recordOf().answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
@@ -729,7 +744,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   for (const word of [SECRET, 'fake-agent']) assert.ok(!kept.includes(word), word);
 });
 
-test('claim 28: an agent\'s error text is in the service log, and in no answer, record or start log', LIMIT, async () => {
+test('claim 28: an agent\'s error text is in the service log, and in no answer, record or start log', LIMIT, async t => {
   const error = { code: -32603, message: SECRET, data: { text: SECRET } };
   await serve();
   const lead = await connect(at, { folder });
@@ -741,6 +756,8 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
     answers.push(await run(lead, { name }));
     await becomes('idle', name);
   }
+  // The program under it keeps the agent that is ended for its error from ending by itself.
+  cutShort(t, 3000);
   await lead.call('send', { member: 'breaks', message: `error ${SECRET}` });
   await lead.call('send', { member: 'dies', message: 'exit 3' });
   await lead.call('send', { member: 'leaves', message: 'idleExit' });
@@ -1013,6 +1030,7 @@ for (const [what, planned] of [
     const { command } = codexSetup(t);
     codexTrust(entry(folder));
     plan(planned);
+    if (planned.hangs) cutShort(t, 5000);
     await serve(harnessesOf({ codex: command }));
     const lead = await connect(at, { folder });
     assert.equal(await run(lead, { harness: 'codex' }), 'Refused: its harness did not take the mode its members start in.');
@@ -1040,15 +1058,17 @@ test('claim 45: the same adapter under another name starts with no trust check a
   assert.equal(recordOf().session, 'session-1');
 });
 
-test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
+test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async t => {
   plan({ stays: true, hangs: 'session/prompt' });
   const service = await serve();
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('working');
   await waitFor('it has its first turn', () => prompts().length === 1);
+  plan({ hangs: 'session/prompt' });
   void run(lead, { name: 'late' }).catch(() => {});
   await waitFor('the other is starting', () => recordOf('late'));
+  cutShort(t, 3000, () => got('session/cancel').length > 0, 'the agent is told to cancel');
   await service.close();
   assert.deepEqual([recordOf().state, recordOf('late').state], ['stopped', 'stopped']);
   await untilEnded(seen().flatMap(({ pid }) => pid ?? []), 'every agent has ended');
@@ -1068,7 +1088,7 @@ async function serveApart() {
 }
 
 test('claim 29: a service told to end by a signal ends its members first', { ...LIMIT, skip: WINDOWS && 'Windows has no such signal' }, async () => {
-  plan({ stays: true });
+  plan({});
   const { lead, end } = await serveApart();
   await run(lead);
   await end('SIGTERM');
@@ -1486,9 +1506,10 @@ test('brigade-service C98: a stale or malformed file resumes nothing, and a serv
     writeFileSync(join(at.folder, 'resume.json'), body);
     const next = await serve();
     await waitFor('the file is gone', () => !existsSync(join(at.folder, 'resume.json')));
-    await new Promise(done => setTimeout(done, 300)); // wall-clock: a resume that must not come has no event to wait for.
-    assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0]);
+    // A resume marks the record as it takes the file, and its call is in the log once it ends.
+    assert.equal(recordOf().state, 'stopped');
     await next.close();
+    assert.deepEqual([recordOf().state, got('session/resume').length, /"act":"resume"/.test(readFileSync(join(at.folder, 'start.log'), 'utf8'))], ['stopped', 0, false]);
   }
 });
 
@@ -1658,7 +1679,7 @@ function claudeSetup(t) {
   const command = [process.execPath, adapter];
   // With no command named, a start installs the plugin's adapter: from a folder that is not there, unless a test names its own.
   const harnesses = (given = command, more = {}) =>
-    acpHarnesses({ ...DEFAULTS, agents: given ? { 'claude-code': given } : {} }, at.folder, home, { runs, remoteMs: 2000, adapters: join(seat, 'no-adapters'), ...more });
+    acpHarnesses({ ...DEFAULTS, agents: given ? { 'claude-code': given } : {} }, at.folder, home, { runs, remoteMs: HANG_MS, adapters: join(seat, 'no-adapters'), ...more });
   return { claude, adapter, command, state, ran, runs, harnesses };
 }
 
@@ -1667,7 +1688,9 @@ async function claudeReady(t, planned = {}, more, given) {
   const setup = claudeSetup(t);
   claudeTrust([folder]);
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), ...planned });
-  await serve(setup.harnesses(given, more));
+  // Only an answer that the test holds back is too late.
+  const remoteMs = planned.remote?.hangs || planned.remote?.late ? 1 : HANG_MS;
+  await serve(setup.harnesses(given, { remoteMs, ...more }));
   return { lead: await connect(at, { folder }), setup };
 }
 const runClaude = (lead, fields) => run(lead, { harness: 'claude-code', ...fields });
@@ -1891,10 +1914,11 @@ for (const [what, remote, text] of [
 
 
 test("Remote Control's answer after the time is up is held until it comes, then kept nowhere, and status says it started", LIMIT, async t => {
-  const { lead } = await claudeReady(t, { remote: { late: 4000 } });
+  const { lead } = await claudeReady(t, { remote: { late: true } });
   const said = await runClaude(lead);
   assert.ok(said.endsWith(' Its mode is default. Remote Control did not start.'), said);
   assert.equal((await statusOf(lead)).remoteControl, undefined, 'not known yet');
+  writeFileSync(join(seat, 'remote-late'), '');
   await waitFor('status says it started', async () => (await statusOf(lead)).remoteControl === 'started');
   await becomes('idle');
   const { id } = recordOf();
@@ -1906,8 +1930,9 @@ test("Remote Control's answer after the time is up is held until it comes, then 
 });
 
 test('a late turn that is not the adapter\'s answer is the member\'s, told as it would have been', LIMIT, async t => {
-  const { lead } = await claudeReady(t, { remote: { late: 4000, tool: true } });
+  const { lead } = await claudeReady(t, { remote: { late: true, tool: true } });
   assert.ok((await runClaude(lead)).endsWith(' Remote Control did not start.'));
+  writeFileSync(join(seat, 'remote-late'), '');
   await waitFor('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
   await becomes('idle');
   const read = await lead.call('read', { member: 'worker' });
@@ -1948,6 +1973,8 @@ test('a send prompts an idle Claude Code member, and a turn it starts with no pr
   await runClaude(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'peer' });
+  await becomes('idle');
+  writeFileSync(join(seat, 'peer'), '');
   await waitFor('the peer turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('A peer turn.'));
   assert.equal(recordOf().state, 'working');
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
@@ -2003,10 +2030,9 @@ test('a costed usage inside a prompted turn ends nothing: the member stays worki
   await runClaude(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'costed' });
-  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
+  await waitFor('the mode that follows its usage was heard', async () => /bypass/i.test(await lead.call('status')));
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), INBOX_SAYS.noSteer('worker'), 'its adapter offers no steering');
-  // wall-clock: proves absence — long enough for a wrong idle to have sent the held message.
-  await new Promise(resolve => setTimeout(resolve, 300));
+  // That mode came after its usage and sets no member working, so a wrong idle would still stand here.
   const view = await statusOf(lead);
   assert.deepEqual([recordOf().state, view.heldMessages, prompts().at(-1).endsWith('costed')], ['working', 1, true]);
   writeFileSync(join(seat, 'costed-end'), '');
@@ -2101,10 +2127,10 @@ test('C106: text, a thought, a plan and a tool call are each a sign of life, and
   // The first turn: a plan, a thought, two pieces of text, a call, its end and a last text.
   assert.equal(held.active, 7);
   await lead.call('send', { member: 'worker', message: 'costed' });
-  await waitFor('the turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('Costed.'));
+  await waitFor('the mode that follows its usage was heard', async () => /bypass/i.test(await lead.call('status')));
   writeFileSync(join(seat, 'costed-end'), '');
   await becomes('idle');
-  assert.equal(held.active, 9, 'its two texts, and not its usage');
+  assert.equal(held.active, 9, 'its two texts, and not its usage or its mode');
 });
 
 test('C107: a program that has just ended is neither idle nor at work, so the monitor leaves it to its own end', LIMIT, async t => {
@@ -2259,6 +2285,8 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   await becomes('idle');
   const [agent, helper] = seen().flatMap(({ pid }) => pid ?? []);
   assert.ok(isLocked());
+  // The program under it keeps the agent from ending by itself.
+  cutShort(t, 3000, () => got('session/cancel').length > 0, 'the agent is told to cancel');
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.equal(got('session/cancel').length, 1);
   assert.equal(isLocked(), false);
@@ -2292,8 +2320,8 @@ test('an old record with a job id loads as ended with the fixed note, its worktr
   await again.call('take_over', { member: 'worker' });
   assert.equal((await statusOf(again)).reason, FAILED_TEXT.beforeAcp);
   assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
-  // wall-clock: proves absence — nothing followed it; its record stays as the load left it, and `claude` was never run.
-  await new Promise(done => setTimeout(done, 300));
+  // Nothing follows a service that has ended: its record stays as the load left it, and `claude` was never run.
+  await open.at(-1).close();
   assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
 });
 
@@ -2609,7 +2637,9 @@ test('an install that fails, or runs past its time, refuses with claudeInstall, 
   const entry = npm.publish('0.117.1');
   // A package whose hash is not the lockfile's: npm ci fails on it.
   npm.ship({ ...entry, integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
-  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 2500 }, null);
+  // The install's time is up at once while the registry holds its answer, and never before that.
+  const ci = (where, ms, signal) => npm.ci(where, npm.registry.held ? 1 : ms, signal);
+  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci, installMs: HANG_MS }, null);
   // The refusal names its next step.
   assert.match(refusalText({ refused: REFUSALS.claudeInstall }), /\nNEXT: \S/);
   const refusal = `Refused: ${REFUSALS.claudeInstall}.`;

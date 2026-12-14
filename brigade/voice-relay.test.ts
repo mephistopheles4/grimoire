@@ -1,7 +1,8 @@
-import { describe, expect, mock } from 'claude-code/testing'
+import { describe, expect } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
+import { handClock } from './test-kit.ts'
 import { typedFile } from './mic-view.ts'
 import { ENDED_AT_RELOAD, statusFile } from './voice-relay.ts'
 
@@ -21,7 +22,7 @@ type World = ReturnType<typeof world>
 // scripted by the test and recorded.
 function world(on: On) {
   const w = {
-    clock: undefined as unknown as ReturnType<typeof mock.clock>,
+    clock: undefined as unknown as ReturnType<typeof handClock>,
     waits: [] as string[], // what the next waits print, in order
     wake: undefined as undefined | (() => void),
     spawns: [] as string[][],
@@ -37,7 +38,8 @@ function world(on: On) {
     sid: 'a1b2c3d4-0000-4000-8000-000000000000',
     load: 0, // a reload ends the waits of the loads before it
   }
-  w.clock = mock.clock(on)
+  // The listener's wait is held open in most of these tests.
+  w.clock = handClock(on, () => w.spawns.length + w.runs.length + w.submits.length + w.writes.length - w.waits.length)
   on('session.id', () => ({ value: w.sid }) as any)
   on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('env.get', (_$, e: any) => ({
