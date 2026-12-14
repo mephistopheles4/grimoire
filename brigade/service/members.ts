@@ -2324,10 +2324,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // One this run cannot reach, whose session its harness can open again, is first ended as after a crash, its
     // program too if that still runs, so the resume can take it (GRIM-406).
     // A resume that would be refused for another reason ends nothing, and one whose program could not be ended opens
-    // no second agent on its session.
-    const isTaken = isUnreached(member) && canResume(member)
+    // no second agent on its session. One that an earlier run could not end is asked after again: it may have ended since.
+    const isUnstopped = member.record.reason === 'stop' && !member.running
+    const isTaken = (isUnreached(member) || isUnstopped) && canResume(member)
     const other = isTaken ? resumeRefusal(member, true) : undefined
     if (isTaken && !other) {
+      const tried = member.stopping
+      await tried
+      if (member.record.reason === 'stop' && member.stopping === tried) member.stopping = undefined
       await recover(member)
       if (member.record.reason === 'stop') return { refused: FAILED.stop }
     }
