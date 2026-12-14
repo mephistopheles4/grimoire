@@ -3,7 +3,6 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const FILE = new URL('../brigade/view-model.mjs', import.meta.url);
@@ -16,8 +15,7 @@ const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 // --- C1: one file, three places ------------------------------------------------
 
 test('C1: the shared file imports nothing, and the page gets the same rules as Node', () => {
-  const text = readFileSync(FILE, 'utf8');
-  assert.equal(/^\s*import\b/m.test(text), false);
+  // A page's script that held an import would not run.
   const page = runInNewContext(`${viewModelScript()}; viewModel`);
   assert.deepEqual(Object.keys(page).sort(), Object.keys(vm).sort());
   assert.equal(page.resetsIn(NOW + 125 * MIN, NOW), vm.resetsIn(NOW + 125 * MIN, NOW));
@@ -26,7 +24,6 @@ test('C1: the shared file imports nothing, and the page gets the same rules as N
 
 test('the snapshot\'s shape imports nothing too, and the page checks a snapshot by the same rules as Node (ADR 0077)', async () => {
   const file = new URL('../brigade/view-shape.mjs', import.meta.url);
-  assert.equal(/^\s*import\b/m.test(readFileSync(file, 'utf8')), false);
   const shape = await import(file);
   const page = runInNewContext(`${viewShapeScript()}; viewShape`);
   assert.deepEqual(Object.keys(page).sort(), Object.keys(shape).sort());

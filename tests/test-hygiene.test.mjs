@@ -14,8 +14,9 @@
 //      A lower limit ("it waited at least this long") passes on a slow machine and is not caught.
 //   5. No short deadline: `until(check, what, ms)` with a written `ms` of SHORT_MS or less.
 //      Rules 4 and 5 take the same `// wall-clock: <reason>` comment, and fake timers do not lift them.
+//   6. No test reads a shipped code file as text, but for the pairs in READS_SOURCE. No comment lifts this one.
 //
-// The scan reads one line at a time, as text. It does not see a deadline passed to until() through a variable, a time
+// The scan for rules 1 to 5 reads one line at a time, as text. It does not see a deadline passed to until() through a variable, a time
 // that went through a list or a date's text, a comparison split over lines, or a race such as the `within` of
 // tests/incantation-listen-fixture.mjs, which also proves that nothing came. Give such a limit its reason all the same.
 
@@ -289,4 +290,141 @@ test('the guard catches an upper limit on elapsed time and a short deadline, and
     'text': "const line = 'assert.ok(Date.now() - started < 1000)'; // Date.now() - started < 1000",
   };
   for (const [what, code] of Object.entries(passed)) assert.deepEqual(scan('a.test.mjs', code), [], what);
+});
+
+// --- rule 6: a test runs the code, it does not read it (GRIM-492) ---
+//
+// The scan finds a read, through `readFile`, `readFileSync` or a helper of the file's own around one, whose path names a
+// shipped code file in its own text or in a constant it uses. It does not see a path that came from a list of a
+// folder, nor a search over a page built from our source: CONTRIBUTING.md's rule holds for those all the same.
+
+const TEXT_ALONE = 'only the text shows the rule';
+const TWO_COPIES = 'two copies of one thing agree';
+const NAMES = 'a name it uses exists there';
+const RUN = 'it loads the code and runs it, or runs a copy of it';
+const PAGE = 'a check of a finished page, which a run in Chrome is to replace (GRIM-492, the second pull request)';
+/**
+ * Each test file that may read shipped code, with the files it reads and why. The owner said yes to these on 2026-12-14
+ * (GRIM-492). A new pair needs the owner's yes to it by name first.
+ */
+const READS_SOURCE = {
+  'brigade/service/panel.test.mjs': { 'brigade/register.tsx': TWO_COPIES },
+  'brigade/voice/browser.test.mjs': { 'brigade/voice/page-mic.js': RUN },
+  'brigade/voice/popover-fit.test.mjs': { 'brigade/voice/wisp-settings.js': RUN },
+  'brigade/voice/qr.test.mjs': { 'brigade/voice/qr.js': RUN },
+  'brigade/voice/wizard.test.mjs': {
+    'brigade/panel/draw.js': RUN,
+    'brigade/voice/wizard.js': RUN,
+    'skills/incantation/scripts/runtime/pins.mjs': RUN,
+    'skills/incantation/scripts/wizard.mjs': RUN,
+  },
+  'tests/agent-check-guard.test.mjs': { 'scripts/agent-check-guard.mjs': NAMES },
+  'tests/brigade-panel.test.mjs': { 'brigade/panel/panel.css': PAGE },
+  'tests/brigade-test-kit.test.mjs': { 'brigade/test-kit.ts': TEXT_ALONE },
+  'tests/contract-interview.test.mjs': { 'scripts/practice.mjs': TWO_COPIES },
+  'tests/contract-page.test.mjs': { 'skills/contract/assets/template.html': TEXT_ALONE },
+  'tests/groundtrack-render.test.mjs': {
+    'skills/contract/assets/template.html': TWO_COPIES,
+    'skills/contract/assets/vellum.behaviours.js': TWO_COPIES,
+    'skills/eagle-eye/assets/vellum.behaviours.js': TWO_COPIES,
+    'skills/groundtrack/assets/template.html': TEXT_ALONE,
+    'skills/groundtrack/assets/vellum.behaviours.js': TWO_COPIES,
+    'skills/groundtrack/scripts/groundtrack.js': TEXT_ALONE,
+  },
+  'tests/incantation-page.test.mjs': { 'brigade/voice/qr.js': RUN },
+  'tests/refusal-next.test.mjs': { 'brigade/register.tsx': TEXT_ALONE },
+  'tests/registry.test.mjs': { 'skills/groundtrack/scripts/groundtrack.js': RUN },
+  'tests/skillspector-scan.test.mjs': { 'skills/eagle-eye/audit.mjs': RUN },
+};
+
+const CODE_FILE = /\.(?:ts|tsx|mjs|js|css|html)$/;
+const NOT_SHIPPED = /^(?:tests|video)\/|(?:^|\/)node_modules\/|\.test\.|(?:^|\/)(?:fake-[^/]*|stand-in\.mjs)$/;
+
+/** Every shipped code file, by its path in the repository. */
+function shippedCode(dir = ROOT, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+    const full = join(dir, entry.name);
+    const rel = relative(ROOT, full).replace(/\\/g, '/');
+    if (entry.isDirectory()) shippedCode(full, out);
+    else if (CODE_FILE.test(rel) && !NOT_SHIPPED.test(rel)) out.push(rel);
+  }
+  return out;
+}
+
+/** The end of the bracket that opens at `from`. */
+function closeOf(code, from) {
+  let depth = 0;
+  for (let i = from; i < code.length; i++) {
+    if ('([{'.includes(code[i])) depth++;
+    if (')]}'.includes(code[i]) && --depth === 0) return i;
+  }
+  return code.length;
+}
+
+/** The shipped files that a test file's text reads, in order of their names. */
+function sourceReads(rel, raw, shipped) {
+  const text = raw.replace(/\r\n/g, '\n');
+  const code = stripStringsAndComments(text);
+  // A helper around a read is a read: `const read = path => readFileSync(join(root, path), 'utf8')`.
+  const helpers = [...code.matchAll(/\b(?:const|let|function)\s+([A-Za-z_$][\w$]*)\s*(?:=\s*(?:async\s*)?(?:\([^()\n]*\)|[\w$]+)\s*=>|\([^()\n]*\)\s*\{)[^\n]*(?:\n[^\n}]*)?\breadFile(?:Sync)?\s*\(/g)].map(([, name]) => name.replaceAll('$', '\\$'));
+  const kept = new Map([...code.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*/g)].map(found => {
+    const from = found.index + found[0].length;
+    let to = from;
+    for (; to < code.length && !';\n'.includes(code[to]); to++) if ('([{'.includes(code[to])) to = closeOf(code, to);
+    return [found[1], [from, to]];
+  }));
+  const namesIn = ([from, to], isOwn = true) => [
+    ...[...text.slice(from, to).matchAll(/(['"`])([^'"`\n]*)\1/g)].filter(found => "'\"`".includes(code[from + found.index])).map(([, , name]) => name),
+    ...(isOwn ? [...code.slice(from, to).matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)].flatMap(([name]) => (kept.has(name) ? namesIn(kept.get(name), false) : [])) : []),
+  ];
+  const found = new Set();
+  for (const call of code.matchAll(new RegExp(`(?<![\\w$])(?:readFile|readFileSync${helpers.map(name => `|${name}`).join('')})\\s*\\(`, 'g'))) {
+    const open = call.index + call[0].length - 1;
+    const names = namesIn([open + 1, closeOf(code, open)]);
+    for (const name of names.filter(one => CODE_FILE.test(one))) {
+      // The folders named beside the file tell which of two files with one name it is.
+      const folders = names.flatMap(one => one.split('/')).filter(part => /^[\w-]+$/.test(part) && part !== 'utf8');
+      const tail = name.replace(/^(?:\.{0,2}\/)+/, '');
+      const same = shipped.filter(file => file === tail || file.endsWith(`/${tail}`));
+      const named = file => folders.filter(part => file.split('/').includes(part)).length;
+      const best = Math.max(0, ...same.map(named));
+      const beside = same.filter(file => file === `${rel.slice(0, rel.lastIndexOf('/'))}/${tail}`);
+      for (const file of best > 0 ? same.filter(one => named(one) === best) : beside.length > 0 ? beside : same) found.add(file);
+    }
+  }
+  return [...found].sort();
+}
+
+test('no test reads shipped code as text, but for the pairs the owner named (GRIM-492)', () => {
+  const shipped = shippedCode();
+  const files = [...collectTestFiles(join(ROOT, 'tests')), ...collectTestFiles(join(ROOT, 'brigade'))];
+  const found = new Map(files.map(({ rel, full }) => [rel, sourceReads(rel, readFileSync(full, 'utf8'), shipped)]));
+  const isNamed = (rel, file) => Object.hasOwn(READS_SOURCE[rel] ?? {}, file);
+  const fresh = [...found].flatMap(([rel, read]) => read.filter(file => !isNamed(rel, file)).map(file => `${rel} reads ${file}`));
+  assert.deepEqual(fresh, [], `A test reads our own code as text:\n  - ${fresh.join('\n  - ')}\n\nNEXT: Run the code and check what comes of it; where the engine's kit can't reach it, move the choice into a function that takes the calls as arguments (CONTRIBUTING.md, "Test what the code does"). If only the text can show the rule, ask the owner for a yes to this pair by name before you add it to READS_SOURCE.`);
+  const stale = Object.entries(READS_SOURCE).flatMap(([rel, reads]) => Object.keys(reads).filter(file => !found.get(rel)?.includes(file)).map(file => `${rel}: ${file}`));
+  assert.deepEqual(stale, [], `READS_SOURCE names a pair that no test reads now:\n  - ${stale.join('\n  - ')}\n\nNEXT: Take the pair out of READS_SOURCE.`);
+});
+
+test('the guard finds a read of shipped code however its path is written, and lets a made-up file and a name in text by (GRIM-492)', () => {
+  const shipped = ['brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html'];
+  const caught = {
+    'a path in one piece': ["readFileSync('brigade/register.tsx', 'utf8')", 'brigade/register.tsx'],
+    'a URL': ["const text = readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');", 'brigade/register.tsx'],
+    'folders apart': ["readFileSync(join(root, 'skills', 'two', 'assets', 'template.html'))", 'skills/two/assets/template.html'],
+    'a constant': ["const FILE = join(root, 'brigade', 'panel', 'panel.js');\nconst text = readFileSync(FILE, 'utf8');", 'brigade/panel/panel.js'],
+    'a helper of its own': ["const read = name => readFileSync(new URL(`../brigade/panel/${name}`, import.meta.url), 'utf8');\nassert.match(read('panel.js'), /x/);", 'brigade/panel/panel.js'],
+    'a promise': ["await readFile('../brigade/panel/panel.js')", 'brigade/panel/panel.js'],
+    'a reason beside it': ["// wall-clock: allowed\nreadFileSync('brigade/register.tsx') // the owner said yes", 'brigade/register.tsx'],
+  };
+  for (const [what, [code, file]] of Object.entries(caught)) assert.deepEqual(sourceReads('tests/a.test.mjs', code, shipped), [file], what);
+  const passed = {
+    'a file of its own': "readFileSync(join(work, 'a.ts'), 'utf8')",
+    'a document': "readFileSync('CONTRIBUTING.md', 'utf8')",
+    'an import': "const m = await import('../brigade/register.tsx');",
+    'a comment': "// readFileSync('brigade/register.tsx')",
+    'text': `const line = "readFileSync('brigade/register.tsx')";`,
+  };
+  for (const [what, code] of Object.entries(passed)) assert.deepEqual(sourceReads('tests/a.test.mjs', code, shipped), [], what);
 });
