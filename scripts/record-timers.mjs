@@ -203,6 +203,12 @@ function report(log, took) {
     return { ...one, took: one.end - one.at, sum: waits.reduce((n, wait) => n + wait.end - wait.at, 0), covers: covered(waits, one) };
   }).sort((a, b) => b.took - a.took);
   const show = one => `${ms(one.took)} ${ms(one.cpu)} ${ms(one.sum)} ${ms(one.covers)}  ${one.file}: ${one.ran}`;
+  // A timer left set holds its file open after the last test, where no test's own limit sees it.
+  out.push('', 'FILES THAT STAY AFTER THEIR LAST TEST (500 ms or more)');
+  for (const { file, end } of lines.filter(line => line.whole)) {
+    const last = Math.max(...ran.filter(one => one.file === file).map(one => one.end));
+    if (end - last >= 500) out.push(`${ms(end - last)}  ${file}`);
+  }
   out.push('', 'TESTS THAT LAST ABOUT AS LONG AS THEIR TIMERS (half or more of 50 ms or more): ms on the clock, processor, sum of fired timers, covered');
   out.push(...ran.filter(one => one.took >= 50 && one.covers >= one.took / 2).map(show));
   out.push('', 'LONG TESTS WITH LITTLE PROCESSOR TIME AND NO TIMER TO SAY WHY (200 ms or more, under half of it processor or timer)');
