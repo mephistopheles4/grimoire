@@ -2128,6 +2128,8 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
 .refused { padding: var(--vl-s4); max-width: 60rem; }
 .refused h1 { font-family: var(--vl-font-heading); font-size: var(--vl-t-h3); }
 .refused li { font-size: var(--vl-t-annot); }
+.gt-send-wrap { display: inline-flex; align-items: center; gap: var(--vl-s1); flex-wrap: wrap; }
+.gt-send-note { max-width: 14rem; height: var(--vl-control-h); padding: 0 var(--vl-s2); font-size: var(--vl-t-micro); }
 
 /* A narrow window: one column that the page scrolls, as Vellum's panels do at
    this width. The drawing and the cutaway keep a height of their own, and there
@@ -5377,9 +5379,21 @@ const Groundtrack = (() => {
    which the tests run too. It evaluates nothing, and this page contains no
    dynamic code evaluation at all. */
 const PROG = Groundtrack.hardenKeys({"id":"map-300-woodwork","title":"Map #300 · ship the woodwork","blurb":"A ticket map as a call graph. Nodes are tickets, call edges are `blocked by`, effects are the durable artifacts a ticket deposits — a PR, a gate row, an ADR, a tracker edit — and the error channel is how the plan fails rather than how the code fails. The presets are histories: what happened, and the four things the map's own warnings say must not.","env":{"chain":[301,302,303,304,305,306],"module":"packages/site/src/shelf/woodwork.ts"},"files":[{"path":"packages/site/src/shelf/case.ts","change":"edit","why":"the inset constants, so the gate computes the 46 pairs from the numbers the renderer builds from","adds":0,"dels":0},{"path":"packages/site/src/shelf/woodwork.ts","change":"new","why":"the sheet table, the UV rewrite, the per-member variation, the bind. Tickets 2–6 all land here — which is why they are a chain and not a fan-out","adds":0,"dels":0},{"path":"packages/site/src/shelf/scene.ts","change":"edit","why":"buildShelf and applySettings call the above and do no arithmetic of their own","adds":0,"dels":0},{"path":"packages/site/src/shelf/shelf-settings.ts","change":"edit","why":"the two materials keys, their defaults and their resolveSettings merge","adds":0,"dels":0},{"path":"packages/site/src/shelf/shelf-url.ts","change":"edit","why":"woodSeed(params) beside soloBook","adds":0,"dels":0},{"path":"gates/coplanar-faces.test.ts","change":"new","why":"G51","adds":0,"dels":0},{"path":"gates/sheet-size.test.ts","change":"new","why":"G52","adds":0,"dels":0},{"path":"gates/one-sheet.test.ts","change":"new","why":"G53","adds":0,"dels":0},{"path":"gates/woodwork-readback.test.ts","change":"new","why":"G54","adds":0,"dels":0},{"path":"docs/adr/0080-the-woodwork-is-rosewood-and-its-relief-is-drawn.md","change":"new","why":"the treatment. Numbers claimed at write time","adds":0,"dels":0},{"path":"docs/adr/0081-the-woodwork-sheet-is-a-menu-and-the-shelf-says-what-it-resolved.md","change":"new","why":"the four questions 0080 closed by naming","adds":0,"dels":0},{"path":"docs/images/shelf.png","change":"edit","why":"regenerated in place — G13 pins that directory to exactly one file","adds":0,"dels":0},{"path":"stryker.scopes.json","change":"forbidden","why":"⚠ must NOT be edited, and it is on the list for that reason. packages/site/src/shelf/**/*.ts is already a declared scope, and the mutate array derived from this file is hashed — the drift an edit causes is caught by nothing","adds":0,"dels":0}],"nodes":{"map":{"name":"Map #300 — ship the woodwork treatment","loc":"issues/300 · docs/spec/the-woodwork-reads-as-wood.md","params":["flickerFirst","parallel","premiseHolds","preAllocate"],"channels":{"success":"a rendered bookcase on main","error":[],"requirements":["9 closed decision tickets","3 prototype branches, reference only"]},"steps":[{"op":"comment","comment":"Six implementation tickets, a linear chain, and the map's own destination ticket. Exactly one is takeable at a time."},{"op":"var","name":"premiseSettled","expr":"false"},{"op":"var","name":"numbersFixed","expr":"false"},{"op":"if","cond":"flickerFirst === false","then":"skipFix","else":"fix"},{"op":"call","label":"fix","target":"t301","args":{},"bind":"g51","aside":"ticket 1 shares no source file with the rest and fixes something broken on main today, so it lands as its own PR"},{"op":"var","name":"coplanarLanded","expr":"true"},{"op":"goto","to":"gateChain"},{"op":"var","label":"skipFix","name":"coplanarLanded","expr":"false","aside":"tickets 2–6 must not reach a deploy ahead of ticket 1"},{"op":"if","label":"gateChain","cond":"parallel === true","then":"fanout","else":"seq"},{"op":"throw","label":"fanout","tag":"FanOutRefused","message":"tickets 2–6 are one feature in one module — every one edits buildShelf, the materials block and woodwork.ts","cause":"die"},{"op":"call","label":"seq","target":"t302","args":{"coplanarLanded":"coplanarLanded","premiseSettled":"premiseSettled"},"bind":"g52","onError":[{"tag":"PremiseOverturned","goto":"reroute","bind":"why"},{"tag":"ShimmerOnMain","goto":"shimmer","bind":"why"}]},{"op":"call","target":"t303","args":{},"bind":"fibre"},{"op":"call","target":"t304","args":{},"bind":"backboard"},{"op":"call","target":"t305","args":{},"bind":"variation"},{"op":"call","label":"menu","target":"t306","args":{"preAllocate":"preAllocate","numbersFixed":"numbersFixed"},"bind":"rows306","onError":[{"tag":"NumberClaimedTwice","goto":"renumber","bind":"why"}]},{"op":"call","label":"close","target":"t299","args":{"rows":"['G51','G52','G53','G54']"},"bind":"shipped"},{"op":"return","expr":"({ onMain: true, rows: shipped.rows, prs: shipped.prs, adrs: shipped.adrs })"},{"op":"comment","label":"reroute","comment":"#281 chose sapele on sound reasoning and the render said 94% of what it moved was the average colour rather than the grain. #287's seed read from the books died on arithmetic. Both were plausible."},{"op":"call","target":"spawnPrototype","args":{"question":"'which sheet actually moves the grain, not the average colour'"},"bind":"answer"},{"op":"var","name":"premiseSettled","expr":"true","aside":"the habit that caught both: build the arm nobody planned, and measure before concluding"},{"op":"goto","to":"seq"},{"op":"comment","label":"shimmer","comment":"The tie was always there — 46 coplanar overlapping face pairs. Every woodwork face carrying the identical flat colour is the only reason 36 of them were invisible."},{"op":"call","target":"t301","args":{},"bind":"g51late"},{"op":"throw","tag":"ShippedAShimmer","message":"ticket 1 landed after the texture, so every visitor between the two deploys saw 46 flickering pairs","cause":"die"},{"op":"effect","label":"renumber","kind":"docs.edit","desc":"four register corrections","args":"({ file: 'docs/gate-register.md' })","aside":"a row number is a fact about when something landed, not a name — cite slug and number together, never the number alone"},{"op":"var","name":"numbersFixed","expr":"true"},{"op":"goto","to":"menu","aside":"back to ticket 6, not on to the merge. Skipping it would put the treatment on main with neither G53 nor G54 — which is what this program said until the sheet was stepped."}],"role":"agent","enteredBy":[],"touches":[]},"t301":{"name":"#301 — the bookcase stops flickering","loc":"issues/301 → PR #308","params":[],"channels":{"success":"G51 coplanar-faces","error":[],"requirements":["case.ts","the inset constants"]},"steps":[{"op":"comment","comment":"The one slice safe to run alongside the others, and the only one whose fix is already needed on main."},{"op":"effect","kind":"gh.pr","desc":"the coplanar fix, applied to the class","args":"({ pr: 308 })"},{"op":"effect","kind":"gate.land","desc":"G51 coplanar-faces — 46 pairs before the inset, 0 after","args":"({ row: 'G51' })","aside":"computed from SHELF's own constants rather than eyeballed, so the assertion survives a dimension change"},{"op":"return","expr":"'G51'"}],"touches":["packages/site/src/shelf/case.ts"],"role":"agent","enteredBy":["gates/coplanar-faces.test.ts"]},"t302":{"name":"#302 — the woodwork is rosewood","loc":"issues/302 → PR #309","params":["coplanarLanded","premiseSettled"],"channels":{"success":"G52 sheet-size","error":["ShimmerOnMain","PremiseOverturned"],"requirements":["woodwork.ts (new)","scene.ts","a Poly Haven sheet, CC0"]},"steps":[{"op":"if","cond":"coplanarLanded === false","then":"reveal","else":"checkPremise"},{"op":"throw","label":"reveal","tag":"ShimmerOnMain","message":"all 46 pairs become visible at once","cause":"fail"},{"op":"if","label":"checkPremise","cond":"premiseSettled === false && $input.premiseHolds === false","then":"overturned","else":"build"},{"op":"throw","label":"overturned","tag":"PremiseOverturned","message":"94% of what the chosen sheet moved was the average colour, not the grain","cause":"fail"},{"op":"effect","label":"build","kind":"gh.pr","desc":"rosewood, world-space UVs, grain along each long axis","args":"({ pr: 309 })"},{"op":"effect","kind":"gate.land","desc":"G52 sheet-size — long-edge and byte caps under public/wood/","args":"({ row: 'G52' })","aside":"G15 counts cover bytes only, so an 8192-square file would reach the deploy with nothing objecting"},{"op":"return","expr":"'G52'"}],"touches":["packages/site/src/shelf/woodwork.ts","packages/site/src/shelf/scene.ts"],"role":"agent","enteredBy":["gates/sheet-size.test.ts"]},"t303":{"name":"#303 — a drawn fibre, and a knob to dial it","loc":"issues/303 → PR #310","params":[],"channels":{"success":"materials.woodFibre","error":[],"requirements":["woodwork.ts","a 2D canvas"]},"steps":[{"op":"comment","comment":"The sheet's own normal map measured 0.000% at every rung on two different sheets. The drawn fibre adds 0.742% of frame level. Not an extra texture — a better use of one."},{"op":"effect","kind":"gh.pr","desc":"a drawn fibre on the woodwork","args":"({ pr: 310 })"},{"op":"comment","comment":"No gate row. The look is the owner's verdict, on a live build or on screenshots, never on a number."},{"op":"return","expr":"'no row'"}],"touches":["packages/site/src/shelf/woodwork.ts","packages/site/src/shelf/scene.ts","packages/site/src/shelf/shelf-settings.ts"],"role":"agent","enteredBy":[]},"t304":{"name":"#304 — the backboard takes its own sheet","loc":"issues/304 → PR #311","params":[],"channels":{"success":"a constant, not a knob","error":[],"requirements":["woodwork.ts","prototype/297"]},"steps":[{"op":"comment","comment":"#297 measured all 41 veneers Poly Haven publishes; the darkness constraint leaves exactly one candidate, third-nearest 24.8 luma away. That is why it is a constant."},{"op":"effect","kind":"gh.pr","desc":"the backboard's sheet, and the fibre turned to run with its grain","args":"({ pr: 311 })"},{"op":"return","expr":"'no row'"}],"touches":["packages/site/src/shelf/woodwork.ts","packages/site/src/shelf/scene.ts"],"role":"agent","enteredBy":[]},"t305":{"name":"#305 — no two members alike","loc":"issues/305 → PR #312","params":[],"channels":{"success":"per-member variation + ?woodSeed","error":[],"requirements":["woodwork.ts","shelf-url.ts"]},"steps":[{"op":"comment","comment":"?woodSeed pins the root so the render harness can force one; a fresh page draws a fresh root. The backboard's key must carry the root — its absence renders correctly and only misreports."},{"op":"effect","kind":"gh.pr","desc":"per-member variation, and a seed the harness can force","args":"({ pr: 312 })"},{"op":"return","expr":"'no row'"}],"touches":["packages/site/src/shelf/woodwork.ts","packages/site/src/shelf/shelf-url.ts","packages/site/src/shelf/shelf-settings.ts"],"role":"agent","enteredBy":[]},"t306":{"name":"#306 — the species menu, lazy and honest","loc":"issues/306 → PR #313","params":["preAllocate","numbersFixed"],"channels":{"success":"G53 one-sheet + G54 woodwork-readback","error":["NumberClaimedTwice"],"requirements":["woodwork.ts","scene.ts","debug-panel.ts"]},"steps":[{"op":"if","cond":"preAllocate === true && numbersFixed === false","then":"claim","else":"land"},{"op":"throw","label":"claim","tag":"NumberClaimedTwice","message":"an identifier can be claimed twice by two branches and nothing notices","cause":"fail"},{"op":"effect","label":"land","kind":"gh.pr","desc":"the sheet is a menu, and the shelf says what it resolved","args":"({ pr: 313 })"},{"op":"effect","kind":"gate.land","desc":"G53 one-sheet — a default page resolves to exactly one woodwork sheet","args":"({ row: 'G53' })","aside":"it would have asserted nothing a day earlier: one hard-coded sheet makes the guarantee a tautology, and a tautology in that table reads as cover"},{"op":"effect","kind":"gate.land","desc":"G54 woodwork-readback — the resolved configuration is the reported one","args":"({ row: 'G54' })","aside":"the row this map earned three times over — #284's duplicated query parameter, #298's Number(null), #297's fibre at 90 degrees. All three are a query string treated as an assumption."},{"op":"return","expr":"'G53 + G54'"}],"touches":["packages/site/src/shelf/woodwork.ts","packages/site/src/shelf/scene.ts"],"role":"agent","enteredBy":["gates/one-sheet.test.ts","gates/woodwork-readback.test.ts"]},"t299":{"name":"#299 — the merge, the screenshot and the ADR","loc":"issues/299 · the map's own destination ticket","params":["rows"],"channels":{"success":"the treatment on main","error":[],"requirements":["docs/adr/","docs/images/","the tracker"]},"steps":[{"op":"effect","kind":"git.merge","desc":"the six pull requests are on main","args":"({ prs: [308, 309, 310, 311, 312, 313] })","bind":"merged"},{"op":"effect","kind":"adr.write","desc":"ADR-0080 and ADR-0081","args":"({ dir: 'docs/adr/' })","aside":"numbers claimed against the directory's tip at write time, never in advance"},{"op":"effect","kind":"image.commit","desc":"regenerate docs/images/shelf.png in place","args":"({ from: 'the 50-book fixture vault' })","aside":"G13 pins that directory to exactly one file, so no widening is needed and the provenance claim still holds"},{"op":"effect","kind":"tracker.close","desc":"close #296 naming its gate row, and close #299","args":"({ issues: [296, 299] })"},{"op":"effect","kind":"tracker.edit","desc":"append a Decisions-so-far line to map #280, clear the knobs bullet","args":"({ issue: 280 })","aside":"re-fetch the map body immediately before editing — concurrent sessions edit it, and the copy loaded at session start is stale by now"},{"op":"return","expr":"({ rows, prs: merged.prs, adrs: ['0080', '0081'] })"}],"touches":["docs/adr/0080-the-woodwork-is-rosewood-and-its-relief-is-drawn.md","docs/adr/0081-the-woodwork-sheet-is-a-menu-and-the-shelf-says-what-it-resolved.md","docs/images/shelf.png"],"role":"agent","enteredBy":[]},"spawnPrototype":{"name":"a prototype the map did not plan","loc":"prototype/297-backboard-sheet · prototype/298-wood-seed","params":["question"],"channels":{"success":"an answer the plan can use","error":[],"requirements":["a render","a branch that never merges"]},"steps":[{"op":"comment","comment":"Reference, not a merge base. Nothing on these branches fast-forwards."},{"op":"effect","kind":"render.measure","desc":"build the arm nobody planned, and measure","args":"({ question })","bind":"measured"},{"op":"effect","kind":"tracker.open","desc":"a prototype ticket, off the map","args":"({ parent: 280 })"},{"op":"return","expr":"measured.answer"}],"role":"prototype","enteredBy":[],"touches":[]}},"graphs":[{"id":"ship-the-woodwork","title":"ship the woodwork","blurb":"Enters at the map ticket and follows what it is blocked by, down the chain from the case constants to the readback gate.","entry":"map","presets":[{"name":"as it happened","blurb":"six PRs in a linear chain, four gate rows, #299 closes the map","input":{"flickerFirst":true,"parallel":false,"premiseHolds":true,"preAllocate":false},"trace":{"provenance":"authored","steps":[{"k":"comment","at":0,"next":1},{"k":"var","at":1,"next":2},{"k":"var","at":2,"next":3},{"k":"if","at":3,"next":4},{"k":"call","at":4,"to":"t301","next":5},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":308},"desc":"the coplanar fix, applied to the class","next":2},{"k":"effect","at":2,"kind":"gate.land","result":{"row":"G51","before":46,"after":0},"desc":"G51 coplanar-faces — 46 pairs before the inset, 0 after","next":3},{"k":"return","at":3,"value":"G51"},{"k":"var","at":5,"next":6},{"k":"goto","at":6,"next":8},{"k":"if","at":8,"next":10},{"k":"call","at":10,"to":"t302","next":11},{"k":"if","at":0,"next":2},{"k":"if","at":2,"next":4},{"k":"effect","at":4,"kind":"gh.pr","result":{"pr":309},"desc":"rosewood, world-space UVs, grain along each long axis","next":5},{"k":"effect","at":5,"kind":"gate.land","result":{"row":"G52"},"desc":"G52 sheet-size — long-edge and byte caps under public/wood/","next":6},{"k":"return","at":6,"value":"G52"},{"k":"call","at":11,"to":"t303","next":12},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":310},"desc":"a drawn fibre on the woodwork","next":2},{"k":"comment","at":2,"next":3},{"k":"return","at":3,"value":"no row"},{"k":"call","at":12,"to":"t304","next":13},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":311},"desc":"the backboard's sheet, and the fibre turned to run with its grain","next":2},{"k":"return","at":2,"value":"no row"},{"k":"call","at":13,"to":"t305","next":14},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":312},"desc":"per-member variation, and a seed the harness can force","next":2},{"k":"return","at":2,"value":"no row"},{"k":"call","at":14,"to":"t306","next":15},{"k":"if","at":0,"next":2},{"k":"effect","at":2,"kind":"gh.pr","result":{"pr":313},"desc":"the sheet is a menu, and the shelf says what it resolved","next":3},{"k":"effect","at":3,"kind":"gate.land","result":{"row":"G53"},"desc":"G53 one-sheet — a default page resolves to exactly one woodwork sheet","next":4},{"k":"effect","at":4,"kind":"gate.land","result":{"row":"G54"},"desc":"G54 woodwork-readback — the resolved configuration is the reported one","next":5},{"k":"return","at":5,"value":"G53 + G54"},{"k":"call","at":15,"to":"t299","next":16},{"k":"effect","at":0,"kind":"git.merge","result":{"prs":[308,309,310,311,312,313]},"desc":"the six pull requests are on main","next":1},{"k":"effect","at":1,"kind":"adr.write","result":{"adrs":["0080","0081"]},"desc":"ADR-0080 and ADR-0081","next":2},{"k":"effect","at":2,"kind":"image.commit","result":true,"desc":"regenerate docs/images/shelf.png in place","next":3},{"k":"effect","at":3,"kind":"tracker.close","result":true,"desc":"close #296 naming its gate row, and close #299","next":4},{"k":"effect","at":4,"kind":"tracker.edit","result":true,"desc":"append a Decisions-so-far line to map #280, clear the knobs bullet","next":5},{"k":"return","at":5,"value":{"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}},{"k":"return","at":16,"value":{"onMain":true,"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}},{"k":"done","result":{"onMain":true,"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}}]}},{"name":"tickets 2–6 in parallel","blurb":"the map refuses: every one of them edits the same module, so six sessions buy conflicts rather than speed","input":{"flickerFirst":true,"parallel":true,"premiseHolds":true,"preAllocate":false},"trace":{"provenance":"authored","steps":[{"k":"comment","at":0,"next":1},{"k":"var","at":1,"next":2},{"k":"var","at":2,"next":3},{"k":"if","at":3,"next":4},{"k":"call","at":4,"to":"t301","next":5},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":308},"desc":"the coplanar fix, applied to the class","next":2},{"k":"effect","at":2,"kind":"gate.land","result":{"row":"G51","before":46,"after":0},"desc":"G51 coplanar-faces — 46 pairs before the inset, 0 after","next":3},{"k":"return","at":3,"value":"G51"},{"k":"var","at":5,"next":6},{"k":"goto","at":6,"next":8},{"k":"if","at":8,"next":9},{"k":"throw","at":9,"tag":"FanOutRefused","message":"tickets 2–6 are one feature in one module — every one edits buildShelf, the materials block and woodwork.ts","cause":"die"},{"k":"propagate"},{"k":"uncaught","tag":"FanOutRefused","message":"tickets 2–6 are one feature in one module — every one edits buildShelf, the materials block and woodwork.ts","cause":"die"}]}},{"name":"the texture ships first","blurb":"ticket 1 deferred — a texture does not cause the depth-buffer tie, it reveals it","input":{"flickerFirst":false,"parallel":false,"premiseHolds":true,"preAllocate":false},"trace":{"provenance":"authored","steps":[{"k":"comment","at":0,"next":1},{"k":"var","at":1,"next":2},{"k":"var","at":2,"next":3},{"k":"if","at":3,"next":7},{"k":"var","at":7,"next":8},{"k":"if","at":8,"next":10},{"k":"call","at":10,"to":"t302","next":11},{"k":"if","at":0,"next":1},{"k":"throw","at":1,"tag":"ShimmerOnMain","message":"all 46 pairs become visible at once","cause":"fail"},{"k":"propagate"},{"k":"catch","at":10,"goto":"shimmer","next":21},{"k":"comment","at":21,"next":22},{"k":"call","at":22,"to":"t301","next":23},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":308},"desc":"the coplanar fix, applied to the class","next":2},{"k":"effect","at":2,"kind":"gate.land","result":{"row":"G51","before":46,"after":0},"desc":"G51 coplanar-faces — 46 pairs before the inset, 0 after","next":3},{"k":"return","at":3,"value":"G51"},{"k":"throw","at":23,"tag":"ShippedAShimmer","message":"ticket 1 landed after the texture, so every visitor between the two deploys saw 46 flickering pairs","cause":"die"},{"k":"propagate"},{"k":"uncaught","tag":"ShippedAShimmer","message":"ticket 1 landed after the texture, so every visitor between the two deploys saw 46 flickering pairs","cause":"die"}]}},{"name":"a premise dies under a render","blurb":"what actually happened twice on map #280 — the plan reroutes through a prototype and comes back","input":{"flickerFirst":true,"parallel":false,"premiseHolds":false,"preAllocate":false},"trace":{"provenance":"authored","steps":[{"k":"comment","at":0,"next":1},{"k":"var","at":1,"next":2},{"k":"var","at":2,"next":3},{"k":"if","at":3,"next":4},{"k":"call","at":4,"to":"t301","next":5},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":308},"desc":"the coplanar fix, applied to the class","next":2},{"k":"effect","at":2,"kind":"gate.land","result":{"row":"G51","before":46,"after":0},"desc":"G51 coplanar-faces — 46 pairs before the inset, 0 after","next":3},{"k":"return","at":3,"value":"G51"},{"k":"var","at":5,"next":6},{"k":"goto","at":6,"next":8},{"k":"if","at":8,"next":10},{"k":"call","at":10,"to":"t302","next":11},{"k":"if","at":0,"next":2},{"k":"if","at":2,"next":3},{"k":"throw","at":3,"tag":"PremiseOverturned","message":"94% of what the chosen sheet moved was the average colour, not the grain","cause":"fail"},{"k":"propagate"},{"k":"catch","at":10,"goto":"reroute","next":17},{"k":"comment","at":17,"next":18},{"k":"call","at":18,"to":"spawnPrototype","next":19},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"render.measure","result":{"answer":"rosewood, not sapele"},"desc":"build the arm nobody planned, and measure","next":2},{"k":"effect","at":2,"kind":"tracker.open","result":true,"desc":"a prototype ticket, off the map","next":3},{"k":"return","at":3,"value":"rosewood, not sapele"},{"k":"var","at":19,"next":20},{"k":"goto","at":20,"next":10},{"k":"call","at":10,"to":"t302","next":11},{"k":"if","at":0,"next":2},{"k":"if","at":2,"next":4},{"k":"effect","at":4,"kind":"gh.pr","result":{"pr":309},"desc":"rosewood, world-space UVs, grain along each long axis","next":5},{"k":"effect","at":5,"kind":"gate.land","result":{"row":"G52"},"desc":"G52 sheet-size — long-edge and byte caps under public/wood/","next":6},{"k":"return","at":6,"value":"G52"},{"k":"call","at":11,"to":"t303","next":12},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":310},"desc":"a drawn fibre on the woodwork","next":2},{"k":"comment","at":2,"next":3},{"k":"return","at":3,"value":"no row"},{"k":"call","at":12,"to":"t304","next":13},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":311},"desc":"the backboard's sheet, and the fibre turned to run with its grain","next":2},{"k":"return","at":2,"value":"no row"},{"k":"call","at":13,"to":"t305","next":14},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":312},"desc":"per-member variation, and a seed the harness can force","next":2},{"k":"return","at":2,"value":"no row"},{"k":"call","at":14,"to":"t306","next":15},{"k":"if","at":0,"next":2},{"k":"effect","at":2,"kind":"gh.pr","result":{"pr":313},"desc":"the sheet is a menu, and the shelf says what it resolved","next":3},{"k":"effect","at":3,"kind":"gate.land","result":{"row":"G53"},"desc":"G53 one-sheet — a default page resolves to exactly one woodwork sheet","next":4},{"k":"effect","at":4,"kind":"gate.land","result":{"row":"G54"},"desc":"G54 woodwork-readback — the resolved configuration is the reported one","next":5},{"k":"return","at":5,"value":"G53 + G54"},{"k":"call","at":15,"to":"t299","next":16},{"k":"effect","at":0,"kind":"git.merge","result":{"prs":[308,309,310,311,312,313]},"desc":"the six pull requests are on main","next":1},{"k":"effect","at":1,"kind":"adr.write","result":{"adrs":["0080","0081"]},"desc":"ADR-0080 and ADR-0081","next":2},{"k":"effect","at":2,"kind":"image.commit","result":true,"desc":"regenerate docs/images/shelf.png in place","next":3},{"k":"effect","at":3,"kind":"tracker.close","result":true,"desc":"close #296 naming its gate row, and close #299","next":4},{"k":"effect","at":4,"kind":"tracker.edit","result":true,"desc":"append a Decisions-so-far line to map #280, clear the knobs bullet","next":5},{"k":"return","at":5,"value":{"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}},{"k":"return","at":16,"value":{"onMain":true,"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}},{"k":"done","result":{"onMain":true,"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}}]}},{"name":"a gate number claimed in advance","blurb":"the previous rollout's failure: four register entries record the correction","input":{"flickerFirst":true,"parallel":false,"premiseHolds":true,"preAllocate":true},"trace":{"provenance":"authored","steps":[{"k":"comment","at":0,"next":1},{"k":"var","at":1,"next":2},{"k":"var","at":2,"next":3},{"k":"if","at":3,"next":4},{"k":"call","at":4,"to":"t301","next":5},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":308},"desc":"the coplanar fix, applied to the class","next":2},{"k":"effect","at":2,"kind":"gate.land","result":{"row":"G51","before":46,"after":0},"desc":"G51 coplanar-faces — 46 pairs before the inset, 0 after","next":3},{"k":"return","at":3,"value":"G51"},{"k":"var","at":5,"next":6},{"k":"goto","at":6,"next":8},{"k":"if","at":8,"next":10},{"k":"call","at":10,"to":"t302","next":11},{"k":"if","at":0,"next":2},{"k":"if","at":2,"next":4},{"k":"effect","at":4,"kind":"gh.pr","result":{"pr":309},"desc":"rosewood, world-space UVs, grain along each long axis","next":5},{"k":"effect","at":5,"kind":"gate.land","result":{"row":"G52"},"desc":"G52 sheet-size — long-edge and byte caps under public/wood/","next":6},{"k":"return","at":6,"value":"G52"},{"k":"call","at":11,"to":"t303","next":12},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":310},"desc":"a drawn fibre on the woodwork","next":2},{"k":"comment","at":2,"next":3},{"k":"return","at":3,"value":"no row"},{"k":"call","at":12,"to":"t304","next":13},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":311},"desc":"the backboard's sheet, and the fibre turned to run with its grain","next":2},{"k":"return","at":2,"value":"no row"},{"k":"call","at":13,"to":"t305","next":14},{"k":"comment","at":0,"next":1},{"k":"effect","at":1,"kind":"gh.pr","result":{"pr":312},"desc":"per-member variation, and a seed the harness can force","next":2},{"k":"return","at":2,"value":"no row"},{"k":"call","at":14,"to":"t306","next":15},{"k":"if","at":0,"next":1},{"k":"throw","at":1,"tag":"NumberClaimedTwice","message":"an identifier can be claimed twice by two branches and nothing notices","cause":"fail"},{"k":"propagate"},{"k":"catch","at":14,"goto":"renumber","next":24},{"k":"effect","at":24,"kind":"docs.edit","result":{"corrected":4},"desc":"four register corrections","next":25},{"k":"var","at":25,"next":26},{"k":"goto","at":26,"next":14},{"k":"call","at":14,"to":"t306","next":15},{"k":"if","at":0,"next":2},{"k":"effect","at":2,"kind":"gh.pr","result":{"pr":313},"desc":"the sheet is a menu, and the shelf says what it resolved","next":3},{"k":"effect","at":3,"kind":"gate.land","result":{"row":"G53"},"desc":"G53 one-sheet — a default page resolves to exactly one woodwork sheet","next":4},{"k":"effect","at":4,"kind":"gate.land","result":{"row":"G54"},"desc":"G54 woodwork-readback — the resolved configuration is the reported one","next":5},{"k":"return","at":5,"value":"G53 + G54"},{"k":"call","at":15,"to":"t299","next":16},{"k":"effect","at":0,"kind":"git.merge","result":{"prs":[308,309,310,311,312,313]},"desc":"the six pull requests are on main","next":1},{"k":"effect","at":1,"kind":"adr.write","result":{"adrs":["0080","0081"]},"desc":"ADR-0080 and ADR-0081","next":2},{"k":"effect","at":2,"kind":"image.commit","result":true,"desc":"regenerate docs/images/shelf.png in place","next":3},{"k":"effect","at":3,"kind":"tracker.close","result":true,"desc":"close #296 naming its gate row, and close #299","next":4},{"k":"effect","at":4,"kind":"tracker.edit","result":true,"desc":"append a Decisions-so-far line to map #280, clear the knobs bullet","next":5},{"k":"return","at":5,"value":{"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}},{"k":"return","at":16,"value":{"onMain":true,"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}},{"k":"done","result":{"onMain":true,"rows":["G51","G52","G53","G54"],"prs":[308,309,310,311,312,313],"adrs":["0080","0081"]}}]}}]}],"tour":[{"region":"plan","run":"the texture ships first","move":0,"now":"The drawing shows the map calling six tickets in a chain, ending at #299."},{"region":"run","run":"the texture ships first","move":0,"now":"Five runs are recorded here. This one ships the texture before ticket 1 lands."},{"region":"cutaway","run":"the texture ships first","move":0,"tab":"files","now":"The files tab lists all thirteen files this map's tickets touch, including one forbidden file."},{"region":"callStack","run":"the texture ships first","move":7,"now":"t302 sits on top of the map, just entered to build the rosewood sheet."},{"region":"errorPath","run":"the texture ships first","move":9,"now":"t302 throws ShimmerOnMain: without ticket 1, all 46 coplanar pairs would become visible at once."},{"region":"errorPath","run":"the texture ships first","move":11,"now":"The map catches ShimmerOnMain and jumps to the shimmer label, to land ticket 1 late."},{"region":"effectsLedger","run":"the texture ships first","move":16,"now":"Ticket 1's two effects land here: the coplanar PR, then G51 at 46 pairs before, 0 after."},{"region":"errorPath","run":"the texture ships first","move":20,"now":"ShippedAShimmer reaches the top uncaught. It is a die: every visitor before the fix saw the flicker."},{"region":"plan","run":"the texture ships first","move":20,"view":"tree","now":"The tree lists t301 twice, once for each call site that reaches it in this run."},{"region":"controls","run":"the texture ships first","move":0,"tab":"source","view":"plan","now":"Controls are back at source view, ready to step through this run yourself."}]});
+let __currentProg = PROG;
 const G = Groundtrack;
 const esc = G.esc;
 const $ = id => document.getElementById(id);
+const ttMarkup = (() => {
+  if (window.__grimoireSkillMarkupPolicy) return window.__grimoireSkillMarkupPolicy;
+  try {
+    if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
+      window.__grimoireSkillMarkupPolicy = window.trustedTypes.createPolicy('grimoire-skill-markup', { createHTML: s => s });
+      return window.__grimoireSkillMarkupPolicy;
+    }
+  } catch (e) {}
+  return null;
+})();
+const setHtml = (el, html) => { el.innerHTML = ttMarkup ? ttMarkup.createHTML(html) : html; };
 
 /* The zone border's labels, counted from the frame: about 240px a zone, as
    the system asks. Letters skip I and O, as drawing sheets do. Under 560px
@@ -5450,30 +5464,37 @@ function holdToGraph(prog) {
 
 const refusals = holdToGraph(PROG);
 if (refusals.length) {
-  document.body.innerHTML =
+  setHtml(document.body,
     '<div class="refused"><h1>This file does not hold together, so nothing is drawn.</h1><ul>' +
     refusals.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') +
-    '</ul></div>';
+    '</ul></div>');
 } else {
   start();
 }
 
 function start() {
-  const layerNames = Object.keys(PROG.layers || {});
-  const CUTS = G.cutEdges(PROG);
+  let PROG = __currentProg;
+  let bootDone = false;
+  let hydrating = false;
+  let layerNames = Object.keys(PROG.layers || {});
+  let CUTS = G.cutEdges(PROG);
   /* The cuts under each layer, indexed once: the call steps cut, the edges
      cut, and the nodes a cut call leads into. Every question the drawing asks
      about a cut is then one lookup, not a scan of every cut in the file for
      every call step it draws. Keyed by a Map, so a layer name is never an
      object key; ids hold no '#' or '>', so a joined key names one thing. */
   const CUT_INDEX = new Map();
-  for (const c of CUTS) {
-    if (!CUT_INDEX.has(c.layer)) CUT_INDEX.set(c.layer, { steps: new Set(), edges: new Set(), into: new Set() });
-    const ix = CUT_INDEX.get(c.layer);
-    ix.steps.add(c.from + '#' + c.at);
-    ix.edges.add(c.from + '>' + c.to);
-    ix.into.add(c.to);
+  function rebuildCutIndex() {
+    CUT_INDEX.clear();
+    for (const c of CUTS) {
+      if (!CUT_INDEX.has(c.layer)) CUT_INDEX.set(c.layer, { steps: new Set(), edges: new Set(), into: new Set() });
+      const ix = CUT_INDEX.get(c.layer);
+      ix.steps.add(c.from + '#' + c.at);
+      ix.edges.add(c.from + '>' + c.to);
+      ix.into.add(c.to);
+    }
   }
+  rebuildCutIndex();
   const cutsNow = () => CUT_INDEX.get(S.layer);
   const isCutStep = (from, at) => { const ix = cutsNow(); return !!ix && ix.steps.has(from + '#' + at); };
   const isCutEdge = (from, to) => { const ix = cutsNow(); return !!ix && ix.edges.has(from + '>' + to); };
@@ -5482,7 +5503,7 @@ function start() {
      which is the list of the three kinds themselves. The contract tab asks
      this about one node's declared tags; a tree row is handed the same
      derivation by treeRows. One function, so the two cannot disagree. */
-  const TAG_KINDS = G.failureKinds(PROG);
+  let TAG_KINDS = G.failureKinds(PROG);
 
   /* The file states a change and lists its graphs; a sheet draws one of them.
      Everything below reads the current graph through this one view rather than
@@ -5496,7 +5517,7 @@ function start() {
      is reading, and never rebuilds one that exists. Made lazily because a
      ten-graph file would otherwise fold every trace of every graph before
      drawing the first. */
-  const SHEETS = PROG.graphs.map(function () { return null; });
+  let SHEETS = PROG.graphs.map(function () { return null; });
   let sheetAt = 0;
   let S = null, SHEET = null, LAYOUT = null;
   function useSheet(i) {
@@ -6016,19 +6037,19 @@ function start() {
     const reach = reachable();
     $('title').textContent = PROG.title;
     $('runBlurb').textContent = SHEET.presets[S.run].blurb;
-    $('canvas').innerHTML = drawWires(st, reach) + LAYOUT.order.map(id => nodeBox(id, st, reach)).join('');
+    setHtml($('canvas'), drawWires(st, reach) + LAYOUT.order.map(id => nodeBox(id, st, reach)).join(''));
     applyTransform();
-    $('tree').innerHTML = drawTree();
-    $('stack').innerHTML = drawStack(st);
-    $('inputs').innerHTML = drawInputs();
-    $('errpath').innerHTML = drawErrPath(st);
-    $('ledger').innerHTML = drawLedger(st);
+    setHtml($('tree'), drawTree());
+    setHtml($('stack'), drawStack(st));
+    setHtml($('inputs'), drawInputs());
+    setHtml($('errpath'), drawErrPath(st));
+    setHtml($('ledger'), drawLedger(st));
     $('cutName').textContent = PROG.nodes[S.open].name;
     $('cutLoc').textContent = PROG.nodes[S.open].loc;
-    $('cutBody').innerHTML = S.tab === 'source' ? drawSource(st) : S.tab === 'files' ? drawFiles() : drawContract();
+    setHtml($('cutBody'), S.tab === 'source' ? drawSource(st) : S.tab === 'files' ? drawFiles() : drawContract());
     $('cutBody').classList.toggle('tape--code', S.tab === 'source');
-    $('titleblock').innerHTML = drawTitleBlock();
-    $('sheetfacts').innerHTML = drawSheetFacts();
+    setHtml($('titleblock'), drawTitleBlock());
+    setHtml($('sheetfacts'), drawSheetFacts());
 
     const n = S.states.length - 1;
     $('stepnow').textContent = S.at + ' / ' + n;
@@ -6050,6 +6071,9 @@ function start() {
     if (S.tree) {
       const sel = $('tree').querySelector('.tr--sel');
       if (sel) keepInView($('tree'), sel);
+    }
+    if (bootDone && !hydrating && window.pageLink?.on && typeof window.pageLink.saveState === 'function') {
+      window.pageLink.saveState(getHostState());
     }
   }
 
@@ -6143,7 +6167,7 @@ function start() {
      open dropdown. */
   function fillRunPicker() {
     const sel = $('run');
-    sel.innerHTML = '';
+    sel.textContent = '';
     SHEET.presets.forEach(function (p, i) {
       const o = document.createElement('option');
       o.value = String(i);
@@ -6248,28 +6272,32 @@ function start() {
      says why. Layers belong to the change, so the same buttons serve every
      sheet — what changes with the sheet is only which one is lit, and
      syncControls reads that off S. */
-  if (!layerNames.length) {
-    /* Named for the layer a reader expects, and switched off with the reason
-       held as its help note. aria-disabled rather than disabled, because a
-       disabled button gets no pointer events and the note could never show. */
-    const b = document.createElement('button');
-    b.textContent = 'tests';
-    b.className = 'vl-tool-chip vl-tool-chip--disabled';
-    b.setAttribute('aria-disabled', 'true');
-    b.setAttribute('data-vl-help', 'This file declares no layer map, so there is no second set of dependencies to redraw under.');
-    layerGrp.appendChild(b);
-  } else {
-    layerNames.forEach(function (name) {
+  function rebuildLayers() {
+    layerGrp.textContent = '';
+    if (!layerNames.length) {
+      /* Named for the layer a reader expects, and switched off with the reason
+         held as its help note. aria-disabled rather than disabled, because a
+         disabled button gets no pointer events and the note could never show. */
       const b = document.createElement('button');
-      b.textContent = name;
-      b.addEventListener('click', function () {
-        S.layer = name;
-        syncControls();
-        render();
-      });
+      b.textContent = 'tests';
+      b.className = 'vl-tool-chip vl-tool-chip--disabled';
+      b.setAttribute('aria-disabled', 'true');
+      b.setAttribute('data-vl-help', 'This file declares no layer map, so there is no second set of dependencies to redraw under.');
       layerGrp.appendChild(b);
-    });
+    } else {
+      layerNames.forEach(function (name) {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.addEventListener('click', function () {
+          S.layer = name;
+          syncControls();
+          render();
+        });
+        layerGrp.appendChild(b);
+      });
+    }
   }
+  rebuildLayers();
 
   $('viewPlan').addEventListener('click', function () {
     S.tree = false;
@@ -6441,7 +6469,7 @@ function start() {
      frames the region and hangs the card beside it. Where a stop resolves to is
      the module's reading of the file; which element a region is, is the
      page's. The card's text is set as text: `now` is the file's. */
-  const TOUR = G.tourStops(PROG);
+  let TOUR = G.tourStops(PROG);
   const REGION_EL = {
     sheet: () => sheetPicker,
     run: () => $('run'),
@@ -6465,12 +6493,12 @@ function start() {
   tourCard.setAttribute('role', 'dialog');
   tourCard.setAttribute('aria-label', 'Tour of this page');
   tourCard.hidden = true;
-  tourCard.innerHTML =
+  setHtml(tourCard,
     '<div class="tour-head"><span class="vl-label" id="tourRegion"></span><span class="vl-annot" id="tourCount"></span></div>' +
     '<p class="vl-tour-text" id="tourWhat"></p><p class="tour-now" id="tourNow" aria-live="polite"></p>' +
     '<div class="vl-tour-nav"><button class="vl-tool-chip" id="tourPrev" type="button">back</button>' +
     '<button class="vl-tool-chip" id="tourNext" type="button">next</button>' +
-    '<button class="vl-tool-chip vl-tour-end" id="tourEnd" type="button">end</button></div>';
+    '<button class="vl-tool-chip vl-tour-end" id="tourEnd" type="button">end</button></div>');
   document.body.appendChild(tourFrame);
   document.body.appendChild(tourCard);
   let tourAt = -1;
@@ -6531,15 +6559,20 @@ function start() {
     tourAt = -1;
     tourFrame.hidden = true;
     tourCard.hidden = true;
-    tourBtn.setAttribute('aria-pressed', 'false');
-    tourBtn.className = chip(false);
-    tourBtn.focus();
+    if (tourBtn) {
+      tourBtn.setAttribute('aria-pressed', 'false');
+      tourBtn.className = chip(false);
+      tourBtn.focus();
+    }
   }
   function nextStop() {
     if (tourAt === TOUR.length - 1) endTour();
     else showStop(tourAt + 1);
   }
-  if (TOUR.length) {
+  let tourWired = false;
+  function wireTour() {
+    if (!TOUR.length || !tourBtn || tourWired) return;
+    tourWired = true;
     tourBtn.setAttribute('aria-pressed', 'false');
     tourBtn.addEventListener('click', function () {
       if (tourAt >= 0) return endTour();
@@ -6558,6 +6591,7 @@ function start() {
     window.addEventListener('scroll', placeTour, true);
     new ResizeObserver(placeTour).observe($('root'));
   }
+  wireTour();
 
   window.addEventListener('keydown', function (e) {
     /* Spent already: Vellum's tabs take the arrow keys when one has focus. */
@@ -6580,10 +6614,189 @@ function start() {
     if (e.key === 'ArrowLeft') step(-1);
   });
 
+  function getHostState() {
+    const maxMove = Math.max(0, S.states.length - 1);
+    const runObj = SHEET.presets[S.run];
+    return {
+      graphId: SHEET.id,
+      runIndex: S.run,
+      runName: runObj ? runObj.name : '',
+      move: S.at,
+      maxMove,
+      tab: S.tab,
+      view: S.tree ? 'tree' : 'plan',
+      layer: S.layer ?? null,
+      tourAt,
+      tourLength: TOUR.length,
+    };
+  }
+
+  function setHostState(next) {
+    if (!next || typeof next !== 'object') return;
+    hydrating = true;
+    try {
+      stopPlaying();
+      let graphChanged = false;
+      if (typeof next.graphId === 'string') {
+        const gi = PROG.graphs.findIndex(g => g.id === next.graphId);
+        if (gi >= 0 && gi !== sheetAt) {
+          useSheet(gi);
+          fillRunPicker();
+          graphChanged = true;
+        }
+      }
+      if (typeof next.runName === 'string') {
+        const ri = SHEET.presets.findIndex(p => p.name === next.runName);
+        if (ri >= 0 && ri !== S.run) {
+          S.run = ri;
+          S.states = G.fold(SHEET, SHEET.presets[S.run].trace);
+        }
+      } else if (Number.isInteger(next.runIndex) && next.runIndex >= 0 && next.runIndex < SHEET.presets.length && next.runIndex !== S.run) {
+        S.run = next.runIndex;
+        S.states = G.fold(SHEET, SHEET.presets[S.run].trace);
+      }
+      if (Number.isInteger(next.move)) {
+        const clamped = Math.max(0, Math.min(S.states.length - 1, next.move));
+        jumpTo(clamped);
+      }
+      if (next.tab === 'source' || next.tab === 'files' || next.tab === 'contract') {
+        S.tab = next.tab;
+      }
+      if (next.view === 'plan' || next.view === 'tree') {
+        S.tree = next.view === 'tree';
+      }
+      if (next.layer === null || next.layer === '') {
+        S.layer = '';
+      } else if (typeof next.layer === 'string' && layerNames.includes(next.layer)) {
+        S.layer = next.layer;
+      }
+      if (Number.isInteger(next.tourAt)) {
+        if (next.tourAt < 0) {
+          endTour();
+        } else if (TOUR.length) {
+          if (!tourFrom) tourFrom = { tab: S.tab, tree: S.tree, layer: S.layer };
+          if (tourBtn) {
+            tourBtn.setAttribute('aria-pressed', 'true');
+            tourBtn.className = chip(true);
+          }
+          showStop(next.tourAt);
+        }
+      }
+      syncControls();
+      render();
+      if (graphChanged) $('zoomFit').click();
+    } finally {
+      hydrating = false;
+    }
+  }
+
+  function applyReload(arg) {
+    const nextRaw = arg && arg.data && Array.isArray(arg.data.graphs) ? arg.data : arg;
+    if (!nextRaw || typeof nextRaw !== 'object') return;
+    const nextProg = G.hardenKeys(nextRaw);
+    const nextRefusals = holdToGraph(nextProg);
+    if (nextRefusals.length) return;
+    const prev = getHostState();
+    hydrating = true;
+    try {
+      stopPlaying();
+      endTour();
+      __currentProg = nextProg;
+      PROG = nextProg;
+      layerNames = Object.keys(PROG.layers || {});
+      CUTS = G.cutEdges(PROG);
+      rebuildCutIndex();
+      TAG_KINDS = G.failureKinds(PROG);
+      SHEETS = PROG.graphs.map(function () { return null; });
+      TOUR = G.tourStops(PROG);
+      if (sheetPicker) {
+        sheetPicker.textContent = '';
+        PROG.graphs.forEach(function (g, idx) {
+          const o = document.createElement('option');
+          o.value = String(idx);
+          o.textContent = g.title;
+          sheetPicker.appendChild(o);
+        });
+      }
+      const gi = PROG.graphs.findIndex(g => g.id === prev.graphId);
+      useSheet(gi >= 0 ? gi : 0);
+      let ri = SHEET.presets.findIndex(p => p.name === prev.runName);
+      if (ri < 0 && Number.isInteger(prev.runIndex) && prev.runIndex >= 0 && prev.runIndex < SHEET.presets.length) {
+        ri = prev.runIndex;
+      }
+      if (ri >= 0 && ri !== S.run) {
+        S.run = ri;
+        S.states = G.fold(SHEET, SHEET.presets[S.run].trace);
+      }
+      if (Number.isInteger(prev.move)) {
+        jumpTo(Math.max(0, Math.min(S.states.length - 1, prev.move)));
+      }
+      if (prev.tab === 'source' || prev.tab === 'files' || prev.tab === 'contract') S.tab = prev.tab;
+      if (prev.view === 'tree') S.tree = true;
+      if (prev.layer && layerNames.includes(prev.layer)) S.layer = prev.layer;
+      rebuildLayers();
+      fillRunPicker();
+      wireTour();
+      syncControls();
+      render();
+      $('zoomFit').click();
+    } finally {
+      hydrating = false;
+    }
+  }
+
+  function mountHostedSend() {
+    if (!window.pageLink?.on) return;
+    const headEnd = document.querySelector('.head-end');
+    if (!headEnd || headEnd.querySelector('[data-send]')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'gt-send-wrap';
+    const noteEl = document.createElement('input');
+    noteEl.type = 'text';
+    noteEl.className = 'vl-input gt-send-note';
+    noteEl.placeholder = 'Note for agent (optional)';
+    noteEl.setAttribute('aria-label', 'Note for agent');
+    noteEl.setAttribute('data-send-note', '');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vl-tool-chip vl-tool-chip--on';
+    btn.setAttribute('data-send', '');
+    btn.textContent = 'Send view to agent';
+    const statusEl = document.createElement('span');
+    statusEl.className = 'vl-field-note';
+    statusEl.setAttribute('aria-live', 'polite');
+    btn.addEventListener('click', async function () {
+      const st = getHostState();
+      const activeNodeId = S?.open ?? null;
+      const note = noteEl.value.trim();
+      const summary = `Groundtrack view: ${PROG.title} — graph "${st.graphId}", run "${st.runName}" (${st.runIndex}), move ${st.move}/${st.maxMove}, view ${st.view}, tab ${st.tab}${st.layer ? `, layer ${st.layer}` : ''}${activeNodeId ? `, node ${activeNodeId}` : ''}${note ? `\nNote: ${note}` : ''}`;
+      const payload = { kind: 'groundtrack', state: st, activeNodeId, note };
+      const res = await window.pageLink.send(summary, payload);
+      if (res === true || (res && typeof res === 'object' && res.ok)) {
+        statusEl.textContent = 'Sent.';
+      } else {
+        statusEl.textContent = 'Could not send right now.';
+      }
+    });
+    wrap.appendChild(noteEl);
+    wrap.appendChild(btn);
+    wrap.appendChild(statusEl);
+    headEnd.insertBefore(wrap, tourBtn || $('schemeToggle'));
+  }
+
+  window.__skillPageHost = {
+    getState: getHostState,
+    setState: setHostState,
+    onReload: applyReload,
+    onHydrateState: setHostState,
+  };
+
+  mountHostedSend();
   fillRunPicker();
   syncControls();
   render();
   $('zoomFit').click();
+  bootDone = true;
 }
 </script>
 </body>

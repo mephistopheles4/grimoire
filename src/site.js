@@ -5,6 +5,7 @@ import headChef from './marks/head-chef.svg?raw';
 import contract from './marks/contract.svg?raw';
 import eagleEye from './marks/eagle-eye.svg?raw';
 import groundtrack from './marks/groundtrack.svg?raw';
+import oracle from './marks/oracle.svg?raw';
 
 export const GITHUB = 'https://github.com/mephistopheles4/grimoire';
 export const BLOB = `${GITHUB}/blob/main/`;
@@ -12,11 +13,12 @@ export const BLOB = `${GITHUB}/blob/main/`;
 /** A path inside the site, with the base in front: url('install/') is /install/. */
 export const url = (path = '') => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 
-export const MARKS = { grimoire, incantation, 'head-chef': headChef, contract, 'eagle-eye': eagleEye, groundtrack };
+export const MARKS = { grimoire, incantation, 'head-chef': headChef, contract, 'eagle-eye': eagleEye, groundtrack, oracle };
 
 /**
  * One install per host. `get` is what that install gives: [thing, YES | NO | CHECK].
- * The commands are the ones in grimoire's README; the install page repeats them.
+ * The commands are the ones in the latest release's README; the install page repeats them.
+ * Antigravity has no marketplace to ask, so its command names the release.
  */
 export const HOSTS = [
   {
@@ -24,7 +26,7 @@ export const HOSTS = [
     name: 'Claude Code',
     commands: ['claude plugin marketplace add mephistopheles4/grimoire', 'claude plugin install grimoire@mephistopheles4'],
     get: [
-      ['The five skills', 'YES'],
+      ['The six skills', 'YES'],
       ['The Brigade pane and /brigade', 'YES'],
       ["incantation's mic band", 'YES'],
       ['head-chef needs node 24 on your PATH', 'CHECK'],
@@ -36,7 +38,7 @@ export const HOSTS = [
     commands: ['codex plugin marketplace add mephistopheles4/grimoire', 'codex plugin add grimoire@mephistopheles4'],
     after: 'Then restart the Codex app.',
     get: [
-      ['The five skills', 'YES'],
+      ['The six skills', 'YES'],
       ['The Brigade panel, in the app', 'YES'],
       ['Voice, in the app, with $incantation', 'YES'],
       ['node 24 on the app’s PATH', 'CHECK'],
@@ -45,9 +47,9 @@ export const HOSTS = [
   {
     id: 'antigravity',
     name: 'Antigravity',
-    commands: ['agy plugin install https://github.com/mephistopheles4/grimoire'],
+    commands: ['agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.319.0'],
     get: [
-      ['The five skills', 'YES'],
+      ['The six skills', 'YES'],
       ['The Brigade panel, in the app', 'YES'],
       ['Voice, in the app, with /incantation', 'YES'],
       ['node 24 on your PATH', 'CHECK'],
@@ -59,7 +61,7 @@ export const HOSTS = [
     commands: ['npx skills@latest add mephistopheles4/grimoire'],
     after: 'Cursor, Gemini CLI, Copilot, Windsurf, Zed, opencode and about seventy more.',
     get: [
-      ['The five skill folders', 'YES'],
+      ['The six skill folders', 'YES'],
       ['The Brigade pane', 'NO'],
       ["incantation's mic band", 'NO'],
     ],
@@ -81,7 +83,7 @@ export const EXAMPLES = {
 export const gallery = name => url(`gallery/${name}`);
 
 /**
- * The five skills, in plate order: the order main's README lists them in. `plate` is the picture on the home page and at the top of the skill's page;
+ * The six skills, in plate order: the order of the marks at the top of main's README. `plate` is the picture on the home page and at the top of the skill's page;
  * `sheet` is a drawing that explains the page the skill makes.
  * `kind` says honestly what a picture is: a live page, a drawing of one, or a card.
  */
@@ -90,13 +92,13 @@ export const SKILLS = [
     slug: 'incantation',
     say: 'A familiar at your shoulder. Think out loud together.',
     plate: { src: 'plates/incantation-timeline.svg', w: 1600, h: 1040, kind: 'drawing', alt: 'One voice turn as a timeline: the mic hears you, local models transcribe, Claude answers, a local voice speaks it' },
-    plateText: 'You talk with your session. It says a change back before it makes one and acts on your yes.',
+    plateText: 'You talk with your session. It says a change back first, and waits for your yes unless the act is easy to undo.',
   },
   {
     slug: 'head-chef',
     say: 'Lead the sessions; let them do the work.',
     plate: { src: 'plates/head-chef-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The head-chef card: lead the sessions; let them do the work' },
-    plateText: 'One Claude Desktop session leads. It starts the others, relays between them, and cleans up on your yes. The Brigade pane shows them all.',
+    plateText: 'One chat leads. It starts the other sessions, relays between them and cleans up, and you set how far it may go without asking. The Brigade pane shows them all.',
   },
   {
     slug: 'contract',
@@ -119,10 +121,16 @@ export const SKILLS = [
     plateText: 'A pull request, stepped through: what calls what, what each part hands back, and where it can break.',
     sheet: { src: 'plates/groundtrack-sheet.svg', w: 1600, h: 2394, alt: 'A drawing of the groundtrack page on the greet example, each region numbered in a parts list, with the rail, the files tab, the contract tab, the tree and the tests layer drawn as separate views' },
     sheetText: 'The page on the worked example, every region numbered, and every pane it hides until you click.',
-  }
+  },
+  {
+    slug: 'oracle',
+    say: 'A calm place to hold the big picture.',
+    plate: { src: 'plates/oracle-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The oracle card: a calm place to hold the big picture' },
+    plateText: 'A quiet chat for stepping back. It reads the tracker and the open pull requests, and helps you decide what comes next.',
+  },
 ];
 
-export const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
+export const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
 export const NAV = [
   { href: url('install/'), name: 'Install', keep: true },
