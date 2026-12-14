@@ -10990,7 +10990,7 @@ test("601 C1, C3, C4: log_decision's description keeps both waiting sentences fr
   expect(rule).toContain(
     "At Auto and Turbo follow the owner's user-level instructions file and the autonomy levels it names. At Auto, a checkpoint the file says is your own pick is yours: log it with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. A call the file says waits for the owner's word, or reserves for the owner without saying it is your pick, waits, as a waiting entry and a to-do, and so do cleanup, a fresh session a context figure prompts, doing a member's blocked act yourself, what the skill never lifts, every act on GitHub the skill says needs the owner's yes (a merge or close included), an accepted risk that touches a secret or personal data, and an edit to a threat model's scope or classes, whatever the file says. At Turbo, inside the goal, ",
   )
-  expect(rule).toContain('A call outside the goal follows level 2')
+  expect(rule).toContain('A call outside the goal follows Auto')
 })
 
 test('C14: a mode command that fails inside answers one fixed line, holding nothing typed', async ($, on) => {
