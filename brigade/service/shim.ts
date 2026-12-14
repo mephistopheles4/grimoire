@@ -87,9 +87,10 @@ function proofHolds(secret: string, nonce: unknown, mac: unknown): boolean {
   return timingSafeEqual(Buffer.from(mac, 'hex'), expected)
 }
 
-// A launcher starts the service and exits at once, so the service is nobody's
+// A launcher starts the service and exits, so the service is nobody's
 // child: a harness that ends a session by killing its process tree does not
-// reach it. `detached` alone does not give that on Windows. The service's working
+// reach it. `detached` alone does not give that on Windows, where the launcher also
+// takes the service out of the app's job (./start-apart.ts). The service's working
 // folder is its own, because a process holds its working folder open there and
 // the shim's may be a worktree.
 function launch(place: Place, main: string): void {
