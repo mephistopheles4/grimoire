@@ -40,7 +40,7 @@ export function errorsOf({ stderr }: ChildProcess): <T>(problem: T) => T {
 export type Running = { pid: number; startedAt: number; program: string }
 
 /** Whether the system says that nothing runs under this id. */
-function isGone(pid: number): boolean {
+export function isGone(pid: number): boolean {
   try {
     process.kill(pid, 0)
   } catch (problem) {
