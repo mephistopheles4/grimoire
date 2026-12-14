@@ -187,7 +187,7 @@ On macOS and Linux ([ADR 0086](../adr/0086-off-windows-the-phone-room-holds-to-o
 - For up to 30 seconds the room can listen on a network that gives the same address on the same interface with no sleep between.
 - A VPN or a second network that sets a route inside the home range could let a device there get an answer. It still needs the join code.
 - On a Mac whose firewall asked, Node stays allowed after multiplayer is off, for every Node program, until it is taken out by hand. The line about the firewall says what it allows.
-- A device on the network can keep the room closed: with a forged router answer, with a forged time that looks like a sleep, or by taking up its connections. It gets no voice, line or code by that.
+- A device on the network can keep the room closed: with a forged router answer, or with a forged time that looks like a sleep. It gets no voice, line or code by that.
 - A Claude Code chat's model provider gets the join address and the names of who joined, as on Windows, and now the reason `moved`, which says that the computer is away from the network the room was turned on for.
 
 ## Scope
