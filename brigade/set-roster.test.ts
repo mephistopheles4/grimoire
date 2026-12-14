@@ -11971,6 +11971,25 @@ for (const [label, change, rule] of QUEUED) {
   })
 }
 
+test("a start whose call ran out of time while it waited its turn is answered by the engine's .catch, and starts nothing when its turn comes", async ($, on) => {
+  // The stop's own .catch has no test: the engine counts no time spent in a call of its own, and a stop waits on nothing else.
+  const { w, starts } = await startWorld(on, $)
+  // The first start is held at the host rule, so the second waits in the queue until its budget runs out.
+  let release = () => {}
+  w.holdHost = new Promise<void>(res => (release = res))
+  const osAsked = w.osAsked
+  const first = startTool($, { name: 'one' })
+  const second = startTool($, { name: 'two' })
+  await settleUntil(() => w.osAsked > osAsked)
+  expect((await second).text).toBe('start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.')
+  w.holdHost = undefined
+  release()
+  await first
+  // The third start has its turn after the second, so by its answer the second had its turn too.
+  expect((await startTool($, { name: 'three' })).ok).toBe(true)
+  expect([w.asked, starts()]).toEqual([['one', 'three'], 2])
+})
+
 test('543 C6: a .git at the root of the disk above the checkout refuses it, as one in any other folder above', async ($, on) => {
   const { w, runs } = await startWorld(on, $)
   w.dirs(`${ON_WINDOWS ? 'C:' : ''}${SEP}.git`)

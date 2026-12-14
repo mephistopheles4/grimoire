@@ -11,6 +11,7 @@ import {
   homeOf,
   joinPending,
   listenScript,
+  MAX_TRIES,
   nudgeScript,
   onlyProgress,
   registerRelay,
@@ -18,11 +19,13 @@ import {
   relayText,
   relayTurnStart,
   resetRelay,
+  RETRY_MS,
   runsStart,
   statusFile,
   stepWords,
   worthATurn,
 } from '../brigade/voice-relay.ts';
+import { until } from '../brigade/service/wait.mjs';
 import { stepWords as scriptStepWords } from '../skills/incantation/scripts/nudge.mjs';
 
 test('a heard turn is relayed under the label, timing dropped, plays kept', () => {
@@ -213,7 +216,8 @@ test('claim 3: a call is named by its description where it has one, else by its 
 
 // --- what the relay does with heard speech, and how it runs a program ---
 //
-// Run on an engine of the test's own, which records every call the relay makes, whatever its name.
+// Run on an engine of the test's own, which records every call the relay makes, whatever its name. It does not see a
+// write through `node:fs`.
 
 const ROOT = process.platform === 'win32' ? 'C:\\plugins\\grimoire' : '/plugins/grimoire';
 const SID = 'a1b2c3d4-0000-4000-8000-000000000000';
@@ -247,7 +251,7 @@ function engine() {
     return call === 'process.spawn' || call === 'clock.after' ? answer : Promise.resolve(answer);
   } });
   const $ = new Proxy({}, { get: (_, of) => (of === 'plugin' ? { root: ROOT, name: 'grimoire' } : group(of)) });
-  return { $, calls, timers, say: pieces => (said.push(pieces), wake(), settle()) };
+  return { $, answers, calls, timers, say: pieces => (said.push(pieces), wake(), settle()) };
 }
 const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(done => setImmediate(done)); };
 const out = text => ({ stream: 'stdout', text });
@@ -287,6 +291,28 @@ test('heard speech goes into the conversation and to the voice page alone: no fi
   const known = ['clock.now', 'env.get', 'mcp.call', 'mcp.connect', 'process.spawn', 'prompt.submit', 'session.id', 'state.get', 'state.set'];
   assert.deepEqual(calls.map(c => c.call).filter(call => !known.includes(call)), []);
   assert.deepEqual(printed, []);
+});
+
+test('heard speech the session refuses until it is dropped is given to nothing else, and the next delivery says how many were dropped', async t => {
+  const { answers, calls, printed, say } = await bound(t);
+  let refusals = 0;
+  // Each wait for the next try takes one turn of the event loop; any other wait never ends.
+  answers['clock.sleep'] = ms => new Promise(done => { if (ms === RETRY_MS) setImmediate(done); });
+  answers['prompt.submit'] = () => (refusals++, { drop: true });
+  await say([out('Heard: "a private thing"\nplays 0\n')]);
+  await until(() => refusals >= MAX_TRIES, 'every try of the batch');
+  await settle();
+  assert.equal(refusals, MAX_TRIES);
+  assert.deepEqual([...new Set(calls.filter(c => JSON.stringify(c.given).includes('private')).map(c => c.call))], ['prompt.submit']);
+  assert.deepEqual(printed, []);
+  // What was dropped is kept nowhere: the next delivery gives the number alone.
+  calls.length = 0;
+  answers['prompt.submit'] = () => ({});
+  await say([out('Heard: "the next thing"\nplays 0\n')]);
+  const sent = calls.filter(c => c.call === 'prompt.submit').map(c => c.given[0].text).join('\n');
+  assert.match(sent, /dropped 1/);
+  assert.match(sent, /the next thing/);
+  assert.doesNotMatch(JSON.stringify(calls), /private/);
 });
 
 test('the wait, the nudge and the progress line are each node by its name, with no shell', async t => {

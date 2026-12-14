@@ -22,8 +22,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -294,9 +294,11 @@ test('the guard catches an upper limit on elapsed time and a short deadline, and
 
 // --- rule 6: a test runs the code, it does not read it (GRIM-492) ---
 //
-// The scan finds a read, through `readFile`, `readFileSync` or a helper of the file's own around one, whose path names a
-// shipped code file in its own text or in a constant it uses. It does not see a path that came from a list of a
-// folder, nor a search over a page built from our source: CONTRIBUTING.md's rule holds for those all the same.
+// The scan finds a read, through `readFile`, `readFileSync`, `createReadStream` or a helper around one, in the file or in
+// the tests/ helpers it imports, whose path names a shipped code file: in its own text, or in a constant, a loop or a list's
+// callback that leads to it. It does not see a path that came from a list of a folder or as a function's argument, a path in a
+// `${...}`, a read by another program, nor a search over a page built from our source: CONTRIBUTING.md's rule holds for those
+// all the same.
 
 const TEXT_ALONE = 'only the text shows the rule';
 const TWO_COPIES = 'two copies of one thing agree';
@@ -321,23 +323,34 @@ const READS_SOURCE = {
   'tests/agent-check-guard.test.mjs': { 'scripts/agent-check-guard.mjs': NAMES },
   'tests/brigade-panel.test.mjs': { 'brigade/panel/panel.css': PAGE },
   'tests/brigade-test-kit.test.mjs': { 'brigade/test-kit.ts': TEXT_ALONE },
+  'tests/check-format.test.mjs': { 'skills/eagle-eye/render.mjs': RUN },
   'tests/contract-interview.test.mjs': { 'scripts/practice.mjs': TWO_COPIES },
-  'tests/contract-page.test.mjs': { 'skills/contract/assets/template.html': TEXT_ALONE },
+  'tests/contract-page.test.mjs': {
+    'skills/contract/assets/template.html': TEXT_ALONE,
+    'skills/contract/assets/vellum.behaviours.js': TWO_COPIES,
+    'skills/contract/assets/vellum.bundle.css': TWO_COPIES,
+  },
   'tests/groundtrack-render.test.mjs': {
     'skills/contract/assets/template.html': TWO_COPIES,
     'skills/contract/assets/vellum.behaviours.js': TWO_COPIES,
     'skills/eagle-eye/assets/vellum.behaviours.js': TWO_COPIES,
     'skills/groundtrack/assets/template.html': TEXT_ALONE,
     'skills/groundtrack/assets/vellum.behaviours.js': TWO_COPIES,
+    'skills/groundtrack/assets/vellum.bundle.css': TWO_COPIES,
     'skills/groundtrack/scripts/groundtrack.js': TEXT_ALONE,
   },
   'tests/incantation-page.test.mjs': { 'brigade/voice/qr.js': RUN },
-  'tests/refusal-next.test.mjs': { 'brigade/register.tsx': TEXT_ALONE },
+  'tests/practice.test.mjs': { 'scripts/practice.mjs': RUN },
+  'tests/refusal-next.test.mjs': { 'brigade/register.tsx': TEXT_ALONE, 'brigade/warning.tsx': TEXT_ALONE },
   'tests/registry.test.mjs': { 'skills/groundtrack/scripts/groundtrack.js': RUN },
+  'tests/render.test.mjs': {
+    'skills/eagle-eye/assets/vellum.behaviours.js': TWO_COPIES,
+    'skills/eagle-eye/assets/vellum.bundle.css': TWO_COPIES,
+  },
   'tests/skillspector-scan.test.mjs': { 'skills/eagle-eye/audit.mjs': RUN },
 };
 
-const CODE_FILE = /\.(?:ts|tsx|mjs|js|css|html)$/;
+const CODE_FILE = /\.(?:ts|tsx|mjs|cjs|js|css|html|py|ps1|sh)$/;
 const NOT_SHIPPED = /^(?:tests|video)\/|(?:^|\/)node_modules\/|\.test\.|(?:^|\/)(?:fake-[^/]*|stand-in\.mjs)$/;
 
 /** Every shipped code file, by its path in the repository. */
@@ -362,26 +375,76 @@ function closeOf(code, from) {
   return code.length;
 }
 
-/** The shipped files that a test file's text reads, in order of their names. */
-function sourceReads(rel, raw, shipped) {
-  const text = raw.replace(/\r\n/g, '\n');
-  const code = stripStringsAndComments(text);
-  // A helper around a read is a read: `const read = path => readFileSync(join(root, path), 'utf8')`.
-  const helpers = [...code.matchAll(/\b(?:const|let|function)\s+([A-Za-z_$][\w$]*)\s*(?:=\s*(?:async\s*)?(?:\([^()\n]*\)|[\w$]+)\s*=>|\([^()\n]*\)\s*\{)[^\n]*(?:\n[^\n}]*)?\breadFile(?:Sync)?\s*\(/g)].map(([, name]) => name.replaceAll('$', '\\$'));
-  const kept = new Map([...code.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*/g)].map(found => {
+/** The start of the bracket that `to` closes. */
+function openOf(code, to) {
+  let depth = 0;
+  for (let i = to; i >= 0; i--) {
+    if (')]}'.includes(code[i])) depth++;
+    if ('([{'.includes(code[i]) && --depth === 0) return i;
+  }
+  return 0;
+}
+
+/** Each name a file gives a value, with where it is given and the text of that value: a `const` or a `let`, a loop over a list, a list's callback. */
+function valuesIn(code) {
+  const values = [];
+  const give = (pattern, at, span) => {
+    for (const [name] of pattern.matchAll(/[A-Za-z_$][\w$]*/g)) values.push({ name, at, span });
+  };
+  for (const found of code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*|[[{][^=;]*?[\]}])\s*(?:=(?![=>])|\bof\b)\s*/g)) {
     const from = found.index + found[0].length;
     let to = from;
-    for (; to < code.length && !';\n'.includes(code[to]); to++) if ('([{'.includes(code[to])) to = closeOf(code, to);
-    return [found[1], [from, to]];
-  }));
-  const namesIn = ([from, to], isOwn = true) => [
+    for (; to < code.length && !';\n)'.includes(code[to]); to++) if ('([{'.includes(code[to])) to = closeOf(code, to);
+    give(found[1], found.index, [from, to]);
+  }
+  for (const found of code.matchAll(/([\]\w$])\s*\.(?:map|flatMap|forEach|filter|some|every|find)\(\s*(?:async\s*)?(?:([A-Za-z_$][\w$]*)|\(([^()]*)\))\s*=>/g)) {
+    const from = found[1] === ']' ? openOf(code, found.index) : found.index - code.slice(0, found.index).match(/[\w$]*$/)[0].length;
+    give(found[2] ?? found[3], found.index, [from, found.index + 1]);
+  }
+  return values;
+}
+
+const NO_PATH = /\b(?:require|import|run|spawn\w*)\s*\(|^(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>/;
+const OWN_FOLDER = /\b(?:mkdtemp|mkdtempSync|shortTmp|tmpdir)\b/;
+
+/** The test helpers that a test file imports, as text. */
+function helpersOf(rel, raw) {
+  const from = [...raw.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'(\.[^']+)'/gm)].map(([, path]) => posix.join(posix.dirname(rel), path));
+  return from.filter(path => path.startsWith('tests/') && existsSync(join(ROOT, path))).map(path => readFileSync(join(ROOT, path), 'utf8')).join('\n');
+}
+
+/** The shipped files that a test file's text reads, in order of their names. `beside` is the text of the helpers it imports. */
+function sourceReads(rel, raw, shipped, beside = '') {
+  const given = `${beside.replace(/\r\n/g, '\n')}\n`;
+  const text = given + raw.replace(/\r\n/g, '\n');
+  const code = stripStringsAndComments(text);
+  const plain = name => name.replaceAll('$', '\\$');
+  const reads = ['readFile', 'readFileSync', 'createReadStream', ...[...code.matchAll(/\b(?:readFile|readFileSync|createReadStream)\s*(?:as|:)\s*([A-Za-z_$][\w$]*)/g)].map(([, name]) => plain(name))];
+  // A helper around a read is a read: `const read = path => readFileSync(join(root, path), 'utf8')`.
+  const helpers = [...code.matchAll(new RegExp(String.raw`\b(?:const|let|function)\s+([A-Za-z_$][\w$]*)\s*(?:=\s*(?:async\s*)?(?:\([^()\n]*\)|[\w$]+)\s*=>|\([^()\n]*\)\s*\{)[^\n]*(?:\n[^\n}]*)?\b(?:${reads.join('|')})\s*\(`, 'g'))].map(([, name]) => plain(name));
+  const values = valuesIn(code);
+  // The value a name has at a place is the last one given before it.
+  const valueOf = (name, at) => values.filter(one => one.name === name && one.at < at).sort((a, b) => b.at - a.at)[0];
+  const namesIn = ([from, to], seen = new Set()) => [
     ...[...text.slice(from, to).matchAll(/(['"`])([^'"`\n]*)\1/g)].filter(found => "'\"`".includes(code[from + found.index])).map(([, , name]) => name),
-    ...(isOwn ? [...code.slice(from, to).matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)].flatMap(([name]) => (kept.has(name) ? namesIn(kept.get(name), false) : [])) : []),
+    ...[...code.slice(from, to).matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)].flatMap(({ 0: name, index }) => {
+      const value = valueOf(name, from + index);
+      // A function is no path, nor is what a module or a run gives.
+      if (value === undefined || seen.has(value) || NO_PATH.test(code.slice(...value.span))) return [];
+      // A path in a folder the test made names no shipped file.
+      if (OWN_FOLDER.test(code.slice(...value.span))) return [null];
+      const names = namesIn(value.span, new Set([...seen, value]));
+      // A path that only starts at a file, such as `join(dirname(script), 'a.css')`, reads another one.
+      const isStart = /\bdirname\(\s*$/.test(code.slice(0, from + index)) || /^\s*,\s*'\.\.'/.test(text.slice(from + index + name.length));
+      return isStart ? names.filter(one => one === null || !CODE_FILE.test(one)) : names;
+    }),
   ];
   const found = new Set();
-  for (const call of code.matchAll(new RegExp(`(?<![\\w$])(?:readFile|readFileSync${helpers.map(name => `|${name}`).join('')})\\s*\\(`, 'g'))) {
+  for (const call of code.matchAll(new RegExp(`(?<![\\w$])(?:${[...reads, ...helpers].join('|')})\\s*\\(`, 'g'))) {
+    if (call.index < given.length) continue;
     const open = call.index + call[0].length - 1;
     const names = namesIn([open + 1, closeOf(code, open)]);
+    if (names.includes(null)) continue;
     for (const name of names.filter(one => CODE_FILE.test(one))) {
       // The folders named beside the file tell which of two files with one name it is.
       const folders = names.flatMap(one => one.split('/')).filter(part => /^[\w-]+$/.test(part) && part !== 'utf8');
@@ -389,8 +452,8 @@ function sourceReads(rel, raw, shipped) {
       const same = shipped.filter(file => file === tail || file.endsWith(`/${tail}`));
       const named = file => folders.filter(part => file.split('/').includes(part)).length;
       const best = Math.max(0, ...same.map(named));
-      const beside = same.filter(file => file === `${rel.slice(0, rel.lastIndexOf('/'))}/${tail}`);
-      for (const file of best > 0 ? same.filter(one => named(one) === best) : beside.length > 0 ? beside : same) found.add(file);
+      const near = same.filter(file => file === `${rel.slice(0, rel.lastIndexOf('/'))}/${tail}`);
+      for (const file of best > 0 ? same.filter(one => named(one) === best) : near.length > 0 ? near : same) found.add(file);
     }
   }
   return [...found].sort();
@@ -399,7 +462,7 @@ function sourceReads(rel, raw, shipped) {
 test('no test reads shipped code as text, but for the pairs the owner named (GRIM-492)', () => {
   const shipped = shippedCode();
   const files = [...collectTestFiles(join(ROOT, 'tests')), ...collectTestFiles(join(ROOT, 'brigade'))];
-  const found = new Map(files.map(({ rel, full }) => [rel, sourceReads(rel, readFileSync(full, 'utf8'), shipped)]));
+  const found = new Map(files.map(({ rel, full }) => [rel, sourceReads(rel, readFileSync(full, 'utf8'), shipped, helpersOf(rel, readFileSync(full, 'utf8')))]));
   const isNamed = (rel, file) => Object.hasOwn(READS_SOURCE[rel] ?? {}, file);
   const fresh = [...found].flatMap(([rel, read]) => read.filter(file => !isNamed(rel, file)).map(file => `${rel} reads ${file}`));
   assert.deepEqual(fresh, [], `A test reads our own code as text:\n  - ${fresh.join('\n  - ')}\n\nNEXT: Run the code and check what comes of it; where the engine's kit can't reach it, move the choice into a function that takes the calls as arguments (CONTRIBUTING.md, "Test what the code does"). If only the text can show the rule, ask the owner for a yes to this pair by name before you add it to READS_SOURCE.`);
@@ -408,7 +471,7 @@ test('no test reads shipped code as text, but for the pairs the owner named (GRI
 });
 
 test('the guard finds a read of shipped code however its path is written, and lets a made-up file and a name in text by (GRIM-492)', () => {
-  const shipped = ['brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html'];
+  const shipped = ['brigade/register.tsx', 'brigade/panel/panel.js', 'skills/one/assets/template.html', 'skills/two/assets/template.html', 'skills/one/scripts/stt.py'];
   const caught = {
     'a path in one piece': ["readFileSync('brigade/register.tsx', 'utf8')", 'brigade/register.tsx'],
     'a URL': ["const text = readFileSync(new URL('../brigade/register.tsx', import.meta.url), 'utf8');", 'brigade/register.tsx'],
@@ -416,11 +479,23 @@ test('the guard finds a read of shipped code however its path is written, and le
     'a constant': ["const FILE = join(root, 'brigade', 'panel', 'panel.js');\nconst text = readFileSync(FILE, 'utf8');", 'brigade/panel/panel.js'],
     'a helper of its own': ["const read = name => readFileSync(new URL(`../brigade/panel/${name}`, import.meta.url), 'utf8');\nassert.match(read('panel.js'), /x/);", 'brigade/panel/panel.js'],
     'a promise': ["await readFile('../brigade/panel/panel.js')", 'brigade/panel/panel.js'],
+    'a loop over a list': ["for (const file of ['brigade/register.tsx']) readFileSync(join(root, file), 'utf8');", 'brigade/register.tsx'],
+    "a list's callback": ["['brigade/register.tsx'].map(file => readFileSync(join(root, file), 'utf8'));", 'brigade/register.tsx'],
+    'a list kept in a name': ["const FILES = ['brigade/register.tsx'];\nFILES.forEach((file, n) => readFileSync(file));", 'brigade/register.tsx'],
+    'a let': ["let file = 'brigade/register.tsx';\nreadFileSync(file);", 'brigade/register.tsx'],
+    'constants three deep': ["const a = join(root, 'skills', 'two');\nconst b = join(a, 'assets');\nconst c = join(b, 'template.html');\nreadFileSync(c);", 'skills/two/assets/template.html'],
+    'a read under another name': ["import { readFileSync as load } from 'node:fs';\nload('brigade/register.tsx');", 'brigade/register.tsx'],
+    'a stream': ["createReadStream('brigade/register.tsx')", 'brigade/register.tsx'],
+    'a Python file': ["readFileSync('skills/one/scripts/stt.py')", 'skills/one/scripts/stt.py'],
     'a reason beside it': ["// wall-clock: allowed\nreadFileSync('brigade/register.tsx') // the owner said yes", 'brigade/register.tsx'],
   };
   for (const [what, [code, file]] of Object.entries(caught)) assert.deepEqual(sourceReads('tests/a.test.mjs', code, shipped), [file], what);
+  assert.deepEqual(sourceReads('tests/a.test.mjs', "read('brigade/register.tsx');", shipped, "export const read = file => readFileSync(join(root, file), 'utf8');"), ['brigade/register.tsx'], 'a helper it imports');
   const passed = {
     'a file of its own': "readFileSync(join(work, 'a.ts'), 'utf8')",
+    'a page in a folder it made': "const work = mkdtempSync(join(tmpdir(), 'x-'));\nconst out = join(work, 'panel.js');\nreadFileSync(out, 'utf8');",
+    'a name given to another file later': "const file = 'a.json';\nreadFileSync(file);\nconst other = 'brigade/register.tsx';",
+    'a script whose folder starts the path': "const script = 'brigade/register.tsx';\nreadFileSync(join(dirname(script), 'notes.md'));\nreadFileSync(join(script, '..', 'notes.md'));",
     'a document': "readFileSync('CONTRIBUTING.md', 'utf8')",
     'an import': "const m = await import('../brigade/register.tsx');",
     'a comment': "// readFileSync('brigade/register.tsx')",
