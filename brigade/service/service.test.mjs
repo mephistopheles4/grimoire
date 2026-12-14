@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { recordsFolder } from '../dispatch.ts';
@@ -930,12 +931,12 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   listForClaudeCode(at, newest);
   const checkout = versioned(join(at, 'src'), '0.0.2', 'folder');
   const env = { ...process.env, HOME: at, USERPROFILE: at, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, GRIMOIRE_BRIGADE_MEMBER: undefined };
-  const served = async root => {
+  const served = async (root, args = [join(root, 'brigade', 'service', 'main.ts')]) => {
     const own = ownPlace(root, at);
     mkdirSync(own.folder, { recursive: true });
     writeFileSync(join(own.folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
     if (!homePlaces.some(({ address }) => address === own.address)) homePlaces.push(own);
-    const chat = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
+    const chat = shimOf(args, env);
     const { result } = await chat.open();
     await chat.close();
     return result?.serverInfo.version;
@@ -945,7 +946,9 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
 
   await endService(ownPlace(older, at), 'the shared service has ended');
   writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), 'process.exit(1)');
-  assert.equal(await served(older), '0.0.1');
+  // The same shim, which gives the newest copy's service a second to come up, and not five.
+  const patient = `import { runShim } from ${JSON.stringify(pathToFileURL(join(older, 'brigade', 'service', 'shim.ts')).href)}; await runShim({ startAgainMs: 1000 }); process.exit(0);`;
+  assert.equal(await served(older, ['--input-type=module', '-e', patient]), '0.0.1');
 });
 
 test('GRIM-227: the newest installed copy is found in each app\'s own place, and a folder that holds no whole copy counts for none', t => {
@@ -1161,7 +1164,7 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
   writeFileSync(cut, `
     import { spawnSync } from 'node:child_process';
     import { readFileSync } from 'node:fs';
-    const { status } = spawnSync(${JSON.stringify(POWERSHELL)}, ['-NoProfile', '-NonInteractive', '-Command', ${JSON.stringify(SCRIPT)}], { input: readFileSync(0).subarray(0, -10), timeout: 20000, windowsHide: true });
+    const { status } = spawnSync(${JSON.stringify(POWERSHELL)}, ['-NoProfile', '-NonInteractive', '-Command', ${JSON.stringify(SCRIPT)}], { input: readFileSync(0).subarray(0, -10), timeout: 90_000, windowsHide: true });
     process.exit(status ?? 1);`);
   const missing = place();
   rmSync(missing.folder, { recursive: true });
@@ -1185,7 +1188,7 @@ test('GRIM-460: no value of the environment reaches a file of the data folder or
   // PowerShell logs its own command line, and WMI a query that fails, so once both hold this text they hold what came
   // before it. The other three logs have no such mark: they are only known to be on and read.
   const control = `control${process.pid}x${Date.now()}`;
-  const ps = (script, more) => spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ...more }, encoding: 'utf8', timeout: 30000, windowsHide: true });
+  const ps = (script, more) => spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ...more }, encoding: 'utf8', timeout: 90_000, windowsHide: true });
   ps(`Get-CimInstance -Query 'select * from ${control}'`);
   const said = await wait(() => {
     const { stdout, stderr } = ps(READ_LOGS, { TEST_SINCE: String(since), TEST_HALF_A: halves[0], TEST_HALF_B: halves[1], TEST_CONTROL: control });

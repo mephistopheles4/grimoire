@@ -20,7 +20,7 @@ import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
-import { HANG_MS, endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
+import { HANG_MS, cutShort, endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -326,7 +326,8 @@ for (const [what, offered] of [['offers no auto mode', modes('default', 'accept-
 }
 
 for (const [what, planned] of [['refuses', { errors: { 'session/set_mode': { code: -32603, message: SECRET } } }], ['never answers', { hangs: 'session/set_mode' }]]) {
-  test(`S4.4: an Antigravity that ${what} the auto mode starts, and is asked for no other`, LIMIT, async () => {
+  test(`S4.4: an Antigravity that ${what} the auto mode starts, and is asked for no other`, LIMIT, async t => {
+    if (planned.hangs) cutShort(t, 5000);
     const { methods, set } = await opened('antigravity', { modes: OFFERED, ...planned });
     assert.equal(methods.at(-1), 'session/prompt');
     assert.deepEqual(set.map(({ modeId }) => modeId), ['auto']);
@@ -379,7 +380,8 @@ for (const [what, fails, sent] of [
   ['the effort gets an error', { thought_level: 'error' }, 2],
   ['the effort stays the old one', { thought_level: 'keeps' }, 2],
 ]) {
-  test(`claim 36: a start fails when ${what}`, LIMIT, async () => {
+  test(`claim 36: a start fails when ${what}`, LIMIT, async t => {
+    if (fails.model === 'hangs') cutShort(t, 5000);
     const lead = await ready({ offers: { efforts: { first: ['low'], second: ['high', 'max'] }, fails } });
     assert.equal(await run(lead, { model: 'second', effort: 'max' }), 'Refused: its harness did not take the model or the effort.');
     assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
@@ -740,7 +742,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   for (const word of [SECRET, 'fake-agent']) assert.ok(!kept.includes(word), word);
 });
 
-test('claim 28: an agent\'s error text is in the service log, and in no answer, record or start log', LIMIT, async () => {
+test('claim 28: an agent\'s error text is in the service log, and in no answer, record or start log', LIMIT, async t => {
   const error = { code: -32603, message: SECRET, data: { text: SECRET } };
   await serve();
   const lead = await connect(at, { folder });
@@ -752,6 +754,8 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
     answers.push(await run(lead, { name }));
     await becomes('idle', name);
   }
+  // The program under it keeps the agent that is ended for its error from ending by itself.
+  cutShort(t, 3000);
   await lead.call('send', { member: 'breaks', message: `error ${SECRET}` });
   await lead.call('send', { member: 'dies', message: 'exit 3' });
   await lead.call('send', { member: 'leaves', message: 'idleExit' });
@@ -1024,6 +1028,7 @@ for (const [what, planned] of [
     const { command } = codexSetup(t);
     codexTrust(entry(folder));
     plan(planned);
+    if (planned.hangs) cutShort(t, 5000);
     await serve(harnessesOf({ codex: command }));
     const lead = await connect(at, { folder });
     assert.equal(await run(lead, { harness: 'codex' }), 'Refused: its harness did not take the mode its members start in.');
@@ -1051,15 +1056,17 @@ test('claim 45: the same adapter under another name starts with no trust check a
   assert.equal(recordOf().session, 'session-1');
 });
 
-test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
+test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async t => {
   plan({ stays: true, hangs: 'session/prompt' });
   const service = await serve();
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('working');
   await waitFor('it has its first turn', () => prompts().length === 1);
+  plan({ hangs: 'session/prompt' });
   void run(lead, { name: 'late' }).catch(() => {});
   await waitFor('the other is starting', () => recordOf('late'));
+  cutShort(t, 3000);
   await service.close();
   assert.deepEqual([recordOf().state, recordOf('late').state], ['stopped', 'stopped']);
   await untilEnded(seen().flatMap(({ pid }) => pid ?? []), 'every agent has ended');
@@ -1079,7 +1086,7 @@ async function serveApart() {
 }
 
 test('claim 29: a service told to end by a signal ends its members first', { ...LIMIT, skip: WINDOWS && 'Windows has no such signal' }, async () => {
-  plan({ stays: true });
+  plan({});
   const { lead, end } = await serveApart();
   await run(lead);
   await end('SIGTERM');
@@ -2276,6 +2283,8 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   await becomes('idle');
   const [agent, helper] = seen().flatMap(({ pid }) => pid ?? []);
   assert.ok(isLocked());
+  // The program under it keeps the agent from ending by itself.
+  cutShort(t, 3000);
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.equal(got('session/cancel').length, 1);
   assert.equal(isLocked(), false);

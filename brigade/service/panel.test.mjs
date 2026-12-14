@@ -913,7 +913,9 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     // Its listener writes its file anew, and a mic that is away for a moment is there still.
     rmSync(join(listener, 'levels'));
     assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
-    await waitFor(async () => (await lead.snapshot({ includeMic: true })).mic === null);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 1000 });
+    assert.equal((await lead.snapshot({ includeMic: true })).mic, null, 'a second later it is gone');
+    t.mock.timers.reset();
     writeFileSync(join(listener, 'levels'), `${Date.now()} muted ${'0'.repeat(24)}\n`);
     assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
 

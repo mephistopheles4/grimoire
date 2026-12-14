@@ -16,6 +16,7 @@ import { installFakes } from './fake-language-server.mjs';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mjs';
+import { until } from './wait.mjs';
 import { CODE_REFUSALS, REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -137,7 +138,7 @@ test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file
   }
 });
 
-test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async () => {
+test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async t => {
   await serve();
   const other = checkout(join(work, `other-${count}`));
   write(other, TS);
@@ -165,7 +166,11 @@ test('claim 32: a chat whose client names its folders gets a short path from the
   // A client that says it can name its folders and then does not gets the refusal of today.
   const silent = await connect(at, { folder: work });
   await silent.ask('initialize', ROOTS);
-  assert.equal(await silent.call('code_diagnostics', { file: 'a.ts' }), `Refused: ${CODE_REFUSALS.fullPath}.`);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const said = silent.call('code_diagnostics', { file: 'a.ts' });
+  await until(() => silent.lines.some(line => line.method === 'roots/list'), 'the client is asked for its folders');
+  t.mock.timers.tick(2000);
+  assert.equal(await said, `Refused: ${CODE_REFUSALS.fullPath}.`);
 });
 
 test('claim 33: two folders of a chat that each hold a different file by one short path get a refusal that asks for the full one', async () => {

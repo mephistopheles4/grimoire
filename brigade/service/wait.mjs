@@ -5,7 +5,9 @@
 // is written beside it. So no wait here takes a time from its caller. HANG_MS bounds a hang and claims nothing: no test
 // passes or fails by how long a thing took, only by whether it came.
 
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
+import sleeps from 'node:timers/promises';
 
 // Taken before any test can put a mocked clock in their place, so that these waits go on in real time under one.
 const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
@@ -72,6 +74,29 @@ export async function passing(mock, promise, what, ms = 1000) {
   await until(() => come ?? void mock.timers.tick(ms), what);
   if ('error' in come) throw come.error;
   return come.value;
+}
+
+/**
+ * The first sleep of `ms` that the product takes from here on is over at once. For a product limit on an answer or an end
+ * that never comes: nothing races it, so waiting it out shows nothing more. Later ones of the same length are real.
+ */
+export function cutShort(t, ms) {
+  const { setTimeout: real } = sleeps;
+  const put = sleep => {
+    sleeps.setTimeout = sleep;
+    syncBuiltinESMExports();
+  };
+  put((asked, ...more) => {
+    if (asked !== ms) return real(asked, ...more);
+    put(real);
+    return real(0, ...more);
+  });
+  t.after(() => put(real));
+}
+
+/** Runs each timer of this program a hundred times sooner. For a program a test starts, whose wait nothing can end. */
+export function hurry() {
+  globalThis.setTimeout = (then, ms, ...given) => realSetTimeout(then, ms / 100, ...given);
 }
 
 /** Keeps this program running until something ends it: for a stand-in that must not end by itself. */

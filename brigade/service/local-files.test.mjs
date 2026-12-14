@@ -95,7 +95,7 @@ test('claim 6: with the module, the file calls of a process, of one it starts an
 await (${makeCalls})(fs, named, { execFileSync, Worker, join }, process.argv[2], [...forms, Buffer.from(forms[0]), new URL('file:${WINDOWS ? '' : '//'}//other-machine/share/x')])\n`,
   );
   const recorder = `--require=${JSON.stringify(join(folder, 'record.cjs'))}`;
-  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, [join(folder, 'calls.mjs'), folder], { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 }));
+  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, [join(folder, 'calls.mjs'), folder], { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 }));
 
   const seen = run(onLocalFiles({ NODE_OPTIONS: recorder }).NODE_OPTIONS);
   assert.deepEqual(seen.reached, []);

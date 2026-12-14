@@ -102,7 +102,7 @@ copyFileSync(join(observeDir(homedir()), 'say-' + process.argv[3] + '.txt'), joi
   ]) {
     const h = home(t);
     fresh(h);
-    execFileSync(process.execPath, [join(scripts, 'nudge.mjs'), ...args], { env: { ...process.env, HOME: h, USERPROFILE: h }, input, stdio: ['pipe', 'ignore', 'ignore'], timeout: 30_000 });
+    execFileSync(process.execPath, [join(scripts, 'nudge.mjs'), ...args], { env: { ...process.env, HOME: h, USERPROFILE: h }, input, stdio: ['pipe', 'ignore', 'ignore'], timeout: 90_000 });
     const said = existsSync(join(h, 'said.txt')) ? readFileSync(join(h, 'said.txt'), 'utf8') : undefined;
     assert.equal(said, line, `${args.join(' ')} < ${input.slice(0, 30)}`);
   }

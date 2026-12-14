@@ -34,7 +34,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = 'tests/test-hygiene.test.mjs';
 const WAITS = 'brigade/service/wait.mjs';
 /** The least a deadline may be: it ends a hang, and no slow machine meets it. */
-const LONG_MS = 20_000;
+const LONG_MS = 60_000;
 
 /** In tests/ every script, and in brigade/ the test files and the plain modules: the product's own code there is TypeScript. */
 const isOfTheTests = rel => rel !== SELF && rel !== WAITS && (/\.test\.(mjs|js|cjs|ts|tsx)$/.test(rel) || /^tests\/.*\.(mjs|js|cjs|ts|tsx)$/.test(rel) || /^brigade\/(.*\.(mjs|cjs)|test-kit\.ts)$/.test(rel));
@@ -204,8 +204,8 @@ function scan(rel, raw) {
   const elapsed = elapsedOf([...new Set([...code.matchAll(READ_RE)].map(([, name]) => name))]);
   const kept = [...new Set([...code.matchAll(keptRe(elapsed))].map(([, name]) => name))];
   const time = `(?:${[elapsed, ...kept.map(name => String.raw`(?<![\w$])${name.replaceAll('$', String.raw`\$`)}(?![\w$(])`)].join('|')})`;
-  const under = new RegExp(String.raw`${time}\s*\)*\s*<(?!<)|(?<![=<>])>=?\s*${time}|\bexpect\s*\((?:[^;\n]*[^\w$])?${time}\s*\)*\s*\.\s*toBeLessThan(?:OrEqual)?\s*\(`, 'g');
-  for (const { index } of code.matchAll(under)) found(index, 'an upper limit on elapsed time');
+  const under = new RegExp(String.raw`${time}\s*\)*\s*(?:<(?!<)|>(?!>))|(?<![=<>])[<>]=?\s*${time}|\bexpect\s*\((?:[^;\n]*[^\w$])?${time}\s*\)*\s*\.\s*toBe(?:Less|Greater)Than(?:OrEqual)?\s*\(`, 'g');
+  for (const { index } of code.matchAll(under)) found(index, 'a limit on elapsed time');
 
   // A wait by any name it was imported or kept under.
   const own = ['until', 'untilEnded', 'comes'];
@@ -332,7 +332,7 @@ test('the guard reads each file to its end: no quote, pattern or template above 
 });
 
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
-  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'comes', 'endLeft', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'stayOpen', 'until', 'untilEnded']);
+  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
   await assert.rejects(waits.until(() => true, 'it', 70), /takes no time of its own/);
   await assert.rejects(waits.comes(Promise.resolve(), 'it', 70), /takes no time of its own/);

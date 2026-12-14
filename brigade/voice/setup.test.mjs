@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { openSetup, LEVEL_IDLE_MS, LEVEL_WAIT_MS, LISTED_MS, SETUP_INPUTS } from './setup.ts';
 import { OPENED, PAGE_TOOLS, REFUSED } from './tools.ts';
 import { connection } from './stand-in.mjs';
-import { until } from '../service/wait.mjs';
+import { passing, until } from '../service/wait.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const STAMP = '0123456789abcdef';
@@ -164,14 +164,21 @@ test('incantation C64: open_voice with setup opens the page on the setup, until 
   }
 });
 
-test('GRIM-386: level with after answers the moment the capture measures a newer digit, says when the mic is live, and waits no longer than its limit', async () => {
+test('GRIM-386: level with after answers the moment the capture measures a newer digit, says when the mic is live, and waits no longer than its limit', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const fake = fakeSetup();
   const setup = openSetup({ home: '/nowhere', isVoiceOn: () => false, run: fake.run, start: fake.start });
   const ask = after => setup.answer({ act: 'level', mic: '1', stamp: STAMP, after });
   // Before the first digit the mic is still opening: the ask waits, then says it is not live.
-  const began = Date.now();
-  assert.deepEqual(await ask('0'), { data: { digits: '0'.repeat(24), seq: 0, live: false } });
-  assert.ok(Date.now() - began >= LEVEL_WAIT_MS - 50, 'it waited for a digit');
+  let early;
+  const first = ask('0').then(got => (early = got));
+  await until(() => fake.starts.length === 1, 'the capture starts');
+  await new Promise(done => setImmediate(done));
+  t.mock.timers.tick(LEVEL_WAIT_MS - 1);
+  await new Promise(done => setImmediate(done));
+  assert.equal(early, undefined, 'it waits for a digit');
+  t.mock.timers.tick(1);
+  assert.deepEqual(await first, { data: { digits: '0'.repeat(24), seq: 0, live: false } });
   // An ask waiting for the next digit is answered by it at once.
   const waiting = ask('0');
   let answered;
@@ -193,13 +200,14 @@ test('GRIM-386: level with after answers the moment the capture measures a newer
   setup.close();
 });
 
-test('GRIM-422: the page\'s voice_setup takes level\'s after, and its schema names every input setup.ts reads', async () => {
+test('GRIM-422: the page\'s voice_setup takes level\'s after, and its schema names every input setup.ts reads', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const props = Object.keys(PAGE_TOOLS.find(t => t.name === 'voice_setup').inputSchema.properties).filter(k => k !== 'key' && k !== 'act');
   assert.deepEqual(props.sort(), [...SETUP_INPUTS].sort());
   const fake = fakeSetup();
   const it = await connection({ app: 'codex', setupRun: fake.run, setupStart: fake.start });
   const page = await it.page(A);
-  const got = await page.setup({ act: 'level', mic: '1', stamp: STAMP, after: '0' });
+  const got = await passing(t.mock, page.setup({ act: 'level', mic: '1', stamp: STAMP, after: '0' }), 'the level', 100);
   assert.deepEqual(got, { digits: '0'.repeat(24), seq: 0, live: false });
   await it.close();
 });

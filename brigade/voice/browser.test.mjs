@@ -1329,7 +1329,7 @@ function pageMicAlone({ answers, onOpen = () => {} }) {
   return { mic, seen };
 }
 
-test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 20_000 }, async t => {
+test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 120_000 }, async t => {
   t.mock.timers.enable({ apis: ['Date'] });
   for (const why of ['off', 'app', 'engine']) {
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });

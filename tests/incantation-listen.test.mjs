@@ -429,9 +429,10 @@ test('wait and stop with no listener, and an unparsable listen.json, print fixed
   const [home, unparsable] = [makeHome(), makeHome()];
   t.after(() => [home, unparsable].forEach(h => rmSync(h, { recursive: true, force: true })));
   writeWhole(join(runDir(unparsable), 'listen.json'), '{"port": 1, "token": "planted-key-sk-123');
+  // Each wait looks for a listener for three seconds before it gives up. None comes, so those run a hundred times sooner.
+  const quick = `data:text/javascript,${encodeURIComponent(`import { hurry } from ${JSON.stringify(new URL('../brigade/service/wait.mjs', import.meta.url).href)}; hurry();`)}`;
   // The command line, with a fixture as its home folder.
-  const run = (h, command) => new Promise(res => execFile(process.execPath, [LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
-  // Each wait looks for a listener for some seconds before it gives up, so the two run side by side.
+  const run = (h, command) => new Promise(res => execFile(process.execPath, ['--import', quick, LISTEN, command], { env: { ...process.env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: HANG_MS }, (e, stdout) => res(stdout)));
   assert.deepEqual(await Promise.all([run(home, 'wait'), run(unparsable, 'wait')]), ['listener error ended\n', 'listener error ended\n']);
   assert.equal(await run(home, 'stop'), 'listener: not running\n');
 });

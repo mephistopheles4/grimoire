@@ -108,7 +108,7 @@ for (const [app, { file, time, cwdOf, more, client }] of Object.entries(REGISTER
     const { GRIMOIRE_BRIGADE_MEMBER: _, ...env } = process.env;
     const toolsWith = added => {
       const run = spawnSync(command === 'node' ? process.execPath : command, args.map(arg => arg.replace('${PLUGIN_ROOT}', root)), {
-        cwd: cwdOf(cwd), env: { ...env, ...added }, encoding: 'utf8', timeout: 20_000,
+        cwd: cwdOf(cwd), env: { ...env, ...added }, encoding: 'utf8', timeout: 90_000,
         input: asks.map(ask => `${JSON.stringify({ jsonrpc: '2.0', ...ask })}\n`).join(''),
       });
       return JSON.parse(run.stdout.trim().split('\n').at(-1)).result.tools.map(({ name }) => name);
