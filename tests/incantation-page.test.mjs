@@ -579,7 +579,8 @@ async function openInBrowser(view, options = {}) {
         server.multi = { ...server.multi, owner: owner || undefined };
         return { data: server.multi };
       }
-      if (typeof isOn === 'boolean') server.multi = isOn ? { isOn, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] } : { isOn, joined: [] };
+      const held = server.multi.oneNetwork ? { oneNetwork: true } : {};
+      if (typeof isOn === 'boolean') server.multi = isOn ? { isOn, ...held, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] } : { isOn, ...held, joined: [] };
       return { data: server.multi };
     },
   };
@@ -1054,6 +1055,33 @@ test('S4.4: on a network that is not Private the popup says why nothing listens,
   const pop = popOf(page);
   assert.match(pop.textContent, /This network is not marked Private in Windows, so nothing listens\./);
   assert.ok(!pop.all().some(node => node.tag === 'svg'));
+});
+
+test('M9: where the room holds to one network the popup warns before the press, which a screen reader hears too, and says why it is closed elsewhere; with no such answer it warns of neither', async () => {
+  const { server, page, press } = await openInBrowser(listening());
+  const pop = popOf(page);
+  const toggle = () => pop.all().find(node => node.getAttribute('role') === 'switch');
+  const warning = /Turn it on only on a network you trust, such as your home Wi-Fi\. It works on that network alone, and stops when this computer leaves it or Grimoire restarts\./;
+  const reopen = async multi => {
+    if (pop.isOpen) await press('Multiplayer voice');
+    server.multi = multi;
+    await press('Multiplayer voice');
+  };
+  await reopen({ isOn: false, joined: [] });
+  assert.doesNotMatch(pop.textContent, warning);
+  assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
+  await pressIn(pop, 'switch');
+  assert.match(pop.textContent, /about the certificate about once a week/);
+  await reopen({ isOn: false, oneNetwork: true, joined: [] });
+  assert.match(pop.textContent, warning);
+  assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution multiplayer-network');
+  assert.match(page.getElementById('multiplayer-network').textContent, warning);
+  await pressIn(pop, 'switch');
+  assert.doesNotMatch(pop.textContent, warning, 'once it is on');
+  assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
+  assert.match(pop.textContent, /about the certificate each time multiplayer is turned on/);
+  await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
+  assert.match(pop.textContent, /not on the network you turned multiplayer on for, so nothing listens\. Go back to that network, or turn multiplayer off and on to use it here\./);
 });
 
 test('S4.1: a phone\'s page has no QR button and no multiplayer at all, nor the app\'s page while the voice server hosts no room', async () => {

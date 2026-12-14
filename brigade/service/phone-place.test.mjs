@@ -44,11 +44,11 @@ const V6 = { address: 'fe80::1', family: 'IPv6', internal: false, cidr: 'fe80::1
 const state = keys => ['<dictionary> {', '  AdditionalRoutes : <array> {', '    0 : <dictionary> {', '      DestinationAddress : 192.0.2.23', '      Router : 198.51.100.9', '    }', '  }',
   ...Object.entries(keys).map(([key, value]) => `  ${key} : ${value}`), '}', ''].join('\n');
 
-function mac({ global = state(GLOBAL), service = state(STATE), interfaces = { en0: [V6, own()] } } = {}) {
+function mac({ main = state(GLOBAL), service = state(STATE), interfaces = { en0: [V6, own()] } } = {}) {
   const asked = [];
   const run = async command => {
     asked.push(command);
-    const out = asked.length === 1 ? global : service;
+    const out = asked.length === 1 ? main : service;
     if (out instanceof Error) throw out;
     return out;
   };
@@ -67,17 +67,17 @@ test('M1: on macOS one Wi-Fi or Ethernet default route gives its address and its
 });
 
 test('M1: on macOS no route, a VPN or a bridge is no adapter, and what does not parse is unread', async () => {
-  for (const global of ['No such key\n', '  No such key\n', state({ ...GLOBAL, PrimaryInterface: 'utun3' }), state({ ...GLOBAL, PrimaryInterface: 'bridge100' }), state({ PrimaryInterface: 'en0', PrimaryService: SERVICE })]) {
-    const { network, asked } = await mac({ global });
-    assert.deepEqual(network, { refused: 'adapter' }, global);
+  for (const main of ['No such key\n', '  No such key\n', state({ ...GLOBAL, PrimaryInterface: 'utun3' }), state({ ...GLOBAL, PrimaryInterface: 'bridge100' }), state({ PrimaryInterface: 'en0', PrimaryService: SERVICE })]) {
+    const { network, asked } = await mac({ main });
+    assert.deepEqual(network, { refused: 'adapter' }, main);
     assert.equal(asked.length, 1);
   }
   const twice = (text, key, value) => text.replace(`  ${key} : ${value}`, `  ${key} : ${value}\n  ${key} : ${value}`);
   for (const given of [
-    { global: new Error(`${ROUTER} ${MAC}`) }, { service: new Error('killed') }, { global: '' }, { global: 'nonsense' }, { global: state(GLOBAL).replace(/\}\s*$/, '') },
-    { global: twice(state(GLOBAL), 'Router', ROUTER) }, { service: twice(state(STATE), 'InterfaceName', 'en0') },
-    { global: state({ ...GLOBAL, Router: '192.0.2.300' }) }, { global: state({ ...GLOBAL, PrimaryService: 'a/b' }) }, { global: state({ ...GLOBAL, PrimaryService: 'x'.repeat(65) }) },
-    { global: state({ ...GLOBAL, PrimaryService: 'a b' }) }, { service: 'No such key\n' }, { service: state({ ...STATE, ARPResolvedHardwareAddress: 'incomplete' }) },
+    { main: new Error(`${ROUTER} ${MAC}`) }, { service: new Error('killed') }, { main: '' }, { main: 'nonsense' }, { main: state(GLOBAL).replace(/\}\s*$/, '') },
+    { main: twice(state(GLOBAL), 'Router', ROUTER) }, { service: twice(state(STATE), 'InterfaceName', 'en0') },
+    { main: state({ ...GLOBAL, Router: '192.0.2.300' }) }, { main: state({ ...GLOBAL, PrimaryService: 'a/b' }) }, { main: state({ ...GLOBAL, PrimaryService: 'x'.repeat(65) }) },
+    { main: state({ ...GLOBAL, PrimaryService: 'a b' }) }, { service: 'No such key\n' }, { service: state({ ...STATE, ARPResolvedHardwareAddress: 'incomplete' }) },
     { interfaces: {} }, { interfaces: { en0: [V6] } }, { interfaces: { en0: [{ ...own(), cidr: null }] } },
   ]) assert.deepEqual((await mac(given)).network, { refused: 'unread' }, JSON.stringify(given));
 });
