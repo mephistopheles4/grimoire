@@ -32,18 +32,21 @@ const asRead = ({ ...view }, reading = []) => ({ ...view, cards: view.cards.map(
   return { ...one, member: rest };
 }) });
 
+/** What the service answers, with a test's changes. */
+const snapshotOf = (changes = {}) => ({
+  fallbackMode: false, activeLead: LEAD, linearSlug: null, header: headerOf(), cards: [], todos: [], requests: [], ownerList: [], usage: [],
+  pullRequests: { open: [], draft: [], merged: [], closed: [] },
+  decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
+  autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
+});
+
 /**
  * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
 async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), ...options } = {}) {
-  const snapshot = {
-    fallbackMode: false, activeLead: LEAD, linearSlug: null, header: headerOf(), cards: [], todos: [], requests: [], ownerList: [], usage: [],
-    pullRequests: { open: [], draft: [], merged: [], closed: [] },
-    decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
-    autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
-  };
+  const snapshot = snapshotOf(changes);
   const around = (window, app) => {
     const call = async ({ tool, inputs }) => {
       app.calls.push({ tool, ...inputs });
@@ -1156,6 +1159,43 @@ test('X4: requests that come together are all spoken, and so is what a search fo
   assert.equal(spoken(), 'Nothing matches.');
 });
 
+test('D10 and D11: clearing a search that found nothing keeps the box, its focus and what is typed next', async () => {
+  const logged = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 2 }, markAllDigest: 'd1', markAllCount: 0 };
+  const empty = { ...logged, counts: { ...logged.counts, history: 0 } };
+  let held = logged;
+  const { app, page, seen, passed, press, type } = await openPage({ decisions: logged }, { tools: { panel_snapshot: ({ search }) => snapshotOf({ decisions: search ? empty : held }) } });
+  await press('tab-decisions');
+  await type('search', 'zzz');
+  await passed(400);
+  assert.match(seen(), /No unread decision matches\./);
+  const box = page.getElementById('search');
+  app.holds.add('panel_snapshot');
+  await press('Clear the search');
+  await passed(400);
+  assert.equal(page.getElementById('search'), box, 'the same box stands while the answer is under way');
+  assert.equal(page.activeElement, box);
+  assert.doesNotMatch(seen(), /No decisions yet|You have read them all/, 'the old answer is not read as one without a search');
+  await type('search', 'f');
+  app.holds.clear();
+  app.release();
+  await passed(400);
+  assert.deepEqual([page.getElementById('search'), page.activeElement, box.value], [box, box, 'f'], 'what was typed meanwhile stays');
+  app.holds.add('panel_snapshot');
+  await type('search', 'zzz');
+  await passed(400);
+  await press('Clear the search');
+  app.holds.clear();
+  app.release();
+  await settle();
+  assert.equal(page.getElementById('search'), box, 'an answer to the search that comes after the clear is still read as one to a search');
+  await passed(400);
+  held = empty;
+  await type('search', 'f');
+  await type('search', '');
+  await passed(400);
+  assert.match(seen(), /No decisions yet\./, 'an answer without a search that holds none says so');
+});
+
 test('D7: Read, next marks a question with its answer once, and is off until the next one is drawn', async () => {
   const entry = { key: 'k1', id: '11', at: 1, level: 2, levelName: 'Auto', source: 'lead', waiting: true, work: 'HAR-33', question: 'Who sees the weeks?', options: ['Only theirs', 'All'], pick: '', why: '', undo: '', revisit: '', answers: '' };
   const answer = { ...entry, key: 'k2', id: '12', source: 'relayed', waiting: false, pick: 'Only theirs', why: 'Hours are personal.', answers: '11' };
@@ -1501,6 +1541,64 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
   assert.deepEqual(run(page.replace(/<meta http-equiv[^>]*>/, '')), ['made', 'ran'], 'the control: the policy is what stops them');
 });
 
+/**
+ * The page in a real Chrome, in a frame of each width, with the outer document as its app: it answers
+ * every look with `snapshot`. `probe` is a function's text, run in the page once `ready` is drawn, and its answers come back by width.
+ */
+function measure(t, snapshot, widths, ready, probe) {
+  const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const tail = `
+    const look = setInterval(() => {
+      if (!document.querySelector(${JSON.stringify(ready)})) return;
+      clearInterval(look);
+      window.parent.postMessage({ measured: (${probe})() }, '*');
+    }, 20);`;
+  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
+  const outer = (snapshot, widths) => {
+    const measured = {};
+    const frames = widths.map(width => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = `width: ${width}px; height: 800px; border: 0`;
+      frame.src = 'page.html';
+      return frame;
+    });
+    addEventListener('message', ({ source, data }) => {
+      const at = frames.findIndex(frame => frame.contentWindow === source);
+      if (data.measured) {
+        measured[widths[at]] = data.measured;
+        document.body.setAttribute('data-measured', JSON.stringify(measured));
+      }
+      if (data.id === undefined || data.method === undefined) return;
+      const result = data.method === 'ui/initialize' ? { hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
+      source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
+    });
+    document.body.append(...frames);
+  };
+  const file = join(folder, 'outer.html');
+  const inScript = value => JSON.stringify(value).replaceAll('<', '\\u003c');
+  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)});</script></body>`);
+  const { stdout } = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
+  const [, measured] = /data-measured="([^"]*)"/.exec(stdout) ?? [];
+  assert.ok(measured, `the page was drawn and measured: ${stdout.slice(0, 500)}`);
+  return JSON.parse(measured.replaceAll('&quot;', '"'));
+}
+
+test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [300, 320, 339, 340, 360, 380, 400, 420];
+  const one = (key, harness, name, percent) => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
+  for (const high of [32, 93]) {
+    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
+    const measured = measure(t, snapshotOf({ usage }), widths, '.plan', () => {
+      const { scrollWidth, clientWidth } = document.scrollingElement;
+      const ends = [...document.querySelectorAll('.plan')].map(plan => plan.getBoundingClientRect().right);
+      return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
+    });
+    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, over: false }])), `the fullest limit at ${high}%`);
+  }
+});
+
 // --- brigade-service C29: the owner's list under Waiting on you ---
 const entry = (input = 'npm publish', more = {}) => ({
   ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: Date.parse('2026-12-06T10:00:00.000Z'), isCut: false, isKept: true, canAllow: true, ...more,
@@ -1787,6 +1885,62 @@ test('GRIM-390: a failed row\'s sign dismisses it on one press, in this panel al
   await passed(8_000);
   assert.equal(find('Undo'), undefined, 'Undo goes after 8 seconds');
   assert.match(seen(), /Show 1 dismissed/, 'and Show dismissed still brings it back');
+});
+
+test('C10b: Undo stands where the dismissed rows left, between the rows around them', async () => {
+  const { root, press } = await openPage({ cards: [card('tide-tables'), card('crane-hours'), failedCard('berth-planner'), failedCard('quay-lights'), card('dock-gates')] });
+  const rows = () => root.querySelectorAll('.card, .undo').map(row => (row.is('.undo') ? 'undo' : row.querySelector('.name').textContent));
+  const before = rows();
+  const without = (...gone) => {
+    const first = before.findIndex(name => gone.includes(name));
+    const left = before.filter(name => !gone.includes(name));
+    return [...left.slice(0, first), 'undo', ...left.slice(first)];
+  };
+  assert.ok(before.indexOf('quay-lights') > before.indexOf('berth-planner') && before.indexOf('berth-planner') > 0, 'the failed rows are not the first');
+  await press('Dismiss berth-planner');
+  assert.deepEqual(rows(), without('berth-planner'));
+  await press('Undo');
+  assert.deepEqual(rows(), before);
+  await press('Select');
+  await press('Choose the failed (2)');
+  await press('Dismiss 2');
+  assert.deepEqual(rows(), without('berth-planner', 'quay-lights'), 'several rows leave it where the first of them stood');
+  await press('Undo');
+  await press('crane-hours');
+  await press('Dismiss');
+  assert.deepEqual(rows(), without('crane-hours'), 'and so does the button of an opened row');
+
+  const alone = await openPage({ cards: [failedCard('berth-planner')] });
+  await alone.press('Dismiss berth-planner');
+  assert.match(alone.seen(), /No session is working\./, 'a group whose rows all left says so beside Undo');
+});
+
+test('C10b: a dismiss from Done and stopped shows Undo under the last group, and Undo brings the row back', async () => {
+  const { root, page, find, press, seen } = await openPage({ cards: [card('tide-tables'), card('berth-planner', { word: 'done' }), card('quay-lights', { word: 'done' })] });
+  await press(root.querySelectorAll('button').find(node => node.textContent.startsWith('Done and stopped')).textContent);
+  await press('berth-planner');
+  await press('Dismiss');
+  assert.doesNotMatch(seen(), /berth-planner does its work/);
+  assert.ok(find('Undo'), 'Undo is there');
+  assert.equal(page.activeElement.getAttribute('id'), 'undo', 'with the focus');
+  assert.ok(!find('Undo').closest('section'), 'it stands in no group');
+  assert.ok(seen().indexOf('Dismissed berth-planner.') > seen().indexOf('quay-lights does its work'), 'and under the last one');
+  await press('Undo');
+  assert.match(seen(), /berth-planner does its work/);
+});
+
+test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
+  const { 420: { before, after, focused } } = measure(t, snapshotOf({ cards }), [420], '.quit', () => {
+    const sign = document.querySelector('.quit');
+    sign.scrollIntoView({ block: 'center' });
+    const before = scrollY;
+    sign.click();
+    return { before, after: scrollY, focused: document.activeElement.id };
+  });
+  assert.ok(before > 300, `the row is far down: ${before}`);
+  assert.deepEqual([after, focused], [before, 'undo']);
 });
 
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {
