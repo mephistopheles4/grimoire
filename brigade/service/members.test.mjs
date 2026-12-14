@@ -367,8 +367,9 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   assert.match(await next.call('read', { member: 'worker' }), NOT_YOURS, 'no other call takes a member over');
 
   assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
-  const [refused, taken] = log('start.log').filter(line => line.act === 'take_over' && line.connection === recordOf('worker').lead);
-  assert.equal(refused.outcome, "that member's lead is still connected");
+  const lines = log('start.log').filter(line => line.act === 'take_over');
+  assert.deepEqual(lines.map(line => line.outcome), ["that member's lead is still connected", 'already its lead', 'already its lead', 'taken over']);
+  const taken = lines.at(-1);
   assert.equal(taken.connection, recordOf('worker').lead);
   assert.deepEqual([taken.act, taken.folder, taken.outcome], ['take_over', 'repo', 'taken over']);
 
@@ -2213,7 +2214,17 @@ test("brigade-service C35: a tie ends with its connection, the lead's stop or re
   await asker.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'again', version: '1' } });
   assert.equal(ended(), 4);
 
-  asker = await tie();
+  // A take_over by the lead it has ends no request, no tie and no unread report (GRIM-462).
+  const already = async () => assert.match(await lead.call('take_over', { member: 'worker' }), /^You already lead worker/);
+  asker = await asLead();
+  const request = await asked(asker);
+  await already();
+  assert.match(await admit(lead, request), /^Admitted/);
+  await asker.call('report', { text: 'still unread' });
+  await already();
+  assert.equal(ended(), 4);
+  assert.match(await lead.call('read', { member: 'worker' }), /still unread/);
+
   await asker.call('report', { text: 'unread' });
   await lead.close();
   await waitFor(() => recordOf('worker').leadGone);
