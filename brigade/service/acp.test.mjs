@@ -1563,7 +1563,7 @@ test('a member past the limit, on a harness that outlives the service, or whose 
 
   git(folder, 'worktree', 'lock', worktree);
   assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeLock));
-  assert.equal(recordOf().state, 'stopped');
+  assert.deepEqual([recordOf().state, isLocked()], ['stopped', true], "another's lock stays on");
   git(folder, 'worktree', 'unlock', worktree);
   assert.match(await resumeOf(lead), RESUMED);
   await lead.call('stop', { member: 'worker' });
@@ -2855,4 +2855,38 @@ test('GRIM-448 C12: trailing <effort> template picks base model + thought_level 
   writeFileSync(join(home, '.pact', 'config.json'), '{broken');
   const e = await lead.call('start', { harness: 'antigravity', name: 'agy-unreadable', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
   assert.match(e, /pact: the configuration under ~\/\.pact could not be read/);
+});
+
+const lockAsOwn = ({ id, worktree }) => git(folder, 'worktree', 'lock', '--reason', `grimoire-brigade member ${id}`, worktree);
+
+test("GRIM-504: a member whose worktree is still under its own lock, as a computer's shutdown leaves it, is resumed", LIMIT, async () => {
+  const { lead } = await stoppedWorker();
+  lockAsOwn(recordOf());
+  assert.match(await resumeOf(lead), RESUMED);
+  assert.ok(isLocked());
+  await lead.call('stop', { member: 'worker' });
+  assert.ok(!isLocked());
+});
+
+test('GRIM-504: a member whose program could not be ended is not resumed after the service restarts until that program has ended', LIMIT, async t => {
+  const { service } = await stoppedWorker();
+  await service.close();
+  const record = recordOf();
+  // No system can say what runs under an id this large, so the program is not known to have ended.
+  const pid = 2 ** 40;
+  keep({ ...record, state: 'failed', reason: 'stop', child: { ...record.child, pid } });
+  lockAsOwn(record);
+  await serve();
+  const lead = await connect(at, { folder });
+  await lead.call('take_over', { member: 'worker' });
+  assert.equal(await resumeOf(lead), refusedAs(FAILED_TEXT.stop));
+  assert.deepEqual([recordOf().state, recordOf().reason, isLocked(), got('session/resume')], ['failed', 'stop', true, []]);
+
+  const { kill } = process;
+  t.mock.method(process, 'kill', (id, signal) => {
+    if (id === pid) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    return kill.call(process, id, signal);
+  });
+  assert.match(await resumeOf(lead), RESUMED);
+  assert.deepEqual([recordOf().state, recordOf().reason, isLocked()], ['idle', undefined, true]);
 });
