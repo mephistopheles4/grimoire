@@ -34,14 +34,16 @@ on its own in any agent, and connects to a live Brigade lead when one is
 running.
 
 It needs read access to the repository, the GitHub CLI (`gh`) when checking pull
-requests, the project's tracker, and Brigade's status and local state files when
-a brigade is running.
+requests, the project's tracker, and the Brigade service's `status` and `send`
+tools when a brigade is running.
 
 ## What it does
 
 oracle reads the project's tracker (open and closed issues), open pull requests
-and reviews through `gh`, and Brigade's goal, decision log, roster, and member
-messages directly, so it does not rely on any session's summary.
+and reviews through `gh`, and Brigade's `status` directly, so it does not rely
+on any session's summary. `status` names the live leads and members. No Brigade
+tool shows it another lead's goal, roster, decision log, or member messages, so
+it asks you or the head chef for the part it needs.
 
 When a brigade is running, it watches for two easy-to-miss failures. It checks
 specs, artifacts, open pull requests, and milestones so runtime constraints set
@@ -83,7 +85,7 @@ resolving.
 ## The contract
 
 `SKILL.md` is built from [references/CONTRACT.md](references/CONTRACT.md)
-(currently `v0.3.0`) using the `contract` skill. To change what oracle does,
+(currently `v0.4.0`) using the `contract` skill. To change what oracle does,
 amend the contract and regenerate `SKILL.md`. Each version and the field notes
 behind it are in
 [references/contract.changelog.md](references/contract.changelog.md).
