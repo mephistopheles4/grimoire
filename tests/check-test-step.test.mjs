@@ -67,6 +67,7 @@ test('GRIM-468: run() fails fast when a child script outlasts its timeout', () =
     () => run(sleeper, [], { cwd: dir, timeout: 250 }),
     /timed out after 250ms/,
   );
+  // wall-clock: the real timeout, 250 ms here, ends a real child that would run for 10 s.
   assert.ok(Date.now() - started < 5_000, 'timeout should fail fast rather than waiting for the child');
 });
 

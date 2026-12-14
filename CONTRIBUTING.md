@@ -321,7 +321,11 @@ sleep stays only where the time is the claim ("nothing arrives within 300 ms"),
 with a `// wall-clock: <reason>` comment beside it saying so. `tests/test-hygiene.test.mjs`
 enforces this rule across every test file (no untimed `spawnSync`, no local copies of
 `until`/`shortTmp` or `setTimeout`-based `sleep`/`tick`/`settle` helpers, and no
-unapproved real-clock timers). A bound on time, a `timeoutMs` or a deadline that is a
+unapproved real-clock timers). It also refuses an upper limit on elapsed time
+(`Date.now() - started < 1000`) and an `until` deadline of 1 second or less, which a slow
+machine fails with nothing wrong (GRIM-488): check the order of events instead, such as
+holding the slow part back and checking that the answer comes first, or use a fake clock.
+Where only real time can show the claim, the same `// wall-clock: <reason>` comment lets it stay. A bound on time, a `timeoutMs` or a deadline that is a
 claim, names in a comment what it guards and the slowest pass seen, and keeps
 about ten times that; raising one to pass a red test cites the measured times
 (GRIM-301). The mod's tests, `brigade/*.test.ts` and `*.test.tsx`, share one limit:

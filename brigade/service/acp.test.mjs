@@ -531,14 +531,13 @@ test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async () =
 });
 
 test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
-  const lead = await ready({ modes: OFFERED, offers }, 90000);
+  // The pause is an hour, so a stop that waited for it would run into this test's time limit.
+  const lead = await ready({ modes: OFFERED, offers }, 60 * 60_000);
   const starting = run(lead, { harness: 'antigravity' });
   await waitFor('its mode is set', () => got('session/set_mode').length === 1);
   assert.equal(recordOf().state, 'starting');
-  const before = Date.now();
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.match(await starting, /^Refused: /);
-  assert.ok(Date.now() - before < 45000);
   assert.deepEqual([prompts(), isLocked()], [[], false]);
   await untilEnded(seen()[0].pid, 'the stopped agent has ended');
 });
@@ -624,9 +623,8 @@ test('brigade-service C31: an Antigravity member\'s request named for a member c
   assert.match(await run(lead, { harness: 'antigravity' }), /^Started worker/);
   for (const [n] of allowed.entries()) {
     await ask('worker', n);
-    const asked = Date.now();
+    // Nobody answers here, so a request that is held never gets its answer.
     await waitFor(`ask ${n} is answered`, () => answers().length === n + 1);
-    assert.ok(Date.now() - asked < 1000);
     assert.equal(answers().at(-1), 'yes');
     assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
   }
@@ -2747,9 +2745,8 @@ test("brigade-service C31: under the plugin's own install of the adapter, a Clau
   assert.match(await runClaude(lead), /^Started worker/);
   for (const n of allowed.keys()) {
     await ask(n);
-    const sent = Date.now();
+    // Nobody answers here, so a request that is held never gets its answer.
     await waitFor(`ask ${n} is answered`, () => answers().length === n + 1);
-    assert.ok(Date.now() - sent < 1000);
     assert.equal(answers().at(-1), 'yes');
     assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
   }
