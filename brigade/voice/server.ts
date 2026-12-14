@@ -18,7 +18,7 @@ import type { Web } from '../service/web.ts'
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
-import { namedLines, PAGE_MIC_DEFAULTS, speakersOf } from './browser.ts'
+import { namedLines, speakersOf } from './browser.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
 import type { Room, RoomOptions } from './room.ts'
@@ -53,10 +53,8 @@ export type ServerOptions = {
   room?: Partial<Pick<RoomOptions, 'folder' | 'port' | 'phone'>>
   /** Where the room's fixed error words go: stderr. */
   failed?(line: string): void
-  /** Here for the tests: what opens the pop-out page's link (S4.4), and the system and browser engines of the page's mic. */
+  /** Here for the tests: what opens the pop-out page's link (S4.4). */
   opener?: Opener
-  platform?: string
-  pageMicDefaults?: Readonly<Record<string, readonly string[]>>
   /** Here for the tests: what runs setup.mjs for the setup wizard (incantation C57). */
   setupRun?: RunSetup
   setupStart?: StartSetup
@@ -118,8 +116,6 @@ function fits(tool: Tool, args: Args): boolean {
 }
 
 const REF = /^[0-9a-f]{16}$/
-/** What the pop-out page may name as its browser's engine (incantation C28). */
-const ENGINE = /^[a-z]{1,16}$/
 /** How long the pop-out page's wait for voice to start or end lasts, and how often it looks, as browser.ts has it. */
 const NEXT_MS = 9 * 1000
 const LOOK_MS = 250
@@ -133,7 +129,7 @@ const noSound = (why: keyof typeof POPOUT_SOUND) => {
   return { refused, next }
 }
 
-export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, platform = process.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, setupRun, setupStart }: ServerOptions): Server {
+export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, setupRun, setupStart }: ServerOptions): Server {
   const PAGE_TOOLS = pageTools(hasRoom)
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
@@ -291,13 +287,11 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     })
   }
 
-  /** A ticket for the pop-out page's socket, under browser.ts's gates (incantation C28): voice on, a listener that knows the page, the page's mic on, the PC's mic heard. */
-  function popSound(caller: object, engine: unknown): object {
+  /** A ticket for the pop-out page's socket, under browser.ts's gates (incantation C28): voice on, a listener that knows the page, the page's mic not turned off, the PC's mic heard. */
+  function popSound(caller: object): object {
     if (!popVoice()?.isOn()) return noSound('voiceOff')
     if (phoneAt?.page !== true) return noSound('predates')
-    const pageMic = readPageMic(home)
-    if (pageMic === false) return noSound('off')
-    if (pageMic === undefined && !(typeof engine === 'string' && ENGINE.test(engine) && (pageMicDefaults[platform] ?? []).includes(engine))) return noSound('engine')
+    if (!readPageMic(home)) return noSound('off')
     if (readMicFrom(home) !== 'pc') return noSound('notPc')
     return { data: { ticket: pageSoundNow().ticket(caller) } }
   }
@@ -333,7 +327,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
         if (!hasRoom || !own?.isOn()) return { refused: hasRoom ? REFUSED.roomOff : REFUSED.popoutTool }
         return asPage(await multiplayer(inputs, true))
       case 'voice_sound':
-        return popSound(caller, inputs.engine)
+        return popSound(caller)
       case 'voice_setup':
         return wizard.answer(inputs)
       default:

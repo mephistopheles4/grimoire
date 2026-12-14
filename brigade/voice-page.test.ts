@@ -42,6 +42,7 @@ function world(on: On, { hasPane = false } = {}) {
     tools: hasPane ? [PANE_TOOL, SHOW_TOOL] : [],
     refuses: '', // the app's tool that refuses
     isThere: false, // the service knows of a page
+    isPageMicOff: false, // the person turned the page's mic off
     said: OPENED,
     isOld: false, // the service is an older one
     asked: [] as Record<string, unknown>[], // what the service was asked, without the config folder
@@ -127,7 +128,7 @@ function world(on: On, { hasPane = false } = {}) {
       if (w.startRefused) return { value: { content: [{ type: 'text', text: JSON.stringify({ refused: 'session: not an id' }) }], isError: false } } as any
       if (w.taking) w.holds = 'this chat'
     }
-    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
+    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere, ...(w.isPageMicOff && { isPageMicOff: true }) } : voice.open.isInPane ? { link: LINK } : { said: w.said }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
@@ -246,11 +247,43 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('claim 5: in Claude Desktop the page opens in the Browser pane, which is then shown, and no browser is asked for', async ($, on) => {
+  test('GRIM-218: in Claude Desktop the page opens in the default browser, which has a mic, until `browser` is typed; that choice holds', async ($, on) => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)
     await startVoice($, w)
+    await band.press({ key: 'open-page' })
+    expect(w.called).toEqual([])
+    expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid } }, { open: { session: w.sid } }])
+    await stopVoice(w)
+    expect((await typed($, 'browser')).text).toBe(VOICE_SAYS.beside)
+    w.asked.length = 0
+    await startVoice($, w)
     expect(w.asked).toEqual([{ started: { session: w.sid } }, { open: { session: w.sid, isInPane: true } }])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('GRIM-218: `browser` typed where there is no Browser pane, or before this version, is no choice of the pane', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    expect((await typed($, 'browser')).text).toBe(OPENED)
+    w.tools = [PANE_TOOL, SHOW_TOOL]
+    for (const kept of [w.store.get('voicePageInDefault'), false]) {
+      w.store.set('voicePageInDefault', kept)
+      w.asked.length = 0
+      await typed($, 'install')
+      expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid, setup: true } }])
+    }
+    expect(w.called).toEqual([])
+    await finish($, w, band)
+  })
+
+  test('claim 5: with the page\'s mic off, in Claude Desktop the page opens in the Browser pane, which is then shown, and no browser is asked for', async ($, on) => {
+    const w = world(on, { hasPane: true })
+    w.isPageMicOff = true
+    const band = await chat($, w)
+    await startVoice($, w)
+    expect(w.asked.filter(one => !('isThere' in one))).toEqual([{ started: { session: w.sid } }, { open: { session: w.sid, isInPane: true } }])
     expect(w.called).toEqual([{ tool: PANE_TOOL, url: LINK }, { tool: SHOW_TOOL, pane: 'preview' }])
     expect((await typed($, 'browser')).text).toBe(VOICE_SAYS.beside)
     await stopVoice(w)
@@ -272,13 +305,16 @@ describe('the Incantation page', () => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)
     await typed($, ' Install ')
-    expect(w.asked).toEqual([{ open: { session: w.sid, isInPane: true, setup: true } }])
+    expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid, setup: true } }])
+    w.asked.length = 0
     expect(w.skills).toEqual([{ args: ' Install ', kind: 'composer' }])
     await typed($, 'install', 'bridge')
-    expect(w.asked.length).toBe(1)
+    expect(w.asked).toEqual([])
     expect(w.skills.length).toBe(2)
     await typed($, 'browser')
-    expect(w.asked.slice(1)).toEqual([{ open: { session: w.sid, isInPane: true } }])
+    expect(w.asked).toEqual([{ open: { session: w.sid, isInPane: true } }])
+    await typed($, 'install')
+    expect(w.asked.slice(1)).toEqual([{ open: { session: w.sid, isInPane: true, setup: true } }])
     await finish($, w, band)
   })
 
@@ -293,6 +329,7 @@ describe('the Incantation page', () => {
 
   test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
     const w = world(on, { hasPane: true })
+    w.isPageMicOff = true // the choice holds where the page would else open in the pane
     const band = await chat($, w)
     expect((await typed($, 'browser default')).text).toBe(OPENED)
     await startVoice($, w)

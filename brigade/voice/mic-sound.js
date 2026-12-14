@@ -6,8 +6,19 @@
 function micAndSpeaker() {
   'use strict';
 
-  /** Asks the browser for the mic, one channel, with its canceller on. */
-  const askMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const openMic = echoCancellation => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+
+  /**
+   * Asks the browser for the mic, one channel, with its canceller on all that the speakers play, other programs' sound too. A browser
+   * that knows only true and false reads 'all' as true. One that answers with no canceller, or with one that leaves out what
+   * this page plays, is asked again for its usual one.
+   */
+  async function askMic() {
+    const stream = await openMic('all');
+    if (![false, 'remote-only'].includes(stream.getTracks()[0]?.getSettings?.().echoCancellation)) return stream;
+    stream.getTracks().forEach(track => track.stop());
+    return openMic(true);
+  }
 
   /** Runs the mic's stream through the worklet in `ctx`, unheard. Answers the worklet's node; its port posts frames of `samples` 16 kHz samples, 1600 when not given. */
   async function hear(ctx, stream, samples) {

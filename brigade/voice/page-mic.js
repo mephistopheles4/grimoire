@@ -16,6 +16,8 @@ function createPageMic(given) {
   const SECOND = 1000;
   const SAYS = {
     cannot: "This browser can't use the mic, so the PC's mic is used.",
+    pane: "The Browser pane can't use the mic, so the PC's mic is used.",
+    popOut: "Press the pop-out sign beside the mic's state to open this page in your browser, which can.",
     lost: "The page lost its line to the computer, so the PC's mic is used.",
     busyPort: 'The browser may ask for the mic again: its usual port was busy.',
   };
@@ -28,24 +30,12 @@ function createPageMic(given) {
   let isHolding = false; // the socket is open: the listener hears this page
   let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step
   let isOffKeptPort = false;
+  let isInPane = false; // Claude Desktop's Browser pane shows this page, with its pop-out sign
   let looking = false;
   /** After the listener refused a take (S5.3), no take before this time; each refusal in a row waits twice as long, up to a minute. */
   let calmUntil = 0;
   let calmMs = 0;
   let heldAt = 0;
-
-  /** The browser's engine, as the service asks (S8.4). */
-  function engine() {
-    const brands = navigator.userAgentData?.brands?.map(({ brand }) => brand) ?? [];
-    if (brands.includes('Microsoft Edge')) return 'edge';
-    if (brands.includes('Google Chrome')) return 'chrome';
-    const agent = navigator.userAgent ?? '';
-    if (/Firefox\//.test(agent)) return 'firefox';
-    if (/Edg\//.test(agent)) return 'edge';
-    if (/Chrome\//.test(agent)) return 'chrome';
-    if (/Safari\//.test(agent)) return 'safari';
-    return 'other';
-  }
 
   /** Lets go of all of it: every track, the socket and what plays. Answers nothing; the page is drawn again. */
   function letGo(said) {
@@ -61,6 +51,9 @@ function createPageMic(given) {
     // Still on: the page takes the mic again once ffmpeg holds it, as after a phone left and the PC was unmuted (S4.4).
     if (isOn) void look();
   }
+
+  /** Whether the browser already says no to the mic. One that can't tell is asked for the mic itself. */
+  const isMicDenied = async () => (await navigator.permissions?.query({ name: 'microphone' }).catch(() => undefined))?.state === 'denied';
 
   const tell = value => sound.socket?.readyState === WebSocket.OPEN && sound.socket.send(JSON.stringify(value));
 
@@ -89,7 +82,8 @@ function createPageMic(given) {
 
   /**
    * The take (S4.2): the ticket first, so no mic opens where the service refuses one (pageMic off, another app's voice);
-   * then the mic, before anything plays (GRIM-266); then the socket. A refusal holds until voice starts again.
+   * then the mic, before anything plays (GRIM-266); then the socket, with a new ticket. A refusal holds until voice starts again.
+   * Claude Desktop refuses its Browser pane the mic (GRIM-218), so a page there that is told so asks for none.
    */
   async function take() {
     isBusy = true;
@@ -97,16 +91,17 @@ function createPageMic(given) {
     let ctx;
     let socket;
     try {
-      const { data, refused, next } = await call('voice_sound', { engine: engine() });
+      const { data, refused, next } = await call('voice_sound', {});
       if (!isOn) return;
       if (typeof data?.ticket !== 'string') {
         why = typeof refused === 'string' ? { text: refused, next } : { text: SAYS.lost };
         return;
       }
       try {
+        if (isInPane && (await isMicDenied())) throw new Error('denied');
         stream = await parts.askMic();
       } catch {
-        why = { text: SAYS.cannot };
+        why = isInPane ? { text: SAYS.pane, next: SAYS.popOut } : { text: SAYS.cannot };
         return;
       }
       ctx = new AudioContext();
@@ -114,8 +109,17 @@ function createPageMic(given) {
       // With a mic stream held, the browser lets the page play with no press (GRIM-266).
       await ctx.resume().catch(() => {});
       if (!isOn) return parts.close({ stream, ctx });
+      // The person may take longer over the browser's question than a ticket lasts, so the socket gets a new one (GRIM-218).
+      const fresh = await call('voice_sound', {});
+      if (!isOn) return parts.close({ stream, ctx });
+      if (typeof fresh.data?.ticket !== 'string') {
+        parts.close({ stream, ctx });
+        // What changed meanwhile, such as a phone that took the mic, may change back: the next look asks from the start.
+        if (typeof fresh.refused !== 'string') why = { text: SAYS.lost };
+        return;
+      }
       // The ticket goes as the socket's protocol, never in its address (S6.2).
-      socket = new WebSocket(`ws://${location.host}/sound`, [data.ticket]);
+      socket = new WebSocket(`ws://${location.host}/sound`, [fresh.data.ticket]);
       socket.binaryType = 'arraybuffer';
       await new Promise((done, failed) => {
         socket.onopen = done;
@@ -146,6 +150,7 @@ function createPageMic(given) {
   function see(view) {
     if (!view) return;
     isOffKeptPort = view.isOffKeptPort === true;
+    isInPane = view.inPane === true;
     const isActive = ['starting', 'on', 'closing'].includes(view.state);
     if (!isActive) return voiceIs(false);
     isOn = true;
