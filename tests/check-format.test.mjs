@@ -6,7 +6,14 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './helpers.mjs';
-import { tree, assertPasses, assertFails, modFile, importLine } from './check-fixture.mjs';
+import { tree, modFile, importLine, calls } from './check-fixture.mjs';
+import { dependencyProblems } from '../scripts/lib/dependencies.mjs';
+import { textShapeProblems } from '../scripts/lib/text-shapes.mjs';
+import { skillFileProblems } from '../scripts/lib/skill-files.mjs';
+import { fixedPathProblems } from '../scripts/lib/fixed-paths.mjs';
+
+// The rules that the cases here break, called on the copy with no start of the script.
+const { passes, fails } = calls(dependencyProblems, textShapeProblems, skillFileProblems, fixedPathProblems);
 
 test('the single-pass tag strip cannot come back', () => {
   // CodeQL raised this shape twice on the first scan. The guard holds the
@@ -17,7 +24,7 @@ test('the single-pass tag strip cannot come back', () => {
   // the guard in this file as well, and the suite would fail its own check.
   const singlePass = '\nconst naive = s => s.replace(/<[^' + '>]+>/g, "");\n';
   writeFileSync(p, readFileSync(p, 'utf8') + singlePass);
-  assertFails(dir, /strips tags in one pass/);
+  fails(dir, /strips tags in one pass/);
 });
 
 test('the single-pass tag strip cannot come back in the mod, which draws untrusted text', () => {
@@ -26,7 +33,7 @@ test('the single-pass tag strip cannot come back in the mod, which draws untrust
   const dir = tree();
   const singlePass = 'const naive = s => s.replace(/<[^' + '>]+>/g, "");\n';
   modFile(dir, 'brigade/hooks/card.tsx', singlePass);
-  assertFails(dir, /brigade\/hooks\/card\.tsx:1 strips tags in one pass/);
+  fails(dir, /brigade\/hooks\/card\.tsx:1 strips tags in one pass/);
 });
 
 // ---- zero dependencies ----
@@ -38,7 +45,7 @@ test('the single-pass tag strip cannot come back in the mod, which draws untrust
 test('a dependency manifest anywhere in the tree fails', () => {
   const dir = tree();
   writeFileSync(join(dir, 'package.json'), '{"name":"grimoire","dependencies":{}}\n');
-  assertFails(dir, /package\.json: a dependency manifest or lockfile/);
+  fails(dir, /package\.json: a dependency manifest or lockfile/);
 });
 
 // Issue 362, moved by issue 520: athanor reads its configuration from a root
@@ -46,11 +53,19 @@ test('a dependency manifest anywhere in the tree fails', () => {
 // package.json as any other manifest, so no exemption opens a route for a package.
 const athanorOnly = { dockerfile: 'tests/container/Dockerfile', context: 'tests/container', commands: { check: 'node scripts/check.mjs' } };
 
+test('each name of a manifest or a lockfile fails', () => {
+  const names = ['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'bun.lock', 'bun.lockb'];
+  const dir = tree();
+  for (const name of names) modFile(dir, `docs/${name}`, '\n');
+  const r = fails(dir, /a dependency manifest or lockfile/);
+  for (const name of names) assert.ok(r.includes(`- docs/${name}: a dependency manifest or lockfile`), name);
+});
+
 test('a root athanor.json that keeps the image build to tests/container passes', () => {
   const dir = tree();
   writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanorOnly));
   modFile(dir, 'tests/container/Dockerfile', 'FROM node:24\n');
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a root package.json fails whatever it holds, with no exemption, printed safely', () => {
@@ -59,9 +74,9 @@ test('a root package.json fails whatever it holds, with no exemption, printed sa
   const dir = tree();
   for (const body of bodies) {
     writeFileSync(join(dir, 'package.json'), body);
-    const r = assertFails(dir, /package\.json: a dependency manifest or lockfile — delete it/);
-    assert.doesNotMatch(r.stderr, /zq-acct/, `body ${JSON.stringify(body)}`);
-    assert.equal(r.stderr.includes(String.fromCodePoint(0x1b)), false);
+    const r = fails(dir, /package\.json: a dependency manifest or lockfile — delete it/);
+    assert.doesNotMatch(r, /zq-acct/, `body ${JSON.stringify(body)}`);
+    assert.equal(r.includes(String.fromCodePoint(0x1b)), false);
   }
 });
 
@@ -74,9 +89,9 @@ test('a root athanor.json that is not an object, or does not parse, fails withou
   const dir = tree();
   for (const body of bodies) {
     writeFileSync(join(dir, 'athanor.json'), body);
-    const r = assertFails(dir, /athanor\.json: athanor's configuration (is not a JSON object|does not parse as JSON)/);
+    const r = fails(dir, /athanor\.json: athanor's configuration (is not a JSON object|does not parse as JSON)/);
     // A parse error can quote the file, and the file is not this check's text.
-    assert.doesNotMatch(r.stderr, /zq-acct/, `body ${JSON.stringify(body)}`);
+    assert.doesNotMatch(r, /zq-acct/, `body ${JSON.stringify(body)}`);
   }
 });
 
@@ -99,8 +114,8 @@ test('an athanor.json that widens the image build folder fails, because the buil
   const dir = tree();
   for (const [key, athanor] of widenings) {
     writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanor));
-    const r = assertFails(dir, /athanor\.json: athanor's configuration does not keep the image build/);
-    assert.match(r.stderr, new RegExp(`keep the image build[^)]*"${key}"`), JSON.stringify(athanor));
+    const r = fails(dir, /athanor\.json: athanor's configuration does not keep the image build/);
+    assert.match(r, new RegExp(`keep the image build[^)]*"${key}"`), JSON.stringify(athanor));
   }
 });
 
@@ -116,13 +131,13 @@ test('a symbolic link at the build folder, or a Dockerfile that is one, fails, b
     t.skip('this file system or account cannot make symbolic links');
     return;
   }
-  assertFails(dir, /tests is a symbolic link where the image build folder is held/);
+  fails(dir, /tests is a symbolic link where the image build folder is held/);
   const other = tree();
   writeFileSync(join(other, 'athanor.json'), JSON.stringify(athanorOnly));
   writeFileSync(join(other, 'Dockerfile'), 'FROM node:24\n');
   mkdirSync(join(other, 'tests', 'container'), { recursive: true });
   symlinkSync(join('..', '..', 'Dockerfile'), join(other, 'tests', 'container', 'Dockerfile'));
-  assertFails(other, /tests\/container\/Dockerfile is a symbolic link where the image build folder is held/);
+  fails(other, /tests\/container\/Dockerfile is a symbolic link where the image build folder is held/);
 });
 
 test('the build folder spelled in another case, or with no Dockerfile in it, fails, because a folding checkout finds it and Linux CI does not', t => {
@@ -135,16 +150,16 @@ test('the build folder spelled in another case, or with no Dockerfile in it, fai
   const folder = tree();
   writeFileSync(join(folder, 'athanor.json'), pinned);
   modFile(folder, 'Tests/Container/Dockerfile', `FROM node:24\nRUN true ${String.fromCodePoint(0x200b)}\n`);
-  const r = assertFails(folder, /Tests\/Container\/Dockerfile is spelled like tests\/container\/ and differs from it only in case/);
+  const r = fails(folder, /Tests\/Container\/Dockerfile is spelled like tests\/container\/ and differs from it only in case/);
   // The scans read it under that spelling too.
-  assert.match(r.stderr, /Tests\/Container\/Dockerfile:2 holds U\+200B/);
+  assert.match(r, /Tests\/Container\/Dockerfile:2 holds U\+200B/);
   const folded = tree();
   writeFileSync(join(folded, 'athanor.json'), pinned);
   modFile(folded, `te${longS}ts/container/Dockerfile`, 'FROM node:24\n');
-  assertFails(folded, /e.ts\/container\/Dockerfile is spelled like tests\/container\/ and differs from it only in case/);
+  fails(folded, /e.ts\/container\/Dockerfile is spelled like tests\/container\/ and differs from it only in case/);
   const missing = tree();
   writeFileSync(join(missing, 'athanor.json'), pinned);
-  assertFails(missing, /tests\/container\/Dockerfile is missing or is not a plain file/);
+  fails(missing, /tests\/container\/Dockerfile is missing or is not a plain file/);
   const link = tree();
   writeFileSync(join(link, 'athanor.json'), pinned);
   writeFileSync(join(link, 'Dockerfile'), 'FROM node:24\n');
@@ -155,7 +170,7 @@ test('the build folder spelled in another case, or with no Dockerfile in it, fai
     t.skip('this file system or account cannot make symbolic links');
     return;
   }
-  assertFails(link, /tests\/Container is spelled like tests\/container\/ and differs from it only in case/);
+  fails(link, /tests\/Container is spelled like tests\/container\/ and differs from it only in case/);
 });
 
 test('a package.json in a folder and a lockfile beside the root athanor.json still fail', () => {
@@ -163,10 +178,10 @@ test('a package.json in a folder and a lockfile beside the root athanor.json sti
   writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanorOnly));
   writeFileSync(join(dir, 'package-lock.json'), '{}\n');
   modFile(dir, 'skills/eagle-eye/package.json', '{}\n');
-  const r = assertFails(dir, /- package-lock\.json: a dependency manifest or lockfile/);
-  assert.match(r.stderr, /skills\/eagle-eye\/package\.json: a dependency manifest or lockfile/);
+  const r = fails(dir, /- package-lock\.json: a dependency manifest or lockfile/);
+  assert.match(r, /skills\/eagle-eye\/package\.json: a dependency manifest or lockfile/);
   // The root configuration is not itself named as a failure.
-  assert.doesNotMatch(r.stderr, /- athanor\.json:/);
+  assert.doesNotMatch(r, /- athanor\.json:/);
 });
 
 test('binding.gyp at the root fails, in any case and with or without a manifest, because npm builds it with no scripts key', () => {
@@ -178,7 +193,7 @@ test('binding.gyp at the root fails, in any case and with or without a manifest,
     try {
       if (withManifest) writeFileSync(join(dir, 'athanor.json'), JSON.stringify(athanorOnly));
       writeFileSync(join(dir, name), '{}\n');
-      assertFails(dir, new RegExp(`${name.replace('.', '\\.')}: .*native build`));
+      fails(dir, new RegExp(`${name.replace('.', '\\.')}: .*native build`));
     } finally {
       rmSync(join(dir, name), { force: true });
       rmSync(join(dir, 'athanor.json'), { force: true });
@@ -191,7 +206,7 @@ test('a hidden direction-changing character in the container folder fails rule 2
   // read before running a branch they did not write.
   const dir = tree();
   modFile(dir, 'tests/container/Dockerfile', `FROM node:24\nRUN true ${String.fromCodePoint(0x202e)}\n`);
-  assertFails(dir, /tests\/container\/Dockerfile:2 holds U\+202E/);
+  fails(dir, /tests\/container\/Dockerfile:2 holds U\+202E/);
 });
 
 test('a home path in the root athanor.json or the container folder fails rule 2, masked', () => {
@@ -202,15 +217,15 @@ test('a home path in the root athanor.json or the container folder fails rule 2,
   m.commands.check = 'node /home/zq-acct/work/scripts/check.mjs';
   writeFileSync(join(dir, 'athanor.json'), JSON.stringify(m, null, 2));
   modFile(dir, 'tests/container/Dockerfile', 'FROM node:24\nCOPY . C:\\Users\\zq-acct\\work\n');
-  const r = assertFails(dir, /athanor\.json:\d+ holds a fixed path/);
-  assert.match(r.stderr, /tests\/container\/Dockerfile:2 holds a fixed path/);
-  assert.doesNotMatch(r.stderr, /zq-acct/);
+  const r = fails(dir, /athanor\.json:\d+ holds a fixed path/);
+  assert.match(r, /tests\/container\/Dockerfile:2 holds a fixed path/);
+  assert.doesNotMatch(r, /zq-acct/);
 });
 
 test('a lockfile fails on its own, with no manifest beside it', () => {
   const dir = tree();
   writeFileSync(join(dir, 'skills', 'eagle-eye', 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
-  assertFails(dir, /pnpm-lock\.yaml: a dependency manifest or lockfile/);
+  fails(dir, /pnpm-lock\.yaml: a dependency manifest or lockfile/);
 });
 
 // .gitignore lists both settings files, so the walk skips a contributor's own
@@ -229,17 +244,16 @@ test('a package-manager settings file fails at the root and in a folder, with it
   writeFileSync(join(dir, '.npmrc'), 'registry=https://example.invalid/\n');
   // Token only, no registry line: the rule refuses by name, not by content.
   writeFileSync(join(dir, 'skills', 'eagle-eye', '.yarnrc.yml'), 'npmAuthToken: placeholder\n');
-  const r = assertFails(dir, /- \.npmrc: a package-manager settings file — remove it, or keep it outside the checkout/);
-  assert.match(r.stderr, /skills\/eagle-eye\/\.yarnrc\.yml: a package-manager settings file/);
-  assert.doesNotMatch(r.stderr, /\.npmrc: a dependency manifest or lockfile/);
+  const r = fails(dir, /- \.npmrc: a package-manager settings file — remove it, or keep it outside the checkout/);
+  assert.match(r, /skills\/eagle-eye\/\.yarnrc\.yml: a package-manager settings file/);
+  assert.doesNotMatch(r, /\.npmrc: a dependency manifest or lockfile/);
 });
 
 test('a contributor\'s own untracked settings files are ignored, so the check never reads them (#366)', () => {
   const dir = tree();
   writeFileSync(join(dir, '.npmrc'), '//registry.example.invalid/:_authToken=placeholder\n');
   writeFileSync(join(dir, 'skills', 'eagle-eye', '.yarnrc.yml'), 'npmAuthToken: placeholder\n');
-  const r = assertPasses(dir);
-  assert.doesNotMatch(r.stdout + r.stderr, /settings file/);
+  passes(dir);
 });
 
 test('a bare import fails, naming the file and the specifier', () => {
@@ -251,7 +265,14 @@ test('a bare import fails, naming the file and the specifier', () => {
   const dir = tree();
   const q = "'";
   appendFileSync(join(dir, 'skills', 'eagle-eye', 'lib', 'eagle-eye.js'), `\nimport chalk from ${q}chalk${q};\n`);
-  assertFails(dir, /eagle-eye\.js:\d+ imports "chalk"/);
+  fails(dir, /eagle-eye\.js:\d+ imports "chalk"/);
+});
+
+test('a bare dynamic import and a bare require fail, anywhere on a line', () => {
+  const dir = tree();
+  const q = "'";
+  modFile(dir, 'scripts/late.mjs', `const a = await import(${q}chalk${q});\nconst b = require(${q}left-pad${q});\n`);
+  assert.match(fails(dir, /scripts\/late\.mjs:1 imports "chalk"/), /scripts\/late\.mjs:2 imports "left-pad"/);
 });
 
 test('prose in a comment is not read as an import', () => {
@@ -267,7 +288,7 @@ test('prose in a comment is not read as an import', () => {
       `// A refusal is different from "a warning".\n` +
       `// Read import ${q}x${q} to mean a side-effect import.\n`,
   );
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a quoted string on an export line is not read as an import', () => {
@@ -276,7 +297,7 @@ test('a quoted string on an export line is not read as an import', () => {
   // word "from" failed tests/helpers.mjs three times over.
   const dir = tree();
   appendFileSync(join(dir, 'scripts', 'build-pages.mjs'), "\nexport const where = join(root, 'skills', 'eagle-eye');\n");
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('a bare import wrapped across lines is still caught', () => {
@@ -289,13 +310,13 @@ test('a bare import wrapped across lines is still caught', () => {
     join(dir, 'skills', 'eagle-eye', 'lib', 'eagle-eye.js'),
     `\nimport {\n  red,\n  blue,\n} from ${q}chalk${q};\n`,
   );
-  assertFails(dir, /eagle-eye\.js:\d+ imports "chalk"/);
+  fails(dir, /eagle-eye\.js:\d+ imports "chalk"/);
 });
 
 test('a node: builtin and a relative path are not dependencies', () => {
   const dir = tree();
   appendFileSync(join(dir, 'scripts', 'build-pages.mjs'), "\nimport { sep as s2 } from 'node:path';\nimport './lib/tree.mjs';\n");
-  assertPasses(dir);
+  passes(dir);
 });
 
 // ---- a mod's hooks module ----
@@ -314,7 +335,7 @@ test('a .tsx file in the mod importing claude-code or claude-code/testing passes
       importLine('type { Card }', '../types') +
       'export const register: Register = (on) => {};\n',
   );
-  assertPasses(dir);
+  passes(dir);
 });
 
 test('the engine name read whole: claude-code-x in a .tsx file fails, naming the file', () => {
@@ -322,13 +343,13 @@ test('the engine name read whole: claude-code-x in a .tsx file fails, naming the
   // walk through as a builtin.
   const dir = tree();
   modFile(dir, 'brigade/hooks/register.tsx', importLine('{ x }', 'claude-code-x'));
-  assertFails(dir, /brigade\/hooks\/register\.tsx:\d+ imports "claude-code-x"/);
+  fails(dir, /brigade\/hooks\/register\.tsx:\d+ imports "claude-code-x"/);
 });
 
 test('any other bare specifier in a .ts file of the mod fails, naming the file', () => {
   const dir = tree();
   modFile(dir, 'brigade/hooks/roster.ts', importLine('chalk', 'chalk'));
-  assertFails(dir, /brigade\/hooks\/roster\.ts:\d+ imports "chalk"/);
+  fails(dir, /brigade\/hooks\/roster\.ts:\d+ imports "chalk"/);
 });
 
 test('a bare require in any suffix the engine loads fails, not only .ts and .tsx', () => {
@@ -340,32 +361,32 @@ test('a bare require in any suffix the engine loads fails, not only .ts and .tsx
   modFile(dir, 'brigade/hooks/view.mts', importLine('chalk', 'chalk'));
   modFile(dir, 'brigade/hooks/card.jsx', importLine('chalk', 'chalk'));
   modFile(dir, 'brigade/hooks/legacy.cjs', `const c = require(${q}chalk${q});\n`);
-  const r = assertFails(dir, /brigade\/hooks\/old\.cts:\d+ imports "chalk"/);
+  const r = fails(dir, /brigade\/hooks\/old\.cts:\d+ imports "chalk"/);
   for (const name of ['view\\.mts', 'card\\.jsx', 'legacy\\.cjs']) {
-    assert.match(r.stderr, new RegExp(`brigade/hooks/${name}:\\d+ imports "chalk"`));
+    assert.match(r, new RegExp(`brigade/hooks/${name}:\\d+ imports "chalk"`));
   }
 });
 
 test('the hooks folder at the plugin root is the mod too: claude-code passes there, a package fails', () => {
   const dir = tree();
   modFile(dir, 'hooks/register.tsx', importLine('type { Register }', 'claude-code'));
-  assertPasses(dir);
+  passes(dir);
   modFile(dir, 'hooks/roster.ts', importLine('chalk', 'chalk'));
-  assertFails(dir, /hooks\/roster\.ts:\d+ imports "chalk"/);
+  fails(dir, /hooks\/roster\.ts:\d+ imports "chalk"/);
 });
 
 test('a dot segment under claude-code fails, because it steps out of the engine name', () => {
   // `claude-code/../chalk` resolves, under Node's rules, to the package chalk.
   const dir = tree();
   modFile(dir, 'brigade/hooks/register.tsx', importLine('chalk', 'claude-code/../chalk'));
-  assertFails(dir, /brigade\/hooks\/register\.tsx:\d+ imports "claude-code\/\.\.\/chalk"/);
+  fails(dir, /brigade\/hooks\/register\.tsx:\d+ imports "claude-code\/\.\.\/chalk"/);
 });
 
 test('a protocol-relative specifier is a package, not an absolute path', () => {
   // Resolved against a file URL, `//host/x` names a host: a download.
   const dir = tree();
   modFile(dir, 'brigade/hooks/register.tsx', importLine('chalk', '//esm.sh/chalk'));
-  assertFails(dir, /brigade\/hooks\/register\.tsx:\d+ imports "\/\/esm\.sh\/chalk"/);
+  fails(dir, /brigade\/hooks\/register\.tsx:\d+ imports "\/\/esm\.sh\/chalk"/);
 });
 
 test('claude-code outside the mod is a dependency like any other', () => {
@@ -374,6 +395,6 @@ test('claude-code outside the mod is a dependency like any other', () => {
   const dir = tree();
   appendFileSync(join(dir, 'scripts', 'build-pages.mjs'), `\n${importLine('{ atom }', 'claude-code')}`);
   modFile(dir, 'skills/unsealed-fixture/lib/x.ts', importLine('{ atom }', 'claude-code'));
-  const r = assertFails(dir, /scripts\/build-pages\.mjs:\d+ imports "claude-code"/);
-  assert.match(r.stderr, /skills\/unsealed-fixture\/lib\/x\.ts:\d+ imports "claude-code"/);
+  const r = fails(dir, /scripts\/build-pages\.mjs:\d+ imports "claude-code"/);
+  assert.match(r, /skills\/unsealed-fixture\/lib\/x\.ts:\d+ imports "claude-code"/);
 });
