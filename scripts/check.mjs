@@ -48,16 +48,18 @@
 //    dependency and this stays one command.
 
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, join, posix, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { isSkillPath, walk } from './lib/tree.mjs';
 import { baselineProblems } from './lib/baselines.mjs';
-import { dependencyProblems, specifiersOn } from './lib/dependencies.mjs';
+import { dependencyProblems } from './lib/dependencies.mjs';
 import { fixedPathProblems } from './lib/fixed-paths.mjs';
-import { ANTIGRAVITY_DIR, ANTIGRAVITY_HOOKS, ANTIGRAVITY_MCP, CODE, CODEX_DIR, GUARD_FILES, MOD_DIRS, PLUGINS_DIR, manifestOf, pathsIn, pluginNamesIn, underMod } from './lib/shipped.mjs';
+import { ANTIGRAVITY_DIR, ANTIGRAVITY_HOOKS, ANTIGRAVITY_MCP, CODEX_DIR, GUARD_FILES, PLUGINS_DIR, manifestOf, pathsIn, pluginNamesIn } from './lib/shipped.mjs';
+import { manifestProblems, readManifests } from './lib/manifests.mjs';
+import { modCodeProblems } from './lib/mod-code.mjs';
 import { skillFileProblems } from './lib/skill-files.mjs';
 import { textShapeProblems } from './lib/text-shapes.mjs';
 import { ARTIFACTS, rowFor } from './lib/registry.mjs';
@@ -257,101 +259,9 @@ for (const p of skillFileProblems(root, files)) fail(p);
 // 3. The single-pass tag strip does not come back, and 3b, no code fence declares no language: scripts/lib/text-shapes.mjs.
 for (const p of textShapeProblems(root, files)) fail(p);
 
-// 4. The two manifests agree, and each listed skill exists.
-//
-// The repo is one plugin. marketplace.json is the shelf; plugin.json is the book
-// and sits at the same root. The shelf names this repository at the tag of the
-// latest release, so an install gets that release and not what is on main
-// (checks-and-release C21). It is a `url` source because Codex finds no plugin
-// behind a `github` one. Antigravity reads no shelf, so the README's command
-// names the tag itself.
-//
-// The version lives in the three plugin.json files, Claude Code's, Antigravity's
-// and Codex's, which rule 6c holds equal. A version in a marketplace entry
-// would be one more place to forget, so this check rejects it.
-const mkt = JSON.parse(readFileSync(join(root, '.claude-plugin', 'marketplace.json'), 'utf8'));
-const pluginManifestPath = join(root, '.claude-plugin', 'plugin.json');
-const plugin = JSON.parse(readFileSync(pluginManifestPath, 'utf8'));
-
-//
-// A second plugin sits at plugins/<name>/ with a manifest of its own, and the
-// entry that lists it names that folder exactly. The entry named like the root
-// plugin names the release. Each plugin folder's manifest is read once, here,
-// from the disk: a folder with no marketplace entry is read too.
-const PLUGIN_NAME = /^[a-z0-9][a-z0-9-]*$/;
-const pluginManifests = new Map();
-for (const name of pluginNames) {
-  let parsed = null;
-  try {
-    parsed = JSON.parse(readFileSync(join(root, ...manifestOf(name).split('/')), 'utf8'));
-  } catch {
-    // No parser text, as rule 6 keeps none: a window of the file may start after
-    // a home root.
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    fail(`${shown(manifestOf(name))} is missing or is not JSON — a plugin folder needs the manifest that names it, and no rule here could read what it loads`);
-    parsed = null;
-  }
-  pluginManifests.set(name, parsed);
-}
-const REPOSITORY = 'https://github.com/mephistopheles4/grimoire';
-const releaseSource = version => ({ source: 'url', url: `${REPOSITORY}.git`, ref: `v${version}` });
-const sourceText = source => (typeof source === 'string' ? source : JSON.stringify(source) ?? 'missing');
-for (const p of mkt.plugins) {
-  const said = shown(String(p.name));
-  const wanted = JSON.stringify(releaseSource(plugin.version));
-  const rootEntry = p.source === './' || p.name === plugin.name || p.source?.url === `${REPOSITORY}.git`;
-  if (rootEntry) {
-    if (p.name !== plugin.name) {
-      fail(`marketplace.json calls the plugin "${said}", plugin.json calls it "${shown(String(plugin.name))}"`);
-    }
-    if (sourceText(p.source) !== wanted) {
-      fail(`marketplace.json "${said}": source is ${shown(sourceText(p.source))}, and installs follow the latest release (checks-and-release C21).\nNEXT: Set it to ${wanted}, and leave the version to the release pull request.`);
-    }
-  } else {
-    if (typeof p.name !== 'string' || !PLUGIN_NAME.test(p.name)) {
-      fail(`marketplace.json "${said}": a plugin's name holds lowercase letters, digits and hyphens only, since its folder is plugins/<name>`);
-    } else if (p.source !== `./${PLUGINS_DIR}/${p.name}`) {
-      fail(`marketplace.json "${said}": source is "${shown(sourceText(p.source))}"; a plugin other than the root one must be at "./${PLUGINS_DIR}/${said}"`);
-    } else if (!pluginManifests.has(p.name)) {
-      fail(`${shown(manifestOf(p.name))} is missing or is not JSON — marketplace.json "${said}" points at a folder with no manifest`);
-    } else if (pluginManifests.get(p.name) && pluginManifests.get(p.name).name !== p.name) {
-      fail(`marketplace.json "${said}" points at ${PLUGINS_DIR}/${said}, whose manifest calls the plugin "${shown(String(pluginManifests.get(p.name).name))}"`);
-    }
-  }
-  if (p.version !== undefined) {
-    fail(`marketplace.json "${said}": drop "version" — plugin.json is where it lives, and two copies drift`);
-  }
-}
-const AGY_INSTALL = 'agy plugin install ';
-const agyCommands = existsSync(join(root, 'README.md'))
-  ? readFileSync(join(root, 'README.md'), 'utf8').split(/\r?\n/).filter(l => l.startsWith(AGY_INSTALL))
-  : [];
-const agyWanted = `${AGY_INSTALL}${REPOSITORY}/tree/v${plugin.version}`;
-if (!agyCommands.length || agyCommands.some(l => l !== agyWanted)) {
-  fail(`README.md: each \`agy plugin install\` command must name the latest release, as Antigravity reads no marketplace.json (checks-and-release C21).\nNEXT: Write it as \`${agyWanted}\` on a line of its own, between the two x-release-please marks.`);
-}
-if (mkt.name === plugin.name) {
-  fail(`the marketplace and the plugin are both named "${shown(String(mkt.name))}" — give the shelf and the book different names`);
-}
-
-// Every skill directory holds a SKILL.md. The default scan reads skills/<name>/,
-// one level deep. A nested layout (skills/<category>/<name>/) would need a
-// "skills" key in plugin.json, which rule 6c refuses until a rule reads where
-// it points, so each skill sits at skills/<name>/.
-for (const base of ['skills', ...pluginNames.map(n => `${PLUGINS_DIR}/${n}/skills`)]) {
-  if (!existsSync(join(root, ...base.split('/')))) continue;
-  for (const e of readdirSync(join(root, ...base.split('/')), { withFileTypes: true })) {
-    if (!e.isDirectory()) continue;
-    try {
-      statSync(join(root, ...base.split('/'), e.name, 'SKILL.md'));
-    } catch {
-      fail(
-        `${shown(`${base}/${e.name}`)}/ has no SKILL.md — the default scan reads one level, so put each skill at ${base}/<name>/SKILL.md. A "skills" key in plugin.json that lists deeper folders is refused by rule 6c.`,
-      );
-    }
-  }
-}
+// 4. The manifests agree, and each listed plugin and skill exists: scripts/lib/manifests.mjs.
+const manifests = readManifests(root);
+for (const p of manifestProblems(root, files, manifests)) fail(p);
 
 // 5. A branch leaves the version alone, unless it is a release (checks-and-release C12 and C13).
 //
@@ -394,7 +304,7 @@ if (!mergeBase) {
   // The three root manifests, which rule 6c holds equal, each named on its own
   // so a branch that moves one alone is told which; then each plugin under
   // plugins/<name>/, held to its own.
-  const manifests = [
+  const versioned = [
     '.claude-plugin/plugin.json',
     `${ANTIGRAVITY_DIR}/plugin.json`,
     `${CODEX_DIR}/plugin.json`,
@@ -424,7 +334,7 @@ if (!mergeBase) {
   };
   const versionOnly = ([from, to]) => {
     const changed = (git('diff', '--name-only', '--no-renames', from, to) ?? '').split('\n').filter(Boolean);
-    if (!manifests.slice(0, 3).every(m => changed.includes(m))) return false;
+    if (!versioned.slice(0, 3).every(m => changed.includes(m))) return false;
     for (const f of changed) {
       if (RELEASE_RECORDS[f]) {
         try {
@@ -442,7 +352,7 @@ if (!mergeBase) {
         }
         continue;
       }
-      if (!manifests.includes(f)) return false;
+      if (!versioned.includes(f)) return false;
       try {
         const was = JSON.parse(git('show', `${from}:${f}`));
         const now = JSON.parse(git('show', `${to}:${f}`));
@@ -460,7 +370,7 @@ if (!mergeBase) {
   const releases = units.filter(versionOnly).map(u => u[1]);
   const last = releases.at(-1) ?? mergeBase;
   if (releases.length) console.log(`note: ${releases.length === 1 ? 'a release commit' : `${releases.length} release commits`} since ${baseRef}; the version is compared with ${last.slice(0, 12)}`);
-  for (const m of manifests) {
+  for (const m of versioned) {
     const before = git('show', `${last}:${m}`);
     if (!before) {
       // The manifest did not exist at the base: the commit that adds it, or a
@@ -511,152 +421,10 @@ for (const p of dependencyProblems(root, files)) fail(p);
   }
 }
 
-// 6b. The engine runs only code the mod's folders hold.
-//
-// The rules above know the mod by folder name, which holds only while the
-// code the engine runs sits in those folders. The engine finds that code
-// through pointers: the manifest's "hooks" key, hooks/hooks.json at the
-// plugin's root, and the "modules" each hooks file lists, each path relative
-// to the hooks file. The module then imports the plugin's own files, and the
-// engine loads each one it reaches. A pointer or an import out of the mod's
-// folders would run code no rule here reads, so each one is resolved and held
-// inside them. The manifest's "types" key names the mod's state contract and
-// is held there too, so the mod stays in one place.
-//
-// It reads paths as text: backslashes as separators, `.` and `..` folded. A
-// symbolic link inside a mod folder pointing out of it is not followed. The
-// walk reads what git would commit, and a link is a file a reviewer sees in
-// the diff. A hooks file holding anything but "modules" is refused rather
-// than read, because a command hook runs a shell command this check cannot
-// follow, and a key this check does not know is a pointer it cannot hold.
-// The one exception is hooks/hooks.json as the text below: its two hooks ask
-// the Brigade service for the errors that an edit brought
-// (brigade-service C46), and run nothing.
-const HOOKS_FILE = 'hooks/hooks.json';
-const HOOKS_TEXT = [
-  '{ "modules": ["../brigade/register.tsx"], "hooks": {',
-  '  "PreToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "mcp_tool", "server": "plugin:grimoire:brigade", "tool": "errors_since_edit", "timeout": 1, "input": { "step": "before", "session": "${session_id}", "agent": "${agent_id}", "file": "${tool_input.file_path}" } }] }],',
-  '  "PostToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "mcp_tool", "server": "plugin:grimoire:brigade", "tool": "errors_since_edit", "timeout": 3, "input": { "step": "after", "session": "${session_id}", "agent": "${agent_id}", "file": "${tool_input.file_path}" } }] }] } }',
-].join('\n');
-const MOD_OUTSIDE = "outside the mod's folders (" + MOD_DIRS.map(d => `${d}/`).join(', ') + ') — the engine would run code no rule here reads';
-// The path a pointer lands on, from the repository root, or why it has none.
-function landing(fromDir, spec) {
-  const s = spec.replace(/\\/g, '/');
-  if (s.startsWith('/') || /^[A-Za-z]:/.test(s)) return { why: 'an absolute path' };
-  const p = posix.normalize(posix.join(fromDir, s));
-  if (p === '..' || p.startsWith('../')) return { why: 'a path out of the repository' };
-  return { p };
-}
-const isFile = p => {
-  try {
-    return statSync(join(root, ...p.split('/'))).isFile();
-  } catch {
-    return false;
-  }
-};
-// One pointer: where it lands, that it lands inside the mod, and that the file
-// is there. Returns the landing path when all three hold.
-function pointer(what, fromDir, spec) {
-  const at = landing(fromDir, spec);
-  const said = shown(spec);
-  if (at.why) return void fail(`${what} "${said}", ${at.why} — no install route puts the plugin there`);
-  if (!underMod(at.p)) return void fail(`${what} "${said}", which is ${shown(at.p)} — ${MOD_OUTSIDE}`);
-  if (!isFile(at.p)) return void fail(`${what} "${said}", and ${shown(at.p)} is not there — the engine would fail to load it`);
-  return at.p;
-}
-function hooksFile(src) {
-  let parsed;
-  const text = readFileSync(join(root, ...src.split('/')), 'utf8');
-  const isHeld = src === HOOKS_FILE && text.trim().replaceAll('\r\n', '\n') === HOOKS_TEXT;
-  if (src === HOOKS_FILE && !isHeld) fail(`${src} is not the text that names the mod's module and the two hooks around an edit — Claude Code runs what it names in every session. To change it, change HOOKS_TEXT in rule 6b of scripts/check.mjs.`);
-  try {
-    parsed = JSON.parse(text);
-  } catch (e) {
-    return fail(`${src} is not JSON (${shown(e.message)}) — the engine cannot read which modules it names, and neither can this check`);
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return fail(`${src} is not a JSON object with a "modules" list`);
-  }
-  for (const key of Object.keys(parsed).filter(k => k !== 'modules' && !(isHeld && k === 'hooks'))) {
-    fail(`${src} holds "${shown(key)}" — the check reads only "modules", so anything else is engine-run code it cannot follow`);
-  }
-  const mods = parsed.modules ?? [];
-  if (!Array.isArray(mods) || mods.some(m => typeof m !== 'string')) {
-    return fail(`${src} "modules" is not a list of paths`);
-  }
-  for (const m of mods) pointer(`${src} names the module`, posix.dirname(src), m);
-}
-const manifestHooks = plugin.hooks === undefined ? [] : plugin.hooks;
-if (typeof manifestHooks !== 'string' && !(Array.isArray(manifestHooks) && manifestHooks.every(h => typeof h === 'string'))) {
-  fail(`.claude-plugin/plugin.json "hooks" is not a path or a list of paths — the check cannot read where it leads`);
-} else {
-  const named = (typeof manifestHooks === 'string' ? [manifestHooks] : manifestHooks)
-    .map(h => pointer('.claude-plugin/plugin.json "hooks" names', '', h))
-    .filter(Boolean);
-  // The engine reads hooks/hooks.json at the plugin's root as well, whatever
-  // the manifest says, so a file there is read like one the manifest names.
-  if (isFile('hooks/hooks.json') && !named.includes('hooks/hooks.json')) named.push('hooks/hooks.json');
-  for (const src of named) hooksFile(src);
-}
-if (plugin.types !== undefined) {
-  if (typeof plugin.types !== 'string') fail(`.claude-plugin/plugin.json "types" is not a path`);
-  else pointer('.claude-plugin/plugin.json "types" names', '', plugin.types);
-}
-// Relative paths in the mod's code. Rule 6 reads import lines in the shapes
-// a formatter writes, which a hand can step round: a comment in front of the
-// keyword, the path on the next line, a semicolon first. So here every quoted
-// string in a mod code file that starts with `./` or `../`, or the same with a
-// backslash, is resolved from
-// that file, on every line, comments included, and fails when it lands out of
-// the mod's folders. A string that is no import costs a false failure only if
-// it climbs out, which nothing in the mod has reason to write. Only where it
-// lands is held; whether the file is there is the engine's to say, since an
-// import may leave out the suffix. It reads paths as written text: a string
-// spelled with escapes or continued across lines is not seen, and review
-// reads the diff for those, as it does for a computed path.
-//
-// An absolute import path is refused in the mod too, on the lines rule 6
-// reads: no install route puts the plugin anywhere a fixed path could name,
-// so it can only reach code outside it.
-const RELATIVE = /(['"`])(\.{1,2}(?:\/|\\\\)[^'"`\n]*)\1/g;
-for (const f of files.filter(f => CODE.test(f) && underMod(rel(f)))) {
-  const src = rel(f);
-  readFileSync(f, 'utf8')
-    .split('\n')
-    .forEach((line, i) => {
-      for (const m of line.matchAll(RELATIVE)) {
-        const at = landing(posix.dirname(src), m[2]);
-        if (at.why) fail(`${src}:${i + 1} imports "${shown(m[2])}", ${at.why}`);
-        else if (!underMod(at.p)) fail(`${src}:${i + 1} imports "${shown(m[2])}", which is ${shown(at.p)} — ${MOD_OUTSIDE}`);
-      }
-      for (const spec of specifiersOn(line).filter(s => /^(?:[\\/]|[A-Za-z]:)/.test(s))) {
-        fail(`${src}:${i + 1} imports "${shown(spec)}", an absolute path — no install route puts the plugin there`);
-      }
-    });
-}
-// A shipped root folder spelled in another case. The gate runs where case
-// counts, and an install on Windows or macOS folds it, so `Hooks/hooks.json`
-// would load there and be read by nothing here. skills/ for the same reason,
-// and .claude-plugin/, whose manifest rule 6b reads by its exact name.
-const ROOT_DIRS = ['skills', '.claude-plugin', ANTIGRAVITY_DIR, CODEX_DIR, PLUGINS_DIR, ...MOD_DIRS];
-for (const e of readdirSync(root, { withFileTypes: true })) {
-  const twin = ROOT_DIRS.find(d => caseTwin(e.name, d));
-  if (twin) fail(`${shown(e.name)}/ at the root is ${twin}/ in another case — an install that folds case loads it, and the check reads only ${twin}/. Rename it ${twin}/.`);
-}
-// The same for the hooks file inside its folder: `hooks/Hooks.json` loads where
-// case folds and is read by nothing here.
-for (const e of existsSync(join(root, 'hooks')) ? readdirSync(join(root, 'hooks')) : []) {
-  if (caseTwin(e, 'hooks.json')) fail(`hooks/${shown(e)} is hooks/hooks.json in another case — an install that folds case loads it, and the check reads only hooks/hooks.json. Rename it.`);
-}
-// The same for the two manifests: every rule reads them by their exact names,
-// and a checkout that folds case keeps one of two twins, which may be the one
-// no rule read.
-for (const e of readdirSync(join(root, '.claude-plugin'))) {
-  for (const m of ['plugin.json', 'marketplace.json']) {
-    if (caseTwin(e, m)) fail(`.claude-plugin/${shown(e)} is .claude-plugin/${m} in another case — a checkout that folds case keeps one of the two, and the check reads only .claude-plugin/${m}. Remove it.`);
-  }
-}
+// 6b. The engine runs only code the mod's folders hold: scripts/lib/mod-code.mjs.
+for (const p of modCodeProblems(root, files, manifests)) fail(p);
 
+const { mkt, plugin, pluginManifests } = manifests;
 // 6c. Nothing else the engine loads.
 //
 // The engine loads components from more places than skills/ and the mod: the
