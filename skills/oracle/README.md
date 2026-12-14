@@ -68,6 +68,15 @@ stacking finished pull requests, premature done claims, ruled-out paths, or
 unpropagated constraints), or persistent blockers the head chef is not
 resolving.
 
+## The regular check
+
+Ask oracle to keep a regular check and it registers with the Brigade service,
+one oracle at a time. The service then wakes it every 30 minutes while members
+work, and when a problem the head chef was told of is still there 30 minutes later.
+Most wakes end with no message. While it is registered, the service itself
+refuses oracle the tools that steer members. A restart of the Brigade service
+ends the registration, so ask again after one.
+
 ## What it will not do
 
 - oracle is read-only on the repository, git, GitHub, and the project's tracker.
@@ -86,7 +95,7 @@ resolving.
 ## The contract
 
 `SKILL.md` is built from [references/CONTRACT.md](references/CONTRACT.md)
-(currently `v0.5.0`) using the `contract` skill. To change what oracle does,
+(currently `v0.6.0`) using the `contract` skill. To change what oracle does,
 amend the contract and regenerate `SKILL.md`. Each version and the field notes
 behind it are in
 [references/contract.changelog.md](references/contract.changelog.md).

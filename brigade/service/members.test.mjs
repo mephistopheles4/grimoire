@@ -19,7 +19,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { until as wait } from './wait.mjs';
-import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -1138,6 +1138,295 @@ test('C108: one look ends before the next begins', async t => {
   await new Promise(done => setImmediate(done));
   await pass(MINUTE);
   assert.equal(asked, 7);
+});
+
+// --- the registered oracle (brigade-service C115 to C120) ---
+
+const HALF = 30 * MINUTE;
+/** A monitored lead and member, and a second lead that has registered as the oracle. */
+async function watched(t, options) {
+  const given = await monitored(t, options);
+  const { members } = given;
+  const seat = (fields = { folder }) => {
+    const who = members.caller(fields);
+    const call = (tool, args = {}) => members.call(tool, who, args);
+    /** The wakes it is handed, each whole. */
+    const woken = () => {
+      const entries = members.deliverable(who, undefined, 20);
+      for (const { n } of entries) members.delivered(who, undefined, n, 'taken');
+      return entries.map(({ text }) => text);
+    };
+    return { who, call, woken };
+  };
+  const oracle = seat();
+  const joined = (await oracle.call('join_as_lead', { name: 'owl', oracle: 'on' })).text;
+  /** Passes the time with a sign of work each minute, so nothing is told to the lead. */
+  const busy = async ms => {
+    for (let left = ms; left > 0; left -= MINUTE) {
+      given.events.activity();
+      await given.pass(Math.min(left, MINUTE));
+    }
+  };
+  return { ...given, seat, oracle, joined, oracleId: idOf(joined), busy };
+}
+/** How long after its last wake the oracle's regular one comes. */
+const REGULAR_WAKE = 30 * MINUTE;
+const REGULAR = /Why: the regular check/;
+const PROBLEM = /Why: a problem its lead was told of/;
+
+test('C115: a lead registers as the one oracle and ends it, a newer one takes its place, and status says who it is', async t => {
+  const { members, lead, seat, oracle, joined, oracleId } = await watched(t);
+  assert.ok(joined.includes(ORACLE_SAYS.on));
+  assert.match((await oracle.call('status')).text, new RegExp(`named "owl"\\. ${ORACLE_SAYS.self}`));
+  assert.match((await members.call('status', lead, {})).text, /named "owl", 0 live members, the registered oracle\./);
+
+  const worker = seat({ folder, member: harness.members.get('worker').id });
+  assert.equal((await worker.call('join_as_lead', { oracle: 'on' })).refused, REFUSALS.joinMember);
+  assert.equal((await members.call('join_as_lead', lead, { oracle: 'on' })).refused, REFUSALS.joinOracleLeads);
+  const next = seat();
+  for (const wrong of ['yes', true, '']) assert.equal((await next.call('join_as_lead', { oracle: wrong })).refused, REFUSALS.joinOracle);
+  assert.equal((await next.call('join_as_lead', { id: idOf((await members.call('status', lead, {})).text), oracle: 'on' })).refused, REFUSALS.joinOracleLeads, 'nor as a lead that has members');
+  assert.equal((await members.call('join_as_lead', lead, { id: oracleId })).refused, REFUSALS.joinOracleLeads, "nor by the oracle's id");
+  assert.equal(members.oracleTo(oracle.who), 'self', 'a refused one changes nothing');
+
+  await oracle.call('join_as_lead', { oracle: 'on' });
+  assert.deepEqual(oracle.woken(), [], 'registering again replaces nobody');
+  await next.call('join_as_lead', { oracle: 'on' });
+  assert.deepEqual(oracle.woken().map(text => text.split('\n\n').at(-1)), [ORACLE_SAYS.replaced]);
+  assert.deepEqual([members.oracleTo(oracle.who), members.oracleTo(next.who)], ['other', 'self']);
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  assert.equal(members.oracleTo(next.who), 'self', 'only its own registration ends');
+  assert.ok((await next.call('join_as_lead', { oracle: 'off' })).text.includes(ORACLE_SAYS.off));
+  assert.equal(members.oracleTo(next.who), undefined);
+  assert.doesNotMatch((await members.call('status', lead, {})).text, /registered oracle/);
+});
+
+test('C115: the restart tool says that the registered oracle is lost, and refuses the oracle itself', async () => {
+  await serve();
+  const lead = await asLead();
+  const oracle = await asLead();
+  await oracle.call('join_as_lead', { oracle: 'on' });
+  assert.equal(await oracle.call('restart'), `Refused: ${REFUSALS.oracle}.`);
+  const ends = hasOracle => RESTART_SAYS.ends([], 0, 0, hasOracle);
+  assert.match(ends(true), /The registered oracle is lost/);
+  assert.doesNotMatch(ends(false), /oracle/);
+  assert.match(await lead.call('restart'), /Nothing to restart/);
+});
+
+test('C116: with a member working, the oracle is woken every 30 minutes from its last wake, and not with none working or its connection closed', async t => {
+  const { members, events, seat, oracle, oracleId, busy, pass, untouched } = await watched(t);
+  await busy(REGULAR_WAKE - MINUTE);
+  assert.deepEqual(oracle.woken(), []);
+  await busy(MINUTE);
+  const [first, ...more] = oracle.woken();
+  assert.deepEqual(more, []);
+  assert.match(first, REGULAR);
+  assert.doesNotMatch(first, PROBLEM);
+  assert.ok(first.includes(FIRST_LINES.serviceToLead));
+  await busy(REGULAR_WAKE - MINUTE);
+  assert.deepEqual(oracle.woken(), []);
+  await busy(MINUTE);
+  assert.equal(oracle.woken().length, 1);
+
+  // With nobody at work the next 30 minutes start all the same, so work that begins later wakes nobody at once.
+  events.state('idle');
+  await pass(REGULAR_WAKE);
+  events.state('working');
+  await busy(REGULAR_WAKE - MINUTE);
+  assert.deepEqual(oracle.woken(), []);
+  await busy(MINUTE);
+  assert.equal(oracle.woken().length, 1);
+
+  members.left(oracle.who);
+  await busy(3 * HOUR);
+  const back = seat();
+  await back.call('join_as_lead', { id: oracleId });
+  assert.deepEqual(back.woken(), [], 'none came while it was gone');
+  await busy(MINUTE);
+  assert.equal(back.woken().length, 1, 'and they go on under the same id');
+  untouched();
+});
+
+test('C117: a problem told to the lead and still there after 30 minutes wakes the oracle once, however many kinds its turn raises', async t => {
+  const { member, events, oracle, pass, send, told, busy } = await watched(t);
+  const began = new Date(Date.now()).toISOString();
+  await send('One.');
+  member.status = 'suspected-idle';
+  await pass(20 * MINUTE);
+  assert.equal(told().length, 3, 'drift, late and quiet');
+  // Registered anew, so no regular wake is due before the problem's own.
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  await oracle.call('join_as_lead', { oracle: 'on' });
+  const wakes = [];
+  for (let minute = 20; minute < 50; minute++) {
+    await pass(MINUTE);
+    wakes.push(...oracle.woken().map(text => [minute + 1, text]));
+  }
+  assert.equal(wakes.length, 1);
+  assert.equal(wakes[0][0], 31, '30 minutes after the first telling, at the first look');
+  assert.match(wakes[0][1], PROBLEM);
+  assert.doesNotMatch(wakes[0][1], REGULAR);
+  assert.ok(wakes[0][1].includes(`may be done, in a turn since ${began}`));
+  // The wake started the 30 minutes again. The next one is regular, and is not about the problem.
+  for (let minute = 50; minute < 60; minute++) {
+    await pass(MINUTE);
+    assert.deepEqual(oracle.woken(), []);
+  }
+  await pass(MINUTE);
+  const [regular, ...more] = oracle.woken();
+  assert.deepEqual(more, []);
+  assert.match(regular, REGULAR);
+  assert.doesNotMatch(regular, PROBLEM);
+  assert.match(regular, /may be done/, 'the problem is still a fact of it');
+
+  // A new turn can raise one anew.
+  member.status = 'unknown';
+  events.state('idle');
+  events.state('working');
+  await busy(MINUTE);
+  await pass(51 * MINUTE);
+  assert.match(oracle.woken().join(), PROBLEM);
+});
+
+test('C117: a problem that cleared, that its lead paused, or that no lead was told of wakes nobody', async t => {
+  const { members, lead, member, events, oracle, pass, told } = await watched(t);
+  const quiet = async () => {
+    events.state('idle');
+    events.state('working');
+    await pass(20 * MINUTE);
+  };
+  await quiet();
+  assert.equal(told().length, 1);
+  events.activity();
+  await pass(10 * MINUTE);
+  events.activity();
+  await pass(19 * MINUTE);
+  events.activity();
+  await pass(MINUTE);
+  assert.doesNotMatch(oracle.woken().join(), PROBLEM, 'it worked again');
+
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  await oracle.call('join_as_lead', { oracle: 'on' });
+  await quiet();
+  assert.equal(told().length, 1);
+  member.cancelHangs = true;
+  await members.call('pause', lead, { member: 'worker' });
+  await pass(35 * MINUTE);
+  assert.doesNotMatch(oracle.woken().join(), PROBLEM, 'its lead paused it');
+
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  await oracle.call('join_as_lead', { oracle: 'on' });
+  members.left(lead);
+  await quiet();
+  await pass(35 * MINUTE);
+  assert.doesNotMatch(oracle.woken().join(), PROBLEM, 'its lead had gone');
+});
+
+for (const handled of [undefined, 'read', 'stop']) {
+  test(`C117: a lost member ${handled ? `that its lead calls ${handled} on wakes nobody` : 'that its lead leaves alone wakes the oracle once'}`, async t => {
+    const processes = { ...alive, isGone: () => true };
+    const { members, lead, oracle, pass, becomes } = await watched(t, { processes });
+    await pass(2 * MINUTE);
+    await becomes('failed');
+    await pass(HALF - MINUTE);
+    assert.deepEqual(oracle.woken(), []);
+    if (handled) await members.call(handled, lead, { member: 'worker' });
+    await pass(2 * MINUTE);
+    const wakes = oracle.woken();
+    await pass(3 * HOUR);
+    wakes.push(...oracle.woken());
+    assert.equal(wakes.length, handled ? 0 : 1);
+    if (!handled) assert.match(wakes[0], /- worker \(GRIM-92\): failed since \S+; its program is gone, since /);
+  });
+}
+
+test("C118: a wake names each lead's live members and their state and holds nothing else of theirs, and at most one waits, with the newest facts", async t => {
+  const { members, lead, events, oracle, oracleId, pass, send, busy } = await watched(t, { settings: { ...DEFAULTS, answerMs: DAY } });
+  await members.call('join_as_lead', lead, { name: 'kitchen' });
+  const leadId = idOf((await members.call('status', lead, {})).text);
+  await members.call('start', lead, request({ folder, name: 'peer', issue: 'GRIM-9' }));
+  harness.members.get('peer').events.state('idle');
+  harness.members.get('peer').events.asks({ kind: 'execute', title: SECRET, input: SECRET, options: ['Reject'], answer: () => true });
+  events.text(SECRET);
+  const started = recordOf('worker').stateAt;
+  await busy(REGULAR_WAKE);
+  await send(SECRET);
+  // Nobody takes it, and a problem comes due: the one that waits is written anew.
+  await pass(51 * MINUTE);
+  const [wake, ...more] = oracle.woken();
+  assert.deepEqual(more, []);
+  assert.match(wake, REGULAR);
+  assert.match(wake, PROBLEM);
+  assert.ok(!wake.includes(SECRET));
+  assert.ok(!wake.includes(oracleId));
+  const lines = wake.split('\n').slice(-4);
+  assert.equal(lines[1], `Brigade lead ${leadId}, named "kitchen", live:`);
+  assert.ok(lines[2].startsWith(`- worker (GRIM-92): working since ${new Date(started).toISOString()}; has held a message untaken, in a turn since `));
+  assert.match(lines[3], /^- peer \(GRIM-9\): waiting since [\dT:.Z-]+$/);
+
+  // One that the chat failed to take three times gives way to the next, which the chat is handed.
+  await busy(REGULAR_WAKE);
+  for (let tries = 0; tries < 3; tries++) {
+    const [{ n }] = members.deliverable(oracle.who, undefined, 20);
+    members.delivered(oracle.who, undefined, n, 'refused');
+  }
+  assert.deepEqual(oracle.woken(), []);
+  await busy(REGULAR_WAKE);
+  const [next, ...others] = oracle.woken();
+  assert.deepEqual(others, []);
+  assert.ok(Date.now() - Date.parse(/as of (\S+Z)/.exec(next)[1]) < REGULAR_WAKE, 'it says when it was written');
+
+  // One on its way into the chat is left as it is, and no second one joins it. When it comes back, it is written anew.
+  await busy(REGULAR_WAKE);
+  const answer = new AbortController().signal;
+  assert.equal(members.inbox(oracle.who, undefined, answer).length, 1);
+  await busy(REGULAR_WAKE);
+  assert.deepEqual(members.inbox(oracle.who, undefined, new AbortController().signal), []);
+  members.written(answer, false);
+  await busy(MINUTE);
+  assert.equal(members.inbox(oracle.who, undefined, answer).length, 1);
+  members.written(answer, true);
+
+  await busy(REGULAR_WAKE);
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  assert.deepEqual(oracle.woken(), [], 'a wake that waits goes with the registration');
+
+  await oracle.call('join_as_lead', { oracle: 'on' });
+  await busy(REGULAR_WAKE);
+  const [{ n }] = members.deliverable(oracle.who, undefined, 20);
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  members.delivered(oracle.who, undefined, n, 'refused');
+  assert.deepEqual(oracle.woken(), [], 'and so does one on its way that does not get there');
+});
+
+test('C119: the registered oracle is refused every tool that steers and a send to a member, and can send to a lead', async t => {
+  const { members, lead, seat, oracle, told, untouched } = await watched(t);
+  const leadId = idOf((await members.call('status', lead, {})).text);
+  for (const tool of ['stop', 'interrupt', 'pause', 'resume', 'take_over', 'send']) assert.equal((await oracle.call(tool, { member: 'worker', message: 'On.' })).refused, REFUSALS.oracle, tool);
+  assert.equal((await oracle.call('start', request({ folder, name: 'second' }))).refused, REFUSALS.oracle);
+  assert.equal((await oracle.call('answer', { request: 'x', decision: 'deny' })).refused, REFUSALS.oracle);
+  assert.equal((await oracle.call('admit', { request: 'x', decision: 'refuse' })).refused, REFUSALS.oracle);
+  assert.deepEqual(JSON.parse((await oracle.call('start', { engine: { config: ownConfig() } })).text).refused, REFUSALS.oracle, "the mod's own start too");
+  for (const on of [undefined, 'off']) assert.equal((await oracle.call('join_as_lead', { id: leadId, ...(on ? { oracle: on } : {}) })).refused, REFUSALS.oracle);
+  assert.equal(harness.members.size, 1);
+  assert.deepEqual(told(), []);
+  assert.ok(!('refused' in (await oracle.call('send', { member: leadId, message: 'Oracle: look at GRIM-9.' }))));
+  assert.deepEqual(told(), ['Oracle: look at GRIM-9.']);
+  untouched();
+
+  // Once it has ended, it is a lead like any other.
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  assert.equal((await oracle.call('stop', { member: 'worker' })).refused, REFUSALS.notYours);
+  assert.ok(!('refused' in (await seat().call('send', { member: 'worker', message: 'On.' }))));
+});
+
+test('C120: with no oracle registered, the monitor wakes no lead but the one that it told of a problem', async t => {
+  const { members, oracle, pass, told } = await watched(t);
+  await oracle.call('join_as_lead', { oracle: 'off' });
+  await pass(3 * HOUR);
+  assert.deepEqual(oracle.woken(), []);
+  assert.equal(told().length, 1);
+  assert.equal(members.oracleTo(oracle.who), undefined);
 });
 
 test('GRIM-403: a routine message no turn takes wakes the lead after 15 minutes, and a wait hears it then', async t => {

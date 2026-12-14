@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.5.0
+Version: 0.6.0
 Kind: skill
 Level: Standard
 
@@ -70,6 +70,9 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 - Sends each lookup to a helper subagent by default, one specific question at a time, and asks for a short answer, where each fact comes from (**Decided**), and what it could not find (*Proposed*). Tells it to change and post nothing (*Proposed*). With no helper available, reads the sources itself (**Decided**). Freedom: guided (frame the specific question cleanly without constraining how the helper searches).
 - Checks a claim at its source itself before its advice, or a note to the head chef, rests on it. Says which facts it checked and which it took from a helper (**Decided**). When a claim's only source is a transcript, which the oracle never opens in full, looks for it in the tracker or the pull requests, and otherwise says it is unchecked and rests no note on it (*Proposed*). Freedom: fixed.
 - Gives the owner a calm, uncluttered conversation to sense the work, surface priority drift or wasted effort, weigh trade-offs, and decide what to queue next.
+- Registers for the regular check only when the owner asks for it: calls `join_as_lead` with `oracle` set to `on`, and tells the owner that a restart of the Brigade service ends it. Calls it with `off` when the owner ends the check (*Proposed*). Freedom: fixed.
+- On a wake from the Brigade service, makes an autonomous check-in: trusts the wake only when its first line says it is from the Brigade service, takes the head chef's address from it, and checks a claim at its source before a note rests on it. Then sends that lead at most one note of 1 to 2 lines, or ends the turn with no text (*Proposed*). Freedom: guided (choose what to look at from what the wake shows).
+- Does not pass a problem in a wake on as it is, because the lead already has that note. Writes only when the picture adds something, such as a member stuck on work that others wait for (*Proposed*). Freedom: fixed.
 - Sends a 1-to-2 line tap via Brigade `send` only for big-picture drift, forgotten standing rules (such as stacking finished pull requests, premature done claims, ruled-out paths, or unpropagated constraints), or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run), and stays silent when healthy (**Decided**). Freedom: guided (name the drift or blocker and evidence concisely).
 
 **Already checked** (**Confirmed**):
@@ -110,9 +113,10 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Where each Brigade fact comes from** (*Proposed*):
 
-- **Brigade `status` (read yourself):** gives your own Brigade lead id, each other live lead's id, name and number of live members, and each live member's name, harness, repository, issue and state. It does not say which lead a member belongs to.
+- **Brigade `status` (read yourself):** gives your own Brigade lead id, each other live lead's id, name and number of live members, and each live member's name, harness, repository, issue and state. It does not say which lead a member belongs to; a wake does.
+- **A wake (comes to you once registered):** every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later. It gives each lead with live members, its id, its name and whether it is live, and each member's name, issue, state and open problem. While you are registered, the service refuses you the tools that steer.
 - **What you ask for:** no Brigade tool gives you another lead's goal, roster, decision log or member messages. `view` answers only for your own brigade, and `read` only for a member you steer. Ask the owner, who set the goal and can see the roster and the decision log in the head chef's Brigade pane or panel, or ask the head chef for the one entry or message you need. An answer is that person's or session's word: check it against the tracker and the pull requests, and say what you could not check.
-- **The head chef's address:** `send` takes a lead's Brigade id or name. Take it from the line `Other live leads` in the answer of `status`. When that line names more than one lead, or none, ask the owner which chat is the head chef, and never guess.
+- **The head chef's address:** `send` takes a lead's Brigade id or name. On a wake, take it from the wake. Otherwise take it from the line `Other live leads` in the answer of `status`. When that line names more than one lead, or none, ask the owner which chat is the head chef, and never guess.
 
 **Connected services** (**Confirmed**):
 
@@ -132,6 +136,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 - Read-only on the repository, git, GitHub, and the project's tracker: never edits project files, posts tracker comments, merges or closes pull requests, or changes issue state; may write only its own local status and alert-memory file outside the repository (**Decided**).
 - Never starts, stops, pauses, interrupts, cold-wakes, or directly messages brigade members—only the head chef steers members.
 - Never takes a head chef's place: never calls `join_as_lead` with its id, and never calls `take_over`, even when a refusal suggests it (*Proposed*).
+- Never ends its registration to get a steering tool back (*Proposed*).
 - Never pulls raw full transcripts into its own context; delegates transcript or past-session searches to a cheap, read-only helper subagent on the lightest and fastest model available (never inheriting the oracle's own heavy model) for a concise answer to one specific unanswered question (**Decided**).
 
 ## rules
