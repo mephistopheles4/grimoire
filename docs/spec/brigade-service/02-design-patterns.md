@@ -46,6 +46,7 @@ session is dropped, because it is not news. A resume that fails puts the
 member's record back as it was. A service that stops by itself writes no such
 file.
 [One service decision](../../adr/0042-one-service-per-account-and-one-per-test-copy.md) ·
+[Outside the app's job](../../adr/0083-windows-starts-the-brigade-service-outside-the-apps-job.md) ·
 [Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md)
 
 ## The hello settles who is calling

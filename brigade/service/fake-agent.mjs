@@ -241,6 +241,12 @@ const acts = {
     say('Late.');
     whenMade('late-end', endTurn);
   },
+  // A prompted turn of which Claude Code says that it is over, with no answer to the prompt. Once the test makes `more` it writes again.
+  unanswered() {
+    say('Over.');
+    state('idle');
+    whenMade('more', () => update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } }));
+  },
   // A prompted turn whose usage carries a cost before its answer, which comes once the test makes `costed-end`.
   costed() {
     say('Costed.');
