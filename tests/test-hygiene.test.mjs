@@ -319,6 +319,13 @@ test('the guard catches each way to wait by the clock, and lets the rest by (GRI
   for (const [what, code] of Object.entries(passed)) assert.deepEqual(scan('a.test.mjs', code), [], what);
 });
 
+test('the guard reads each file to its end: no quote, pattern or template above hides a timer (GRIM-491, GRIM-492)', () => {
+  for (const { rel, full } of ['tests', 'brigade'].flatMap(dir => collectFiles(join(ROOT, dir)))) {
+    const text = `${readFileSync(full, 'utf8')}\nsetTimeout(done, 300);`;
+    assert.deepEqual(scan(rel, text).filter(found => found.startsWith(`${rel}:${text.split('\n').length} `)).length, 1, rel);
+  }
+});
+
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
   assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'comes', 'endLeft', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
