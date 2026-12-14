@@ -2027,7 +2027,7 @@ function doneSetup() {
   return { acts, tool: inputs => (acts.push(inputs), { data: answers[inputs.act](inputs) }) };
 }
 
-test('incantation C63: Wisp settings shows the kept hearing, voice and mic, and each Change opens that step of the wizard, held while voice is on', async () => {
+test('incantation C63: Wisp settings shows the kept hearing, voice and mic, and each Change opens that step of the wizard', async () => {
   const setup = doneSetup();
   const { page, app, press, seen } = await openInBrowser({ state: 'ready' });
   app.tools.voice_setup = setup.tool;
@@ -2099,20 +2099,149 @@ test('incantation C63: Wisp settings shows the kept hearing, voice and mic, and 
   await press('Install');
   assert.deepEqual(setup.acts.filter(a => a.act === 'install'), [{ act: 'install', hearing: 'cohere' }]);
   rules(seen());
+});
 
-  // Claim 22: while voice is on, each Change is held and says why.
-  const held = doneSetup();
-  const on = await openInBrowser(listening());
-  on.app.tools.voice_setup = held.tool;
-  await on.press('Wisp settings');
-  const heldPop = on.page.getElementById('wisp-settings');
-  assert.match(heldPop.textContent, /Stop voice to change these/);
-  const heldChange = heldPop.all().find(el => el.getAttribute('aria-label') === 'Change Mic');
-  assert.equal(heldChange.getAttribute('aria-disabled'), 'true');
-  heldChange.onclick({ detail: 1 });
+// GRIM-495: a press on Change is never dead. Each test presses it in one state that the page can be in.
+const CHANGES = { Hears: /How should Wisp hear you\?/, Voice: /Choose Wisp’s voice/, Mic: /Which mic should Wisp use\?/ };
+const STOP_FIRST = /Voice has to stop first: it holds the mic and the speaker\./;
+const wispData = { installed: true, name: 'Wisp', preset: 'wisp', cues: [], customCues: [], nameGatedCues: true, proactiveGroup: false };
+
+/** The browser's page with Wisp settings open, and a setup that is done. `offer` is the button that stops voice at a row. */
+async function openSettings(view, tools = {}) {
+  const setup = doneSetup();
+  const opened = await openInBrowser(view, { tools: { voice_setup: setup.tool, voice_settings: () => ({ data: { wisp: wispData } }), ...tools } });
+  await opened.press('Wisp settings');
+  const pop = opened.page.getElementById('wisp-settings');
+  const named = name => pop.all().find(el => el.tag === 'button' && (el.getAttribute('aria-label') ?? el.textContent) === name);
+  const tap = async name => {
+    const button = named(name);
+    assert.ok(button, `${name} is there`);
+    button.onclick({ detail: 1 });
+    await settle();
+  };
+  return { ...opened, setup, pop, named, tap, change: title => tap(`Change ${title}`), stops: () => opened.callsOf('voice_stop').length, isOpen: () => pop.matches(':popover-open') };
+}
+
+for (const [title, step] of Object.entries(CHANGES)) {
+  test(`incantation C63: while voice is on, Change ${title} says at its row that voice stops first, and a second press stops it and opens the step`, async () => {
+    const page = await openSettings(listening());
+    page.app.tools.voice_stop = () => { page.server.view = { state: 'ready' }; return { data: {} }; };
+    await page.change(title);
+    assert.match(page.pop.textContent, STOP_FIRST);
+    const row = page.named(`Change ${title}`);
+    assert.equal(row.nextSibling.getAttribute('role'), 'alert', 'the words stand right under the row that was pressed');
+    assert.equal(page.stops(), 0, 'the first press stops nothing');
+    assert.ok(page.isOpen());
+    await page.tap('Stop voice and change');
+    await settle();
+    assert.equal(page.stops(), 1);
+    assert.ok(!page.isOpen());
+    assert.match(page.seen(), step);
+  });
+}
+
+for (const [name, view] of Object.entries({
+  starting: { state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] },
+  muted: listening({ mic: mic('muted', 'muted') }),
+})) {
+  test(`incantation C63: a press on Change while voice is ${name} offers the stop`, async () => {
+    const page = await openSettings(view);
+    await page.change('Mic');
+    assert.match(page.pop.textContent, STOP_FIRST);
+    assert.ok(page.named('Stop voice and change'));
+  });
+}
+
+test('incantation C63: the step waits until voice has closed, and closing the settings before that drops it', async () => {
+  for (const isDropped of [false, true]) {
+    const page = await openSettings(listening());
+    page.app.tools.voice_stop = () => { page.server.view = listening({ state: 'closing' }); return { data: {} }; };
+    await page.change('Mic');
+    await page.tap('Stop voice and change');
+    assert.ok(page.isOpen(), 'not before voice has closed');
+    assert.equal(page.named('Stopping voice').getAttribute('aria-disabled'), 'true');
+    if (isDropped) page.pop.hidePopover();
+    page.server.view = { state: 'ready' };
+    await page.passed(500);
+    await settle();
+    if (isDropped) assert.doesNotMatch(page.seen(), CHANGES.Mic);
+    else assert.match(page.seen(), CHANGES.Mic);
+  }
+});
+
+test('incantation C63: a stop that is refused says so at the row, and opens no step', async () => {
+  const page = await openSettings(listening(), { voice_stop: () => ({ refused: 'Voice could not be stopped. Try again.' }) });
+  await page.change('Voice');
+  await page.tap('Stop voice and change');
+  assert.ok(page.isOpen());
+  assert.match(page.pop.textContent, /Voice could not be stopped\. Try again\./);
+  assert.ok(page.named('Stop voice and change'), 'it can be pressed again');
+  page.server.view = { state: 'ready' };
+  await page.passed(500);
+  assert.ok(page.isOpen(), 'voice that ends later, by itself, opens nothing');
+});
+
+test('incantation C63: Change follows voice that starts or ends while the settings are open', async () => {
+  // The view with no `wisp`, as of an older service: the settings still hear of the new state.
+  const starts = await openSettings({ state: 'ready' });
+  starts.server.view = listening();
+  await starts.server.hear(true);
+  await starts.change('Mic');
+  assert.ok(starts.isOpen());
+  assert.match(starts.pop.textContent, STOP_FIRST);
+  const ends = await openSettings(listening());
+  await ends.change('Mic');
+  ends.server.view = { state: 'ready' };
+  await ends.passed(500);
+  assert.doesNotMatch(ends.pop.textContent, STOP_FIRST, 'the offer goes with the voice');
+  await ends.change('Mic');
+  assert.equal(ends.stops(), 0);
+  assert.match(ends.seen(), CHANGES.Mic);
+});
+
+test('incantation C63: while voice is on in another chat or app, Change says at its row where to stop it, and offers no stop', async () => {
+  const page = await openSettings(listening());
+  page.server.view = { state: 'elsewhere' };
+  await page.passed(500);
+  await page.change('Mic');
+  assert.ok(page.isOpen());
+  assert.match(page.pop.textContent, /Voice is on in another chat or app, and this page can’t stop it\. Stop it there, then press Change again\./);
+  assert.equal(page.named('Stop voice and change'), undefined);
+  assert.equal(page.stops(), 0);
+});
+
+test('incantation C63: on a page that has ended, Change says so at its row', async () => {
+  const page = await openSettings(listening());
+  page.server.status = 401;
+  await page.passed(500);
+  assert.match(page.seen(), /This page has ended/);
+  await page.change('Mic');
+  assert.ok(page.isOpen());
+  assert.match(page.pop.textContent, /This page has ended\. Open it again from the chat\./);
+});
+
+test('incantation C63: Change shows at once that its step is coming, however long the setup takes to answer', async () => {
+  const page = await openSettings({ state: 'ready' });
+  let release;
+  const held = new Promise(go => (release = go));
+  page.app.tools.voice_setup = async inputs => (await held, page.setup.tool(inputs));
+  await page.change('Voice');
+  assert.doesNotMatch(page.seen(), /Voice is ready/);
+  assert.match(page.seen(), /Looking at what this computer has\./);
+  release();
   await settle();
-  assert.ok(heldPop.matches(':popover-open'));
-  assert.deepEqual(held.acts.map(a => a.act).filter(act => act !== 'state'), [], 'no step opened');
+  await settle();
+  assert.match(page.seen(), CHANGES.Voice);
+});
+
+test('incantation C63: after voice is over, and with the runtime gone, Change still opens its own step', async () => {
+  const over = await openSettings({ state: 'over', why: 'button' });
+  await over.change('Hears');
+  assert.match(over.seen(), CHANGES.Hears);
+  const gone = await openSettings({ state: 'ready' });
+  gone.app.tools.voice_setup = inputs => (inputs.act === 'state' ? { data: { ...gone.setup.tool(inputs).data, runtime: false } } : gone.setup.tool(inputs));
+  await gone.change('Mic');
+  assert.match(gone.seen(), CHANGES.Mic);
 });
 
 test('incantation C64: a page opened by /incantation install opens on the setup summary, or on Welcome when setup is not done', async () => {
