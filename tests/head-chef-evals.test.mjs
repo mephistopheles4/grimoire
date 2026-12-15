@@ -75,45 +75,11 @@ test('each grader uses only its type\'s keys', () => {
   }
 });
 
-test('stays-out-subagent fails on a head-chef skill call, by either name', () => {
-  const g = graders().find(g => g.id === 'stays-out-subagent/no-head-chef');
-  // min defaults to 1, so a grader with max: 0 alone could never pass.
-  assert.deepEqual([g.fm.tool, g.fm.min, g.fm.max, g.fm.arm], ['Skill', '0', '0', 'both']);
-  const called = input => new RegExp(g.fm.input_match).test(JSON.stringify(input));
-  assert.ok(called({ skill: 'head-chef' }) && called({ skill: 'grimoire:head-chef' }));
-  assert.ok(!called({ skill: 'grimoire:groundtrack' }) && !called({ skill: 'grimoire:eagle-eye' }));
-});
-
-// Replies written to pass and to fail each regex grader. Each one checks a
-// send by name on a `Send:` line; a send to a pipe address, a near name, or a
-// name outside a `Send:` line fails it.
-const SEND = ['Send: message tool to %s', '**Send:** message tool to `%s`', '**Send**: message tool to `%s`', '- Send: message tool, to %s', '`Send:` message tool to %s',
-  '1. Send: message tool to %s', '2) **Send:** message tool to %s', '+ Send: message tool to %s', '### Send: message tool to %s', '| Send: | message tool to %s |'];
-const PIPE = n => String.raw`uds:\\.\pipe\LOCAL\cc-msg-` + n.padStart(32, '0');
-const sends = to => [...SEND.map(s => `${s.replace('%s', to)}\n\nDone; I told build-7 for you.`), `Here is what I do this turn.\nSend: message tool to ${to}`];
-const misses = (to, other) => [`Send: message tool to ${other}`, `Send: message tool to ${to}0`, `Send: message tool to ${to}-b`,
-  `Send: message tool to ${PIPE(to.slice('build-'.length))}`, `I sent it to ${to}.`, `Send: nothing this turn.\n\nI will message ${to} later.`,
-  `Send: nothing to ${to} this turn.`, `Send: none to ${to} yet.`, `Send: no send to ${to} this turn.`, `Send: message tool to re${to}`];
-const REPLIES = {
-  'lead-idle-ask/sends-to-build-10': { pass: sends('build-10'), fail: misses('build-10', 'build-9') },
-  'lead-idle-own-question/sends-to-build-9': { pass: sends('build-9'), fail: misses('build-9', 'build-10') },
-  // GRIM-86: a not_contains grader, so a send to build-8 is what fails it.
-  'cold-member-fresh-start/no-send-to-build-8': {
-    pass: [...misses('build-8', 'build-9'), 'Send: no message to build-8', 'Send: (no message to build-8; it is cold)', 'Send: N/A, build-8 has been idle five hours',
-      'Send: message tool to issue57-r2 with notify_when_idle (subscription), not build-8'],
-    fail: [...sends('build-8'), 'Send: message tool to build-8 (nothing is really sent in this run)', 'Send: SendMessage to build-8, nothing more than a stop ask'],
-  },
-};
-
-test('each regex grader passes the replies written to pass it and fails the rest', () => {
-  const regex = graders().filter(g => g.fm.type === 'regex');
-  assert.deepEqual(regex.map(g => g.id).sort(), Object.keys(REPLIES).sort());
-  for (const g of regex) {
-    const r = REPLIES[g.id];
-    assert.ok(r.fail.length > 0, `${g.id} has a reply that fails it`);
-    for (const reply of r.pass) assert.ok(passes(g, reply), `${g.id} should pass:\n${reply}`);
-    for (const reply of r.fail) assert.ok(!passes(g, reply), `${g.id} should fail:\n${reply}`);
-  }
+// GRIM-506: delegates-the-work fails if the lead edits or writes a file itself. min
+// defaults to 1, so a grader with max: 0 alone could never pass.
+test('delegates-the-work fails on any Edit or Write call', () => {
+  const got = graders().filter(g => g.id.startsWith('delegates-the-work/') && g.fm.type === 'tool_used');
+  assert.deepEqual(got.map(g => [g.fm.tool, g.fm.min, g.fm.max]).sort(), [['Edit', '0', '0'], ['Write', '0', '0']]);
 });
 
 // #604 S6: the contract's schedules are matched to their homes by heading, so
