@@ -48,8 +48,7 @@ the file itself.
   session file carries a Desktop id, so keep the title equal to the name.
 - `status` is one of `working`, `idle`, `done` or `stopped`. Use `idle` for a
   member that has reported and waits on the owner or on you, and `working` again
-  when it resumes; put what the owner must do in a to-do. The pane still reads the older word `needs-you` as
-  `idle`, but write `idle`.
+  when it resumes; put what the owner must do in a to-do. Write `idle`.
 - `waitsOnLead` is `true` on an `idle` card whose member's last report waits
   on you: a document to read, a question, ready to close. Each of your turns then
   starts with a "Brigade (plugin note): " line naming the card, until you send
@@ -64,9 +63,7 @@ the file itself.
 - `bgId` is a background session's member id, the one its start answered
   (`member <id>`), copied from that answer. Its card carries no `desktopId` or
   `url`: the pane finds its member by that id in the Brigade service's
-  records, and reads its Remote Control link itself. The pane still reads an
-  older card's `bgId`, from before Claude Code members moved to ACP,
-  and a card with none by its title.
+  records, and reads its Remote Control link itself.
 - `pr` and `prState` are the session's pull request, once it has one: its
   number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
   a draft pull request has its own grey pill and group.
@@ -135,8 +132,8 @@ the file itself.
 - Caps: `repo`: the owner 1 to 39 letters, digits or `-`, not starting with `-`;
   the name 1 to 100 letters, digits, `-`, `.` or `_`, not starting with `-`
   or `.`. At most 50 cards and 50 to-dos. No other field, no title twice, no to-do id twice.
-- A card and a to-do hold what `SKILL.md`'s "What goes out" allows: other
-  plugins can read the pane's file. A waiting entry's to-do is
+- A card and a to-do hold no error text: other plugins can read the pane's
+  file. A waiting entry's to-do is
   written as the to-do bullet above says, and holds no more of the question.
 - `workspace`, beside the two lists, is the absolute path of your main checkout.
   Pass it on every call in the Antigravity and the Codex app, where `set_roster` is

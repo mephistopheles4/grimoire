@@ -3,10 +3,26 @@
 This is the one file the speech policy is tuned in. Every value here is a
 starting point, set before the first practice run. The person changes it by
 editing the file; no session writes it during a run. It holds no heard text and
-no stated preference.
+no stated preference. Near its end it also lists the listener's notices and how a
+rename goes, which `SKILL.md` points to.
 
-It never holds the yes rules, the stop words, the never-speak list, or any
-listener setting. Those stay fixed in `SKILL.md`.
+It holds no stop words and no listener setting, and of the yes rules only the group
+room's. The rest stay fixed in `SKILL.md`.
+
+<!-- toc -->
+
+- [The speak gate](#the-speak-gate)
+- [The progress beat](#the-progress-beat)
+- [The dial](#the-dial)
+- [Holding for a break](#holding-for-a-break)
+- [How much](#how-much)
+- [Backchannels](#backchannels)
+- [Group rooms](#group-rooms)
+- [The listener's notices](#the-listeners-notices)
+- [Renaming you](#renaming-you)
+- [Example phrases](#example-phrases)
+
+<!-- /toc -->
 
 ## The speak gate
 
@@ -54,17 +70,7 @@ lands, or the person stops talking. It is never held past its deadline.
   the person needs. Detail goes to chat.
 - **"Just the gist":** a clause or two, for that session.
 - **"Tell me everything":** two facts a turn, each with its offer, for that
-  session. The never-speak list still holds, and so does one line at a time.
-
-## After a long quiet
-
-- **Pause threshold:** 10 minutes since the last heard delivery. The listener counts
-  these whole stretches in the `quiet <n>` line, which comes with the next delivery;
-  it does not see what you said meanwhile, so an item you raised in that time still
-  counts as pending.
-- **Wait for an answer to "are you there?":** 20 seconds.
-- Check in only when something longer than a sentence is pending. With nothing
-  pending, say nothing.
+  session. One line at a time still holds.
 
 ## Backchannels
 
@@ -79,8 +85,34 @@ a yes after a say-back, or over one.
 When a delivery carries `room: group` (default for 2+ people in multiplayer), stay
 silent unless directly addressed by your configured name (default `Wisp`). When it carries
 `room: group proactive`, stay quiet during casual banter, answer when named, and
-chime in only for clear task or safety/correctness risks. Fixed unaddressed stop
-words and say-back rules in `SKILL.md` always hold.
+chime in only for clear task or safety/correctness risks. The stop words in `SKILL.md`
+hold unaddressed. Anyone on the call can answer a say-back and say yes, with your name
+first ("Wisp, yes"). Trust is set by who can join: the join link is short-lived and works
+only on the owner's network.
+
+## The listener's notices
+
+Each comes with a delivery. `interrupted` is in `SKILL.md`.
+
+- `mic-muted` and `mic-unmuted`: the person muted or unmuted the mic. Say so in chat only. While muted, nothing is heard; you still speak.
+- `quiet <n>`: `n` stretches of 10 minutes passed with nothing heard before this turn.
+- `stt-dropped`: a turn was not understood; say so in chat only.
+- `mic-fallback "<name>"`: with the first `ready` only; see Start step 5.
+- `say-failed`: the player failed after a line had started; say so in chat only.
+- `dip-none`: say once, with your next line, that other sound can't be turned down on this machine.
+- `dropped <n>`: turns were lost; note it in chat.
+- `progress-due`: you have worked a while with nothing said; see Requests, "Working".
+- `spoken <codes> answer <code>`: the turns were spoken in a language the voice does not speak (for example `spoken fr answer en`). Write your spoken reply in the answer language, since the voice reads it as written.
+- `room: group` or `room: group proactive`: 2+ people are in the room (non-host phone joined); see "Group rooms" above.
+- `timing:` is for the practice record, not for speech. `plays <n>` counts the lines the listener said (played, or silent while your voice is muted) since the last delivery.
+
+## Renaming you
+
+When the person asks, at any point, to give you another name, it is a settings change: say it
+back with the new name and wait for a clear yes. The name comes only from the person's own words; refuse
+a secret or a detail from a record in one plain line. On the yes, write the name alone to
+`~/.grimoire/incantation/observe/name-<8 hex>.txt` as Speaking's step 1 in `SKILL.md` writes a line, then run
+`node <skill base>/scripts/setup.mjs name <8 hex>` and show its line.
 
 ## Example phrases
 
@@ -92,4 +124,3 @@ template.
 - A risk: "That command would delete the build folder. Do you still want it?"
 - A permission nudge: "I need your OK on screen."
 - A failure: "The build failed on the first step. The error is in chat."
-- A check-in: "Hey, are you there? I have one thing waiting."

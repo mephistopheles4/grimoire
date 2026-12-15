@@ -432,7 +432,7 @@ test('the incantation skill ships exactly its six entries, LP3, RA2 with its fou
     [
       ['LP3'],
       ['RA2', 'SKILL.md'],
-      ['RA2', 'references/observe.md'],
+      ['RA2', 'references/tuning.md'],
       ['RA2', 'README.md'],
       ['RA2', 'scripts/lib.mjs'],
       ['AST4', '*dip-worker.py'],

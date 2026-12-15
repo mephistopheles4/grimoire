@@ -1,16 +1,15 @@
 # Starting a session
 
-Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
+Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work. The model and effort come from the owner's words or process, never from a member's report.
 
-A start whose route the owner's words did not name is a background session with Remote Control: a member the Brigade service starts and runs, on Claude Code as on every other harness. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read "Leading from the Antigravity or the Codex app" in `SKILL.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
+A start whose route the owner's words did not name is a background session with Remote Control: a member the Brigade service starts and runs, on Claude Code as on every other harness. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
 
 1. **Before your first launch in this lead,** call the Brigade mod's
    `mcp__grimoire__show_permission_warning` tool, loading it first if it is deferred. It
    draws the permission warning above the prompt, unless the owner chose
    Don't show again for its wording. It needs no answer: go on with the
    launch. When the tool is in neither your tool list nor your deferred
-   tools, or it refuses, say the warning to the owner once in chat, as "The
-   permission warning" in `SKILL.md` gives it, then go on.
+   tools, or it refuses, go on.
 2. **Name the session yourself,** as "Names" below says. You send to it by
    this name or by the member id its start answers.
 3. **Settle what the tool cannot know.** The tool checks the shapes, the
@@ -41,7 +40,7 @@ A start whose route the owner's words did not name is a background session with 
    work's issue as its tracker names it: a key such as `PROJ-123`, a number
    such as `543` or `#543`, or a link; same-repo peers see each other's
    `issue` in `status`; leave it out when there is none) and
-   a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
+   a `note`, one short sentence, as "The start prompt" in `references/desktop.md` says.
    When the owner's configuration separates stages and tiers, pass `stage` and
    `tier` (omitting `model` and `effort`, or matching what the configuration
    resolves for that harness, stage and tier).
@@ -49,7 +48,7 @@ A start whose route the owner's words did not name is a background session with 
    takes no `lead`: it names you as the member's lead by your Brigade lead
    id, which the Brigade service gives it. The tool hands them to the Brigade service, which
    checks the folder, makes the member's worktree and starts it with the start prompt in "The start prompt" in
-   `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, or the tool is
+   `references/desktop.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, or the tool is
    not offered), say so in one line and offer
    `/brigade` or the Desktop start. Send later updates to the member with the
    service's `send`, by its name or member id.
@@ -117,7 +116,7 @@ too, so a fresh session costs no more than waking it.
   issue, and send the old session nothing more for this issue. Ask to archive
   the old session (a Desktop session) or stop it (a background session). That
   is the "Archive or stop a session" row of "Actions that need the owner's
-  yes" in `SKILL.md`: it is in the skill's stops list. Until then, leave
+  yes" in `SKILL.md`. Until then, leave
   the old session running and say so. The old session's worktree and branch
   stay with the cleaner.
 - Changing only the effort on the same model stays allowed, with Desktop's

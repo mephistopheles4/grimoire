@@ -99,7 +99,6 @@ show as your messages and are not repeated.
 |---|---|
 | `/incantation` | Checks setup, warms the local models, greets you, and listens continuously |
 | `/incantation install` | Checks Node and `uv`, and opens the voice page on the setup: hearing model, download, mic and voice |
-| `/incantation observe` | Runs live while logging unspoken speak-gate candidates for tuning instead of speaking unasked |
 | `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
@@ -199,8 +198,6 @@ What else is different there:
   at the screen.
 - **Voice belongs to one chat.** A second start, in any app, is refused until you stop
   the first.
-- **`/incantation observe` is not there.** The command line of Antigravity shows no page,
-  so it has no voice.
 - **What the mic hears goes to the provider of the chat's model,** Google or another one
   that you picked there, as text. So does each line the chat says. The app keeps both with
   the chat, and can show it on your other devices. People in the room and on a call are in
@@ -340,7 +337,7 @@ these places differ by platform:
 |---|---|---|
 | Capture input and device list | `dshow` | `avfoundation`, `pulse` or `alsa` |
 | Finding ffmpeg | fully qualified drive folders on PATH | absolute PATH entries |
-| Who can read `~/.grimoire/incantation` | your profile folder's default access | your account's default file modes; the observe log and the installer still set their own folders to 700 |
+| Who can read `~/.grimoire/incantation` | your profile folder's default access | your account's default file modes; the installer still sets its own folders to 700 |
 | The OS mic permission | Settings, Privacy, Microphone, "Let desktop apps access your microphone" | macOS: give the terminal or app that runs Claude Code Microphone access; Linux: none beyond the sound server |
 
 - **Other sound goes down while a line plays.** On Windows and Linux each
@@ -580,9 +577,6 @@ yourself; Incantation adds none:
   `node <skill base>/scripts/listen.mjs idle`, and
   `node <skill base>/scripts/listen.mjs say` followed by 8 hex digits, plus
   `Write(~/.grimoire/incantation/observe/say-*.txt)`.
-- In observe-only mode, also `node <skill base>/scripts/observe.mjs add`
-  followed by 8 hex digits, plus
-  `Write(~/.grimoire/incantation/observe/inbox-*.json)`.
 
 Never allow a wider path in that folder: a session could otherwise change your
 settings or eval set without prompting you. Never add an allow rule for
@@ -630,9 +624,6 @@ settings or eval set without prompting you. Never add an allow rule for
   On macOS it reads the outputs and their volumes. `run/dip.json` holds levels and
   keyed digests, no program or device name, and is gone once every level is back.
   Nothing it reads reaches the session.
-- **Observe logs.** In `/incantation observe`, candidate
-  files under `~/.grimoire/incantation/observe/` are pruned after 30 days
-  (unlogged inbox files after 1 day); frozen samples stay until deleted.
 
 </details>
 

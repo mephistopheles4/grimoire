@@ -35,8 +35,6 @@ const ALLOWED = [
   /^guard\.mjs$/,
   /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice|dip-off|dip-on)$/,
   /^listen\.mjs say <8 hex>$/,
-  /^observe\.mjs add <8 hex>$/,
-  /^observe\.mjs freeze <n>$/,
   /^setup\.mjs (devices|profiles)$/,
   /^setup\.mjs runtime (plan|install|verify)$/,
   /^setup\.mjs wizard plan cohere$/,
@@ -80,7 +78,6 @@ test('claim 15: the check fails on each thing it forbids', () => {
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs idle`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs working`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs mute-voice`').length, 0);
-  assert.equal(claim15('x', '`node <skill base>/scripts/observe.mjs add <8 hex>`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime plan`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime install`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime verify`').length, 0);
@@ -100,7 +97,8 @@ test('setup.mjs is run in the Install section, and elsewhere only for the name (
 });
 
 test('every script and reference the skill names exists', () => {
-  for (const [name, body] of prose()) {
+  // The change log is history, and may name a retired file.
+  for (const [name, body] of prose().filter(([name]) => !name.endsWith('contract.changelog.md'))) {
     for (const m of body.matchAll(/scripts\/([A-Za-z0-9._-]+\.mjs)/g)) assert.equal(existsSync(join(SKILL, 'scripts', m[1])), true, `${name}: scripts/${m[1]}`);
     for (const m of body.matchAll(/references\/([A-Za-z0-9._-]+\.md)/g)) assert.equal(existsSync(join(SKILL, 'references', m[1])), true, `${name}: references/${m[1]}`);
   }
@@ -112,19 +110,17 @@ test('T18: the Speaking section reads every reply the listener gives to a say', 
 });
 
 // The listener's own grammar decides: waitLines drops a line it does not send. That it sends each one at its moment
-// is in incantation-listen, -listen-live and -dip.
-test('T8, T11 and T14: the notices the skill reads are ones the listener sends, and it reads each of these', () => {
+// is in incantation-listen, -listen-live and -dip. SKILL.md's Hearing keeps `interrupted`; the other notices moved to
+// tuning.md (GRIM-506), which no test reads as text until the owner names that pair (GRIM-492).
+test('T8, T11 and T14: the notices SKILL.md reads are ones the listener sends', () => {
   const hearing = section('## Hearing', '## Requests');
-  const VALUES = { '<n>': '2', '"<name>"': '"Desk Mic"', '<codes>': 'fr de', '<code>': 'en' };
-  const list = hearing.slice(hearing.indexOf('**Notices,**'), hearing.indexOf('- **The mic and the voice'));
-  // The names before each item's colon. `timing:` and `plays <n>` share an item that opens with a part of a line.
-  const read = [...list.matchAll(/^ {2}- ((?:`[^`]+`(?: and | or )?)+):/gm)].flatMap(m => [...m[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name));
-  for (const name of [...read, 'plays <n>', 'listener error relay', 'stopped']) {
-    const line = name.replace(/"<name>"|<\w+>/g, value => VALUES[value]);
+  const inSkill = [...hearing.slice(hearing.indexOf('**Notices,**'), hearing.indexOf('- **Is it for me?**')).matchAll(/^  - ((?:`[^`]+`(?: and | or )?)+):/gm)].flatMap(m => [...m[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name));
+  assert.ok(inSkill.includes('interrupted'), 'interrupted stays in SKILL.md');
+  for (const name of [...inSkill, 'stopped']) {
+    const line = name.replace(/<\w+>/g, '2');
     assert.equal(waitLines(line), `${line}\n`, name);
     assert.ok(hearing.includes(name), name);
   }
-  for (const name of ['interrupted', 'mic-muted', 'mic-unmuted', 'quiet <n>', 'stt-dropped', 'say-failed', 'dip-none', 'dropped <n>', 'mic-fallback "<name>"', 'progress-due']) assert.ok(read.includes(name), name);
 });
 
 test('the skill is under 500 lines and its frontmatter holds only the keys the check allows', () => {

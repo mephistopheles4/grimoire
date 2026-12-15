@@ -1,5 +1,5 @@
-// The head-chef start prompt is written in SKILL.md and built by the start tool;
-// the first test holds the two equal (the contract's schedule is held to SKILL.md
+// The head-chef start prompt is written in references/desktop.md and built by the start tool;
+// the first test holds the two equal (the contract's schedule is held to that file
 // by contract-schedules.test.mjs). The tests after it hold the eval graders to the
 // keys the CLI accepts and each fixed grader to replies that must pass and
 // fail it.
@@ -12,12 +12,12 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = p => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-// The start prompt as SKILL.md fences it, with and without a note.
+// The start prompt as references/desktop.md fences it, with and without a note.
 function skillTemplate(withNote) {
-  const m = read('skills/head-chef/SKILL.md').match(withNote
+  const m = read('skills/head-chef/references/desktop.md').match(withNote
     ? /\n```text\n(Your work is <issue>[^\n]*<note>)\n```\n/
     : /\n```text\n(Your work is <issue>[^\n]*)\n```\n/);
-  assert.ok(m, `SKILL.md fences the prompt${withNote ? ' with a note' : ''}`);
+  assert.ok(m, `references/desktop.md fences the prompt${withNote ? ' with a note' : ''}`);
   return m[1];
 }
 
