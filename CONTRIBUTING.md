@@ -624,7 +624,7 @@ define, and a claim number that a part defines twice.
 **One change, one reason.** A pull request that fixes a typo and rewrites a
 procedure is two reviews wearing one hat.
 
-**Say what you tested.** "Ran `node scripts/check.mjs`, green" is enough for a
+**Say what you tested.** "Ran `athanor run check`, green" is enough for a
 prose change with no heading change. For a renderer change, say which box file you rendered and what
 you looked at on the page.
 
@@ -779,7 +779,7 @@ Why a skill may name the tools it targets:
 [`docs/adr/0005-skills-name-their-targets.md`](docs/adr/0005-skills-name-their-targets.md).
 
 **A skill with a `CONTRACT.md`, beside its `SKILL.md` or in its `references/`, is generated from it.**
-Today that is `skills/contract/`, `skills/eagle-eye/` and `skills/head-chef/`. Do not edit such a
+Today that is every skill but `skills/groundtrack/`. Do not edit such a
 `SKILL.md` by hand. Change the contract and raise its `Version:` line,
 generate the `SKILL.md` again, then validate the skills folder:
 
@@ -849,7 +849,7 @@ because Codex then reads Claude Code's, when its name or version differs from th
 others', on a key outside its short list, on any other place for skills, servers or
 hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
 `.codex-plugin/`. That line registers the same two servers as Antigravity's. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
-`.agents/`, where Codex would find another marketplace before ours. A skill's
+`.agents/`, where Codex would find another marketplace before ours, unless it holds `hooks.json` alone, Antigravity's agent guard. A skill's
 `agents/openai.yaml` fails too, because it can name a server for Codex to install.
 The portable root `plugin.json` is no way in for Codex: it cannot pass `env_vars`, and
 without `GRIMOIRE_BRIGADE_MEMBER` a member's shim would pass for a lead's.
@@ -889,7 +889,7 @@ or none.
 
    The check compares with the `origin/main` on your disk, so run
    `git fetch origin` first.
-4. Run `node scripts/check.mjs`.
+4. Run `athanor run check`.
 
 There is no per-skill manifest. The repository is one plugin and every skill
 lives under it. Each skill sits at `skills/<name>/`: the engine scans one level

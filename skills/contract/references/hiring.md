@@ -268,10 +268,8 @@ hand-back. Reset clears this draft's name and type only. When the page
 said that Reset here does not clear earlier answers, render that earlier
 draft too, and ask for Reset there.
 
-On a hosted page, ask for Reset before calling `skill_page_close`. Reset
-clears this draft's name and type only (and immediately clears the server's
-persisted MCP App state backup). When the page said that Reset here does not
-clear earlier answers, render that earlier draft too, and ask for Reset there.
+On a hosted page, ask for Reset before calling `skill_page_close`. There it
+also clears the server's saved copy of the MCP App state at once.
 
 Reset clears the answers of the origin/state it is pressed at, and no others:
 
@@ -288,7 +286,7 @@ Reset clears the answers of the origin/state it is pressed at, and no others:
 When the person declines Reset, that stored data is the last way too, once the
 draft is gone.
 
-Then delete the page, the answers file and the text for a field:
+Then delete the page and the answers file:
 
 ```text
 node '<skill base directory>/scripts/render.mjs' --clean '<folder>'
