@@ -181,7 +181,7 @@ plugin's name, so you type `/grimoire:head-chef` where the installer route has
 
 <!-- x-release-please-start-version -->
 ```text
-agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.321.0
+agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.322.0
 ```
 <!-- x-release-please-end -->
 
