@@ -25,6 +25,7 @@ export type Platform = 'win32' | 'posix'
 export const NOT_SPELLED = 'folder: not a plain absolute local path'
 export const NOT_MAIN = 'folder: not a main checkout of this repository'
 export const NOT_READ = 'folder: the checkout could not be read'
+export const NOT_THIS_REPO = 'folder: its origin names another repository'
 
 export const ORIGIN_TIMEOUT_MS = 15000
 export const FETCH_TIMEOUT_MS = 30000
@@ -375,10 +376,11 @@ export function originMatch(ran: unknown, repository: string): Checked<true> {
   if (line === '' || [...line].length > 300 || CONTROL.test(line)) return unreadable
   const place = repositoryPlace(repository)
   const m = ORIGIN_FORMS.map(form => form.exec(line)).find(found => found !== null)
-  if (place === undefined || m == null) return { why: NOT_MAIN }
+  if (place === undefined) return { why: NOT_MAIN }
+  if (m == null) return { why: NOT_THIS_REPO }
   const path = m[2]!.replace(/\/$/, '').replace(/\.git$/i, '')
   const same = m[1]!.toLowerCase() === place.host.toLowerCase() && path.toLowerCase() === place.path.toLowerCase()
-  return same ? { value: true } : { why: NOT_MAIN }
+  return same ? { value: true } : { why: NOT_THIS_REPO }
 }
 
 // --- names (S2.1, S2.5) -----------------------------------------------------------------

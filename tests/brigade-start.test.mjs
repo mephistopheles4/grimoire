@@ -259,18 +259,18 @@ test('brigade-service C75: a host/path repository matches its origin on that hos
   ]) assert.deepEqual(S.originMatch(RUN(`${url}\n`), sub), { value: true }, url);
   assert.deepEqual(S.originMatch(RUN('ssh://git@git.example.org:2222/team/name.git\n'), 'git.example.org:2222/team/name'), { value: true });
   assert.deepEqual(S.originMatch(RUN('https://git.example.org:8443/team/name\n'), 'git.example.org:8443/team/name'), { value: true });
-  assert.deepEqual(S.originMatch(RUN('git@gitea@x.org:team/name.git\n'), 'x.org/team/name').why, S.NOT_MAIN);
+  assert.deepEqual(S.originMatch(RUN('git@gitea@x.org:team/name.git\n'), 'x.org/team/name').why, S.NOT_THIS_REPO);
   for (const url of [
     'https://gitlab.com/group/name.git', 'https://gitlab.com/group/sub/name/extra', 'https://gitlab.example.com/group/sub/name', 'https://user:tok@gitlab.example.com/group/sub/name',
     'http://gitlab.com/group/sub/name', 'git://gitlab.com/group/sub/name', 'ssh://git@gitlab.com:22/group/sub/name', 'https://gitlab.com/group/sub/name?x=1', 'https://gitlab.com/group/sub/../sub/name',
-  ]) assert.equal(refused(S.originMatch(RUN(`${url}\n`), sub)), S.NOT_MAIN, url);
+  ]) assert.equal(refused(S.originMatch(RUN(`${url}\n`), sub)), S.NOT_THIS_REPO, url);
   assert.deepEqual(S.originMatch(RUN('https://github.com/mephistopheles4/grimoire\n'), 'github.com/mephistopheles4/grimoire'), { value: true });
   refused(S.originMatch(RUN('https://gitlab.com/mephistopheles4/grimoire\n'), 'mephistopheles4/grimoire'));
   refused(S.originMatch(RUN('https://github.com/mephistopheles4/grimoire\n'), 'not a repository'));
 });
 
 test('C6: no refusal holds a path, a URL or userinfo', () => {
-  for (const why of [S.NOT_SPELLED, S.NOT_MAIN, S.NOT_READ]) assert.ok(!/[\\/]|https?:|@|<path>/.test(why), why);
+  for (const why of [S.NOT_SPELLED, S.NOT_MAIN, S.NOT_THIS_REPO, S.NOT_READ]) assert.ok(!/[\\/]|https?:|@|<path>/.test(why), why);
 });
 
 test('579 C2: a badly spelled or network folder refuses with NOT_SPELLED', () => {
