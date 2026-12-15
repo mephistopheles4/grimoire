@@ -62,7 +62,7 @@ in one plain sentence:
 - **Shared draft:** a draft you did not write in this session, or one
   resumed in a new chat. Every clause of it goes to push-back.
 - **Scratch folder:** the folder the interview script makes for one
-  interview's draft, page, answers file and text for a field.
+  interview's draft, page and answers file.
 
 Write plainly: active voice, one instruction per sentence, short sentences,
 no idiom, no internal ids. The person may dictate. Read a dictated answer for

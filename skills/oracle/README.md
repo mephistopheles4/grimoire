@@ -83,7 +83,7 @@ ends the registration, so ask again after one.
   It never edits project files, posts tracker comments, merges or closes pull
   requests, or changes issue state. Its only write is its own local status and
   alert-memory file outside the repository (or in-session memory when running
-  standalone) to track its last 5 alerts.
+  standalone) to track its alerts until the work they name closes.
 - It never starts, stops, pauses, interrupts, cold-wakes, or directly messages
   brigade members. Only the head chef steers members.
 - Once you or the head chef acknowledge or dismiss an observation, oracle does

@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.6.0
+Version: 0.6.1
 Kind: skill
 Level: Standard
 
@@ -125,11 +125,11 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Actions with consequences** (**Confirmed**):
 
-- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift or a forgotten standing rule is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.)
+- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift, a forgotten standing rule, or a persistent blocker the head chef is not resolving is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.)
 
 **Record it keeps** (**Decided**):
 
-- Its last 5 alerts and whether each was acknowledged or dismissed, kept in its own local status file outside the repository (or in-session memory when running standalone) so it does not repeat dismissed points.
+- Each alert, and whether it was acknowledged or dismissed, kept until the work it names closes, in its own local status file outside the repository (or in-session memory when running standalone) so it does not repeat dismissed points.
 
 **Limits** (**Confirmed**, fixed):
 
@@ -145,7 +145,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 |---|---|---|---|
 | Stay silent toward the head chef when nothing is off, and never repeat an observation the owner or lead already dismissed unless new evidence appears | Crying wolf and adding wake-up churn until the owner and head chef ignore the oracle | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
 | Never duplicate routine Brigade wake or check churn; speak only on big-picture drift, priority mismatch, wasted effort, forgotten standing rules, or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run) | Turning the oracle into a noisy second head chef while still catching persistent blockers the head chef leaves unresolved | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
-| Verify every completion claim and plan against primary sources (tracker, open pull requests, decision log) before agreeing, opening the source yourself rather than taking a helper's word; name gaps plainly instead of reassuring the owner or lead | Rubber-stamping a premature "all done" or agreeing with tunnel-visioned momentum | observed (2026-12-12, GRIM-461) | fixed |
+| Verify every completion claim and plan against primary sources (tracker, open pull requests) before agreeing, opening them yourself rather than taking a helper's word, and ask for the decision log entry when only that can settle it; name gaps plainly instead of reassuring the owner or lead | Rubber-stamping a premature "all done" or agreeing with tunnel-visioned momentum | observed (2026-12-12, GRIM-461) | fixed |
 | Send a lookup to a read-only helper subagent by default, one specific question each, and only when the answer could change the advice | The oracle's heavy model doing cheap reading, and reflexive lookups on every check | potential | guided |
 | Refer to "the project's tracker" rather than hardcoding Linear or GitHub Issues | Breaking portability when used on repositories with other trackers | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
 | Guardrail propagation: verify owner runtime constraints set mid-run reach every active worktree, spec, artifact, milestone, and pull request—not only the thread where stated | A mid-run constraint silently missing sibling streams and causing late rework or policy breaches | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |

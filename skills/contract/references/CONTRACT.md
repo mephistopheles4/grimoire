@@ -1,6 +1,6 @@
 # Contract: contract
 
-Version: 0.21.0
+Version: 0.21.1
 Kind: skill
 Level: Thorough
 
@@ -465,7 +465,7 @@ change-log row.
 | Answer block | The one block that holds the person's answers. The page sends it to the skill, or copies it for the person to paste in chat | |
 | Page link | Brigade MCP's skill-page host (`skill_page_*`, MCP App pane or `127.0.0.1`), which serves the page so its button sends to the skill, and the skill can read and work the page | |
 | Shared draft | A draft the skill did not write in this session, or one resumed in a new chat; every clause of it goes to push-back | |
-| Scratch folder | The folder the interview script makes for one interview's draft, page, answers file and text for a field | |
+| Scratch folder | The folder the interview script makes for one interview's draft, page and answers file | |
 
 **Writing rules:**
 
