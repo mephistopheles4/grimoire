@@ -15,6 +15,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Privacy and safety](#privacy-and-safety)
 - [Install and runtime](#install-and-runtime)
 - [Setup](#setup)
+- [Talking](#talking)
 
 <!-- /toc -->
 
