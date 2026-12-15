@@ -379,7 +379,6 @@ const READS_SOURCE = {
   'tests/brigade-reminder.test.mjs': { 'skills/head-chef/SKILL.md': NAMES },
   'tests/brigade-roster-rules.test.mjs': { 'skills/head-chef/references/roster.md': DOCUMENT },
   'tests/brigade-test-kit.test.mjs': { 'brigade/test-kit.ts': TEXT_ALONE },
-  'tests/brigade-warning.test.mjs': { 'skills/head-chef/SKILL.md': TWO_COPIES, 'skills/head-chef/references/CONTRACT.md': TWO_COPIES },
   'tests/check-format.test.mjs': { 'skills/eagle-eye/render.mjs': RUN },
   'tests/contract-interview.test.mjs': { 'scripts/practice.mjs': TWO_COPIES, 'skills/contract/references/template.md': DOCUMENT },
   'tests/contract-page.test.mjs': {

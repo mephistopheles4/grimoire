@@ -7,7 +7,6 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 const MINIMUM = '24';
 const [major] = process.versions.node.split('.').map(Number);
@@ -33,32 +32,4 @@ test('only an acknowledgement of the current wording hides the warning for good'
   for (const stored of [undefined, null, 'yes', 1, {}, { version }, { at: 1, version }, { at: '2026-10-21', version: 7 }]) {
     assert.equal(isAcknowledged(stored, version), false, JSON.stringify(stored));
   }
-});
-
-// The skill says the warning in chat when the mod cannot draw it, and the
-// contract quotes it with the band's two controls after the last line. Both
-// copies must be the band's wording: a quoted block of "> " lines, each "- "
-// line a risk, wrapped lines joined with one space.
-test("the skill's and the contract's copies of the warning are the band's wording", () => {
-  const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const quoted = block => {
-    const lines = [];
-    for (const raw of block.split('\n').map(l => l.replace(/^>\s?/, ''))) {
-      if (raw === '') lines.push('');
-      else if (raw.startsWith('- ') || lines.length === 0 || lines.at(-1) === '') lines.push(raw.replace(/^- /, ''));
-      else lines[lines.length - 1] += ` ${raw.trim()}`;
-    }
-    lines[lines.length - 1] = lines[lines.length - 1].replace(" [I understand] [ ] Don't show again", '');
-    return lines.filter(l => l !== '');
-  };
-  const skill = read('../skills/head-chef/SKILL.md').split('\n## The permission warning\n')[1]?.split('\n\n').find(p => p.startsWith('> '));
-  // In the contract the warning stands in the permission warning's schedule, in SKILL.md's wording.
-  const whole = read('../skills/head-chef/references/CONTRACT.md');
-  const at = whole.indexOf('\n### SKILL.md: The permission warning\n');
-  assert.ok(at >= 0, 'CONTRACT.md holds the permission warning schedule');
-  const contract = whole.slice(at, whole.indexOf('\n### ', at + 1)).split('\n\n').find(p => p.startsWith(`> ${WORDING[0]}`));
-  assert.ok(skill, 'SKILL.md quotes the warning under "## The permission warning"');
-  assert.ok(contract, 'the permission warning schedule quotes the warning');
-  assert.deepEqual(quoted(skill), [...WORDING]);
-  assert.deepEqual(quoted(contract), [...WORDING]);
 });

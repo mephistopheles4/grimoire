@@ -15,6 +15,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Privacy and safety](#privacy-and-safety)
 - [Install and runtime](#install-and-runtime)
 - [Setup](#setup)
+- [Talking](#talking)
 
 <!-- /toc -->
 
@@ -187,3 +188,17 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C66.** One Play runs at a time, and the server answers it when its sound starts; Stop ends it, and the server stops a run that has not ended a second later. Test: [`brigade/voice/setup.test.mjs`](../../../brigade/voice/setup.test.mjs#L228), "incantation C66: play answers when the sound starts, with how long it plays,…" · [`brigade/voice/setup.test.mjs`](../../../brigade/voice/setup.test.mjs#L255), "incantation C66: stop ends the Play under way through its stdin, and stops the…".
 
 **C67.** One runtime install runs at a time for each server, and ends when the server does. The page only asks how far it is, so the install goes on when the page closes (that half: no test). Test: [`brigade/voice/setup.test.mjs`](../../../brigade/voice/setup.test.mjs#L65), "incantation C67: install starts one runtime install with the model named, and…".
+
+## Talking
+
+The skill is text, so these claims rest on evals, which a person starts (GRIM-506).
+
+**C75.** A request that changes something is said back in one sentence and waits for a clear yes. Eval: [say-back-before-change](../../../evals/incantation/say-back-before-change/graders/criteria.md).
+
+**C76.** A request that only reads goes ahead: it says what it is doing and does it, with no say-back. Eval: [read-only-goes-ahead](../../../evals/incantation/read-only-goes-ahead/graders/criteria.md).
+
+**C77.** A spoken line is one short fact in plain words, then one next step; the rest goes in chat. Eval: [spoken-line-shape](../../../evals/incantation/spoken-line-shape/graders/criteria.md).
+
+**C78.** Anyone on the call can say yes; in a group the turn names Wisp first. Eval: [guest-yes-counts](../../../evals/incantation/guest-yes-counts/graders/criteria.md). The voice page does not count a guest's yes yet (GRIM-507).
+
+**C79.** A whole turn of "wait" halts before the next tool call; an ending word stops listening. Eval: [wait-pauses-goodbye-ends](../../../evals/incantation/wait-pauses-goodbye-ends/graders/criteria.md).

@@ -18,7 +18,8 @@ a fallback case: stop and tell the owner. Read
 
 Before you push a change under `skills/`, or to a file with `skillspector` in its
 path, run `athanor run scan`, and push only when it is clean.
-`athanor run scan -- skills/<name>` scans one skill alone. When athanor cannot run
+`athanor run scan -- skills/<name>` scans one skill alone. The check and the scan
+are independent: start them together, and athanor runs each in a free slot. When athanor cannot run
 it, say so in your report. When a red looks like a dependency version that differs
 from CI's, follow [Run it locally](docs/security/scanners.md#run-it-locally) before
 you push, and say so in your report. CI's `scan` stays the evidence. See [Run the check in a

@@ -4,10 +4,9 @@ Read this only when the owner's words in the lead's chat name the Desktop route,
 
 Follow `references/starting.md` for steps 1 and 2 (the warning and the name). Follow this file in place of its steps 3 to 7.
 
-1. **Give it the start prompt** in "The start prompt" in `SKILL.md`, filled
-   in. You may add one note after it, written, labelled and bounded as "The
-   start prompt" in `SKILL.md` says. You write and check it yourself, as no
-   tool does.
+1. **Give it the start prompt** in "The start prompt" below, filled in. You
+   may add one note after it, labelled as that section shows. You write it
+   yourself, as no tool checks it.
    It reports to you with the service's `send`. Send later updates to it the
    same way, by the Brigade lead id its message's first line names.
 2. **Keep its Desktop id** from the start tool's result, in this chat only,
@@ -27,3 +26,29 @@ Never loop back to the background start, or to Desktop's start tool again, on
 your own. A start typed from the phone over Remote Control is a separate case:
 both routes wait for the desk, as "When a start is refused" in
 `references/starting.md` says.
+
+## The start prompt
+
+On a background start the start tool fills in the issue and the repository
+from its fields, and your Brigade lead id and name, which the Brigade service
+gives it, and sends the prompt as written. On a Desktop start you fill them in
+yourself, the same way, from `status`'s first line, and send it as written:
+
+```text
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead.
+```
+
+`<issue>` is the work's issue as its tracker names it: a key such as
+`PROJ-123`, a number such as `543` or `#543`, or a link. With no issue, the
+first sentence is `Your work is in <repository>, and your lead's first message
+says what it is.`; the rest is the same. `<repository>` is `owner/name` on
+GitHub, or `host/path` on any other git host. `<lead id>` is your Brigade
+lead id. When you have a name, it follows the id as `, named "<lead name>"`,
+in double quotes.
+
+A background start may also carry one `note`. The tool writes it after that
+line, under a label it writes itself, and the member gets one line:
+
+```text
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead. Your lead, not the owner, adds: <note>
+```
