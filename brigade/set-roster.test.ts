@@ -34,7 +34,7 @@ import { quickAction, quickDigest } from './quick.ts'
 import { cardPrs, cardRepo, drawnTitle, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
-import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
+import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, mergeMarks, SHAPE_TAIL, shownDecisions, STOP_KINDS, sha256Hex, withArchive, withLeadFlags } from './decisions.ts'
@@ -11756,7 +11756,8 @@ test('543 C6: a folder that is not a main checkout, or whose origin is another r
     // https userinfo is dropped before the compare, so a token origin is refused only for another repository.
     out.origin = asRun(stdout)
     const r = await startTool($, { name: `n${runs().length}` })
-    expect(r.text).toBe(refusedStart(stdout.split('\n').length > 2 ? NOT_READ : NOT_MAIN))
+    expect(r.text).toBe(refusedStart(stdout.split('\n').length > 2 ? NOT_READ : NOT_THIS_REPO))
+    expect(r.text).not.toContain('not a main checkout')
     expect(r.text).not.toContain('token')
     expect(r.text).not.toContain('github.com')
   }

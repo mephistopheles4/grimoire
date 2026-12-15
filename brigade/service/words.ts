@@ -3,7 +3,7 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { ISSUE_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, STAGE_REASONS } from '../start.ts'
+import { ISSUE_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, STAGE_REASONS } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
 import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
@@ -803,6 +803,7 @@ export const START_REFUSALS = {
   ...NAME_REASONS,
   spelled: NOT_SPELLED,
   main: NOT_MAIN,
+  origin: NOT_THIS_REPO,
   read: NOT_READ,
   issueEmpty: ISSUE_REASONS.empty,
   issueShape: ISSUE_REASONS.shape,
@@ -822,6 +823,7 @@ export const START_REFUSAL_NEXTS = {
   incomplete: 'Start it again in a moment.',
   spelled: 'Give the folder as a plain absolute local path.',
   main: 'Give the main checkout of the repository as the folder.',
+  origin: 'Give a checkout whose origin is the repository, or name the repository its origin is.',
   read: 'Check that the folder is there and can be read, then start it again.',
   issueEmpty: 'Start it again with issue left out.',
   issueShape: 'Start it again with issue as a key, a number or a link, or left out.',

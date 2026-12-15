@@ -87,7 +87,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
     [{ folder: linked }, /folder: not a main checkout of this repository/],
     [{ folder: 'repo' }, /folder: not a plain absolute local path/],
     [{ folder: checkout(join(folder, 'inner')) }, /folder: not a main checkout of this repository/],
-    [{ repository: 'owner/other' }, /folder: not a main checkout of this repository/],
+    [{ repository: 'owner/other' }, /folder: its origin names another repository/],
     [{ lead: 'Head Chef' }, /input: exactly harness, name, repository and folder, and optionally model, effort, stage, tier, issue and note/],
     [{ issue: `${note} Go on` }, /issue: a tracker key/],
     [{ extra: note }, /input: exactly harness, name/],
