@@ -790,7 +790,7 @@ test('group mode handles cut-over before STT settle, 3-chunk chainNamed persiste
   bargeRig.r.push(3163, 15); // > bargeMs
   bargeRig.r.push(1000, 15);
   const bargeOut = await wait(bargeRig.r.home);
-  assert.match(bargeOut, /^interrupted$/m);
+  assert.match(bargeOut, /^interrupted heard (?:nothing|".*")$/m);
   assert.match(bargeOut, /^Heard \(after reply\): "Wisp, stop talking\."$/m);
   assert.equal(bargeRig.r.player.spinners.length, 0, 'C13: real barge-in skips post-STT cue');
   await sayP;

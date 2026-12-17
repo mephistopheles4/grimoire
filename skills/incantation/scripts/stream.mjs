@@ -81,7 +81,7 @@ const SLACK_MS = 150;
 // A phone's voice frame that would start later than this behind its speaker's earlier ones is dropped (docs/spec/incantation/03-modules.md).
 const VOICE_LATE_MS = 200;
 
-/** The session's player. `play(wav, heard)` queues a line and returns { done, stop }
+/** The session's player. `play(wav, heard)` queues a line and returns { done, stop, played }
  *  like the old player. `heard` is what sounds and `wav`, of the same length, is
  *  what `onWrite` gets: they differ when the line is lifted (incantation C24). `done` resolves 'ended' once the line has been written,
  *  `latencyMs` more have passed and the output has taken its audio; 'killed' on
@@ -274,6 +274,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       const l = lines[0];
       if (stale && !l.pos) break; // it waits for the new ffplay
       const take = Math.min(due - k, l.samples.length - l.pos);
+      if (l.pos === 0) l.startMs = ((written + k) * 1000) / OUT_RATE; // its first sample's place in the stream
       out.set(l.heard.subarray(l.pos, l.pos + take), k);
       ref.set(l.samples.subarray(l.pos, l.pos + take), k);
       l.pos += take;
@@ -345,6 +346,15 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       down = false;
       return {
         done,
+        // The share of the line played so far (GRIM-429 S4.2): its stream time up to now, never past its
+        // samples written less the lead, less the output's latency, over its length. An output that stalls
+        // takes no more samples, so the share stops with it. Nothing until its first sample is written.
+        played: () => {
+          if (line.startMs === undefined) return 0;
+          const lengthMs = (line.samples.length * 1000) / OUT_RATE;
+          const writtenMs = (line.pos * 1000) / OUT_RATE - leadMs;
+          return Math.max(0, Math.min(1, (Math.min(at() - line.startMs, writtenMs) - latencyMs) / lengthMs));
+        },
         stop() {
           const i = lines.indexOf(line);
           if (i >= 0) lines.splice(i, 1);

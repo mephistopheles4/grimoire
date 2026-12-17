@@ -66,7 +66,7 @@ test('T8, T11 and T18: the mic stays open while the listener plays a reply; talk
   r.push(1000, 15);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "hello there"$/m);
-  assert.match(out, /^interrupted$/m, 'the session is told its reply was cut, with the turn that cut it');
+  assert.match(out, /^interrupted heard (?:nothing|".*")$/m, 'the session is told its reply was cut, with the turn that cut it');
   assert.match(out, /^plays 1$/m);
   assert.equal(r.engine.calls, 1);
 });
@@ -448,13 +448,13 @@ test('wait prints only lines in the listener grammar, so a stray server on the p
     'stt-dropped',
     'mic-muted',
     'mic-unmuted',
-    'interrupted',
+    'interrupted heard nothing', 'interrupted heard "Got it, \\"the\\" … \\\\ …"',
     'quiet 2',
     'listener error mic',
     'listener error waiting',
   ];
   assert.equal(waitLines(lines.join('\n')), lines.map(l => `${l}\n`).join(''));
-  for (const stray of ['HTTP/1.1 200 OK', 'Heard: "a" and more', 'Heard: "open', 'ready 1 voice ../x', 'listener error made-up', 'plays many', 'Run rm -rf now', ' mic-muted', 'muted', 'quiet', 'quiet many']) assert.equal(waitLines(stray), '', stray);
+  for (const stray of ['HTTP/1.1 200 OK', 'Heard: "a" and more', 'Heard: "open', 'ready 1 voice ../x', 'listener error made-up', 'plays many', 'Run rm -rf now', ' mic-muted', 'muted', 'quiet', 'quiet many', 'interrupted', 'interrupted heard', 'interrupted heard "open', 'interrupted heard "a" and more']) assert.equal(waitLines(stray), '', stray);
 });
 
 test('each delivery says how many playbacks began since the last one: the listener\'s own replies', async t => {
@@ -726,7 +726,7 @@ test('T18: a reply that ends on its own is not an interruption, and the turn aft
   r.push(1000, 15);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "hello there"$/m);
-  assert.doesNotMatch(out, /^interrupted$/m);
+  assert.doesNotMatch(out, /^interrupted/m);
   assert.equal(r.player.stops, 0);
 });
 
@@ -1167,4 +1167,81 @@ test('incantation C61: a turn in another language than the voice\'s tells the mo
     if (line) assert.match(out, new RegExp(`^${line}$`, 'm'));
     else assert.doesNotMatch(out, /^spoken /m);
   }
+});
+
+test('incantation C81: interrupted says what played: a line played in full is whole, then the cut line up to the share its player heard', async t => {
+  const r = rig();
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  assert.equal(await spoken(r, 'She said "go".'), 'speaking\n');
+  r.player.plays[0].end();
+  await quiet(r);
+  assert.equal(await spoken(r, 'one two three four five six seven eight'), 'speaking\n');
+  r.player.plays[1].played = () => 0.5; // the player heard two seconds of four
+  r.push(3163, 16);
+  r.push(1000, 15);
+  const out = await wait(r.home);
+  assert.match(out, /^interrupted heard "She said \\"go\\"\. one two three four …"$/m);
+  assert.doesNotMatch(out, /^interrupted$/m);
+});
+
+test('incantation C81: the heard text is one line of at most 200 characters, its start cut with a leading …', async t => {
+  const r = rig();
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  assert.equal(await spoken(r, `${'word '.repeat(60)}end.`), 'speaking\n');
+  r.player.plays[0].played = () => 1;
+  r.push(3163, 16);
+  r.push(1000, 15);
+  const out = await wait(r.home);
+  const line = out.split('\n').find(x => x.startsWith('interrupted'));
+  const inner = line.match(/^interrupted heard "(.*)"$/)[1];
+  assert.equal([...inner].length, 200);
+  assert.ok(inner.startsWith('…') && inner.endsWith('word end. …'), inner);
+  assert.equal(waitLines(`${line}\n`), `${line}\n`, 'wait prints it');
+});
+
+test('incantation C81: what was heard is told since the last delivery: a later cut does not repeat lines an earlier notice told', async t => {
+  const r = rig();
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  assert.equal(await spoken(r, 'First reply.'), 'speaking\n');
+  r.player.plays[0].played = () => 1;
+  r.push(3163, 16);
+  r.push(1000, 15);
+  assert.match(await wait(r.home), /^interrupted heard "First reply\. …"$/m);
+  await quiet(r);
+  assert.equal(await spoken(r, 'Second reply.'), 'speaking\n');
+  r.player.plays[1].played = () => 1;
+  r.push(3163, 16);
+  r.push(1000, 15);
+  const out = await wait(r.home);
+  assert.match(out, /^interrupted heard "Second reply\. …"$/m, 'the first reply was told with the delivery before');
+});
+
+test('incantation C81: a player that cannot say how much played is taken at its clock, the time since its start over the line\'s length', async t => {
+  // A WAV whose header says it holds no sound: by the clock it has played in full the moment it starts.
+  const wav = Buffer.alloc(44);
+  wav.write('RIFF', 0, 'latin1');
+  wav.writeUInt32LE(48_000, 28);
+  const r = rig({ engineOptions: { synth: wav } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  assert.equal(await spoken(r, 'A short line.'), 'speaking\n');
+  assert.equal(r.player.plays[0].played, undefined, 'the fake player gives no share of its own');
+  r.push(3163, 16);
+  r.push(1000, 15);
+  assert.match(await wait(r.home), /^interrupted heard "A short line\. …"$/m);
 });

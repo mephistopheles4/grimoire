@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { findPlayer, makePlayer } from '../skills/incantation/scripts/player.mjs';
+import { OUT_RATE, makeStreamPlayer } from '../skills/incantation/scripts/stream.mjs';
+import { heardNotice, playedPart } from '../skills/incantation/scripts/gate.mjs';
 
 const WIN_REC = 'C:\\tools\\ffmpeg\\bin\\ffmpeg.exe';
 const NIX_REC = '/opt/ffmpeg/bin/ffmpeg';
@@ -172,4 +174,78 @@ test('with no player the maker says so and a play never spawns', () => {
   assert.equal(player.available, false);
   assert.equal(player.play(WAV), null);
   assert.equal(s.calls.length, 0);
+});
+
+// GRIM-429 S4: how far a cut line got. Each player says what share of the line was heard, and the
+// estimate keeps the whole words of the line's text up to that share. No player and no estimate
+// reads which voice engine made the line: the audio here comes from a made-up engine, a tone.
+
+// A 16-bit mono WAV of a tone, `seconds` long, at OUT_RATE: what a made-up engine gives.
+function toneWav(seconds) {
+  const n = Math.round(OUT_RATE * seconds);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0, 'latin1');
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(OUT_RATE, 24);
+  b.writeUInt32LE(OUT_RATE * 2, 28);
+  b.writeUInt16LE(16, 34);
+  for (let i = 0; i < n; i++) b.writeInt16LE(i % 2 ? 4000 : -4000, 44 + i * 2);
+  return b;
+}
+
+test('incantation C81: the estimate keeps the whole words up to the share that played, and drops the word the share falls inside', () => {
+  const text = 'one two three four five six seven eight';
+  assert.equal(playedPart(text, 0.5), 'one two three four', 'half of 39 characters falls inside "five"');
+  assert.equal(playedPart(text, 1), text, 'a line played in full is whole');
+  assert.equal(playedPart(text, 0), '');
+  assert.equal(playedPart(text, 0.02), '', 'a share inside the first word keeps nothing');
+  assert.equal(playedPart(text, Number.NaN), '', 'a share that is not a number keeps nothing');
+  assert.equal(playedPart(text, 7), text, 'a share past the end is the whole line');
+});
+
+test("incantation C81: the stream player's share is the samples written up to the cut, less its latency, over the line's samples", () => {
+  let clock = 0;
+  const spawn = () => {
+    const kid = new EventEmitter();
+    kid.stderr = new EventEmitter();
+    kid.stdin = new EventEmitter();
+    // As ffplay -stats prints: its output has taken audio.
+    kid.stdin.write = () => (kid.stderr.emit('data', Buffer.from('   1.00 M-A:  0.000 fd=   0 aq=   10KB vq=    0KB sq=    0B \r', 'latin1')), true);
+    kid.stdin.end = () => {};
+    kid.kill = () => {};
+    return kid;
+  };
+  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn, now: () => clock, timers: false, latencyMs: 400, leadMs: 100 });
+  stream.tick(); // the output opens and takes its first audio
+  const h = stream.play(toneWav(4));
+  assert.equal(h.played(), 0, 'nothing heard before its first sample is written');
+  const step = until => {
+    while (clock < until) {
+      clock += 20;
+      stream.tick();
+    }
+  };
+  step(300);
+  const before = h.played();
+  assert.ok(before < 0.01, `written ahead and inside the latency, nothing is heard yet: ${before}`);
+  step(2600);
+  const half = h.played();
+  assert.ok(half > 0.42 && half < 0.55, `about two of four seconds heard: ${half}`);
+  h.stop();
+  stream.close();
+});
+
+test('incantation C81: the heard text keeps the last 200 characters on one line, escaped, and says nothing when nothing played', () => {
+  assert.equal(heardNotice([]), 'interrupted heard nothing');
+  assert.equal(heardNotice(['', '']), 'interrupted heard nothing');
+  assert.equal(heardNotice(['Got it.', 'I will check']), 'interrupted heard "Got it. I will check …"');
+  assert.equal(heardNotice(['Got it.', '']), 'interrupted heard "Got it. …"', 'a cut line with no whole word heard still shows the cut');
+  assert.equal(heardNotice(['She said "go"\nand then\r\nleft', 'a \\ b']), 'interrupted heard "She said \\"go\\" and then left a \\\\ b …"');
+  const long = heardNotice([`${'word '.repeat(60)}end`, 'and more']);
+  assert.ok(!long.includes('\n'));
+  const inner = long.slice('interrupted heard "'.length, -1);
+  assert.equal([...inner].length, 200, 'cut to 200 characters');
+  assert.ok(inner.startsWith('…'), 'a leading … says it was cut');
+  assert.ok(inner.endsWith('end and more …'), 'the last of what played is kept');
 });

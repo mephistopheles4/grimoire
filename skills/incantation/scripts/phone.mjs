@@ -49,6 +49,10 @@ export const lineMs = wav => {
   const byteRate = wav.length >= 44 && wav.toString('latin1', 0, 4) === 'RIFF' ? wav.readUInt32LE(28) : 0;
   return byteRate > 0 ? Math.ceil(((wav.length - 44) / byteRate) * 1000) : 60_000;
 };
+/** How long a page or phone takes to start a line after it was sent: the trip and the decode, as an estimate (GRIM-429 S4.2). */
+export const PAGE_START_MS = 150;
+/** The share of a line played after `ms` of its `lengthMs`, from 0 to 1 (GRIM-429 S4.2); a line of no length has played. */
+export const shareOf = (ms, lengthMs) => (lengthMs > 0 ? Math.max(0, Math.min(1, ms / lengthMs)) : 1);
 
 /** The largest message the listener takes: one frame of samples is 3200 bytes, a tag far less. */
 export const MAX_UP = 64 * 1024;
@@ -97,7 +101,7 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
  * With `held`, `run/phone` holds no token (docs/spec/incantation/03-modules.md): `at` gives it, for the holder alone.
  * Resolves { at, play, send, failAll, muted, dropped, close, isJoined }.
  */
-export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, held = false, on }) {
+export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, held = false, on, now = Date.now }) {
   const token = randomBytes(32);
   const address = addressOf(home, platform, randomBytes(16).toString('hex'));
   let client = null;
@@ -206,10 +210,13 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
     /** The pipe's address and token, as `run/phone` has them without `held`. */
     at: () => ({ ...at }),
     isJoined: () => client !== null,
-    /** One line for the PC's page to play as the PC's output: { done, stop }, as the listener's own player gives, or null with no service joined. */
+    /** One line for the PC's page to play as the PC's output: { done, stop, played }, as the listener's own player gives, or null with no service joined.
+     *  `played()` is the share played so far: the time since it was sent, less the page's start, over the line's length (GRIM-429 S4.2). */
     play(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
       const id = nextId++;
+      const sentAt = now();
+      const lengthMs = lineMs(wav);
       let settle;
       // A page that never answers does not hold the voice: past the line's own length and a margin, it failed.
       const late = setTimeout(() => settle('failed'), lineMs(wav) + lineMarginMs);
@@ -224,6 +231,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       write(messageOf('w', Buffer.concat([numberOf(id), wav])));
       return {
         done,
+        played: () => shareOf(now() - sentAt - PAGE_START_MS, lengthMs),
         stop() {
           if (!lines.has(id)) return;
           write(messageOf('x', numberOf(id)));
