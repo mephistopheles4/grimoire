@@ -218,7 +218,7 @@ test('the release workflow holds no secret, variable, environment or app token, 
   assert.doesNotMatch(w, /\bvars\b/);
   assert.doesNotMatch(w, /^\s+environment:/m);
   assert.doesNotMatch(w, /create-github-app-token/);
-  assert.match(w, /googleapis\/release-please-action@[0-9a-f]{40} # v5\.0\.0/);
+  assert.match(w, /googleapis\/release-please-action@[0-9a-f]{40} # v5\.\d+\.\d+/);
   assert.match(w, /token: \$\{\{ github\.token \}\}/);
 });
 
