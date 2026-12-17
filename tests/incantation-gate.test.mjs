@@ -190,6 +190,21 @@ test('a turn nears its limit: the cut waits for a lull between words, not the mi
   assert.equal(hard.turns.length, 1);
 });
 
+test('GRIM-429 S5: the floor one gate measured carries over to a new gate, which hears against it at once, with no calibration of its own', () => {
+  const a = rig();
+  a.calibrate();
+  // Each new gate hears one frame: a quiet frame would move the floor it is judged against.
+  const under = rig();
+  under.gate.floor = a.gate.floor;
+  assert.equal(under.gate.floor, a.gate.floor);
+  under.feed(UNDER_6, 1);
+  assert.equal(under.gate.hearing, false, 'a frame just under the carried floor\'s bar opens no turn');
+  const over = rig();
+  over.gate.floor = a.gate.floor;
+  over.feed(OVER_6, 1);
+  assert.equal(over.gate.hearing, true, 'a frame over it does, on the first frame');
+});
+
 test('GRIM-429 S5.3: when the end-of-speech wait and the soft limit fall on one frame, silence wins: the turn ends, and is not cut', () => {
   // The soft limit is set to the turn's length on the frame its silence reaches
   // silenceMs: its pre-roll, 10 frames of voice and 10 of silence (300 ms).
