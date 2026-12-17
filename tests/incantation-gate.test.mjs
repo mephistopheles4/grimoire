@@ -190,6 +190,22 @@ test('a turn nears its limit: the cut waits for a lull between words, not the mi
   assert.equal(hard.turns.length, 1);
 });
 
+test('GRIM-429 S5.3: when the end-of-speech wait and the soft limit fall on one frame, silence wins: the turn ends, and is not cut', () => {
+  // The soft limit is set to the turn's length on the frame its silence reaches
+  // silenceMs: its pre-roll, 10 frames of voice and 10 of silence (300 ms).
+  const softTurnMs = (KNOBS.preRollFrames + 20) * KNOBS.frameMs;
+  const r = rig({ knobs: { ...KNOBS, softTurnMs } });
+  r.calibrate();
+  r.feed(QUIET, KNOBS.preRollFrames);
+  r.feed(VOICE, 10);
+  r.feed(QUIET, 9);
+  assert.equal(r.turns.length, 0, 'neither rule fires before that frame');
+  r.feed(QUIET, 1);
+  assert.equal(r.turns.length, 1);
+  assert.equal(r.turns[0].lengthMs, softTurnMs, 'the soft limit is due on this frame too');
+  assert.equal(r.turns[0].cut, false);
+});
+
 test('a turn that begins after the cut by more than the end-of-speech wait is not a continuation, and the gate says the chain is over', () => {
   const r = rig({ silenceMs: 300 });
   r.calibrate();
