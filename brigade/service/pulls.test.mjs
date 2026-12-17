@@ -290,14 +290,17 @@ test('claim 10, GRIM-509 C4: with nothing pinned a card takes the repository of 
 const BG = '1'.repeat(32);
 
 test('GRIM-509 C1: with a pinned repository, a card with no repository is looked up in its member\'s', async t => {
-  plant(A, [card('x', { pr: '1', bgId: BG })], { pinnedRepo: 'owner/pinned' });
-  const { pulls, repos } = opened(t, { 'owner/member': [pull('owner/member', 1)], 'owner/pinned': [pull('owner/pinned', 1)] }, () => [record({ repository: 'owner/member' })]);
+  // A second card's member works in the pinned repository itself: it stays on the pinned one, and keeps Merge.
+  plant(A, [card('x', { pr: '1', bgId: BG }), card('m2', { pr: '3', status: 'done' })], { pinnedRepo: 'owner/pinned' });
+  const own = [record({ name: 'x', repository: 'owner/member' }), record({ id: '2'.repeat(32), name: 'm2', repository: 'Owner/Pinned' })];
+  const { pulls, repos } = opened(t, { 'owner/member': [pull('owner/member', 1)], 'owner/pinned': [pull('owner/pinned', 1), pull('owner/pinned', 3)] }, () => own);
   pulls.look(APP, A);
   await settled();
   const now = pulls.look(APP, A);
-  assert.deepEqual(repos(), ['owner/member']);
-  assert.equal(now.cards[0].repo, 'owner/member');
-  assert.deepEqual([now.answers.base.size, [...now.answers.named.get('owner/member').keys()]], [0, [1]]);
+  assert.deepEqual(repos().sort(), ['owner/member', 'owner/pinned']);
+  assert.deepEqual(now.cards.map(each => each.repo), ['owner/member', undefined]);
+  assert.deepEqual([[...now.answers.base.keys()], [...now.answers.named.get('owner/member').keys()]], [[3], [1]]);
+  assert.equal(quickAction(now.cards[1], now.answers).line, 'Merge PR #3 in owner/pinned.');
   assert.equal(prRows(now.cards, new Set(), now.answers.base, Date.now(), undefined, now.answers.named).open[0].href, 'https://github.com/owner/member/pull/1');
 });
 

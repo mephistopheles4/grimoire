@@ -87,9 +87,10 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   function inspect({ cards: given, own, pinnedRepo }: Given): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
     const base = pinnedRepo?.toLowerCase()
     // GRIM-509: a card that names no repository takes its member's, pinned or not; the pinned one is for a card with neither.
+    // A member in the pinned repository leaves the card on it, so Merge is still offered there.
     const cards = given.map(card => {
       const member = card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
-      return member ? { ...card, repo: member.repository } : card
+      return member && member.repository?.toLowerCase() !== base ? { ...card, repo: member.repository } : card
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
     const answers = { base: new Map<number, GhPr>(), named: new Map<string, Map<number, GhPr>>() }
