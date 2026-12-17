@@ -47,6 +47,7 @@ export const KNOBS = {
   noWaiterMs: 5 * 60_000, // no wait connected this long ends the listener
   relayWaitMs: 60_000, // no wait connected this long after ready: the relay is not running, and the listener ends
   maxText: 500,
+  maxHeard: 200, // the `interrupted heard` text keeps its last this many characters (GRIM-429 S4.1)
   sttFailures: 3,
   sttTimeoutMs: 15_000,
   parentPollMs: 500,
@@ -71,6 +72,33 @@ const CLOSING = new Set(['stop', 'thats all', 'goodbye', 'were done']); // the p
 export function formatHeard(text, afterReply, max = KNOBS.maxText) {
   const clean = cleanText(text, max).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   return `Heard${afterReply ? ' (after reply)' : ''}: "${clean}"`;
+}
+
+// How far a cut line got (GRIM-429 S4.2): the whole words of its text, counted by characters, up to
+// `share`, the part of the line that played. The word the share falls inside is dropped. It reads
+// only the text and the share, so it works the same for every player and every voice engine.
+export function playedPart(text, share) {
+  const s = String(text ?? '');
+  const limit = Number.isFinite(share) ? Math.max(0, Math.min(1, share)) * s.length : 0;
+  let end = 0;
+  for (const word of s.matchAll(/\S+/g)) {
+    if (word.index + word[0].length > limit) break;
+    end = word.index + word[0].length;
+  }
+  return s.slice(0, end);
+}
+
+// The `interrupted` notice (GRIM-429 S4.1): what played since the last delivery, the lines played in
+// full and then the cut line's estimate, as one escaped line that keeps its last `max` characters.
+export function heardNotice(pieces, max = KNOBS.maxHeard) {
+  const body = pieces
+    .map(p => cleanText(String(p ?? '').replace(/[\r\n\u2028\u2029]+/g, ' '), 100_000).replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' ');
+  if (!body) return 'interrupted heard nothing';
+  let chars = [...`${body} …`];
+  if (chars.length > max) chars = ['…', ...chars.slice(chars.length - (max - 1))];
+  return `interrupted heard "${chars.join('').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
 // The lines of one heard turn, in order: the text split at word ends into pieces

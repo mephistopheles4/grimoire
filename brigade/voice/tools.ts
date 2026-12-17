@@ -39,6 +39,9 @@ const ANSWERS =
 const YES =
   'A spoken yes counts only when it is clear and stands alone in the first line after your say-back, and that line is marked `(after reply)` or came with `interrupted`, and has the `plays` that the incantation skill asks for. Your say-back keeps waiting through a guest\'s line. In a `room: group` or `room: group proactive` delivery, a guest phone (`[guest …`) never confirms a say-back (whether bare "yes" or `<name>, yes`); `<name>, yes` from the PC mic (`[voice]`) or the owner\'s own phone (`[voice] on "…"`) confirms the pending say-back only when it is the sole Heard turn and no extra plays, failure, or contradicting addressed turn intervened.'
 
+const CUT =
+  '`interrupted heard "<text>"` (or `interrupted heard nothing`) means someone talked over your line and it was cut: `<text>` is what they probably heard, the lines that played in full and then an estimate of where the cut line stopped. Take it as heard, and say the part they did not hear again only when they ask or it matters.'
+
 const text = (description: string, maxLength?: number): SchemaProp => ({ type: 'string', description, ...(maxLength ? { maxLength } : {}) })
 const flag = (description: string): SchemaProp => ({ type: 'boolean', description })
 const schema = (properties: Tool['inputSchema']['properties'], required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
@@ -64,7 +67,7 @@ export const modelTools = (host: Host): Tool[] => [
   },
   {
     name: 'say',
-    description: `Speaks one line to the owner, while voice is on in this chat. It waits by itself until nothing plays, so it can take minutes. ${WHOSE} ${WAKE_NOTE} ${YES} Before the first step that a heard line leads to and that changes something, call voice_control with \`working\`. Answers \`speaking\`, or \`muted\` when the voice is muted. With \`goOn\` it answers \`go on\` once the line was heard to its end and no words came, and only then may the act go on. ${ANSWERS} \`not heard\` and every other answer: the line did not get through, so an act that it was for waits.`,
+    description: `Speaks one line to the owner, while voice is on in this chat. It waits by itself until nothing plays, so it can take minutes. ${WHOSE} ${WAKE_NOTE} ${YES} ${CUT} Before the first step that a heard line leads to and that changes something, call voice_control with \`working\`. Answers \`speaking\`, or \`muted\` when the voice is muted. With \`goOn\` it answers \`go on\` once the line was heard to its end and no words came, and only then may the act go on. ${ANSWERS} \`not heard\` and every other answer: the line did not get through, so an act that it was for waits.`,
     inputSchema: schema(
       {
         line: text('What to say, in plain spoken words.', MAX_LINE),

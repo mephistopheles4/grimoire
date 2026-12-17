@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.20.0
+Version: 0.21.0
 Kind: skill
 Level: Thorough
 
@@ -222,6 +222,7 @@ owner, 646 trial, and incantation C44).
 | An easily undone act: say what you are doing, let the line finish (`listen.mjs idle`), run `listen.mjs working`, then do it; if the line may not have been heard, ask for a yes instead; if the person cuts in, stop and answer | waiting on a yes the person does not need; acting on a say-back nobody heard | observed: filing an issue, sending a member a message and updating a roster card each waited for a yes, 2026-11-26 | **Decided**: the owner's marks on the Skill annotation sheet, 2026-12-15 |
 | When one request holds an easily undone act and one that waits, the whole request waits | an easily undone part carrying a hard one past its yes | potential | *Proposed* |
 | A turn that talks over a say-back and answers it is its answer: on a clear yes, act, and never say the act back a second time because it was interrupted | making the person confirm twice when they were sure enough to interrupt | observed: the owner, 2026-11-24 | **Decided**: "if I interrupted you with a confirmation, just take it" |
+| A cut reply's `interrupted` notice says what the person probably heard (`interrupted heard "…"`, or `interrupted heard nothing`): take that as heard, and say the rest again only when it matters to them | a cut reply said again in full, or a part they never heard taken as said | potential | **Decided**: the owner's approval of the GRIM-429 spec, S4.5, 2026-12-11 |
 | A clear yes covers the say-back's act and nothing more; anything else the turn asks is a new request | a yes stretched to an act it was not given for | observed: a paid run started on a turn that was not a yes | **Decided** |
 | A say-back names the act's cost when it has one: money, a paid run, usage | a yes given without the cost in view | observed: the same run, with a budget in the person's mind | **Decided** |
 | A clear yes comes first after the say-back, on its own, agrees outright, and covers only that act | another voice or an off-hand remark approving an act | potential | **Decided**: the owner's marks on the Skill annotation sheet, 2026-12-15 |

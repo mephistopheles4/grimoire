@@ -10,7 +10,7 @@ import { connect } from 'node:net';
 import { once } from 'node:events';
 import { ask, readChannel, say, startOf, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
-import { lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
+import { PAGE_START_MS, lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { HANG_MS, byNow, cli, heldRig, joinPipe, quiet, rig, shortTmp, texts, wait, until, written } from './incantation-listen-fixture.mjs';
 import { ensureState, speakersPath } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
@@ -663,4 +663,26 @@ test('while this computer is muted, run/speakers holds the word for joined devic
   await until(() => shown().room === 'speaking', 'the line plays');
   assert.equal(await ask(readChannel(r.home), 'unmute', HANG_MS), 'mic-unmuted\n');
   await until(() => shown().room === undefined, 'gone with the mute');
+});
+
+test("incantation C81: a line the PC's page plays says what share was heard: the time since it was sent, less the page's start, over its length", async t => {
+  const home = mkdtempSync(join(shortTmp(), 'phone-share-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  ensureState(home);
+  let clock = 5000;
+  const pipe = await openPhonePipe({ home, on: { ...ON, pageTake: () => true }, now: () => clock });
+  t.after(() => pipe.close());
+  const s = await service(home);
+  s.send('g');
+  await s.heard();
+  const wav = Buffer.alloc(44 + 192_000);
+  wav.write('RIFF', 0, 'latin1');
+  wav.writeUInt32LE(48_000, 28); // four seconds of 24 kHz 16-bit sound
+  const line = pipe.play(wav);
+  assert.equal(line.played(), 0);
+  clock += PAGE_START_MS + 2000;
+  assert.equal(line.played(), 0.5, 'two seconds of four, after the page started it');
+  clock += 10_000;
+  assert.equal(line.played(), 1);
+  line.stop();
 });
