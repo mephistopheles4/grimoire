@@ -321,7 +321,7 @@ test('claim 6: a kept turn during a line stops it, drops the lines queued behind
   assert.equal(r.player.plays.length, 1);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "Hold on\."$/m);
-  assert.match(out, /^interrupted$/m);
+  assert.match(out, /^interrupted heard (?:nothing|".*")$/m);
 });
 
 test('claim 7: the saved mic is found by its digests, a changed list falls back to a mic that is not a loopback and names it before ready, and nothing is named otherwise', async t => {

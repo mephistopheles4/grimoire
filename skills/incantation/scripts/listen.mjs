@@ -35,7 +35,7 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
-import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
+import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
 import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
@@ -43,7 +43,7 @@ import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
-import { TAG, micPath, openPhonePipe, phonePath, voicesPath } from './phone.mjs';
+import { TAG, lineMs, micPath, openPhonePipe, phonePath, shareOf, voicesPath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
 class Stop extends Error {
@@ -125,7 +125,8 @@ const WAIT_LINE = new RegExp(
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
     '|room: group(?: proactive)?',
-    '|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|interrupted|progress-due|quiet \\d{1,4}|stopped',
+    '|interrupted heard (?:nothing|"(?:[^"\\\\\\n]|\\\\["\\\\])*")',
+    '|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|progress-due|quiet \\d{1,4}|stopped',
     `|listener error (?:${REASONS.join('|')})`,
     ')$',
   ].join(''),
@@ -431,6 +432,7 @@ export async function startListener(options = {}) {
       if (!loopback.active) refFeed.add(wavTo16k(wav));
       return {
         done: handle.done,
+        played: () => handle.played?.(),
         stop() {
           if (!loopback.active) refFeed.clear();
           handle.stop();
@@ -455,6 +457,7 @@ export async function startListener(options = {}) {
         if (!down) return here;
         return {
           done: here.done,
+          played: () => here.played?.(),
           stop() {
             down.stop();
             here.stop();
@@ -474,6 +477,10 @@ export async function startListener(options = {}) {
       }
     };
     let current = null;
+    // What the person heard since the last delivery (GRIM-429 S4): the lines played in full, and the
+    // line playing now, its text and how much of it played, for the `interrupted heard` notice.
+    let heardSince = [];
+    let playingLine = { handle: null, text: '', played: () => 0 };
     let inSay = 0;
     let speechTail = Promise.resolve();
     let speechEpoch = 0;
@@ -720,8 +727,9 @@ export async function startListener(options = {}) {
       }
       if (dropped) lines.push(`dropped ${dropped}`);
       if (notices.has('name')) lines.push(notices.get('name'));
-      for (const n of ['stt-dropped', 'say-failed', 'dip-none', 'mic-muted', 'mic-unmuted', 'interrupted', 'progress-due']) if (notices.has(n)) lines.push(n);
+      for (const n of ['stt-dropped', 'say-failed', 'dip-none', 'mic-muted', 'mic-unmuted', 'interrupted', 'progress-due']) if (notices.has(n)) lines.push(n === 'interrupted' ? notices.get(n) : n);
       notices.clear();
+      heardSince = []; // what was heard is told since the last delivery, of any kind
       const w = waiter;
       waiter = null;
       // A holder's wait carries its speaker's tag beside the text (docs/spec/incantation/03-modules.md).
@@ -1023,7 +1031,7 @@ export async function startListener(options = {}) {
         current = null;
         playing = 0;
         allGates.playback(0, clock());
-        notices.set('interrupted', true);
+        noteCut(cut);
         cut.stop();
       }
       speechEpoch++;
@@ -1053,6 +1061,15 @@ export async function startListener(options = {}) {
       serve();
     };
 
+    // The `interrupted` notice for a cut line (GRIM-429 S4.1): what played since the last delivery, the
+    // lines in full and then the cut line's estimate. The cut line's part stays in what was heard, so a
+    // second cut before the delivery tells both.
+    const noteCut = cut => {
+      const part = cut && cut === playingLine.handle ? playedPart(playingLine.text, playingLine.played()) : '';
+      notices.set('interrupted', heardNotice([...heardSince, part]));
+      if (part) heardSince.push(`${part} …`);
+    };
+
     // A person who talks over a reply cuts it off (T8). The mic was never shut,
     // so the turn goes on as any other; the session is told its reply was cut.
     // The player is killed, and a reply that was waiting behind it never plays (T18).
@@ -1064,7 +1081,7 @@ export async function startListener(options = {}) {
       speechEpoch++;
       playing = 0;
       allGates.playback(0, clock());
-      notices.set('interrupted', true);
+      noteCut(cut);
       cut?.stop();
       writeStatus();
       serve();
@@ -1129,6 +1146,11 @@ export async function startListener(options = {}) {
       const handle = player.play(wav, liftWav(wav, up));
       if (!handle) return reply('say-failed');
       current = handle;
+      const startedAt = Date.now();
+      // A player that cannot say how much played, the file player, is taken at its clock: the time since
+      // its start over the line's length (GRIM-429 S4.2).
+      const byClock = () => shareOf(Date.now() - startedAt, lineMs(wav));
+      playingLine = { handle, text, played: () => handle.played?.() ?? byClock() };
       noteSpoken(text);
       const line = showLine(text);
       playing = 1;
@@ -1151,6 +1173,7 @@ export async function startListener(options = {}) {
       lastPlayEvent = Date.now();
       allGates.playback(0, clock());
       if (outcome === 'failed') notices.set('say-failed', true);
+      if (outcome === 'ended') heardSince.push(text);
       writeStatus();
       over(outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut');
     };

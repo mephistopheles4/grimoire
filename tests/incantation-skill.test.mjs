@@ -115,7 +115,7 @@ test('T18: the Speaking section reads every reply the listener gives to a say', 
 test('T8, T11 and T14: the notices SKILL.md reads are ones the listener sends', () => {
   const hearing = section('## Hearing', '## Requests');
   const inSkill = [...hearing.slice(hearing.indexOf('**Notices,**'), hearing.indexOf('- **Is it for me?**')).matchAll(/^  - ((?:`[^`]+`(?: and | or )?)+):/gm)].flatMap(m => [...m[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name));
-  assert.ok(inSkill.includes('interrupted'), 'interrupted stays in SKILL.md');
+  assert.ok(inSkill.includes('interrupted heard "<text>"') && inSkill.includes('interrupted heard nothing'), 'interrupted, with what was heard, stays in SKILL.md (incantation C81)');
   for (const name of [...inSkill, 'stopped']) {
     const line = name.replace(/<\w+>/g, '2');
     assert.equal(waitLines(line), `${line}\n`, name);

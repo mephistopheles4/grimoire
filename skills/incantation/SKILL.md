@@ -157,7 +157,7 @@ you work, ending `(heard while you worked)`. Never run `listen.mjs wait` yoursel
   words (a mis-hearing you corrected), say how you read it, in chat. A delivery
   that ends with `stopped` means the listener stopped as asked.
 - **Notices,** which come with a delivery:
-  - `interrupted`: the person talked over your reply and it was cut. When that reply was a say-back, the turn that cut it is its answer: on a clear yes, act, with no second say-back. When it was an easily undone say-back and the turn is neither a yes nor a halt, say the say-back again, and go on after it plays. Otherwise take their words as the next thing they said, and do not speak the cut reply again unless they ask.
+  - `interrupted heard "<text>"` or `interrupted heard nothing`: the person talked over your reply and it was cut. `<text>` is what they probably heard: the lines that played in full, then an estimate of where the cut line stopped, ending `…`. When that reply was a say-back, the turn that cut it is its answer: on a clear yes, act, with no second say-back. When it was an easily undone say-back and the turn is neither a yes nor a halt, say the say-back again, and go on after it plays. Otherwise take their words as the next thing they said, take `<text>` as heard, and say the part they did not hear again only when they ask or it matters.
   - The rest are in "The listener's notices" in `references/tuning.md`.
 - **Is it for me?** Check each turn is meant for you. Other talk gets no answer. For a
   group room, read "Group rooms" in `references/tuning.md`.
