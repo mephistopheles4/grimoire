@@ -141,15 +141,90 @@ export const levelDb = buf => {
   return rms < 1 ? -100 : 20 * Math.log10(rms / 32768);
 };
 
+// The gate's rules, as strategies (GRIM-429 S5). Each holds one rule and reads
+// only what a frame carries, `f`: its loudness (`level`), what the echo
+// canceller took out of it (`removed`, with `raw` when one ran), the speech
+// detector's answer (`speech`), and, once heard, `loud` and `voice`. Time and
+// playback come in from the gate: no strategy has a clock of its own, and none
+// reads text. The gate keeps the state no one rule owns, the open turn included.
+
+// Start: measures the room's floor, then opens a turn on a frame that is speech
+// and loud enough over the floor and in itself.
+export const floorStart = k => ({
+  floor: null,
+  calib: [],
+  // Hears the frame: sets `f.loud` and `f.voice`. False while the floor is still measured.
+  hear(f) {
+    if (this.floor === null) {
+      this.calib.push(f.level);
+      if (this.calib.length * k.frameMs >= k.floorMs) this.floor = this.calib.reduce((a, b) => a + b, 0) / this.calib.length;
+      return false;
+    }
+    f.loud = f.level >= this.floor + k.voiceDb && f.level >= k.minVoiceDbfs;
+    f.voice = f.speech !== false && f.loud;
+    return true;
+  },
+  opens: f => f.voice,
+  // A frame with no voice moves the floor toward it.
+  settle(f) {
+    this.floor = this.floor * 0.98 + f.level * 0.02;
+  },
+  // Why a frame that opened no turn came close: speech under the loudness bar, or loud and the speech detector said no.
+  missed: f => (f.speech === true ? 'quiet' : f.speech === false && f.loud ? 'not-speech' : null),
+});
+
+// Stop: silenceMs of silence ends the turn.
+export const silenceStop = (k, silenceMs) => ({
+  kind: 'end',
+  stops: turn => turn.silent * k.frameMs >= silenceMs,
+});
+
+// Stop: a long turn is cut, at the first lull between words once it is past softTurnMs, anywhere at maxTurnMs.
+export const lengthCut = k => ({
+  kind: 'cut',
+  stops(turn, f) {
+    const length = turn.frames.length * k.frameMs;
+    return length >= k.maxTurnMs || (length >= k.softTurnMs && !f.voice);
+  },
+});
+
+// Keep: a turn with less than minVoiceMs of voice is dropped.
+export const minVoiceKeep = k => ({
+  keeps: turn => turn.voice * k.frameMs >= k.minVoiceMs,
+});
+
+// Barge: bargeMs of loud voice over a line. With the canceller running, only a
+// frame well above the voice level, that the canceller left mostly alone, and
+// past the settle time, counts. `play` is null with nothing playing, else how
+// long this playback has run (`ms`) and how much the session has heard in all
+// (`heardMs`). True on the frame that makes the turn a barge-in.
+export const loudBarge = k => ({
+  frame(turn, f, play, floor) {
+    if (f.raw !== null) {
+      if (play && play.ms >= k.bargeGraceMs && play.heardMs >= k.bargeWarmMs && f.voice && f.removed < k.bargeRemovedDb && f.level >= floor + k.voiceDb + k.bargeExtraDb) turn.loud++;
+    } else if (f.voice) turn.loud = turn.voice;
+    return !!play && !turn.barged && turn.loud * k.frameMs >= k.bargeMs;
+  },
+});
+
 // Turns out of frames. Pure: time comes in with each call, so a test drives it
 // with scripted frames and scripted playback, and nothing here reads a clock.
 // Every frame is heard, a reply playing or not. While a reply plays and a turn
 // holds enough voice, the gate says so once ({ type: 'barge' }), so the
 // listener can cut the reply off.
+// Its rules are the strategies above. The first start strategy that fires opens
+// a turn; the stop strategies run in order, silence before length, and the first
+// that fires ends or cuts it, so silence wins over a cut; the keep strategy runs
+// after a stop; the barge strategy runs on each frame of a turn.
 export class Gate {
   constructor({ silenceMs = 1500, knobs = KNOBS, playing = 0, t = 0 } = {}) {
     this.k = knobs;
     this.silenceMs = silenceMs;
+    this.floorStart = floorStart(knobs);
+    this.starts = [this.floorStart];
+    this.stops = [silenceStop(knobs, silenceMs), lengthCut(knobs)];
+    this.keep = minVoiceKeep(knobs);
+    this.barge = loudBarge(knobs);
     this.count = playing;
     this.playStart = playing > 0 ? t : null;
     this.playEnd = null;
@@ -157,8 +232,6 @@ export class Gate {
     this.playId = playing > 0 ? 1 : 0;
     this.exemptPlay = 0;
     this.deliveredAt = -Infinity;
-    this.floor = null;
-    this.calib = [];
     this.roll = [];
     this.turn = null;
     this.chains = 0; // the last cut turn's chain number
@@ -167,6 +240,15 @@ export class Gate {
     // Near-misses (GRIM-429 S3.1a): counted only while this is on, as the listener sets it in debug mode.
     this.nearMiss = false;
     this.near = null; // the stretch being counted: { reason, openedAt, frames }
+  }
+
+  // The room's floor, in dBFS: null while it is still measured. The listener carries it over to a new gate.
+  get floor() {
+    return this.floorStart.floor;
+  }
+
+  set floor(db) {
+    this.floorStart.floor = db;
   }
 
   // The stretch counted so far, as an event when it was long enough, and none after.
@@ -220,25 +302,18 @@ export class Gate {
     const k = this.k;
     const events = [];
     const level = levelDb(buf);
-    const removed = raw ? levelDb(raw) - level : 0;
     this.level = level; // the last frame's loudness, for the meter (T16)
-    if (this.floor === null) {
-      this.calib.push(level);
-      if (this.calib.length * k.frameMs >= k.floorMs) this.floor = this.calib.reduce((a, b) => a + b, 0) / this.calib.length;
-      return events;
-    }
-    const loud = level >= this.floor + k.voiceDb && level >= k.minVoiceDbfs;
-    const voice = speech !== false && loud;
+    const f = { level, removed: raw ? levelDb(raw) - level : 0, raw, speech, loud: false, voice: false };
+    if (!this.floorStart.hear(f)) return events;
     if (!this.turn) {
-      if (!voice) {
-        // A near-miss: speech under the loudness bar, or loud and the speech detector said no.
-        const reason = !this.nearMiss ? null : speech === true ? 'quiet' : speech === false && loud ? 'not-speech' : null;
+      if (!this.starts.some(s => s.opens(f))) {
+        const reason = this.nearMiss ? this.floorStart.missed(f) : null;
         if (reason !== this.near?.reason) {
           this.#nearEnds(events);
           if (reason) this.near = { reason, openedAt: t, frames: 0 };
         }
         if (this.near) this.near.frames++;
-        this.floor = this.floor * 0.98 + level * 0.02;
+        this.floorStart.settle(f);
         this.roll.push(buf);
         if (this.roll.length > k.preRollFrames) this.roll.shift();
         // No voice came back after a cut: the turn was not cut mid-speech, and its chain is over.
@@ -261,36 +336,31 @@ export class Gate {
       this.roll = [];
     } else {
       this.turn.frames.push(buf);
-      if (voice) {
+      if (f.voice) {
         this.turn.voice++;
         this.turn.silent = 0;
       } else {
         this.turn.silent++;
-        this.floor = this.floor * 0.98 + level * 0.02;
+        this.floorStart.settle(f);
       }
     }
     const turn = this.turn;
-    // With the canceller running, only a frame well above the voice level, that the
-    // canceller left mostly alone, and past the settle time, counts toward a barge-in.
-    if (raw !== null) {
-      if (this.count > 0 && t - this.playStart >= k.bargeGraceMs && this.playedMs + (t - this.playStart) >= k.bargeWarmMs && voice && removed < k.bargeRemovedDb && level >= this.floor + k.voiceDb + k.bargeExtraDb) turn.loud++;
-    } else if (voice) turn.loud = turn.voice;
-    if (this.count > 0 && !turn.barged && turn.loud * k.frameMs >= k.bargeMs) {
+    const play = this.count > 0 ? { ms: t - this.playStart, heardMs: this.playedMs + (t - this.playStart) } : null;
+    if (this.barge.frame(turn, f, play, this.floor)) {
       turn.barged = true;
       events.push({ type: 'barge' });
     }
-    const length = turn.frames.length * k.frameMs;
-    const ended = turn.silent * k.frameMs >= this.silenceMs;
-    // A long turn is cut: at the first lull between words once it is past softTurnMs, anywhere at maxTurnMs.
-    const cut = !ended && (length >= k.maxTurnMs || (length >= k.softTurnMs && !voice));
-    if (ended || cut) {
+    const stop = this.stops.find(s => s.stops(turn, f));
+    if (stop) {
+      const cut = stop.kind === 'cut';
+      const length = turn.frames.length * k.frameMs;
       this.turn = null;
       if (cut) {
         this.cutAt = t;
         this.cutChain = turn.chain ?? ++this.chains;
       }
       const voiceMs = turn.voice * k.frameMs;
-      if (voiceMs >= k.minVoiceMs) {
+      if (this.keep.keeps(turn)) {
         const keep = turn.frames.length - Math.max(0, turn.silent - 10);
         let first = false;
         if (turn.afterReply && this.exemptPlay !== turn.playId) {
