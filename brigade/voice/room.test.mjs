@@ -4,7 +4,7 @@
 
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -137,6 +137,21 @@ test('a phone\'s view holds the lines, the speakers\' names and the host, and ne
   assert.equal(data.host, 'Sam');
   assert.deepEqual(data.lines, [{ from: 'mic', who: 'Sam (host)', text: 'the purple walrus' }, { from: 'chat', who: 'Wisp', text: 'Hello.' }]);
   assert.doesNotMatch(JSON.stringify(data), /lost words|stt-dropped|Voice is on|\[voice/);
+});
+
+test('GRIM-429 claim 18: while debugTrace is on, a phone\'s view in this room carries debug alone, voice on or off, and off it has none', async () => {
+  const { room: made, home, voiceOff } = await room();
+  const settings = join(home, '.grimoire', 'incantation', 'settings.json');
+  mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
+  const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg' };
+  writeFileSync(settings, JSON.stringify({ ...base, debugTrace: true }));
+  const on = (await made.phonePage({ tool: 'voice_view', inputs: {} })).data;
+  assert.equal(on.debug, true, 'a guest\'s page is told their words are kept');
+  assert.equal(on.wisp, undefined, 'and learns none of the settings beside it');
+  voiceOff();
+  assert.equal((await made.phonePage({ tool: 'voice_view', inputs: {} })).data.debug, true, 'and while voice is off too');
+  writeFileSync(settings, JSON.stringify(base));
+  assert.equal((await made.phonePage({ tool: 'voice_view', inputs: {} })).data.debug, undefined);
 });
 
 test('a phone\'s wait answers whether voice is on and nothing else, and every other call is refused', async () => {

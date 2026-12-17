@@ -280,7 +280,7 @@ test('profiles with the sherpa engine lists every English voice, Everly first, w
   assert.ok(r.lines.includes('captain-silas-blackwater Captain Silas Blackwater (phonon)'));
 });
 
-test('setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
+test('setup settings --stdin enforces 7-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
   // Pre-install: refuses without creating ~/.grimoire/incantation.
   const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-setup-pre-'));
   t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
@@ -300,6 +300,7 @@ test('setup settings --stdin enforces 6-key allowlist, omits defaults on write/r
       customCues: [{ text: '  On\u200B  it now!  ', on: true }],
       nameGatedCues: false,
       proactiveGroup: true,
+      debugTrace: true,
     }),
   });
   assert.equal(patched.code, 0);
@@ -310,6 +311,7 @@ test('setup settings --stdin enforces 6-key allowlist, omits defaults on write/r
   assert.deepEqual(saved.customCues, [{ text: 'On it now!', on: true }]);
   assert.equal(saved.nameGatedCues, false);
   assert.equal(saved.proactiveGroup, true);
+  assert.equal(saved.debugTrace, true);
 
   // Reject disallowed keys (recorder, pageMic, engine, profile, device, endOfSpeechMs, dip, __proto__).
   for (const bad of [
@@ -342,12 +344,13 @@ test('setup settings --stdin enforces 6-key allowlist, omits defaults on write/r
   assert.deepEqual(afterChoose.customCues, [{ text: 'On it now!', on: true }]);
   assert.equal(afterChoose.nameGatedCues, false);
   assert.equal(afterChoose.proactiveGroup, true);
+  assert.equal(afterChoose.debugTrace, true, 'GRIM-429 claim 12: a reinstall keeps debug mode');
 
   // Reset to Wisp omits default optional keys so older main listeners can still read settings.json.
   const reset = await runSetup(['settings', '--stdin'], { home: r.home, stdinText: JSON.stringify({ reset: true }) });
   assert.equal(reset.code, 0);
   const afterReset = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
-  for (const k of ['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup']) {
+  for (const k of ['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup', 'debugTrace']) {
     assert.equal(Object.hasOwn(afterReset, k), false, `default key ${k} omitted after reset`);
   }
 });

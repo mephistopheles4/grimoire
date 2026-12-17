@@ -632,7 +632,9 @@ settings or eval set without prompting you. Never add an allow rule for
 
 - **Stopping & uninstalling.** Run `node <skill base>/scripts/listen.mjs stop`
   first, then delete `~/.grimoire/incantation/` (holds the runtime, models, and
-  HMAC key). If upgrading from an earlier release, you can also delete any
+  HMAC key, and the turn trace, which holds the words heard while Debug mode
+  was on). Deleting it, or turning Debug mode off, does not reach a copy that a
+  backup or sync of your home folder already took. If upgrading from an earlier release, you can also delete any
   leftover `~/.grimoire/incantation/runtime/kokoro/` directory. To also clear
   `uv`'s own cache and CPython, run `uv cache clean` and `uv python uninstall`.
 - **If other sound stays low.** When the listener and its worker are both killed

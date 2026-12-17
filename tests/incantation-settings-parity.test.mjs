@@ -71,6 +71,7 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
   assert.equal(preBrigade.preset, 'wisp');
   assert.equal(preBrigade.nameGatedCues, true);
   assert.equal(preBrigade.proactiveGroup, false);
+  assert.equal(preBrigade.debugTrace, false, 'GRIM-429 claim 12: debug mode is off by default');
 
   // Valid installed settings with custom fields.
   const dir = join(home, '.grimoire', 'incantation');
@@ -87,6 +88,7 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
     customCues: [{ text: 'Right on it.', on: true }],
     nameGatedCues: false,
     proactiveGroup: true,
+    debugTrace: true,
   };
   writeFileSync(path, JSON.stringify(base));
   // No manual invalidateWispSettingsCache: stat-cache must detect creation from ENOENT.
@@ -94,6 +96,7 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
   assert.equal(bReadWispSettings(home).installed, true);
   assert.equal(bReadWispSettings(home).name, 'Pip');
   assert.equal(bReadWispSettings(home).preset, 'crisp');
+  assert.equal(bReadWispSettings(home).debugTrace, true, 'GRIM-429 claim 12: a key both sides know');
 
   // GRIM-423: a file that names Cohere hearing reads the same on both sides, not as corrupt.
   writeFileSync(path, JSON.stringify({ ...base, hearing: 'cohere' }));

@@ -19,9 +19,11 @@ the chat, with control over when listening begins and whose approval counts.
 - **The owner's Install press is the yes to download.** Setup happens in the
   voice page. A heard turn never starts a download, and nothing asks for a
   sign-in or a token. [Install decision](../../adr/0049-incantation-installs-on-the-owners-press-in-the-page.md)
-- **The voice path keeps no recording or heard-turn log.** Heard words go
-  into the chat, where the app can retain them and send them to its provider.
-  Temporary reply files support the mic band and fallback playback. [Data flows](../../security/brigade.md#what-leaves-the-machine)
+- **The voice path keeps no recording, and keeps heard words only in debug
+  mode.** Heard words go into the chat, where the app can retain them and send
+  them to its provider. The turn trace keeps timings and outcomes, and keeps
+  the words only while the owner has debug mode on. Temporary reply files
+  support the mic band and fallback playback. [Data flows](../../security/brigade.md#what-leaves-the-machine) · [Turn trace decision](../../adr/0087-incantation-keeps-a-turn-trace-with-words-only-in-debug-mode.md)
 - **A guest can steer the chat and never counts as the owner.** The owner
   opens the room and keeps the decisions that require their own assent.
   [Multiplayer decision](../../adr/0023-multiplayer-voice-everyone-steers-talks-and-hears.md)

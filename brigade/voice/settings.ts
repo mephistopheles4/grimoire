@@ -19,6 +19,7 @@ export type WispSettings = {
   customCues: CustomCue[]
   nameGatedCues: boolean
   proactiveGroup: boolean
+  debugTrace: boolean
 }
 
 export const DEFAULT_NAME = 'Wisp'
@@ -63,7 +64,7 @@ export const FAMILIAR_PRESETS: Readonly<Record<PresetKey, { readonly label: stri
   }),
 })
 
-export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup'] as const)
+export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup', 'debugTrace'] as const)
 
 const MAX_FILE = 1_000_000
 // The profile ids of Phonon's English voices, as lib.mjs's VOICES holds them (tests/incantation-settings-parity.test.mjs).
@@ -167,6 +168,8 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   customCues: isCustomCues,
   nameGatedCues: v => typeof v === 'boolean',
   proactiveGroup: v => typeof v === 'boolean',
+  // Debug mode (GRIM-429 S3.3): the turn trace keeps the words heard. Written only when it is true.
+  debugTrace: v => typeof v === 'boolean',
   // The hearing model (incantation C59): written only when it is Cohere.
   hearing: v => v === 'cohere',
 }
@@ -181,6 +184,7 @@ const defaults = (): Omit<WispSettings, 'installed' | 'corrupt'> => ({
   customCues: [],
   nameGatedCues: true,
   proactiveGroup: false,
+  debugTrace: false,
 })
 
 const clone = (s: WispSettings): WispSettings => ({
@@ -252,6 +256,7 @@ export function readWispSettings(home: string): WispSettings {
     customCues,
     nameGatedCues: Object.hasOwn(rec, 'nameGatedCues') ? (rec.nameGatedCues as boolean) : true,
     proactiveGroup: Object.hasOwn(rec, 'proactiveGroup') ? (rec.proactiveGroup as boolean) : false,
+    debugTrace: rec.debugTrace === true,
   }
   cache.set(path, { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, size: st.size, ino: st.ino, value: val })
   return clone(val)

@@ -34,6 +34,7 @@ function createWispSettings(given) {
     customCues: [],
     nameGatedCues: true,
     proactiveGroup: false,
+    debugTrace: false,
   };
   let nameDraft = state.name;
   let isTypingName = false;
@@ -79,6 +80,7 @@ function createWispSettings(given) {
       customCues: Array.isArray(wisp.customCues) ? wisp.customCues.map(c => ({ text: c.text, on: c.on === true })) : [],
       nameGatedCues: wisp.nameGatedCues !== false,
       proactiveGroup: wisp.proactiveGroup === true,
+      debugTrace: wisp.debugTrace === true,
     };
     if (!isTypingName) nameDraft = state.name;
     return true;
@@ -296,6 +298,7 @@ function createWispSettings(given) {
               onkeydown: event => event.key === 'Enter' && !disabled && addCustom(),
             }),
             h('button', { type: 'button', class: 'button', 'aria-disabled': disabled ? 'true' : undefined, onclick: () => !disabled && addCustom() }, 'Add'))),
+        debugSection(disabled),
         errorText && h('p', { key: 'err', class: 'note small any warn', role: 'alert' }, errorText)),
       h('div', { class: 'wisp-foot' },
         h('div', { class: 'wisp-foot-left' },
@@ -303,6 +306,21 @@ function createWispSettings(given) {
           h('button', { type: 'button', class: 'text-button', 'aria-disabled': disabled ? 'true' : undefined, onclick: () => !disabled && save({ reset: true }, 'Reset to Wisp.') }, 'Reset to Wisp')),
         h('button', { type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
     ];
+  }
+
+  /** Debug mode (GRIM-429 S3.3): the turn trace keeps the words heard. While it is on, a banner says so, as under the multiplayer switch. */
+  function debugSection(disabled) {
+    return h('section', { key: 'debug', class: 'wisp-section' },
+      h('div', { class: 'wisp-row wisp-switch-row' },
+        h('span', { id: 'wisp-debug-label' }, 'Debug mode'),
+        h('button', {
+          key: 'debug-switch', type: 'button', class: 'switch', role: 'switch',
+          'aria-checked': String(state.debugTrace), 'aria-labelledby': 'wisp-debug-label', 'aria-describedby': 'wisp-debug-note',
+          'aria-disabled': disabled ? 'true' : undefined,
+          onclick: () => !disabled && save({ debugTrace: !state.debugTrace }, state.debugTrace ? 'Debug mode is off. The trace is deleted.' : 'Debug mode is on.'),
+        })),
+      h('p', { id: 'wisp-debug-note', class: 'small soft' }, 'Keeps the words heard, guests’ words included, on this computer.'),
+      state.debugTrace && h('p', { key: 'debug-on', class: 'debug-on' }, 'Debug mode is on: the words heard in this room are being kept on this computer.'));
   }
 
   function place() {

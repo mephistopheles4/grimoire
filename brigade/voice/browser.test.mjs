@@ -1573,3 +1573,23 @@ test('while this computer is muted, a joined device gets the room\'s word and th
     assert.equal((await call('voice_view')).data.mic.word, 'muted');
   }
 });
+
+test('GRIM-429 claims 12 and 18: while debugTrace is on, a phone\'s view and the PC page\'s each carry debug alone, a phone cannot change it, and off neither has it', async () => {
+  const { service, mod, signIn, on, run } = await serve();
+  const settings = join(run, '..', 'settings.json');
+  const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg' };
+  writeFileSync(settings, JSON.stringify({ ...base, debugTrace: true }));
+  await mod({ open: { session: CHAT, isInPane: false } });
+  const { call } = await signIn();
+  on('listening', 'on');
+  await mod({ started: { session: CHAT } });
+  const phone = await service.voice.page({ tool: 'voice_view', inputs: {} });
+  assert.equal(phone.data.debug, true, 'a phone\'s view says debug mode is on');
+  assert.equal(phone.data.wisp, undefined, 'and holds none of the settings beside it');
+  assert.equal((await call('voice_view')).data.debug, true, 'and so does the PC page\'s');
+  assert.deepEqual(await service.voice.page({ tool: 'voice_settings', inputs: { debugTrace: false } }), { refused: VOICE_PAGE_SAYS.tool });
+  assert.equal(JSON.parse(readFileSync(settings, 'utf8')).debugTrace, true, 'a phone cannot turn it off');
+  writeFileSync(settings, JSON.stringify(base));
+  assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.debug, undefined);
+  assert.equal((await call('voice_view')).data.debug, undefined);
+});
