@@ -140,7 +140,6 @@ export function rig(options = {}) {
       aec: options.aec,
       output: options.output,
       speech: options.speech,
-      turnJudge: options.turnJudge,
       phoneSpeech: options.phoneSpeech,
       pipe: options.pipe,
       phone: options.phone,
