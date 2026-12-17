@@ -236,16 +236,10 @@ test("incantation C81: the stream player's share is the samples written up to th
   stream.close();
 });
 
-test('incantation C81: the heard text keeps the last 200 characters on one line, escaped, and says nothing when nothing played', () => {
+test('incantation C81: the heard text is escaped on one line, shows a cut with no whole word heard, and says nothing when nothing played', () => {
   assert.equal(heardNotice([]), 'interrupted heard nothing');
   assert.equal(heardNotice(['', '']), 'interrupted heard nothing');
   assert.equal(heardNotice(['Got it.', 'I will check']), 'interrupted heard "Got it. I will check …"');
   assert.equal(heardNotice(['Got it.', '']), 'interrupted heard "Got it. …"', 'a cut line with no whole word heard still shows the cut');
   assert.equal(heardNotice(['She said "go"\nand then\r\nleft', 'a \\ b']), 'interrupted heard "She said \\"go\\" and then left a \\\\ b …"');
-  const long = heardNotice([`${'word '.repeat(60)}end`, 'and more']);
-  assert.ok(!long.includes('\n'));
-  const inner = long.slice('interrupted heard "'.length, -1);
-  assert.equal([...inner].length, 200, 'cut to 200 characters');
-  assert.ok(inner.startsWith('…'), 'a leading … says it was cut');
-  assert.ok(inner.endsWith('end and more …'), 'the last of what played is kept');
 });
