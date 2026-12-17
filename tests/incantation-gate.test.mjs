@@ -23,13 +23,15 @@ const UNDER_6 = 1995; // 5.999 dB over QUIET
 // A gate and a clock that feeds it: each call advances 30 ms.
 function rig(options = {}) {
   const gate = new Gate({ silenceMs: 300, ...options });
-  const r = { gate, t: options.t ?? 0, turns: [], barges: 0, ends: [] };
-  r.feed = (amp, n = 1) => {
+  const r = { gate, t: options.t ?? 0, turns: [], barges: 0, ends: [], shorts: [], unopened: [] };
+  r.feed = (amp, n = 1, speech = true) => {
     for (let i = 0; i < n; i++) {
-      for (const e of gate.frame(frame(amp), r.t)) {
+      for (const e of gate.frame(frame(amp), r.t, null, speech)) {
         if (e.type === 'turn') r.turns.push(e);
         else if (e.type === 'cut-over') r.ends.push(e);
-        else r.barges++;
+        else if (e.type === 'short') r.shorts.push(e);
+        else if (e.type === 'unopened') r.unopened.push(e);
+        else if (e.type === 'barge') r.barges++;
       }
       r.t += 30;
     }
@@ -84,6 +86,57 @@ test('T17: a 0.12 s turn, a clipped "yes", is delivered and a 0.09 s click is dr
     assert.equal(r.turns.length, 1, afterReply ? 'after a reply' : 'with no reply before it');
   }
   assert.equal(KNOBS.minVoiceMs, 120);
+});
+
+test('GRIM-429 claim 5 (gate): a turn says when it opened, its voice and its length; a turn under minVoiceMs is reported as short, not lost unseen', () => {
+  const r = rig();
+  r.calibrate();
+  const opened = r.t;
+  r.feed(VOICE, 4); // 0.12 s
+  r.feed(QUIET, 12);
+  assert.equal(r.turns.length, 1);
+  assert.equal(r.turns[0].openedAt, opened);
+  assert.equal(r.turns[0].voiceMs, 120);
+  assert.equal(r.turns[0].lengthMs, 14 * 30, '4 frames of voice and the 10 of silence that end it');
+  const click = r.t;
+  r.feed(VOICE, 3); // 0.09 s
+  r.feed(QUIET, 12);
+  assert.equal(r.turns.length, 1, 'the click is no turn');
+  assert.deepEqual(r.shorts, [{ type: 'short', openedAt: click, voiceMs: 90, lengthMs: 15 * 30 }]);
+  assert.equal(r.barges, 0, 'a short turn is no barge-in');
+});
+
+test('GRIM-429 claim 5 (gate): with near-misses on, a stretch of 120 ms that is speech under the bar, or loud and not speech, is reported once as unopened; off, nothing is', () => {
+  const on = rig();
+  on.gate.nearMiss = true;
+  on.calibrate();
+  on.feed(UNDER_6, 4, true); // 0.12 s of speech, under the 6 dB bar
+  on.feed(QUIET, 2, false);
+  on.feed(VOICE, 4, false); // 0.12 s, loud, and the detector said no
+  on.feed(QUIET, 2, false);
+  on.feed(UNDER_6, 3, true); // 0.09 s: too short to count
+  on.feed(QUIET, 2, false);
+  assert.equal(on.turns.length, 0);
+  assert.deepEqual(on.unopened.map(e => [e.reason, e.lengthMs]), [['quiet', 120], ['not-speech', 120]]);
+  assert.equal(on.unopened[0].openedAt, 34 * 30);
+  // A quiet start that becomes a turn is that turn's, not a near-miss.
+  on.feed(UNDER_6, 4, true);
+  on.feed(VOICE, 6, true);
+  on.feed(QUIET, 12, false);
+  assert.equal(on.turns.length, 1);
+  assert.equal(on.unopened.length, 2);
+  // With no speech detector (`speech` null), a quiet frame is no near-miss: nothing says it was speech.
+  on.feed(UNDER_6, 6, null);
+  on.feed(QUIET, 2, null);
+  assert.equal(on.unopened.length, 2);
+
+  const off = rig();
+  off.calibrate();
+  off.feed(UNDER_6, 6, true);
+  off.feed(VOICE, 6, false);
+  off.feed(QUIET, 2, false);
+  assert.deepEqual(off.unopened, [], 'off, the gate does not count them');
+  assert.equal(KNOBS.nearMissMs, 120);
 });
 
 test('T5 and T17: a headset that gates the room to zero: a room at -70 dBFS opens no turn, a quiet word at -50 dBFS does, and speech does', () => {

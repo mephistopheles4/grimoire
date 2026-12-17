@@ -1434,6 +1434,27 @@ test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s
   }
 });
 
+test('GRIM-429 claim 18: while debugTrace is on, the pop-out page\'s view carries debug, and off it has none', async () => {
+  mock.timers.reset();
+  const opener = keptOpener();
+  const home = mkdtempSync(join(tmpdir(), 'gvs-'));
+  mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
+  const settings = join(home, '.grimoire', 'incantation', 'settings.json');
+  const base = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg' };
+  writeFileSync(settings, JSON.stringify({ ...base, debugTrace: true }));
+  const { app, page: frame } = await voiceOn({ opener, home });
+  try {
+    await frame.popout();
+    const page = await signIn(opener.links[0]);
+    assert.equal((await page.call('voice_view')).data.debug, true);
+    writeFileSync(settings, JSON.stringify(base));
+    assert.equal((await page.call('voice_view')).data.debug, undefined);
+  } finally {
+    await app.close();
+    rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
+
 test('the pop-out page holds the mic only under the page\'s gates, and each refusal names its next step', async () => {
   mock.timers.reset();
   const opener = keptOpener();

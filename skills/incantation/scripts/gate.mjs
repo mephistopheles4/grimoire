@@ -14,6 +14,7 @@ export const KNOBS = {
   voiceDb: 6, // a frame is voice at this many dB over the floor (T17; was 10)
   minVoiceDbfs: -55, // ...and at least this loud in absolute terms, so a near-silent headset room (hiss, -70) cannot make a turn (T5; T17: was -45)
   minVoiceMs: 120, // a turn with less voice is dropped: under a clipped "yes", over a click (T17; T5 had 400, and before it 250)
+  nearMissMs: 120, // with near-misses on (debug mode), a stretch this long that came close and opened no turn is reported (GRIM-429 S3.1a)
   maxTurnMs: 30_000, // a longer turn is cut, and the rest goes on as its continuation: the two are joined again before they reach the session
   softTurnMs: 25_000, // ...at the first lull between words once a turn is this long, so a word is not split; maxTurnMs cuts wherever it is
   cutJoinMs: 60_000, // a cut turn waits at most this long for its continuation
@@ -59,6 +60,7 @@ export const KNOBS = {
   warmMs: 60_000,
   handshakeMs: 2000,
   dipDb: 6, // other sound goes this much lower while a line plays (incantation C24)
+  traceBytes: 2_000_000, // the turn trace rolls over to trace.1.jsonl at this size (GRIM-429 S3.2)
   feedOpenMs: 5000, // the playback feed must answer before the mic opens
 };
 
@@ -162,6 +164,16 @@ export class Gate {
     this.chains = 0; // the last cut turn's chain number
     this.cutAt = null; // when the last turn was cut and its continuation may still come
     this.cutChain = null;
+    // Near-misses (GRIM-429 S3.1a): counted only while this is on, as the listener sets it in debug mode.
+    this.nearMiss = false;
+    this.near = null; // the stretch being counted: { reason, openedAt, frames }
+  }
+
+  // The stretch counted so far, as an event when it was long enough, and none after.
+  #nearEnds(events) {
+    const near = this.near;
+    this.near = null;
+    if (near && near.frames * this.k.frameMs >= this.k.nearMissMs) events.push({ type: 'unopened', reason: near.reason, openedAt: near.openedAt, lengthMs: near.frames * this.k.frameMs });
   }
 
   // Is a reply playing now?
@@ -198,9 +210,12 @@ export class Gate {
     return !!this.turn;
   }
 
-  // One frame; returns the events it caused: { type: 'turn', ... } or { type: 'barge' }.
+  // One frame; returns the events it caused: { type: 'turn', ... }, { type: 'barge' },
+  // { type: 'cut-over' }, { type: 'short' } for a turn dropped under minVoiceMs, and,
+  // with `nearMiss` on, { type: 'unopened' }.
   // `raw`, when an echo canceller ran, is the frame as the mic gave it (`buf` is the
-  // cleaned one); `speech`, when a speech detector ran, whether the frame holds a voice.
+  // cleaned one); `speech`, when a speech detector ran, whether the frame holds a voice
+  // (null when none ran).
   frame(buf, t, raw = null, speech = true) {
     const k = this.k;
     const events = [];
@@ -212,9 +227,17 @@ export class Gate {
       if (this.calib.length * k.frameMs >= k.floorMs) this.floor = this.calib.reduce((a, b) => a + b, 0) / this.calib.length;
       return events;
     }
-    const voice = speech !== false && level >= this.floor + k.voiceDb && level >= k.minVoiceDbfs;
+    const loud = level >= this.floor + k.voiceDb && level >= k.minVoiceDbfs;
+    const voice = speech !== false && loud;
     if (!this.turn) {
       if (!voice) {
+        // A near-miss: speech under the loudness bar, or loud and the speech detector said no.
+        const reason = !this.nearMiss ? null : speech === true ? 'quiet' : speech === false && loud ? 'not-speech' : null;
+        if (reason !== this.near?.reason) {
+          this.#nearEnds(events);
+          if (reason) this.near = { reason, openedAt: t, frames: 0 };
+        }
+        if (this.near) this.near.frames++;
         this.floor = this.floor * 0.98 + level * 0.02;
         this.roll.push(buf);
         if (this.roll.length > k.preRollFrames) this.roll.shift();
@@ -231,7 +254,9 @@ export class Gate {
       const overlap = this.count > 0 || (this.playEnd !== null && t - this.playEnd < k.echoHoldMs) || !!this.soundOn || (this.soundEnd != null && t - this.soundEnd < k.echoHoldMs);
       // The rest of a cut turn: it begins within the end-of-speech wait of the cut.
       const continued = this.cutAt !== null && t - this.cutAt <= this.silenceMs;
-      this.turn = { frames: [...this.roll, buf], voice: 1, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, continued, chain: continued ? this.cutChain : undefined };
+      // A quiet start that becomes a turn is that turn's, not a near-miss.
+      this.near = null;
+      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, continued, chain: continued ? this.cutChain : undefined };
       this.cutAt = null;
       this.roll = [];
     } else {
@@ -264,7 +289,8 @@ export class Gate {
         this.cutAt = t;
         this.cutChain = turn.chain ?? ++this.chains;
       }
-      if (turn.voice * k.frameMs >= k.minVoiceMs) {
+      const voiceMs = turn.voice * k.frameMs;
+      if (voiceMs >= k.minVoiceMs) {
         const keep = turn.frames.length - Math.max(0, turn.silent - 10);
         let first = false;
         if (turn.afterReply && this.exemptPlay !== turn.playId) {
@@ -274,6 +300,9 @@ export class Gate {
         events.push({
           type: 'turn',
           pcm: Buffer.concat(turn.frames.slice(0, keep)),
+          openedAt: turn.openedAt,
+          voiceMs,
+          lengthMs: length,
           afterReply: turn.afterReply,
           overlap: turn.overlap,
           nearLine: turn.overlap || this.playId !== turn.playId, // or a line began while it was heard
@@ -284,9 +313,11 @@ export class Gate {
           continued: turn.continued,
           chain: cut ? this.cutChain : turn.chain,
         });
-      } else if (!cut && turn.continued) {
+      } else {
+        // Too little voice to be a turn: it is dropped, and said, for the turn trace (GRIM-429 S3.1).
+        events.push({ type: 'short', openedAt: turn.openedAt, voiceMs, lengthMs: length });
         // The rest of a cut turn was too short to be one: the chain is over here.
-        events.push({ type: 'cut-over', chain: turn.chain });
+        if (!cut && turn.continued) events.push({ type: 'cut-over', chain: turn.chain });
       }
     }
     return events;

@@ -132,6 +132,7 @@ export const PAGE_TOOLS: Tool[] = [
     },
     nameGatedCues: { type: 'boolean' },
     proactiveGroup: { type: 'boolean' },
+    debugTrace: { type: 'boolean' },
     reset: { type: 'boolean' },
     preview: { type: 'string', maxLength: 128 },
   }),
