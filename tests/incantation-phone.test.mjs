@@ -155,6 +155,24 @@ test('GRIM-429 claim 16: with two mics a lowered line stays lowered while either
   assert.equal(s.stops.includes(line().id), false, 'and plays on');
 });
 
+test('GRIM-429 claim 11: a turn the gate drops as too short, the last one open over a lowered line, brings it back up', async t => {
+  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Mhm.') } });
+  await r.opens();
+  assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', HANG_MS), 'speaking\n');
+  await until(() => s.wavs.some(w => w.wav.toString() === 'RIFF-made-up-audio'), 'the line is sent down');
+  r.push(3163, 16); // the PC's mic lowers the line
+  r.phone(3163, 2); // a click on the phone opens a turn under minVoiceMs
+  await s.heard();
+  r.push(1000, 15); // the PC's turn ends: "Mhm."
+  assert.match(await wait(r.home), /^Heard \(after reply\): "Mhm\."$/m);
+  r.push(1000, 2);
+  assert.deepEqual(r.player.plays[0].levels, [[-KNOBS.lowerDb, KNOBS.lowerRampMs]], 'the phone\'s turn is open: still down');
+  r.phone(1000, 15); // the gate ends the phone's turn and drops it as short
+  await until(() => r.player.plays[0].levels.length === 2, 'the dropped turn lets the line up');
+  assert.deepEqual(r.player.plays[0].levels.at(-1), [0, KNOBS.raiseMs]);
+  assert.equal(r.engine.calls, 1, 'the short turn was never transcribed');
+});
+
 test('claim 18: the PC\'s mic and two phones talking at once each reach the chat as their own message, under their own tag, in the order their ends were found', async t => {
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts('From the PC.', 'From Ana.', 'From Omar.') } });
   await r.opens(1, TAG);
@@ -298,6 +316,7 @@ test('claim 7, S7.6: a phone\'s words never mute or unmute this computer, and th
   await until(() => s.levels.some(v => v.id === line().id), 'voice from the phone lowers the line');
   r.phone(1000, 15);
   await until(() => s.stops.includes(line().id), 'and the phone\'s words stop it');
+  assert.deepEqual(s.levels.map(v => v.db), [-KNOBS.lowerDb], 'never raised while the phone\'s turn waited for its decision (GRIM-429 S6.1a)');
   s.close(1);
   await s.heard();
   assert.equal(await r.status(), 'muted\n', 'the PC\'s mute is the person\'s, and holds');

@@ -1151,10 +1151,11 @@ export async function startListener(options = {}) {
       current.level?.(-knobs.lowerDb, knobs.lowerRampMs);
     };
     // The lowered line comes back up over raiseMs once no turn on any mic is open and none waits for its
-    // decision (S6.1a). A line that ended while lowered is let go, and the next plays at its level (S6.4).
+    // decision (S6.1a), this computer's mute or not: a phone's turn held or being judged counts too.
+    // A line that ended while lowered is let go, and the next plays at its level (S6.4).
     const raiseWhenDecided = () => {
       if (!lowered) return;
-      if (current === lowered.handle && hearingTurn()) return;
+      if (current === lowered.handle && (hearingTurn() || turnHold.holding || unheard > 0)) return;
       const was = lowered;
       lowered = null;
       if (current === was.handle) was.handle.level?.(0, knobs.raiseMs);
