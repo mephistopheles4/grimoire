@@ -221,12 +221,13 @@ test('the sound is down before a line starts, and comes up when it ends or fails
   assert.deepEqual(dip.log, ['down', 'up', 'down', 'up']);
 });
 
-test('the sound comes up after a barge-in and after a line a kept turn cut', async t => {
+test('the sound comes up after a barge-in\'s turn cut the line and after a line a kept turn cut', async t => {
   const barged = fakeDip();
   const { r } = await started(t, { dip: barged });
   r.push(1000, 34);
   await spoken(r, 'A line that is cut.');
-  r.push(3163, 15);
+  r.push(3163, 15); // lowers the line (GRIM-429 S6.1)
+  r.push(1000, 15); // and the turn's words stop it
   await until(() => r.player.stops === 1, 'the barge-in');
   await until(() => barged.log.at(-1) === 'up', 'the sound comes up');
   assert.deepEqual(barged.log, ['down', 'up']);

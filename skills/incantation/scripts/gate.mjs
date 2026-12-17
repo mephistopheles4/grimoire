@@ -24,7 +24,10 @@ export const KNOBS = {
   holdSayMs: 45_000, // a line waits at most this long for the person to finish talking, then fails
   holdPollMs: 50, // and looks this often whether they have
   tailMs: 300, // a reply counts as ended this long after its last playback ends (F2 may raise it, at most 1500)
-  bargeMs: 360, // this much voice while a reply plays cuts the reply off
+  bargeMs: 360, // this much voice while a reply plays lowers the reply (GRIM-429 S6.1)
+  lowerDb: 12, // ...by this much, on every device, until the turn decides (GRIM-429 S6.1)
+  lowerRampMs: 50, // the lowering's ramp, short enough to be at once and long enough not to click
+  raiseMs: 200, // a turn that does not stop the line brings it back to its level over this long (GRIM-429 S6.2)
   // The next four apply only while the echo canceller runs (frame gets `raw`); without it the rule above is the whole rule (S5.8).
   bargeExtraDb: 10, // ...counting only frames this much louder than voice, so the reply's own echo does not cut it (646 trial)
   bargeGraceMs: 1500, // no barge-in counts this soon after a reply starts, while the canceller settles (646 trial)
@@ -408,6 +411,24 @@ const words = text =>
 // punctuation. Such a turn is dropped before it is queued. A word a person
 // could mean, yes and no and a stop word included, is never in this set.
 const FRAGMENTS = new Set(['you', 'uh', 'um', 'uhm', 'er', 'erm', 'hmm', 'hm', 'mm', 'huh', 'ah', 'thank you', 'thanks for watching', 'thank you for watching']);
+// The backchannels of references/tuning.md, "Backchannels" (GRIM-429 S6.2a): alone, they are not a
+// request. "Yeah" and "yep" are not among them: they count as a yes. A test holds the two lists together.
+export const BACKCHANNELS = ['mhm', 'uh huh', 'okay', 'ok', 'right', 'sure', 'got it', 'go on'];
+
+// Does the turn hold no word beyond backchannels and fragments (GRIM-429 S6.2)? Such a turn heard
+// over a line does not stop it. At each word the longest phrase that fits is taken, so "uh huh" before "uh".
+const NOT_A_REQUEST = [...new Set([...BACKCHANNELS, ...FRAGMENTS])].map(p => p.split(' ')).sort((a, b) => b.length - a.length);
+export function isBackchannel(text) {
+  if (isFragment(text)) return true;
+  const w = words(text).split(' ');
+  for (let i = 0; i < w.length; ) {
+    const phrase = NOT_A_REQUEST.find(p => p.every((x, j) => w[i + j] === x));
+    if (!phrase) return false;
+    i += phrase.length;
+  }
+  return true;
+}
+
 export function isFragment(text) {
   const t = String(text).trim();
   if (!t) return true;
@@ -456,7 +477,7 @@ export class Joiner {
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
     // A joined turn keeps the languages of both its parts (incantation C61).
-    const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])] } : { ...item, joins: 0, cut: !!item.cut };
+    const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
     if (item.cut && merged.joins < MAX_CUT_JOINS) {
       this.hold = merged;
       this.deadline = now + this.k.cutJoinMs;

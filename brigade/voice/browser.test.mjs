@@ -1302,7 +1302,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
  * once `question`, the person's answer, is in; an answer that is a function is called at each ask; `onOpen(socket)` answers what the socket hears once it is open.
  */
 function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false, question }) {
-  const seen = { mics: 0, calls: [], sockets: 0, tickets: [], stopped: 0, played: 0, sound: () => {} };
+  const seen = { mics: 0, calls: [], sockets: 0, tickets: [], stopped: 0, played: 0, lines: [], sound: () => {} };
   class FakeSocket {
     static OPEN = 1;
     constructor(_, [ticket]) {
@@ -1333,7 +1333,8 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
     hear: async () => ({ port: {} }),
     play: () => seen.played++,
     sound: (...given) => seen.sound(...given),
-    stopLine() {},
+    stopLine: (_, line) => seen.lines.push(['stop', line]),
+    levelLine: (_, line, db, ms) => seen.lines.push(['level', line, db, ms]),
     close: ({ stream: given, socket }) => (given?.getTracks().forEach(track => track.stop()), socket?.close()),
   };
   const globals = {
@@ -1442,7 +1443,7 @@ test('the mod is told with `isThere` and `started` that the person turned the pa
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false, isPageMicOff: true });
 });
 
-test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line', async () => {
+test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line; a level and a stop go to their line (GRIM-429 claim 15)', async () => {
   const kinds = [];
   const { mic, seen } = pageMicAlone({
     answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
@@ -1451,6 +1452,8 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
       const voice = new Uint8Array([2, 0, 1, 0]).buffer;
       socket.onmessage({ data: line });
       socket.onmessage({ data: voice });
+      socket.hear({ level: 7, db: -12, ms: 50 });
+      socket.hear({ stop: 7 });
     },
   });
   seen.sound = (ctx, data, state) => kinds.push({ kind: new Uint8Array(data)[0], state });
@@ -1460,6 +1463,8 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
   assert.ok(kinds[0].state.plays instanceof Map && kinds[0].state.voices instanceof Map, 'with the page\'s lines and voices');
   assert.equal(typeof kinds[0].state.tell, 'function');
   assert.equal(seen.played, 0, 'no message goes to the bare line reader');
+  await waitFor(() => seen.lines.length === 2, 'the level and the stop read');
+  assert.deepEqual(seen.lines, [['level', 7, -12, 50], ['stop', 7]], 'the line is lowered, then stopped, and a level stops nothing');
   mic.voiceIs(false);
 });
 

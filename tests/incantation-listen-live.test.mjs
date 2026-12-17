@@ -12,6 +12,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, stopRecorder, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { LISTEN, RECORDER, PARSED, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
@@ -322,6 +323,92 @@ test('claim 6: a kept turn during a line stops it, drops the lines queued behind
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "Hold on\."$/m);
   assert.match(out, /^interrupted heard (?:nothing|".*")$/m);
+});
+
+// ---- GRIM-429 S6 (ticket T4): voice over a line lowers it, and the turn decides ----
+
+const LOWER = [-KNOBS.lowerDb, KNOBS.lowerRampMs];
+const RAISE = [0, KNOBS.raiseMs];
+
+test('GRIM-429 claim 9: 360 ms of voice over a line lowers it on the player and sets no interrupted', async t => {
+  const r = await live(t, { engineOptions: { text: 'Mhm.' } });
+  r.push(1000, 34);
+  assert.equal(await say(readChannel(r.home), 'First line.', HANG_MS), 'speaking\n');
+  r.push(3163, 11);
+  assert.deepEqual(r.player.plays[0].levels, [], 'under bargeMs nothing lowers');
+  r.push(3163, 1);
+  assert.deepEqual(r.player.plays[0].levels, [LOWER], 'the frame that makes bargeMs lowers the line by lowerDb');
+  r.push(3163, 10);
+  assert.deepEqual(r.player.plays[0].levels, [LOWER], 'once');
+  assert.equal(r.player.stops, 0, 'the line plays on');
+  r.push(1000, 15);
+  const out = await wait(r.home);
+  assert.doesNotMatch(out, /^interrupted/m, 'a lowered line that comes back up was not cut');
+});
+
+test('GRIM-429 claim 10: a kept turn with a word beyond the backchannels, "yeah" included, stops a lowered line and drops the lines behind it', async t => {
+  for (const word of ['Yeah.', 'Yep.', 'Wait, use the other file.']) {
+    const r = await live(t, { engineOptions: { text: word } });
+    r.push(1000, 34);
+    const channel = readChannel(r.home);
+    assert.equal(await say(channel, 'First line.', HANG_MS), 'speaking\n');
+    const queued = say(channel, 'Second line.', HANG_MS);
+    await asked(r.home);
+    r.push(3163, 16);
+    assert.deepEqual(r.player.plays[0].levels, [LOWER], `${word} lowers first`);
+    r.push(1000, 15);
+    await until(() => r.player.stops === 1, `${word} stops the line`);
+    assert.equal(await queued, 'say-held\n', `${word}: the line behind it is dropped`);
+    assert.deepEqual(r.player.plays[0].levels, [LOWER], `${word}: never raised`);
+    assert.match(await wait(r.home), /^interrupted heard /m);
+  }
+});
+
+test('GRIM-429 claim 11: a cough heard as nothing, a fragment, or "mhm" alone raises the line over raiseMs and drops no line', async t => {
+  for (const text of ['', '[coughs]', 'Um.', 'Mhm.', 'Uh huh, okay.']) {
+    const r = await live(t, { engineOptions: { text } });
+    r.push(1000, 34);
+    const channel = readChannel(r.home);
+    assert.equal(await say(channel, 'First line.', HANG_MS), 'speaking\n');
+    const queued = say(channel, 'Second line.', HANG_MS);
+    await asked(r.home);
+    r.push(3163, 16);
+    r.push(1000, 15);
+    await until(() => r.player.plays[0].levels.length === 2, `${JSON.stringify(text)} brings the line back up`);
+    assert.deepEqual(r.player.plays[0].levels, [LOWER, RAISE]);
+    assert.equal(r.player.stops, 0, `${JSON.stringify(text)} stops nothing`);
+    r.player.plays[0].end();
+    await until(() => r.player.plays.length === 2, 'the line behind it plays');
+    assert.equal(await queued, 'speaking\n');
+    assert.deepEqual(r.player.plays[1].levels, [], 'at its own level');
+  }
+});
+
+test('GRIM-429 claim 11, S6.4: a line that ends while lowered leaves the next at its level, and the turn still decides', async t => {
+  const r = await live(t, { engineOptions: { text: 'Mhm.' } });
+  r.push(1000, 34);
+  const channel = readChannel(r.home);
+  assert.equal(await say(channel, 'First line.', HANG_MS), 'speaking\n');
+  const queued = say(channel, 'Second line.', HANG_MS);
+  await asked(r.home);
+  r.push(3163, 16);
+  r.player.plays[0].end(); // the line ends under the voice
+  r.push(1000, 15);
+  assert.equal(await queued, 'speaking\n', 'a backchannel drops no line');
+  assert.deepEqual(r.player.plays[0].levels, [LOWER], 'the ended line is not raised');
+  assert.deepEqual(r.player.plays[1].levels, [], 'the next plays at its level');
+  assert.match(await wait(r.home), /^Heard \(after reply\): "Mhm\."$/m, 'and the backchannel is delivered');
+});
+
+test('GRIM-429 S4.3: the interrupted text of a lowered line that is then stopped ends where it was lowered', async t => {
+  const r = await live(t, { engineOptions: { text: 'Hold on.' } });
+  r.push(1000, 34);
+  assert.equal(await say(readChannel(r.home), 'First second third fourth.', HANG_MS), 'speaking\n');
+  r.player.plays[0].played = () => 0.5;
+  r.push(3163, 16);
+  r.player.plays[0].played = () => 1;
+  r.push(1000, 15);
+  assert.match(await wait(r.home), /^interrupted heard "First second …"$/m, 'what played up to the lowering, not up to the stop');
 });
 
 test('claim 7: the saved mic is found by its digests, a changed list falls back to a mic that is not a loopback and names it before ready, and nothing is named otherwise', async t => {

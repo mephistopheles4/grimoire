@@ -1251,7 +1251,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
   const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
   // `log` holds each ask and each stop in order, and `heard` the stream the page last listened to.
   const mic = { asked: [], stopped: 0, log: [], heard: undefined };
-  const audio = { contexts: [], modules: [], sources: [], closed: 0, resumed: 0, resumes: true, skew: 0 };
+  const audio = { contexts: [], modules: [], sources: [], gains: [], closed: 0, resumed: 0, resumes: true, skew: 0 };
   // The page's clock, `audio.skew` ms ahead of the test's, for the 10 seconds between two mends of its sound (GRIM-327).
   const RealDate = Date;
   class ShiftedDate extends RealDate {
@@ -1290,7 +1290,13 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
       if (isError) this.onerror?.({});
       this.onstatechange?.({});
     }
-    createGain() { return { gain: {}, connect: next => next }; }
+    /** A gain node, as a line plays through (GRIM-429 S6.1): its ramps kept to read. */
+    createGain() {
+      const ramps = [];
+      const node = { context: this, ramps, connect: next => next, gain: { value: 1, cancelScheduledValues: at => ramps.push(['cancel', at]), setValueAtTime: (value, at) => ramps.push(['set', value, at]), linearRampToValueAtTime: (value, at) => ramps.push(['ramp', value, at]) } };
+      audio.gains.push(node);
+      return node;
+    }
     createMediaStreamSource(stream) { mic.heard = stream; return { connect: next => next }; }
     currentTime = 0;
     /** A buffer for a voice frame (S8.7.2): its samples and rate kept to read. */
@@ -1299,7 +1305,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
       return { voice: true, rate, channel, getChannelData: () => channel };
     }
     createBufferSource() {
-      const source = { connect() {}, start(at) { source.started = true; source.at = at; }, stop() { source.stopped = true; source.onended?.(); } };
+      const source = { connect: next => next, start(at) { source.started = true; source.at = at; }, stop() { source.stopped = true; source.onended?.(); } };
       audio.sources.push(source);
       return source;
     }
@@ -1654,6 +1660,25 @@ test('claim 6: a line from the computer plays on the phone and is reported playe
   socket.onmessage({ data: lineDown(9, 'bad') });
   await settle();
   assert.deepEqual(JSON.parse(socket.sent.at(-1)), { failed: 9 });
+});
+
+test('GRIM-429 claim 15: a phone plays each line through its own gain, and a level from the computer ramps that line alone', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  const before = page.audio.gains.length;
+  socket.onmessage({ data: lineDown(7, 'RIFF') });
+  socket.onmessage({ data: lineDown(8, 'RIFF') });
+  await settle();
+  const [seven, eight] = page.audio.gains.slice(before);
+  assert.ok(seven && eight, 'one gain for each line');
+  socket.onmessage({ data: JSON.stringify({ level: 7, db: -12, ms: 50 }) });
+  assert.deepEqual(seven.ramps, [['cancel', 0], ['set', 1, 0], ['ramp', 10 ** (-12 / 20), 0.05]], 'lowered 12 dB over 50 ms');
+  assert.deepEqual(eight.ramps, [], 'the other line is untouched');
+  socket.onmessage({ data: JSON.stringify({ level: 9, db: -12, ms: 50 }) });
+  assert.equal(page.audio.sources[0].stopped, undefined, 'a level stops nothing');
+  socket.onmessage({ data: JSON.stringify({ stop: 7 }) });
+  assert.equal(page.audio.sources[0].stopped, true, 'and a stop still does');
 });
 
 test('S8.5, claim 7: voice ending at the PC, or a lost line, closes the mic here and says why', async () => {

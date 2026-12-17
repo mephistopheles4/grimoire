@@ -13,7 +13,7 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
-import { PAGE_HOLDER, openPhoneSound } from './phone-sound.ts'
+import { PAGE_HOLDER, openPhoneSound, textOfDown } from './phone-sound.ts'
 import { acceptOf, frameOf, isUpgradeKey, readFrames, soundOf, speakersOf } from './sound-socket.ts'
 import type { Down, PhoneSound, SharedSound, SoundRoute } from './phone-sound.ts'
 import type { Speakers } from './sound-socket.ts'
@@ -417,7 +417,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   // Every phone's mic at once (S6.7, S8.3): each one's samples go to the listener, and every line and voice comes back to every phone that hears (S8.7).
   const route: SoundRoute = {
     down(id, what: Down) {
-      if ('stop' in what) textTo(id, { stop: what.stop })
+      if ('stop' in what || 'level' in what) textTo(id, textOfDown(what))
       else soundTo(id, what)
     },
     ended: id => textTo(id, { ended: true }),

@@ -236,6 +236,51 @@ test("incantation C81: the stream player's share is the samples written up to th
   stream.close();
 });
 
+test('GRIM-429 claim 9: a lowered line scales the samples the stream player writes and the canceller\'s reference alike, and a raise brings both back', () => {
+  let clock = 0;
+  const writes = [];
+  const spawn = () => {
+    const kid = new EventEmitter();
+    kid.stderr = new EventEmitter();
+    kid.stdin = new EventEmitter();
+    kid.stdin.write = b => (writes.push(new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))), kid.stderr.emit('data', Buffer.from('   1.00 M-A:  0.000 fd=   0 aq=   10KB vq=    0KB sq=    0B \r', 'latin1')), true);
+    kid.stdin.end = () => {};
+    kid.kill = () => {};
+    return kid;
+  };
+  const refs = [];
+  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn, now: () => clock, timers: false, latencyMs: 400, leadMs: 100, onWrite: s => refs.push(s) });
+  stream.tick();
+  const h = stream.play(toneWav(4));
+  const step = ms => {
+    for (const end = clock + ms; clock < end; ) {
+      clock += 20;
+      stream.tick();
+    }
+  };
+  const peak = list => Math.max(...list.flatMap(a => [...a].map(Math.abs)));
+  step(1000);
+  const full = peak(writes.splice(0));
+  refs.splice(0);
+  h.level(-12, 50);
+  step(200); // the ramp and the lead pass
+  writes.splice(0);
+  refs.splice(0);
+  step(500);
+  const low = peak(writes.splice(0));
+  const ref = peak(refs.splice(0));
+  const want = full * 10 ** (-12 / 20);
+  assert.ok(Math.abs(low - want) < full * 0.02, `written 12 dB down: ${low} of ${full}`);
+  assert.ok(Math.abs(ref - low) < full * 0.05, `the reference as low as what is written: ${ref} and ${low}`);
+  h.level(0, 200);
+  step(400);
+  writes.splice(0);
+  step(300);
+  assert.ok(Math.abs(peak(writes.splice(0)) - full) < full * 0.02, 'back at its level once the raise is over');
+  h.stop();
+  stream.close();
+});
+
 test('incantation C81: the heard text is escaped on one line, shows a cut with no whole word heard, and says nothing when nothing played', () => {
   assert.equal(heardNotice([]), 'interrupted heard nothing');
   assert.equal(heardNotice(['', '']), 'interrupted heard nothing');

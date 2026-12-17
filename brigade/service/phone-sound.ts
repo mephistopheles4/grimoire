@@ -16,8 +16,11 @@ import { connect } from 'node:net'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
 
-/** What the listener sends down: a line to play, one to stop, or a speaker's voice frame under its pipe number (0 the PC's mic). `m` (muted) and `d` (dropped) go to their own callbacks. */
-export type Down = { wav: Buffer; line: number } | { stop: number } | { voice: Buffer; speaker: number }
+/** What the listener sends down: a line to play, one to stop, a line's level (GRIM-429 S6.1), or a speaker's voice frame under its pipe number (0 the PC's mic). `m` (muted) and `d` (dropped) go to their own callbacks. */
+export type Down = { wav: Buffer; line: number } | { stop: number } | { level: number; db: number; ms: number } | { voice: Buffer; speaker: number }
+
+/** The text a page or phone gets for a stop or a level: `{"stop": <line>}`, or `{"level": <line>, "db": <gain>, "ms": <ramp>}`. */
+export const textOfDown = (what: { stop: number } | { level: number; db: number; ms: number }): object => ('stop' in what ? { stop: what.stop } : { level: what.level, db: what.db, ms: what.ms })
 
 /** What a phone's take came to: its mic open, voice off at the PC, or six phone mics open already (S8.3). */
 export type Take = 'open' | 'off' | 'full'
@@ -282,6 +285,10 @@ export function openPhoneSound({ home, at: given, down, ended, muted = () => {},
           for (const id of hearers()) down(id, { wav: Buffer.from(body.subarray(4)), line: n })
         } else if (type === 'x') {
           for (const id of hearers()) down(id, { stop: n })
+        } else if (type === 'v') {
+          // A line's level (GRIM-429 S6.1): to whoever hears its line, as a stop goes. Nothing about it is kept.
+          if (body.length !== 7) return void socket.destroy()
+          for (const id of hearers()) down(id, { level: n, db: body.readInt8(4), ms: body.readUInt16BE(5) })
         } else if (type === 'y') {
           // A voice (S8.7.2): to every hearer but the phone it came from, and to the page only when it is not the PC's own.
           const frame = body.subarray(4)

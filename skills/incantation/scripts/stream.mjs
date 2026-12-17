@@ -81,7 +81,7 @@ const SLACK_MS = 150;
 // A phone's voice frame that would start later than this behind its speaker's earlier ones is dropped (docs/spec/incantation/03-modules.md).
 const VOICE_LATE_MS = 200;
 
-/** The session's player. `play(wav, heard)` queues a line and returns { done, stop, played }
+/** The session's player. `play(wav, heard)` queues a line and returns { done, stop, played, level }
  *  like the old player. `heard` is what sounds and `wav`, of the same length, is
  *  what `onWrite` gets: they differ when the line is lifted (incantation C24). `done` resolves 'ended' once the line has been written,
  *  `latencyMs` more have passed and the output has taken its audio; 'killed' on
@@ -151,6 +151,13 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       }
       if (!v.length) voices.delete(n);
     }
+  };
+  // A line's gain at its sample `p`: a straight ramp from `from` to `to` over `len` samples from `at`.
+  const gainAt = (l, p) => {
+    const r = l.ramp;
+    if (!r) return 1;
+    if (p >= r.at + r.len) return r.to;
+    return p <= r.at ? r.from : r.from + ((r.to - r.from) * (p - r.at)) / r.len;
   };
   const lineStarted = () => finishing.size > 0 || lines[0]?.pos > 0;
   // The line being played will not be heard, so the reference gets silence for it.
@@ -277,6 +284,15 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       if (l.pos === 0) l.startMs = ((written + k) * 1000) / OUT_RATE; // its first sample's place in the stream
       out.set(l.heard.subarray(l.pos, l.pos + take), k);
       ref.set(l.samples.subarray(l.pos, l.pos + take), k);
+      // A lowered line (GRIM-429 S6.1): what is written and the canceller's reference get the same gain.
+      if (l.ramp) {
+        for (let i = 0; i < take; i++) {
+          const g = gainAt(l, l.pos + i);
+          out[k + i] = Math.round(out[k + i] * g);
+          ref[k + i] = Math.round(ref[k + i] * g);
+        }
+        if (l.ramp.to === 1 && l.pos + take >= l.ramp.at + l.ramp.len) l.ramp = null;
+      }
       l.pos += take;
       k += take;
       if (l.pos >= l.samples.length) {
@@ -354,6 +370,11 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
           const lengthMs = (line.samples.length * 1000) / OUT_RATE;
           const writtenMs = (line.pos * 1000) / OUT_RATE - leadMs;
           return Math.max(0, Math.min(1, (Math.min(at() - line.startMs, writtenMs) - latencyMs) / lengthMs));
+        },
+        /** Brings the line to `db` (0 its own level) over `rampMs`, from the next sample written (GRIM-429 S6.1). */
+        level(db, rampMs = 0) {
+          const to = 10 ** (Math.min(0, Number(db) || 0) / 20);
+          line.ramp = { from: gainAt(line, line.pos), to, at: line.pos, len: Math.max(1, Math.round((Math.max(0, rampMs) * OUT_RATE) / 1000)) };
         },
         stop() {
           const i = lines.indexOf(line);

@@ -50,7 +50,7 @@ test('T5: a turn the engine hears as a lone "you" or "Thank you." never reaches 
   }
 });
 
-test('T8, T11 and T18: the mic stays open while the listener plays a reply; talking over it kills the player, tells the session, and the turn is heard as a reply', async t => {
+test('T8, T11, T18 and GRIM-429 S6 (incantation C17): the mic stays open while the listener plays a reply; talking over it lowers the line, the turn\'s words stop it, the session is told, and the turn is heard as a reply', async t => {
   const r = rig();
   t.after(r.cleanup);
   const l = await r.start();
@@ -60,11 +60,13 @@ test('T8, T11 and T18: the mic stays open while the listener plays a reply; talk
   assert.equal(await say(readChannel(r.home), 'Got it, I will check the test run.', HANG_MS), 'speaking\n');
   assert.equal(r.player.plays.length, 1);
   r.push(3163, 11);
-  assert.equal(r.player.stops, 0, 'a cough is not a barge-in');
+  assert.deepEqual(r.player.plays[0].levels, [], 'a cough is not a barge-in');
   r.push(3163, 5);
-  assert.equal(r.player.stops, 1, 'the player is killed, not asked to finish');
-  assert.equal(r.player.plays[0].stopped, true);
+  assert.deepEqual(r.player.plays[0].levels, [[-KNOBS.lowerDb, KNOBS.lowerRampMs]], 'voice over the line lowers it');
+  assert.equal(r.player.stops, 0, 'and does not stop it');
   r.push(1000, 15);
+  await until(() => r.player.stops === 1, 'the turn\'s words stop the line');
+  assert.equal(r.player.plays[0].stopped, true);
   const out = await wait(r.home);
   assert.match(out, /^Heard \(after reply\): "hello there"$/m);
   assert.match(out, /^interrupted heard (?:nothing|".*")$/m, 'the session is told its reply was cut, with the turn that cut it');
@@ -86,7 +88,8 @@ test('T18: a reply that is cut drops what was queued behind it, and a person who
   await asked(r.home);
   assert.equal(r.player.plays.length, 1, 'the second line waits for the first');
   r.push(3163, 16);
-  assert.equal(await second, 'say-failed\n', 'cut with the reply before it');
+  r.push(1000, 15);
+  assert.equal(await second, 'say-held\n', 'cut with the reply before it, by a turn the session has not seen');
   assert.equal(r.player.plays.length, 1, 'and never played');
 });
 

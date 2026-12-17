@@ -69,6 +69,7 @@ function createPageMic(given) {
       return;
     }
     if (Number.isInteger(said?.stop)) parts.stopLine(sound.plays, said.stop);
+    if (Number.isInteger(said?.level)) parts.levelLine(sound.plays, said.level, said.db, said.ms);
     // The listener refused the take (S5.3): ffmpeg keeps the mic, and the page waits before it asks again, so no mic opens each second.
     if (said?.refused === true) {
       // A take that held the mic a while ends the run of refusals: the next wait is short again.
