@@ -36,7 +36,7 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
@@ -920,10 +920,23 @@ export async function startListener(options = {}) {
     };
     // A turn's lines, one for each gate turn in it, with what became of it. The words only in debug mode, and
     // never those heard while this computer's mic was muted.
+    // The settings file, not the last reload, says whether words are kept (GRIM-429 S3.4): a listener that missed the
+    // reload after debug mode went off clears the trace here and keeps no more words.
+    const wordsKept = () => {
+      if (!debugOn()) return false;
+      if (readWispSettings(home).debugTrace === true) return true;
+      settings = { ...settings, debugTrace: false };
+      trace.clear();
+      for (const g of gates()) g.nearMiss = false;
+      return false;
+    };
     const traceTurn = (turn, outcome, text = null) => {
+      // A turn Smart Turn joined from this computer's muted words and a phone's carries the phone's tag: no words then either.
+      const mutedHere = outcome === 'muted' || (userMuted && (turn.traces ?? []).some(r => r.line.from === 'pc'));
+      const keep = text !== null && !mutedHere && wordsKept();
       for (const r of turn.traces ?? []) {
         const line = { ...r.line, hold: r.hold ?? null, sttMs: turn.sttMs === undefined ? null : Math.round(turn.sttMs), words: text === null ? null : wordCount(text), outcome, deliverMs: outcome === 'delivered' ? Math.round(clock() - r.end) : null };
-        if (debugOn() && text !== null && outcome !== 'muted') line.text = cleanText(text, knobs.maxText * 16);
+        if (keep) line.text = cleanText(text, knobs.maxText * 16);
         trace.write(line);
       }
     };

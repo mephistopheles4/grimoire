@@ -34,7 +34,12 @@ the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
 **What it costs.**
 
 - With debug mode on, guests' words are on disk until it is turned off. The
-  badge on their page is the notice.
+  badge on their page is the notice. People in the room with no page, and a
+  call's far side, get no notice.
+- A secret spoken near a mic lands in the file as plain text while debug mode
+  is on.
+- Turning debug mode off deletes the files on this computer, not a copy that a
+  backup or sync of the home folder already took.
 - A turn's words heard while this computer's mic is muted are never written,
   debug mode or not: the person muted the mic for them.
 - `delivered` means the listener kept the turn. A PC turn kept first and then

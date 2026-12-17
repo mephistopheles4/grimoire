@@ -1359,6 +1359,21 @@ test('GRIM-429 claim 3: debug mode adds the words; turning it off deletes both t
   assert.deepEqual(traceFiles(r.home), ['trace.jsonl']);
 });
 
+test('GRIM-429 claim 3: a listener that missed the reload after debug mode went off keeps no more words, and clears the trace', async t => {
+  const r = rig({ settings: { debugTrace: true }, engineOptions: { text: 'Keep these words.' } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  assert.match(await wait(r.home), /^ready /m);
+  r.turn();
+  await written(r, 1);
+  assert.equal(traceOf(r.home)[0].text, 'Keep these words.');
+  setDebug(r.home, false); // and no reload
+  r.turn();
+  await until(() => existsSync(tracePath(r.home)) && traceOf(r.home).length === 1 && !('text' in traceOf(r.home)[0]), 'the next turn finds debug mode off in the file');
+  assert.deepEqual(traceFiles(r.home), ['trace.jsonl'], 'the words written before are gone');
+  await l.stop();
+});
+
 test('GRIM-429 claim 3: Debug mode turned off in the settings deletes the trace even with no listener running', t => {
   const home = makeHome({ debugTrace: true });
   t.after(() => rmSync(home, { recursive: true, force: true }));

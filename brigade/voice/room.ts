@@ -18,6 +18,7 @@ import { PHONE_HOST_SAYS } from '../service/words.ts'
 import { micOfRoom, namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
 import type { Line, Multiplayer } from './browser.ts'
 import { phoneVoicePage } from './page.ts'
+import { readWispSettings } from './settings.ts'
 
 /** How long a phone's wait for voice to start or end lasts, and how often it looks, as the service's page has it. */
 const NEXT_MS = 9 * 1000
@@ -114,8 +115,10 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
    */
   function phoneView(me: string | undefined): object {
     const host = { host: ownerName() ?? NO_OWNER_NAME }
+    // GRIM-429 S3.3a: while debug mode is on, a guest's page shows the badge; the phone learns this flag alone.
+    const debug = readWispSettings(home).debugTrace ? { debug: true } : {}
     const now = voice()
-    if (!now?.isOn()) return { data: { state: 'ready', ...host } }
+    if (!now?.isOn()) return { data: { state: 'ready', ...host, ...debug } }
     const { mic: own, said, lines } = now.view()
     const mic = own && micOfRoom(own)
     const isHearing = mic?.word === 'hearing'
@@ -124,7 +127,7 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
       data: {
         state: 'on', mic, heard: '', said: [...(said ?? [])],
         lines: namedLines(lines ?? [], ownerName(), chatName(), true),
-        missed: [], notices: [], ...host, ...speakers,
+        missed: [], notices: [], ...host, ...speakers, ...debug,
       },
     }
   }

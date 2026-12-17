@@ -141,7 +141,7 @@ flowchart LR
 - R9: rule 2 refuses a fixed home path in shipped folders, the one print helper masks the account segment, and groundtrack warns on an absolute path, naming the field. [Detail](checks.md#row-17).
 - The help site: the preflight refuses a build with Astro's or `cf`'s telemetry on.
 - The permission warning before the first launch names background sessions.
-- Incantation's turn trace (`run/trace.jsonl` and `trace.1.jsonl`, two files of 2 MB at most, readable by the owner's account alone off Windows) holds heard words only while the owner's **Debug mode** switch is on, guests' words included; every page in the room, each phone's included, shows a badge while it is. No tool, page or relay reads or sends it, and turning the switch off deletes it ([ADR 0087](../adr/0087-incantation-keeps-a-turn-trace-with-words-only-in-debug-mode.md), incantation C80).
+- Incantation's turn trace (`run/trace.jsonl` and `trace.1.jsonl`, two files of 2 MB at most, readable by the owner's account alone off Windows) holds heard words only while the owner's **Debug mode** switch is on, guests' words included; every page in the room, each phone's included, shows a badge while it is, and people in the room with no page and a call's far side get no notice. A secret spoken aloud is written as plain text. No tool, page or relay reads or sends it, and turning the switch off deletes it, though not a copy a backup or sync of the home folder took ([ADR 0087](../adr/0087-incantation-keeps-a-turn-trace-with-words-only-in-debug-mode.md), incantation C80).
 
 **Residual:** Data leaves the machine as the owner accepted; Every Brigade Claude Code member, started over ACP, runs with Remote Control on; No rule holds a secret or personal detail back.
 

@@ -265,11 +265,12 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   /** The pop-out page's view (S4.4): the PC's view, as browser.ts answers this computer's page. Never the sentence, nor a line taken from the queue to the chat. */
   function popView(): object {
     const wisp = readWispSettings(home)
+    const debug = wisp.debugTrace ? { debug: true } : {}
     const own = popVoice()
-    if (!own) return { state: voice?.isActive() || readMic() ? 'elsewhere' : 'ready', wisp }
+    if (!own) return { state: voice?.isActive() || readMic() ? 'elsewhere' : 'ready', wisp, ...debug }
     const shown = own.view()
-    if (!own.isOn()) return { ...shown, wisp }
-    return { ...withRoom(shown), missed: [], micFrom: readMicFrom(home), ...(web?.isOffKeptPort() && { isOffKeptPort: true }), wisp }
+    if (!own.isOn()) return { ...shown, wisp, ...debug }
+    return { ...withRoom(shown), missed: [], micFrom: readMicFrom(home), ...(web?.isOffKeptPort() && { isOffKeptPort: true }), wisp, ...debug }
   }
 
   /** The pop-out page's wait (browser.ts's `next`): it answers when voice is no longer as the page knows it, at the latest after `NEXT_MS`. */
