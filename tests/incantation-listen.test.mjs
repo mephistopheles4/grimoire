@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -13,9 +13,10 @@ import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
-import { observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { sidesAt } from '../brigade/service/stand-in.mjs';
-import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
+import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, joinPipe, rig, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
 test('a turn goes through the engine and a waiter is told what was heard, with the timing and the ready line', async t => {
   const r = rig();
@@ -1244,4 +1245,214 @@ test('incantation C81: a player that cannot say how much played is taken at its 
   r.push(3163, 16);
   r.push(1000, 15);
   assert.match(await wait(r.home), /^interrupted heard "A short line\. …"$/m);
+});
+
+// GRIM-429 S3: the turn trace. One line for each turn a gate opens, with words only in debug mode.
+
+const TRACE_KEYS = ['at', 'from', 'voiceMs', 'lengthMs', 'gate', 'hold', 'sttMs', 'words', 'outcome', 'deliverMs'];
+const traceOf = home => [tracePath(home), oldTracePath(home)].filter(p => existsSync(p)).flatMap(p => readFileSync(p, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+const traceFiles = home => readdirSync(runDir(home)).filter(f => f.startsWith('trace')).sort();
+const setDebug = (home, on) => {
+  const s = JSON.parse(readFileSync(settingsPath(home), 'utf8'));
+  if (on) s.debugTrace = true;
+  else delete s.debugTrace;
+  writeWhole(settingsPath(home), JSON.stringify(s));
+};
+const PHONE_TAG = '[voice from Ana on "Kitchen"]';
+const tone = amp => {
+  const b = Buffer.alloc(960);
+  for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+  return b;
+};
+/** The test as the Brigade service on the phone pipe: `open(n)` opens phone n's mic, `frames(n, amp, count)` sends its sound. */
+async function phoneRoom(t, r) {
+  const given = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
+  const room = await joinPipe(r.home, given.pipe);
+  t.after(() => room.socket.destroy());
+  room.socket.write(messageOf('k', Buffer.from(given.token, 'hex')));
+  room.socket.write(messageOf('v', Buffer.from([2])));
+  room.frames = (n, amp, count) => {
+    for (let i = 0; i < count; i++) room.socket.write(messageOf('s', Buffer.concat([numberOf(n), tone(amp)])));
+  };
+  room.open = async (n, tag = PHONE_TAG) => {
+    room.socket.write(messageOf('o', Buffer.concat([numberOf(n), Buffer.from(tag, 'utf8')])));
+    room.frames(n, 1000, 34);
+    await room.settled();
+  };
+  return room;
+}
+
+test('GRIM-429 claims 1 and 2: each turn the PC mic opens writes one trace line with the S3.1 fields; with debug mode off it holds no words', async t => {
+  const r = rig({ engineOptions: { text: 'Run the tests now.' } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.turn();
+  await written(r, 1);
+  assert.match(await wait(r.home), /Run the tests now/);
+  const [line, ...more] = traceOf(r.home);
+  assert.deepEqual(more, [], 'one line for one turn');
+  assert.deepEqual(Object.keys(line), TRACE_KEYS, 'the S3.1 fields, and no text');
+  assert.equal(line.from, 'pc');
+  assert.equal(line.gate, 'kept');
+  assert.equal(line.outcome, 'delivered');
+  assert.equal(line.voiceMs, 15 * 30);
+  assert.equal(line.lengthMs, 25 * 30, '15 frames of voice and the 10 of silence that end it');
+  assert.equal(line.words, 4);
+  assert.equal(line.hold, null, 'no Smart Turn model runs here');
+  assert.equal(typeof line.sttMs, 'number');
+  assert.equal(typeof line.deliverMs, 'number');
+  assert.ok(Number.isInteger(line.at) && line.at > Date.UTC(2026, 0, 1), 'when it opened, in whole ms since the epoch');
+  assert.ok(!readFileSync(tracePath(r.home), 'utf8').includes('Run the tests'), 'no heard word on disk');
+});
+
+test('GRIM-429 claim 1: a phone\'s turn is traced as `phone <n>`, never by its person\'s or phone\'s name', async t => {
+  const r = rig({ source: openPhonePipe, settings: { nameGatedCues: false } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  const room = await phoneRoom(t, r);
+  await room.open(3);
+  room.frames(3, 3163, 15);
+  room.frames(3, 1000, 15);
+  await written(r, 1);
+  const [line] = traceOf(r.home);
+  assert.equal(line.from, 'phone 3');
+  assert.equal(line.outcome, 'delivered');
+  const file = readFileSync(tracePath(r.home), 'utf8');
+  for (const name of ['Ana', 'Kitchen', 'voice from']) assert.ok(!file.includes(name), name);
+});
+
+test('GRIM-429 claim 3: debug mode adds the words; turning it off deletes both trace files, and a start with it off deletes a trace that holds words', async t => {
+  const r = rig({ settings: { debugTrace: true }, engineOptions: { text: 'Keep these words.' } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  assert.match(await wait(r.home), /^ready /m);
+  r.turn();
+  await written(r, 1);
+  assert.equal(traceOf(r.home)[0].text, 'Keep these words.');
+  writeWhole(oldTracePath(r.home), '{"at":1,"from":"pc","text":"older words"}\n');
+  setDebug(r.home, false);
+  assert.equal(await cli(r.home, 'reload'), 'reloaded\n');
+  assert.deepEqual(traceFiles(r.home), [], 'the whole trace is gone');
+  r.turn();
+  await written(r, 2);
+  assert.ok(!('text' in traceOf(r.home)[0]), 'and words are no longer kept');
+  await l.stop();
+
+  // A trace with words, left while debug mode is off: the next start deletes both files.
+  writeWhole(tracePath(r.home), '{"at":1,"from":"pc","words":2,"outcome":"delivered"}\n');
+  writeWhole(oldTracePath(r.home), '{"at":1,"from":"pc","text":"left behind"}\n');
+  const again = rig({ home: r.home });
+  const l2 = await again.start();
+  t.after(() => l2.stop());
+  assert.deepEqual(traceFiles(r.home), []);
+  await l2.stop();
+  // One with no words is left as it is.
+  writeWhole(tracePath(r.home), '{"at":1,"from":"pc","words":2,"outcome":"delivered"}\n');
+  const third = rig({ home: r.home });
+  const l3 = await third.start();
+  t.after(() => l3.stop());
+  assert.deepEqual(traceFiles(r.home), ['trace.jsonl']);
+});
+
+test('GRIM-429 claim 3: Debug mode turned off in the settings deletes the trace even with no listener running', t => {
+  const home = makeHome({ debugTrace: true });
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeWhole(tracePath(home), '{"at":1,"from":"pc","text":"some words"}\n');
+  writeWhole(oldTracePath(home), '{"at":1,"from":"pc","text":"older words"}\n');
+  patchSettings(home, { name: 'Pip' });
+  assert.equal(traceFiles(home).length, 2, 'another change leaves it');
+  assert.equal(patchSettings(home, { debugTrace: false }).debugTrace, false);
+  assert.deepEqual(traceFiles(home), []);
+  assert.ok(!('debugTrace' in JSON.parse(readFileSync(settingsPath(home), 'utf8'))), 'off is the default, and not written');
+});
+
+test('GRIM-429 claim 4: the trace rolls over at its size, and two files at most exist', async t => {
+  const r = rig({ knobs: { traceBytes: 400 } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  for (let n = 1; n <= 6; n++) {
+    r.turn();
+    await written(r, n);
+  }
+  assert.deepEqual(traceFiles(r.home), ['trace.1.jsonl', 'trace.jsonl']);
+  for (const f of traceFiles(r.home)) assert.ok(statSync(join(runDir(r.home), f)).size <= 400, f);
+  assert.equal(KNOBS.traceBytes, 2_000_000);
+});
+
+test('GRIM-429 claim 5: a turn dropped as short or as a fragment writes that reason; with debug mode on a near-miss writes gate unopened', async t => {
+  const r = rig({ settings: { debugTrace: true }, speech: f => Math.abs(f.readInt16LE(2)) > 1100, engineOptions: { text: texts('um', 'hello there') } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  r.push(3163, 3); // 0.09 s: under minVoiceMs
+  r.push(1000, 15);
+  r.push(3163, 15); // "um"
+  r.push(1000, 15);
+  await written(r, 1);
+  r.push(1500, 6); // speech, by the detector, under the loudness bar
+  r.push(1000, 4);
+  await until(() => traceOf(r.home).length === 3, 'three lines');
+  const [short, fragment, unopened] = traceOf(r.home);
+  assert.deepEqual([short.gate, short.outcome, short.voiceMs], ['short', null, 90]);
+  assert.deepEqual([fragment.gate, fragment.outcome, fragment.text], ['kept', 'fragment', 'um']);
+  assert.deepEqual([unopened.gate, unopened.reason, unopened.lengthMs], ['unopened', 'quiet', 180]);
+});
+
+test('GRIM-429 claim 5: a turn over our own line, or our own cue word, writes echo or cue-echo', async t => {
+  const r = rig({ engineOptions: { text: texts('A line we said.', 'Pondering.') } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  assert.equal(await spoken(r, 'A line we said.'), 'speaking\n');
+  r.player.plays[0].end();
+  await quiet(r);
+  r.push(3163, 12); // the speaker's own tail, heard back
+  r.push(1000, 15);
+  await written(r, 1);
+  r.push(3163, 12); // and a cue word, inside the echo window still
+  r.push(1000, 15);
+  await written(r, 2);
+  assert.deepEqual(traceOf(r.home).map(x => x.outcome), ['echo', 'cue-echo']);
+});
+
+test('GRIM-429 claim 5: of two phones that heard the same words, the second writes heard-twice', async t => {
+  const r = rig({ source: openPhonePipe, settings: { nameGatedCues: false } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  const room = await phoneRoom(t, r);
+  await room.open(1);
+  await room.open(2, '[voice from Sam on "Hall"]');
+  // The two phones' frames come in the same stretch of the clock, so their turns overlap in time.
+  room.frames(1, 3163, 15);
+  room.frames(1, 1000, 15);
+  room.frames(2, 3163, 15);
+  room.frames(2, 1000, 15);
+  await written(r, 2);
+  const lines = traceOf(r.home);
+  assert.deepEqual(lines.map(x => [x.from, x.outcome]), [['phone 1', 'delivered'], ['phone 2', 'heard-twice']]);
+});
+
+test('GRIM-429 claim 14: a trace write that fails leaves the turn delivered as before', async t => {
+  const r = rig({ settings: { debugTrace: true }, engineOptions: { text: 'Still heard.' } });
+  t.after(r.cleanup);
+  mkdirSync(tracePath(r.home)); // a folder where the file goes: every write fails
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.turn();
+  assert.match(await wait(r.home), /^Heard: "Still heard\."$/m);
 });

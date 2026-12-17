@@ -31,3 +31,6 @@
 .wisp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--line); }
 .wisp-foot-left { display: flex; gap: 6px; }
 .touch .preset, .touch .cue-chip, .touch .custom-cue .cue-toggle, .touch .custom-cue .cue-del { min-height: 44px; }
+/* Debug mode (GRIM-429 S3.3): its switch beside its label, and while it is on a banner like the one under the multiplayer switch. */
+.wisp-switch-row { align-items: center; justify-content: space-between; }
+.debug-on { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: var(--r); background: var(--warn-bg); color: var(--text); font-size: 12px; line-height: 1.5; text-wrap: pretty; }

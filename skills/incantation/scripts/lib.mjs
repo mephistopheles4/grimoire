@@ -22,6 +22,9 @@ export const speakersPath = home => join(runDir(home), 'speakers');
 export const commandPath = home => join(runDir(home), 'command');
 export const spokenPath = home => join(runDir(home), 'spoken'); // the newest lines said and where the current group begins, as JSON, for the band
 export const typedPath = home => join(runDir(home), 'typed'); // the mod's mark that the person sent a typed message; removed when read
+// The turn trace and the one it rolled over from (GRIM-429 S3; trace.mjs writes them).
+export const tracePath = home => join(runDir(home), 'trace.jsonl');
+export const oldTracePath = home => join(runDir(home), 'trace.1.jsonl');
 
 // A file larger than this is not one of ours. A read past it fails. A caller
 // reading a file it does not own (Claude Code's config) passes its own cap.
@@ -212,7 +215,7 @@ export const FAMILIAR_PRESETS = Object.freeze({
   }),
 });
 
-export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup']);
+export const WISP_PATCH_KEYS = Object.freeze(['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup', 'debugTrace']);
 
 const CUE_STRIP = /[\x00-\x1F\x7F-\x9F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/gu;
 export const cleanCueText = raw => String(raw).replace(CUE_STRIP, '').replace(/[ \t]+/g, ' ').trim();
@@ -285,6 +288,8 @@ export const SETTINGS_KEYS = {
   customCues: isCustomCues,
   nameGatedCues: v => typeof v === 'boolean',
   proactiveGroup: v => typeof v === 'boolean',
+  // Debug mode (GRIM-429 S3.3): the turn trace keeps the words heard. Written only when it is true.
+  debugTrace: v => typeof v === 'boolean',
   // The hearing model (incantation C59). Written only when it is Cohere: no key is Parakeet,
   // so a settings file without it reads the same on an older grimoire.
   hearing: v => v === 'cohere',
@@ -379,6 +384,7 @@ export const defaultWispSettings = () => ({
   customCues: [],
   nameGatedCues: true,
   proactiveGroup: false,
+  debugTrace: false,
 });
 
 /** Reads Wisp settings without throwing on ENOENT or corrupt JSON (incantation C56). */
@@ -409,12 +415,15 @@ export function readWispSettings(home) {
     customCues,
     nameGatedCues: Object.hasOwn(parsed, 'nameGatedCues') ? parsed.nameGatedCues : true,
     proactiveGroup: Object.hasOwn(parsed, 'proactiveGroup') ? parsed.proactiveGroup : false,
+    debugTrace: parsed.debugTrace === true,
   };
 }
 
 /**
- * Patches only the 6 Wisp keys (or `{ reset: true }` alone) in settings.json,
+ * Patches only the Wisp keys (or `{ reset: true }` alone) in settings.json,
  * omitting keys equal to defaults so older listeners stay compatible (incantation C56).
+ * Debug mode turned off deletes the turn trace here too, so its words go even with no
+ * listener running (GRIM-429 S3.4).
  */
 export function patchSettings(home, patch) {
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('patch');
@@ -430,6 +439,7 @@ export function patchSettings(home, patch) {
   // Fails with Error('settings') if not installed (zero mkdir).
   readSettings(home);
   const settings = JSON.parse(readText(settingsPath(home)));
+  const wasDebug = settings.debugTrace === true;
   if (isReset) {
     for (const k of WISP_PATCH_KEYS) delete settings[k];
   } else {
@@ -444,10 +454,20 @@ export function patchSettings(home, patch) {
     if (Array.isArray(settings.customCues) && settings.customCues.length === 0) delete settings.customCues;
     if (settings.nameGatedCues === true) delete settings.nameGatedCues;
     if (settings.proactiveGroup === false) delete settings.proactiveGroup;
+    if (settings.debugTrace === false) delete settings.debugTrace;
   }
   const out = `${JSON.stringify(settings, null, 2)}\n`;
   parseSettings(out);
   writeWhole(settingsPath(home), out);
+  if (wasDebug && settings.debugTrace !== true) {
+    for (const path of [tracePath(home), oldTracePath(home)]) {
+      try {
+        rmSync(path, { force: true });
+      } catch {
+        // The setting is saved; a running listener, or the next start, deletes what is left.
+      }
+    }
+  }
   return readWispSettings(home);
 }
 

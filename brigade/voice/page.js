@@ -506,6 +506,8 @@
     return h('section', { key: 'band', class: 'band', 'aria-label': 'Voice' },
       h('div', { class: 'row' },
         h('h2', { class: 'state', tabindex: '-1' }, capital(word)),
+        // GRIM-429 S3.3a: on every page in the room, a phone's included, so a guest knows their words are kept.
+        view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
         h('span', { key: 'mic-state', class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
       creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),

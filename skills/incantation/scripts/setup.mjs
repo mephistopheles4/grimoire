@@ -106,7 +106,7 @@ function kept(home) {
   }
   const keep = {};
   if (old?.dip === false) keep.dip = false;
-  for (const k of ['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup']) {
+  for (const k of ['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup', 'debugTrace']) {
     if (Object.hasOwn(old ?? {}, k) && SETTINGS_KEYS[k](old[k])) keep[k] = old[k];
   }
   return keep;

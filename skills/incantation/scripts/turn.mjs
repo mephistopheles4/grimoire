@@ -104,12 +104,14 @@ export class TurnHold {
     if (this.held) {
       const h = this.held;
       this.held = null;
-      t = { ...turn, pcm: Buffer.concat([h.turn.pcm, turn.pcm]), afterReply: h.turn.afterReply, firstAfterReply: h.turn.firstAfterReply, overlap: h.turn.overlap || turn.overlap, nearLine: h.turn.nearLine || turn.nearLine, barged: h.turn.barged || turn.barged, joins: (h.turn.joins ?? 0) + 1 };
+      t = { ...turn, pcm: Buffer.concat([h.turn.pcm, turn.pcm]), afterReply: h.turn.afterReply, firstAfterReply: h.turn.firstAfterReply, overlap: h.turn.overlap || turn.overlap, nearLine: h.turn.nearLine || turn.nearLine, barged: h.turn.barged || turn.barged, joins: (h.turn.joins ?? 0) + 1, traces: [...(h.turn.traces ?? []), ...(turn.traces ?? [])] };
     }
     // A turn the gate cut for length is unfinished by construction and is joined
     // with its continuation downstream (S5.7): it is never held here, and the
     // chain flags go through as the gate set them.
     const p = t.cut || (t.joins ?? 0) >= this.maxJoins ? null : await this.judge.done(t.pcm);
+    // The turn trace keeps the first answer each gate turn got (GRIM-429 S3.1 `hold`).
+    for (const r of t.traces ?? []) if (r.hold === undefined) r.hold = p;
     if (p === null || p >= this.threshold) return this.release(t);
     this.held = { turn: t };
     this.quietSince = now;

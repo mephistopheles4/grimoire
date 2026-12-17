@@ -2401,3 +2401,60 @@ test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, a
   const asleep = await openPage(on({ mic: mic('listening', 'muted') }));
   assert.equal(asleep.page.getElementById('creature').getAttribute('data-look'), 'muted', 'the voice muted puts it to sleep');
 });
+
+// GRIM-429 S3.3 and S3.3a: Debug mode, a switch in Wisp settings on the PC's pages alone, and a badge on every page.
+
+test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wisp settings on the PC, with its line and, while on, a banner', async () => {
+  let wispState = { installed: true, name: 'Wisp', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false, debugTrace: false };
+  const calls = [];
+  const { page, app, press } = await openInBrowser(listening({ wisp: wispState }));
+  app.tools.voice_settings = inputs => {
+    calls.push(inputs);
+    wispState = { ...wispState, ...inputs };
+    return { data: { wisp: wispState } };
+  };
+  await press('Wisp settings');
+  const pop = page.getElementById('wisp-settings');
+  const debugSwitch = () => pop.all().find(n => n.getAttribute('role') === 'switch' && n.getAttribute('aria-labelledby') === 'wisp-debug-label');
+  assert.equal(page.getElementById('wisp-debug-label').textContent, 'Debug mode');
+  assert.match(pop.textContent, /Keeps the words heard, guests’ words included, on this computer\./);
+  assert.equal(debugSwitch().getAttribute('aria-checked'), 'false');
+  assert.equal(pop.querySelector('.debug-on'), null, 'no banner while it is off');
+  debugSwitch().onclick();
+  await settle();
+  assert.deepEqual(calls.at(-1), { debugTrace: true });
+  assert.equal(debugSwitch().getAttribute('aria-checked'), 'true');
+  assert.equal(pop.querySelector('.debug-on').textContent, 'Debug mode is on: the words heard in this room are being kept on this computer.');
+  debugSwitch().onclick();
+  await settle();
+  assert.deepEqual(calls.at(-1), { debugTrace: false });
+  assert.equal(pop.querySelector('.debug-on'), null);
+});
+
+test('GRIM-429 claim 12: a phone\'s page never shows the Debug mode switch, nor can it set debugTrace', () => {
+  const { html } = phoneVoicePage();
+  assert.doesNotMatch(html, /function createWispSettings|wisp-debug|debugTrace/);
+});
+
+test('GRIM-429 claim 18: while debug mode is on, a phone\'s page shows a Debug mode badge beside the status word, and none while it is off', async () => {
+  for (const debug of [true, false]) {
+    const view = { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', ...(debug && { debug: true }) };
+    const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', view);
+    field('join-person').value = 'Maya';
+    await submit();
+    await settle();
+    const badge = page.getElementById('page').querySelector('.debug-badge');
+    if (!debug) {
+      assert.equal(badge, null);
+      continue;
+    }
+    assert.equal(badge.textContent, 'Debug mode');
+    assert.equal(badge.parent.getAttribute('class'), 'row', 'in the status word\'s row');
+    assert.match(badge.getAttribute('title'), /words heard are being kept/);
+  }
+});
+
+test('GRIM-429 claim 18: the PC\'s page in the browser shows the badge too while debug mode is on', async () => {
+  const { page } = await openInBrowser(listening({ debug: true }));
+  assert.equal(page.getElementById('page').querySelector('.debug-badge').textContent, 'Debug mode');
+});

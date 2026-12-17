@@ -281,12 +281,14 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     // A phone's page says whose session it is (docs/spec/incantation/03-modules.md).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
+    // Debug mode is on (GRIM-429 S3.3a): every page shows its badge, a phone's included. The flag alone, never the setting's other keys.
+    const debug = readWispSettings(home ?? homedir()).debugTrace ? { debug: true } : {}
     // The page in the Browser pane shows its pop-out sign (incantation C28, GRIM-326).
     const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
     const asked = !isPhone && isSetupAsked ? { setup: true } : {}
     if (!mic) {
       lines = []
-      return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked } }
+      return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked, ...debug } }
     }
     sound?.syncRoom()
     // The page that the holder opened gets the list (incantation C48), and so does every joined phone: the same chat
@@ -299,7 +301,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines, isPhone) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...debug } }
   }
 
   /** A refusal of the page's mic, with its next step (incantation C28). */
