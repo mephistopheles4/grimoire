@@ -269,7 +269,7 @@ test('claim 10: a card with no repository takes the lead\'s pinned one, and Merg
   assert.equal(quickAction(cards[1], answers), undefined);
 });
 
-test('claim 10: with nothing pinned a card takes the repository of its member, for its row and not for Merge', async t => {
+test('claim 10, GRIM-509 C4: with nothing pinned a card takes the repository of its member, for its row and not for Merge', async t => {
   const cards = [card('m1', { pr: '1', status: 'done' }), card('m2', { pr: '2', status: 'done' })];
   plant(A, cards);
   const seen = [];
@@ -284,8 +284,40 @@ test('claim 10: with nothing pinned a card takes the repository of its member, f
   assert.deepEqual([...now.answers.named.get('owner/repo').keys()], [1]);
   assert.equal(quickAction(cards[0], now.answers), undefined);
 
-  plant(A, cards, { pinnedRepo: 'owner/pinned' });
-  assert.equal(pulls.look(APP, A).cards[0].repo, undefined);
+});
+
+// GRIM-509: a card's member's repository comes before the lead's pinned one.
+const BG = '1'.repeat(32);
+
+test('GRIM-509 C1: with a pinned repository, a card with no repository is looked up in its member\'s', async t => {
+  plant(A, [card('x', { pr: '1', bgId: BG })], { pinnedRepo: 'owner/pinned' });
+  const { pulls, repos } = opened(t, { 'owner/member': [pull('owner/member', 1)], 'owner/pinned': [pull('owner/pinned', 1)] }, () => [record({ repository: 'owner/member' })]);
+  pulls.look(APP, A);
+  await settled();
+  const now = pulls.look(APP, A);
+  assert.deepEqual(repos(), ['owner/member']);
+  assert.equal(now.cards[0].repo, 'owner/member');
+  assert.deepEqual([now.answers.base.size, [...now.answers.named.get('owner/member').keys()]], [0, [1]]);
+  assert.equal(prRows(now.cards, new Set(), now.answers.base, Date.now(), undefined, now.answers.named).open[0].href, 'https://github.com/owner/member/pull/1');
+});
+
+test('GRIM-509 C2: a repository the card or its pull request names wins over its member\'s', async t => {
+  plant(A, [card('x', { pr: '1', bgId: BG, repo: 'owner/c' }), card('y', { bgId: BG, prs: [{ pr: '2', repo: 'owner/c' }] })], { pinnedRepo: 'owner/pinned' });
+  const { pulls, repos } = opened(t, { 'owner/c': [pull('owner/c', 1), pull('owner/c', 2)] }, () => [record({ repository: 'owner/member' })]);
+  pulls.look(APP, A);
+  await settled();
+  assert.deepEqual(repos(), ['owner/c']);
+  assert.deepEqual([...pulls.look(APP, A).answers.named.get('owner/c').keys()], [1, 2]);
+});
+
+test('GRIM-509 C3: a card with no member record, or a Desktop card, still takes the pinned repository', async t => {
+  plant(A, [card('x', { pr: '1', bgId: 'f'.repeat(32) }), card('m1', { pr: '2', desktopId: 'd1' })], { pinnedRepo: 'owner/pinned' });
+  const { pulls, repos } = opened(t, { 'owner/pinned': [pull('owner/pinned', 1), pull('owner/pinned', 2)] }, () => [record({ repository: 'owner/member' })]);
+  pulls.look(APP, A);
+  await settled();
+  const now = pulls.look(APP, A);
+  assert.deepEqual(repos(), ['owner/pinned']);
+  assert.deepEqual([now.cards.map(each => each.repo), [...now.answers.base.keys()]], [[undefined, undefined], [1, 2]]);
 });
 
 test('claim 10: a lead is told of the pull requests on its own roster alone', async t => {
@@ -327,7 +359,7 @@ test("GRIM-443: a Claude Code lead's pull requests are those of its reported car
   assert.deepEqual([drawn(), asked.length], [[['one', 'PR 7', 'Owner/Repo']], 1]);
 });
 
-test("GRIM-443: until the repository of a Claude Code lead's folder is known, a card that names none has none, whatever its member's is", async t => {
+test("GRIM-443, GRIM-509 C5: a Claude Code lead's card takes its member's repository, and one with no member has none until the folder's is known", async t => {
   const own = [{ id: 'a'.repeat(32), name: 'one', harness: 'stand-in', repository: 'owner/other', state: 'working', stateAt: 0, heartbeat: 1_800_000_000_000 }];
   const { pulls, repos } = opened(t, { 'owner/repo': [pull('owner/repo', 7)], 'owner/other': [pull('owner/other', 7)] }, () => own);
   let tellOrigin;
@@ -336,16 +368,16 @@ test("GRIM-443: until the repository of a Claude Code lead's folder is known, a 
   const state = { session: A, name: 'lead', roster: { cards: [card('one', { pr: '7' }), card('two', { pr: '8' })], todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] } };
   assert.ok(reports.keep(who, JSON.stringify(state)));
   const drawn = () => viewOf({ ...reports.of(who).sources, usage: { plans: () => [] } }, who.connection, A, {}, false).pullRequests.open.map(({ cardTitle, repo }) => [cardTitle, repo]);
-  assert.deepEqual(drawn(), [['one', undefined], ['two', undefined]]);
+  assert.deepEqual(drawn(), [['one', 'owner/other'], ['two', undefined]]);
   await settled();
-  assert.deepEqual(repos(), []);
+  assert.deepEqual(repos(), ['owner/other']);
   // An ask for the snapshot waits for this.
   const known = reports.settled(who);
   tellOrigin('owner/repo');
   await known;
-  assert.deepEqual(drawn(), [['one', 'owner/repo'], ['two', 'owner/repo']]);
+  assert.deepEqual(drawn(), [['one', 'owner/other'], ['two', 'owner/repo']]);
   await settled();
-  assert.deepEqual([...new Set(repos())], ['owner/repo']);
+  assert.deepEqual([...new Set(repos())].sort(), ['owner/other', 'owner/repo']);
 });
 
 test('claim 10: a fork\'s pull request and another repository\'s are never shown', async t => {

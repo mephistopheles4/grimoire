@@ -81,13 +81,14 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   function givenOf(connection: string, lead: string): Given {
     const list = leads.roster(lead)
     const { pinnedRepo } = leads.meta(lead) ?? {}
-    return { cards: 'value' in list && list.value ? list.value.cards : [], own: pinnedRepo === undefined ? members.of(connection, lead) : [], pinnedRepo }
+    return { cards: 'value' in list && list.value ? list.value.cards : [], own: members.of(connection, lead), pinnedRepo }
   }
 
   function inspect({ cards: given, own, pinnedRepo }: Given): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
     const base = pinnedRepo?.toLowerCase()
+    // GRIM-509: a card that names no repository takes its member's, pinned or not; the pinned one is for a card with neither.
     const cards = given.map(card => {
-      const member = base === undefined && card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
+      const member = card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
       return member ? { ...card, repo: member.repository } : card
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
