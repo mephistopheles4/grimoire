@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 | Once turn settles | Once per turn (`+2.0 s` joiner if no `. ? !`) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
 | Thinking & acting | `90 s` progress beat, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
 | Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
-| If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Stops playback at once, drops queued replies, opens your new turn |
+| If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |
 | Long silence | `30 min` quiet | Idle auto-stop | Local CPU | Closes the mic automatically (paused while the mic is muted) |
 
 ## What a session feels like

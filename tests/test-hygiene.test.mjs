@@ -405,6 +405,8 @@ const READS_SOURCE = {
   'tests/incantation-page.test.mjs': { 'brigade/voice/qr.js': RUN },
   'tests/incantation-skill.test.mjs': {
     'skills/incantation/SKILL.md': DOCUMENT,
+    // GRIM-429 S6.2a, the spec the owner approved on 2026-12-11: a test holds BACKCHANNELS and this paragraph to the same words.
+    'skills/incantation/references/tuning.md': TWO_COPIES,
     'skills/incantation/references/apps.md': NAMES,
     'skills/incantation/references/codex.md': TWO_COPIES,
   },

@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAY_REPLIES, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { BACKCHANNELS } from '../skills/incantation/scripts/gate.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILL = join(ROOT, 'skills', 'incantation');
@@ -111,7 +112,7 @@ test('T18: the Speaking section reads every reply the listener gives to a say', 
 
 // The listener's own grammar decides: waitLines drops a line it does not send. That it sends each one at its moment
 // is in incantation-listen, -listen-live and -dip. SKILL.md's Hearing keeps `interrupted`; the other notices moved to
-// tuning.md (GRIM-506), which no test reads as text until the owner names that pair (GRIM-492).
+// tuning.md (GRIM-506), which no test reads as text but for its Backchannels, a pair the owner named in GRIM-429 S6.2a (GRIM-492).
 test('T8, T11 and T14: the notices SKILL.md reads are ones the listener sends', () => {
   const hearing = section('## Hearing', '## Requests');
   const inSkill = [...hearing.slice(hearing.indexOf('**Notices,**'), hearing.indexOf('- **Is it for me?**')).matchAll(/^  - ((?:`[^`]+`(?: and | or )?)+):/gm)].flatMap(m => [...m[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name));
@@ -150,4 +151,13 @@ test('references/codex.md holds the owner\'s sentence as the server makes it', a
   const codex = readFileSync(join(SKILL, 'references', 'codex.md'), 'utf8').replace(/\s+/g, ' ');
   const { sentenceOf } = await import('../brigade/voice/tools.ts');
   assert.ok(codex.includes(sentenceOf('<code>')));
+});
+
+test('GRIM-429 claim 17: BACKCHANNELS and tuning.md\'s Backchannels hold the same words, and "yeah" and "yep" are in neither', () => {
+  const tuning = readFileSync(join(SKILL, 'references', 'tuning.md'), 'utf8');
+  const part = tuning.slice(tuning.indexOf('## Backchannels'), tuning.indexOf('\n## ', tuning.indexOf('## Backchannels') + 3));
+  const listed = part.slice(part.indexOf('never a yes:'), part.indexOf('After a say-back'));
+  const words = [...listed.matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual([...words].sort(), [...BACKCHANNELS].sort());
+  for (const yes of ['yeah', 'yep']) assert.equal(BACKCHANNELS.includes(yes), false, yes);
 });

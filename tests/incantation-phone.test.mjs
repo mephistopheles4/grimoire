@@ -30,7 +30,7 @@ async function service(home, { token, version = 2, pipe } = {}) {
   const given = pipe ? { pipe } : JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const pipeEnds = await joinPipe(home, given.pipe);
   const { socket } = pipeEnds;
-  const s = { ...pipeEnds, wavs: [], stops: [], mutes: [], drops: [], closed: false };
+  const s = { ...pipeEnds, wavs: [], stops: [], levels: [], mutes: [], drops: [], closed: false };
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
@@ -38,6 +38,7 @@ async function service(home, { token, version = 2, pipe } = {}) {
       // The service never answers a `w` (S8.7.1): the line ends on the PC.
       if (type === 'w') s.wavs.push({ id: body.readUInt32BE(0), wav: body.subarray(4) });
       if (type === 'x') s.stops.push(body.readUInt32BE(0));
+      if (type === 'v') s.levels.push({ id: body.readUInt32BE(0), db: body.readInt8(4), ms: body.readUInt16BE(5), length: body.length });
       if (type === 'm') s.mutes.push(body[0] === 1);
       if (type === 'd') s.drops.push(body.readUInt32BE(0));
     },
@@ -118,13 +119,40 @@ test('claim 15: a line\'s handle ends on the PC\'s player alone, and its stop re
   await quiet(r);
   // The service never answers a `w`: a handle that waited on the phone would still be speaking here.
   assert.equal(await r.status(), 'listening\n', 'the PC\'s player ended it, with no word from the phone');
-  // A barge-in from the phone cuts the next line on the PC and on the phone.
+  // Voice from the phone lowers the next line on the PC and on the phone, and its words then stop it (GRIM-429 S6).
   assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', HANG_MS), 'speaking\n');
   await until(() => r.player.plays.length === 2, 'the second line plays');
   const second = s.wavs.filter(w => w.wav.toString() === 'RIFF-made-up-audio')[1];
   r.phone(3163, 16); // talking over it
+  await until(() => s.levels.some(v => v.id === second.id), 'the phone is told to lower the line');
+  assert.deepEqual(s.levels, [{ id: second.id, db: -KNOBS.lowerDb, ms: KNOBS.lowerRampMs, length: 7 }], 'v: the line, its gain and its ramp');
+  assert.deepEqual(r.player.plays[1].levels, [[-KNOBS.lowerDb, KNOBS.lowerRampMs]], 'the PC\'s player lowers it too');
+  assert.equal(s.stops.includes(second.id), false, 'lowered, not stopped');
+  r.phone(1000, 15); // the turn ends: "hello there"
   await until(() => s.stops.includes(second.id), 'the phone is told to stop the line');
   assert.equal(r.player.plays[1].stopped, true, 'the PC\'s player stops it too');
+});
+
+test('GRIM-429 claim 16: with two mics a lowered line stays lowered while either has an open turn, and comes up once both have decided', async t => {
+  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Mhm.', 'Mhm.') } });
+  await r.opens();
+  assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', HANG_MS), 'speaking\n');
+  const line = () => s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
+  await until(() => line(), 'the line is sent down');
+  r.push(3163, 16); // the PC's mic talks over it
+  await until(() => s.levels.length === 1, 'the line is lowered on the phone');
+  r.phone(3163, 5); // and the phone's mic opens a turn
+  await s.heard(); // its frames are read before the PC's turn ends
+  r.push(1000, 15); // the PC's turn ends: "Mhm."
+  assert.match(await wait(r.home), /^Heard \(after reply\): "Mhm\."$/m, 'the PC\'s turn has decided, and is delivered');
+  r.push(1000, 2);
+  assert.deepEqual(r.player.plays[0].levels, [[-KNOBS.lowerDb, KNOBS.lowerRampMs]], 'the phone\'s turn is still open: the line stays down');
+  assert.equal(s.levels.length, 1);
+  r.phone(1000, 15); // the phone's turn ends: "Mhm."
+  await until(() => s.levels.length === 2, 'both have decided: the line comes up');
+  assert.deepEqual(s.levels[1], { id: line().id, db: 0, ms: KNOBS.raiseMs, length: 7 });
+  assert.deepEqual(r.player.plays[0].levels.at(-1), [0, KNOBS.raiseMs]);
+  assert.equal(s.stops.includes(line().id), false, 'and plays on');
 });
 
 test('claim 18: the PC\'s mic and two phones talking at once each reach the chat as their own message, under their own tag, in the order their ends were found', async t => {
@@ -262,12 +290,14 @@ test('claim 7, S7.6: a phone\'s words never mute or unmute this computer, and th
   const unmute = await wait(r.home);
   assert.match(unmute, /^Heard: "Unmute\."$/m, 'a phone\'s "unmute" is its words too, heard through the PC\'s mute');
   assert.doesNotMatch(unmute, /^mic-unmuted$/m, 'and unmutes nothing here');
-  // A barge-in from the phone still cuts a line while the PC is muted.
+  // Voice from the phone still lowers a line while the PC is muted, and its words stop it.
   assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', HANG_MS), 'speaking\n');
   const line = () => s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
   await until(() => line(), 'the line is sent down');
   r.phone(3163, 16);
-  await until(() => s.stops.includes(line().id), 'a barge-in from the phone stops the line');
+  await until(() => s.levels.some(v => v.id === line().id), 'voice from the phone lowers the line');
+  r.phone(1000, 15);
+  await until(() => s.stops.includes(line().id), 'and the phone\'s words stop it');
   s.close(1);
   await s.heard();
   assert.equal(await r.status(), 'muted\n', 'the PC\'s mute is the person\'s, and holds');

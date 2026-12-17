@@ -18,7 +18,8 @@
 //                               PC's page while it is the PC's mic), c close (n), g the PC's page takes the
 //                               PC's mic (no body), l the page lets go of it (no body), p played and f failed (id,
 //                               from the PC's page alone)
-//   down, listener to service   w wav (id, then the WAV), x stop (id), y voice (n, then a frame), a page
+//   down, listener to service   w wav (id, then the WAV), x stop (id), v level (id, then the gain in dB as a
+//                               signed byte and the ramp in ms as 2 bytes, GRIM-429 S6.1), y voice (n, then a frame), a page
 //                               taken and r refused (no body), m muted (1 byte: the person's mute at the PC
 //                               holds over the page), d dropped (n: that source was let go after the quiet time)
 //
@@ -53,6 +54,15 @@ export const lineMs = wav => {
 export const PAGE_START_MS = 150;
 /** The share of a line played after `ms` of its `lengthMs`, from 0 to 1 (GRIM-429 S4.2); a line of no length has played. */
 export const shareOf = (ms, lengthMs) => (lengthMs > 0 ? Math.max(0, Math.min(1, ms / lengthMs)) : 1);
+
+/** The `v` message's body (GRIM-429 S6.1): line `id`, its gain in whole dB (0 its own level, at most -127) and the ramp's ms. */
+export const levelOf = (id, db, rampMs) => {
+  const body = Buffer.alloc(7);
+  body.writeUInt32BE(id >>> 0, 0);
+  body.writeInt8(Math.max(-127, Math.min(0, Math.round(Number(db) || 0))), 4);
+  body.writeUInt16BE(Math.max(0, Math.min(65_535, Math.round(Number(rampMs) || 0))), 5);
+  return messageOf('v', body);
+};
 
 /** The largest message the listener takes: one frame of samples is 3200 bytes, a tag far less. */
 export const MAX_UP = 64 * 1024;
@@ -210,7 +220,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
     /** The pipe's address and token, as `run/phone` has them without `held`. */
     at: () => ({ ...at }),
     isJoined: () => client !== null,
-    /** One line for the PC's page to play as the PC's output: { done, stop, played }, as the listener's own player gives, or null with no service joined.
+    /** One line for the PC's page to play as the PC's output: { done, stop, played, level }, as the listener's own player gives, or null with no service joined.
      *  `played()` is the share played so far: the time since it was sent, less the page's start, over the line's length (GRIM-429 S4.2). */
     play(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
@@ -232,6 +242,9 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       return {
         done,
         played: () => shareOf(now() - sentAt - PAGE_START_MS, lengthMs),
+        level(db, rampMs) {
+          if (lines.has(id)) write(levelOf(id, db, rampMs));
+        },
         stop() {
           if (!lines.has(id)) return;
           write(messageOf('x', numberOf(id)));
@@ -263,13 +276,17 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         },
       };
     },
-    /** One line for the phones, while the PC plays it itself (S8.7.1): no answer is waited for. Returns its stop, or null with no service joined. */
+    /** One line for the phones, while the PC plays it itself (S8.7.1): no answer is waited for. Returns its stop and level, or null with no service joined. */
     send(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
       const id = nextId++;
       write(messageOf('w', Buffer.concat([numberOf(id), wav])));
       let isStopped = false;
       return {
+        /** The line's level on the phones (GRIM-429 S6.1); a page that does not know `v` plays on at its own. */
+        level(db, rampMs) {
+          if (!isStopped) write(levelOf(id, db, rampMs));
+        },
         stop() {
           if (isStopped) return;
           isStopped = true;

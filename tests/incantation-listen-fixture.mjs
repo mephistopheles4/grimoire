@@ -85,7 +85,7 @@ export function fakePlayer({ available = true, spins = 'short' } = {}) {
     if (!available) return null;
     let resolve;
     const done = new Promise(r => (resolve = r));
-    const h = { wav, done, stopped: false, ended: false, end: outcome => resolve(outcome ?? 'ended'), stop: () => ((h.stopped = true), p.stops++, resolve('killed')) };
+    const h = { wav, done, stopped: false, ended: false, levels: [], level: (db, ms) => h.levels.push([db, ms]), end: outcome => resolve(outcome ?? 'ended'), stop: () => ((h.stopped = true), p.stops++, resolve('killed')) };
     done.then(() => (h.ended = true));
     if (Buffer.isBuffer(wav) && wav.toString().startsWith('RIFF-spin-')) {
       h.word = wav.toString().slice('RIFF-spin-'.length);

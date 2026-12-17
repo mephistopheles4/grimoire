@@ -1064,7 +1064,17 @@ async function fakeListener(home, { version = 2 } = {}) {
     play(wav) {
       const line = ++next;
       client.write(messageOf('w', Buffer.concat([number(line), wav])));
-      return { line, stop: () => client?.write(messageOf('x', number(line))) };
+      return {
+        line,
+        stop: () => client?.write(messageOf('x', number(line))),
+        level: (db, ms) => {
+          const body = Buffer.alloc(7);
+          body.writeUInt32BE(line, 0);
+          body.writeInt8(db, 4);
+          body.writeUInt16BE(ms, 5);
+          client?.write(messageOf('v', body));
+        },
+      };
     },
     voice(n, frame) {
       client.write(messageOf('y', Buffer.concat([number(n), frame])));
@@ -1371,7 +1381,7 @@ test('claim 7, S3.3: with voice off at the PC there is no mic to take, and a pho
   assert.deepEqual(await ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'phone_take' }) }).then(a => a.json), { refused: PHONE_SAYS.noSocket });
 });
 
-test('claim 15: every line plays on every joined phone with an open socket, /socket or /listen, with or without its mic open; a stop reaches each; no phone answers for a line', async t => {
+test('claim 15 and GRIM-429 claim 15: every line plays on every joined phone with an open socket, /socket or /listen, with or without its mic open; a level and a stop reach each; no phone answers for a line', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
@@ -1393,6 +1403,10 @@ test('claim 15: every line plays on every joined phone with an open socket, /soc
   await waitFor(() => heard.takes.length === 1, 'the take');
   const cut = pipe.play(Buffer.from('RIFF-cut'));
   await waitFor(() => linesDown(ana).length === 2 && linesDown(maya).length === 2, 'the second line reaches both');
+  // A level (GRIM-429 S6.1) reaches each as a text with no `stop` in it, so a page from before `v` plays on.
+  cut.level(-12, 50);
+  await waitFor(() => [ana, maya].every(phone => phone.frames.texts().some(said => said.level === cut.line)), 'the level reaches both');
+  for (const phone of [ana, maya]) assert.deepEqual(phone.frames.texts().find(said => said.level === cut.line), { level: cut.line, db: -12, ms: 50 });
   cut.stop();
   await waitFor(() => [ana, maya].every(phone => phone.frames.texts().some(said => said.stop === cut.line)), 'the stop reaches both');
   // The line ends on the PC: a played or failed from either kind of socket goes no further.

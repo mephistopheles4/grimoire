@@ -41,7 +41,9 @@ function micAndSpeaker() {
       if (!isCurrent()) return;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      source.connect(ctx.destination);
+      // Each line through its own gain, so the computer can lower it while someone talks over it (GRIM-429 S6.1).
+      source.level = ctx.createGain();
+      source.connect(source.level).connect(ctx.destination);
       plays.set(line, source);
       // A line stopped by the computer is not reported: the computer already counts it as cut.
       source.onended = () => plays.delete(line) && tell({ played: line });
@@ -93,6 +95,18 @@ function micAndSpeaker() {
     source?.stop();
   }
 
+  /** Brings one line to `db` (0 its own level) over `ms` (GRIM-429 S6.1). A line not playing here is left alone. */
+  function levelLine(plays, line, db, ms) {
+    const node = plays.get(line)?.level;
+    if (!node || !Number.isFinite(db)) return;
+    const gain = node.gain;
+    const now = node.context.currentTime;
+    const to = 10 ** (Math.min(0, db) / 20);
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(to, now + Math.max(0, Number(ms) || 0) / 1000);
+  }
+
   /** Lets go of all of it: every track of the stream, so the browser's sign that the mic is on goes off, the socket and the audio graph. */
   function close({ stream, socket, ctx }) {
     stream?.getTracks().forEach(track => track.stop());
@@ -103,5 +117,5 @@ function micAndSpeaker() {
     ctx?.close().catch(() => {});
   }
 
-  return { askMic, hear, play, sound, stopLine, close };
+  return { askMic, hear, play, sound, stopLine, levelLine, close };
 }

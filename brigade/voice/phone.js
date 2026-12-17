@@ -316,6 +316,7 @@ function connectHost() {
       return;
     }
     if (Number.isInteger(said?.stop)) parts.stopLine(sound.plays, said.stop);
+    if (Number.isInteger(said?.level)) parts.levelLine(sound.plays, said.level, said.db, said.ms);
     if (said?.ended === true) release(SAYS.ended);
     if (said?.dropped === true && sound.isMine) void hearOn(SAYS.dropped);
     // The person's mute at the PC holds over this phone, or no longer does (S8.3).

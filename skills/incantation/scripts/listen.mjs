@@ -35,7 +35,7 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
-import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
+import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
 import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
@@ -440,6 +440,7 @@ export async function startListener(options = {}) {
       return {
         done: handle.done,
         played: () => handle.played?.(),
+        level: (db, rampMs) => handle.level?.(db, rampMs),
         stop() {
           if (!loopback.active) refFeed.clear();
           handle.stop();
@@ -465,6 +466,10 @@ export async function startListener(options = {}) {
         return {
           done: here.done,
           played: () => here.played?.(),
+          level(db, rampMs) {
+            down.level?.(db, rampMs);
+            here.level?.(db, rampMs);
+          },
           stop() {
             down.stop();
             here.stop();
@@ -488,6 +493,9 @@ export async function startListener(options = {}) {
     // line playing now, its text and how much of it played, for the `interrupted heard` notice.
     let heardSince = [];
     let playingLine = { handle: null, text: '', played: () => 0 };
+    // The line lowered by voice over it (GRIM-429 S6.1), and how much of it had played then: the cut point
+    // if a turn stops it (S4.3). Null while no line is lowered.
+    let lowered = null;
     let inSay = 0;
     let speechTail = Promise.resolve();
     let speechEpoch = 0;
@@ -958,6 +966,7 @@ export async function startListener(options = {}) {
           unheard--;
           if (turn.tag) phoneUnheard--;
           liftTwice();
+          raiseWhenDecided();
         });
     };
 
@@ -1078,18 +1087,22 @@ export async function startListener(options = {}) {
         }
       }
       shownGroup++;
-      // A real turn heard moves the reply on (W8): a line still playing stops,
+      // Only backchannels, heard over a line, are no request (GRIM-429 S6.3): the turn is delivered, and the
+      // line and the lines behind it play on. "Yeah" and "yep" are not backchannels: they stop it.
+      const backchannel = !passes && (Boolean(current) || turn.overlap) && isBackchannel(text);
+      // Any other real turn heard moves the reply on (W8, incantation C17): a line still playing stops,
       // every say that has not started is dropped (its caller gets say-held),
       // and the next delivery says `interrupted`.
-      if (current) {
+      if (current && !backchannel) {
         const cut = current;
         current = null;
         playing = 0;
         allGates.playback(0, clock());
         noteCut(cut);
+        lowered = null;
         cut.stop();
       }
-      speechEpoch++;
+      if (!backchannel) speechEpoch++;
       turnEpoch++;
       armIdle();
       thinkingUntil = Date.now() + knobs.thinkingMs;
@@ -1105,6 +1118,7 @@ export async function startListener(options = {}) {
         tag: turn.tag ?? null,
         afterReply: turn.afterReply,
         exempt: turn.firstAfterReply || passes,
+        backchannel,
         at: Date.now(),
         cut: !!turn.cut && !endedChains.has(turn.chain),
         continued: !!turn.continued,
@@ -1120,26 +1134,30 @@ export async function startListener(options = {}) {
     // lines in full and then the cut line's estimate. The cut line's part stays in what was heard, so a
     // second cut before the delivery tells both.
     const noteCut = cut => {
-      const part = cut && cut === playingLine.handle ? playedPart(playingLine.text, playingLine.played()) : '';
+      const share = lowered?.handle === cut ? lowered.share : playingLine.played();
+      const part = cut && cut === playingLine.handle ? playedPart(playingLine.text, share) : '';
       notices.set('interrupted', heardNotice([...heardSince, part]));
       if (part) heardSince.push(`${part} …`);
     };
 
-    // A person who talks over a reply cuts it off (T8). The mic was never shut,
-    // so the turn goes on as any other; the session is told its reply was cut.
-    // The player is killed, and a reply that was waiting behind it never plays (T18).
-    // Voice on any device cuts the line on every device (docs/spec/incantation/03-modules.md); this computer's mute holds over its own mic alone.
-    const bargeIn = (isPhone = false) => {
+    // A person who talks over a reply lowers it (GRIM-429 S6.1, incantation C17): the line plays on, lowerDb
+    // down on every device, and the lines behind it stay. Each turn heard over it decides when it is
+    // transcribed (`settle`): one with a word beyond the backchannels stops it, and anything else lets it up.
+    // Voice on any device lowers the line on every device (S6.1a); this computer's mute holds over its own mic alone.
+    const lower = (isPhone = false) => {
       if (!isPhone && silenced()) return;
-      const cut = current;
-      current = null;
-      speechEpoch++;
-      playing = 0;
-      allGates.playback(0, clock());
-      noteCut(cut);
-      cut?.stop();
-      writeStatus();
-      serve();
+      if (!current || lowered?.handle === current) return;
+      lowered = { handle: current, share: current === playingLine.handle ? playingLine.played() : 0 };
+      current.level?.(-knobs.lowerDb, knobs.lowerRampMs);
+    };
+    // The lowered line comes back up over raiseMs once no turn on any mic is open and none waits for its
+    // decision (S6.1a). A line that ended while lowered is let go, and the next plays at its level (S6.4).
+    const raiseWhenDecided = () => {
+      if (!lowered) return;
+      if (current === lowered.handle && hearingTurn()) return;
+      const was = lowered;
+      lowered = null;
+      if (current === was.handle) was.handle.level?.(0, knobs.raiseMs);
     };
 
     // One reply, start to end (T18): generated by the engine, played by the player
@@ -1243,8 +1261,9 @@ export async function startListener(options = {}) {
       // A turn kept and not yet delivered, or its held first part: the session wrote this line
       // without it, so the line is held and the session decides again once it has seen the turn.
       // Turns past ageMs go first, so an expired turn holds nothing.
+      // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
       queue.age(Date.now());
-      if (queue.items.length || joiner.hold) return answer('say-held');
+      if (queue.items.some(item => !item.backchannel) || (joiner.hold && !joiner.hold.backchannel)) return answer('say-held');
       if (voiceMuted) {
         // A muted voice: the line counts as said (the play count and the reply mark
         // stay true, so a spoken yes still counts) but nothing is synthesized or played.
@@ -1565,6 +1584,7 @@ export async function startListener(options = {}) {
       const lineLevel = lineLevels.shift() ?? -Infinity;
       meter.add(playing ? lineLevel : -100, clock(), silenced());
       writeVoices();
+      raiseWhenDecided();
       writeStatus();
     };
     const onFrame = (clean, raw, tag = null, cancelled = false) => {
@@ -1586,7 +1606,7 @@ export async function startListener(options = {}) {
           turnHold.offer(e, clock());
         }
         else if (e.type === 'short' || e.type === 'unopened') traceGate(e, 'pc');
-        else if (e.type === 'barge') bargeIn();
+        else if (e.type === 'barge') lower();
         else if (e.type === 'cut-over') {
           if (!lostChains.delete(e.chain) && !isNameGated()) earlyCue();
           endChain(e.chain, false);
@@ -1599,6 +1619,7 @@ export async function startListener(options = {}) {
       // about as much later, so nothing corrects for either.
       const lineLevel = lineLevels.shift() ?? -Infinity;
       meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), silenced());
+      raiseWhenDecided();
       writeStatus();
     };
     // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
@@ -1744,7 +1765,7 @@ export async function startListener(options = {}) {
           e.traces = [traceRecord(e, `phone ${phone.n}`)];
           turnHold.offer(e, clock());
         } else if (e.type === 'short' || e.type === 'unopened') traceGate(e, `phone ${phone.n}`);
-        else if (e.type === 'barge') bargeIn(true);
+        else if (e.type === 'barge') lower(true);
         else if (e.type === 'cut-over') {
           if (!lostChains.delete(e.chain) && !isNameGated()) playSpinner(true);
           endChain(e.chain, true);
@@ -1754,6 +1775,7 @@ export async function startListener(options = {}) {
       checkProgress();
       writeSpeakers();
       liftTwice();
+      raiseWhenDecided();
     };
     const armPhoneQuiet = phone => {
       clearTimeout(phone.quiet);

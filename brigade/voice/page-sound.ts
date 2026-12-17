@@ -6,12 +6,13 @@
 // Up, from the page: binary samples, and the text `{"played": <line>}`, `{"failed": <line>}` or `{"leave": true}`.
 // Down, to the page: a binary message whose first byte is its kind (docs/spec/incantation/03-modules.md, the same as a phone's): 1 a line
 // (a 4-byte line number and the WAV), 2 a phone's voice (a speaker byte and 16 kHz samples); and the text `{"stop": <line>}`,
+// `{"level": <line>, "db": <gain>, "ms": <ramp>}` (GRIM-429 S6.1),
 // `{"ended": true}`, `{"letGo": true}` (with `"refused": true` when the take was not made) or `{"mutedAtPc": <boolean>}`.
 
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { PAGE_HOLDER } from '../service/phone-sound.ts'
+import { PAGE_HOLDER, textOfDown } from '../service/phone-sound.ts'
 import type { Down, PhoneSound, SharedSound } from '../service/phone-sound.ts'
 import { acceptOf, frameOf, readFrames, refuseUpgrade, soundOf, speakersOf } from '../service/sound-socket.ts'
 import { SOUND_REFUSALS, refusalText } from '../service/words.ts'
@@ -65,7 +66,7 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
     {
       down(_id, what: Down) {
         if ('wav' in what || 'voice' in what) toPage(frameOf(0x2, soundOf(what, speakers)))
-        else textTo({ stop: what.stop })
+        else textTo(textOfDown(what))
       },
       // The listener ended while the page held the mic: voice is off.
       ended: () => letGo({ ended: true }),
