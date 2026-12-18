@@ -50,29 +50,35 @@ function pathsOf(address: unknown): string[] {
   }
 }
 
+/** Reads TOML text: `smol-toml`'s `parse`, from the pinned packages (./deps.ts). */
+export type TomlParse = (text: string) => Record<string, unknown>
+
+/** The parser for Codex's settings, given once the pinned packages are loaded. Until then no Codex file is read. */
+let parseToml: TomlParse | undefined
+
+/** Gives the parser that Codex's settings are read with. The service calls it once its pinned packages are loaded. */
+export function useToml(parse: TomlParse): void {
+  parseToml = parse
+}
+
+const isTable = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
 /**
- * The projects in Codex's settings, in its folder, or undefined when those can't be read. This is no
- * TOML parser: it knows the one form Codex writes, and any other names no folder. A
- * multi-line string could hold text that looks like an entry, so a file with one counts as unread.
+ * The projects in Codex's settings, in its folder, or undefined when those can't be read: no file, no
+ * parser yet, or text that is not TOML. A parser's error can quote the file, which can hold sign-in
+ * data, so none of it is kept.
  */
 export function codexProjects(folder: string): { path: string; isTrusted: boolean }[] | undefined {
-  let text: string
+  let settings: Record<string, unknown>
   try {
-    text = readFileSync(join(folder, 'config.toml'), 'utf8')
+    if (!parseToml) return undefined
+    settings = parseToml(readFileSync(join(folder, 'config.toml'), 'utf8'))
   } catch {
     return undefined
   }
-  if (/"""|'''/.test(text)) return undefined
-  // Each table: its header, then its lines.
-  return text.split(/\r?\n(?=[ \t]*\[)/).flatMap(table => {
-    const [header, ...lines] = table.split(/\r?\n/)
-    const [, plain, escaped] = /^\s*\[projects\.(?:'([^']*)'|"((?:[^"\\]|\\["\\])*)")\]\s*(?:#.*)?$/.exec(header) ?? []
-    const path = plain ?? escaped?.replace(/\\(.)/g, '$1')
-    if (path === undefined) return []
-    const levels = lines.filter(line => /^\s*trust_level\b/.test(line))
-    const isTrusted = levels.length === 1 && /^\s*trust_level\s*=\s*"trusted"\s*(?:#.*)?$/.test(levels[0])
-    return [{ path, isTrusted }]
-  })
+  const { projects } = settings
+  if (!isTable(projects)) return []
+  return Object.entries(projects).flatMap(([path, entry]) => (isTable(entry) ? [{ path, isTrusted: entry.trust_level === 'trusted' }] : []))
 }
 
 /** The folders whose trust box the owner answered with yes in Claude Code. */

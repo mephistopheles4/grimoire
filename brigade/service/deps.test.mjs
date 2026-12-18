@@ -59,6 +59,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@peculiar/x509',
     'qrcode-generator',
     'reflect-metadata',
+    'smol-toml',
     'vscode-jsonrpc',
     'ws',
   ]);
@@ -110,6 +111,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['qrcode-generator', 'dist', 'qrcode.js'],
     ['reflect-metadata', 'Reflect.js'],
     ['@peculiar', 'x509', 'build', 'index.js'],
+    ['smol-toml', 'dist', 'index.js'],
   ];
   const fakeCi = async (folder) => {
     ciCalls++;
@@ -180,6 +182,10 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
 test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @agentclientprotocol/sdk, and ws match mcp-types contracts', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'real-deps') });
   assert.equal(hasDepsEntries(deps.dir), true);
+
+  // smol-toml: a quoted table name as Codex writes it, and a throw on text that is not TOML.
+  assert.deepEqual(JSON.parse(JSON.stringify(deps.toml.parse("[projects.'C:\\\\a b']\ntrust_level = \"trusted\"\n"))), { projects: { 'C:\\\\a b': { trust_level: 'trusted' } } });
+  assert.throws(() => deps.toml.parse('[a]\n[a]\n'));
 
   // @modelcontextprotocol/sdk
   assert.equal(typeof deps.sdk.Server, 'function');

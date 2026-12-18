@@ -1,4 +1,4 @@
-// Runtime loader for Brigade's pinned MCP, MCP Apps, ACP, JSON-RPC, WebSocket, QR, and X.509 packages
+// Runtime loader for Brigade's pinned MCP, MCP Apps, ACP, JSON-RPC, WebSocket, QR, X.509, and TOML packages
 // (brigade/deps/deps-package.json + deps-package-lock.json).
 // Resolves packages from GRIMOIRE_DEPS_DIR, <data>/deps/<lockSha256_16>/, or
 // installs them atomically via npm ci --ignore-scripts --omit=optional.
@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { APP_BUNDLE } from '../panel/app-library.ts'
 import type { Noted } from './files.ts'
-import type { AcpModule, BrigadeDeps, ExtAppsModule, JsonRpcModule, SdkModule, WsModule } from './mcp-types.ts'
+import type { AcpModule, BrigadeDeps, ExtAppsModule, JsonRpcModule, SdkModule, TomlModule, WsModule } from './mcp-types.ts'
 import { ownPlace } from './names.ts'
 import { npmCi } from './npm.ts'
 
@@ -46,6 +46,7 @@ const ENTRY_PARTS = {
   // Never imported here: ./x509.ts loads both at the first in-memory certificate, since the first patches the global Reflect.
   reflect: ['reflect-metadata', 'Reflect.js'],
   x509: ['@peculiar', 'x509', 'build', 'index.js'],
+  toml: ['smol-toml', 'dist', 'index.js'],
 } as const
 
 export const DEPS_REFUSAL_NEXT = 'Connect once to install Brigade\'s pinned runtime packages (or set GRIMOIRE_DEPS_DIR).'
@@ -211,13 +212,13 @@ export async function ensureDepsDir({
   return running
 }
 
-/** Dynamically imports `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`, `@agentclientprotocol/sdk`, `vscode-jsonrpc`, and `ws` from `dir`. */
+/** Dynamically imports `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`, `@agentclientprotocol/sdk`, `vscode-jsonrpc`, `ws`, and `smol-toml` from `dir`. */
 export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
   if (!hasDepsEntries(dir)) throw new DepsRefused(DEPS_REFUSALS.invalidDir)
 
   const load = (parts: readonly string[]) => import(pathToFileURL(entryPath(dir, parts)).href)
 
-  const [sdkServer, sdkTypes, sdkAjv, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod] = await Promise.all([
+  const [sdkServer, sdkTypes, sdkAjv, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod, tomlMod] = await Promise.all([
     load(ENTRY_PARTS.sdkServer),
     load(ENTRY_PARTS.sdkTypes),
     load(ENTRY_PARTS.sdkAjv),
@@ -226,6 +227,7 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     load(ENTRY_PARTS.ws),
     load(ENTRY_PARTS.acp),
     load(ENTRY_PARTS.jsonrpc),
+    load(ENTRY_PARTS.toml),
   ])
 
   const sdk: SdkModule = {
@@ -283,7 +285,9 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     ErrorCodes: rpc.ErrorCodes,
   }
 
-  return { dir, sdk, extApps, ws, acp, jsonrpc }
+  const toml: TomlModule = { parse: tomlMod.parse }
+
+  return { dir, sdk, extApps, ws, acp, jsonrpc, toml }
 }
 
 /** Ensures Brigade's pinned runtime packages are present and returns the loaded modules. */

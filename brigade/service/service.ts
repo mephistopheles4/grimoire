@@ -60,6 +60,7 @@ import { openMemoryCertificate } from './phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
+import { useToml } from './trust.ts'
 import type { OpenerOptions } from './opener.ts'
 import { BrigadeTransport, onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
@@ -399,6 +400,8 @@ export async function startService({ place, version, settings, harnesses = new M
     server.close()
     throw problem
   }
+  // Codex's settings are read with the pinned TOML parser from here on (./trust.ts).
+  useToml(deps.toml.parse)
   members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs })
