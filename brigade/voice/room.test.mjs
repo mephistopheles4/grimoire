@@ -22,7 +22,7 @@ after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDe
 const rooms = [];
 afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
 /** The folder of the pinned packages: the phone page's QR code comes from there. */
-const DEPS = (await loadBrigadeDeps()).dir;
+const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 /** The room's recheck of the phone place, as phone.ts has it. */
 const RECHECK_MS = 30 * 1000;
@@ -55,6 +55,7 @@ async function room({ voice = voiceOf(), load, pid = 777, alive = () => true } =
   const told = { changed: [], failed: [] };
   let isVoiceOn = true;
   const made = openRoom({
+    ws: WS,
     depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
@@ -107,6 +108,7 @@ test('while another live process holds the lock the room opens nothing, and its 
   const { room: first, folder } = await room({ pid: 801 });
   await first.multiplayer({ isOn: true });
   const second = openRoom({
+    ws: WS,
     depsDir: DEPS,
     home: work, folder, port: await freePort(), at: () => undefined,
     voice: () => ({ isOn: () => true, view: () => ({}) }),

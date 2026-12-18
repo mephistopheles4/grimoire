@@ -17,7 +17,6 @@ import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openHostLock, openPhoneAccess } from './phone.ts';
 import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer } from './phone-sound.ts';
-import { acceptOf } from './sound-socket.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
@@ -38,7 +37,7 @@ after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDe
 const opened = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));
 /** The folder of the pinned packages: the pages' QR code comes from there. */
-const DEPS = (await loadBrigadeDeps()).dir;
+const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 const ADDRESS = '127.0.0.1';
 const NAME = 'testpc';
@@ -62,6 +61,7 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
   const port = await freePort();
   const held = { network, interfaces: 'a', now: Date.now(), made: 0, erased: 0, cert, counted: [], calls: [] };
   const access = openPhoneAccess({
+    ws: WS,
     folder,
     port,
     readNetwork: async () => held.network,
@@ -684,6 +684,7 @@ test('S4.1: the switch outlives a restart of the service, and off does not', asy
   const { access, folder, port } = await serve();
   access.close();
   const again = openPhoneAccess({
+    ws: WS,
     folder, port,
     readNetwork: async () => ({ address: ADDRESS, name: NAME }),
     interfaces: () => 'a',
@@ -992,7 +993,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
 
 test('S4.1: the voice browser hands the phone listener a page answer that refuses the toggle, whatever it is asked', async () => {
   let asked = 0;
-  const voice = openVoiceBrowser({ opener: { open: async () => 'opened' }, depsDir: DEPS, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
+  const voice = openVoiceBrowser({ opener: { open: async () => 'opened' }, depsDir: DEPS, ws: WS, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
   try {
     for (const inputs of [{}, { isOn: true }, { isOn: false }]) assert.deepEqual(await voice.page({ tool: 'voice_multiplayer', inputs }), { refused: VOICE_PAGE_SAYS.tool });
     assert.equal(asked, 0);
@@ -1616,6 +1617,7 @@ test('claim 14: the owner\'s display name keeps S6.1\'s rules, is no guest\'s la
   await access.off();
   access.close();
   const again = openPhoneAccess({
+    ws: WS,
     folder, port: await freePort(), readNetwork: async () => ({ refused: 'unsupported' }), interfaces: () => 'a',
     certificate: { load: async () => ({ refused: 'none' }), make: async () => false, erase: () => {} }, page: { html: '', policy: '' }, answerPage: async () => ({}),
   });
@@ -1908,10 +1910,6 @@ test('a listener of another pipe version is not joined, and the service says the
   rmSync(home, { recursive: true, force: true });
 });
 
-test('the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {
-  assert.match(acceptOf('dGhlIHNhbXBsZSBub25jZQ==', 'chat'), /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
-});
-
 test('phone access pushes non-mine peer count on join, mark (mine stays 1-on-1), disconnect, off, and erase', async () => {
   const pushed = [];
   const fakeSound = {
@@ -2097,6 +2095,7 @@ test('two takeovers of a stale lock at once leave one holder', async () => {
 /** Phone access as `serve` makes it, over a lock the test holds. */
 const accessWith = (folder, port, more = {}) => {
   const access = openPhoneAccess({
+    ws: WS,
     folder, port,
     readNetwork: async () => ({ address: ADDRESS, name: NAME }),
     interfaces: () => 'a',

@@ -18,7 +18,8 @@ import { startService } from '../service/service.ts';
 import { browser, connect, sidesAt, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
 import { Duplex, PassThrough } from 'node:stream';
-import { readFrames } from '../service/sound-socket.ts';
+import { takeSocket } from '../service/sound-socket.ts';
+import { loadBrigadeDeps } from '../service/deps.ts';
 import { POP_OUT_SAYS, addedTo } from './browser.ts';
 import { REFUSED } from './tools.ts';
 import { comes, shortTmp, until as wait } from '../service/wait.mjs';
@@ -26,6 +27,9 @@ import { openPageSound } from './page-sound.ts';
 import { readAnswer } from '../service-client.ts';
 import { browserAnswer } from '../start-run.ts';
 import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';
+
+/** The pinned `ws`, which reads the page's sound socket. */
+const { ws: WS } = await loadBrigadeDeps();
 
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 const OTHER = '0b8f2c1e-0000-4000-8000-000000000002';
@@ -1018,14 +1022,17 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
 });
 
 test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte more closes the socket, pings count, and the next second starts again (GRIM-334)', () => {
-  // readFrames on a socket of its own with a clock that does not move: the claim-6 test above shows the
+  // takeSocket on a socket of its own with a clock that does not move: the claim-6 test above shows the
   // socket closes, but sends over twice the limit; this pins the limit itself at 64 KiB.
   const reader = () => {
     const seen = { binary: 0, refused: [] };
     let clock = 1_000_000;
     const socket = new Duplex({ read() {}, write: (_chunk, _how, done) => done() });
     socket.on('error', () => {});
-    readFrames(socket, { binary: () => seen.binary++, text: () => {}, counted: what => seen.refused.push(what), now: () => clock });
+    // What ws asks of a net socket.
+    Object.assign(socket, { setTimeout: () => socket, setNoDelay: () => socket });
+    const request = { method: 'GET', headers: { upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13' } };
+    takeSocket(WS, request, socket, Buffer.alloc(0), 'ticket', { binary: () => seen.binary++, text: () => {}, counted: what => seen.refused.push(what), now: () => clock });
     return { seen, send: (opcode, bytes) => socket.emit('data', clientFrame(opcode, Buffer.alloc(bytes))), tick: ms => (clock += ms) };
   };
   // 16 frames of 4 KiB are 64 KiB exactly: all taken. One byte more in the same second is refused.
@@ -1120,7 +1127,7 @@ test('claim 8: the page listens on the port kept in page-port.json, at each link
 
 test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a fresh one of this page is taken', async () => {
   let at = 1_000_000;
-  const sound = openPageSound({ now: () => at });
+  const sound = openPageSound({ ws: WS, now: () => at });
   open.push(async () => sound.close());
   const page = {};
   const ask = (ticket, caller = page) => {

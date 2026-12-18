@@ -1,32 +1,15 @@
-// The WebSocket frame code that the phone listener (./phone.ts) and the PC's Incantation page
-// (../voice/browser.ts) share (incantation C28).
-// It reads frames from a browser and writes the server's own. It keeps nothing it reads.
+// The WebSocket that the phone listener (./phone.ts) and the PC's Incantation page (../voice/page-sound.ts) share
+// (incantation C28), on the pinned `ws` (./deps.ts). The caller checks the upgrade first; `ws` then takes the socket,
+// reads masked frames of at most 64 KiB and answers the close. On top of it: at most 64 KiB a second of any kind,
+// pings answered only while the answers are read, and each refusal counted by its reason alone.
+// It keeps nothing it reads.
 
-import { createHash } from 'node:crypto'
+import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+import type { WsModule, WsWebSocket } from './mcp-types.ts'
 
-/** RFC 6455, 1.3: what the client's key is joined with for the accept. */
-const ACCEPT_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 export const MAX_FRAME = 64 * 1024
-/** RFC 6455, 5.5: a control frame carries at most 125 bytes. */
-export const MAX_CONTROL = 125
 export const MAX_PER_SECOND = 64 * 1024
-
-/** One frame from the server: never masked, never fragmented. */
-export function frameOf(opcode: number, payload: Buffer): Buffer {
-  const length = payload.length
-  const head = length < 126 ? Buffer.from([0x80 | opcode, length]) : length < 65536 ? Buffer.alloc(4) : Buffer.alloc(10)
-  if (length >= 126 && length < 65536) {
-    head[0] = 0x80 | opcode
-    head[1] = 126
-    head.writeUInt16BE(length, 2)
-  } else if (length >= 65536) {
-    head[0] = 0x80 | opcode
-    head[1] = 127
-    head.writeBigUInt64BE(BigInt(length), 2)
-  }
-  return Buffer.concat([head, payload])
-}
 
 /** The kinds of a binary message down (docs/spec/incantation/03-modules.md): its first byte. */
 export const KIND_LINE = 1
@@ -59,92 +42,123 @@ export function soundOf(what: { wav: Buffer; line: number } | { voice: Buffer; s
 /** Whether an upgrade's key is one a browser sends: 16 bytes in base64, on version 13. */
 export const isUpgradeKey = (key: unknown, version: unknown): key is string => version === '13' && typeof key === 'string' && Buffer.from(key, 'base64').length === 16
 
-/** The 101 answer that takes the socket, naming the protocol it was given (the ticket). */
-export function acceptOf(key: string, protocol: string): string {
-  const accept = createHash('sha1').update(`${key}${ACCEPT_GUID}`).digest('base64')
-  return `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: ${protocol}\r\n\r\n`
-}
-
-export type FrameReader = {
-  /** One binary frame's payload, unmasked. */
-  binary(payload: Buffer): void
-  /** One text frame's payload, unmasked, as bytes. */
-  text(payload: Buffer): void
-  /** Hears of one frame that closed the socket, by its reason. */
-  counted(what: string): void
-  now(): number
-  limits?: { frame?: number; control?: number; perSecond?: number }
-}
-
-/** Masked, unfragmented frames of at most 64 KiB, control frames of at most 125 bytes, at most 64 KiB a
- *  second of any kind, and no more unsent answers than one frame. Anything else closes the socket. */
-export function readFrames(socket: Duplex, { binary, text, counted, now, limits = {} }: FrameReader): void {
-  const { frame: maxFrame = MAX_FRAME, control: maxControl = MAX_CONTROL, perSecond: maxPerSecond = MAX_PER_SECOND } = limits
-  let held = Buffer.alloc(0)
-  let second = 0
-  let sent = 0
-  const cut = (code: number, reason: string) => {
-    counted(`refused: ${reason}`)
-    const why = Buffer.alloc(2)
-    why.writeUInt16BE(code)
-    socket.end(frameOf(0x8, why))
-    socket.destroy()
-  }
-  socket.on('data', (chunk: Buffer) => {
-    held = Buffer.concat([held, chunk])
-    while (held.length >= 2) {
-      const fin = (held[0] & 0x80) !== 0
-      const opcode = held[0] & 0x0f
-      if ((held[0] & 0x70) !== 0) return cut(1002, 'frame')
-      if ((held[1] & 0x80) === 0) return cut(1002, 'unmasked')
-      if (!fin || opcode === 0) return cut(1002, 'fragment')
-      let length = held[1] & 0x7f
-      let at = 2
-      if (length === 126) {
-        if (held.length < 4) return
-        length = held.readUInt16BE(2)
-        at = 4
-      } else if (length === 127) {
-        if (held.length < 10) return
-        const long = held.readBigUInt64BE(2)
-        length = long > BigInt(maxFrame) ? maxFrame + 1 : Number(long)
-        at = 10
-      }
-      // Read from its header, and refused before it is read.
-      if (length > maxFrame) return cut(1009, 'frame size')
-      if (opcode >= 0x8 && length > maxControl) return cut(1002, 'control size')
-      if (held.length < at + 4 + length) return
-      const mask = held.subarray(at, at + 4)
-      const payload = Buffer.from(held.subarray(at + 4, at + 4 + length))
-      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4]
-      held = held.subarray(at + 4 + length)
-      const second_ = Math.floor(now() / 1000)
-      if (second_ !== second) {
-        second = second_
-        sent = 0
-      }
-      sent += Math.max(payload.length, 1)
-      if (sent > maxPerSecond) return cut(1008, 'rate')
-      if (opcode === 0x8) {
-        socket.end(frameOf(0x8, Buffer.alloc(0)))
-        return
-      }
-      if (opcode === 0x9) {
-        // A browser that sends pings and reads no pongs is cut before its answers pile up.
-        if (socket.writableLength > maxFrame) return cut(1008, 'unread')
-        socket.write(frameOf(0xa, payload))
-        continue
-      }
-      if (opcode === 0xa) continue
-      if (opcode !== 0x1 && opcode !== 0x2) return cut(1003, 'frame')
-      if (opcode === 0x2) binary(payload)
-      else text(payload)
-    }
-  })
-}
-
 /** Refuses an upgrade with a fixed line and its next step (AGENTS.md, Refusals), and closes the socket. Answers false. */
 export function refuseUpgrade(socket: Duplex, status: number, text: string): false {
   socket.end(`HTTP/1.1 ${status} No\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`)
   return false
+}
+
+/** One taken socket, as its owner uses it. */
+export type SoundSocket = {
+  /** Bytes sent and not yet taken by the other end. */
+  unread(): number
+  /** One text message: the value as JSON. */
+  text(value: object): void
+  /** One binary message. */
+  binary(payload: Buffer): void
+  /** One last text message, then the close. */
+  end(value: object): void
+  /** Closes it at once, with no close message. */
+  destroy(): void
+  isOpen(): boolean
+  /** Hears that it closed, whichever end closed it. */
+  onClose(listener: () => void): void
+}
+
+export type SoundReader = {
+  /** One binary message. */
+  binary(payload: Buffer): void
+  /** One text message, as bytes. */
+  text(payload: Buffer): void
+  /** Hears of one refusal that closed the socket, by its reason. */
+  counted(what: string): void
+  now(): number
+  limits?: { frame?: number; perSecond?: number }
+}
+
+/** What `ws` refused, by its error's code, as the reason counted: never its text. */
+const REASONS: Record<string, string> = {
+  WS_ERR_EXPECTED_MASK: 'unmasked',
+  WS_ERR_UNSUPPORTED_MESSAGE_LENGTH: 'frame size',
+  WS_ERR_INVALID_CONTROL_PAYLOAD_LENGTH: 'control size',
+  WS_ERR_INVALID_UTF8: 'text',
+}
+
+/**
+ * Takes a socket whose upgrade the caller has checked, answering with the protocol it was given (the ticket), and reads
+ * it: masked messages of at most 64 KiB, at most 64 KiB a second of any kind, and no more unsent answers than one message.
+ * Anything else closes it.
+ */
+export function takeSocket(ws: WsModule, request: IncomingMessage, socket: Duplex, head: Buffer | undefined, protocol: string, reader: SoundReader): SoundSocket {
+  const { binary, text, counted, now, limits = {} } = reader
+  const { frame: maxFrame = MAX_FRAME, perSecond: maxPerSecond = MAX_PER_SECOND } = limits
+  const server = new ws.WebSocketServer({ noServer: true, maxPayload: maxFrame, perMessageDeflate: false, autoPong: false, handleProtocols: () => protocol } as ConstructorParameters<WsModule['WebSocketServer']>[0])
+  let taken: WsWebSocket | undefined
+  let isClosed = false
+  const closers: (() => void)[] = []
+  const closed = () => {
+    if (isClosed) return
+    isClosed = true
+    for (const listener of closers) listener()
+  }
+  const cut = (code: number, reason: string) => {
+    counted(`refused: ${reason}`)
+    taken?.close(code)
+    taken?.terminate()
+  }
+  let second = 0
+  let sent = 0
+  /** Counts one message or ping toward the second's 64 KiB; answers false when it is over and the socket was cut. */
+  const counts = (length: number): boolean => {
+    const second_ = Math.floor(now() / 1000)
+    if (second_ !== second) {
+      second = second_
+      sent = 0
+    }
+    sent += Math.max(length, 1)
+    if (sent <= maxPerSecond) return true
+    cut(1008, 'rate')
+    return false
+  }
+  socket.once('close', closed)
+  server.handleUpgrade(request, socket, head ?? Buffer.alloc(0), client => {
+    taken = client
+    client.on('message', (data: unknown, isBinary: unknown) => {
+      const payload = data as Buffer
+      if (!counts(payload.length)) return
+      if (isBinary) binary(payload)
+      else text(payload)
+    })
+    client.on('ping', (data: unknown) => {
+      const payload = data as Buffer
+      if (!counts(payload.length)) return
+      // A browser that sends pings and reads no pongs is cut before its answers pile up.
+      if (unread() > maxFrame) return cut(1008, 'unread')
+      client.pong(payload)
+    })
+    client.on('pong', (data: unknown) => void counts((data as Buffer).length))
+    client.on('error', (problem: unknown) => {
+      const code = (problem as { code?: unknown }).code
+      counted(`refused: ${(typeof code === 'string' && REASONS[code]) || 'frame'}`)
+    })
+    client.on('close', closed)
+  })
+  const unread = () => (taken ? (taken as unknown as { bufferedAmount: number }).bufferedAmount : socket.writableLength)
+  const isOpen = () => !isClosed && taken !== undefined && taken.readyState === taken.OPEN
+  return {
+    unread,
+    text: value => void (isOpen() && taken!.send(JSON.stringify(value))),
+    binary: payload => void (isOpen() && taken!.send(payload)),
+    end(value) {
+      if (!isOpen()) return
+      taken!.send(JSON.stringify(value))
+      taken!.close(1000)
+    },
+    destroy() {
+      if (taken) taken.terminate()
+      else socket.destroy()
+    },
+    isOpen,
+    onClose: listener => void closers.push(listener),
+  }
 }

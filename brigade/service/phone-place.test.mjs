@@ -31,7 +31,7 @@ after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDe
 const opened = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));
 /** The folder of the pinned packages: the phone page's QR code comes from there. */
-const DEPS = (await loadBrigadeDeps()).dir;
+const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 const ROUTER = '192.0.2.1';
 const MAC = '0a:1b:2c:3d:4e:5f';
@@ -186,6 +186,7 @@ async function serve({ network = at(HOME), on = true, folder = folderNow(), ...r
   const held = { network, interfaces: 'a', now: Date.now(), reads: 0, counted: [], codes: 0, gate: undefined };
   const certificate = openMemoryCertificate({ depsDir: DEPS });
   const access = openPhoneAccess({
+    ws: WS,
     folder, port, certificate, oneNetwork: true,
     readNetwork: async () => {
       held.reads++;
@@ -620,6 +621,7 @@ async function voiceRoom(phone = {}) {
   const folder = folderNow();
   const held = { network: at(HOME), failed: [] };
   const room = openRoom({
+    ws: WS,
     depsDir: DEPS,
     home: folder, folder, port: await freePort(), at: () => undefined, voice: () => ({ isOn: () => true, view: () => ({}) }), chatName: () => 'Wisp', changed: () => {}, failed: line => held.failed.push(line),
     phone: { readNetwork: async () => held.network, interfaces: () => 'a', newCode: () => CODE, ...phone },

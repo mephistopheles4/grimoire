@@ -59,6 +59,7 @@ export type WsWebSocket = {
   close(code?: number, reason?: string): void
   terminate(): void
   ping(data?: unknown, mask?: boolean, cb?: (err?: Error) => void): void
+  pong(data?: unknown, mask?: boolean, cb?: (err?: Error) => void): void
   on(event: string, listener: (...args: unknown[]) => void): WsWebSocket
   once(event: string, listener: (...args: unknown[]) => void): WsWebSocket
   off(event: string, listener: (...args: unknown[]) => void): WsWebSocket

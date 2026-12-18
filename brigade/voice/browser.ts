@@ -28,6 +28,7 @@ import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispActio
 import { openSetup } from './setup.ts'
 import type { RunSetup, StartSetup } from './setup.ts'
 import { REFUSED } from './tools.ts'
+import type { WsModule } from '../service/mcp-types.ts'
 
 export type VoiceBrowser = {
   /** Answers one call of a mod, with what its `engine` input holds. */
@@ -48,6 +49,8 @@ export type VoiceBrowserOptions = {
   opener: Opener
   /** The folder of the pinned packages (../service/deps.ts): the page's QR code comes from there. */
   depsDir: string
+  /** The pinned `ws`, which reads the page's sound socket (../service/sound-socket.ts). */
+  ws: WsModule
   /** Hears that a call has been answered. */
   answered(): void
   failed(what: string, problem: unknown): void
@@ -180,7 +183,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, depsDir, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -214,7 +217,7 @@ export function openVoiceBrowser({ opener, depsDir, answered, failed, home, appl
 
   /** The setup wizard's acts (incantation C57). A listener of any chat or app holds the mic. */
   const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
-  const pageSound = openPageSound({ ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
+  const pageSound = openPageSound({ ws, ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
   const web = openWeb({
     page: browserVoicePage(depsDir),
     answer: (body, caller) => answerPage(body, false, caller),
@@ -225,7 +228,7 @@ export function openVoiceBrowser({ opener, depsDir, answered, failed, home, appl
     // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (incantation C28).
     platforms: ['win32', 'darwin', 'linux'],
     ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
-    upgrade: (request, socket, caller) => pageSound.upgrade(request, socket, caller),
+    upgrade: (request, socket, caller, head) => pageSound.upgrade(request, socket, caller, head),
     ...(counted ? { counted } : {}),
   })
 
