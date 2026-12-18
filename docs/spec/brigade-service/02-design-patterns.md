@@ -67,8 +67,11 @@ stranger may call nothing.
 
 Antigravity, Codex, Claude Code and an agent the owner names each run as a
 child of the service that speaks the Agent Client Protocol, one JSON-RPC
-message a line. Each adapter only says where it may start, how its program is
-found and what its agent reports. The rules for callers, inboxes and requests
+message a line. The pinned `@agentclientprotocol/sdk` carries the protocol:
+its framing, request ids, dispatch and `$/cancel_request`. An agent that writes
+a line over 64 MiB, or a message the SDK cannot take at all, is ended. Each
+adapter only says where it may start, how its program is found and what its
+agent reports. The rules for callers, inboxes and requests
 live in one place, the same for every harness.
 [Claude Code on ACP](../../adr/0041-claude-code-members-run-over-acp.md)
 

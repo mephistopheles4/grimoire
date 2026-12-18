@@ -2,7 +2,7 @@
 // (docs/spec/brigade-service/03-modules.md): Antigravity, Codex and Claude Code through
 // their adapters (ADR 0041), and the agents the owner names
 // in the settings file. Each runs as a child of the service, in a worktree of its own, and
-// gets and gives one JSON-RPC message a line.
+// gets and gives one JSON-RPC message a line, through the pinned `@agentclientprotocol/sdk` (GRIM-519).
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { Readable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, samePath, SHIM_ONLY, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
@@ -17,6 +18,7 @@ import { adapterInstall, SHIPPED } from './adapters.ts'
 import type { AdapterInstall } from './adapters.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import { isNewer } from './copies.ts'
+import { loadBrigadeDeps } from './deps.ts'
 import { openFiles } from './files.ts'
 import type { Noted } from './files.ts'
 import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './members.ts'
@@ -26,9 +28,8 @@ import type { npmCi } from './npm.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
+import type { AcpHandlerContext, AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
-import { onLines, parse } from './wire.ts'
-import type { Message } from './wire.ts'
 import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
 import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
 
@@ -57,7 +58,7 @@ const STEER_MS = 5000
  */
 const CLAUDE_ADAPTER = '@agentclientprotocol/claude-agent-acp'
 const STEERS_SAFELY = '0.117.0'
-/** The longest line an agent may write, in characters. */
+/** The longest line an agent may write, in bytes. */
 const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
 const NOT_SIGNED_IN = -32000
@@ -67,6 +68,22 @@ const REMOTE_MS = 30000
 const VERSION_MS = 15000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
+
+/** A JSON object as an agent sends it: every field is read as unknown. */
+type Message = Record<string, unknown>
+
+/** The pinned ACP SDK, loaded once, at the first start or resume that needs it. A load that failed is tried again at the next. */
+let sdkLoad: Promise<AcpModule> | undefined
+function acpSdk(): Promise<AcpModule> {
+  sdkLoad ??= loadBrigadeDeps().then(
+    deps => deps.acp,
+    problem => {
+      sdkLoad = undefined
+      throw problem
+    },
+  )
+  return sdkLoad
+}
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
 /** The name the service gives its own server in a member's session, which an agent puts before each of its tools' names. */
 const BRIGADE = 'brigade'
@@ -460,6 +477,8 @@ type Own = {
   allowsCodeTools?: boolean | 'claudeCode'
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
   openMs?: number
+  /** The longest line its agent may write: `MAX_LINE`, but for a test. */
+  maxLine?: number
 }
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
@@ -580,6 +599,8 @@ type Started = {
 }
 
 async function openAgent([program, ...args]: string[], { id, input, alternateModel, resume, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
+  // Before the program runs, so that packages which can't be loaded leave nothing running.
+  const sdk = await acpSdk()
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
   const withErrors = errorsOf(child)
@@ -608,7 +629,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   /** Its program has ended, and what it wrote last may still be read. */
   let isExiting = false
 
-  const agent = talk(child, ended, events, (kind, fields) => {
+  const agent = talk(sdk, child, ended, events, own.maxLine ?? MAX_LINE, (kind, fields) => {
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
     if (kind === SESSION_STATE) idleWordAt = fields.state === 'idle' ? Date.now() : undefined
     else if (SIGNS_OF_WORK.has(kind)) idleWordAt = undefined
@@ -643,7 +664,8 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   async function stop(): Promise<void> {
     isStopped = true
     if (child.pid !== undefined && !(await endsWithin(0))) {
-      if (agent.session) agent.notify('session/cancel', { sessionId: agent.session })
+      // The SDK writes in turn: the cancel goes out before the input ends.
+      if (agent.session) await agent.notify('session/cancel', { sessionId: agent.session })
       child.stdin.end()
       if (!(await endsWithin(END_MS))) {
         await killTree(child.pid)
@@ -684,7 +706,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
   async function cancel(): Promise<void> {
     if (!isInTurn() || !agent.session) return
     const idle = new Promise<void>(done => idled.push(done))
-    agent.notify('session/cancel', { sessionId: agent.session })
+    void agent.notify('session/cancel', { sessionId: agent.session })
     agent.cancelAsks()
     await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
   }
@@ -887,7 +909,7 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
   const capture: Capture = { text: '', isOther: false, held: [] }
   agent.capture = capture
   const prompt = { sessionId: agent.session, prompt: [{ type: 'text', text: `/remote-control ${name}` }] }
-  const answered = agent.ask('session/prompt', prompt, id => (capture.request = id)).then(
+  const answered = agent.ask('session/prompt', prompt).then(
     () => true,
     problem => {
       if (problem instanceof AgentError) events.logged('remote control', problem)
@@ -904,8 +926,7 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
     events.remote(isOn)
     return isOn
   }
-  // Its turn ends at its own answer, whatever is read in the same chunk after it.
-  capture.answered = isAnswer => void finish(isAnswer)
+  // Its turn ends at its own answer: the SDK reads the next message only after the callbacks below have run.
   // An agent that answers a later prompt first runs its turns side by side, so what was held may be that prompt's.
   capture.end = () => void finish(false)
   const settled = answered.then(finish)
@@ -990,9 +1011,10 @@ type Agent = {
   session?: string
   /** Set while a session is being opened again: what the agent replays of it is not news (brigade-service C25). */
   isLoading?: boolean
-  /** Sends a request. `sent` is told its id. */
-  ask(method: string, params: object, sent?: (id: number) => void): Promise<Message>
-  notify(method: string, params: object): void
+  /** Sends a request. It rejects with an `AgentError` for the agent's error answer, and with `AgentEnded` once the program has ended. */
+  ask(method: string, params: object): Promise<Message>
+  /** Sends a notification, and settles once it is written, or could not be. */
+  notify(method: string, params: object): Promise<void>
   /** What the agent writes next is a message of its own. */
   newParagraph(): void
   /** Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the lead (brigade-service C22). */
@@ -1003,12 +1025,8 @@ type Agent = {
   capture?: Capture
 }
 
-/**
- * A turn's updates, held until it is known whose turn it was: its text, whether it had a tool call or usage, and each
- * update's effect. `request` is the id of the prompt whose turn it is, and `answered` is told, as its answer is read,
- * whether it was one: the lines after it are another turn's.
- */
-type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () => void; request?: number; answered?: (isAnswer: boolean) => void }
+/** A turn's updates, held until it is known whose turn it was: its text, whether it had a tool call or usage, and each update's effect. */
+type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () => void }
 
 /** The updates that change the session's mode or settings, which a capture does not hold. */
 const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update'])
@@ -1051,94 +1069,122 @@ function codeToolRule(kind: Own['allowsCodeTools']): CodeToolRule {
   return () => false
 }
 
-function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, heard: Heard, allows: CodeToolRule = () => false): Agent {
-  const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream; stderr: NodeJS.ReadableStream }
-  const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
+/**
+ * The agent's error answer, as it gave it. An answer the SDK could not take as JSON-RPC, such as one whose code is no
+ * number, comes as the SDK's own invalid request with that answer as its data: its own error is read from there.
+ */
+function agentError({ code, message, data }: { code: number; message: string; data?: unknown }): AgentError {
+  const given = object(data)
+  if (code !== -32600 || !Object.hasOwn(given, 'error')) return new AgentError(code, message)
+  const { code: its, message: text } = object(given.error)
+  return new AgentError(numberOf(its), words(text))
+}
+
+/** The answer to a permission request that nobody will answer now. */
+const CANCELLED = { outcome: { outcome: 'cancelled' } }
+const selected = (optionId: unknown) => ({ outcome: { outcome: 'selected', optionId } })
+/** The SDK's code for a request its sender withdrew with `$/cancel_request`. */
+const REQUEST_CANCELLED = -32800
+/** How the SDK's answer to a message it could not take at all begins: an invalid request, with no id to answer. */
+const UNTAKEN = /^\{"jsonrpc":"2\.0","id":null,"error":\{"code":-32600[,}]/
+const UNTAKEN_HEAD = 64
+const head = new TextDecoder()
+
+function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, allows: CodeToolRule = () => false): Agent {
+  const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
-  /** The permission requests not answered yet, by their JSON-RPC id, which the agent's `$/cancel_request` names. */
-  const held = new Map<unknown, Ask>()
-  let asked = 0
+  /** The permission requests not answered yet, each with what settles its answer. */
+  const held = new Map<Ask, (answer: Message) => void>()
   let isGap = false
   let hasSaid = false
 
-  const write = (message: object) => stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
-  stdin.on('error', () => {})
-
-  const agent: Agent = {
-    ask: (method, params, sent) =>
-      new Promise((resolve, reject) => {
-        open.set(++asked, { resolve, reject })
-        sent?.(asked)
-        write({ id: asked, method, params })
-      }),
-    notify: (method, params) => write({ method, params }),
-    newParagraph: () => (isGap = hasSaid),
-    cancelAsks() {
-      for (const [id, ask] of [...held]) {
-        held.delete(id)
-        write({ id, result: { outcome: { outcome: 'cancelled' } } })
-        events.withdrawn(ask)
-      }
-    },
-    // A program the agent left behind may hold its output open.
-    drained: Promise.race([Promise.all([stdout, stderr].map(output => new Promise(resolve => output.on('close', resolve)))), ended.then(() => sleep(1000, undefined, { ref: false }))]),
-  }
-
-  void ended.then(async how => {
-    await agent.drained
-    for (const { reject } of open.values()) reject(how)
-    open.clear()
-  })
-
-  // An agent that writes what cannot be read is ended, so that it does not end the service.
+  // An agent that writes what cannot be read, or what its handling cannot take, is ended, so that it does not end the service.
   let isBroken = false
   const broken = () => {
     if (!isBroken) void killTree(child.pid as number)
     isBroken = true
   }
-  const onLine = (line: string) => {
-    if (isBroken) return
-    try {
-      take(line)
-    } catch {
-      broken()
-    }
-  }
-  onLines(stdout, onLine, { max: MAX_LINE, over: broken })
 
-  function take(line: string): void {
-    const message = parse(line)
-    if (!message) return
-    const { id, method, result, error } = message
-    if (typeof method !== 'string') {
-      const answered = open.get(id)
-      open.delete(id)
-      // Before the next line is read, which may already be a later prompt's turn: its promise settles only after.
-      const { capture } = agent
-      if (capture && capture.request === id) capture.answered?.(error === undefined)
-      if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code), words(object(error).message)))
-      else answered?.resolve(object(result))
-    } else if (method === 'session/update') {
-      if (!agent.isLoading) update(object(message.params))
-    } else if (method === 'session/request_permission' && id !== undefined) {
-      // Nobody asked for what a replay would ask.
-      if (agent.isLoading) write({ id, result: { outcome: { outcome: 'cancelled' } } })
-      else permission(id, object(message.params))
-    } else if (method === '$/cancel_request' && id === undefined) {
-      // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (brigade-service C27).
-      const { requestId } = object(message.params)
-      const ask = held.get(requestId)
-      held.delete(requestId)
-      if (ask) events.withdrawn(ask)
-    } else if (method === '_claude/sdkMessage') {
-      const { sessionId, message: told } = object(message.params)
-      const { subtype, state } = object(told)
-      if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
-    } else if (id !== undefined) {
-      write({ id, error: { code: -32601, message: 'The Brigade service offers no such method.' } })
+  // What a program that has ended can no longer read is dropped: its end is the news, not the write.
+  stdin.on('error', () => {})
+  const output = new WritableStream<Uint8Array>({
+    write(chunk) {
+      // The SDK's own answer to a message it could not take as JSON-RPC at all, such as one nested too deep to check.
+      // A line that is no JSON gets its -32700 and is read past, as it was before.
+      if (UNTAKEN.test(head.decode(chunk.subarray(0, UNTAKEN_HEAD)))) broken()
+      stdin.write(chunk)
+    },
+  })
+  const input = Readable.toWeb(stdout) as ReadableStream<Uint8Array>
+  const guarded =
+    <T>(handle: (context: AcpHandlerContext) => T) =>
+    (context: AcpHandlerContext): T | undefined => {
+      if (isBroken) return undefined
+      try {
+        return handle(context)
+      } catch (problem) {
+        broken()
+        throw problem
+      }
     }
+
+  const app = sdk
+    .client({ name: SERVER_NAME })
+    .onNotification(
+      'session/update',
+      guarded(({ params }) => {
+        if (!agent.isLoading) update(object(params))
+      }),
+    )
+    // Nobody asked for what a replay would ask.
+    .onRequest(
+      'session/request_permission',
+      guarded(({ params, signal }) => (agent.isLoading ? CANCELLED : permission(object(params), signal))),
+    )
+    .onNotification(
+      '*',
+      guarded(({ method, params }) => {
+        if (method !== '_claude/sdkMessage') return
+        const { sessionId, message: told } = object(params)
+        const { subtype, state } = object(told)
+        if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
+      }),
+    )
+  const connection = app.connect(sdk.ndJsonStream(output, input, { maxMessageBytes: maxLine }))
+
+  const agent: Agent = {
+    ask: (method, params) =>
+      connection.agent.request(method, params).then(object, async problem => {
+        if (problem instanceof sdk.RequestError) throw agentError(problem)
+        // The connection ended with the program: that is what the request is told, once all it wrote is read.
+        await agent.drained
+        throw await ended
+      }),
+    notify: (method, params) => connection.agent.notify(method, params).catch(() => {}),
+    newParagraph: () => (isGap = hasSaid),
+    cancelAsks() {
+      for (const [ask, settle] of [...held]) {
+        held.delete(ask)
+        settle(CANCELLED)
+        events.withdrawn(ask)
+      }
+    },
+    // The SDK closes the connection once it has handled every message the agent wrote. A program the agent left behind may hold its output open.
+    drained: Promise.race([Promise.all([connection.closed, new Promise(resolve => stderr.on('close', resolve))]), ended.then(() => sleep(1000, undefined, { ref: false }))]),
   }
+
+  // What is still open once the program has ended is never answered.
+  void ended.then(async how => {
+    await agent.drained
+    connection.close(how)
+  })
+
+  // A line over the limit ends the connection, and so the agent.
+  void connection.closed.then(() => {
+    const why = connection.signal.reason
+    if (why instanceof Error && why.name === 'MessageTooLargeError') broken()
+  })
 
   function update({ sessionId, update: given }: Message): void {
     const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)
@@ -1190,40 +1236,49 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
     }
   }
 
-  function permission(id: unknown, params: Message): void {
+  function permission(params: Message, signal: AbortSignal): Message | Promise<Message> {
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
     // brigade-service C31: a member code tool, named in the request itself, never in a call told of before, is allowed once.
     const once = options.find(option => option.kind === 'allow_once')
-    if (allows(given) && once) {
-      write({ id, result: { outcome: { outcome: 'selected', optionId: once.optionId } } })
-      return
-    }
-    const ask: Ask = {
-      kind: words(kind) || 'other',
-      title: words(title),
-      input: JSON.stringify({ rawInput, locations, content }, null, 2),
-      options: options.map(option => words(option.name)),
-      // A deny always lands (brigade-service C26): reject once, else
-      // reject always, else the turn is cancelled. An allow is once, never always.
-      answer(allow) {
-        // The agent cancelled it: nothing waits on an answer.
-        if (held.get(id) !== ask) return false
-        const kinds = allow ? ['allow_once'] : ['reject_once', 'reject_always']
-        const option = kinds.map(kind => options.find(option => option.kind === kind)).find(Boolean)
-        if (option) write({ id, result: { outcome: { outcome: 'selected', optionId: option.optionId } } })
-        else if (!allow) {
-          if (agent.session) agent.notify('session/cancel', { sessionId: agent.session })
-          write({ id, result: { outcome: { outcome: 'cancelled' } } })
-        }
-        const isAnswered = option !== undefined || !allow
-        if (isAnswered) held.delete(id)
-        return isAnswered
-      },
-    }
-    held.set(id, ask)
-    events.asks(ask)
+    if (allows(given) && once) return selected(once.optionId)
+    return new Promise(settle => {
+      const ask: Ask = {
+        kind: words(kind) || 'other',
+        title: words(title),
+        input: JSON.stringify({ rawInput, locations, content }, null, 2),
+        options: options.map(option => words(option.name)),
+        // A deny always lands (brigade-service C26): reject once, else
+        // reject always, else the turn is cancelled. An allow is once, never always.
+        answer(allow) {
+          // The agent cancelled it: nothing waits on an answer.
+          if (!held.has(ask)) return false
+          const kinds = allow ? ['allow_once'] : ['reject_once', 'reject_always']
+          const option = kinds.map(kind => options.find(option => option.kind === kind)).find(Boolean)
+          if (option) settle(selected(option.optionId))
+          else if (!allow) {
+            if (agent.session) void agent.notify('session/cancel', { sessionId: agent.session })
+            settle(CANCELLED)
+          }
+          const isAnswered = option !== undefined || !allow
+          if (isAnswered) held.delete(ask)
+          return isAnswered
+        },
+      }
+      held.set(ask, settle)
+      // The agent no longer waits on it: its turn was cancelled, or it was answered elsewhere (brigade-service C27).
+      // The connection's end aborts it too, and that is no withdrawal.
+      signal.addEventListener(
+        'abort',
+        () => {
+          const why = signal.reason as { code?: unknown } | undefined
+          if (why?.code === REQUEST_CANCELLED && held.delete(ask)) events.withdrawn(ask)
+        },
+        { once: true },
+      )
+      events.asks(ask)
+    })
   }
 
   return agent

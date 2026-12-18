@@ -840,6 +840,21 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   }
 });
 
+test('GRIM-519: an agent that writes a line over the limit is ended, and the service runs on', LIMIT, async () => {
+  await serve(new Map([['fake', acpAdapter(command(), { maxLine: 64 * 1024 })]]));
+  const lead = await connect(at, { folder });
+  plan({});
+  await run(lead, { name: 'long' });
+  await becomes('idle', 'long');
+  await lead.call('send', { member: 'long', message: `long ${128 * 1024}` });
+  await becomes('failed', 'long');
+  assert.equal(recordOf('long').reason, 'ended');
+  assert.ok(!JSON.stringify(records()).includes('x'.repeat(1024)), 'none of the line is kept');
+  // The service runs on: another member starts and goes idle.
+  await run(lead, { name: 'after' });
+  await becomes('idle', 'after');
+});
+
 test('S8: an agent gets its own id, and none of the variables or the git settings of the session that started the service', LIMIT, async t => {
   const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
