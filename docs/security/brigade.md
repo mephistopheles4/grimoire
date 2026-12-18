@@ -405,6 +405,13 @@ The voice server, `brigade/voice/main.ts` ([ADR 0028](../adr/0028-incantation-fo
   - **What it runs:** on macOS `/usr/sbin/scutil`, by its full path, with no shell, a fixed environment and a limit of 2 seconds; on Linux nothing, only files in `/proc` and `/sys`. It sends no packet to find the router and changes no firewall.
 - **The pop-out** ([ADR 0030](../adr/0030-incantation-uses-browser-echo-cancellation.md), incantation C28). The app's page holds no mic, in either app, and connects to nothing on `127.0.0.1`: it says so in one line, and its **Open in your browser** calls `voice_popout`, a page tool that needs the starter's key and voice on in that chat. The voice server then serves the browser page itself, with `web.ts` and the service's `makeOpener`, and gives the link to the opener alone. That page gets the PC's view, the room's popup with the join code, and the page's mic under browser.ts's gates, sharing the voice's one connection to the listener's pipe with the room; never `voice_next`'s queue, `voice_sent`, the Codex sentence or a lost line. It opens on the kept page port only while its room holds the lock, and it lasts one voice: voice ending closes its page and its port, and the next voice needs a new press. In the app's popup the join address shows alone, with no QR code, join code or Copy. The page reads whether the room is open from `voice_view`'s `multiplayer`, and asks `voice_multiplayer` only while its popup is open.
 
+The page-app browser command uses `open_voice` with `browser: true` and the
+chat from the app's metadata (incantation C82). It can open the local page
+while idle. Starting voice retires that idle page, and starting the mic still
+takes a press in the app pane. The browser opener alone gets the sign-in URL.
+The tool result carries only status or a fixed refusal. Phone commands point
+the owner to the existing page controls.
+
 | Who | Feed a line as the owner | Speak aloud | Open the mic |
 | --- | --- | --- | --- |
 | The chat's own model, misled or not | No tool takes or gives heard text, and the page's tools are refused to it by the app and by the server | Yes, while voice is on in its chat | Not with this server. A model that may run commands can start the listener itself, and gets what that hears as a command's output. It can also undo a mute, and then what is heard goes into the voice chat as the owner's words. Accepted by the owner, 2026-12-04 |

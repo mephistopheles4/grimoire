@@ -158,7 +158,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   let phoneAt: PipeAt | undefined
   /** This voice's one connection to that pipe, which the room and the pop-out page's mic share; made at the first need. */
   let sound: SharedSound | undefined
-  /** The chat whose starter page asked for the pop-out: the page answers for that chat's voice alone. */
+  /** The chat that asked to open the browser: the page answers for that chat's voice alone. */
   let popChat: string | undefined
   /** The pop-out page's one web server, made at the first press. */
   let web: Web | undefined
@@ -173,7 +173,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
 
   /**
    * Closes the room, the pipe's connection and the pop-out page: voice stopping, the listener ending, or this server
-   * ending (S4.2). A pop-out lasts one voice: the next one needs a new press on its starter page (S4.4).
+   * ending (S4.2). The next voice needs a fresh browser open (S4.4).
    */
   function closeRoom(): Promise<void> {
     // After the answer under way has gone: the pop-out's own Stop ends voice, and its answer is still to be sent.
@@ -231,9 +231,12 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
 
   /** The web server of the pop-out page, made at the first press in each voice. Its link goes to the opener alone. */
   function webNow(): Web {
-    web ??= openWeb({
+    if (web) return web
+    const openedWeb: Web = openWeb({
       page: browserVoicePage(),
-      answer: (body, caller) => answerPopout(body, caller),
+      answer: (body, caller) => web === openedWeb
+        ? answerPopout(body, caller)
+        : Promise.resolve({ refused: REFUSED.popoutOver }),
       opener: openerGiven ?? makeOpener({ folder: home }),
       // Fixed words alone: an opener's error holds the link in its arguments (S4.2).
       failed: what => failed(`pop-out: ${what === 'browser' ? 'the browser did not open' : 'a call failed'}`),
@@ -243,7 +246,8 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
       // With no ticket given in this voice, the socket meets a page sound with no pipe, which refuses it.
       upgrade: (request, socket, caller) => (pageSound ?? openPageSound({})).upgrade(request, socket, caller),
     })
-    return web
+    web = openedWeb
+    return openedWeb
   }
 
   /** The voice the pop-out page shows and switches: the one of the chat that opened it, while it lasts. */
@@ -255,11 +259,15 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   }
 
   /** The page's `voice_popout`, from the starter page while voice is on: the browser opens on a new link, and the page gets no link. */
-  async function popOut(chat: string): Promise<Given> {
-    if (!voice?.isOn()) return refused(REFUSED.popoutOff)
+  async function popOut(chat: string, fromCommand = false): Promise<Given> {
+    const isOn = voice?.isOn() === true
+    if (!fromCommand && !isOn) return refused(REFUSED.popoutOff)
+    if (voice?.isActive() ? voice.chat !== chat : Boolean(readMic())) return refused(REFUSED.browserElsewhere)
     popChat = chat
     const opened = await webNow().open('')
-    return opened === 'opened' ? done({ said: POPPED_OUT }) : refused(REFUSED.popoutFailed)
+    if (opened !== 'opened') return refused(fromCommand ? REFUSED.browserFailed : REFUSED.popoutFailed)
+    if (!fromCommand) return done({ said: POPPED_OUT })
+    return { text: isOn ? POPPED_OUT : OPENED.browserIdle }
   }
 
   /** The pop-out page's view (S4.4): the PC's view, as browser.ts answers this computer's page. Never the sentence, nor a line taken from the queue to the chat. */
@@ -354,6 +362,11 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   async function openVoice(app: Host, args: Args, meta: unknown): Promise<Given> {
     const from = senderOf(app, meta)
     if (from.by === 'helper') return refused(REFUSED.helper)
+    if (args.browser === true) {
+      if (from.by !== 'model') return refused(REFUSED.form)
+      if (args.setup === true) return refused(REFUSED.input)
+      return popOut(from.chat, true)
+    }
     // The app calls it too, when the owner opens the page by hand.
     if (from.by !== 'model') return { text: OPENED.byHand }
     if (args.setup !== undefined && typeof args.setup !== 'boolean') return refused(REFUSED.input)

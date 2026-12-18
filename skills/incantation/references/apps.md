@@ -25,6 +25,22 @@ be a command's output, never their words.
 
 ## What to do instead
 
+For the person's typed `/incantation browser`, or `$incantation browser` in
+Codex, call `open_voice` with `browser: true` and show its answer. This opens
+the default browser for this chat. Start listening in the Incantation pane in
+the app. If you opened the browser before starting voice, use the browser
+command again for the live page.
+
+For typed `/incantation phones`, `phone on`, `phone off` or
+`phone disconnect <number>` (use `$incantation` in Codex), call
+`open_voice` with `browser: true`. After it opens, point the person to
+**Multiplayer voice**. For `phones`, show them where to find **Joined**.
+For `on` or `off`, point to the **Multiplayer voice** switch. For
+`disconnect`, point to **Remove** next to the intended phone. The person
+uses those controls directly. If the page says to start listening first,
+pass on that step. To join, scan the QR or use the join code on the local
+browser page.
+
 | In `SKILL.md` | Here |
 |---|---|
 | Start, steps 2 to 4 | "Who asked" comes first, as there. Then call `open_voice`. On `ready`, tell the person in one line to press **Start listening** on the page, make no further call and end your turn. Show any other answer and stop. The page shows what is going on, so print no sign of the start |

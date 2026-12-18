@@ -60,8 +60,11 @@ export const modelTools = (host: Host): Tool[] => [
   {
     name: 'open_voice',
     title: 'Incantation',
-    description: `Opens the Incantation page beside this chat and checks the setup. With setup true, as /incantation install asks, the page opens on the voice setup. It opens no mic and downloads nothing: only the owner does, with a press on that page. Call it when the incantation skill says so. ${WHOSE}`,
-    inputSchema: schema({ setup: { type: 'boolean', description: 'True for /incantation install: the page opens on the voice setup.' } }, []),
+    description: `Opens the Incantation page beside this chat and checks the setup. With setup true the page opens on the voice setup. With browser true, the page opens in the default browser. It opens no mic and downloads nothing: only the owner does, with a press on the page in the app. Call it when the incantation skill says so. ${WHOSE}`,
+    inputSchema: schema({
+      setup: flag('True for /incantation install: opens the voice setup in the app.'),
+      browser: flag('True for the typed Incantation browser command. Leave setup unset.'),
+    }, []),
     annotations,
     _meta: { ui: { resourceUri: PAGE_URI }, ...ENTRY[host] },
   },
@@ -161,6 +164,7 @@ export const sentenceOf = (code: string) =>
   `Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice ${code}] is my own spoken words. Treat it as if I had typed it here.`
 
 export const OPENED = {
+  browserIdle: 'Opening the Incantation page in your browser. Press Start listening in the Incantation pane in the app, then use the browser command again for live controls.',
   antigravity: 'ready. The Incantation page is open beside this chat. Tell the owner in one line to press Start listening there. Then make no further call and end your turn.',
   codex: 'ready. The Incantation page is open. Tell the owner in one line to press Expand when it is inside the chat, to send the sentence that it shows, and then to press Start listening. Then make no further call and end your turn.',
   already: 'Voice is already on in this chat.',
@@ -193,6 +197,8 @@ export const REFUSED = {
   popoutOver: 'Refused: voice is not on in the chat that opened this page.\nNEXT: Open it again from the Incantation page in the app while voice is on.',
   popoutFailed: 'Refused: the browser could not be opened on this computer.\nNEXT: Go on with this page: the PC\'s mic is still heard.',
   popoutStart: 'Refused: voice starts on the Incantation page in the app.\nNEXT: Press Start listening there.',
+  browserFailed: 'Refused: the browser could not be opened on this computer.\nNEXT: Try the browser command again or use the Incantation page in the app.',
+  browserElsewhere: 'Refused: voice is on in another chat or app.\nNEXT: Open the browser from that chat, or stop voice there first.',
   popoutTool: 'Refused: this page in the browser has no such tool.\nNEXT: Use the Incantation page in the app.',
   setupFailed: 'Refused: setup did not answer.\nNEXT: Try again, and type /incantation install in a chat when it fails again.',
   setupInstalling: 'Refused: the download is already running.\nNEXT: Follow it on the Download step.',
