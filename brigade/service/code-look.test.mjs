@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { loadBrigadeDeps } from './deps.ts';
 import { installFakes, plantTypescript } from './fake-language-server.mjs';
 import { openLanguageServers } from './language-servers.ts';
 import { DEFAULTS } from './names.ts';
@@ -167,7 +168,9 @@ test('a kind or a name that is none is refused', async () => {
 
 test("claim 23: a file's problems are there as data, with their first and last places, and code_diagnostics prints the same ones", async () => {
   write({ ...PY, 'tsconfig.json': '{}', 'bad.ts': 'ok\nBAD WORSE BAD LONG HINT\nok', 'bad.py': 'ok\nBAD ok BAD LONG HINT\nok' });
-  const servers = openLanguageServers({ tools: join(at.folder, 'tools'), settings: DEFAULTS, failed: () => {} });
+  // The service has installed its runtime packages there already.
+  const { jsonrpc } = await loadBrigadeDeps({ folder: at.folder });
+  const servers = openLanguageServers({ tools: join(at.folder, 'tools'), settings: DEFAULTS, failed: () => {}, rpc: jsonrpc });
   try {
     const find = async (file, language, own) => (await servers.use({ worktree: repo, root: repo, language, own }, join(repo, file), server => problemsOf(join(repo, file), language, server))).value;
     const one = (from, length, code) => ({ start: { line: 2, column: from }, end: { line: 2, column: from + length }, severity: 'error', code, text: 'This is\nBAD.' });

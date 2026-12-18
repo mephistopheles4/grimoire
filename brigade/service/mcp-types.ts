@@ -200,10 +200,43 @@ export type WsModule = {
 /** The parts of the pinned `@agentclientprotocol/sdk` the service uses, with the types the package ships. */
 export type AcpModule = Pick<typeof Acp, 'client' | 'ndJsonStream' | 'RequestError'>
 
+/** A disposable that `vscode-jsonrpc`'s events hand back. */
+export type JsonRpcDisposable = { dispose(): void }
+
+/** The reader of messages with a length header, on a byte stream. */
+export type JsonRpcReader = {
+  onError(listener: (error: Error) => void): JsonRpcDisposable
+}
+
+export type JsonRpcWriter = object
+
+/** What `vscode-jsonrpc` reads from and writes to. */
+export type JsonRpcConnection = {
+  /** A handler for one method, or with no method a handler for every request no other handler takes. */
+  onRequest(method: string, handler: (params: unknown) => unknown): JsonRpcDisposable
+  onRequest(handler: (method: string, params: unknown) => unknown): JsonRpcDisposable
+  sendRequest(method: string, params: object): Promise<unknown>
+  sendNotification(method: string, params: object): Promise<void>
+  listen(): void
+  dispose(): void
+}
+
+export type JsonRpcResponseError = Error & { code: number; data?: unknown }
+
+export type JsonRpcModule = {
+  createMessageConnection(reader: JsonRpcReader, writer: JsonRpcWriter): JsonRpcConnection
+  StreamMessageReader: new (readable: NodeJS.ReadableStream) => JsonRpcReader
+  StreamMessageWriter: new (writable: NodeJS.WritableStream) => JsonRpcWriter
+  ResponseError: abstract new (...args: never[]) => JsonRpcResponseError
+  /** The codes `vscode-jsonrpc` gives an answer that never came, as when a message could not be written. */
+  ErrorCodes: { MessageWriteError: number }
+}
+
 export type BrigadeDeps = {
   dir: string
   sdk: SdkModule
   extApps: ExtAppsModule
   ws: WsModule
   acp: AcpModule
+  jsonrpc: JsonRpcModule
 }
