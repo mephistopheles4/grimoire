@@ -167,8 +167,8 @@ logged and flagged first, then go on. The owner's words in chat can keep one
 for the owner.
 
 **Merging.** Merge only with checks passed on that exact commit, logged
-first. The owner's approval carries to later heads: never ask for it again
-after a push. The commands are in `references/posting.md`.
+first. The owner's approval carries to later heads. The commands are in
+`references/posting.md`.
 
 ## The decision log
 
