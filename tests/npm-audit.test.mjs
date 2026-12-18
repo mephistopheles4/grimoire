@@ -1,4 +1,4 @@
-// scripts/npm-audit.mjs, the `audit` job's verdict (GRIM-522), fed npm audit
+// scripts/npm-audit.mjs, the `npm-audit` job's verdict (GRIM-522), fed npm audit
 // reports by hand. It never runs npm or reaches the network.
 
 import { test } from 'node:test';

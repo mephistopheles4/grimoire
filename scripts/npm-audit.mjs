@@ -4,7 +4,7 @@
 //   node scripts/npm-audit.mjs
 //
 // Runs `npm audit` over each pinned lockfile and exits 1 on a high or critical
-// advisory that scripts/npm-audit-ignore.json does not name. CI's `audit` job
+// advisory that scripts/npm-audit-ignore.json does not name. CI's `npm-audit` job
 // in check.yml runs it; it asks the npm registry, so the check script does not.
 //
 // The lockfiles carry their own names (`deps-package-lock.json`,

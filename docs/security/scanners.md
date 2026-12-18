@@ -629,7 +629,7 @@ version can disagree with CI.
 
 ## npm audit: the pinned runtime packages
 
-The `audit` job in `check.yml` runs `node scripts/npm-audit.mjs`, which runs
+The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mjs`, which runs
 `npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter
 and `tests/container` (GRIM-522). A high or critical advisory fails the job,
 and the `check` gate with it, in both tiers. A moderate one does not. It runs on

@@ -9,7 +9,7 @@
 # - `windows-service`: the table-of-contents check and the Brigade service's
 #   tests.
 # - `windows-mod`: the Brigade mod's tests.
-# - `audit`: `npm audit` over the pinned runtime lockfiles, in both tiers.
+# - `npm-audit`: `npm audit` over the pinned runtime lockfiles, in both tiers.
 # - `check`: the gate. It runs after the others and passes only when each one
 #   that should have run passed. The ruleset requires `check`, so it is the one
 #   name a pull request waits on, whichever tier ran.
@@ -685,7 +685,7 @@ jobs:
   # another OS would report the same advisories again. It is the one job whose
   # result can turn red with no change to the code: an advisory published today
   # reaches every pull request after.
-  audit:
+  npm-audit:
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -726,7 +726,7 @@ jobs:
   cancelled:
     timeout-minutes: 2
     if: cancelled()
-    needs: [linux, linux-mod, node24, audit, macos, windows-service, windows-mod]
+    needs: [linux, linux-mod, node24, npm-audit, macos, windows-service, windows-mod]
     runs-on: ubuntu-24.04
     steps:
       - run: echo "This run was cancelled."
@@ -735,7 +735,7 @@ jobs:
     timeout-minutes: 5
     name: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)' }}
     if: always()
-    needs: [linux, linux-mod, node24, audit, macos, windows-service, windows-mod, cancelled]
+    needs: [linux, linux-mod, node24, npm-audit, macos, windows-service, windows-mod, cancelled]
     runs-on: ubuntu-24.04
     steps:
       - name: Each job that should have run passed
@@ -749,7 +749,7 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           LINUX_MOD: ${{ needs.linux-mod.result }}
           NODE24: ${{ needs.node24.result }}
-          AUDIT: ${{ needs.audit.result }}
+          NPM_AUDIT: ${{ needs.npm-audit.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS_SERVICE: ${{ needs.windows-service.result }}
           WINDOWS_MOD: ${{ needs.windows-mod.result }}
@@ -757,7 +757,7 @@ jobs:
           if [ "$FULL" = true ]; then tier=full; due=success; else tier=fast; due=skipped; fi
           echo "tier: ${tier}"
           bad=0
-          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=success" "audit=$AUDIT=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due"; do
+          for pair in "linux=$LINUX=success" "linux-mod=$LINUX_MOD=success" "node24=$NODE24=success" "npm-audit=$NPM_AUDIT=success" "macos=$MACOS=$due" "windows-service=$WINDOWS_SERVICE=$due" "windows-mod=$WINDOWS_MOD=$due"; do
             IFS== read -r job got want <<< "$pair"
             if [ "$got" = "$want" ]; then
               echo "ok: ${job} ${got}"
