@@ -365,7 +365,9 @@ The service uses `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`,
 `@agentclientprotocol/sdk`, `vscode-jsonrpc`, and `ws` from a pinned non-manifest lockfile pair in `brigade/deps/` (mirrored
 in `tests/container/` for offline container builds). `deps.ts` checks
 `GRIMOIRE_DEPS_DIR`, else installs atomically with `--ignore-scripts
---omit=optional` into `<data>/deps/<lockSha256_16>/`, and loads modules by
+--omit=optional` into `<data>/deps/<lockSha256_16>/` (a caller that passes
+`canInstall: false`, as the voice server does, only reads that folder and
+refuses when it is missing), and loads modules by
 resolved path so the repository keeps zero root `package.json` and zero bare
 specifiers. `BrigadeTransport` (`wire.ts`) and the pre-dispatch shim in
 `tools.ts` delegate MCP JSON-RPC handling to the SDK `Server` while preserving

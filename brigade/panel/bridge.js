@@ -69,7 +69,7 @@ function connectHost(page) {
         isOver = true;
         done({});
       }, PATIENCE);
-      // The App's own wait is the longest a timer holds: a late answer still comes to `late`.
+      // The App class gets the longest wait a timer allows, so it never gives up first: PATIENCE decides, and an answer after it goes to `late`.
       asking({ timeout: 2 ** 31 - 1 }).then(result => end({ result: result ?? {} }), () => end({ error: true }));
     });
 

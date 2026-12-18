@@ -592,7 +592,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       if (typeof method !== 'string') return undefined
       await connected
       if (id === undefined) {
-        // The SDK aborts the call; its answer is not sent, so whoever waits for it hears nothing, once it has ended.
+        // On notifications/cancelled the SDK aborts the call and sends no answer; once the call ends, its waiter here gets undefined.
         const given = method === 'notifications/cancelled' ? running.get(params.requestId) : undefined
         pipe.onmessage?.(message as JsonRpcMessage)
         if (given) void given.catch(() => {}).finally(() => {

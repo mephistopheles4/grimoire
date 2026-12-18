@@ -21,7 +21,7 @@ process.on('uncaughtException', () => {
 })
 
 /** What the voice server says when the Brigade service has not installed its packages for this version. */
-const NO_DEPS = 'Refused: the voice server found no Brigade packages installed for this version.\nNEXT: Start the Brigade service once (connect any Brigade session); it installs them. Then start voice again.'
+const NO_DEPS = 'Refused: the voice server found no Brigade packages installed for this version.\nNEXT: Open a session with the grimoire plugin in Claude Code, Codex or Antigravity; its Brigade service starts and installs them. Then start voice again.'
 
 // Brigade's pinned packages, the MCP SDK among them, as the Brigade service installed them. The voice server never installs:
 // npm stays out of the process that holds the room's key and sound, and the service stays the one installer.

@@ -134,7 +134,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
   };
   const server = openServer({ deps, isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });
   let last = 0;
-  // A call the app gave up gets no answer (MCP's cancellation): its caller is gone, and this one hears {}. Any other call with none fails the test.
+  // A call the app gave up gets no answer (MCP's cancellation): the app has stopped waiting, and the stand-in hands its own caller {}. Any other call without an answer fails the test.
   const cancelled = new Set();
   const answer = server.answer;
   server.answer = message => {

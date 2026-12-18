@@ -188,7 +188,7 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
     const dir = join(work, `bundle-${name}`);
     mkdirSync(join(dir, 'node_modules', ...BUNDLE, '..'), { recursive: true });
     writeFileSync(join(dir, 'node_modules', ...BUNDLE), text);
-    assert.throws(() => appLibrary(dir), /ext-apps browser build/, name);
+    assert.throws(() => appLibrary(dir), /ext-apps browser build[^\n]*\nNEXT: /, name);
   }
   assert.match(appLibrary(deps.dir), /^const McpApps = \(\(\) => \{\n'use strict';\n[\s\S]*\nreturn \{ App: [\w$]+, PostMessageTransport: [\w$]+ \};\n\}\)\(\);\n$/);
   assert.equal(extApps.RESOURCE_URI_META_KEY, 'ui/resourceUri');

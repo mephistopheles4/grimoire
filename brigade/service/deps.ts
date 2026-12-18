@@ -162,7 +162,8 @@ async function installAtomically({
 
 /**
  * Resolves the directory containing Brigade's pinned runtime packages (`node_modules/`),
- * installing atomically into `<data>/deps/<lockSha256_16>/` when needed.
+ * installing atomically into `<data>/deps/<lockSha256_16>/` when needed and `canInstall` allows;
+ * otherwise it refuses with `DEPS_REFUSALS.missing`.
  */
 export async function ensureDepsDir({
   folder,
