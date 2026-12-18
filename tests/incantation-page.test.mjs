@@ -16,11 +16,14 @@ import { runInNewContext } from 'node:vm';
 import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
-import { browserVoicePage, KEY_MARK, phoneVoicePage, voicePage } from '../brigade/voice/page.ts';
+import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
 import { comes } from '../brigade/service/wait.mjs';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
+
+/** The folder of the pinned packages: the pages' QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 const KEY = 'b'.repeat(32);
 const CHAT = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -28,8 +31,7 @@ const APPS = ['antigravity', 'codex'];
 const DOCKED = { displayMode: 'fullscreen' };
 const SENTENCE = 'Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice k7q2mx] is my own spoken words.';
 const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
-const deps = await loadBrigadeDeps();
-const script = scriptOf(voicePage(VOICE_ROOM, deps.dir));
+const script = scriptOf(voicePage(VOICE_ROOM, DEPS));
 
 const mic = (word = 'listening', voice = 'on') => ({ stamp: 1, word, digits: '012345670123456701234567', voice });
 const on = (more = {}) => ({ state: 'on', mic: mic(), heard: 'rename the file', said: ['Hi. I am listening.'], missed: [], notices: [], ...more });
@@ -151,7 +153,7 @@ test('claim 16: in Codex the voice page sends and the Brigade page never does', 
   };
   const tools = { panel_snapshot: () => snapshot, panel_set_autonomy: ({ level }) => ({ level, setAt: 0, previousLevel: 2 }) };
   // With what the service writes into the page's own template, so a template that did not name the app would fail here.
-  const page = panelPage(deps.dir).replace(HOST_MARK, 'codex');
+  const page = panelPage(DEPS).replace(HOST_MARK, 'codex');
   const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
   const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
   await brigade.press('tide-tables');
@@ -599,14 +601,14 @@ async function openInBrowser(view, options = {}) {
     },
   });
   const data = { 'page-key': '' };
-  const opened = await openDocument({ script: scriptOf(browserVoicePage().html), roots: ['page', 'live', 'creature'], data, tools: {}, around, ...options });
+  const opened = await openDocument({ script: scriptOf(browserVoicePage(DEPS).html), roots: ['page', 'live', 'creature'], data, tools: {}, around, ...options });
   return { ...opened, server };
 }
 const listening = (more = {}) => on({ heard: '', ...more });
 
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());
-  assert.match(browserVoicePage().html, /<canvas id="creature"/, 'brigade/voice/DESIGN.md: the creature has its canvas here too');
+  assert.match(browserVoicePage(DEPS).html, /<canvas id="creature"/, 'brigade/voice/DESIGN.md: the creature has its canvas here too');
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.');
   server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
   await passed(500);
@@ -910,7 +912,7 @@ async function runInChrome(html, steps, flags) {
 
 test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its policy, draws each state and sends the server\'s line', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage(VOICE_ROOM, deps.dir));
+  const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage(VOICE_ROOM, DEPS));
   const probed = assemblePage(style, CLOCK + script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
   const run = (html, steps) => runInChrome(html, steps, ['--disable-gpu']);
   const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
@@ -944,7 +946,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
 
 test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voice on has one scroll, the lines\'', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage().html);
+  const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage(DEPS).html);
   const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
   // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
   // GRIM-276: with the QR code open the bar is taller, and on a short phone the page still has one scroll.
@@ -997,7 +999,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(toggle.getAttribute('aria-checked'), 'true');
   const code = pop.all().find(node => node.tag === 'svg');
   assert.equal(code.getAttribute('viewBox'), '0 0 37 37', 'version 3, with its quiet zone');
-  const qr = new Function(`${readFileSync(new URL('../brigade/voice/qr.js', import.meta.url), 'utf8')}; return { qrModules, qrPath };`)();
+  const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/', 'S10: Copy puts the address alone in the clipboard, which can be synced off this computer');
@@ -1087,16 +1089,16 @@ test('M9: where the room holds to one network the popup warns before the press, 
 });
 
 test('S4.1: a phone\'s page has no QR button and no multiplayer at all, nor the app\'s page while the voice server hosts no room', async () => {
-  assert.doesNotMatch(scriptOf(voicePage(false, deps.dir)), /function createMultiplayer|voice_multiplayer/);
-  assert.doesNotMatch(phoneVoicePage().html, /function createMultiplayer|voice_multiplayer/);
-  const { find } = await openPage(on(), { script: scriptOf(voicePage(false, deps.dir)) });
+  assert.doesNotMatch(scriptOf(voicePage(false, DEPS)), /function createMultiplayer|voice_multiplayer/);
+  assert.doesNotMatch(phoneVoicePage(DEPS).html, /function createMultiplayer|voice_multiplayer/);
+  const { find } = await openPage(on(), { script: scriptOf(voicePage(false, DEPS)) });
   assert.equal(find('Multiplayer voice'), undefined);
 });
 
 // --- the app's page of Codex and Antigravity (docs/spec/incantation/03-modules.md) ---
 
 test('the app\'s page is assembled with the QR, the popup and their style, and without the page\'s mic', () => {
-  const html = voicePage(true, deps.dir);
+  const html = voicePage(true, DEPS);
   assert.match(scriptOf(html), /function createMultiplayer/);
   assert.match(scriptOf(html), /function qrModules/);
   assert.match(html.split('<style>')[1], /\.joined h3/, 'multiplayer.css, which page.css does not hold');
@@ -1159,7 +1161,7 @@ async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
       return { status: 200, ok: true, json: async () => given };
     },
   });
-  const opened = await openDocument({ script: scriptOf(phoneVoicePage().html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
+  const opened = await openDocument({ script: scriptOf(phoneVoicePage(DEPS).html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
   const form = opened.page.body.all().find(node => node.tag === 'form');
   const field = id => opened.page.getElementById(id);
   const submit = async () => {
@@ -1205,7 +1207,7 @@ test('GRIM-276, S6.1: a joined phone shares the room: Share this room shows the 
   assert.deepEqual(sent.filter(one => one.body?.tool === 'phone_share').map(one => one.path), ['/call']);
   assert.equal(panel.getAttribute('hidden'), null);
   assert.equal(button.getAttribute('aria-expanded'), 'true');
-  const qr = new Function(`${readFileSync(new URL('../brigade/voice/qr.js', import.meta.url), 'utf8')}; return { qrModules, qrPath };`)();
+  const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
   const picture = panel.all().find(node => node.tag === 'svg');
   assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')), 'the QR code carries this address and the code after #');
   assert.match(panel.textContent, /Code WXYZ-2345/);
@@ -1345,7 +1347,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
       return { status: 200, ok: true, json: async () => given };
     },
   });
-  const opened = await openDocument({ script: scriptOf(phoneVoicePage().html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
+  const opened = await openDocument({ script: scriptOf(phoneVoicePage(DEPS).html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
   await settle();
   const button = label => opened.page.body.all().find(node => node.tag === 'button' && node.textContent === label && !node.closest('[hidden]'));
   const click = async label => {
@@ -1372,7 +1374,7 @@ function worklet(rate) {
   const scope = { sampleRate: rate };
   scope.AudioWorkletProcessor = class { constructor() { this.port = { postMessage: data => posted.push(new Int16Array(data)) }; } };
   scope.registerProcessor = (name, made) => Object.assign(scope, { name, made });
-  runInNewContext(phoneVoicePage().worklet, scope);
+  runInNewContext(phoneVoicePage(DEPS).worklet, scope);
   return { processor: new scope.made(), posted, name: scope.name };
 }
 
@@ -2459,7 +2461,7 @@ test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wi
 });
 
 test('GRIM-429 claim 12: a phone\'s page never shows the Debug mode switch, nor can it set debugTrace', () => {
-  const { html } = phoneVoicePage();
+  const { html } = phoneVoicePage(DEPS);
   assert.doesNotMatch(html, /function createWispSettings|wisp-debug|debugTrace/);
 });
 

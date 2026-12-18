@@ -23,6 +23,10 @@ import { COOKIE, HOST_LOCK, openPhoneAccess } from './phone.ts';
 import { startService } from './service.ts';
 import { connect } from './stand-in.mjs';
 import { comes, passing, shortTmp, until } from './wait.mjs';
+import { loadBrigadeDeps } from './deps.ts';
+
+/** The folder of the pinned packages: the phone page's QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gpp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -616,6 +620,7 @@ async function voiceRoom(phone = {}) {
   const folder = folderNow();
   const held = { network: at(HOME), failed: [] };
   const room = openRoom({
+    depsDir: DEPS,
     home: folder, folder, port: await freePort(), at: () => undefined, voice: () => ({ isOn: () => true, view: () => ({}) }), chatName: () => 'Wisp', changed: () => {}, failed: line => held.failed.push(line),
     phone: { readNetwork: async () => held.network, interfaces: () => 'a', newCode: () => CODE, ...phone },
   });

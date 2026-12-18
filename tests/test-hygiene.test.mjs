@@ -365,7 +365,6 @@ const READS_SOURCE = {
   'brigade/service/panel.test.mjs': { 'brigade/register.tsx': TWO_COPIES },
   'brigade/voice/browser.test.mjs': { 'brigade/voice/page-mic.js': RUN },
   'brigade/voice/popover-fit.test.mjs': { 'brigade/voice/wisp-settings.js': RUN },
-  'brigade/voice/qr.test.mjs': { 'brigade/voice/qr.js': RUN },
   'brigade/voice/wizard.test.mjs': {
     'brigade/panel/draw.js': RUN,
     'brigade/voice/wizard.js': RUN,
@@ -402,7 +401,6 @@ const READS_SOURCE = {
     'skills/head-chef/references/roster.md': DOCUMENT,
     'skills/head-chef/references/starting.md': DOCUMENT,
   },
-  'tests/incantation-page.test.mjs': { 'brigade/voice/qr.js': RUN },
   'tests/incantation-skill.test.mjs': {
     'skills/incantation/SKILL.md': DOCUMENT,
     // GRIM-429 S6.2a, the spec the owner approved on 2026-12-11: a test holds BACKCHANNELS and this paragraph to the same words;

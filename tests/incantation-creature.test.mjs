@@ -10,7 +10,10 @@ import { voicePage } from '../brigade/voice/page.ts';
 import { VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
-const script = voicePage(VOICE_ROOM, (await loadBrigadeDeps()).dir).split('<script>')[1].split('</script>')[0];
+/** The folder of the pinned packages: the pages' QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
+
+const script = voicePage(VOICE_ROOM, DEPS).split('<script>')[1].split('</script>')[0];
 const STATES = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted'];
 /** The softest text and the ground, as the page itself has them by day. */
 const LIGHT = [[57, 69, 65], [251, 252, 251]];

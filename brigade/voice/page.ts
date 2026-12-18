@@ -1,15 +1,22 @@
 // The voice page as one document (docs/spec/incantation/03-modules.md): this folder's files,
 // with what it shares with the Brigade panel.
 
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assembleBrowserPage, assemblePage, browserScript, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
 import { appLibrary } from '../panel/app-library.ts'
-import { VOICE_ROOM } from './tools.ts'
 
 const read = (name: string) => readPart(import.meta.dirname, name)
 
 /** Where each reading of the page gets an id of its own, so that the server knows which page started voice. */
 export const KEY_MARK = '{{key}}'
+
+/**
+ * The QR code's script: the pinned qrcode-generator's browser file, from the folder of the pinned packages (../service/deps.ts),
+ * then ./qr.js, which draws with it. Read at each build, as the page's own files are.
+ */
+export const qrLibrary = (depsDir: string) =>
+  `${readFileSync(join(depsDir, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js'), 'utf8').replaceAll('\r\n', '\n')}\n${read('qr.js')}`
 
 /** The creature, and then what the page does with it. */
 const script = () => read('creature.js') + read('page.js')
@@ -22,7 +29,7 @@ const script = () => read('creature.js') + read('page.js')
 export const voicePage = (hasRoom: boolean, depsDir: string) =>
   assemblePage(
     sharedStyle() + read('page.css') + read('wisp-settings.css') + read('wizard.css') + (hasRoom ? read('multiplayer.css') : ''),
-    appLibrary(depsDir) + sharedScript() + (hasRoom ? read('qr.js') + read('multiplayer.js') : '') + read('wisp-settings.js') + read('wizard.js') + script(),
+    appLibrary(depsDir) + sharedScript() + (hasRoom ? qrLibrary(depsDir) + read('multiplayer.js') : '') + read('wisp-settings.js') + read('wizard.js') + script(),
     read('page.html'),
   )
 
@@ -30,18 +37,18 @@ export const voicePage = (hasRoom: boolean, depsDir: string) =>
  * The same page for a browser, for a Claude Code chat (incantation C27), and the policy that goes with it.
  * It holds the mic itself while voice is on (incantation C28), with the phone's mic and speaker and its worklet at /worklet.js.
  */
-export const browserVoicePage = () => ({
+export const browserVoicePage = (depsDir: string) => ({
   ...assembleBrowserPage(
     sharedStyle() + read('page.css') + read('wisp-settings.css') + read('wizard.css') + read('multiplayer.css'),
-    browserScript() + read('qr.js') + read('multiplayer.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + script(),
+    browserScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + script(),
     read('browser.html'),
   ),
   worklet: read('worklet.js'),
 })
 
 /** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */
-export const phoneVoicePage = () => ({
-  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), read('qr.js') + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
+export const phoneVoicePage = (depsDir: string) => ({
+  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), qrLibrary(depsDir) + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
   /** The phone's mic, at /worklet.js (S8.1). */
   worklet: read('worklet.js'),
 })

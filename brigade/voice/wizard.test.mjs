@@ -9,6 +9,9 @@ import { voicePage, browserVoicePage, phoneVoicePage } from './page.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
 import { REFUSED, VOICE_ROOM } from './tools.ts';
 
+/** The folder of the pinned packages: the pages' QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
+
 const here = import.meta.dirname;
 const source = readFileSync(join(here, 'wizard.js'), 'utf8');
 // The installer's hosts, read as text: a test here imports nothing outside brigade/ (scripts/check.mjs, rule 6b).
@@ -209,8 +212,8 @@ test('incantation C58: no word of the wizard names a host, a limit for a time, o
   const setupRefusals = Object.entries(REFUSED).filter(([key]) => key.startsWith('setup')).map(([, line]) => line);
   assert.ok(setupRefusals.length >= 3, 'the server\'s setup refusals are read');
   for (const line of setupRefusals) keepsTheRules(line);
-  for (const page of [voicePage(VOICE_ROOM, (await loadBrigadeDeps()).dir), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
-  assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
+  for (const page of [voicePage(VOICE_ROOM, DEPS), browserVoicePage(DEPS).html ?? JSON.stringify(browserVoicePage(DEPS))]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
+  assert.ok(!JSON.stringify(phoneVoicePage(DEPS)).includes('function createSetupWizard('), "a phone's page has no wizard");
 });
 
 test('GRIM-386: the mic says it is opening until the capture is live, then its steps rise at once and fall slowly, frame by frame, and its word holds', async () => {

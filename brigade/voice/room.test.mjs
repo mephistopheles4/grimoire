@@ -14,6 +14,10 @@ import { HOST_LOCK, openHostLock } from '../service/phone.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
 import { until } from '../service/wait.mjs';
 import { openRoom } from './room.ts';
+import { loadBrigadeDeps } from '../service/deps.ts';
+
+/** The folder of the pinned packages: the phone page's QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -51,6 +55,7 @@ async function room({ voice = voiceOf(), load, pid = 777, alive = () => true } =
   const told = { changed: [], failed: [] };
   let isVoiceOn = true;
   const made = openRoom({
+    depsDir: DEPS,
     home, folder, port,
     at: () => undefined,
     voice: () => ({ isOn: () => voice.isOn() && isVoiceOn, view: voice.view }),
@@ -102,6 +107,7 @@ test('while another live process holds the lock the room opens nothing, and its 
   const { room: first, folder } = await room({ pid: 801 });
   await first.multiplayer({ isOn: true });
   const second = openRoom({
+    depsDir: DEPS,
     home: work, folder, port: await freePort(), at: () => undefined,
     voice: () => ({ isOn: () => true, view: () => ({}) }),
     chatName: () => 'Wisp', changed: () => {}, failed: () => {},

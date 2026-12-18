@@ -1,4 +1,4 @@
-// Runtime loader for Brigade's pinned MCP, MCP Apps, ACP, JSON-RPC, and WebSocket packages
+// Runtime loader for Brigade's pinned MCP, MCP Apps, ACP, JSON-RPC, WebSocket, and QR packages
 // (brigade/deps/deps-package.json + deps-package-lock.json).
 // Resolves packages from GRIMOIRE_DEPS_DIR, <data>/deps/<lockSha256_16>/, or
 // installs them atomically via npm ci --ignore-scripts --omit=optional.
@@ -41,6 +41,8 @@ const ENTRY_PARTS = {
   ws: ['ws', 'wrapper.mjs'],
   acp: ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
   jsonrpc: ['vscode-jsonrpc', 'lib', 'node', 'main.js'],
+  // Never imported here: the voice pages carry this browser file as text (../voice/page.ts, qrLibrary).
+  qr: ['qrcode-generator', 'dist', 'qrcode.js'],
 } as const
 
 export const DEPS_REFUSAL_NEXT = 'Connect once to install Brigade\'s pinned runtime packages (or set GRIMOIRE_DEPS_DIR).'
