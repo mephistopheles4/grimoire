@@ -1370,6 +1370,40 @@ async function signIn(link) {
 }
 
 for (const name of APPS) {
+  test(`in ${name} the browser command opens the existing page before and during this chat's voice`, async () => {
+    mock.timers.reset();
+    const opener = keptOpener();
+    const app = await connection({ app: name, opener });
+    const open = marks => app.call('open_voice', { browser: true }, marks);
+    try {
+      for (const marks of [app.marks.helper(A, C), app.marks.page(A), {}, undefined]) assert.equal((await open(marks)).isError, true);
+      assert.equal(opener.links.length, 0);
+      const idle = await open(app.marks.model(A));
+      assert.match(idle.content[0].text, /Start listening/);
+      assert.equal(opener.links.length, 1);
+      assert.ok(!JSON.stringify(idle).includes(new URL(opener.links[0]).hash.slice(1)));
+      const idlePage = await signIn(opener.links[0]);
+      assert.equal((await idlePage.call('voice_view')).data.state, 'ready');
+      assert.equal((await idlePage.call('voice_start')).refused, REFUSED.popoutStart);
+
+      const frame = await app.page(A);
+      await frame.start();
+      relay(frame);
+      await settle();
+      await app.listener.deliver('ready 900 voice made-up');
+      assert.equal((await open(app.marks.model(B))).isError, true);
+      const live = await open(app.marks.model(A));
+      assert.equal(live.content[0].text, POPPED_OUT);
+      assert.equal(opener.links.length, 2);
+      const livePage = await signIn(opener.links[1]);
+      assert.equal((await livePage.call('voice_view')).data.state, 'on');
+      const retiredView = await idlePage.call('voice_view').catch(() => undefined);
+      assert.equal(retiredView?.data, undefined, 'the idle browser cannot see the new voice');
+    } finally {
+      await app.close();
+    }
+  });
+
   test(`in ${name} voice_popout is the starter page's alone, while voice is on, and its link goes to the opener and nowhere else`, async () => {
     mock.timers.reset();
     const opener = keptOpener();
@@ -1403,6 +1437,19 @@ for (const name of APPS) {
     }
   });
 }
+
+test('the browser command gives a next step without leaking the sign-in link when the opener fails', async () => {
+  const failures = [];
+  const app = await connection({ opener: keptOpener({ fails: true }), failed: line => failures.push(line) });
+  try {
+    const answer = await app.call('open_voice', { browser: true }, app.marks.model(A));
+    assert.equal(answer.isError, true);
+    assert.equal(answer.content[0].text, REFUSED.browserFailed);
+    assert.deepEqual(failures, ['pop-out: the browser did not open']);
+  } finally {
+    await app.close();
+  }
+});
 
 test('the pop-out page gets the PC\'s view and switches, and none of the chat\'s tools: no sentence, lost line, queue or start', async () => {
   mock.timers.reset();
