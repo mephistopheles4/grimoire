@@ -23,6 +23,44 @@ const HOUR = 3600 * 1000;
 const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gx-')));
 after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
+
+/** One DER element at `at`: its tag, and where its contents start and end. */
+function derAt(der, at) {
+  const tag = der[at];
+  let length = der[at + 1];
+  let start = at + 2;
+  if (length & 0x80) {
+    const bytes = length & 0x7f;
+    length = 0;
+    for (let i = 0; i < bytes; i++) length = length * 256 + der[start + i];
+    start += bytes;
+  }
+  return { tag, start, end: start + length };
+}
+
+/** The children of the DER element `outer`. */
+function derChildren(der, outer) {
+  const out = [];
+  for (let at = outer.start; at < outer.end; at = out[out.length - 1].end) out.push(derAt(der, at));
+  return out;
+}
+
+/** The dotted OID of each extension in a certificate's DER, in order. */
+function extensionIds(der) {
+  const tbs = derChildren(der, derAt(der, 0))[0];
+  const tagged = derChildren(der, tbs).find(child => child.tag === 0xa3);
+  return derChildren(der, derChildren(der, tagged)[0]).map(extension => {
+    const oid = derChildren(der, extension)[0];
+    const bytes = der.subarray(oid.start, oid.end);
+    const parts = [Math.floor(bytes[0] / 40), bytes[0] % 40];
+    for (let i = 1, value = 0; i < bytes.length; i++) {
+      value = value * 128 + (bytes[i] & 0x7f);
+      if (!(bytes[i] & 0x80)) (parts.push(value), (value = 0));
+    }
+    return parts.join('.');
+  });
+}
+
 test('the certificate parses, verifies with its own key and is for the one address, with the dates and uses it should have', async () => {
   const now = Date.UTC(2030, 0, 31, 23, 30, 15, 250);
   const made = await makeCertificate('192.168.1.23', DEPS, { now });
@@ -39,10 +77,8 @@ test('the certificate parses, verifies with its own key and is for the one addre
   assert.deepEqual(read.keyUsage, ['1.3.6.1.5.5.7.3.1']);
   // Key Usage, critical, digitalSignature alone.
   assert.ok(read.raw.includes(Buffer.from('300e0603551d0f0101ff040403020780', 'hex')));
-  // Those three extensions and no other: every extension's OID starts 2.5.29 (06 03 55 1d), and the name and key hold none.
-  const ids = [];
-  for (let at = read.raw.indexOf('0603551d', 0, 'hex'); at !== -1; at = read.raw.indexOf('0603551d', at + 1, 'hex')) ids.push(read.raw[at + 4].toString(16));
-  assert.deepEqual(ids.sort(), ['f', '11', '25'].sort(), 'Key Usage, Subject Alternative Name, Extended Key Usage');
+  // Those three extensions and no other, of any OID: walk the DER to the [3] extensions list and read each one's OID.
+  assert.deepEqual(extensionIds(read.raw).sort(), ['2.5.29.15', '2.5.29.17', '2.5.29.37'], 'Key Usage, Subject Alternative Name, Extended Key Usage');
   // What the caller keeps: four plain values, and no key object.
   assert.deepEqual(Object.keys(made).sort(), ['cert', 'endsAt', 'key', 'sha256']);
   assert.ok(Object.values(made).every(value => typeof value === 'string' || typeof value === 'number'));
