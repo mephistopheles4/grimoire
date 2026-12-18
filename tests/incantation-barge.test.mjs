@@ -88,3 +88,48 @@ test('claim 9: a frame the speech detector says is no voice is not voice, so a c
   r.feed(QUIET, 20);
   assert.equal(r.turns.length, 1);
 });
+
+// A rig that keeps every event the gate gives.
+function eventRig() {
+  const r = rig();
+  r.events = [];
+  r.feed = (amp, n, raw = null) => {
+    for (let i = 0; i < n; i++) {
+      const events = r.gate.frame(frame(amp), r.t, raw === null ? null : frame(raw), true);
+      r.events.push(...events);
+      r.turns.push(...events.filter(e => e.type === 'turn'));
+      r.t += 30;
+    }
+  };
+  return r;
+}
+const stopsOf = r => r.events.filter(e => e.type === 'stop-over').length;
+
+test('GRIM-510 claim 3: with the canceller, only frames that pass the person test count toward the 2 s talk-over stop; frames it mostly removed never do', () => {
+  const echo = eventRig();
+  echo.gate.playback(1, echo.t);
+  echo.feed(QUIET, 110); // past the grace and the warm-up
+  echo.feed(LOUD, 100, LOUD * 3); // 3 s of what the canceller mostly took out
+  assert.equal(stopsOf(echo), 0, 'echo never stops the line');
+  const person = eventRig();
+  person.gate.playback(1, person.t);
+  person.feed(QUIET, 110);
+  person.feed(LOUD, 66, LOUD * 2);
+  assert.equal(stopsOf(person), 0, '1.98 s of the person');
+  person.feed(LOUD, 1, LOUD * 2);
+  assert.equal(stopsOf(person), 1, '2 s of the person stops it');
+});
+
+test('GRIM-510 S3 (gate): a turn says how much of it passed the person test when the canceller ran, and null when none ran', () => {
+  const r = eventRig();
+  r.gate.playback(1, r.t);
+  r.feed(QUIET, 110);
+  r.feed(LOUD, 4, LOUD * 2); // 4 frames of the person
+  r.feed(QUIET, 12, QUIET);
+  assert.equal(r.turns.at(-1).personMs, 120);
+  const plain = eventRig();
+  plain.gate.playback(1, plain.t);
+  plain.feed(VOICE, 6);
+  plain.feed(QUIET, 12);
+  assert.equal(plain.turns.at(-1).personMs, null, 'no canceller: no acoustic evidence either way');
+});

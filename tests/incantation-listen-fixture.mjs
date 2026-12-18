@@ -141,6 +141,7 @@ export function rig(options = {}) {
       output: options.output,
       speech: options.speech,
       phoneSpeech: options.phoneSpeech,
+      turnJudge: options.turnJudge,
       pipe: options.pipe,
       phone: options.phone,
       // No phone pipe unless a test opens one (docs/spec/incantation/03-modules.md), on every platform alike;

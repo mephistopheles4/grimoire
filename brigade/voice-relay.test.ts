@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { handClock } from './test-kit.ts'
 import { typedFile } from './mic-view.ts'
-import { ENDED_AT_RELOAD, statusFile } from './voice-relay.ts'
+import { ENDED_AT_RELOAD, SAY_HELD, statusFile } from './voice-relay.ts'
 
 // Incantation's relay and permission nudge, driven the way the session meets them: the model
 // starts the listener, the listener's waits answer, and turns, tool calls and
@@ -37,6 +37,7 @@ function world(on: On) {
     permission: {} as object, // what the engine answers a permission request beneath the plugin
     sid: 'a1b2c3d4-0000-4000-8000-000000000000',
     load: 0, // a reload ends the waits of the loads before it
+    calls: 0, // tool calls that ran beneath the plugin
   }
   // The listener's wait is held open in most of these tests.
   w.clock = handClock(on, () => w.spawns.length + w.runs.length + w.submits.length + w.writes.length - w.waits.length)
@@ -75,6 +76,7 @@ function world(on: On) {
     return { text: e.text }
   })
   on('tool.call', async () => {
+    w.calls++
     const result = w.result as any
     await w.gate
     if (result instanceof Error) throw result
@@ -85,6 +87,12 @@ function world(on: On) {
   on('turn.start', (_$, e: any) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('turn.abort', () => undefined as any)
+  // The model's side of a step: one stop, as the engine streams it.
+  on('turn.step', async function* (_$: any, e: any) {
+    yield { kind: 'stop', stopReason: 'tool_use', usage: null } as any
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: null } as any
+  })
+  w.calls = 0
   return w
 }
 
@@ -540,6 +548,59 @@ describe('permission nudge and progress', () => {
     await w.clock.advance(11_000)
     expect(w.runs).toEqual([])
     await turnEnd($)
+    await finish($, w)
+  })
+
+  // GRIM-510 S6: a line the session wrote before it read a heard turn is never played ahead of that turn.
+  const sayCommand = ($: any) => startCommand($).replace(/ start$/, ' say 0123abcd')
+  const step = async ($: any) => {
+    for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude-opus-5-5' } as any)) void _
+  }
+
+  test('GRIM-510 claim 8: a say that runs while a heard turn waits to ride a result is held, unplayed, and the turn rides the next result', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    wait(w, 'Heard: "what about the tests?"\nplays 0\n')
+    await w.clock.settle()
+    const before = w.calls
+    const r: any = await shell($, sayCommand($))
+    expect(w.calls).toBe(before)
+    expect(r.deny).toBe(SAY_HELD)
+    expect(SAY_HELD).toMatch(/^say-held: .+ NEXT: .+/)
+    expect(r.context).toBeUndefined()
+    const next: any = await shell($, 'ls')
+    expect(next.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'], 'the turn is not lost: it rides the next result')
+    await finish($, w)
+  })
+
+  test('GRIM-510 claim 8: a say in the same model step as the result a heard turn rode is held; one in a later step plays', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    await step($)
+    wait(w, 'Heard: "what about the tests?"\nplays 0\n')
+    await w.clock.settle()
+    const write: any = await shell($, 'ls')
+    expect(write.context).toEqual(['[voice] Heard: "what about the tests?" · plays 0 (heard while you worked)'])
+    const held: any = await shell($, sayCommand($))
+    expect(held.deny).toBe(SAY_HELD)
+    await step($)
+    const before = w.calls
+    const played: any = await shell($, sayCommand($))
+    expect(played.deny).toBeUndefined()
+    expect(w.calls).toBe(before + 1)
+    await finish($, w)
+  })
+
+  test('GRIM-510 claim 8: a say with only a progress-due waiting, or with nothing heard, plays', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    wait(w, 'progress-due\n')
+    await w.clock.settle()
+    const r: any = await shell($, sayCommand($))
+    expect(r.deny).toBeUndefined()
     await finish($, w)
   })
 

@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAY_REPLIES, waitLines } from '../skills/incantation/scripts/listen.mjs';
-import { BACKCHANNELS } from '../skills/incantation/scripts/gate.mjs';
+import { BACKCHANNELS, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILL = join(ROOT, 'skills', 'incantation');
@@ -160,4 +160,23 @@ test('GRIM-429 claim 17: BACKCHANNELS and tuning.md\'s Backchannels hold the sam
   const words = [...listed.matchAll(/"([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual([...words].sort(), [...BACKCHANNELS].sort());
   for (const yes of ['yeah', 'yep']) assert.equal(BACKCHANNELS.includes(yes), false, yes);
+});
+
+test('GRIM-510 claim 7: tuning.md\'s progress beat is the listener\'s progressMs, 12 seconds', () => {
+  const tuning = readFileSync(join(SKILL, 'references', 'tuning.md'), 'utf8');
+  assert.equal(KNOBS.progressMs, 12_000);
+  assert.match(tuning, new RegExp(`\\*\\*Progress beat:\\*\\* ${KNOBS.progressMs / 1000} seconds\\.`));
+});
+
+test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new merged line with the turn answered first, voiced anew', () => {
+  const held = section('- **A held line.**', '- **One line at a time.**').replace(/\s+/g, ' ');
+  assert.match(held, /merge: write one new line that answers the turn first and then keeps what still matters of the held line/);
+  assert.match(held, /in a new say file, so it is voiced anew; never replay or reuse the held line/);
+  const cut = section('`interrupted heard "<text>"`', '- **Is it for me?**').replace(/\s+/g, ' ');
+  assert.match(cut, /answer them in one new line: their turn first, then only what still matters/);
+});
+
+test('GRIM-510 claim 11: speech names work by what it is, and numbers go in chat', () => {
+  const rule = section('- **Names, not numbers.**', '## Mute and unmute').replace(/\s+/g, ' ');
+  assert.match(rule, /never by its issue, pull request or ticket number or id\. Numbers, ids, paths and versions go in chat\./);
 });

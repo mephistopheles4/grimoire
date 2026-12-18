@@ -203,6 +203,23 @@ export const callWords = (tool: string | undefined, description: unknown): strin
 
 type Call = { agentId?: string; tool?: string; command?: unknown; description?: unknown; file_path?: unknown }
 
+/** The refusal of a say the session wrote before it read a heard turn (GRIM-510 S6): the line is not played. */
+export const SAY_HELD =
+  'say-held: the person spoke while this line was being written, and it was not played. NEXT: read their turn, which comes with your next tool result or as the next message, then write one new line that answers it first and keeps what still matters of this one, and say it with a new file.'
+
+// The model's steps in the main thread, and the step in which heard words last rode a tool result. A say in that
+// same step was written before the model read them (GRIM-510 S6).
+let modelSteps = 0
+let heardStep = -1
+/** A main-thread model step begins (the writer's step hook calls it). */
+export function relayStep(e: { agentId?: string }): void {
+  if (e.agentId === undefined) modelSteps++
+}
+const SAY_CALL = /listen\.mjs["']?\s+say\s+[0-9a-f]{8}\b/
+// A say to hold: the session's own say, while a heard turn waits to ride a result, or rode one in this same step.
+const sayToHold = ($: EngineInterface, e: Call): boolean =>
+  bound && busy && isOwnCall(e, $.plugin.root) && typeof e.command === 'string' && SAY_CALL.test(flat(e.command)) && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+
 // Incantation's own calls: a shell command that holds this plugin's scripts folder, and the write of a
 // say file. They are how the session speaks, not what it works on.
 function isOwnCall(e: Call, root: unknown): boolean {
@@ -545,6 +562,7 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
   }
   if (!pending.length) return r
   const batch = pending.splice(0)
+  if (batch.some(b => b.heard.length > 0)) heardStep = modelSteps
   progressTimer?.cancel()
   progressTimer = undefined
   stats.relayed += batch.length
@@ -582,6 +600,8 @@ export function registerRelay(on: On): void {
   on('tool.call', async ($, e: Call, next) => {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
+    // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
+    if (sayToHold($, e)) return { deny: SAY_HELD } as never
     const bind = await willBind($, e)
     const mine = takeStep($, e)
     let r: Record<string, unknown> | undefined
