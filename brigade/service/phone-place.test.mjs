@@ -184,7 +184,7 @@ async function freePort() {
 async function serve({ network = at(HOME), on = true, folder = folderNow(), ...rest } = {}) {
   const port = await freePort();
   const held = { network, interfaces: 'a', now: Date.now(), reads: 0, counted: [], codes: 0, gate: undefined };
-  const certificate = openMemoryCertificate();
+  const certificate = openMemoryCertificate({ depsDir: DEPS });
   const access = openPhoneAccess({
     folder, port, certificate, oneNetwork: true,
     readNetwork: async () => {
@@ -340,7 +340,7 @@ test('M5: a sleep while an on takes the lock, or while the certificate is made, 
     t.mock.timers.tick(LOOK_MS);
   };
   let onTake, onMake;
-  const made = openMemoryCertificate();
+  const made = openMemoryCertificate({ depsDir: DEPS });
   const { access, held } = await serve({
     on: false,
     lock: { take: async () => (onTake?.(), true), holds: () => true, elsewhere: () => false, release() {} },
@@ -582,7 +582,7 @@ test('M9: in the Brigade service the room opens with the certificate made in mem
 });
 
 test('M8: the end of the service takes the band and who joined with it', async () => {
-  const certificate = openMemoryCertificate();
+  const certificate = openMemoryCertificate({ depsDir: DEPS });
   const { folder, port, mod, close } = await service({ phone: { oneNetwork: true, certificate } });
   try {
     await mod({ on: {} });

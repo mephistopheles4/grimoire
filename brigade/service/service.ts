@@ -465,7 +465,7 @@ export async function startService({ place, version, settings, harnesses = new M
     readNetwork: phoneOptions?.readNetwork ?? (() => readNetwork()),
     interfaces: phoneOptions?.interfaces ?? interfacesNow,
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
-    certificate: phoneOptions?.certificate ?? (oneNetwork ? openMemoryCertificate() : openPhoneCertificate(place.folder)),
+    certificate: phoneOptions?.certificate ?? (oneNetwork ? openMemoryCertificate({ depsDir: deps.dir }) : openPhoneCertificate(place.folder)),
     oneNetwork,
     page: phoneVoicePage(deps.dir),
     // The listener's run folder names its pipe there.

@@ -32,7 +32,7 @@ export type RoomVoice = {
 }
 
 export type RoomOptions = {
-  /** The folder of the pinned packages (../service/deps.ts): the phone page's QR code comes from there. */
+  /** The folder of the pinned packages (../service/deps.ts): the phone page's QR code and the in-memory certificate's package come from there. */
   depsDir: string
   /** The person's home folder: the listener's state, for the speakers and the run folder's pipe names. */
   home: string
@@ -86,7 +86,7 @@ export function openRoom({ depsDir, home, folder, port, at, voice, chatName, cha
     port,
     readNetwork: given.readNetwork ?? (() => readNetwork()),
     interfaces: given.interfaces ?? interfacesNow,
-    certificate: given.certificate ?? (oneNetwork ? openMemoryCertificate() : openPhoneCertificate(folder)),
+    certificate: given.certificate ?? (oneNetwork ? openMemoryCertificate({ depsDir }) : openPhoneCertificate(folder)),
     oneNetwork,
     ...(given.newCode ? { newCode: given.newCode } : {}),
     ...(given.lock ? { lock: given.lock } : {}),

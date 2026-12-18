@@ -13,15 +13,19 @@ import { openPhoneCertificate } from './phone-certificate.ts';
 import { openMemoryCertificate } from './phone-memory-certificate.ts';
 import { openPhoneAccess } from './phone.ts';
 import { makeCertificate } from './x509.ts';
+import { loadBrigadeDeps } from './deps.ts';
+import { execFileSync } from 'node:child_process';
 
 const ADDRESS = '127.0.0.1';
+/** The folder of the pinned packages, where @peculiar/x509 is. */
+const DEPS = (await loadBrigadeDeps()).dir;
 const HOUR = 3600 * 1000;
 const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gx-')));
 after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
-test('the certificate parses, verifies with its own key and is for the one address, with the dates and uses it should have', () => {
+test('the certificate parses, verifies with its own key and is for the one address, with the dates and uses it should have', async () => {
   const now = Date.UTC(2030, 0, 31, 23, 30, 15, 250);
-  const made = makeCertificate('192.168.1.23', { now });
+  const made = await makeCertificate('192.168.1.23', DEPS, { now });
   const read = new X509Certificate(made.cert);
   assert.ok(read.verify(read.publicKey));
   assert.equal(read.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
@@ -35,18 +39,25 @@ test('the certificate parses, verifies with its own key and is for the one addre
   assert.deepEqual(read.keyUsage, ['1.3.6.1.5.5.7.3.1']);
   // Key Usage, critical, digitalSignature alone.
   assert.ok(read.raw.includes(Buffer.from('300e0603551d0f0101ff040403020780', 'hex')));
+  // Those three extensions and no other: every extension's OID starts 2.5.29 (06 03 55 1d), and the name and key hold none.
+  const ids = [];
+  for (let at = read.raw.indexOf('0603551d', 0, 'hex'); at !== -1; at = read.raw.indexOf('0603551d', at + 1, 'hex')) ids.push(read.raw[at + 4].toString(16));
+  assert.deepEqual(ids.sort(), ['f', '11', '25'].sort(), 'Key Usage, Subject Alternative Name, Extended Key Usage');
+  // What the caller keeps: four plain values, and no key object.
+  assert.deepEqual(Object.keys(made).sort(), ['cert', 'endsAt', 'key', 'sha256']);
+  assert.ok(Object.values(made).every(value => typeof value === 'string' || typeof value === 'number'));
   assert.equal(Date.parse(read.validFrom), Date.UTC(2030, 0, 31, 22, 30, 15));
   assert.equal(Date.parse(read.validTo), Date.UTC(2030, 0, 31, 22, 30, 15) + 397 * 24 * HOUR);
   assert.equal(made.endsAt, Date.parse(read.validTo));
   assert.equal(made.sha256, read.fingerprint256.replaceAll(':', '').toLowerCase());
 });
 
-test('the serial is positive and in its shortest form for random bytes that start with 00 and with ff', () => {
+test('the serial is positive and in its shortest form for random bytes that start with 00 and with ff', async () => {
   // The version, then the serial's tag: the length and the number follow.
   const before = Buffer.from('a00302010202', 'hex');
   for (const start of [[0x00], [0xff], [0x00, 0x00, 0x7f], [0x00, 0x80], new Array(16).fill(0x00), new Array(16).fill(0xff)]) {
     const random = Buffer.concat([Buffer.from(start), randomBytes(16)]).subarray(0, 16);
-    const { raw } = new X509Certificate(makeCertificate(ADDRESS, { random }).cert);
+    const { raw } = new X509Certificate((await makeCertificate(ADDRESS, DEPS, { random })).cert);
     const at = raw.indexOf(before) + before.length;
     const serial = raw.subarray(at + 1, at + 1 + raw[at]);
     assert.ok(serial.length >= 1 && serial.length <= 16, `${serial.length} bytes`);
@@ -57,7 +68,7 @@ test('the serial is positive and in its shortest form for random bytes that star
 });
 
 test('the form in memory has none until it makes one, gives that one until it makes another, and forgets it', async () => {
-  const certificate = openMemoryCertificate();
+  const certificate = openMemoryCertificate({ depsDir: DEPS });
   const network = { address: '192.168.1.23' };
   assert.deepEqual(await certificate.load(network), { refused: 'none' });
   assert.equal(await certificate.make(network), true);
@@ -99,8 +110,8 @@ async function serve(certificate) {
 }
 
 test('one that fails a check is not served, and the reason is `certificate`', async () => {
-  const good = makeCertificate(ADDRESS);
-  const other = makeCertificate(ADDRESS);
+  const good = await makeCertificate(ADDRESS, DEPS);
+  const other = await makeCertificate(ADDRESS, DEPS);
   // Its last byte is the signature's.
   const forged = Buffer.from(new X509Certificate(good.cert).raw);
   forged[forged.length - 1] ^= 1;
@@ -108,11 +119,11 @@ test('one that fails a check is not served, and the reason is `certificate`', as
     'no certificate': () => ({ ...good, cert: 'none' }),
     'a signature that is not its own': () => ({ ...good, cert: `-----BEGIN CERTIFICATE-----\n${forged.toString('base64')}\n-----END CERTIFICATE-----\n` }),
     "another one's key": () => ({ ...good, key: other.key }),
-    'another address': () => makeCertificate('192.168.1.24'),
+    'another address': () => makeCertificate('192.168.1.24', DEPS),
     'a maker that throws': () => { throw new Error('no key'); },
   };
   for (const [what, make] of Object.entries(bad)) {
-    const { access } = await serve(openMemoryCertificate(make));
+    const { access } = await serve(openMemoryCertificate({ depsDir: DEPS, create: make }));
     try {
       const status = await access.on();
       assert.equal(status.why, 'certificate', what);
@@ -124,7 +135,7 @@ test('one that fails a check is not served, and the reason is `certificate`', as
 });
 
 test('a TLS client that trusts it alone completes a handshake with the listener, which takes the address alone as its host', async () => {
-  const certificate = openMemoryCertificate();
+  const certificate = openMemoryCertificate({ depsDir: DEPS });
   const { access, port } = await serve(certificate);
   try {
     const status = await access.on();
@@ -151,4 +162,17 @@ test('a TLS client that trusts it alone completes a handshake with the listener,
   } finally {
     access.close();
   }
+});
+
+test('the X.509 package and its global Reflect patch load at the first certificate made, not with the other pinned packages', () => {
+  // A process of its own, so that no other test has made one first.
+  const script = `
+    const { loadBrigadeDeps } = await import(${JSON.stringify(new URL('./deps.ts', import.meta.url).href)});
+    const { makeCertificate } = await import(${JSON.stringify(new URL('./x509.ts', import.meta.url).href)});
+    const { dir } = await loadBrigadeDeps();
+    const before = typeof Reflect.getMetadata;
+    await makeCertificate('127.0.0.1', dir);
+    console.log(before, typeof Reflect.getMetadata);`;
+  const said = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: process.env }).trim();
+  assert.equal(said, 'undefined function');
 });

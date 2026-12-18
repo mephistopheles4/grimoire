@@ -1,5 +1,5 @@
-// The phone listener's certificate for macOS and Linux (docs/spec/incantation/03-modules.md): made in Node and
-// kept in memory alone. The key is never in a file, a log, an answer or a command line. Both hosts of the room use it there.
+// The phone listener's certificate for macOS and Linux (docs/spec/incantation/03-modules.md): made in Node with the
+// pinned @peculiar/x509 (./x509.ts) and kept in memory alone. The key is never in a file, a log, an answer or a command line. Both hosts of the room use it there.
 
 import { X509Certificate, createPrivateKey } from 'node:crypto'
 import type { Certificate } from './phone.ts'
@@ -16,8 +16,8 @@ function isGood({ cert, key }: Made, address: string): boolean {
   }
 }
 
-/** `create` is here for the tests. */
-export function openMemoryCertificate(create: (address: string) => Made = makeCertificate): Certificate {
+/** `depsDir` is the folder of the pinned packages (./deps.ts); `create` is here for the tests. */
+export function openMemoryCertificate({ depsDir, create = address => makeCertificate(address, depsDir) }: { depsDir: string; create?: (address: string) => Made | Promise<Made> }): Certificate {
   let kept: Made | undefined
   return {
     async load({ address }) {
@@ -30,7 +30,7 @@ export function openMemoryCertificate(create: (address: string) => Made = makeCe
     async make({ address }) {
       kept = undefined
       try {
-        kept = create(address)
+        kept = await create(address)
         return true
       } catch {
         return false
