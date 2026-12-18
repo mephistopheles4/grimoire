@@ -1,5 +1,5 @@
 // Structural TypeScript interfaces for the Brigade service's pinned runtime packages
-// (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws).
+// (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @agentclientprotocol/sdk, and ws).
 // Pure types only: keeps `node scripts/typecheck.mjs` (--types node) clean with no
 // node_modules types on disk. Schema & export parity is checked in ./deps.test.mjs.
 
@@ -195,9 +195,52 @@ export type WsModule = {
   WebSocketServer: WsWebSocketServerConstructor
 }
 
+/** What a client handler of `@agentclientprotocol/sdk` is given: its params, parsed for a method ACP names, and a signal that a `$/cancel_request` or the connection's end aborts. */
+export type AcpHandlerContext = {
+  method: string
+  params: unknown
+  signal: AbortSignal
+}
+
+/** How the client calls the agent's methods. A method ACP does not name goes and comes back as it is. */
+export type AcpAgentContext = {
+  request(method: string, params?: unknown): Promise<unknown>
+  notify(method: string, params?: unknown): Promise<void>
+}
+
+export type AcpClientConnection = {
+  readonly agent: AcpAgentContext
+  readonly signal: AbortSignal
+  readonly closed: Promise<void>
+  close(error?: unknown): void
+}
+
+/** A message on an ACP stream: a JSON-RPC request, notification or response. */
+export type AcpMessage = Record<string, unknown>
+
+export type AcpStream = {
+  writable: WritableStream<AcpMessage>
+  readable: ReadableStream<AcpMessage>
+}
+
+export type AcpClientApp = {
+  onRequest(method: string, handler: (context: AcpHandlerContext) => unknown): AcpClientApp
+  onNotification(method: string, handler: (context: AcpHandlerContext) => unknown): AcpClientApp
+  connect(stream: AcpStream): AcpClientConnection
+}
+
+export type AcpRequestError = Error & { code: number; data?: unknown }
+
+export type AcpModule = {
+  client(options?: { name?: string }): AcpClientApp
+  ndJsonStream(output: WritableStream<Uint8Array>, input: ReadableStream<Uint8Array>, options?: { maxMessageBytes?: number }): AcpStream
+  RequestError: abstract new (...args: never[]) => AcpRequestError
+}
+
 export type BrigadeDeps = {
   dir: string
   sdk: SdkModule
   extApps: ExtAppsModule
   ws: WsModule
+  acp: AcpModule
 }
