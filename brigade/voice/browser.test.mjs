@@ -984,7 +984,7 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
   fresh.socket.destroy();
 });
 
-test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over 125 bytes closes the socket, as does more than 64 KiB a second; no malformed request stops the service', async () => {
+test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up past 64 KiB, a stray continuation or a control frame over 125 bytes closes the socket, as does more than 64 KiB a second; no malformed request stops the service', async () => {
   const { page, ticket, links, place } = await servePageMic();
   const { origin, port } = links.at(-1);
   // Each close is read back by its reason in the service's log, so a cut for another reason, such as
@@ -993,7 +993,9 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
   const refusals = why => (existsSync(log) ? readFileSync(log, 'utf8').split(`page sound refused: ${why}`).length - 1 : 0);
   for (const [frame, why] of [
     [clientFrame(0x2, Buffer.alloc(10), { unmasked: true }), 'unmasked'],
-    [clientFrame(0x2, Buffer.alloc(10), { fin: false }), 'fragment'],
+    // ws joins a message's fragments, and holds the whole message to 64 KiB.
+    [Buffer.concat([clientFrame(0x2, Buffer.alloc(40 * 1024), { fin: false }), clientFrame(0x0, Buffer.alloc(40 * 1024))]), 'frame size'],
+    [clientFrame(0x0, Buffer.alloc(10)), 'frame'],
     [clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }), 'frame size'],
     [clientFrame(0x9, Buffer.alloc(126)), 'control size'],
     // The service counts the rate in clock seconds, so a write that lands across the turn of a second is

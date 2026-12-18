@@ -443,12 +443,14 @@ test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is
   }
 });
 
-test('claim 5: an unmasked, fragmented or too long frame closes the socket, the long one before it is read', async () => {
+test('claim 5: an unmasked or too long frame, a message whose fragments add up past 64 KiB, or a stray continuation closes the socket, the long one before it is read', async () => {
   const { port } = await serve();
   const phone = await joined(port);
   const frames = [
     clientFrame(0x2, Buffer.alloc(10), { unmasked: true }),
-    clientFrame(0x2, Buffer.alloc(10), { fin: false }),
+    // ws joins a message's fragments, and holds the whole message to 64 KiB.
+    Buffer.concat([clientFrame(0x2, Buffer.alloc(40 * 1024), { fin: false }), clientFrame(0x0, Buffer.alloc(40 * 1024))]),
+    // A continuation with no message to continue.
     clientFrame(0x0, Buffer.alloc(10)),
     // Only its header is sent: it is refused by the length in it.
     clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }).subarray(0, 10),
