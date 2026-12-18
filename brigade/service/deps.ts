@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { APP_BUNDLE } from '../panel/app-library.ts'
 import type { Noted } from './files.ts'
 import type { AcpModule, BrigadeDeps, ExtAppsModule, JsonRpcModule, SdkModule, WsModule } from './mcp-types.ts'
 import { ownPlace } from './names.ts'
@@ -34,6 +35,8 @@ const ENTRY_PARTS = {
   sdkTypes: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'types.js'],
   extAppsServer: ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'server', 'index.js'],
   extAppsApp: ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
+  // Not imported here: its text goes into each MCP App page (../panel/app-library.ts).
+  extAppsBundle: APP_BUNDLE,
   ws: ['ws', 'wrapper.mjs'],
   acp: ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
   jsonrpc: ['vscode-jsonrpc', 'lib', 'node', 'main.js'],
@@ -66,6 +69,8 @@ export type EnsureDepsOptions = {
   ms?: number
   ci?: typeof npmCi
   containerDir?: string
+  /** False for a process that only reads what the Brigade service installed, as the voice server does: it refuses where it would install. */
+  canInstall?: boolean
 }
 
 const inFlight = new Map<string, Promise<string>>()
@@ -168,6 +173,7 @@ export async function ensureDepsDir({
   ms = DEPS_INSTALL_MS,
   ci = npmCi,
   containerDir = CONTAINER_DEPS_DIR,
+  canInstall = true,
 }: EnsureDepsOptions = {}): Promise<string> {
   const envDir = env.GRIMOIRE_DEPS_DIR?.trim()
   if (envDir) {
@@ -185,6 +191,8 @@ export async function ensureDepsDir({
   if (env.GRIMOIRE_NO_INSTALL === '1') throw new DepsRefused(DEPS_REFUSALS.missing)
 
   if (containerDir && hasDepsEntries(containerDir)) return containerDir
+
+  if (!canInstall) throw new DepsRefused(DEPS_REFUSALS.missing)
 
   let running = inFlight.get(target)
   if (!running) {
@@ -231,8 +239,6 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     RESOURCE_MIME_TYPE: extAppsServer.RESOURCE_MIME_TYPE,
     RESOURCE_URI_META_KEY: extAppsServer.RESOURCE_URI_META_KEY,
     getUiCapability: extAppsServer.getUiCapability,
-    registerAppTool: extAppsServer.registerAppTool,
-    registerAppResource: extAppsServer.registerAppResource,
     schemas: {
       McpUiInitializeRequestSchema: extAppsApp.McpUiInitializeRequestSchema,
       McpUiInitializedNotificationSchema: extAppsApp.McpUiInitializedNotificationSchema,

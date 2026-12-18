@@ -9,7 +9,8 @@
 import { createHash } from 'node:crypto'
 import { entryKey, LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry, Wanted } from '../decisions.ts'
-import { assemblePage, HOST_MARK } from '../panel/assemble.ts'
+import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
+import { HOST_MARK, panelPage } from '../panel/assemble.ts'
 import { chatLink } from '../dispatch.ts'
 import { appLink } from '../roster.ts'
 import { drawnTitle } from '../view.ts'
@@ -67,7 +68,7 @@ export type Panel = {
   letGo(): void
 }
 
-const MIME = 'text/html;profile=mcp-app'
+const MIME = RESOURCE_MIME_TYPE
 /** How the page wants to be shown. Codex draws it in the chat unless it asks to stand beside it. */
 const lookFor = ({ host }: Caller) => ({
   ui: { prefersBorder: false },
@@ -145,10 +146,11 @@ export type Asker = {
   isModel?: boolean
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
+type Parts = { folder: string; depsDir: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
 
-export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
-  const page = assemblePage()
+export function openPanel({ folder, depsDir, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
+  /** Made at the first reading: it carries the App class's build from the deps folder. */
+  let page: string | undefined
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
   const snapshots = openSnapshots(files.error)
@@ -162,7 +164,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
 
   function read(who: Caller, uri: unknown): object[] | undefined {
     if (uri !== PANEL_URI) return undefined
-    return [{ uri: PANEL_URI, mimeType: MIME, text: page.replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
+    return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
   }
 
   /** What a Codex chat is told to vouch for: the lines that begin with this service's tag and code (brigade-panel C42 to C45). */

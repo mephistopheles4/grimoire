@@ -5,6 +5,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
+import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { HOST_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
 import { readMic as readOwnMic, readMicFrom, readPageMic, readSpeakers } from '../service/mic.ts'
@@ -15,7 +16,7 @@ import { openSharedSound, pipeFromHolder } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
 import { openWeb } from '../service/web.ts'
 import type { Web } from '../service/web.ts'
-import type { JsonRpcMessage, RequestHandlerExtra, SdkModule } from '../service/mcp-types.ts'
+import type { BrigadeDeps, JsonRpcMessage, RequestHandlerExtra } from '../service/mcp-types.ts'
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
@@ -36,8 +37,8 @@ import { ENDS, randomMark, startVoice } from './voice.ts'
 import type { Say, Voice } from './voice.ts'
 
 export type ServerOptions = {
-  /** `@modelcontextprotocol/sdk`, from Brigade's pinned packages (../service/deps.ts): it dispatches every call after `initialize`. */
-  sdk: SdkModule
+  /** Brigade's pinned packages (../service/deps.ts): the MCP SDK dispatches every call after `initialize`, and the page carries ext-apps' App class from their folder. */
+  deps: BrigadeDeps
   /** Its registration is Codex's. */
   isCodex: boolean
   /** A member of a brigade has no owner at its side, so it gets nothing. */
@@ -70,7 +71,7 @@ export type Server = {
   close(): Promise<void>
 }
 
-const MIME = 'text/html;profile=mcp-app'
+const MIME = RESOURCE_MIME_TYPE
 /** What the app reads of the page before it draws it. Codex gives it a place beside the chat. */
 const looks = (app: Host) => ({
   ui: { prefersBorder: false },
@@ -138,7 +139,7 @@ const isRecord = (value: unknown): value is Args => value !== null && typeof val
 /** An error the SDK sends as it is: its code and these words, with no `MCP error` before them. */
 const failure = (code: number, message: string) => Object.assign(new Error(message), { code })
 
-export function openServer({ sdk, isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, setupRun, setupStart }: ServerOptions): Server {
+export function openServer({ deps, isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, setupRun, setupStart }: ServerOptions): Server {
   const PAGE_TOOLS = pageTools(hasRoom)
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
@@ -359,7 +360,7 @@ export function openServer({ sdk, isCodex, isMember, home = homedir(), listen = 
   }
 
   function read(app: Host): object {
-    page ??= voicePage(hasRoom)
+    page ??= voicePage(hasRoom, deps.dir)
     const text = page.replace(KEY_MARK, randomBytes(16).toString('hex')).replace(HOST_MARK, app)
     return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: looks(app) }] }
   }
@@ -539,6 +540,7 @@ export function openServer({ sdk, isCodex, isMember, home = homedir(), listen = 
 
   // --- the protocol: the SDK's Server, past `initialize` ---
 
+  const { sdk } = deps
   const mcp = new sdk.Server({ name: 'grimoire-incantation', version: VERSION }, { capabilities: { tools: {}, resources: {} } })
   /** Whoever waits for the answer to a request, by its id. */
   const waiting = new Map<unknown, (reply: Message | undefined) => void>()

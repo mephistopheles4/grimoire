@@ -42,60 +42,47 @@ function connectHost(page) {
   const app = JSON.parse(document.getElementById('page-host').textContent);
   // It draws the page in the chat or beside it.
   const isCodex = app === 'codex';
-  const waiting = new Map();
   const queue = [];
-  let last = 0;
   let running = 0;
-  let abilities = {};
   let context = {};
   let moved = () => {};
   let tellOpened = () => {};
   const isDocked = () => !isCodex || context.displayMode === 'fullscreen';
 
-  const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
-
-  // Answers { result }, { error } or, when the app stays silent, {}. An answer after that goes to `late`.
-  const request = (method, params, late) =>
+  // The ext-apps App class (../panel/app-library.ts) speaks to the app. It sizes the page itself only in the chat, below.
+  const host = new McpApps.App(
+    { name: page.name, version: '1' },
+    { availableDisplayModes: isCodex ? ['inline', 'fullscreen'] : ['inline'] },
+    { autoResize: false },
+  );
+  // The app's answer, as { result }, { error } or, when it stays silent past PATIENCE, {}. An answer after that goes to `late`.
+  const asked = (asking, late) =>
     new Promise(done => {
-      const id = ++last;
+      let isOver = false;
       const end = answer => {
+        if (isOver) return late?.(answer);
+        isOver = true;
         clearTimeout(patience);
-        waiting.delete(id);
         done(answer);
       };
       const patience = setTimeout(() => {
-        end({});
-        if (!late) return;
-        waiting.set(id, answer => {
-          waiting.delete(id);
-          late(answer);
-        });
+        isOver = true;
+        done({});
       }, PATIENCE);
-      waiting.set(id, end);
-      post({ id, method, params });
+      // The App's own wait is the longest a timer holds: a late answer still comes to `late`.
+      asking({ timeout: 2 ** 31 - 1 }).then(result => end({ result: result ?? {} }), () => end({ error: true }));
     });
 
-  window.addEventListener('message', ({ source, data }) => {
-    if (source !== window.parent || data?.jsonrpc !== '2.0') return;
-    const { id, method, params } = data;
-    if (method === undefined) {
-      const end = waiting.get(id);
-      if (typeof end === 'function') end(data.error ? { error: true } : { result: data.result ?? {} });
-      return;
-    }
-    if (method === 'ui/notifications/host-context-changed') {
-      const was = isDocked();
-      dress(params ?? {});
-      if (isDocked() === was) return;
-      if (page.startsOver) for (const { done } of queue.splice(0)) done({});
-      moved();
-      return;
-    }
-    if (method === 'ui/notifications/tool-result') return tellOpened();
-    if (id === undefined) return; // What the opening tool was given and answered is not read: the page asks for its own data.
-    if (method === 'ping' || method === 'ui/resource-teardown') return post({ id, result: {} });
-    post({ id, error: { code: -32601, message: 'Method not found' } });
+  host.addEventListener('hostcontextchanged', changes => {
+    const was = isDocked();
+    dress(changes ?? {});
+    if (isDocked() === was) return;
+    if (page.startsOver) for (const { done } of queue.splice(0)) done({});
+    moved();
   });
+  // What the opening tool was given and answered is not read: the page asks for its own data.
+  host.addEventListener('toolresult', () => tellOpened());
+  host.onteardown = async () => ({});
 
   // --- the app's look ---
 
@@ -138,7 +125,7 @@ function connectHost(page) {
     const press = queue.findIndex(({ isPoll }) => !isPoll);
     const [{ name, inputs, done }] = queue.splice(Math.max(press, 0), 1);
     running++;
-    request('tools/call', { name, arguments: { ...inputs, ...page.inputs } }).then(({ result }) => {
+    asked(options => host.callServerTool({ name, arguments: { ...inputs, ...page.inputs } }, options)).then(({ result }) => {
       running--;
       if (!result) done({});
       else if (result.isError) done({ refused: String(result.content?.[0]?.text ?? 'Refused.') });
@@ -147,21 +134,19 @@ function connectHost(page) {
     });
   }
 
-  const ready = request('ui/initialize', {
-    protocolVersion: '2026-01-26',
-    appInfo: { name: page.name, version: '1' },
-    appCapabilities: { availableDisplayModes: isCodex ? ['inline', 'fullscreen'] : ['inline'] },
-  }).then(({ result }) => {
-    abilities = result?.hostCapabilities ?? {};
-    dress(result?.hostContext ?? {});
-    post({ method: 'ui/notifications/initialized' });
-    // In the chat the app gives the page the height it asks for. In the side pane it does not look.
-    new ResizeObserver(() => {
-      if (context.displayMode !== 'inline') return;
-      const { width, height } = document.documentElement.getBoundingClientRect();
-      post({ method: 'ui/notifications/size-changed', params: { width: Math.ceil(width), height: Math.ceil(height) } });
-    }).observe(document.documentElement);
-  });
+  const ready = host.connect(new McpApps.PostMessageTransport(window.parent, window.parent)).then(
+    () => {
+      dress(host.getHostContext() ?? {});
+      // In the chat the app gives the page the height it asks for. In the side pane it does not look.
+      new ResizeObserver(() => {
+        if (context.displayMode !== 'inline') return;
+        const { width, height } = document.documentElement.getBoundingClientRect();
+        void host.sendSizeChanged({ width: Math.ceil(width), height: Math.ceil(height) });
+      }).observe(document.documentElement);
+    },
+    () => {},
+  );
+  const abilities = () => host.getHostCapabilities() ?? {};
 
   // brigade-panel C29: any https address with a named host, no userinfo and no port, read back
   // unchanged. The service builds each address from a checked parse; this is the page's own check.
@@ -196,14 +181,14 @@ function connectHost(page) {
     },
     send: async (text, late) => {
       await ready;
-      return howTaken(await request('ui/message', { role: 'user', content: [{ type: 'text', text }] }, late && (answer => late(howTaken(answer)))));
+      return howTaken(await asked(options => host.sendMessage({ role: 'user', content: [{ type: 'text', text }] }, options), late && (answer => late(howTaken(answer)))));
     },
-    canSend: () => (app === 'antigravity' || page.isVouched === true) && abilities.message !== undefined,
-    canDeliver: isVouched => (app === 'antigravity' || isVouched === true) && abilities.message !== undefined,
+    canSend: () => (app === 'antigravity' || page.isVouched === true) && abilities().message !== undefined,
+    canDeliver: isVouched => (app === 'antigravity' || isVouched === true) && abilities().message !== undefined,
     isLink,
     open: async url => {
-      if (!isLink(url) || abilities.openLinks === undefined) return false;
-      const { result } = await request('ui/open-link', { url });
+      if (!isLink(url) || abilities().openLinks === undefined) return false;
+      const { result } = await asked(options => host.openLink({ url }, options));
       return result !== undefined && !result.isError;
     },
   };

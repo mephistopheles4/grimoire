@@ -11,8 +11,8 @@ import { createInterface } from 'node:readline';
 import { loadBrigadeDeps } from '../service/deps.ts';
 import { openServer } from './server.ts';
 
-/** The SDK the voice server dispatches with, loaded once for every test. */
-const { sdk } = await loadBrigadeDeps();
+/** Brigade's pinned packages, which the voice server dispatches with and draws its page from, loaded once for every test. */
+const deps = await loadBrigadeDeps();
 
 const MUTES = { mute: 'mic-muted', unmute: 'mic-unmuted', 'mute-voice': 'voice-muted', 'unmute-voice': 'voice-unmuted' };
 
@@ -132,7 +132,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
     listeners.push(standInListener(phone));
     return listeners.at(-1).program;
   };
-  const server = openServer({ sdk, isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });
+  const server = openServer({ deps, isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });
   let last = 0;
   const ask = async (method, params = {}) => {
     // A call the app gave up gets no answer (MCP's cancellation): its caller is gone, and this one hears {}.

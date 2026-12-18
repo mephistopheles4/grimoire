@@ -135,8 +135,6 @@ export type ExtAppsModule = {
   RESOURCE_MIME_TYPE: string
   RESOURCE_URI_META_KEY: string
   getUiCapability(capabilities: unknown): { mimeTypes?: string[] } | undefined
-  registerAppTool?: (...args: unknown[]) => unknown
-  registerAppResource?: (...args: unknown[]) => unknown
   schemas: {
     McpUiInitializeRequestSchema: SchemaLike
     McpUiInitializedNotificationSchema: SchemaLike

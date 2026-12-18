@@ -3,6 +3,7 @@
 
 import { join } from 'node:path'
 import { assembleBrowserPage, assemblePage, browserScript, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
+import { appLibrary } from '../panel/app-library.ts'
 import { VOICE_ROOM } from './tools.ts'
 
 const read = (name: string) => readPart(import.meta.dirname, name)
@@ -16,12 +17,12 @@ const script = () => read('creature.js') + read('page.js')
 /**
  * The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. With the phone room, it has the
  * QR button and its popup (docs/spec/incantation/03-modules.md). It never has the page's mic:
- * no frame asks for it, in either app (S3).
+ * no frame asks for it, in either app (S3). Its bridge speaks through the ext-apps App class, from the deps folder `depsDir`.
  */
-export const voicePage = (hasRoom = VOICE_ROOM) =>
+export const voicePage = (hasRoom: boolean, depsDir: string) =>
   assemblePage(
     sharedStyle() + read('page.css') + read('wisp-settings.css') + read('wizard.css') + (hasRoom ? read('multiplayer.css') : ''),
-    sharedScript() + (hasRoom ? read('qr.js') + read('multiplayer.js') : '') + read('wisp-settings.js') + read('wizard.js') + script(),
+    appLibrary(depsDir) + sharedScript() + (hasRoom ? read('qr.js') + read('multiplayer.js') : '') + read('wisp-settings.js') + read('wizard.js') + script(),
     read('page.html'),
   )
 

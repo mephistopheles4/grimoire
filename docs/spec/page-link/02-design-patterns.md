@@ -16,7 +16,10 @@ between CLI and MCP hosting.
   the host's MCP App pane. `page-bridge.js` communicates with the service via
   app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `ack`,
   `state`, `submit`, `popout`, `detach`) and delivers submissions via
-  `ui/message` (with `[brigade <code>]` vouching on Codex).
+  `ui/message` (with `[brigade <code>]` vouching on Codex). It speaks to the
+  host through the `App` class of `@modelcontextprotocol/ext-apps`, whose
+  browser build goes inline before it (`brigade/panel/app-library.ts`), and ends
+  its page on the host's `ui/resource-teardown`.
 - **Pop-out and browser hosts (`claude-code`, CLI hosts):** `skill-web.ts`
   serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
   (`maxPayload: 1 MiB`), keeping the port in `<data>/skill-pages-port.json`

@@ -5,10 +5,12 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { voicePage } from '../brigade/voice/page.ts';
+import { VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
-const script = voicePage().split('<script>')[1].split('</script>')[0];
+const script = voicePage(VOICE_ROOM, (await loadBrigadeDeps()).dir).split('<script>')[1].split('</script>')[0];
 const STATES = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted'];
 /** The softest text and the ground, as the page itself has them by day. */
 const LIGHT = [[57, 69, 65], [251, 252, 251]];

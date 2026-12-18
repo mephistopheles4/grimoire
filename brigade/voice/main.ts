@@ -20,11 +20,15 @@ process.on('uncaughtException', () => {
   leave(1)
 })
 
-// Brigade's pinned packages, the MCP SDK among them: installed at the first start, as the Brigade service does. Its refusal says what to do.
-const ready: Promise<Server> = loadBrigadeDeps().then(
-  ({ sdk }) => openServer({ sdk, isCodex: process.argv.includes('--host=codex'), isMember: process.env[MEMBER_VARIABLE] !== undefined }),
+/** What the voice server says when the Brigade service has not installed its packages for this version. */
+const NO_DEPS = 'Refused: the voice server found no Brigade packages installed for this version.\nNEXT: Start the Brigade service once (connect any Brigade session); it installs them. Then start voice again.'
+
+// Brigade's pinned packages, the MCP SDK among them, as the Brigade service installed them. The voice server never installs:
+// npm stays out of the process that holds the room's key and sound, and the service stays the one installer.
+const ready: Promise<Server> = loadBrigadeDeps({ canInstall: false }).then(
+  deps => openServer({ deps, isCodex: process.argv.includes('--host=codex'), isMember: process.env[MEMBER_VARIABLE] !== undefined }),
   (problem: unknown) => {
-    process.stderr.write(`${problem instanceof Error && problem.message.startsWith('Refused:') ? problem.message : 'The voice server could not load its packages.'}\n`)
+    process.stderr.write(`${problem instanceof Error && problem.message.includes('GRIMOIRE_DEPS_DIR does not') ? problem.message : NO_DEPS}\n`)
     leave(1)
     return new Promise<Server>(() => {})
   },

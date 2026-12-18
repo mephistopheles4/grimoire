@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { appLibrary } from '../panel/app-library.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
@@ -367,10 +368,11 @@ function buildGroundtrackView(): SkillTemplateView {
   return { kind: 'groundtrack', styleCss: ownStyle, bodyHtml, mountScript }
 }
 
-let cachedApp: { html: string; cspMeta: string } | undefined
+let cachedApp: { depsDir: string; html: string; cspMeta: string } | undefined
 
-export function assembleSkillPageApp(options: { views?: SkillTemplateView[]; forceRebuild?: boolean } = {}): { html: string; cspMeta: string } {
-  if (!options.views && !options.forceRebuild && cachedApp) return cachedApp
+/** The skill pages' MCP App; its bridge speaks through the ext-apps App class, from the deps folder `depsDir`. */
+export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTemplateView[]; forceRebuild?: boolean } = {}): { html: string; cspMeta: string } {
+  if (!options.views && !options.forceRebuild && cachedApp?.depsDir === depsDir) return cachedApp
 
   const eeDir = join(ROOT, 'skills', 'eagle-eye')
   const contractDir = join(ROOT, 'skills', 'contract')
@@ -400,6 +402,7 @@ export function assembleSkillPageApp(options: { views?: SkillTemplateView[]; for
   const bodySkeleton = [
     `<main id="skill-mount" class="sp-skill-mount" aria-live="polite"></main>`,
     templatesMarkup,
+    `<script>${appLibrary(depsDir)}</script>`,
     `<script>${readBridge()}</script>`,
     `<script>${mountsScript}</script>`,
   ].join('\n')

@@ -3,6 +3,7 @@
 // the unified MCP App resource ui://brigade/pages/skill-page.html.
 
 import { randomBytes } from 'node:crypto'
+import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { assembleSkillPageApp } from '../pages/assemble.ts'
 import { conversationOf, isCodexLead, isOfModel, leadOfTool } from './hosts.ts'
 import { hasPanel } from './leads.ts'
@@ -193,6 +194,8 @@ export type SkillPageToolsExtension = ToolRegistryExtension & {
 
 export type OpenSkillPageToolsOptions = Omit<SkillPagesOptions, 'members' | 'vouchOf'> & {
   members: Pick<Members, 'enqueueLeadNotice' | 'leadIdOfCall'>
+  /** Brigade's deps folder: the page carries ext-apps' App class from it. */
+  depsDir: string
 }
 
 export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPageToolsExtension {
@@ -271,7 +274,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           uri: SKILL_PAGE_URI,
           name: 'Skill Page',
           description: 'Hosted skill page view for eagle-eye, contract, and groundtrack.',
-          mimeType: 'text/html;profile=mcp-app',
+          mimeType: RESOURCE_MIME_TYPE,
           _meta: resourceMetaForHost(who.host),
         },
       ]
@@ -279,11 +282,11 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
     readResource(who, uri): ExtraResourceContent[] | undefined {
       if (who.member || who.isStranger || !hasPanel(who) || uri !== SKILL_PAGE_URI) return undefined
-      const { html } = assembleSkillPageApp()
+      const { html } = assembleSkillPageApp(options.depsDir)
       return [
         {
           uri: SKILL_PAGE_URI,
-          mimeType: 'text/html;profile=mcp-app',
+          mimeType: RESOURCE_MIME_TYPE,
           text: html,
           _meta: resourceMetaForHost(who.host),
         },

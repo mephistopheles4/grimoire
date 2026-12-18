@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { assembleBrowserPage, assemblePage } from '../brigade/panel/assemble.ts';
+import { assembleBrowserPage, assemblePage, panelPage } from '../brigade/panel/assemble.ts';
+import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
@@ -20,7 +21,8 @@ import { openDocument, settle } from './page-stand-in.mjs';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
-const script = scriptOf(assemblePage());
+const deps = await loadBrigadeDeps();
+const script = scriptOf(panelPage(deps.dir));
 const browserScript = scriptOf(assembleBrowserPage().html);
 
 const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
@@ -1574,7 +1576,7 @@ function measure(t, snapshot, widths, ready, probe) {
         document.body.setAttribute('data-measured', JSON.stringify(measured));
       }
       if (data.id === undefined || data.method === undefined) return;
-      const result = data.method === 'ui/initialize' ? { hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
+      const result = data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
       source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);

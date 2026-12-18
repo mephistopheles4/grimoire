@@ -136,7 +136,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     const give = (name, act) => (app.holds.has(name) ? app.held.push(act) : setImmediate(act));
     if (method === undefined) app.replies.push(message);
     if (method?.startsWith('ui/notifications/')) app.told.push(method);
-    if (method === 'ui/initialize') give(method, answer({ hostCapabilities: abilities, hostContext: context }));
+    if (method === 'ui/initialize') give(method, answer({ protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: abilities, hostContext: context }));
     if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
     if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, async () => answer(await app.takes(params.content[0].text))()); }
     if (method !== 'tools/call') return;

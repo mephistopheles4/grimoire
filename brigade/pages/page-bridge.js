@@ -41,8 +41,6 @@
     pollEpoch: '',
     pollVersion: 0,
     polling: false,
-    rpcId: 1,
-    rpcPending: Object.create(null),
     submitSeq: 1,
     submitPending: Object.create(null),
     activeSkill: ''
@@ -766,27 +764,22 @@
     });
   }
 
-  /* -- MCP App JSON-RPC transport (@modelcontextprotocol/ext-apps) -- */
-  function postRpc(msg) {
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage(msg, '*');
-    }
+  /* -- MCP App connection: the ext-apps App class, which brigade/panel/app-library.ts puts before this script -- */
+  var mcpApp = null;
+  /* No call gives up waiting on its own: a poll of skill_page_sync waits as long as the service holds it. */
+  var NO_TIMEOUT = { timeout: 2147483647 };
+
+  function appNow() {
+    if (!mcpApp) mcpApp = new McpApps.App({ name: 'grimoire-skill-page', version: '1.0.0' }, {}, { autoResize: false });
+    return mcpApp;
   }
 
-  function callRpc(method, params) {
-    var id = state.rpcId++;
-    return new Promise(function (resolve, reject) {
-      state.rpcPending[id] = { resolve: resolve, reject: reject };
-      postRpc({ jsonrpc: '2.0', id: id, method: method, params: params || {} });
-    });
-  }
-
-  function notifyRpc(method, params) {
-    postRpc({ jsonrpc: '2.0', method: method, params: params || {} });
+  function sendToChat(text) {
+    return appNow().sendMessage({ role: 'user', content: [{ type: 'text', text: String(text || '') }] }, NO_TIMEOUT);
   }
 
   function callSync(args) {
-    return callRpc('tools/call', { name: 'skill_page_sync', arguments: args }).then(function (res) {
+    return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
       if (res && res.structuredContent) return res.structuredContent;
       var text = res && res.content && res.content[0] && res.content[0].text;
       if (typeof text === 'string') {
@@ -864,10 +857,7 @@
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
     }
     if (cmd.kind === 'wake') {
-      return callRpc('ui/message', {
-        role: 'user',
-        content: [{ type: 'text', text: String(cmd.wakeText || '') }]
-      }).then(
+      return sendToChat(cmd.wakeText).then(
         function () { return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true }); },
         function () { return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: false }); }
       );
@@ -947,48 +937,33 @@
   }
 
   function startMcpApp() {
-    window.addEventListener('message', function (ev) {
-      var msg = ev.data;
-      if (!msg || typeof msg !== 'object') return;
-      if (msg.id !== undefined && Object.prototype.hasOwnProperty.call(state.rpcPending, msg.id)) {
-        var waiter = state.rpcPending[msg.id];
-        delete state.rpcPending[msg.id];
-        if (msg.error) waiter.reject(new Error(msg.error.message || 'RPC error'));
-        else waiter.resolve(msg.result);
-        return;
-      }
-      if (msg.method === 'ui/notifications/tool-result' && msg.params) {
-        var sc = msg.params.structuredContent;
-        if (sc && sc.pageId) {
-          initMcpFromPayload(sc);
-        } else if (Array.isArray(msg.params.content) && msg.params.content[0] && typeof msg.params.content[0].text === 'string') {
-          try {
-            var parsed = JSON.parse(msg.params.content[0].text);
-            if (parsed && parsed.pageId) initMcpFromPayload(parsed);
-          } catch (_) {}
-        }
-        return;
-      }
-      if (msg.method === 'ui/notifications/teardown') {
-        state.closed = true;
-        state.polling = false;
+    var app = appNow();
+    app.addEventListener('toolresult', function (params) {
+      var sc = params && params.structuredContent;
+      if (sc && sc.pageId) {
+        initMcpFromPayload(sc);
+      } else if (params && Array.isArray(params.content) && params.content[0] && typeof params.content[0].text === 'string') {
+        try {
+          var parsed = JSON.parse(params.content[0].text);
+          if (parsed && parsed.pageId) initMcpFromPayload(parsed);
+        } catch (_) {}
       }
     });
+    app.onteardown = function () {
+      state.closed = true;
+      state.polling = false;
+      return Promise.resolve({});
+    };
 
-    callRpc('ui/initialize', {
-      appInfo: { name: 'grimoire-skill-page', version: '1.0.0' },
-      appCapabilities: {},
-      protocolVersion: '2026-01-26'
-    }).then(function () {
-      notifyRpc('ui/notifications/initialized', {});
+    app.connect(new McpApps.PostMessageTransport(window.parent, window.parent)).then(function () {
       updateBar();
       if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
           var rect = document.documentElement.getBoundingClientRect();
-          notifyRpc('ui/notifications/size-changed', {
+          void app.sendSizeChanged({
             width: Math.ceil(rect.width),
             height: Math.ceil(document.documentElement.scrollHeight || rect.height)
-          });
+          }).catch(function () {});
         });
         ro.observe(document.body);
       }
@@ -1015,10 +990,7 @@
         return false;
       }
       if (res && res.wakeText) {
-        return callRpc('ui/message', {
-          role: 'user',
-          content: [{ type: 'text', text: String(res.wakeText) }]
-        }).then(function () {
+        return sendToChat(res.wakeText).then(function () {
           setBarNotice('Sent to chat.');
           return true;
         }, function () {
@@ -1059,7 +1031,7 @@
         updateBar();
         showPopoutCard();
         if (res.url && !res.openedByHost) {
-          void callRpc('ui/open-link', { url: String(res.url) }).catch(function () {});
+          void appNow().openLink({ url: String(res.url) }, NO_TIMEOUT).catch(function () {});
         }
       } else if (res && res.error) {
         setBarNotice(res.error);
