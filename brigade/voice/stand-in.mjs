@@ -8,7 +8,11 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { createInterface } from 'node:readline';
+import { loadBrigadeDeps } from '../service/deps.ts';
 import { openServer } from './server.ts';
+
+/** The SDK the voice server dispatches with, loaded once for every test. */
+const { sdk } = await loadBrigadeDeps();
 
 const MUTES = { mute: 'mic-muted', unmute: 'mic-unmuted', 'mute-voice': 'voice-muted', 'unmute-voice': 'voice-unmuted' };
 
@@ -128,10 +132,11 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
     listeners.push(standInListener(phone));
     return listeners.at(-1).program;
   };
-  const server = openServer({ isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });
+  const server = openServer({ sdk, isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });
   let last = 0;
   const ask = async (method, params = {}) => {
-    const { result, error } = await server.answer({ jsonrpc: '2.0', id: ++last, method, params });
+    // A call the app gave up gets no answer (MCP's cancellation): its caller is gone, and this one hears {}.
+    const { result, error } = (await server.answer({ jsonrpc: '2.0', id: ++last, method, params })) ?? { result: {} };
     return result ?? { error };
   };
   const call = (name, args, meta) => ask('tools/call', { name, arguments: args, _meta: meta });
