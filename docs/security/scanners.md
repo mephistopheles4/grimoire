@@ -1,7 +1,8 @@
 # The scanners, and what each one gates
 
-Three scanners read this repository in CI: CodeQL reads the JavaScript,
-SkillSpector reads the skill prose, and zizmor reads the workflows. A fourth
+Four scanners read this repository in CI: CodeQL reads the JavaScript,
+SkillSpector reads the skill prose, zizmor reads the workflows, and `npm audit`
+reads the pinned runtime lockfiles. A fifth
 check is a schema check rather than a security scanner: Claude Code's plugin
 validator reads the manifests and the skills. This page says what each covers,
 what it suppresses, and why.
@@ -34,6 +35,7 @@ plainly that it does not.
   - [The mod's tests](#the-mods-tests)
   - [Bumping it](#bumping-it)
   - [Reproducing a red run](#reproducing-a-red-run)
+- [npm audit: the pinned runtime packages](#npm-audit-the-pinned-runtime-packages)
 - [What is deliberately not installed](#what-is-deliberately-not-installed)
 
 <!-- /toc -->
@@ -624,6 +626,22 @@ and the check validates against a stale schema.
 Run `claude plugin validate --strict <target>` on the target that failed, with
 your own Claude Code. Compare `claude --version` with the pin first: another
 version can disagree with CI.
+
+## npm audit: the pinned runtime packages
+
+The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mjs`, which runs
+`npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter
+and `tests/container` (GRIM-522). A high or critical advisory fails the job,
+and the `check` gate with it, in both tiers. A moderate one does not. It runs on
+Linux alone, since `npm audit` reads the whole lockfile on any OS. A test fails
+when git tracks a lockfile the script does not audit.
+
+Its result can turn red with no change to the code: an advisory published
+today reaches every pull request after. When no fixed version exists, add the
+advisory to `scripts/npm-audit-ignore.json` with a reason and an `until` date.
+Past that date the entry fails the gate again, so someone looks at it again.
+The script asks the npm registry, so the check script does not run it; run
+`node scripts/npm-audit.mjs` yourself to see what CI will say.
 
 ## What is deliberately not installed
 
