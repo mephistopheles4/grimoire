@@ -1,6 +1,7 @@
 # Change log: incantation
 | Version | Date | Change | Why, and where it came from | Parts touched | Field signal |
 |---|---|---|---|---|---|
+| 0.22.0 | the merge date | The typed browser command opens the existing local browser page in Codex and Antigravity. Typed phone commands lead to the page's existing controls. Potential rows kept | GRIM-511 revision 2, approved by the Brigade lead in decision 80 | roles, procedure (`apps.md`) | — |
 | 0.1.0 | 2026-11-13 | First contract, at Thorough, written from the existing `SKILL.md` through the hiring page. Type, name and level confirmed in chat | The owner asked by voice for a contract and hiring page for the skill; the request was said back and the owner said yes | all | partly: the old file's procedure sections had no recorded reasons |
 | 0.1.0 | 2026-11-13 | `why` in the owner's own words. `good`: sample A, a spoken yes covers everything, with the owner's reason | The owner, by voice, relayed into chat by the session | why, good | — |
 | 0.1.0 | 2026-11-13 | When unsure: asks at once, with the owner's reason. Steps in: typed slash commands only, kept by `disable-model-invocation: true`; the old "typed ask in own words" start is dropped | The owner, by voice | purpose, roles | — |

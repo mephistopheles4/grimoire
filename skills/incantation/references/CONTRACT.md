@@ -143,6 +143,12 @@ frontmatter line `argument-hint`. It also has `browser`, `browser default`, `bro
 `browser on`, `page-mic on` and `page-mic off`, which the mod answers, so the
 skill never gets them (`page-mic` is *Proposed*, incantation C28).
 
+**Browser and phone in the page apps** (*Proposed*, GRIM-511): the typed
+browser command opens this chat's existing local browser page. Start listening
+in the app pane. The typed phone commands point to the page's Multiplayer
+voice controls, which the person uses directly. The browser sign-in link
+goes only to the opener. See `references/apps.md` (incantation C82).
+
 **Trigger** (**Decided**): the person's typed slash command. It is kept in
 the frontmatter, `disable-model-invocation: true`, so the model never invokes it on its own.
 The command counts anywhere in the person's own message when they ask for it

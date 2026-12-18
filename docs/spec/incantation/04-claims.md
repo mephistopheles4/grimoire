@@ -107,6 +107,8 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Page apps
 
+**C82.** In Codex and Antigravity the typed browser command opens the existing local browser page for its chat, before or during voice. It returns status alone. The browser page leaves starting voice to the app pane. The typed phone commands point to the existing Multiplayer voice controls in `references/apps.md` (skill wording, no runtime test). Test: [voice server browser commands](../../../brigade/voice/server.test.mjs#L1373), “the browser command opens the existing page before and during this chat's voice”.
+
 **C30.** The page-app server offers its tools and page only to clients that can show pages and excludes Brigade members. Test: [`brigade/voice/server.test.mjs`](../../../brigade/voice/server.test.mjs#L31), "only an app that can show pages gets tools and a page, and a member of a…".
 
 **C31.** In page apps, the server holds speaking and working while heard words are pending or the model lacks the newest delivery mark; Codex labels also carry the connection's code. Test: [`brigade/voice/server.test.mjs`](../../../brigade/voice/server.test.mjs#L323), "with an older line, none, or one that nobody gave out, the model does neither" · [`brigade/voice/server.test.mjs`](../../../brigade/voice/server.test.mjs#L335), "words that wait, that are on their way or that the listener still has hold…" · [`brigade/voice/server.test.mjs`](../../../brigade/voice/server.test.mjs#L526), "each line in Codex has the connection's code, and no made-up mark passes".
