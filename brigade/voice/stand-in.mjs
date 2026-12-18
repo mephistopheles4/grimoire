@@ -134,9 +134,18 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
   };
   const server = openServer({ deps, isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}), ...(hasRoom === undefined ? {} : { hasRoom }), ...(room ? { room } : {}), ...(failed ? { failed } : {}), ...(opener ? { opener } : {}), ...(setupRun ? { setupRun } : {}), ...(setupStart ? { setupStart } : {}) });
   let last = 0;
+  // A call the app gave up gets no answer (MCP's cancellation): its caller is gone, and this one hears {}. Any other call with none fails the test.
+  const cancelled = new Set();
+  const answer = server.answer;
+  server.answer = message => {
+    if (message?.method === 'notifications/cancelled') cancelled.add(message.params?.requestId);
+    return answer(message);
+  };
   const ask = async (method, params = {}) => {
-    // A call the app gave up gets no answer (MCP's cancellation): its caller is gone, and this one hears {}.
-    const { result, error } = (await server.answer({ jsonrpc: '2.0', id: ++last, method, params })) ?? { result: {} };
+    const id = ++last;
+    const given = await server.answer({ jsonrpc: '2.0', id, method, params });
+    if (!given && !cancelled.has(id)) throw new Error(`${method} got no answer, and the app did not give it up.`);
+    const { result, error } = given ?? { result: {} };
     return result ?? { error };
   };
   const call = (name, args, meta) => ask('tools/call', { name, arguments: args, _meta: meta });

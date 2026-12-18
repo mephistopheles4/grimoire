@@ -631,7 +631,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
             if (!msg || typeof msg !== 'object') return;
             window.__uiMessages.push(msg);
             if (msg.method === 'ui/initialize' && msg.id !== undefined) {
-              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' } } }, '*');
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: {} } }, '*');
             } else if (msg.method === 'ui/notifications/initialized') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: toolResult } }, '*');
             } else if (msg.method === 'tools/call' && msg.id !== undefined) {

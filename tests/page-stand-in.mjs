@@ -95,6 +95,9 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     cancelAnimationFrame: id => clock.timers.delete(id),
     // No page here repeats on its own but multiplayer.js's look, which a test does by opening the popup.
     setInterval: () => 0,
+    // The App class (GRIM-518) makes one for each request the app sends, as a browser has it.
+    AbortController,
+    AbortSignal,
     Date: class extends Date {
       constructor(...given) { super(...(given.length ? given : [clock.now])); }
       static now() { return clock.now; }

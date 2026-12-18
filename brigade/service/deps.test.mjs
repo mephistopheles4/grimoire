@@ -115,6 +115,13 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     }
     return { end: 'done' };
   };
+  // GRIM-518: an install without the App class's browser build, which each MCP App page carries, is not whole.
+  const noBundle = join(work, 'no-bundle');
+  for (const parts of fakeEntryParts.filter(parts => parts.at(-1) !== 'app-with-deps.js')) {
+    mkdirSync(join(noBundle, 'node_modules', ...parts, '..'), { recursive: true });
+    writeFileSync(join(noBundle, 'node_modules', ...parts), 'export {};\n');
+  }
+  assert.equal(hasDepsEntries(noBundle), false);
 
   // Concurrent calls deduplicate into one atomic install.
   const [dirA, dirB] = await Promise.all([
@@ -175,7 +182,14 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   assert.equal(extApps.RESOURCE_MIME_TYPE, 'text/html;profile=mcp-app');
   // The pages' own constant (GRIM-518) is the package's.
   assert.equal(RESOURCE_MIME_TYPE, extApps.RESOURCE_MIME_TYPE);
-  // The App class's browser build goes inline into each page, as one script that sets McpApps.
+  // The App class's browser build goes inline into each page, as one script that sets McpApps; a build that cannot stand inline makes none.
+  const BUNDLE = ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app-with-deps.js'];
+  for (const [name, text] of [['no-exports', 'var a=1;'], ['script-end', 'var a="</script>";export{a as App,a as PostMessageTransport};'], ['comment', 'var a="<!--";export{a as App,a as PostMessageTransport};'], ['import-left', 'import{x}from"y";var a=1;export{a as App,a as PostMessageTransport};'], ['no-app', 'var a=1;export{a as PostMessageTransport};']]) {
+    const dir = join(work, `bundle-${name}`);
+    mkdirSync(join(dir, 'node_modules', ...BUNDLE, '..'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', ...BUNDLE), text);
+    assert.throws(() => appLibrary(dir), /ext-apps browser build/, name);
+  }
   assert.match(appLibrary(deps.dir), /^const McpApps = \(\(\) => \{\n'use strict';\n[\s\S]*\nreturn \{ App: [\w$]+, PostMessageTransport: [\w$]+ \};\n\}\)\(\);\n$/);
   assert.equal(extApps.RESOURCE_URI_META_KEY, 'ui/resourceUri');
   assert.deepEqual(

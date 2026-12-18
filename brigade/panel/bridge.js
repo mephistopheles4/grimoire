@@ -105,8 +105,9 @@ function connectHost(page) {
     if (['light', 'dark'].includes(context.theme)) root.style.setProperty('color-scheme', context.theme);
     for (const [name, value] of Object.entries(changes.styles?.variables ?? {})) {
       if (!VARIABLE.test(name)) continue;
+      // The App class gives each name the app left out as undefined: that is no change.
       if (typeof value === 'string') root.style.setProperty(name, value);
-      else root.style.removeProperty(name);
+      else if (value !== undefined) root.style.removeProperty(name);
     }
     const given = name => root.style.getPropertyValue(name).trim() !== '';
     const isWhole = Object.values(COLOURS).every(given);
@@ -134,18 +135,16 @@ function connectHost(page) {
     });
   }
 
-  const ready = host.connect(new McpApps.PostMessageTransport(window.parent, window.parent)).then(
-    () => {
-      dress(host.getHostContext() ?? {});
-      // In the chat the app gives the page the height it asks for. In the side pane it does not look.
-      new ResizeObserver(() => {
-        if (context.displayMode !== 'inline') return;
-        const { width, height } = document.documentElement.getBoundingClientRect();
-        void host.sendSizeChanged({ width: Math.ceil(width), height: Math.ceil(height) });
-      }).observe(document.documentElement);
-    },
-    () => {},
-  );
+  // An app silent past PATIENCE gets the page as it is: its look and its size are set up either way.
+  const ready = host.connect(new McpApps.PostMessageTransport(window.parent, window.parent), { timeout: PATIENCE }).catch(() => {}).then(() => {
+    dress(host.getHostContext() ?? {});
+    // In the chat the app gives the page the height it asks for. In the side pane it does not look.
+    new ResizeObserver(() => {
+      if (context.displayMode !== 'inline') return;
+      const { width, height } = document.documentElement.getBoundingClientRect();
+      void host.sendSizeChanged({ width: Math.ceil(width), height: Math.ceil(height) }).catch(() => {});
+    }).observe(document.documentElement);
+  });
   const abilities = () => host.getHostCapabilities() ?? {};
 
   // brigade-panel C29: any https address with a named host, no userinfo and no port, read back

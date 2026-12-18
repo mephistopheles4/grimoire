@@ -174,7 +174,7 @@ for (const name of APPS) {
     const [{ text, _meta: meta }] = contents;
     assert.deepEqual(meta['openai/ui'], name === 'codex' ? { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } : undefined);
     const data = Object.fromEntries(['page-key', 'page-host'].map(id => [id, JSON.parse(new RegExp(`id="${id}">(.*?)<`).exec(text)[1])]));
-    assert.deepEqual([data['page-host'], text.includes('{{')], [name, false]);
+    assert.deepEqual([data['page-host'], /\{\{\w+\}\}/.test(text)], [name, false]);
     const call = tool => async args => {
       const { content, structuredContent, isError } = await own.call(tool, args, own.marks.page(CHAT));
       return isError ? { refused: content[0].text } : structuredContent;

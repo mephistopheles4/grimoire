@@ -437,8 +437,17 @@ test('a say that the app gives up is not spoken when its turn comes', async () =
   await settle();
   await app.server.answer({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'given-up' } });
   listener.program.stdout.write(`${JSON.stringify({ id: idle, answer: 'idle' })}\n`);
-  await said;
+  assert.equal(await said, undefined, 'a call the app gave up gets no answer (GRIM-518)');
   assert.deepEqual(listener.lines(), []);
+});
+
+test('GRIM-518: a call whose arguments or _meta is no object gets the voice server\'s own refusal, not the SDK\'s', async () => {
+  const { app } = await voiceOn();
+  const asked = async (id, params) => (await app.server.answer({ jsonrpc: '2.0', id, method: 'tools/call', params })).result;
+  const noArguments = await asked('x-arguments', { name: 'say', arguments: 'Hello.', _meta: app.marks.model(A) });
+  assert.deepEqual([noArguments.isError, noArguments.content[0].text], [true, REFUSED.input]);
+  const noMeta = await asked('x-meta', { name: 'voice_control', arguments: { act: 'mute' }, _meta: 1 });
+  assert.deepEqual([noMeta.isError, noMeta.content[0].text], [true, REFUSED.form]);
 });
 
 test('claim 11: goOn answers each of its four words in its case', async () => {
