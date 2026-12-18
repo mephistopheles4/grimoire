@@ -1184,10 +1184,14 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     connection.close(how)
   })
 
-  // A line over the limit ends the connection, and so the agent.
+  // The connection closes before the agent's output does, or before its program ends, only when the SDK gave up on it:
+  // a line over the limit, or an answer it could not write, as to an object nested too deep to write back on Node 24.
+  // Its output is no longer read then, so the agent is ended.
+  let isOver = false
+  stdout.once('end', () => (isOver = true))
+  void ended.then(() => (isOver = true))
   void connection.closed.then(() => {
-    const why = connection.signal.reason
-    if (why instanceof Error && why.name === 'MessageTooLargeError') broken()
+    if (!isOver) broken()
   })
 
   function update({ sessionId, update: given }: Message): void {
