@@ -735,3 +735,19 @@ test("incantation C81: a line the PC's page plays says what share was heard: the
   assert.equal(line.played(), 1);
   line.stop();
 });
+
+test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every device, before the turn is transcribed', async t => {
+  const { r, s } = await phoneRig(t);
+  await r.opens();
+  assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', HANG_MS), 'speaking\n');
+  const line = () => s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
+  await until(() => line(), 'the line is sent down');
+  r.phone(3163, 66); // 1.98 s from the phone: lowered only
+  await s.heard();
+  r.push(1000, 1);
+  assert.equal(s.stops.includes(line().id), false);
+  r.phone(3163, 1); // 2 s
+  await until(() => s.stops.includes(line().id), 'the line stops on the phone');
+  await until(() => r.player.plays[0].stopped, 'and on the PC');
+  assert.equal(r.engine.calls, 0, 'before any transcript');
+});

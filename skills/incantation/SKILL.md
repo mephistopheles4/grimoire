@@ -134,11 +134,12 @@ steps for each line:
    chat's page in a browser holds the mic, it plays the line the listener hands it. While a line
    plays it turns other programs' sound down a little, then puts it back.
 
-- **A held line.** `say-held` means the listener kept a turn you have not read,
-  and it played nothing. The line was written without that turn, so it may no
-  longer fit. Read the turn when it reaches you, then decide again: say a new
-  line, say the old one if it still fits, or say nothing. A held line is not a
-  play: say in chat that it was not spoken.
+- **A held line.** `say-held` means the person spoke while the line was being
+  written, and it played nothing. Read their turn when it reaches you, then
+  merge: write one new line that answers the turn first and then keeps what
+  still matters of the held line, and leave out what the turn made moot. Write it
+  fresh, in a new say file, so it is voiced anew; never replay or reuse the held
+  line. A held line is not a play: say in chat that it was not spoken.
 - **One line at a time.** Before every say, run
   `node <skill base>/scripts/listen.mjs idle` and let it finish. It returns when
   no line is playing or waiting, so a new line never cuts off the one before it. If it
@@ -157,7 +158,7 @@ you work, ending `(heard while you worked)`. Never run `listen.mjs wait` yoursel
   words (a mis-hearing you corrected), say how you read it, in chat. A delivery
   that ends with `stopped` means the listener stopped as asked.
 - **Notices,** which come with a delivery:
-  - `interrupted heard "<text>"` or `interrupted heard nothing`: the person talked over your reply and it was cut. `<text>` is what they probably heard: the lines that played in full, then an estimate of where the cut line stopped, ending `…`. When that reply was a say-back, the turn that cut it is its answer: on a clear yes, act, with no second say-back. When it was an easily undone say-back and the turn is neither a yes nor a halt, say the say-back again, and go on after it plays. Otherwise take their words as the next thing they said, take `<text>` as heard, and say the part they did not hear again only when they ask or it matters.
+  - `interrupted heard "<text>"` or `interrupted heard nothing`: the person talked over your reply and it was cut. `<text>` is what they probably heard: the lines that played in full, then an estimate of where the cut line stopped, ending `…`. When that reply was a say-back, the turn that cut it is its answer: on a clear yes, act, with no second say-back. When it was an easily undone say-back and the turn is neither a yes nor a halt, say the say-back again, and go on after it plays. Otherwise take their words as the next thing they said, take `<text>` as heard, and answer them in one new line: their turn first, then only what still matters of the part they did not hear.
   - The rest are in "The listener's notices" in `references/tuning.md`.
 - **Is it for me?** Check each turn is meant for you. Other talk gets no answer. For a
   group room, read "Group rooms" in `references/tuning.md`.
@@ -208,6 +209,10 @@ Read that file at the start.
   deadline.
 - **How much.** One fact, in one sentence, rewritten fresh for speech. Detail goes
   to chat.
+- **Names, not numbers.** In speech, name a piece of work by what it is ("the
+  voice fixes", "the login fix"), never by its issue, pull request or ticket
+  number or id. Numbers, ids, paths and versions go in chat. When the person asks
+  for one by voice, say it once and put it in chat too.
 
 ## Mute and unmute
 

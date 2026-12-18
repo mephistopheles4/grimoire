@@ -482,3 +482,39 @@ test('incantation C61: two joined turns carry both their languages', () => {
   const [plain] = k.offer(item('two.', { continued: true, chain: 2, langs: ['de'] }), 10);
   assert.deepEqual(plain.langs, ['de'], 'a turn with no language adds none');
 });
+
+test('GRIM-510 claim 1 (gate): 2 s of voice over a playing line stops it, once a turn, before any transcript; 1.98 s does not, and nothing stops with no line playing', () => {
+  assert.equal(KNOBS.stopOverMs, 2000);
+  const r = rig();
+  const stops = [];
+  const feed = (amp, n) => {
+    for (let i = 0; i < n; i++) {
+      for (const e of r.gate.frame(frame(amp), r.t, null, true)) if (e.type === 'stop-over') stops.push(e);
+      r.t += 30;
+    }
+  };
+  r.calibrate();
+  feed(VOICE, 80);
+  feed(QUIET, 12);
+  assert.equal(stops.length, 0, 'no line playing: nothing to stop');
+  r.play(1);
+  feed(VOICE, 66); // 1980 ms
+  assert.equal(stops.length, 0, 'under 2 s the line plays on, lowered');
+  feed(VOICE, 1); // 2010 ms
+  assert.equal(stops.length, 1, 'at 2 s it stops, with the turn still open');
+  assert.equal(r.gate.hearing, true);
+  feed(VOICE, 40);
+  assert.equal(stops.length, 1, 'once for the turn');
+});
+
+test('GRIM-510 S4: the end-of-speech wait can change while the gate runs, and the next turn ends on the new one', () => {
+  const r = rig({ silenceMs: 1500 });
+  r.calibrate();
+  r.gate.silenceMs = 690;
+  r.feed(VOICE, 10);
+  r.feed(QUIET, 22); // 660 ms
+  assert.equal(r.turns.length, 0, 'under the new wait the turn is still open');
+  r.feed(QUIET, 1); // 690 ms
+  assert.equal(r.turns.length, 1);
+  assert.equal(r.turns[0].silenceMs, 690, 'the turn says the wait it was ended on');
+});

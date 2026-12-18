@@ -1474,3 +1474,98 @@ test('GRIM-429 claim 14: a trace write that fails leaves the turn delivered as b
   r.turn();
   assert.match(await wait(r.home), /^Heard: "Still heard\."$/m);
 });
+
+// GRIM-510: the seven fixes from the 0.323.0 live check.
+
+test('GRIM-510 claim 1: 2 s of voice over a line stops it before the turn is transcribed; the lines behind it get say-held, and the next delivery says interrupted', async t => {
+  const r = rig();
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  const channel = readChannel(r.home);
+  assert.equal(await say(channel, 'A long answer about the build.', HANG_MS), 'speaking\n');
+  const behind = say(channel, 'And a second line.', HANG_MS);
+  await asked(r.home);
+  r.push(3163, 66); // 1.98 s of talk over it: lowered, still playing
+  assert.equal(r.player.stops, 0);
+  r.push(3163, 1); // 2 s
+  await until(() => r.player.stops === 1, 'the talk-over stops the line');
+  assert.equal(r.engine.calls, 0, 'before any transcript');
+  assert.equal(await behind, 'say-held\n');
+  r.push(1000, 15);
+  const out = await wait(r.home);
+  assert.match(out, /^Heard \(after reply\): "hello there"$/m);
+  assert.match(out, /^interrupted heard (?:nothing|".*")$/m);
+});
+
+test('GRIM-510 claim 4: a turn over a line in another language than the answer language lets it back up and is delivered as a backchannel; the same in English, or with no language, stops it', async t => {
+  for (const [said, stops] of [[{ text: 'わかるわかるわかる', lang: 'ja' }, false], [{ text: 'tell me the rest later', lang: 'en' }, true], ['tell me the rest later', true]]) {
+    const r = rig({ engineOptions: { text: () => said } });
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    assert.match(await wait(r.home), /^ready /m);
+    r.push(1000, 34);
+    assert.equal(await spoken(r, 'A long answer about the build.'), 'speaking\n');
+    r.push(3163, 16); // lowers the line
+    r.push(1000, 15);
+    await written(r, 1);
+    const out = await wait(r.home);
+    assert.match(out, /^Heard \(after reply\): "/m);
+    if (stops) {
+      assert.equal(r.player.stops, 1, `${JSON.stringify(said)} stops the line`);
+    } else {
+      assert.equal(r.player.stops, 0, 'a turn in another language stops nothing');
+      await until(() => r.player.plays[0].levels.length === 2, 'and the line comes back up');
+      assert.deepEqual(r.player.plays[0].levels.at(-1), [0, KNOBS.raiseMs]);
+      assert.match(out, /^spoken ja answer en$/m);
+    }
+  }
+});
+
+// A canceller that takes nothing out: each frame is the person's, as the gate's person test reads it.
+const passThroughAec = () => ({ active: true, ready: Promise.resolve(true), process: async frame => frame, close() {} });
+
+test('GRIM-510 claim 5: with the canceller, a lone "Yep." whose frames pass the person test is delivered and stops a line that holds "yep"; with no frame passing, it is dropped as echo', async t => {
+  for (const [amp, kept] of [[7000, true], [3163, false]]) {
+    const r = rig({ aec: passThroughAec(), engineOptions: { text: () => 'Yep.' }, knobs: { bargeGraceMs: 0, bargeWarmMs: 0 } });
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    assert.match(await wait(r.home), /^ready /m);
+    r.push(1000, 34);
+    assert.equal(await spoken(r, 'Yep, the build passed and the tests are green.'), 'speaking\n');
+    r.push(amp, 5); // a short "yep": 150 ms
+    r.push(1000, 15);
+    await written(r, 1);
+    if (kept) {
+      await until(() => r.player.stops === 1, 'the person\'s "yep" stops the line');
+      assert.match(await wait(r.home), /^Heard \(after reply\): "Yep\."$/m);
+    } else {
+      assert.equal(r.player.stops, 0, 'an echo of the line stops nothing');
+      await until(() => traceOf(r.home).length === 1, 'the turn is traced');
+      assert.equal(traceOf(r.home)[0].outcome, 'echo');
+    }
+  }
+});
+
+test('GRIM-510 claim 6: while Smart Turn runs a turn ends 700 ms after its last voice, or at a lower end-of-speech wait; without it, at the end-of-speech wait; the delivery says the wait used', async t => {
+  const judge = { active: true, done: () => Promise.resolve(0.9), close() {} };
+  for (const [settings, turnJudge, wait_] of [[{ endOfSpeechMs: 1500 }, judge, 700], [{ endOfSpeechMs: 450 }, judge, 450], [{ endOfSpeechMs: 1500 }, undefined, 1500]]) {
+    const r = rig({ settings, turnJudge });
+    t.after(r.cleanup);
+    const l = await r.start();
+    t.after(() => l.stop());
+    assert.match(await wait(r.home), /^ready /m);
+    r.push(1000, 34);
+    r.push(3163, 10);
+    const frames = Math.ceil(wait_ / 30);
+    r.push(1000, frames - 1);
+    assert.equal(r.engine.calls, 0, `not ended before ${wait_} ms`);
+    r.push(1000, 1);
+    await written(r, 1);
+    assert.match(await wait(r.home), new RegExp(`^timing: wait ${wait_} stt \\d+$`, 'm'));
+  }
+});

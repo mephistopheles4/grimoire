@@ -36,7 +36,7 @@ import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } f
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { normalizeSpeech } from './engines/sherpa.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, heardNotice, isBackchannel, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb, playedPart } from './gate.mjs';
-import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, checkFile, cleanCueText, cleanText, commandPath, deviceDigest, isName, isNameAddressed, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, readWispSettings, runDir, ensureState, spokenLine, spokenPath, statusPath, typedPath, voiceLanguage, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, Speakers, levelsLine } from './meter.mjs';
@@ -407,6 +407,9 @@ export async function startListener(options = {}) {
     const { stream, loopback } = output;
     const speech = options.speech === undefined ? (own ? null : makeSpeech({ home })) : options.speech;
     const turnJudge = options.turnJudge ?? (own ? { ...off, done: () => Promise.resolve(null) } : makeTurnJudge({ home, platform }));
+    // The end-of-speech wait (GRIM-510 S4): while Smart Turn judges a pause, judgedEndMs, or the person's own wait when
+    // that is lower; without it, the person's wait is the whole rule, since nothing else guards a pause mid-sentence.
+    const endWait = () => (turnJudge.active ? Math.min(settings.endOfSpeechMs, knobs.judgedEndMs) : settings.endOfSpeechMs);
     const spoken = [];
     const noteSpoken = text => {
       if (!text) return;
@@ -723,7 +726,7 @@ export async function startListener(options = {}) {
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
         const answerIn = spokenLine(taken.turns.flatMap(t => t.langs ?? []), settings.profile);
         if (answerIn) lines.push(answerIn);
-        lines.push(`timing: wait ${settings.endOfSpeechMs} stt ${Math.round(sttMs)}`);
+        lines.push(`timing: wait ${endWait()} stt ${Math.round(sttMs)}`);
         // Lines the listener played since the last delivery: the skill counts a
         // heard yes only when exactly one, its own say-back, came between.
         lines.push(`plays ${Math.min(plays, 9999)}`);
@@ -1001,6 +1004,11 @@ export async function startListener(options = {}) {
       serve();
     };
 
+    // With the canceller running, a turn whose frames passed the person test is the person's, whatever words it shares
+    // with a line just spoken (GRIM-510 S3): a lone "yep" over a line that said "yep". Without a canceller the text
+    // decides alone, so an echoed "yes" never counts as a yes.
+    const isPerson = turn => (turn.personMs ?? 0) >= 3 * knobs.frameMs;
+
     // One turn's text, and what it does (the body of `heard`, after the turns before it).
     const settle = async (turn, said) => {
       if (finished) return;
@@ -1050,7 +1058,7 @@ export async function startListener(options = {}) {
         ? 'fragment'
         : !passes && (isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && isCueEcho(text)))
           ? 'cue-echo'
-          : turn.overlap && !passes && isEcho(text, recentSpoken())
+          : turn.overlap && !passes && !isPerson(turn) && isEcho(text, recentSpoken())
             ? 'echo'
             : null;
       if (dropped) {
@@ -1089,19 +1097,14 @@ export async function startListener(options = {}) {
       shownGroup++;
       // Only backchannels, heard over a line, are no request (GRIM-429 S6.3): the turn is delivered, and the
       // line and the lines behind it play on. "Yeah" and "yep" are not backchannels: they stop it.
-      const backchannel = !passes && (Boolean(current) || turn.overlap) && isBackchannel(text);
+      // A turn in another language than the answer language is not words for the stop rule either (GRIM-510 S2):
+      // a loud cough heard as Japanese. Real talk in it still stops the line by its length (S1), and a stop word at once.
+      const otherTongue = lang !== null && voiceLanguage(settings.profile) !== null && lang !== voiceLanguage(settings.profile);
+      const backchannel = !passes && (Boolean(current) || turn.overlap) && (isBackchannel(text) || otherTongue);
       // Any other real turn heard moves the reply on (W8, incantation C17): a line still playing stops,
       // every say that has not started is dropped (its caller gets say-held),
       // and the next delivery says `interrupted`.
-      if (current && !backchannel) {
-        const cut = current;
-        current = null;
-        playing = 0;
-        allGates.playback(0, clock());
-        noteCut(cut);
-        lowered = null;
-        cut.stop();
-      }
+      if (current && !backchannel) stopLine();
       if (!backchannel) speechEpoch++;
       turnEpoch++;
       armIdle();
@@ -1138,6 +1141,29 @@ export async function startListener(options = {}) {
       const part = cut && cut === playingLine.handle ? playedPart(playingLine.text, share) : '';
       notices.set('interrupted', heardNotice([...heardSince, part]));
       if (part) heardSince.push(`${part} …`);
+    };
+
+    // The line playing stops: every say that has not started is dropped (its caller gets say-held), and the next
+    // delivery says `interrupted` (W8, incantation C17).
+    const stopLine = () => {
+      const cut = current;
+      current = null;
+      playing = 0;
+      allGates.playback(0, clock());
+      noteCut(cut);
+      lowered = null;
+      cut.stop();
+    };
+    // A person who keeps talking over a line, stopOverMs of it, has moved on (GRIM-510 S1): the line stops at once,
+    // as a turn with words would stop it, without waiting for the transcript. The turn is delivered when it is heard.
+    // This computer's mute holds over its own mic alone, as for lowering.
+    const stopOver = (isPhone = false) => {
+      if (!isPhone && silenced()) return;
+      if (!current) return;
+      stopLine();
+      speechEpoch++;
+      turnEpoch++;
+      writeStatus();
     };
 
     // A person who talks over a reply lowers it (GRIM-429 S6.1, incantation C17): the line plays on, lowerDb
@@ -1591,6 +1617,7 @@ export async function startListener(options = {}) {
     const onFrame = (clean, raw, tag = null, cancelled = false) => {
       if (finished) return;
       const isSpeech = speech ? speech(clean) : null;
+      gate.silenceMs = endWait();
       const events = gate.frame(clean, clock(), cancelled ? raw : null, isSpeech);
       // Voice 0 is what the canceller left: the PC's echo stack, or the page's browser (docs/spec/incantation/03-modules.md).
       // A mute ends the hang too, so an unmute sends nothing until speech is heard again.
@@ -1608,6 +1635,7 @@ export async function startListener(options = {}) {
         }
         else if (e.type === 'short' || e.type === 'unopened') traceGate(e, 'pc');
         else if (e.type === 'barge') lower();
+        else if (e.type === 'stop-over') stopOver();
         else if (e.type === 'cut-over') {
           if (!lostChains.delete(e.chain) && !isNameGated()) earlyCue();
           endChain(e.chain, false);
@@ -1734,7 +1762,7 @@ export async function startListener(options = {}) {
     // next mic's ordinary room sound reads as speech that never ends (incantation C28).
     const endTurn = ({ keepFloor = false } = {}) => {
       const floor = gate.floor;
-      for (let i = 0; gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) takeFrame(zero, null);
+      for (let i = 0; gate.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) takeFrame(zero, null);
       if (keepFloor && floor !== null) aecChain = aecChain.then(() => void (gate.floor = floor));
     };
     let pageGone = () => {};
@@ -1753,6 +1781,7 @@ export async function startListener(options = {}) {
       // The phone's own mute sends silence: the gate is not fed it, so the room's level it keeps is not dragged down.
       if (!phone.gate.hearing && frame.every(b => b === 0)) return void ((phone.voiceHang = 0), liftTwice());
       const isSpeech = phone.speech ? phone.speech(frame) : null;
+      phone.gate.silenceMs = endWait();
       const events = phone.gate.frame(frame, clock(), null, isSpeech);
       voiceOut(phone, phone.n, frame, phone.speech ? isSpeech : phone.gate.hearing);
       for (const e of events) {
@@ -1767,6 +1796,7 @@ export async function startListener(options = {}) {
           turnHold.offer(e, clock());
         } else if (e.type === 'short' || e.type === 'unopened') traceGate(e, `phone ${phone.n}`);
         else if (e.type === 'barge') lower(true);
+        else if (e.type === 'stop-over') stopOver(true);
         else if (e.type === 'cut-over') {
           if (!lostChains.delete(e.chain) && !isNameGated()) playSpinner(true);
           endChain(e.chain, true);
@@ -1798,7 +1828,7 @@ export async function startListener(options = {}) {
       if (finished || !phone || !TAG.test(tag) || tag === phone.tag) return;
       // The silence that ends the turn is not the room: the gate keeps the level it had.
       const floor = phone.gate.floor;
-      for (let i = 0; phone.gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) onPhoneFrame(phone, zero);
+      for (let i = 0; phone.gate.hearing && i < Math.ceil(endWait() / knobs.frameMs) + 2; i++) onPhoneFrame(phone, zero);
       if (floor !== null) phone.gate.floor = floor;
       phone.tag = tag;
     };

@@ -40,7 +40,7 @@ over the gate.
 
 ## The progress beat
 
-- **Progress beat:** 90 seconds. While the session works, with no line spoken
+- **Progress beat:** 12 seconds. While the session works, with no line spoken
   and no turn heard for this long, one short progress line is due, then again at
   each beat while that holds. The listener holds the number and signals each
   beat; this file is where the person reads it.

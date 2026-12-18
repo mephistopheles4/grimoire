@@ -20,7 +20,7 @@ export const KNOBS = {
   cutJoinMs: 60_000, // a cut turn waits at most this long for its continuation
   echoHoldMs: 1500, // a turn that starts this soon after a reply ends may be its echo (646 trial)
   workingMs: 10 * 60_000, // "working" shows this long after the session says it is acting, at most
-  progressMs: 90_000, // working, with no line spoken and no turn heard this long: a progress line is due (L5)
+  progressMs: 12_000, // working, with no line spoken and no turn heard this long: a progress line is due (L5)
   holdSayMs: 45_000, // a line waits at most this long for the person to finish talking, then fails
   holdPollMs: 50, // and looks this often whether they have
   tailMs: 300, // a reply counts as ended this long after its last playback ends (F2 may raise it, at most 1500)
@@ -28,6 +28,8 @@ export const KNOBS = {
   lowerDb: 12, // ...by this much, on every device, until the turn decides (GRIM-429 S6.1)
   lowerRampMs: 50, // the lowering's ramp, short enough to be at once and long enough not to click
   raiseMs: 200, // a turn that does not stop the line brings it back to its level over this long (GRIM-429 S6.2)
+  stopOverMs: 2000, // this much voice over a line, counted as the barge rule counts it, stops the line before any transcript (GRIM-510 S1)
+  judgedEndMs: 700, // the end-of-speech wait while Smart Turn judges a pause, unless the person set a lower one (GRIM-510 S4)
   // The next four apply only while the echo canceller runs (frame gets `raw`); without it the rule above is the whole rule (S5.8).
   bargeExtraDb: 10, // ...counting only frames this much louder than voice, so the reply's own echo does not cut it (646 trial)
   bargeGraceMs: 1500, // no barge-in counts this soon after a reply starts, while the canceller settles (646 trial)
@@ -176,10 +178,10 @@ export const floorStart = k => ({
   missed: f => (f.speech === true ? 'quiet' : f.speech === false && f.loud ? 'not-speech' : null),
 });
 
-// Stop: silenceMs of silence ends the turn.
+// Stop: silenceMs of silence ends the turn. `silenceMs` is a number, or a function that gives the wait now (GRIM-510 S4).
 export const silenceStop = (k, silenceMs) => ({
   kind: 'end',
-  stops: turn => turn.silent * k.frameMs >= silenceMs,
+  stops: turn => turn.silent * k.frameMs >= (typeof silenceMs === 'function' ? silenceMs() : silenceMs),
 });
 
 // Stop: a long turn is cut, at the first lull between words once it is past softTurnMs, anywhere at maxTurnMs.
@@ -201,13 +203,16 @@ export const minVoiceKeep = k => ({
 // past the settle time, counts. `play` is null with nothing playing, else how
 // long this playback has run (`ms`) and how much the session has heard in all
 // (`heardMs`). True on the frame that makes the turn a barge-in.
+// The same count stops the line at stopOverMs (GRIM-510 S1): `stops` is true once a turn, on that frame.
 export const loudBarge = k => ({
   frame(turn, f, play, floor) {
     if (f.raw !== null) {
+      turn.cancelled = true;
       if (play && play.ms >= k.bargeGraceMs && play.heardMs >= k.bargeWarmMs && f.voice && f.removed < k.bargeRemovedDb && f.level >= floor + k.voiceDb + k.bargeExtraDb) turn.loud++;
     } else if (f.voice) turn.loud = turn.voice;
     return !!play && !turn.barged && turn.loud * k.frameMs >= k.bargeMs;
   },
+  stops: (turn, play) => !!play && !turn.stoppedOver && turn.loud * k.frameMs >= k.stopOverMs,
 });
 
 // Turns out of frames. Pure: time comes in with each call, so a test drives it
@@ -225,7 +230,7 @@ export class Gate {
     this.silenceMs = silenceMs;
     this.floorStart = floorStart(knobs);
     this.starts = [this.floorStart];
-    this.stops = [silenceStop(knobs, silenceMs), lengthCut(knobs)];
+    this.stops = [silenceStop(knobs, () => this.silenceMs), lengthCut(knobs)];
     this.keep = minVoiceKeep(knobs);
     this.barge = loudBarge(knobs);
     this.count = playing;
@@ -295,7 +300,7 @@ export class Gate {
     return !!this.turn;
   }
 
-  // One frame; returns the events it caused: { type: 'turn', ... }, { type: 'barge' },
+  // One frame; returns the events it caused: { type: 'turn', ... }, { type: 'barge' }, { type: 'stop-over' },
   // { type: 'cut-over' }, { type: 'short' } for a turn dropped under minVoiceMs, and,
   // with `nearMiss` on, { type: 'unopened' }.
   // `raw`, when an echo canceller ran, is the frame as the mic gave it (`buf` is the
@@ -334,7 +339,7 @@ export class Gate {
       const continued = this.cutAt !== null && t - this.cutAt <= this.silenceMs;
       // A quiet start that becomes a turn is that turn's, not a near-miss.
       this.near = null;
-      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, continued, chain: continued ? this.cutChain : undefined };
+      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined };
       this.cutAt = null;
       this.roll = [];
     } else {
@@ -352,6 +357,10 @@ export class Gate {
     if (this.barge.frame(turn, f, play, this.floor)) {
       turn.barged = true;
       events.push({ type: 'barge' });
+    }
+    if (this.barge.stops(turn, play)) {
+      turn.stoppedOver = true;
+      events.push({ type: 'stop-over' });
     }
     const stop = this.stops.find(s => s.stops(turn, f));
     if (stop) {
@@ -381,6 +390,8 @@ export class Gate {
           nearLine: turn.overlap || this.playId !== turn.playId, // or a line began while it was heard
           firstAfterReply: first,
           barged: turn.barged,
+          // How much of the turn passed the person test, when the canceller ran; null when none did (GRIM-510 S3).
+          personMs: turn.cancelled ? turn.loud * k.frameMs : null,
           silenceMs: this.silenceMs,
           cut,
           continued: turn.continued,

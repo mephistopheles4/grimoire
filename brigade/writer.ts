@@ -1,7 +1,7 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 import {
-  relayTurnEnd,
+  relayStep, relayTurnEnd,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
@@ -235,6 +235,12 @@ export function registerWriter(on: On, afterTurn?: (e: { agentId?: string }) => 
   on('turn.step', async function* ($, e, next) {
     try {
       followSession($)
+    } catch {
+      // The step goes on unchanged.
+    }
+    // Incantation's relay counts the model's steps, so a say written before a heard turn was read is held (voice-relay.ts).
+    try {
+      relayStep(e as { agentId?: string })
     } catch {
       // The step goes on unchanged.
     }
