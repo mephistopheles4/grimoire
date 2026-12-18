@@ -437,6 +437,6 @@ ${bodySkeleton}
 </html>`
 
   const built = { html, cspMeta }
-  if (!options.views) cachedApp = built
+  if (!options.views) cachedApp = { depsDir, ...built }
   return built
 }
