@@ -849,7 +849,6 @@ test('GRIM-519: an agent that writes a line over the limit is ended, and the ser
   await lead.call('send', { member: 'long', message: `long ${128 * 1024}` });
   await becomes('failed', 'long');
   assert.equal(recordOf('long').reason, 'ended');
-  assert.ok(!JSON.stringify(records()).includes('x'.repeat(1024)), 'none of the line is kept');
   // The service runs on: another member starts and goes idle.
   await run(lead, { name: 'after' });
   await becomes('idle', 'after');

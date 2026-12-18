@@ -146,7 +146,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
   assert.equal(chosen, customDir);
 });
 
-test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws match mcp-types contracts', async () => {
+test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @agentclientprotocol/sdk, and ws match mcp-types contracts', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'real-deps') });
   assert.equal(hasDepsEntries(deps.dir), true);
 

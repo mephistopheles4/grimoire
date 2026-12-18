@@ -69,7 +69,7 @@ Antigravity, Codex, Claude Code and an agent the owner names each run as a
 child of the service that speaks the Agent Client Protocol, one JSON-RPC
 message a line. The pinned `@agentclientprotocol/sdk` carries the protocol:
 its framing, request ids, dispatch and `$/cancel_request`. An agent that writes
-a line over 64 MiB, or a message the SDK cannot take at all, is ended. Each
+a line over 64 MiB, a message the SDK cannot take as JSON-RPC at all, or one whose handling throws, is ended. Each
 adapter only says where it may start, how its program is found and what its
 agent reports. The rules for callers, inboxes and requests
 live in one place, the same for every harness.
@@ -358,7 +358,7 @@ start log.
 ## Pinned runtime packages load without bare specifiers
 
 The service uses `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`,
-`@agentclientprotocol/sdk` and `ws` from a pinned non-manifest lockfile pair in `brigade/deps/` (mirrored
+`@agentclientprotocol/sdk`, and `ws` from a pinned non-manifest lockfile pair in `brigade/deps/` (mirrored
 in `tests/container/` for offline container builds). `deps.ts` checks
 `GRIMOIRE_DEPS_DIR`, else installs atomically with `--ignore-scripts
 --omit=optional` into `<data>/deps/<lockSha256_16>/`, and loads modules by

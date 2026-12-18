@@ -926,7 +926,7 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
     events.remote(isOn)
     return isOn
   }
-  // Its turn ends at its own answer: the SDK reads the next message only after the callbacks below have run.
+  // Its turn ends at its own answer: the SDK reads the agent's next message only after this prompt's answer has run `finish`.
   // An agent that answers a later prompt first runs its turns side by side, so what was held may be that prompt's.
   capture.end = () => void finish(false)
   const settled = answered.then(finish)
@@ -1085,10 +1085,14 @@ const CANCELLED = { outcome: { outcome: 'cancelled' } }
 const selected = (optionId: unknown) => ({ outcome: { outcome: 'selected', optionId } })
 /** The SDK's code for a request its sender withdrew with `$/cancel_request`. */
 const REQUEST_CANCELLED = -32800
-/** How the SDK's answer to a message it could not take at all begins: an invalid request, with no id to answer. */
-const UNTAKEN = /^\{"jsonrpc":"2\.0","id":null,"error":\{"code":-32600[,}]/
-const UNTAKEN_HEAD = 64
-const head = new TextDecoder()
+/**
+ * How the SDK's answer begins to a JSON object it could not take as a message at all, such as one nested too deep to
+ * check: an invalid request with no id to answer, and the object as its data. A batch or a bare value is read past.
+ */
+const UNTAKEN = /^\{"jsonrpc":"2\.0","id":null,"error":\{"code":-32600,"message":"Invalid request","data":\{/
+/** How many bytes of a written chunk are read to match `UNTAKEN`. */
+const UNTAKEN_HEAD = 128
+const decoder = new TextDecoder()
 
 function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, allows: CodeToolRule = () => false): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
@@ -1111,8 +1115,8 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   const output = new WritableStream<Uint8Array>({
     write(chunk) {
       // The SDK's own answer to a message it could not take as JSON-RPC at all, such as one nested too deep to check.
-      // A line that is no JSON gets its -32700 and is read past, as it was before.
-      if (UNTAKEN.test(head.decode(chunk.subarray(0, UNTAKEN_HEAD)))) broken()
+      // A line that is no JSON gets its -32700 and is read past.
+      if (UNTAKEN.test(decoder.decode(chunk.subarray(0, UNTAKEN_HEAD)))) broken()
       stdin.write(chunk)
     },
   })
