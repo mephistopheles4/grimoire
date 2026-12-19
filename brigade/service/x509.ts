@@ -8,6 +8,7 @@
 import { createHash, createPrivateKey, webcrypto } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type * as X509Package from '../deps/node_modules/@peculiar/x509/build/index.js'
 
 /** What the caller keeps: PEM strings alone, so no key object outlives the making. */
 export type Made = { cert: string; key: string; endsAt: number; sha256: string }
@@ -16,16 +17,8 @@ const HOUR_MS = 60 * 60 * 1000
 const DAYS = 397
 const ECDSA = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' } as const
 
-/** The parts of @peculiar/x509 used here. */
-type X509 = {
-  cryptoProvider: { set(crypto: Crypto): void }
-  X509CertificateGenerator: { createSelfSigned(params: object): Promise<{ rawData: ArrayBuffer; toString(format: 'pem'): string }> }
-  SubjectAlternativeNameExtension: new (names: { type: 'ip'; value: string }[]) => object
-  ExtendedKeyUsageExtension: new (usages: string[]) => object
-  KeyUsagesExtension: new (flags: number, critical: boolean) => object
-  ExtendedKeyUsage: { serverAuth: string }
-  KeyUsageFlags: { digitalSignature: number }
-}
+/** @peculiar/x509, by its own declarations. */
+type X509 = typeof X509Package
 
 /** The package, loaded once from each folder of pinned packages. */
 const loaded = new Map<string, Promise<X509>>()
@@ -64,7 +57,8 @@ export async function makeCertificate(address: string, depsDir: string, { now = 
     notBefore: new Date(from),
     notAfter: new Date(endsAt),
     signingAlgorithm: ECDSA,
-    keys,
+    // Node's WebCrypto types name key usages, such as decapsulateBits, that the package's older ones lack: the same keys.
+    keys: keys as CryptoKeyPair,
     extensions: [
       // The address alone, and no name of this computer.
       new x509.SubjectAlternativeNameExtension([{ type: 'ip', value: address }]),
