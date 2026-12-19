@@ -463,7 +463,8 @@ type Surface = NonNullable<Answered['surface']>
 /** A one-time pass of the owner's, in memory alone. */
 type Pass = { member: string; kind: string; digest: string; until: number }
 
-const MAX_READ = 20000
+/** The longest message a send takes, the owner's from the panel included. */
+export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
 /** This run of the service, on each message the owner writes: one an earlier run still held reads as lost (GRIM-538). Random, so it names no process, path or time. */
 const RUN = randomBytes(8).toString('hex')
@@ -1007,8 +1008,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   /**
-   * The copy of the owner's message to the member's lead (GRIM-538): under its own first line, as data that gives no yes,
-   * from the member, so that it moves with it, and quiet as a routine message is.
+   * The copy of the owner's message to the member's lead (GRIM-538). Its own first line says it is data and gives no yes.
+   * It is filed under the member's id, so it moves with the member on a take-over, and it waits as a routine message does.
    */
   function copyToLead(lead: LeadIdRecord, inbox: LeadInbox, member: Member, entry: Message, surface: MessageSurface): void {
     const held: LeadHeld = { text: entry.text, firstLine: FIRST_LINES.ownerCopy(member.record.name, surface), isPeer: false, n: inbox.next++, tries: 0, from: member.record.id, ownerCopy: { member, entry } }
@@ -1453,7 +1454,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // Any session to any live member (brigade-service C18 and C19); a working one takes it at
   // its next tool call where its harness can (brigade-service C21). An interrupt is the lead's:
   // it ends the turn under way and hands the message as the next prompt (brigade-service C22).
-  // With `owner`, the owner wrote it in the Brigade pane (GRIM-538): it goes under the owner's line, wakes a cold member,
+  // With `owner`, the owner wrote it in the Brigade panel (GRIM-538): it goes under the owner's line, wakes a cold member,
   // never counts as the lead's, and is kept in the record with a copy to the lead.
   async function send(who: Acting, member: Member, message: unknown, isInterrupt = false, owner?: { surface: MessageSurface; copyTo?: LeadIdRecord }): Promise<Answer> {
     const { record } = member
@@ -2613,7 +2614,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
     // A lead waits on its own inbox (brigade-service C53).
     if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
-    // The owner's words from the Brigade pane go to that member alone: never to a lead by the name, and never into a tie (GRIM-538).
+    // The owner's words from the Brigade panel go to that member alone: never to a lead by the name, and never into a tie (GRIM-538).
     if (tool === 'send' && whoOverride === 'owner') return ownerSend(who, args)
     const member = find(args.member)
     // A send reaches a lead by its id or its name too, a live member's name first (brigade-service C51).

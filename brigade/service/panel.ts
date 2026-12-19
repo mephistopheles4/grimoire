@@ -406,7 +406,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       case 'panel_member_messages':
         return written(own, args)
       case 'panel_send_member':
-        // Only a member the panel shows, by its id, and only from an app's panel: the browser page has no Send (GRIM-538 R1).
+        // Only a member the panel shows, by its id, and only from an app's panel: the browser page has no Send (GRIM-538 ruling R1, on the issue).
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
         return steer('send', { member: args.member, message: args.text, surface: 'app' })
       case 'panel_answer_entry': {

@@ -10,7 +10,11 @@ import {
 // The text is the member's own. A stranger can have shaped it, so it is only ever
 // drawn as text.
 
-/** What became of a message the owner wrote: the member has it, takes it after its turn, holds it while paused, or it was held when the service stopped. */
+/**
+ * What became of a message the owner wrote: `delivered`, the member has it; `mid-work`, it took it inside its turn;
+ * `held`, it gets it when its turn ends; `paused`, it waits while the member is paused; `lost`, an earlier run of the
+ * service held it when that run stopped.
+ */
 export type Delivery = 'delivered' | 'mid-work' | 'held' | 'paused' | 'lost'
 
 /** Where the owner wrote it: an app's panel, the browser page or the Claude Code pane. */

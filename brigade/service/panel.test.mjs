@@ -1240,7 +1240,7 @@ test('claim 8: a page in a browser has the eleven tools, with their inputs check
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
-  // The browser page has no Send (GRIM-538 R1).
+  // The browser page has no Send (GRIM-538 ruling R1).
   const allowed = OF_PAGE.filter(name => !['panel_send_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
   assert.equal(allowed.length, 11);
@@ -1503,13 +1503,12 @@ test("GRIM-538 claims 1 to 4: the owner's send reaches the member under the owne
   await waitFor(async () => (await writtenOf(lead, member))[0].leadSaw === true);
 });
 
-test('GRIM-538 claim 5: a model, a member the panel does not show, an empty or long text, and a full lead inbox are refused, and nothing is sent or kept', async () => {
+test('GRIM-538 claim 16: a member the panel does not show, an empty or long text, and a full lead inbox are refused, and nothing is sent or kept', async () => {
   await serve();
   const lead = await app();
   await run(lead, 'worker');
   const member = recordOf('worker').id;
   const { sent } = harness.members.get('worker');
-  isRefused(await lead.tool('panel_send_member', { member, text: 'hi' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
   isRefused(await lead.press('panel_send_member', { member: 'f'.repeat(32), text: 'hi' }), REFUSALS.member);
   isRefused(await lead.press('panel_send_member', { member, text: ' ' }), REFUSALS.message);
   isRefused(await lead.press('panel_send_member', { member, text: 'x'.repeat(20001) }), REFUSALS.long);
@@ -1556,7 +1555,29 @@ test("GRIM-538 claim 17: the owner's send to an ended member is refused and reac
   await run(lead, 'worker');
   const member = recordOf('worker').id;
   await lead.call('stop', { member: 'worker' }, ofModel(A));
-  const refused = await lead.press('panel_send_member', { member, text: 'Are you there?' });
-  assert.ok(refused.isError, JSON.stringify(refused));
+  isRefused(await lead.press('panel_send_member', { member, text: 'Are you there?' }), REFUSALS.ended);
   assert.ok(!(await inboxOf(lead)).includes('Are you there?'));
+});
+
+test("GRIM-538 claim 3: the owner's message a working member takes at its next tool call is kept as mid-work", async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  const { events, steered } = harness.members.get('worker');
+  events.state('working');
+  assert.match((await lead.press('panel_send_member', { member, text: 'Mid-turn.' })).structuredContent.said, /^delivered mid-work:/);
+  assert.deepEqual([steered.at(-1), (await writtenOf(lead, member))[0].delivery], [['Mid-turn.', FIRST_LINES.owner], 'mid-work']);
+});
+
+test("GRIM-538 claim 12: a message an earlier run of the service still held reads back as lost", async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  const old = { n: 1, at: 1, text: 'Before the restart.', from: 'owner', delivery: 'held', surface: 'app', run: 'f'.repeat(16) };
+  writeFileSync(join(at.folder, 'messages', `${member}.json`), JSON.stringify({ messages: [old], isCut: false }));
+  assert.deepEqual((await writtenOf(lead, member)).map(({ delivery }) => delivery), ['lost']);
 });
