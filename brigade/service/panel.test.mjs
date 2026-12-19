@@ -1535,3 +1535,28 @@ test('GRIM-538 claims 10 and 11: a working member holds the owner\'s message, wh
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 60 * 60 * 1000 });
   assert.equal((await lead.press('panel_send_member', { member, text: 'Still there?' })).structuredContent.said, 'delivered');
 });
+
+test("GRIM-538 claim 10: the owner's send to a paused member leaves it paused, and is kept as paused", async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  const { events, sent } = harness.members.get('worker');
+  events.state('working');
+  await lead.call('pause', { member: 'worker' }, ofModel(A));
+  events.state('idle');
+  assert.match((await lead.press('panel_send_member', { member, text: 'When you are back.' })).structuredContent.said, /^held: worker is paused\./);
+  assert.deepEqual([sent.includes('When you are back.'), (await writtenOf(lead, member))[0].delivery], [false, 'paused']);
+});
+
+test("GRIM-538 claim 17: the owner's send to an ended member is refused and reaches no lead", async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  const refused = await lead.press('panel_send_member', { member, text: 'Are you there?' });
+  assert.ok(refused.isError, JSON.stringify(refused));
+  assert.ok(!(await inboxOf(lead)).includes('Are you there?'));
+});
