@@ -572,6 +572,8 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
         return { jsonrpc: '2.0', id, result: { protocolVersion: protocolOf(params), capabilities: { tools: {}, ...(host ? { resources: {} } : {}) }, serverInfo: { name: 'grimoire-incantation', version: VERSION } } }
       }
       let sent = message
+      // The SDK's schema would answer a name that is no string as an internal error, in zod's words.
+      if (method === 'tools/call' && typeof params.name !== 'string') return { jsonrpc: '2.0', id, error: { code: -32602, message: REFUSED.tool } }
       if (method === 'tools/call' && (('arguments' in params && params.arguments !== undefined && !isRecord(params.arguments)) || ('_meta' in params && params._meta !== undefined && !isRecord(params._meta)))) {
         kept.set(id, { arguments: params.arguments, _meta: params._meta })
         const { arguments: _a, _meta: _m, ...rest } = params

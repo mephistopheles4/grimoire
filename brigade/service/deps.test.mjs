@@ -123,6 +123,13 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     writeFileSync(join(noBundle, 'node_modules', ...parts), 'export {};\n');
   }
   assert.equal(hasDepsEntries(noBundle), false);
+  // Nor is one without the SDK's validator, which checks each voice call's arguments.
+  const noValidator = join(work, 'no-validator');
+  for (const parts of fakeEntryParts.filter(parts => parts.at(-1) !== 'ajv-provider.js')) {
+    mkdirSync(join(noValidator, 'node_modules', ...parts, '..'), { recursive: true });
+    writeFileSync(join(noValidator, 'node_modules', ...parts), 'export {};\n');
+  }
+  assert.equal(hasDepsEntries(noValidator), false);
 
   // Concurrent calls deduplicate into one atomic install.
   const [dirA, dirB] = await Promise.all([

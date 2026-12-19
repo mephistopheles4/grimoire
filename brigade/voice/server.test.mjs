@@ -436,8 +436,9 @@ test('a say that the app gives up is not spoken when its turn comes', async () =
   const said = app.server.answer({ jsonrpc: '2.0', id: 'given-up', method: 'tools/call', params });
   await settle();
   await app.server.answer({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'given-up' } });
+  // GRIM-518: the call is let go at once, before its aborted handler ends.
+  assert.equal(await Promise.race([said, settle().then(() => 'still waiting')]), undefined, 'a call the app gave up gets no answer (GRIM-518)');
   listener.program.stdout.write(`${JSON.stringify({ id: idle, answer: 'idle' })}\n`);
-  assert.equal(await said, undefined, 'a call the app gave up gets no answer (GRIM-518)');
   assert.deepEqual(listener.lines(), []);
 });
 
@@ -448,6 +449,14 @@ test('GRIM-518: a call whose arguments or _meta is no object gets the voice serv
   assert.deepEqual([noArguments.isError, noArguments.content[0].text], [true, REFUSED.input]);
   const noMeta = await asked('x-meta', { name: 'voice_control', arguments: { act: 'mute' }, _meta: 1 });
   assert.deepEqual([noMeta.isError, noMeta.content[0].text], [true, REFUSED.form]);
+  // A tool name that is no string, or none, gets the voice server's refusal, as before the SDK.
+  for (const name of [5, undefined]) {
+    const answer = await app.server.answer({ jsonrpc: '2.0', id: `x-name-${name}`, method: 'tools/call', params: { name, arguments: {}, _meta: app.marks.model(A) } });
+    assert.deepEqual(answer.error, { code: -32602, message: REFUSED.tool });
+  }
+  // Past the schema's length in characters, the SDK's validator refuses it, in the voice server's words.
+  const tooLong = await asked('x-long', { name: 'say', arguments: { line: '\u{1F642}'.repeat(801) }, _meta: app.marks.model(A) });
+  assert.deepEqual([tooLong.isError, tooLong.content[0].text], [true, REFUSED.input]);
 });
 
 test('claim 11: goOn answers each of its four words in its case', async () => {
@@ -935,6 +944,9 @@ test('voice.ts returns chronological lines while on (capped at 40 and 4,000 char
   await model.say('y'.repeat(800), last().id);
   assert.equal((await page.view()).lines.at(-1).text.length, 800);
   assert.equal((await page.view()).lines.at(-1).from, 'chat');
+  // GRIM-518: the schema counts characters as JSON Schema does, so 800 emoji (1,600 UTF-16 units) still fit.
+  await model.say('\u{1F642}'.repeat(800), last().id);
+  assert.equal([...(await page.view()).lines.at(-1).text].length, 800);
   for (let i = 0; i < 40; i++) await listener.hears(`turn ${i}`);
   const capped = (await page.view()).lines;
   assert.equal(capped.length, 40);
