@@ -24,6 +24,7 @@
 // ones, so these keep their meaning across versions. A service writes `renew` and
 // `check` only to a shim whose hello said `renews: 1`.
 
+import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import type { Socket } from 'node:net'
 import type { JsonRpcMessage, Transport, TransportSendOptions } from './mcp-types.ts'
 
@@ -99,7 +100,7 @@ export const offersRoots = (params: unknown): boolean => {
 /** Whether a Codex client can show pages: the app can, the command line can't. */
 export function showsPages(params: unknown): boolean {
   const types = (capability(params, PAGES) as Message | undefined)?.mimeTypes
-  return Array.isArray(types) && types.includes('text/html;profile=mcp-app')
+  return Array.isArray(types) && types.includes(RESOURCE_MIME_TYPE)
 }
 
 /** The name a client gives itself in its `initialize`. */
