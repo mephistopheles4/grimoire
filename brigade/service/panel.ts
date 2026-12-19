@@ -93,7 +93,7 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || (tool === 'panel_answer_request' && args.decision === 'allow')
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow')
 
 /** For how long a mic that is not there counts as there: its listener writes its file anew. */
 const MIC_GAP_MS = 1000
@@ -405,6 +405,10 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
         return detail(asker, own, args.request)
       case 'panel_member_messages':
         return written(own, args)
+      case 'panel_send_member':
+        // Only a member the panel shows, by its id, and only from an app's panel: the browser page has no Send (GRIM-538 ruling R1, on the issue).
+        if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
+        return steer('send', { member: args.member, message: args.text, surface: 'app' })
       case 'panel_answer_entry': {
         const entry = ownEntries(own).find(({ id }) => id === args.entry)
         if (!entry) return { refused: REFUSALS.entry }

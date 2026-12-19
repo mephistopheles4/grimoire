@@ -6,6 +6,7 @@ import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../de
 import { CARD_PRS_SCHEMA, MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO, STATUSES, TODO_LINK_ANY } from '../roster.ts'
 import { PLAN_KEYS } from './usage.ts'
 import type { Host } from './wire.ts'
+import { MAX_READ } from './members.ts'
 import { APP_WORDS } from './words.ts'
 
 export type Tool = { name: string; description: string; inputSchema: { properties: { [input: string]: object }; additionalProperties: boolean }; title?: string; annotations?: object; _meta?: object }
@@ -121,6 +122,7 @@ export const APP_TOOLS: Tool[] = [
   }),
   appOnly('panel_request_detail', "The whole input of one waiting permission request, or of one entry on the owner's list, by its id.", { request: text }),
   appOnly('panel_member_messages', 'What one member wrote, the oldest first, from the message with the number `from` on.', { member: text }, { from: { type: 'integer', minimum: 1 } }),
+  appOnly('panel_send_member', "Sends the owner's words to one member, with a copy to its lead.", { member: text, text: field(MAX_READ) }),
   appOnly('panel_set_autonomy', 'Sets the autonomy level.', { level: { type: 'integer', enum: [1, 2, 3] } }, { goal: field(GOAL_MAX) }),
   appOnly('panel_mark_decision', 'Marks decisions as read or flagged.', { action: { type: 'string', enum: ['read', 'flag', 'unflag', 'mark_all_read'] } }, { ids: { type: 'array', maxItems: MAX_ENTRIES, items: text }, digest: text }),
   appOnly('panel_toggle_todo', 'Ticks a to-do, or undoes its tick.', { id: text }),

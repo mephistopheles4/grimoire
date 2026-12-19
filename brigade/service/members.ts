@@ -6,9 +6,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { keepPiece } from '../messages.ts'
+import { asOfRun, keepOwner, keepPiece } from '../messages.ts'
 import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
-import type { Kept } from '../messages.ts'
+import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
 import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, worktreeFolder } from '../start.ts'
@@ -302,7 +302,8 @@ type Reported = { at: number; by: Tie['by']; text: string; isCut: boolean }
 
 /** A message in a member's inbox, with the first line that names who sent it. */
 /** `isUrgent` marks the lead's interrupt and its unpausing send: never steered, and handed ahead of a service notice (brigade-service C22). */
-type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean; at?: number }
+/** `owner` is the record's entry of a message the owner wrote, whose delivery follows the message (GRIM-538). */
+type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean; at?: number; owner?: Message }
 
 /**
  * A lead's inbox, in memory alone (brigade-service C52): the messages in order,
@@ -338,6 +339,8 @@ type LeadHeld = Held & {
   routine?: { at: number; timer: NodeJS.Timeout }
   /** The folder a sender that is no member of the service says it was launched in, for the lead's quiet-member watch to match to a session (GRIM-425). */
   folder?: string
+  /** The copy of the owner's message to a member: the record's entry that its taking marks as seen (GRIM-538). */
+  ownerCopy?: { member: Member; entry: Message }
 }
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (brigade-service C54). */
@@ -460,8 +463,15 @@ type Surface = NonNullable<Answered['surface']>
 /** A one-time pass of the owner's, in memory alone. */
 type Pass = { member: string; kind: string; digest: string; until: number }
 
-const MAX_READ = 20000
+/** The longest message a send takes, the owner's from the panel included. */
+export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
+/** The start of the owner's line and of the copy's: no sender but the service writes them (GRIM-538). */
+const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0]]
+/** Another sender's text with each line that starts as the owner's or the copy's marked as quoted. */
+const markForged = (message: string) => message.split('\n').map(line => OWNER_LINES.some(start => line.trimStart().startsWith(start)) ? FIRST_LINES.notOwner + line : line).join('\n')
+/** This run of the service, on each message the owner writes: one an earlier run still held reads as lost (GRIM-538). Random, so it names no process, path or time. */
+const RUN = randomBytes(8).toString('hex')
 /** How long a turn holds a message before the member's lead is told (GRIM-452). */
 const LATE_MS = 15 * 60 * 1000
 /** How often the monitor looks at the live members. Only every `FULL_EVERY`th look asks the system whose program a member's id is, which takes a PowerShell on Windows. */
@@ -863,6 +873,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (held) {
       member.held = member.held.filter(h => h !== held)
       if (held.isPeer) member.wakes.push(Date.now())
+      if (held.owner) markDelivery(member, held.owner, 'delivered')
     }
     move(member, 'working')
     const sent = held ? running.send(held.text, held.firstLine) : running.send(notice as string, FIRST_LINES.service)
@@ -992,6 +1003,37 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     inbox.held.push(held)
     for (const wake of [...inbox.waits]) wake()
     return held
+  }
+
+  /** Sets what became of the owner's message to a member, and writes the record now. */
+  function markDelivery(member: Member, entry: Message, delivery: NonNullable<Message['delivery']>): void {
+    entry.delivery = delivery
+    keep(member)
+  }
+
+  /**
+   * The copy of the owner's message to the member's lead (GRIM-538). Its own first line says it is data and gives no yes.
+   * It is filed under the member's id, so it moves with the member on a take-over, and it waits as a routine message does.
+   */
+  function copyToLead(lead: LeadIdRecord, inbox: LeadInbox, member: Member, entry: Message, surface: MessageSurface): void {
+    const held: LeadHeld = { text: entry.text, firstLine: FIRST_LINES.ownerCopy(member.record.name, surface), isPeer: false, n: inbox.next++, tries: 0, from: member.record.id, ownerCopy: { member, entry } }
+    const timer = setTimeout(() => {
+      if (held.routine?.timer !== timer) return
+      held.routine = undefined
+      for (const wake of [...inbox.waits]) wake()
+    }, QUIET_MAX_MS)
+    timer.unref()
+    held.routine = { at: Date.now(), timer }
+    // A full room drops its oldest copy, whose entry keeps no leadSaw: the owner's own sends never refuse the next (GRIM-538).
+    const copies = inbox.held.filter(one => one.ownerCopy)
+    if (copies.length >= settings.maxHeld) {
+      const oldest = copies[0]
+      clearTimeout(oldest.routine?.timer)
+      clearTimeout(oldest.out?.timer)
+      inbox.held = inbox.held.filter(one => one !== oldest)
+    }
+    inbox.held.push(held)
+    if (!isLiveLead(lead)) armHour(inbox)
   }
 
   // --- the registered oracle (brigade-service C115 to C120) ---
@@ -1412,6 +1454,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         if (how !== 'injected') break
         // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (brigade-service C20).
         member.held = member.held.filter(h => h !== next)
+        if (next.owner) markDelivery(member, next.owner, 'mid-work')
         changed()
       }
       // A member that went idle while a steer was under way gets what is left, the oldest first.
@@ -1423,7 +1466,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // Any session to any live member (brigade-service C18 and C19); a working one takes it at
   // its next tool call where its harness can (brigade-service C21). An interrupt is the lead's:
   // it ends the turn under way and hands the message as the next prompt (brigade-service C22).
-  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false): Promise<Answer> {
+  // With `owner`, the owner wrote it in the Brigade panel (GRIM-538): it goes under the owner's line, wakes a cold member,
+  // never counts as the lead's, and is kept in the record with a copy to the lead.
+  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false, owner?: { surface: MessageSurface; copyTo?: LeadIdRecord }): Promise<Answer> {
     const { record } = member
     if (typeof message !== 'string' || message.trim() === '') return { refused: REFUSALS.message }
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
@@ -1431,22 +1476,29 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!isLive(record) || member.stopping) return { refused: REFUSALS.ended }
     if (!member.starting) return { refused: REFUSALS.notHeld }
     const isCallerMember = who.member !== undefined
-    const cold = coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: record.stateAt }], Date.now(), isCallerMember)
+    const cold = !owner && coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: record.stateAt }], Date.now(), isCallerMember)
     if (cold) return { refused: REFUSALS.cold, ...(isCallerMember ? { next: COLD_PEER_NEXT } : {}) }
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
-    const isLead = steers(who, member) || leads(who, member)
-    const firstLine = isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
+    const copyInbox = owner?.copyTo && inboxOf(owner.copyTo.id)
+    const isLead = !owner && (steers(who, member) || leads(who, member))
+    const firstLine = owner ? FIRST_LINES.owner : isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
     // An interrupt needs a harness that can end a turn; else it would be a plain send that says nothing of it.
     if (isInterrupt && isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     // The lead's message unpauses the member and goes first; so does an interrupt's.
     const isFirst = isInterrupt || (isLead && member.paused === true)
-    const held: Held = { text: message, firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}) }
+    const held: Held = { text: owner ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}) }
     if (isLead) member.paused = false
     held.at = Date.now()
+    if (owner) {
+      held.owner = keepOwner(member.kept ??= { messages: [], isCut: false }, message, held.at, RUN, owner.surface)
+      if (copyInbox && owner.copyTo) copyToLead(owner.copyTo, copyInbox, member, held.owner, owner.surface)
+      else held.owner.noLead = true
+      files.noted({ what: 'owner send', surface: owner.surface, member: record.id })
+    }
     if (isFirst) member.held.unshift(held)
     else member.held.push(held)
     changed()
-    if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt, who.host)
+    if (!owner && !who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('send', who.leadUuid, record.id, record.state, record.stateAt, who.host)
     if (isInterrupt && isInTurn(member) && member.running?.cancel) {
       await member.running.cancel()
       // A steer under way when the turn ended settles first, and hands the interrupt on.
@@ -1458,6 +1510,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!member.held.includes(held)) return { text: 'delivered' }
     await steerHeld(member)
     if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
+    if (held.owner) markDelivery(member, held.owner, member.paused ? 'paused' : 'held')
     if (member.paused) return { text: INBOX_SAYS.paused(record.name) }
     if (isInTurn(member) && member.noSteer) return { text: INBOX_SAYS.noSteer(record.name) }
     return { text: isCapped ? INBOX_SAYS.cappedHeld(record.name) : 'held' }
@@ -1579,11 +1632,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
     if (who.leadId === lead.id) return { refused: REFUSALS.self }
     const inbox = inboxOf(lead.id)
-    if (inbox.held.length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
+    // The owner's copies have a room of their own, so they never crowd out a member's report (GRIM-538).
+    if (inbox.held.filter(held => !held.ownerCopy).length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
     // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not.
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
-    const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
+    const held: LeadHeld = { text: markForged(message), firstLine, isPeer, n: inbox.next++, tries: 0 }
     // A session the service runs no member for may be one the lead tracks by its session file (GRIM-425).
     if (who.member === undefined && typeof who.folder === 'string' && who.folder !== '' && who.folder.length <= MAX_FOLDER) held.folder = who.folder
     if (who.member !== undefined) {
@@ -1689,6 +1743,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** Takes entries out of the inbox: each leaves it, and a member's counts toward the hour. */
   function takeOut(inbox: LeadInbox, going: readonly LeadHeld[]): void {
+    for (const { ownerCopy } of going) {
+      if (!ownerCopy) continue
+      ownerCopy.entry.leadSaw = true
+      keep(ownerCopy.member)
+    }
     for (const held of going) clearTimeout(held.out?.timer)
     for (const held of going) clearTimeout(held.routine?.timer)
     inbox.told = inbox.told.filter(told => told.at > Date.now() - HOUR_MS)
@@ -2520,6 +2579,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   // --- one call ---
 
+  function ownerSend(who: Acting, { member: id, message, surface }: Args): Promise<Answer> | Answer {
+    const member = find(id)
+    if (!member || !leads(who, member)) return { refused: REFUSALS.member }
+    if (member.tie) return { refused: REFUSALS.ended }
+    const copyTo = currentLeadOf(member)
+    return send(who, member, message, false, { surface: surface === 'pane' || surface === 'browser' ? surface : 'app', ...(copyTo ? { copyTo } : {}) })
+  }
+
   async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, whoOverride?: 'owner'): Promise<Answer> {
     const from = leadOf(caller, meta)
     if ('refused' in from) return from
@@ -2559,6 +2626,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
     // A lead waits on its own inbox (brigade-service C53).
     if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
+    // The owner's words from the Brigade panel go to that member alone: never to a lead by the name, and never into a tie (GRIM-538).
+    if (tool === 'send' && whoOverride === 'owner') return ownerSend(who, args)
     const member = find(args.member)
     // A send reaches a lead by its id or its name too, a live member's name first (brigade-service C51).
     const lead = tool !== 'send' || (member && isLive(member.record)) ? undefined : findLead(args.member)
@@ -2736,7 +2805,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.running !== undefined && canResume(member) })),
     forRestart,
     resumeNotes,
-    messages: id => members.get(id)?.kept ?? files.messages(id),
+    messages: id => asOfRun(members.get(id)?.kept ?? files.messages(id), RUN),
     ownerEntries: () => ownerList.entries(),
     leadIdOf: (caller, conversation) => deliverersLead(caller, conversation)?.record.id ?? '',
     leadIdOfCall: (caller, conversation) => actingLead(caller, conversation).leadId as string,
