@@ -12,22 +12,23 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const WINDOWS = process.platform === 'win32'
 const SYSTEM = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
-export type Ran = { exitCode: number; stdout: string; isStdoutTruncated: false }
+/** `stderr` is the last of what it wrote to its error output, for the service log alone. */
+export type Ran = { exitCode: number; stdout: string; stderr: string; isStdoutTruncated: false }
 /** `env` is added to the service's own environment. A name that is undefined there is taken out of it. */
 export type RunOptions = { timeoutMs: number; cwd?: string; env?: { [name: string]: string | undefined }; signal?: AbortSignal }
+
+/** How much of a program's error output is kept, in characters. */
+const MAX_ERRORS = 4000
 
 /** Runs one program to its end. Undefined when it did not exit by itself, ran too long or printed too much. */
 export function run([program, ...args]: readonly string[], { timeoutMs, cwd, env, signal }: RunOptions): Promise<Ran | undefined> {
   return new Promise(resolve => {
-    execFile(program, args, { timeout: timeoutMs, cwd, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout) => {
+    execFile(program, args, { timeout: timeoutMs, cwd, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout, stderr) => {
       const exitCode = problem ? problem.code : 0
-      resolve(typeof exitCode === 'number' ? { exitCode, stdout, isStdoutTruncated: false } : undefined)
+      resolve(typeof exitCode === 'number' ? { exitCode, stdout, stderr: stderr.slice(-MAX_ERRORS), isStdoutTruncated: false } : undefined)
     })
   })
 }
-
-/** How much of a program's error output is kept, in characters. */
-const MAX_ERRORS = 4000
 
 /** Keeps the last of what a program writes to its error output. The answer puts it on a problem, for the service log (./files.ts). */
 export function errorsOf({ stderr }: ChildProcess): <T>(problem: T) => T {
