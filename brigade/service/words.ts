@@ -142,7 +142,13 @@ export const INBOX_SAYS = {
   interruptLate: (name: string) => `held: ${name} was told to end its turn and has not ended it yet. Your message is first in its inbox and goes as soon as it is idle.`,
   // A message to a lead (brigade-service C51 to C53).
   toLead: (id: string) => `held: in the inbox of Brigade lead ${id}. It gets the message beside its next answer from the Brigade service, or at once while it waits on its inbox.`,
+  leadGone: (id: string, current?: { id: string; name?: string }) =>
+    current
+      ? `held: Brigade lead ${id} is gone. Your lead is now Brigade lead ${current.id}${current.name === undefined ? '' : `, named ${JSON.stringify(current.name)}`}: send your questions and reports to it instead.`
+      : `held: Brigade lead ${id} is gone. Your message waits in its inbox for a lead that rejoins as it or takes over its members.`,
   leadCapped: (id: string) => `held: Brigade lead ${id} has been handed as many messages from members this hour as the cap allows. It gets the message once one leaves the hour.`,
+  newLead: (id: string, name?: string) =>
+    `Your lead is now Brigade lead ${id}${name === undefined ? '' : `, named ${JSON.stringify(name)}`}: send your questions and reports to it with the Brigade service's send tool.`,
   /** Told to a member's lead once in a turn of the member's, when a message has waited in it for `LATE_MS` (GRIM-452). */
   late: (name: string, n: number, since: string) => `${name} has not taken ${n === 1 ? 'a message' : `${n} messages`} for over 15 minutes: its turn under way began at ${since} and has not ended. If it works on, they go out when it is idle next. If its turn is over, interrupt it; when that clears nothing, stop it and resume it.`,
   /** Told to a member's lead by the service's monitor, which does nothing to the member (brigade-service C105 to C107). */
