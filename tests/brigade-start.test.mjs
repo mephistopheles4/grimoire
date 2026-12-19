@@ -397,11 +397,17 @@ test('with every field at its maximum, the lead\'s name included, the prompt sta
 
 test('GRIM-464: the prompt includes teamwork guidance for the project\'s tracker and peer coordination without naming Linear', () => {
   const p = S.startPrompt(ok(check(GOOD)));
-  for (const phrase of ["the project's tracker", 'durable shared state', 'tap on the shoulder', 'status', '2 round-trips', 'decisions on your lead']) {
+  for (const phrase of ["the project's tracker", 'durable shared state', 'tap on the shoulder', 'status', '2 round-trips']) {
     assert.ok(p.includes(phrase), phrase);
   }
   assert.doesNotMatch(p, /linear/i);
   assert.doesNotMatch(S.DESCRIPTION, /linear/i);
+});
+
+test('GRIM-536: members follow their lead\'s decisions and tell the lead when one seems to conflict with the owner\'s words', () => {
+  const p = S.startPrompt(ok(check(GOOD)));
+  assert.ok(p.includes("Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words."));
+  assert.ok(!p.includes('keep decisions on your lead'));
 });
 
 test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set', () => {
