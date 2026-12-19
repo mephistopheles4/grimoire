@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve, sep } from 'node:path';
+import { delimiter, dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
@@ -876,10 +876,11 @@ test('GRIM-519: an agent that writes a line over the limit, or a message nested 
   await becomes('idle', 'after');
 });
 
-test('S8: an agent gets its own id, and none of the variables or the git settings of the session that started the service', LIMIT, async t => {
+test('S8: an agent gets its own id, and none of the variables, the git settings or the GitHub App settings of the session that started the service', LIMIT, async t => {
   const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
-  const planted = [...names, ...gits, 'GRIMOIRE_TEST_KEPT'];
+  const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
+  const planted = [...names, ...gits, ...apps, 'GRIMOIRE_TEST_KEPT'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -895,7 +896,7 @@ test('S8: an agent gets its own id, and none of the variables or the git setting
     await becomes('idle', harness);
     const { member, variables } = seen().findLast(({ pid }) => pid);
     assert.equal(member, recordOf(harness).id);
-    assert.deepEqual([...names, ...gits].filter(name => variables.includes(name)), [], harness);
+    assert.deepEqual([...names, ...gits, ...apps].filter(name => variables.includes(name)), [], harness);
     assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
   }
 });
@@ -1637,30 +1638,21 @@ test('a Codex member is resumed in the mode it starts in, and one whose mode is 
   assert.deepEqual([modes.length, modes.at(-1).params.modeId, modes.at(-1).params.sessionId], [3, 'agent', 'session-1']);
 });
 
-test("GRIM-406: a Codex member's agent gets its worktree's own git folders to write, at the start and at a resume, and only where it offers them", LIMIT, async t => {
+test("GRIM-543: no member's agent is given a folder beyond its worktree, at the start or at a resume, though it offers additional directories", LIMIT, async t => {
   const { command } = codexSetup(t);
   codexTrust(entry(folder));
   plan({ modes: CODEX_MODES, capabilities: { ...RESUMES, sessionCapabilities: { resume: {}, additionalDirectories: {} } } });
   await serve(harnessesOf({ codex: command, fake: command }));
   const lead = await connect(at, { folder });
+  const given = method => got(method).at(-1).params.additionalDirectories;
   assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
   await becomes('idle');
-  const { worktree } = recordOf();
-  const [gitDir, common] = git(worktree, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').trim().split('\n').map(path => resolve(path));
-  const writes = [gitDir, ...['objects', 'refs', 'logs'].map(name => join(common, name))];
-  const given = method => got(method).at(-1).params.additionalDirectories?.map(path => resolve(path));
-  assert.deepEqual(given('session/new'), writes);
+  assert.equal(given('session/new'), undefined);
   await lead.call('read', { member: 'worker' });
   await lead.call('stop', { member: 'worker' });
   assert.match(await resumeOf(lead), RESUMED);
-  assert.deepEqual(given('session/resume'), writes);
+  assert.equal(given('session/resume'), undefined);
   await lead.call('stop', { member: 'worker' });
-
-  // An agent that does not offer them gets none, and so does a harness that is not Codex.
-  plan({ modes: CODEX_MODES });
-  assert.match(await run(lead, { harness: 'codex', name: 'plain' }), /^Started plain/);
-  await becomes('idle', 'plain');
-  assert.equal(given('session/new'), undefined);
   plan({ capabilities: { sessionCapabilities: { additionalDirectories: {} } } });
   assert.match(await run(lead, { harness: 'fake', name: 'other' }), /^Started other/);
   await becomes('idle', 'other');
@@ -1902,7 +1894,8 @@ test('brigade-service C13: a Claude Code start passes only in a folder that .cla
 test("the adapter gets the found claude, the member id and the git settings, and no session's variables; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
   const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
-  const planted = [...names, ...gits, 'CLAUDE_CODE_EXECUTABLE'];
+  const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
+  const planted = [...names, ...gits, ...apps, 'CLAUDE_CODE_EXECUTABLE'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -1918,7 +1911,7 @@ test("the adapter gets the found claude, the member id and the git settings, and
   const [first] = seen();
   assert.deepEqual([first.member, first.claude], [recordOf().id, setup.claude]);
   assert.deepEqual(gits.filter(name => first.variables.includes(name)), gits, 'a Claude Code member keeps the git settings');
-  assert.deepEqual(names.filter(name => first.variables.includes(name)), []);
+  assert.deepEqual([...names, ...apps].filter(name => first.variables.includes(name)), [], 'nor the GitHub App settings');
   assert.equal(got('session/set_mode').length, 0, 'the service sets no mode, though the agent offers some');
   assert.deepEqual(got('session/new')[0].params._meta, NO_SKIP);
 
