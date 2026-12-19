@@ -44,8 +44,8 @@ test('the single-pass tag strip cannot come back in the mod, which draws untrust
 
 test('a dependency manifest anywhere in the tree fails', () => {
   const dir = tree();
-  writeFileSync(join(dir, 'package.json'), '{"name":"grimoire","dependencies":{}}\n');
-  fails(dir, /package\.json: a dependency manifest or lockfile/);
+  writeFileSync(join(dir, 'package.json'), '{"name":"grimoire","private":true,"dependencies":{}}\n');
+  fails(dir, /package\.json: root package\.json/);
 });
 
 // Issue 362, moved by issue 520: athanor reads its configuration from a root
@@ -68,13 +68,33 @@ test('a root athanor.json that keeps the image build to tests/container passes',
   passes(dir);
 });
 
-test('a root package.json with no lock beside it fails whatever it holds, printed safely', () => {
-  const bodies = [JSON.stringify({ athanor: athanorOnly }), '{}\n', '[]\n', 'not json at all\n', '/home/zq-acct/oops\n',
-    JSON.stringify({ athanor: athanorOnly, 'a\u001bb': {}, '/home/zq-acct/x': {} })];
+test('a scripts-only root package.json passes', () => {
+  const dir = tree();
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name: 'grimoire', private: true, scripts: { check: 'node scripts/check.mjs', test: 'node scripts/check.mjs' } }),
+  );
+  passes(dir);
+});
+
+test('a root package.json that is not scripts-only fails, printed safely', () => {
+  const bodies = [
+    JSON.stringify({ athanor: athanorOnly }),
+    '{}\n',
+    '[]\n',
+    'not json at all\n',
+    '/home/zq-acct/oops\n',
+    JSON.stringify({ name: 'grimoire', private: false, scripts: {} }),
+    JSON.stringify({ name: 'grimoire', private: true, dependencies: { x: '1.0.0' } }),
+    JSON.stringify({ name: 'grimoire', private: true, devDependencies: { x: '1.0.0' } }),
+    JSON.stringify({ name: 'grimoire', private: true, scripts: { postinstall: 'echo hi' } }),
+    JSON.stringify({ name: 'grimoire', private: true, scripts: { check: 123 } }),
+    JSON.stringify({ name: 'grimoire', private: true, 'a\u001bb': {}, '/home/zq-acct/x': {} }),
+  ];
   const dir = tree();
   for (const body of bodies) {
     writeFileSync(join(dir, 'package.json'), body);
-    const r = fails(dir, /package\.json: a dependency manifest or lockfile that is not a package\.json with its package-lock\.json beside it — delete it/);
+    const r = fails(dir, /package\.json: root package\.json/);
     assert.doesNotMatch(r, /zq-acct/, `body ${JSON.stringify(body)}`);
     assert.equal(r.includes(String.fromCodePoint(0x1b)), false);
   }

@@ -52,7 +52,60 @@ const MANIFESTS = new Set([
 // manifest and a lockfile, and an install that folds case finds Package.json.
 const isManifest = name => MANIFESTS.has(name) || [...MANIFESTS].some(m => caseTwin(name, m));
 //
-// No exemption: a root package.json is refused as any other manifest is.
+// Only the exact lowercase root `package.json` is exempted, and only when it is
+// it has no lock beside it and is scripts-only: private, with no dependencies
+// and no lifecycle scripts that an install step could run (GRIM-535). A case
+// twin is refused.
+const ROOT_PKG_KEYS = new Set(['name', 'private', 'description', 'scripts']);
+const LIFECYCLE_SCRIPTS = new Set([
+  'preinstall', 'install', 'postinstall',
+  'prepare', 'preprepare', 'postprepare',
+  'prepublish', 'prepublishOnly', 'publish', 'postpublish',
+  'prepack', 'pack', 'postpack',
+  'preuninstall', 'uninstall', 'postuninstall',
+  'dependencies',
+]);
+
+function rootPackageProblem(f) {
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(f, 'utf8'));
+  } catch {
+    return { problem: 'does not parse as JSON', fix: 'make it valid JSON, an object' };
+  }
+  if (!isObject(parsed)) return { problem: 'is not a JSON object', fix: 'make it an object' };
+  const extra = Object.keys(parsed).filter(k => !ROOT_PKG_KEYS.has(k));
+  if (extra.length) {
+    return {
+      problem: `holds disallowed key(s) (${extra.map(k => `"${shown(k)}"`).join(', ')})`,
+      fix: 'keep only "name", "private", "description", and "scripts"',
+    };
+  }
+  if (parsed.private !== true) {
+    return { problem: 'must set "private": true', fix: 'set "private": true' };
+  }
+  if (Object.hasOwn(parsed, 'name') && typeof parsed.name !== 'string') {
+    return { problem: 'has a non-string "name"', fix: 'set "name" to a string' };
+  }
+  if (Object.hasOwn(parsed, 'description') && typeof parsed.description !== 'string') {
+    return { problem: 'has a non-string "description"', fix: 'set "description" to a string' };
+  }
+  if (Object.hasOwn(parsed, 'scripts')) {
+    if (!isObject(parsed.scripts)) {
+      return { problem: 'has a non-object "scripts"', fix: 'set "scripts" to an object of command strings' };
+    }
+    for (const [k, v] of Object.entries(parsed.scripts)) {
+      if (LIFECYCLE_SCRIPTS.has(k)) {
+        return { problem: `defines lifecycle script "${shown(k)}"`, fix: 'remove lifecycle scripts from "scripts"' };
+      }
+      if (typeof v !== 'string') {
+        return { problem: `has a non-string script "${shown(k)}"`, fix: 'set each script value to a string' };
+      }
+    }
+  }
+  return null;
+}
+
 // athanor reads its configuration from a root athanor.json, which is not a
 // manifest, and the hold on the image build below reads that file. A file named
 // exactly `athanor.json`, in that case, at the root, whose top level is an
@@ -240,6 +293,12 @@ export function dependencyProblems(root, files = walk(root).files) {
     for (const name of declared(readJson(f) ?? {})) names.add(name);
   }
   for (const f of files.filter(f => isManifest(basename(f)) && !accepted.has(f))) {
+    // A root package.json with no lock beside it passes only scripts-only (GRIM-535).
+    if (relRaw(f) === 'package.json') {
+      const problem = rootPackageProblem(f);
+      if (problem) fail(`${rel(f)}: root package.json ${problem.problem} — ${problem.fix}.`);
+      continue;
+    }
     fail(
       `${rel(f)}: a dependency manifest or lockfile that is not a package.json with its package-lock.json beside it — delete it, or make it that pair. A package comes in only pinned and locked, installed with npm ci. athanor's configuration lives in the root athanor.json, not in a package.json. See CONTRIBUTING.md on dependencies, and SECURITY.md for why it matters more than it looks.`,
     );

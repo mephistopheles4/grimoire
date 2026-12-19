@@ -754,7 +754,9 @@ The realistic risks:
   has one, on one that declares a dependency at a plugin root, which the engine
   would install into every session, on every other manifest or lockfile, on a
   bare import of a package no locked manifest declares, and on a `.npmrc` or
-  `.yarnrc.yml`, which npm and Yarn read as settings. The root
+  `.yarnrc.yml`, which npm and Yarn read as settings. A root `package.json`
+  with no lock passes only scripts-only (`private: true`, no dependencies and
+  no lifecycle scripts). The root
   `athanor.json`, which athanor reads to run the check in a container, is not
   a manifest and carries no dependency. Its build folder is held to `tests/container/` with no `inputs` and no
   symbolic link there, because the image build has network access. The check
