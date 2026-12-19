@@ -9,7 +9,7 @@
 // key; until then it is dim text with the reason, which no press reaches.
 
 // @ts-ignore TS5097: Node needs the extension.
-import { hmacSha256Hex, inputDigest, keyOf, lookMessage, openMessage, pressMessage, renewMessage, reportMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, keyOf, lookMessage, openMessage, pressMessage, renewMessage, reportMessage, sendMessage, viewMessage } from './pane-key.ts'
 import { checkView } from './view-shape.mjs'
 import type { View } from './view-shape.mjs'
 
@@ -48,9 +48,9 @@ const text = (v: unknown, max = 100000) => typeof v === 'string' && v.length <= 
 const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** The list from the service's answer, or undefined for one of no known shape. */
-export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[]; renewNonce?: string; keyTag?: string; reported?: string } | undefined {
+export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[]; renewNonce?: string; sendNonce?: string; keyTag?: string; reported?: string } | undefined {
   try {
-    const { hasKey, items, own, renewNonce, keyTag, reported } = JSON.parse(answer)
+    const { hasKey, items, own, renewNonce, sendNonce, keyTag, reported } = JSON.parse(answer)
     if (typeof hasKey !== 'boolean' || !Array.isArray(items)) return undefined
     const kept = items.filter(
       (one: Waiting) =>
@@ -63,11 +63,13 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; ow
     const ids = Array.isArray(own) ? { own: own.filter((id: unknown) => text(id, 64) && ID.test(id as string)) as string[] } : {}
     // A nonce for a renewal after a restart of the service (brigade-service C30).
     const renew = text(renewNonce, 64) && ID.test(renewNonce) ? { renewNonce: renewNonce as string } : {}
+    // A nonce for the owner's next send to a member from the pane (GRIM-541).
+    const send = text(sendNonce, 64) && ID.test(sendNonce) ? { sendNonce: sendNonce as string } : {}
     // The tag of the connection's key, so the pane can tell whether the key it holds is that one (brigade-service C30).
     const tag = typeof keyTag === 'string' && /^[0-9a-f]{16}$/.test(keyTag) ? { keyTag } : {}
     // Which report of the lead's state the service holds (GRIM-439), by its SHA-256.
     const held = typeof reported === 'string' && /^[0-9a-f]{64}$/.test(reported) ? { reported } : {}
-    return { ...ids, ...renew, ...tag, ...held, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
+    return { ...ids, ...renew, ...send, ...tag, ...held, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
   } catch {
     return undefined
   }
@@ -142,6 +144,9 @@ export const signLook = (key: Uint8Array, asked: string): string => hmacSha256He
 
 /** The HMAC a press on Open carries: under the pane's key, of the SHA-256 of its text. */
 export const signOpen = (key: Uint8Array, asked: string): string => hmacSha256Hex(key, openMessage(inputDigest(asked)))
+
+/** The HMAC the owner's send from the pane carries (GRIM-541): under the pane's key, of the list's nonce, the member's id and the SHA-256 of the text. */
+export const signSend = (key: Uint8Array, nonce: string, member: string, text: string): string => hmacSha256Hex(key, sendMessage(nonce, member, inputDigest(text)))
 
 /** The proof a renewal carries (brigade-service C30): under the renewal secret, in hex, of the list's nonce. The secret is never sent. */
 export const signRenew = (secret: string, nonce: string): string => hmacSha256Hex(keyOf(secret) as Uint8Array, renewMessage(nonce))

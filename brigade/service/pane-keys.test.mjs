@@ -10,14 +10,14 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, pressMessage, renewMessage, renewSecretOf, viewMessage } from '../pane-key.ts';
+import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, pressMessage, renewMessage, renewSecretOf, sendMessage, viewMessage } from '../pane-key.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 import { comes, until } from './wait.mjs';
 import { projectFolder } from '../roster.ts';
-import { PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
+import { FIRST_LINES, PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
 // The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel:
@@ -517,4 +517,55 @@ test('no file the service writes, its log included, holds a key or a renewal sec
   walk(at.folder);
   const text = all.join('\n');
   for (const value of [key, secretOf(key), renewed.key, nextRenewSecret(secretOf(key), goodNonce)]) assert.equal(text.includes(value), false);
+});
+
+const sendMac = (key, nonce, member, text) => createHmac('sha256', Buffer.from(key, 'hex')).update(sendMessage(nonce, member, sha(text))).digest('hex');
+
+test("GRIM-541: the owner's send from the pane, signed over the list's nonce, the member's id and the text's SHA-256, reaches the member once, as the owner's", async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  await one.call('start', request({ folder, name: 'worker' }));
+  const id = recordOf('worker').id;
+  const text = 'Keep the 36 px column.\nAnd the dial.';
+  const { sendNonce: nonce } = await one.pane({ waiting: true });
+  assert.match(nonce, /^[0-9a-f]{32}$/);
+  assert.equal((await one.pane({ waiting: true })).sendNonce, nonce, 'the nonce holds until a send spends it');
+  // The mod's own HMAC, with no Node, is Node's.
+  assert.equal(hmacSha256Hex(keyOf(key), sendMessage(nonce, id, sha(text))), sendMac(key, nonce, id, text));
+  const { events, sent, lines } = harness.members.get('worker');
+  events.state('idle');
+  assert.equal((await one.pane({ send: { member: id, text, nonce, mac: sendMac(key, nonce, id, text) } })).said, 'delivered');
+  assert.deepEqual([sent.at(-1), lines.at(-1)], [text, FIRST_LINES.owner]);
+  assert.equal(await one.pane({ send: { member: id, text, nonce, mac: sendMac(key, nonce, id, text) } }), refused(PANE_KEY_REFUSALS.nonce), 'a used nonce');
+});
+
+test("GRIM-541: a send with no key, another key, another text or member than signed, or to another lead's member, sends nothing", async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  const two = await lead();
+  const otherKey = (await two.pane({ key: true })).key;
+  const keyless = await lead();
+  await one.call('start', request({ folder, name: 'worker' }));
+  await two.call('start', request({ folder, name: 'other' }));
+  const id = recordOf('worker').id;
+  const theirs = recordOf('other').id;
+  const nonce = async (who = one) => (await who.pane({ waiting: true })).sendNonce;
+  const send = async (fields, who = one) => who.pane({ send: { member: id, text: 'hi', ...fields } });
+  assert.equal(await keyless.pane({ waiting: true }).then(l => l.sendNonce), undefined, 'no nonce without the key');
+  let n = await nonce();
+  assert.equal(await send({ nonce: n, mac: sendMac(key, n, id, 'hi') }, keyless), refused(PANE_KEY_REFUSALS.noKey));
+  assert.equal(await send({ nonce: n, mac: sendMac(otherKey, n, id, 'hi') }), refused(PANE_KEY_REFUSALS.send), 'another key');
+  n = await nonce();
+  assert.equal(await send({ nonce: n, mac: sendMac(key, n, id, 'bye') }), refused(PANE_KEY_REFUSALS.send), 'another text');
+  n = await nonce();
+  assert.equal(await send({ nonce: n, member: theirs, mac: sendMac(key, n, id, 'hi') }), refused(PANE_KEY_REFUSALS.send), 'another member');
+  n = await nonce();
+  assert.equal(await send({ nonce: n, member: theirs, mac: sendMac(key, n, theirs, 'hi') }), refused(REFUSALS.member), "another lead's member");
+  assert.equal(await send({ nonce: 'e'.repeat(32), mac: sendMac(key, 'e'.repeat(32), id, 'hi') }), refused(PANE_KEY_REFUSALS.nonce));
+  n = await nonce();
+  // No proof of the mod, as a lead's model could send it.
+  assert.equal(await one.pane({ send: { member: id, text: 'hi', nonce: n, mac: sendMac(key, n, id, 'hi') } }, null), refused(REFUSALS.config));
+  assert.deepEqual([harness.members.get('worker').sent, harness.members.get('other').sent], [[], []]);
 });

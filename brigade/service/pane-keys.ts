@@ -29,7 +29,7 @@
 // key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, keyTagOf, lookMessage, openMessage, pressMessage, renewSecretOf, reportMessage, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, keyTagOf, lookMessage, openMessage, pressMessage, renewSecretOf, reportMessage, sendMessage, viewMessage } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { digestOf, OWNER_ENTRY } from './members.ts'
@@ -62,6 +62,8 @@ type Held = {
   isRenewTried?: boolean
   isContested?: boolean
   renewNonce?: string
+  /** The one nonce the owner's next send from the pane signs (GRIM-541), fresh at each list and spent by any try. */
+  sendNonce?: string
   /** The SHA-256 of the last report kept. */
   reported?: string
   checking?: (ok: boolean) => void
@@ -115,11 +117,14 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     const ids = members.of(who.connection).map(({ id }) => id)
     // A nonce for a renewal while one may be tried here, fresh at each list (brigade-service C30).
     own.renewNonce = canRenew(who, own) ? fresh() : undefined
+    // With the key, a nonce for the owner's next send to a member, kept until a send spends it (GRIM-541).
+    if (own.key && !own.sendNonce) own.sendNonce = fresh()
     return {
       hasKey: own.key !== undefined,
       items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })),
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
+      ...(own.sendNonce ? { sendNonce: own.sendNonce } : {}),
       // So the pane can tell whether the key it holds is this connection's (brigade-service C30).
       ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
       ...(own.reported ? { reported: own.reported } : {}),
@@ -163,6 +168,22 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     return item.is === 'request'
       ? members.call('answer', who, { request: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
       : members.call(OWNER_ENTRY, who, { entry: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
+  }
+
+  /** The owner's words to one of this connection's members, typed in the pane (GRIM-541): signed with the key over a nonce the
+   *  list gave, the member's id and the SHA-256 of the text, so the lead's model on the same connection cannot send one. */
+  async function sent(who: Caller, given: Args, signal: AbortSignal, meta: unknown): Promise<Answer> {
+    const own = of(who)
+    if (!own.key) return { refused: PANE_KEY_REFUSALS.noKey }
+    const { member, text, nonce, mac } = given
+    if (typeof member !== 'string' || typeof text !== 'string' || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
+    const meant = own.sendNonce
+    // A send's nonce counts once, whatever comes of it; the next list gives a fresh one.
+    own.sendNonce = undefined
+    if (meant === undefined || meant !== nonce) return { refused: PANE_KEY_REFUSALS.nonce }
+    if (!holds(own.key, sendMessage(nonce, member, digestOf(text)), mac)) return { refused: PANE_KEY_REFUSALS.send }
+    if (!members.of(who.connection).some(({ id }) => id === member)) return { refused: REFUSALS.member }
+    return members.call('send', who, { member, message: text, surface: 'pane' }, signal, meta, 'owner')
   }
 
   /** Keeps what the mod reports of its lead. A refused one leaves the last one kept as it is. */
@@ -271,6 +292,11 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     if (toOpen) return opened(who, toOpen)
     const viewed = object(pane.show)
     if (viewed) return show(who, viewed)
+    const toSend = object(pane.send)
+    if (toSend) {
+      const given = await sent(who, toSend, signal, meta)
+      return 'refused' in given ? given : { text: JSON.stringify({ said: given.text }) }
+    }
     const pressed = object(pane.press)
     if (pressed) {
       const given = await press(who, pressed, signal, meta)
