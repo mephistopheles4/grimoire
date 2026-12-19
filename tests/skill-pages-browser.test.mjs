@@ -481,7 +481,7 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
   assert.equal(await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`), altOpt.id, 'hot reload preserved valid selection');
 
   // Person clicks [data-send] -> skill_page_wait wakes with untrusted envelope
-  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.isError, undefined);
@@ -515,7 +515,7 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
   await tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Sign'); if (b) b.click(); })()`);
   await waitFor(async () => Boolean(await tab.js(`document.querySelector('[data-send]')`)));
 
-  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.isError, undefined, JSON.stringify(waitRes));
@@ -575,7 +575,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   })()`);
   assert.ok(typeof expectedNodeId === 'string' && expectedNodeId.length > 0, 'groundtrack has a selectable [data-node]');
   await tab.js(`(() => { const n = document.querySelector('[data-send-note]'); if (n) n.value = 'check edge at step 1'; })()`);
-  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId, timeoutMs: 2_000 } });
+  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.structuredContent.status, 'submitted');

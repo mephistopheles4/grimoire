@@ -27,7 +27,7 @@ import { startService } from './service.ts';
 import { runShim } from './shim.ts';
 import { connect } from './stand-in.mjs';
 import { openMcpConnection } from './tools.ts';
-import { HANG_MS } from './wait.mjs';
+import { HANG_MS, comes } from './wait.mjs';
 import { BrigadeTransport } from './wire.ts';
 
 /** The shim's limits, none of which a test here may meet. */
@@ -486,7 +486,6 @@ async function probeUntilPreparing(t, address, servicePromise, { sendHello = fal
   let stopped = false;
   let activeProbe = null;
   let activeRl = null;
-  let attempts = 0;
   const stop = () => {
     stopped = true;
     activeRl?.close();
@@ -501,14 +500,9 @@ async function probeUntilPreparing(t, address, servicePromise, { sendHello = fal
     done.reject(err);
   });
 
+  // It tries again until the pipe answers, or the shared hang deadline ends the wait (GRIM-528).
   const attempt = () => {
     if (stopped) return;
-    if (attempts >= 10_000) {
-      stop();
-      done.reject(new Error(`Pipe ${address} did not become ready after ${attempts} attempts`));
-      return;
-    }
-    attempts += 1;
     const probe = net.connect(address);
     activeProbe = probe;
     probe.on('error', () => {
@@ -549,7 +543,7 @@ async function probeUntilPreparing(t, address, servicePromise, { sendHello = fal
   };
   attempt();
   try {
-    await done.promise;
+    await comes(done.promise, `the pipe ${address} says it is preparing`);
   } finally {
     stop();
   }

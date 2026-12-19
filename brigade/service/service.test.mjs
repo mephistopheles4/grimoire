@@ -707,13 +707,13 @@ test('brigade-service C6: a signal, an uncaught error and an unhandled rejection
 test("claim 17: a program runs in its folder, and the install's own gives its exit code and ends at its time limit or when the call is interrupted", LIMIT, async () => {
   const folder = checkout(join(work, 'programs'));
   const program = code => [process.execPath, '-e', code];
-  const { stdout } = await run(program('process.stdout.write(process.cwd())'), { timeoutMs: 15000, cwd: folder });
+  const { stdout } = await run(program('process.stdout.write(process.cwd())'), { timeoutMs: HANG_MS, cwd: folder });
   assert.equal(realpathSync.native(stdout), folder);
 
   const spawned = (code, capMs, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
   const up = join(folder, 'up');
   const hangs = `fs.writeFileSync(${JSON.stringify(up)}, ''); setInterval(() => {}, 1000)`;
-  assert.equal(await spawned("process.exit(fs.existsSync('.git') ? 7 : 1)", 15000), 7);
+  assert.equal(await spawned("process.exit(fs.existsSync('.git') ? 7 : 1)", HANG_MS), 7);
   // Each of these goes on until it is ended.
   assert.notEqual(await spawned(hangs, 100), 0);
   rmSync(up, { force: true });
@@ -723,7 +723,7 @@ test("claim 17: a program runs in its folder, and the install's own gives its ex
   call.abort();
   assert.notEqual(await interrupted, 0);
   const file = join(folder, 'ran');
-  assert.equal(await spawned(`fs.writeFileSync(${JSON.stringify(file)}, '')`, 15000, AbortSignal.abort()), undefined);
+  assert.equal(await spawned(`fs.writeFileSync(${JSON.stringify(file)}, '')`, HANG_MS, AbortSignal.abort()), undefined);
   assert.ok(!existsSync(file));
 });
 
