@@ -607,10 +607,11 @@ test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMI
 });
 
 test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async t => {
-  // The start races its answers against limits of five seconds at most; a pause, the real ten-second default too, is longer.
+  // The start races its answers against limits of five seconds at most, and the session's open against one of a minute
+  // (GRIM-532); a pause, the real ten-second default too, is none of these.
   const asked = sleepsAsked(t);
   await opened('fake', { modes: OFFERED, offers }, {}, PAUSE);
-  assert.ok(asked.length > 0 && asked.every(ms => ms <= 5000), `the sleeps asked for: ${asked}`);
+  assert.ok(asked.length > 0 && asked.every(ms => ms <= 5000 || ms === 60_000), `the sleeps asked for: ${asked}`);
 });
 
 test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
@@ -1444,7 +1445,10 @@ test('an agent that only loads replays the session, and the replay reaches no re
   assert.ok(!readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('an old line'), 'the message file keeps no replay');
 });
 
-test('each refusal leaves the record, the lock and the processes as they were', LIMIT, async () => {
+/** A time limit no test could wait out: the test ends it with `cutShort` once the agent was asked (GRIM-532). */
+const NEVER_OPENS = 6_666_000;
+
+test('each refusal leaves the record, the lock and the processes as they were', LIMIT, async t => {
   const unchanged = async (lead, why) => {
     const before = recordOf();
     assert.equal(await resumeOf(lead), refusedAs(why));
@@ -1465,7 +1469,9 @@ test('each refusal leaves the record, the lock and the processes as they were', 
   // One that never answers is given up at the time limit.
   await service.close();
   plan({ capabilities: RESUMES, hangs: 'session/resume' });
-  await serve(new Map([['fake', acpAdapter(command(), { openMs: 500 })]]));
+  await serve(new Map([['fake', acpAdapter(command(), { openMs: NEVER_OPENS })]]));
+  const asked = got('session/resume').length;
+  cutShort(t, NEVER_OPENS, () => got('session/resume').length > asked, 'the agent is asked to resume');
   const again = await connect(at, { folder });
   assert.match(await again.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   await unchanged(again, REFUSALS_TEXT.resumeTimedOut);

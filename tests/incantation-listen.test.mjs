@@ -744,7 +744,12 @@ test('T18: a reply that ends on its own is not an interruption, and the turn aft
 });
 
 // Claim 5 of the skill: no wait before listening is worked out from the length of a line.
+/** The fake engine's tail (300 ms) and one idle look (50 ms) more. */
+const PAST_TAIL_MS = 350;
+
 test('claim 5: the listener hears the turn that follows a line as soon as it ends, and is idle, whatever the line\'s length', async t => {
+  // The reply's tail runs on the test's clock, moved on at each look, and not on the real one (GRIM-532).
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   for (const line of ['Yes.', 'A long line of many words. '.repeat(20).trim()]) {
     const r = rig();
     t.after(r.cleanup);
@@ -759,11 +764,14 @@ test('claim 5: the listener hears the turn that follows a line as soon as it end
     await asked(r.home, 2);
     assert.deepEqual(order, [], 'nothing is over while it plays');
     r.player.plays[0].end();
-    assert.equal(await idle, 'idle\n');
+    // The same move of the clock for each line: a tail that grew with the line would not be over by then.
+    await quiet(r);
+    t.mock.timers.tick(PAST_TAIL_MS);
+    assert.equal(await comes(idle, 'the listener is idle once the tail is over'), 'idle\n');
     r.push(1000, 12);
     r.push(3163, 15);
     r.push(1000, 15);
-    assert.match(await heard, /^Heard \(after reply\): "hello there"$/m);
+    assert.match(await passing(t.mock, heard, 'the turn is heard', 50), /^Heard \(after reply\): "hello there"$/m);
     assert.deepEqual(order, ['idle', 'heard']);
   }
 });
@@ -872,8 +880,13 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
   await until(() => r.lines.length > before, 'the say is answered');
   assert.deepEqual(r.lines.slice(before), [{ id: 906, answer: 'speaking' }], 'the dropped lines have no answer and did nothing');
   assert.deepEqual(r.engine.synthesized, ['Café.']);
+  // The reply's tail runs on the test's clock, moved on at each look, from the line's end to the idle answer (GRIM-532).
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
   r.player.plays[0].end();
-  assert.equal(await r.ask('idle'), 'idle');
+  let idle;
+  r.ask('idle').then(answer => (idle = answer));
+  assert.equal(await until(() => idle ?? void t.mock.timers.tick(50), 'the holder hears that the listener is idle'), 'idle');
+  t.mock.timers.reset();
   const dip = () => JSON.parse(readFileSync(settingsPath(r.home), 'utf8')).dip;
   for (const [verb, answer, acted] of [
     ['mute', 'mic-muted', () => statusOf(r.home) === 'muted'],
