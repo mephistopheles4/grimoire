@@ -149,6 +149,22 @@ test('C5: the Sessions tree has its three groups in order, with titles, counts a
   assert.equal(tree.hidden, 2);
 });
 
+test('C5: in Working and idle, the working rows come first and each part keeps the order given, and the group counts its working rows (GRIM-530)', () => {
+  const rows = [
+    { item: 'idle 1', word: 'idle', group: 'working' },
+    { item: 'work 1', word: 'working', group: 'working' },
+    { item: 'failed', word: 'failed', group: 'working' },
+    { item: 'work 2', word: 'working', group: 'working' },
+    { item: 'idle 2', word: 'idle', group: 'working' },
+    { item: 'done', word: 'done', group: 'finished' },
+  ];
+  const [, working, finished] = vm.sessionsView({ surface: 'panel', rows }).groups;
+  assert.deepEqual(working.rows.map(({ item }) => item), ['work 1', 'work 2', 'idle 1', 'failed', 'idle 2']);
+  assert.deepEqual([working.count, working.working], [5, 2]);
+  assert.deepEqual(finished.rows.map(({ item }) => item), ['done']);
+  assert.equal(vm.sessionsView({ surface: 'desktop', rows: [] }).groups[1].working, 0);
+});
+
 test('C5: Waiting on you counts the open to-dos and the requests a surface gives, and each surface keeps its empty hints', () => {
   assert.equal(vm.sessionsView({ surface: 'panel', rows: [], todos: [{}, {}], requests: 3 }).groups[0].count, 5);
   const hints = surface => vm.sessionsView({ surface, rows: [] }).groups.map(({ hint }) => hint);

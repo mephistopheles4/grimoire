@@ -54,6 +54,7 @@
  * @property {number} count
  * @property {string} hint
  * @property {ShownRow[]} rows
+ * @property {number} [working] Working and idle's rows that work (GRIM-530).
  * @typedef {object} ShownRow
  * @property {unknown} item
  * @property {string | undefined} word
@@ -135,9 +136,13 @@ export function sessionsView({ surface, rows, todos = [], requests = 0, hidden =
     .map(row => ({ item: row.item, word: row.word }))
   const waiting = requests + todos.filter(todo => !todo.done && !todo.ticked).length
   const group = (key, count, list) => ({ key, title: SESSION_GROUPS.get(key) ?? '', count, hint: hints[key] ?? '', rows: list })
-  const working = of('working')
+  // In Working and idle, the working rows come first, so the owner can count them at a glance;
+  // each part keeps the order given (GRIM-530).
+  const all = of('working')
+  const busy = all.filter(row => row.word === 'working')
+  const working = [...busy, ...all.filter(row => row.word !== 'working')]
   const finished = of('finished')
-  return { groups: [group('waiting', waiting, []), group('working', working.length, working), group('finished', finished.length, finished)], hidden }
+  return { groups: [group('waiting', waiting, []), { ...group('working', working.length, working), working: busy.length }, group('finished', finished.length, finished)], hidden }
 }
 
 /** @type {Readonly<Record<Surface, readonly string[]>>} */

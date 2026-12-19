@@ -201,7 +201,7 @@ Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a
 
 ### Sessions
 
-C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones, as the pane's group does (GRIM-292). The last is folded at first, and the fold shows its count.
+C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones, as the pane's group does (GRIM-292). Its working sessions come first, then the idle, failed and not answering ones, each part in the roster's order, on the pane and the panel alike. When it holds both kinds, its count adds how many work: `5 · 3 working` (GRIM-530). The last is folded at first, and the fold shows its count.
 
 C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. Empty: `Nothing. Permissions and to-dos show here.`
 
