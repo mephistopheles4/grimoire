@@ -81,18 +81,29 @@ export async function passing(mock, promise, what, ms = 1000) {
  * that never comes: nothing races it, so waiting it out shows nothing more. Later ones of the same length are real.
  * When the test reads what the other side got in that time, `seen` says that it came, and the sleep is over only then.
  */
+const putSleep = sleep => {
+  sleeps.setTimeout = sleep;
+  syncBuiltinESMExports();
+};
+
 export function cutShort(t, ms, seen = () => true, what = 'the event that ends the sleep') {
   const { setTimeout: real } = sleeps;
-  const put = sleep => {
-    sleeps.setTimeout = sleep;
-    syncBuiltinESMExports();
-  };
+  const put = putSleep;
   put((asked, ...more) => {
     if (asked !== ms) return real(asked, ...more);
     put(real);
     return until(seen, what).then(() => real(0, ...more));
   });
   t.after(() => put(real));
+}
+
+/** The length of each sleep the product takes from here on, in the order asked. For a test that shows a path takes none. */
+export function sleepsAsked(t) {
+  const { setTimeout: real } = sleeps;
+  const asked = [];
+  putSleep((ms, ...more) => (asked.push(ms), real(ms, ...more)));
+  t.after(() => putSleep(real));
+  return asked;
 }
 
 /** Runs each timer of this program a hundred times sooner. For a program a test starts, whose wait nothing can end. */

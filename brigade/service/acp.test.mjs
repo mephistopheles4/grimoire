@@ -21,7 +21,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
 import { oneAtATime } from './worktree.ts';
-import { HANG_MS, cutShort, endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
+import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -588,22 +588,29 @@ const offers = { efforts: { opus: ['low'] } };
 const PAUSE = 7_777_000;
 
 test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMIT, async t => {
-  // The pause ends once the test has looked: a start that did not pause never asks, and one that prompted first has a prompt there.
+  // The pause ends once the test has looked a few times after the mode is set: a start that did not pause never asks, and one
+  // that prompted without waiting has a prompt there by the last look, which is the one counted.
   let isLooked = false;
+  let looks = 0;
   let promptsInPause;
-  cutShort(t, PAUSE, () => {
-    promptsInPause ??= got('session/prompt').length;
-    return (isLooked = got('session/set_mode').length === 1);
-  });
+  cutShort(
+    t,
+    PAUSE,
+    () => {
+      promptsInPause = got('session/prompt').length;
+      return (isLooked = got('session/set_mode').length === 1 && ++looks >= 5);
+    },
+    'the pause before the first prompt is asked for',
+  );
   await opened('antigravity', { modes: OFFERED, offers }, {}, PAUSE);
   assert.deepEqual([isLooked, promptsInPause, got('session/prompt').length], [true, 0, 1]);
 });
 
 test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async t => {
-  let isPaused = false;
-  cutShort(t, PAUSE, () => (isPaused = true));
+  // The start races its answers against limits of five seconds at most; a pause, the real ten-second default too, is longer.
+  const asked = sleepsAsked(t);
   await opened('fake', { modes: OFFERED, offers }, {}, PAUSE);
-  assert.equal(isPaused, false);
+  assert.ok(asked.length > 0 && asked.every(ms => ms <= 5000), `the sleeps asked for: ${asked}`);
 });
 
 test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
