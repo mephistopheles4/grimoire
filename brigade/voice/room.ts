@@ -32,6 +32,8 @@ export type RoomVoice = {
 }
 
 export type RoomOptions = {
+  /** The folder of the pinned packages (../service/deps.ts): the phone page's QR code comes from there. */
+  depsDir: string
   /** The person's home folder: the listener's state, for the speakers and the run folder's pipe names. */
   home: string
   /** The Brigade service's state folder: the lock, `phones.json`, `phone-owner.json` and the certificate. */
@@ -69,7 +71,7 @@ export type Room = {
   close(): Promise<void>
 }
 
-export function openRoom({ home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
+export function openRoom({ depsDir, home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
   /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
   const refs = new Map<string, string>()
   const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
@@ -90,7 +92,7 @@ export function openRoom({ home, folder, port, at, voice, chatName, changed, fai
     ...(given.lock ? { lock: given.lock } : {}),
     ...(given.limits ? { limits: given.limits } : {}),
     ...(given.recheckMs ? { recheckMs: given.recheckMs } : {}),
-    page: phoneVoicePage(),
+    page: phoneVoicePage(depsDir),
     home,
     sound,
     keepsSwitch: false,

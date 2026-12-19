@@ -46,6 +46,8 @@ export type VoiceBrowser = {
 
 export type VoiceBrowserOptions = {
   opener: Opener
+  /** The folder of the pinned packages (../service/deps.ts): the page's QR code comes from there. */
+  depsDir: string
   /** Hears that a call has been answered. */
   answered(): void
   failed(what: string, problem: unknown): void
@@ -178,7 +180,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -214,7 +216,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, applySettings
   const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
   const pageSound = openPageSound({ ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
   const web = openWeb({
-    page: browserVoicePage(),
+    page: browserVoicePage(depsDir),
     answer: (body, caller) => answerPage(body, false, caller),
     opener: { ...opener, open: async link => (takeLink ? takeLink(link) : opener.open(link)) },
     answered,

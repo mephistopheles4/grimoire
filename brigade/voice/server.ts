@@ -174,6 +174,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     const folder = stateFolder()
     const own = voice
     return openRoom({
+      depsDir: deps.dir,
       home,
       folder,
       port: roomGiven.port ?? readSettings(folder).phonePort,
@@ -211,7 +212,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   function webNow(): Web {
     if (web) return web
     const openedWeb: Web = openWeb({
-      page: browserVoicePage(),
+      page: browserVoicePage(deps.dir),
       answer: (body, caller) => web === openedWeb
         ? answerPopout(body, caller)
         : Promise.resolve({ refused: REFUSED.popoutOver }),

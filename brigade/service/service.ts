@@ -427,7 +427,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // The one pipe to the listener: a phone and the PC's page take the mic on it in turn (incantation C28).
   sound = openSharedSound({ home: home ?? homedir() })
   voice = openVoiceBrowser({
-    opener, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
+    opener, depsDir: deps.dir, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
     // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (incantation C28).
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
     // The popup's switch (docs/spec/incantation/03-modules.md): names and a handle alone go to the page,
@@ -467,7 +467,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
     certificate: phoneOptions?.certificate ?? (oneNetwork ? openMemoryCertificate() : openPhoneCertificate(place.folder)),
     oneNetwork,
-    page: phoneVoicePage(),
+    page: phoneVoicePage(deps.dir),
     // The listener's run folder names its pipe there.
     home: home ?? homedir(),
     sound,

@@ -27,8 +27,12 @@ import { startService } from './service.ts';
 import { browser, connect, quickLimits, sideClosed, sidesAt } from './stand-in.mjs';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
+import { loadBrigadeDeps } from './deps.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
+
+/** The folder of the pinned packages: the pages' QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 // macOS's temp folder is long, and a unix socket path there is capped at 104 bytes; the fake listener's socket sits under `work`, so on darwin it goes under /tmp.
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbp-')));
@@ -919,7 +923,7 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
 });
 
 test('S7.7: the phone page has its own script and style by hash, no framing, and no QR button', () => {
-  const { html, policy } = phoneVoicePage();
+  const { html, policy } = phoneVoicePage(DEPS);
   assert.match(policy, /script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
   assert.match(policy, /frame-ancestors 'none'/);
   assert.match(html, /function connectHost\(\)/);
@@ -988,7 +992,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
 
 test('S4.1: the voice browser hands the phone listener a page answer that refuses the toggle, whatever it is asked', async () => {
   let asked = 0;
-  const voice = openVoiceBrowser({ opener: { open: async () => 'opened' }, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
+  const voice = openVoiceBrowser({ opener: { open: async () => 'opened' }, depsDir: DEPS, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
   try {
     for (const inputs of [{}, { isOn: true }, { isOn: false }]) assert.deepEqual(await voice.page({ tool: 'voice_multiplayer', inputs }), { refused: VOICE_PAGE_SAYS.tool });
     assert.equal(asked, 0);
@@ -1547,7 +1551,7 @@ test('claim 12: the pipe\'s part of the phone path adds little: no frame up and 
 });
 
 test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy names it at this host alone', async () => {
-  const { port } = await serve({ page: phoneVoicePage() });
+  const { port } = await serve({ page: phoneVoicePage(DEPS) });
   const worklet = await ask(port, '/worklet.js', { method: 'GET' });
   assert.equal(worklet.status, 200);
   assert.match(worklet.headers['content-type'], /^text\/javascript/);

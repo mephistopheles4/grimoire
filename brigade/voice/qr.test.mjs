@@ -1,27 +1,43 @@
-// The QR code of the join address (brigade/voice/qr.js; docs/spec/incantation/03-modules.md,
-// S4.6). It is checked against fixed values of ISO/IEC 18004: the worked example's error correction,
-// the format bits of level M and the version bits. A code it makes is read back here: its two copies
-// of the format bits agree, each block's Reed-Solomon syndromes are zero, and its data is the text.
+// The QR code of the join address (brigade/voice/qr.js over the pinned qrcode-generator;
+// docs/spec/incantation/03-modules.md, S4.6). A code it makes is read back here with the tables of
+// ISO/IEC 18004, none of them from the package: its two copies of the format bits agree and are level M,
+// each block's Reed-Solomon syndromes are zero, and its data is the text in byte mode.
 // The owner's phone read the prototype's code as the address it holds (GRIM-213).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { loadBrigadeDeps } from '../service/deps.ts';
+import { qrLibrary } from './page.ts';
 
-const source = readFileSync(new URL('./qr.js', import.meta.url), 'utf8');
-const qr = new Function(`${source}; return { qrCorrection, qrFormatBits, qrVersionBits, qrModules, qrPath, qrTimes, QR_BLOCKS };`)();
+const qr = new Function(`${qrLibrary((await loadBrigadeDeps()).dir)}; return { qrModules, qrPath };`)();
 
-test('error correction: the worked example of ISO/IEC 18004, 01234567 at version 1-M', () => {
-  const data = [0x10, 0x20, 0x0c, 0x56, 0x61, 0x80, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11];
-  assert.deepEqual(qr.qrCorrection(data, 10), [0xa5, 0x24, 0xd4, 0xc1, 0xed, 0x36, 0xc7, 0x87, 0x2c, 0x55]);
-});
+/** For each version, level M: the error correction codewords of a block, and the data codewords of each block (ISO/IEC 18004, table 9). */
+const QR_BLOCKS = [
+  null,
+  [10, [16]],
+  [16, [28]],
+  [26, [44]],
+  [18, [32, 32]],
+  [24, [43, 43]],
+  [16, [27, 27, 27, 27]],
+  [18, [31, 31, 31, 31]],
+  [22, [38, 38, 39, 39]],
+  [22, [36, 36, 36, 37, 37]],
+  [26, [43, 43, 43, 43, 44]],
+];
 
-test('format bits of level M for each mask, and version bits from 7, as the standard lists them', () => {
-  const M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'];
-  M.forEach((bits, mask) => assert.equal(qr.qrFormatBits(mask).toString(2).padStart(15, '0'), bits, `mask ${mask}`));
-  assert.equal(qr.qrVersionBits(7).toString(2).padStart(18, '0'), '000111110010010100');
-  assert.equal(qr.qrVersionBits(10).toString(2).padStart(18, '0'), '001010010011010011');
-});
+/** The format bits of level M for masks 0 to 7, as the standard lists them. */
+const FORMAT_M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'].map(bits => parseInt(bits, 2));
+
+/** Multiplies in GF(256), modulo x^8 + x^4 + x^3 + x^2 + 1. */
+function qrTimes(x, y) {
+  let z = 0;
+  for (let i = 7; i >= 0; i--) {
+    z = (z << 1) ^ ((z >>> 7) * 0x11d);
+    z ^= ((y >>> i) & 1) * x;
+  }
+  return z & 0xff;
+}
 
 /** Reads a code back: the format, the codewords by the placement of the standard, the syndromes, the text. */
 function readBack(modules) {
@@ -36,12 +52,10 @@ function readBack(modules) {
   for (let i = 0; i < 8; i++) second |= (at(size - 1 - i, 8) ? 1 : 0) << i;
   for (let i = 8; i < 15; i++) second |= (at(8, size - 15 + i) ? 1 : 0) << i;
   assert.equal(first, second, 'the two copies of the format bits');
-  const mask = [0, 1, 2, 3, 4, 5, 6, 7].find(m => qr.qrFormatBits(m) === first);
-  assert.notEqual(mask, undefined, 'format bits of level M');
-  // Which modules are fixed: drawn from an empty code of this version.
-  const blank = qr.qrModules('', mask);
+  const mask = FORMAT_M.indexOf(first);
+  assert.notEqual(mask, -1, 'format bits of level M');
+  // Which modules are fixed: drawn from the standard's layout of this version.
   const fixedOf = qrFixed(version, size);
-  void blank;
   const masks = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => ((x * y) % 2) + ((x * y) % 3) === 0, (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0];
   const bits = [];
   for (let right = size - 1; right >= 1; right -= 2) {
@@ -54,7 +68,7 @@ function readBack(modules) {
   }
   const words = [];
   for (let i = 0; i + 8 <= bits.length; i += 8) words.push(bits.slice(i, i + 8).reduce((byte, bit) => (byte << 1) | (bit ? 1 : 0), 0));
-  const [degree, blocks] = qr.QR_BLOCKS[version];
+  const [degree, blocks] = QR_BLOCKS[version];
   const total = blocks.reduce((sum, n) => sum + n, 0);
   // Undo the interleaving.
   const parts = blocks.map(() => []);
@@ -62,11 +76,11 @@ function readBack(modules) {
   for (let i = 0; i < Math.max(...blocks); i++) blocks.forEach((n, b) => i < n && parts[b].push(words[k++]));
   for (let i = 0; i < degree; i++) blocks.forEach((_n, b) => parts[b].push(words[k++]));
   // Each block, data and check, is a code word: it has the value 0 at each root a^0..a^(degree-1).
-  const power = n => { let v = 1; for (let i = 0; i < n; i++) v = qr.qrTimes(v, 2); return v; };
+  const power = n => { let v = 1; for (let i = 0; i < n; i++) v = qrTimes(v, 2); return v; };
   for (const part of parts) {
     for (let root = 0; root < degree; root++) {
       const r = power(root);
-      const value = part.reduce((sum, word) => qr.qrTimes(sum, r) ^ word, 0);
+      const value = part.reduce((sum, word) => qrTimes(sum, r) ^ word, 0);
       assert.equal(value, 0, `syndrome ${root}`);
     }
   }
@@ -115,16 +129,17 @@ function qrFixed(version, size) {
   return fixed;
 }
 
-test('a code reads back as its text, for addresses of every length up to version 10, with each mask', () => {
+test('a code reads back as its text, for addresses of every length up to version 10', () => {
   const texts = ['https://192.168.1.23:47613/', 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'https://192.168.100.200:47613/#join=ABCD-EFGH', 'https://10.0.0.5:1024/', 'a', `https://192.168.100.200:47613/${'x'.repeat(150)}`, 'Zoë'];
   for (const text of texts) {
-    for (const mask of [undefined, 0, 3, 7]) assert.equal(readBack(qr.qrModules(text, mask)), text, `${text.length} ${mask}`);
+    assert.equal(readBack(qr.qrModules(text)), text, `${text.length}`);
   }
 });
 
-test('the join address takes version 3, 29 modules a side, and a text too long for version 10 gets none', () => {
+test('the join address takes version 3, 29 modules a side, and a text no version holds gets none', () => {
   assert.equal(qr.qrModules('https://192.168.1.23:47613/').length, 29);
-  assert.equal(qr.qrModules('x'.repeat(214)), null);
-  assert.equal(qr.qrModules('x'.repeat(213)).length, 57);
+  // Version 40 at level M holds 2,331 bytes; one more is no code, and the pages show the address alone.
+  assert.equal(qr.qrModules('x'.repeat(2331)).length, 177);
+  assert.equal(qr.qrModules('x'.repeat(2332)), null);
   assert.match(qr.qrPath([[true, false], [false, true]]), /^M4 4h1v1h-1zM5 5h1v1h-1z$/);
 });
