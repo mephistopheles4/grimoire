@@ -429,7 +429,13 @@ test('GRIM-273: a copy\'s print changes with what a file of it says, and not wit
   assert.notEqual(copyPrint(copy), changed, 'a file moved is a change');
 });
 
-test('GRIM-273: a service whose own copy changed on disk at the same version says a restart waits, and ends for it once no member lives', LIMIT, async () => {
+test('GRIM-273: a service whose own copy changed on disk at the same version says a restart waits, and ends for it once no member lives', LIMIT, async t => {
+  // The looks run on the test's own clock, set before the service starts (GRIM-529).
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const LOOK_MS = 1000;
+  const look = times => {
+    for (let n = 0; n < times; n++) t.mock.timers.tick(LOOK_MS);
+  };
   const at = place();
   const harness = standIn();
   // The print the service reads: as started, unread, changing at every look, or rewritten and still.
@@ -440,21 +446,22 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
     if (print === 'unread') throw new Error('a file is held');
     return print === 'changing' ? `changing ${looks}` : print;
   };
-  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), copy: { print: read, lookMs: 50 } });
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), copy: { print: read, lookMs: LOOK_MS } });
   const lead = await connect(at, { folder: work });
   await lead.call('start', request({ folder: checkout(join(work, 'copy-waits')), name: 'keeper' }));
   const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
-  await waitFor('a few looks at a print that is as it was', () => looks >= 5);
+  look(5);
+  assert.ok(looks >= 6, 'the mocked clock moves the looks: one read at the start, and one at each look');
   assert.equal(await lead.call('restart'), nothing);
   // A print that can't be read, and one that has not held still, restart nothing.
   for (const state of ['unread', 'changing']) {
     print = state;
-    const from = looks;
-    await waitFor(`a few looks at a print ${state}`, () => looks >= from + 4);
+    look(4);
     assert.equal(await lead.call('restart'), nothing, state);
   }
 
   print = 'rewritten';
+  look(2);
   await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./.test(await lead.call('restart')));
   assert.ok(await answers(at), 'it serves while a member lives');
   const same = shim(at, { version: '0.0.2' });
