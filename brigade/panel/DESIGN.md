@@ -127,7 +127,7 @@ K7. In the panel's own colours, text has a contrast of at least 4.5 to 1, and th
 
 K8. Selected text, the typing caret, the scroll bar and the focus ring take panel colours too.
 
-K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and an opened session's burn bars, and on no word, button or ground. The disc, the 5 hours' ring and its sign mix it with `ground`. Amber takes its place from 90%.
+K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and an opened session's burn bars, and on no word, button or ground. The 5 hours' ring and its sign mix it with `ground`. The cache's disc is neutral (C13). Amber takes its place from 90%.
 
 K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
 
@@ -264,9 +264,9 @@ C12. No session at all: `No session yet. Ask the lead in its chat to start one.`
 
 ### The dial and the figures
 
-A dial has its arcs, and a session its figures, when the data has a `graph`, which only a Claude Code session has today. The data holds the tokens in use (`used`), where the session compacts (`full`), when its cache goes cold (`warmUntil`) and the new tokens of each of the last 30 minutes (`burn`).
+A dial has its arcs, and a session its figures, when the data has a `graph`. The data holds the tokens in use (`used`), where the session compacts (`full`), when its cache goes cold (`warmUntil`) and the new tokens of each of the last 30 minutes (`burn`). A live member of any harness has a `warmUntil`. `used` and `full` are there only once its program has said its context, so a graph may hold the cache's time alone, and then the ring stays empty (GRIM-531).
 
-C13. **The dial** is 36 px, on every row. A session with no `graph` has its ring empty, and its sign inside, so each row reads alike (GRIM-390). Its outer ring is how full the context is, from the top and clockwise. Claude Code measures against its compaction line. An ACP member measures against the context window its adapter reports. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
+C13. **The dial** is 36 px, on every row. A session with no `graph` has its ring empty, and its sign inside, so each row reads alike (GRIM-390). Its outer ring is how full the context is, from the top and clockwise. Claude Code measures against its compaction line. An ACP member measures against the context window its adapter reports. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The disc is neutral, `soft` at 18% on `ground`. Over the cache's last 20 minutes it shades toward `late`, a very light amber, and an idle sign shades from `soft` toward `warn` with it. Once the cache is cold, the idle sign is `bad` red. Its shape stays the moon, and the words say `cold` (GRIM-531, from the owner's pick of 2026-12-18). In light and dark, every shade of the sign keeps at least 4.5:1 against the disc under it, and the red sign 6.3:1 against `ground`. The service sends a `warmUntil` for a member of every harness: an hour after its last change of state (lead decision 170). The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
 
 C14. **Nothing is only in the dial.** A screen reader does not see it, and all of it is in words in C15 and C16.
 

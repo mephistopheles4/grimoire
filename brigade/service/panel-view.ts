@@ -65,6 +65,12 @@ export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'auto
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[] }
 
+/** How long a prompt cache stays warm after the last call that read or wrote it. */
+const CACHE_WARM_MS = 60 * 60 * 1000
+/** When a member's cache goes cold: an hour after its last change of state, which a call to the model ends. Every
+ *  harness has it, so a member of any of them that goes cold is seen (GRIM-531, lead decision 170). */
+const warmUntilOf = ({ stateAt }: DispatchRecord): number => stateAt + CACHE_WARM_MS
+
 /** What the service would take now for a member, from its owner or its lead. */
 const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
   ...(isLive(member) ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
@@ -79,10 +85,13 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
     const { settings, context, burn } = members.figures(found.id) ?? {}
-    const graph: Graph | undefined = context && {
+    // A live member's cold time stands without its context, as a program that never says its context still caches (GRIM-531).
+    const isWarmable = isLive(found as DispatchRecord)
+    const graph: Graph | undefined = (context || isWarmable) ? {
       ...context,
+      ...(isWarmable && { warmUntil: warmUntilOf(found as DispatchRecord) }),
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), burnByTurn: true }),
-    }
+    } : undefined
     return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats), ...(settings ? { settings } : {}) }
   }
   const list = leads.roster(lead)

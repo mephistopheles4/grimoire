@@ -19,9 +19,10 @@ import { onLines, parse } from './wire.ts'
 
 /** A session's numbers as the page draws them. Tokens, and times in milliseconds. */
 export type Graph = {
-  used: number
+  /** Missing, with `full`, when the session's program has not said its context. */
+  used?: number
   /** Where the session compacts. */
-  full: number
+  full?: number
   /** When its cache goes cold. Missing when no call said that there is one. */
   warmUntil?: number
   /** The new tokens of each of the last 30 minutes, the newest last. */

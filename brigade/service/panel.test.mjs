@@ -887,6 +887,24 @@ test("a Claude Code member's card is drawn from its record as a Codex member's i
   assert.deepEqual([shown.graph.used, shown.graph.full, shown.graph.burn.reduce((sum, tokens) => sum + tokens), shown.settings], [50000, 200000, 300, 'claude-opus-5-5 · high']);
 });
 
+test("GRIM-531: a member's cache stays warm an hour from its last state, whatever its harness", async () => {
+  await serve({ harnesses: new Map([['stand-in', harness], ['claude-code', harness]]) });
+  const lead = await app();
+  await lead.call('start', request({ folder, name: 'cc-2', harness: 'claude-code' }), ofModel(A));
+  await lead.call('start', request({ folder, name: 'other' }), ofModel(A));
+  await lead.call('start', request({ folder, name: 'untold' }), ofModel(A));
+  for (const name of ['cc-2', 'other']) harness.members.get(name).events.context(50000, 200000);
+  const before = Date.now();
+  for (const name of ['cc-2', 'other', 'untold']) harness.members.get(name).events.state('idle');
+  const after = Date.now();
+  const cards = (await lead.snapshot()).cards;
+  assert.deepEqual(Object.keys(cards.find(({ title }) => title === 'untold').graph), ['warmUntil'], 'a program that never says its context still has its cold time');
+  for (const name of ['cc-2', 'other', 'untold']) {
+    const { warmUntil } = cards.find(({ title }) => title === name).graph;
+    assert.ok(warmUntil >= before + 3_600_000 && warmUntil <= after + 3_600_000, `${name} is warm until an hour after it went idle, not ${warmUntil - before} ms`);
+  }
+});
+
 test('S3.1: a damaged file is told of in its own tab, and the rest is still there', async () => {
   await serve();
   const lead = await app();
