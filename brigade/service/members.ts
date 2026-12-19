@@ -8,7 +8,7 @@ import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { asOfRun, keepOwner, keepPiece } from '../messages.ts'
 import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
-import type { Kept, Message, Surface } from '../messages.ts'
+import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
 import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
 import { checkInputs, folderSpelling, goodName, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, worktreeFolder } from '../start.ts'
@@ -1010,7 +1010,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * The copy of the owner's message to the member's lead (GRIM-538): under its own first line, as data that gives no yes,
    * from the member, so that it moves with it, and quiet as a routine message is.
    */
-  function copyToLead(lead: LeadIdRecord, inbox: LeadInbox, member: Member, entry: Message, surface: Surface): void {
+  function copyToLead(lead: LeadIdRecord, inbox: LeadInbox, member: Member, entry: Message, surface: MessageSurface): void {
     const held: LeadHeld = { text: entry.text, firstLine: FIRST_LINES.ownerCopy(member.record.name, surface), isPeer: false, n: inbox.next++, tries: 0, from: member.record.id, ownerCopy: { member, entry } }
     const timer = setTimeout(() => {
       if (held.routine?.timer !== timer) return
@@ -1455,7 +1455,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // it ends the turn under way and hands the message as the next prompt (brigade-service C22).
   // With `owner`, the owner wrote it in the Brigade pane (GRIM-538): it goes under the owner's line, wakes a cold member,
   // never counts as the lead's, and is kept in the record with a copy to the lead.
-  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false, owner?: { surface: Surface; copyTo?: LeadIdRecord }): Promise<Answer> {
+  async function send(who: Acting, member: Member, message: unknown, isInterrupt = false, owner?: { surface: MessageSurface; copyTo?: LeadIdRecord }): Promise<Answer> {
     const { record } = member
     if (typeof message !== 'string' || message.trim() === '') return { refused: REFUSALS.message }
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
