@@ -927,18 +927,19 @@ test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s sett
   assert.match(await start('worker'), unread, 'no file');
   const key = `[mcp_servers.x.env]\nKEY = "${SECRET}"\n`;
   for (const [text, says] of [
-    [`${entry(folder)}note = """\n"""\n`, unread],
-    [`${entry(folder)}note = '''\n'''\n`, unread],
+    // Text that is not TOML names no folder: a string left open, a table or a key given twice.
+    [`${entry(folder)}note = """\n`, unread],
+    [entry(folder) + inDouble(folder, 'untrusted'), unread],
+    [entry(folder, 'untrusted') + inDouble(folder), unread],
+    [`${entry(folder)}trust_level = "trusted"\n`, unread],
+    // A multi-line string that looks like an entry is a string: a literal one, as a Windows path holds backslashes.
+    [`note = '''\n${entry(folder)}'''\n`, untrusted],
     ['', untrusted],
     [entry(folder, 'untrusted'), untrusted],
+    [`[projects.'${folder}']\ntrust_level = true\n`, untrusted],
     // Codex's adapter writes an entry for the worktree a member runs in.
     [entry(work) + entry(sibling) + entry(worktree), untrusted],
-    [entry(folder) + inDouble(folder, 'untrusted'), untrusted],
-    [entry(folder, 'untrusted') + inDouble(folder), untrusted],
     [`[projects.'${folder}']\n[other]\ntrust_level = "trusted"\n`, untrusted],
-    [`${entry(folder)}trust_level = "trusted"\n`, untrusted],
-    // An escape the service does not read, though it names the folder.
-    [inDouble(folder).replace(/(.)"\]/, (_, last) => `\\u00${last.charCodeAt(0).toString(16)}"]`), untrusted],
   ]) {
     codexTrust(key + text);
     assert.match(await start('worker'), says, text);
@@ -951,6 +952,9 @@ test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s sett
   assert.match(await start('single'), /^Started single/);
   codexTrust(key + inDouble(folder));
   assert.match(await start('double'), /^Started double/);
+  // TOML as Codex reads it: an escape in the name, and a multi-line string beside the entry.
+  codexTrust(`${key}note = '''\n[x]\n'''\n${inDouble(folder).replace(/(.)"\]/, (_, last) => `\\u00${last.charCodeAt(0).toString(16)}"]`)}`);
+  assert.match(await start('escaped'), /^Started escaped/);
 
   // With another home, Codex reads the list there, and so does the service.
   process.env.CODEX_HOME = join(work, 'codex-home');
