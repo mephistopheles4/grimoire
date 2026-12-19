@@ -3026,3 +3026,147 @@ test("GRIM-425: a message to a lead from a session the service runs no member fo
   assert.equal(byText('from a session file.').folder, elsewhere);
   assert.equal(byText('from a member.').folder, undefined);
 });
+
+// --- restarted lead inbox and new-lead notice (GRIM-526) ---
+
+test('GRIM-526: send to a gone lead says the lead is gone, and names the new lead once taken over', async () => {
+  await serve();
+  const [lead, peer] = [await asLead(), await asLead()];
+  await run(lead, 'worker');
+  const oldId = idOf(await lead.call('status'));
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+
+  assert.match(await member.call('status'), new RegExp(`Your lead is Brigade lead ${oldId}\\.`));
+  await lead.close();
+  await waitFor(() => recordOf('worker').leadGone);
+
+  assert.match(await member.call('status'), new RegExp(`Your lead is Brigade lead ${oldId} \\(gone\\)\\.`));
+  const memberAnswer = await member.call('send', { member: oldId, message: 'Done before take_over.' });
+  assert.match(memberAnswer, new RegExp(`^held: Brigade lead ${oldId} is gone\\.`));
+  const peerAnswer = await peer.call('send', { member: oldId, message: 'From peer while gone.' });
+  assert.match(peerAnswer, new RegExp(`^held: Brigade lead ${oldId} is gone\\.`));
+
+  const next = await asLead();
+  const newId = idOf(await next.call('join_as_lead', { name: 'kitchen-2' }));
+  await next.call('take_over', { member: 'worker' });
+
+  assert.match(await member.call('status'), new RegExp(`Your lead is Brigade lead ${newId}, named "kitchen-2"\\.`));
+  const lateAnswer = await member.call('send', { member: oldId, message: 'Sent to old id after take_over.' });
+  assert.match(lateAnswer, new RegExp(`^held: Brigade lead ${oldId} is gone\\.`));
+  assert.match(lateAnswer, new RegExp(`Your lead is now Brigade lead ${newId}, named "kitchen-2"`));
+
+  // A helper taken over directly by another lead is directed to its own new lead, not its starter's.
+  await run(member, 'helper');
+  const helper = await connect(at, { folder, member: harness.members.get('helper').id });
+  await next.close();
+  await waitFor(() => recordOf('worker').leadGone && recordOf('helper').leadGone);
+  const [forWorker, forHelper] = [await asLead(), await asLead()];
+  const helperLeadId = idOf(await forHelper.call('join_as_lead', { name: 'helper-lead' }));
+  await forHelper.call('take_over', { member: 'helper' });
+  await forWorker.call('take_over', { member: 'worker' });
+  const helperLate = await helper.call('send', { member: newId, message: 'Report from helper.' });
+  assert.match(helperLate, new RegExp(`^held: Brigade lead ${newId} is gone\\.`));
+  assert.match(helperLate, new RegExp(`Your lead is now Brigade lead ${helperLeadId}, named "helper-lead"`));
+});
+
+test('GRIM-526: take_over moves the old inbox messages for taken members and remaining ones once no live members stay', async () => {
+  await serve();
+  const [lead, oracle] = [await asLead(), await asLead()];
+  await run(lead, 'worker');
+  await run(lead, 'side');
+  const oldId = idOf(await lead.call('status'));
+  const oracleId = idOf(await oracle.call('status'));
+  const worker = await connect(at, { folder, member: harness.members.get('worker').id });
+  const side = await connect(at, { folder, member: harness.members.get('side').id });
+
+  await lead.close();
+  await waitFor(() => recordOf('worker').leadGone && recordOf('side').leadGone);
+
+  await worker.call('send', { member: oldId, message: 'PROGRESS: worker step 1' });
+  await worker.call('send', { member: oldId, message: 'Done: worker PR.' });
+  await side.call('send', { member: oldId, message: 'Done: side PR.' });
+  await oracle.call('send', { member: oldId, message: 'Check on the brigade.' });
+
+  const next = await asLead();
+  const firstTake = await texts(next, 'take_over', { member: 'worker' });
+  assert.match(firstTake[0], /^You are now the lead of worker/);
+  assert.deepEqual(
+    entries(firstTake),
+    [
+      [1, FIRST_LINES.member('worker', 'stand-in'), 'PROGRESS: worker step 1'],
+      [2, FIRST_LINES.member('worker', 'stand-in'), 'Done: worker PR.'],
+    ],
+    'only the taken member messages move while another live member remains on the old lead',
+  );
+
+  // Taking the last live member brings its messages and any remaining non-member messages.
+  const other = await asLead();
+  const secondTake = await texts(other, 'take_over', { member: 'side' });
+  assert.match(secondTake[0], /^You are now the lead of side/);
+  assert.deepEqual(
+    entries(secondTake),
+    [
+      [1, FIRST_LINES.member('side', 'stand-in'), 'Done: side PR.'],
+      [2, FIRST_LINES.fromLead(oracleId), 'Check on the brigade.'],
+    ],
+    'the last takeover receives the remaining messages from the gone lead inbox',
+  );
+});
+
+test('GRIM-526: take_over tells working (steered), non-steering, and idle members their new lead', async () => {
+  await serve();
+  const lead = await asLead();
+  harness.midWork = true;
+  await run(lead, 'working-steer');
+  const steerMember = harness.members.get('working-steer');
+  steerMember.events.state('working');
+  await run(await connect(at, { folder, member: steerMember.id }), 'helper');
+  const helperMember = harness.members.get('helper');
+  helperMember.events.state('working');
+
+  harness.midWork = false;
+  await run(lead, 'working-plain');
+  const plainMember = harness.members.get('working-plain');
+  plainMember.events.state('working');
+  await run(lead, 'idle-plain');
+  const idleMember = harness.members.get('idle-plain');
+  idleMember.events.state('idle');
+
+  harness.midWork = true;
+  await run(lead, 'steer-declined');
+  const declinedMember = harness.members.get('steer-declined');
+  declinedMember.steerAs = 'none';
+  declinedMember.events.state('working');
+
+  await lead.close();
+  await waitFor(() => ['working-steer', 'helper', 'working-plain', 'idle-plain', 'steer-declined'].every(name => recordOf(name).leadGone));
+
+  const next = await asLead();
+  const newId = idOf(await next.call('join_as_lead', { name: 'kitchen-3' }));
+  const expected = `Your lead is now Brigade lead ${newId}, named "kitchen-3": send your questions and reports to it with the Brigade service's send tool.`;
+
+  await next.call('take_over', { member: 'working-steer' });
+  await waitFor(() => steerMember.steered.length === 1 && helperMember.steered.length === 1);
+  assert.deepEqual(steerMember.steered, [[expected, FIRST_LINES.service]]);
+  assert.deepEqual(helperMember.steered, [[expected, FIRST_LINES.service]]);
+
+  await next.call('take_over', { member: 'idle-plain' });
+  await waitFor(() => idleMember.sent.length === 1);
+  assert.deepEqual(idleMember.sent, [expected]);
+  assert.deepEqual(idleMember.lines, [FIRST_LINES.service]);
+
+  await next.call('take_over', { member: 'working-plain' });
+  assert.deepEqual(plainMember.sent, [], 'a working non-steering member gets the notice once idle');
+  plainMember.events.state('idle');
+  await waitFor(() => plainMember.sent.length === 1);
+  assert.deepEqual(plainMember.sent, [expected]);
+  assert.deepEqual(plainMember.lines, [FIRST_LINES.service]);
+
+  await next.call('take_over', { member: 'steer-declined' });
+  await waitFor(() => declinedMember.steerCalls === 1);
+  assert.deepEqual(declinedMember.sent, [], 'a declined steer falls back to a notice delivered on idle');
+  declinedMember.events.state('idle');
+  await waitFor(() => declinedMember.sent.length === 1);
+  assert.deepEqual(declinedMember.sent, [expected]);
+  assert.deepEqual(declinedMember.lines, [FIRST_LINES.service]);
+});
