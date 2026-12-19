@@ -333,7 +333,7 @@ test('the guard reads each file to its end: no quote, pattern or template above 
 });
 
 test('the shared waits take no time from their caller, and nothing else there can wait (GRIM-491)', async () => {
-  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'stayOpen', 'until', 'untilEnded']);
+  assert.deepEqual(Object.keys(waits).sort(), ['HANG_MS', 'comes', 'cutShort', 'endLeft', 'hurry', 'isRunning', 'onMockedClock', 'passing', 'shortTmp', 'sleepsAsked', 'stayOpen', 'until', 'untilEnded']);
   assert.ok(waits.HANG_MS >= LONG_MS);
   await assert.rejects(waits.until(() => true, 'it', 70), /takes no time of its own/);
   await assert.rejects(waits.comes(Promise.resolve(), 'it', 70), /takes no time of its own/);

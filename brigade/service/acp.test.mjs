@@ -21,7 +21,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
 import { oneAtATime } from './worktree.ts';
-import { HANG_MS, cutShort, endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
+import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -583,18 +583,34 @@ for (const [what, offers, sentence, ids] of [
 
 // --- S4.9: the pause ---
 
-const gap = () => got('session/prompt')[0].at - seen().findLast(({ method }) => method?.startsWith('session/set_')).at;
 const offers = { efforts: { opus: ['low'] } };
+/** A pause no test could wait out: each test here ends it with `cutShort` (GRIM-528). */
+const PAUSE = 7_777_000;
 
-test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMIT, async () => {
-  await opened('antigravity', { modes: OFFERED, offers }, {}, 600);
-  // A timer may come a little early.
-  assert.ok(gap() >= 550, `${gap()} ms`);
+test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMIT, async t => {
+  // The pause ends once the test has looked a few times after the mode is set: a start that did not pause never asks, and one
+  // that prompted without waiting has a prompt there by the last look, which is the one counted.
+  let isLooked = false;
+  let looks = 0;
+  let promptsInPause;
+  cutShort(
+    t,
+    PAUSE,
+    () => {
+      promptsInPause = got('session/prompt').length;
+      return (isLooked = got('session/set_mode').length === 1 && ++looks >= 5);
+    },
+    'the pause before the first prompt is asked for',
+  );
+  await opened('antigravity', { modes: OFFERED, offers }, {}, PAUSE);
+  assert.deepEqual([isLooked, promptsInPause, got('session/prompt').length], [true, 0, 1]);
 });
 
-test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async () => {
-  await opened('fake', { modes: OFFERED, offers }, {}, 60000);
-  assert.ok(gap() < 30000, `${gap()} ms`);
+test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async t => {
+  // The start races its answers against limits of five seconds at most; a pause, the real ten-second default too, is longer.
+  const asked = sleepsAsked(t);
+  await opened('fake', { modes: OFFERED, offers }, {}, PAUSE);
+  assert.ok(asked.length > 0 && asked.every(ms => ms <= 5000), `the sleeps asked for: ${asked}`);
 });
 
 test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
