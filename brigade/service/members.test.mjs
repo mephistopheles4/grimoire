@@ -2292,7 +2292,7 @@ test('the panel shows what the mod tells of each lead, with its own members alon
   assert.deepEqual(drawn.cards.map(({ title, word, member }) => [title, word, member?.name]), [
     ['build-1', 'working', undefined], ['left', 'working', 'left'], ['other', 'working', undefined], ['of-one', 'working', 'of-one'],
   ]);
-  assert.deepEqual(drawn.cards.map(({ settings, graph }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: 35432, full: 100000 }]);
+  assert.deepEqual(drawn.cards.map(({ settings, graph: { warmUntil, ...graph } = {} }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: 35432, full: 100000 }]);
   assert.doesNotMatch(JSON.stringify(drawn.cards), /99000/);
   assert.deepEqual(drawn.todos.map(({ text, isDone, tickedAt }) => [text, isDone, tickedAt]), [[SECRET, false, 4000], ['Two', true, undefined]]);
   assert.deepEqual(drawn.autonomy, { level: 3, setAt: 3000, goal: 'GRIM-1' });

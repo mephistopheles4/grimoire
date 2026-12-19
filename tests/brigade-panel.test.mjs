@@ -822,6 +822,13 @@ test('C13: an idle sign shades from soft toward amber over the last 20 warm minu
   assert.equal(signs[3].is('.cold'), false, 'a working session is never cold');
 });
 
+test('C13: a session whose program never said its context still has its cache disc and words, with an empty ring (GRIM-531)', async () => {
+  const { seen, root } = await openPage({ cards: [card('untold', { graph: { warmUntil: Date.parse('2026-12-03T15:01:30Z') } })] });
+  assert.equal(root.querySelectorAll('.warm').length, 1);
+  assert.equal(root.querySelectorAll('.arc').length, 0, 'no context arc');
+  assert.match(seen(), /untold does its workidleCodexwarm for 42m/);
+});
+
 test('C13 to C16: a closed card says when a context is nearly full and the cache of an idle session, and an opened one draws its burn (GRIM-417)', async () => {
   const gone = { member: member('gone', { state: 'failed', isLive: false }) };
   const { seen, root, press } = await openPage({ cards: [

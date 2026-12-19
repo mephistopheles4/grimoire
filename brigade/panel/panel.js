@@ -879,6 +879,8 @@
   const appOf = ({ member }) => APPS[member.harness];
   const NEARLY = 90; // From this percent on, a context or a limit is amber.
   const percentOf = ({ used, full }) => Math.round((100 * used) / full);
+  /** Whether a session's program said its context. A graph may hold only when its cache goes cold (GRIM-531). */
+  const hasContext = graph => graph?.used !== undefined && graph.full !== undefined;
   const sizeOf = tokens => (tokens >= 999_500 ? `${(tokens / 1e6).toFixed(1).replace('.0', '')}M` : tokens >= 9_950 ? `${Math.round(tokens / 1000)}k` : tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(Math.round(tokens)));
   const rateOf = ({ burn }) => sizeOf(burn.reduce((sum, tokens) => sum + tokens, 0) / burn.length);
   /** The minutes that the cache stays warm. Each step of a session that works renews it. The page is drawn again when the count drops. */
@@ -907,13 +909,13 @@
    *  over its last minutes, and once the cache is cold an idle sign is red (GRIM-531). */
   function dial(one) {
     const { graph, look } = one;
-    const percent = graph && percentOf(graph);
+    const percent = hasContext(graph) && percentOf(graph);
     const isCached = graph?.warmUntil !== undefined;
     const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
     const idleSign = isCold ? 'sign cold' : 'sign soft';
     return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', style: isCached && !isCold && look.word !== 'working' ? `--late-by: ${lateness(one)}%` : undefined },
       isCached && arc(5.75, warmFor(one) / 0.6, 'warm'),
-      h('path', { class: 'track', d: round(16) }), graph && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
+      h('path', { class: 'track', d: round(16) }), hasContext(graph) && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
         : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? idleSign : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
@@ -936,7 +938,7 @@
     const left = warmFor(one);
     const cache = look.word === 'working' ? ['renewed at each step', 'warm'] : left > 0 ? ['a reply now is cheap', `${left}m left`] : ['the next reply reads it all again', 'cold'];
     const rows = h('dl', { key: 'figures', class: 'figures small' }, [
-      ['context', 'Context', `${sizeOf(graph.used)} of ${sizeOf(graph.full)}`, `${percentOf(graph)}%`],
+      hasContext(graph) && ['context', 'Context', `${sizeOf(graph.used)} of ${sizeOf(graph.full)}`, `${percentOf(graph)}%`],
       graph.warmUntil !== undefined && ['cache', 'Cache', ...cache],
       graph.burn && ['burn', 'Burn', graph.burnByTurn ? 'a minute over 30 minutes, counted at turn end' : 'a minute, over 30 minutes', rateOf(graph)],
     ].filter(Boolean).map(([sign, name, says, figure]) => h('div', { class: 'figure' }, h('dt', {}, icon(sign, 'soft'), name), h('dd', { class: 'soft grow' }, says), h('dd', { class: 'strong' }, figure))));
@@ -949,7 +951,7 @@
     if (!graph) return [];
     const left = warmFor(one);
     return [
-      percentOf(graph) >= NEARLY && h('span', { class: 'fact warn' }, icon('warning'), `${percentOf(graph)}% full`),
+      hasContext(graph) && percentOf(graph) >= NEARLY && h('span', { class: 'fact warn' }, icon('warning'), `${percentOf(graph)}% full`),
       look.word === 'idle' && graph.warmUntil !== undefined && h('span', { class: 'fact' }, icon('cache'), left > 0 ? `warm for ${left}m` : 'cold'),
     ];
   }

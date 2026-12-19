@@ -274,8 +274,9 @@ test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel 
   const { member, settings, graph } = structuredContent.cards.find(({ title }) => title === 'worker');
   assert.equal(member.state, 'idle');
   assert.equal(settings, 'gpt-test, medium');
-  const { burn, ...context } = graph;
+  const { burn, warmUntil, ...context } = graph;
   assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true });
+  assert.equal(typeof warmUntil, 'number', 'GRIM-531: a live member of any harness has its cache time');
   assert.equal(burn.length, 30);
   assert.equal(burn.reduce((sum, tokens) => sum + tokens, 0), 500);
   // The figure as a value, never as a substring: the record holds millisecond times and pids that can contain it (GRIM-262). A pid is left out: one can be 35000.
