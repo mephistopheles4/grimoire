@@ -1136,7 +1136,7 @@ test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a
     const socket = new PassThrough();
     const said = [];
     socket.on('data', chunk => said.push(chunk));
-    const taken = sound.upgrade({ headers: { 'sec-websocket-protocol': ticket, 'sec-websocket-key': randomBytes(16).toString('base64') } }, socket, caller);
+    const taken = sound.upgrade({ method: 'GET', headers: { upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-protocol': ticket, 'sec-websocket-key': randomBytes(16).toString('base64') } }, socket, caller);
     return { taken, said: () => Buffer.concat(said).toString('latin1'), socket };
   };
   const late = sound.ticket(page);

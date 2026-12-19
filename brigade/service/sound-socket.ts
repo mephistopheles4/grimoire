@@ -101,8 +101,20 @@ export function takeSocket(ws: WsModule, request: IncomingMessage, socket: Duple
     isClosed = true
     for (const listener of closers) listener()
   }
-  const cut = (code: number, reason: string) => {
+  /**
+   * Sends ws's close frame and ends the socket behind it, as the old reader did: ws itself waits up to 30 seconds for
+   * the other end's close frame, and has no option to wait less. A socket whose answers go unread is cut at once.
+   */
+  const ending = (code: number) => {
+    taken?.close(code)
+    socket.end()
+  }
+  // ws goes on handing over the messages it read before the cut; after it, each is dropped and counted no more.
+  let isCut = false
+  const cut = (code: number, reason: string, isFlushed = true) => {
+    isCut = true
     counted(`refused: ${reason}`)
+    if (isFlushed) return ending(code)
     taken?.close(code)
     taken?.terminate()
   }
@@ -110,6 +122,7 @@ export function takeSocket(ws: WsModule, request: IncomingMessage, socket: Duple
   let sent = 0
   /** Counts one message or ping toward the second's 64 KiB; answers false when it is over and the socket was cut. */
   const counts = (length: number): boolean => {
+    if (isCut) return false
     const second_ = Math.floor(now() / 1000)
     if (second_ !== second) {
       second = second_
@@ -133,13 +146,17 @@ export function takeSocket(ws: WsModule, request: IncomingMessage, socket: Duple
       const payload = data as Buffer
       if (!counts(payload.length)) return
       // A browser that sends pings and reads no pongs is cut before its answers pile up.
-      if (unread() > maxFrame) return cut(1008, 'unread')
+      if (unread() > maxFrame) return cut(1008, 'unread', false)
       client.pong(payload)
     })
     client.on('pong', (data: unknown) => void counts((data as Buffer).length))
     client.on('error', (problem: unknown) => {
       const code = (problem as { code?: unknown }).code
+      if (isCut) return
+      isCut = true
       counted(`refused: ${(typeof code === 'string' && REASONS[code]) || 'frame'}`)
+      // ws has sent its close frame for the error; it ends here rather than wait for the other end's.
+      socket.end()
     })
     client.on('close', closed)
   })
@@ -152,7 +169,7 @@ export function takeSocket(ws: WsModule, request: IncomingMessage, socket: Duple
     end(value) {
       if (!isOpen()) return
       taken!.send(JSON.stringify(value))
-      taken!.close(1000)
+      ending(1000)
     },
     destroy() {
       if (taken) taken.terminate()
