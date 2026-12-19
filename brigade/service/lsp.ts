@@ -54,8 +54,6 @@ export type ClientOptions = {
 /** A server that does not answer one request for this long hangs, and is ended. */
 const HUNG_MS = 5 * 60000
 
-const hasEndedNote = () => new NoAnswer('ended', 'The language server has ended.')
-
 /** Throws when the system can't run the program, or calls `ended`: that differs by the problem. */
 export function startClient({ command: [program, ...args], folder, configuration, ended, rpc }: ClientOptions): Client {
   // It leads a process group of its own, so that the programs it starts can be ended with it.
@@ -63,7 +61,6 @@ export function startClient({ command: [program, ...args], folder, configuration
   const withErrors = errorsOf(child)
   const reader = new rpc.StreamMessageReader(child.stdout)
   const connection = rpc.createMessageConnection(reader, new rpc.StreamMessageWriter(child.stdin))
-  const timers = new Set<NodeJS.Timeout>()
   let hasEnded = false
 
   function end(problem?: unknown): void {
@@ -73,57 +70,42 @@ export function startClient({ command: [program, ...args], folder, configuration
     // Windows such a program was measured to end with it.
     if (child.pid !== undefined) endGroup(child.pid)
     child.kill('SIGKILL')
-    for (const timer of timers) clearTimeout(timer)
-    timers.clear()
     // Every request still waiting fails, as one the server never answered.
     connection.dispose()
     if (problem) ended(withErrors(problem))
   }
 
   // Of what a server asks its client, only its settings get an answer. An edit it
-  // wants to make by itself gets none, so it makes none.
+  // wants to make by itself gets none, so it makes none. The rest, such as the
+  // registrations that the dynamic capabilities of `initialize` invite, are
+  // taken with no answer, where the library's own would be an error.
   connection.onRequest('workspace/configuration', params => (params as { items: { section?: string }[] }).items.map(({ section }) => configuration[section ?? ''] ?? null))
   connection.onRequest(() => null)
-  // Past one broken message nothing can be read.
+  // The library reads on past a broken message; nothing after one can be trusted.
   reader.onError(problem => end(problem))
-  child.stdin.on('error', () => {})
   child.on('error', end)
   child.on('close', code => end(Object.assign(new Error('It ended by itself.'), { code })))
   connection.listen()
 
-  /** A refusal is the server's own error answer; anything else means it has gone. */
-  const why = (problem: unknown) =>
-    !hasEnded && problem instanceof rpc.ResponseError && problem.code !== rpc.ErrorCodes.MessageWriteError ? new NoAnswer('refused', String(problem.message)) : hasEndedNote()
-
   return {
-    ask: (method, params) =>
-      new Promise((done, failed) => {
-        if (hasEnded) return failed(hasEndedNote())
-        const timer = setTimeout(() => end(new NoAnswer('ended', 'The language server hangs.')), HUNG_MS)
-        timers.add(timer)
-        const settle = () => {
-          clearTimeout(timer)
-          timers.delete(timer)
-        }
-        let answer: Promise<unknown>
-        try {
-          answer = connection.sendRequest(method, params)
-        } catch {
-          // Its output has closed and its end is on the way.
-          settle()
-          return failed(hasEndedNote())
-        }
-        answer.then(
-          result => (settle(), done(result)),
-          problem => (settle(), failed(why(problem))),
-        )
-      }),
-    tell: (method, params) => {
-      if (hasEnded) return
+    async ask(method, params) {
+      const timer = setTimeout(() => end(new NoAnswer('ended', 'The language server hangs.')), HUNG_MS)
+      try {
+        return await connection.sendRequest(method, params)
+      } catch (problem) {
+        // A refusal is the server's own error answer. Anything else, a closed or
+        // disposed connection or a message that could not be written, means it has gone.
+        const isRefusal = !hasEnded && problem instanceof rpc.ResponseError && problem.code !== rpc.ErrorCodes.MessageWriteError
+        throw isRefusal ? new NoAnswer('refused', String(problem.message)) : new NoAnswer('ended', 'The language server has ended.')
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+    tell(method, params) {
       try {
         connection.sendNotification(method, params).catch(() => {})
       } catch {
-        // Its output has closed and its end is on the way.
+        // It has ended, or its output has closed and its end is on the way.
       }
     },
     stop: () => end(),
