@@ -21,7 +21,7 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const rooms = [];
 afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
-/** The folder of the pinned packages: the phone page's QR code comes from there. */
+/** The folder of the pinned packages, and `ws`, which reads the phones' sockets. */
 const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 /** The room's recheck of the phone place, as phone.ts has it. */

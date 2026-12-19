@@ -28,8 +28,6 @@ import { readAnswer } from '../service-client.ts';
 import { browserAnswer } from '../start-run.ts';
 import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';
 
-/** The pinned `ws`, which reads the page's sound socket. */
-const { ws: WS } = await loadBrigadeDeps();
 
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 const OTHER = '0b8f2c1e-0000-4000-8000-000000000002';
@@ -50,6 +48,8 @@ after(() => {
   else process.env.CLAUDE_CONFIG_DIR = config;
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
+/** The pinned `ws`, which reads the page's sound socket. */
+const { ws: WS } = await loadBrigadeDeps();
 
 /** A service, the mod of one chat on it, and a listener's files. */
 async function serve({ platform, web = {} } = {}) {
