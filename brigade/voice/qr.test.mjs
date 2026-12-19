@@ -136,9 +136,10 @@ test('a code reads back as its text, for addresses of every length up to version
   }
 });
 
-test('the join address takes version 3, 29 modules a side, and a text too long for version 10 gets none', () => {
+test('the join address takes version 3, 29 modules a side, and a text no version holds gets none', () => {
   assert.equal(qr.qrModules('https://192.168.1.23:47613/').length, 29);
-  assert.equal(qr.qrModules('x'.repeat(214)), null);
-  assert.equal(qr.qrModules('x'.repeat(213)).length, 57);
+  // Version 40 at level M holds 2,331 bytes; one more is no code, and the pages show the address alone.
+  assert.equal(qr.qrModules('x'.repeat(2331)).length, 177);
+  assert.equal(qr.qrModules('x'.repeat(2332)), null);
   assert.match(qr.qrPath([[true, false], [false, true]]), /^M4 4h1v1h-1zM5 5h1v1h-1z$/);
 });
