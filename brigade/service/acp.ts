@@ -138,7 +138,14 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
 
 /** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
 export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
-  acpAdapter(command, { folderRefusal: folder => trustRefusal(folder, home), mode: 'auto', pauseMs, allowsCodeTools: true })
+  acpAdapter(command, {
+    folderRefusal: folder => trustRefusal(folder, home),
+    mode: 'auto',
+    pauseMs,
+    allowsCodeTools: true,
+    // Chained shell commands miss the owner's prefix-based allow rules in Antigravity (GRIM-537).
+    promptSuffix: 'Run one shell command per call, with no &&, ; or pipes.',
+  })
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
@@ -457,6 +464,8 @@ type Own = {
    * held (brigade-service C31).
    */
   allowsCodeTools?: boolean | 'claudeCode'
+  /** Appended to the member's first prompt, on the same line, after a space (GRIM-537). */
+  promptSuffix?: string
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
   openMs?: number
   /** The longest line its agent may write: `MAX_LINE`, but for a test. */
@@ -795,7 +804,8 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     }
     events.state('working')
     onPrompt?.()
-    prompt(startPrompt(input as Inputs))
+    const line = startPrompt(input as Inputs)
+    prompt(own.promptSuffix ? `${line} ${own.promptSuffix}` : line)
     return { ...running, said }
   } catch (problem) {
     await stop().catch(async () => {

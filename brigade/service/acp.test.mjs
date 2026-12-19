@@ -393,6 +393,19 @@ test('S4.4: an agent the owner named keeps its own mode, one that offers auto to
   assert.deepEqual((await opened('fake', { modes: OFFERED })).methods, PLAIN);
 });
 
+test('GRIM-537: an Antigravity member\'s start prompt tells it to run one shell command per call', LIMIT, async () => {
+  await opened('antigravity', { modes: OFFERED });
+  const prompt = got('session/prompt')[0].params.prompt[0].text;
+  assert.match(prompt, /Run one shell command per call, with no &&, ; or pipes\./);
+  assert.doesNotMatch(prompt, /[\r\n]/);
+});
+
+test('GRIM-537: other harnesses do not get Antigravity\'s single-shell-command line', LIMIT, async () => {
+  await opened('fake', { modes: OFFERED });
+  const prompt = got('session/prompt')[0].params.prompt[0].text;
+  assert.doesNotMatch(prompt, /Run one shell command per call/);
+});
+
 // --- S4.8: the model and the effort ---
 
 const settings = () => got('session/set_config_option').map(({ params }) => params);
