@@ -466,6 +466,10 @@ type Pass = { member: string; kind: string; digest: string; until: number }
 /** The longest message a send takes, the owner's from the panel included. */
 export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
+/** The start of the owner's line and of the copy's: no sender but the service writes them (GRIM-538). */
+const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0]]
+/** Another sender's text with each line that starts as the owner's or the copy's marked as quoted. */
+const markForged = (message: string) => message.split('\n').map(line => OWNER_LINES.some(start => line.trimStart().startsWith(start)) ? FIRST_LINES.notOwner + line : line).join('\n')
 /** This run of the service, on each message the owner writes: one an earlier run still held reads as lost (GRIM-538). Random, so it names no process, path or time. */
 const RUN = randomBytes(8).toString('hex')
 /** How long a turn holds a message before the member's lead is told (GRIM-452). */
@@ -1475,7 +1479,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (isInterrupt && isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     // The lead's message unpauses the member and goes first; so does an interrupt's.
     const isFirst = isInterrupt || (isLead && member.paused === true)
-    const held: Held = { text: message, firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}) }
+    const held: Held = { text: owner ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}) }
     if (isLead) member.paused = false
     held.at = Date.now()
     if (owner) {
@@ -1625,7 +1629,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not.
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
-    const held: LeadHeld = { text: message, firstLine, isPeer, n: inbox.next++, tries: 0 }
+    const held: LeadHeld = { text: markForged(message), firstLine, isPeer, n: inbox.next++, tries: 0 }
     // A session the service runs no member for may be one the lead tracks by its session file (GRIM-425).
     if (who.member === undefined && typeof who.folder === 'string' && who.folder !== '' && who.folder.length <= MAX_FOLDER) held.folder = who.folder
     if (who.member !== undefined) {
