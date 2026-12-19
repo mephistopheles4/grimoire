@@ -16,13 +16,13 @@ import { until } from '../service/wait.mjs';
 import { openRoom } from './room.ts';
 import { loadBrigadeDeps } from '../service/deps.ts';
 
-/** The folder of the pinned packages: the phone page's QR code comes from there. */
-const DEPS = (await loadBrigadeDeps()).dir;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvr-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const rooms = [];
 afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
+/** The folder of the pinned packages: the phone page's QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 /** The room's recheck of the phone place, as phone.ts has it. */
 const RECHECK_MS = 30 * 1000;
