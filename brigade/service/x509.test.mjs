@@ -106,6 +106,20 @@ test('the serial is positive and in its shortest form for random bytes that star
   }
 });
 
+test('a certificate made in 2049 ends in 2050, not in 1950: past 2049 its dates are GeneralizedTime', async () => {
+  const now = Date.UTC(2049, 5, 1);
+  const made = await makeCertificate(ADDRESS, DEPS, { now });
+  const { validTo } = new X509Certificate(made.cert);
+  assert.equal(new Date(validTo).getTime(), made.endsAt);
+  assert.equal(new Date(made.endsAt).getUTCFullYear(), 2050);
+});
+
+test('a malformed address makes no certificate, so none names another address', async () => {
+  for (const address of ['256.1.1.1', '1.2.3', '10.0.0.1x']) {
+    await assert.rejects(makeCertificate(address, DEPS), undefined, address);
+  }
+});
+
 test('the form in memory has none until it makes one, gives that one until it makes another, and forgets it', async () => {
   const certificate = openMemoryCertificate({ depsDir: DEPS });
   const network = { address: '192.168.1.23' };
