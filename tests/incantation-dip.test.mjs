@@ -313,12 +313,14 @@ const said = async (home, command) => {
 };
 
 test('dip-off and dip-on hold from the next line, and leave no key in the file when on', async t => {
+  // The reply's tail runs on the test's clock, moved on at each look (GRIM-532).
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const dip = fakeDip();
   const { r } = await started(t, { dip });
   const line = async () => {
     await spoken(r, 'A line.');
     r.player.plays.at(-1).end();
-    await cli(r.home, 'idle');
+    await passing(t.mock, cli(r.home, 'idle'), 'the listener is idle', 50);
   };
   const before = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
   assert.equal(await said(r.home, 'dip-off'), 'dip-off\n');

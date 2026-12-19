@@ -13,6 +13,18 @@ import sys
 import tempfile
 import time
 
+# The one bound of every wait here: it claims nothing, and no check passes or fails by how long a thing took (GRIM-532).
+HANG_S = 90
+
+
+def until(check, what):
+    """Looks until `check` holds, and fails with `what` at the bound."""
+    end = time.monotonic() + HANG_S
+    while not check():
+        assert time.monotonic() < end, f"not within {HANG_S} s: {what}"
+        time.sleep(0.05)
+
+
 if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("this test changes sound levels: it runs on a CI runner only")
 
@@ -21,6 +33,7 @@ WORKER = os.path.abspath(sys.argv[1])
 MAC = sys.platform == "darwin"
 folder = tempfile.mkdtemp()
 os.mkdir(os.path.join(folder, "run"))
+SAVED = os.path.join(folder, "run", "dip.json")
 with open(os.path.join(folder, "key"), "w", encoding="ascii") as f:
     f.write("ab" * 32)
 
@@ -45,11 +58,15 @@ else:
     other = os.path.join(folder, "other")
     shutil.copy(shutil.which("pacat"), other)
     program = subprocess.Popen([other, "--playback", "--raw", "/dev/zero"])
-    time.sleep(1)
+
+    def streams():
+        got = subprocess.run(["pactl", "--format=json", "list", "sink-inputs"], capture_output=True, check=True)
+        return [s for s in json.loads(got.stdout) if s["properties"].get("application.process.binary") == "other"]
 
     def stream():
-        got = subprocess.run(["pactl", "--format=json", "list", "sink-inputs"], capture_output=True, check=True)
-        return next(s for s in json.loads(got.stdout) if s["properties"].get("application.process.binary") == "other")
+        return streams()[0]
+
+    until(streams, "the stream plays")
 
     def level():
         values = {v["value"] for v in stream()["volume"].values()}
@@ -63,11 +80,8 @@ else:
 
 
 def is_at(want, what):
-    """The level gets there within two seconds."""
-    end = time.monotonic() + 2
-    while abs(level() - want) > NEAR and time.monotonic() < end:
-        time.sleep(0.05)
-    assert abs(level() - want) <= NEAR, f"{what}: {level()}, not {want}"
+    """The level gets there."""
+    until(lambda: abs(level() - want) <= NEAR, f"{what}: the level gets to {want}")
     print(f"{what}: {level()}")
 
 
@@ -105,11 +119,12 @@ is_at(START, "and started again")
 second.down()
 is_at(LOW, "down")
 move(MOVED)
-time.sleep(0.7)
+# A pass while down sees the person's move and lets the level go: its record leaves the file.
+until(lambda: not os.path.exists(SAVED), "the worker sees the level was moved")
 second.up()
 second.down()  # its answer comes after the `up` was done, and it lowers from the moved level
 second.up()
-time.sleep(0.5)
+until(lambda: not os.path.exists(SAVED), "the second dip is put back")
 is_at(MOVED, "moved while down, then up")
 move(START)
 second.child.terminate()  # ignored: only stdin closing ends it

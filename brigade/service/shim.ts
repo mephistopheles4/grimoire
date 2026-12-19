@@ -93,7 +93,7 @@ function proofHolds(secret: string, nonce: unknown, mac: unknown): boolean {
 // takes the service out of the app's job (./start-apart.ts). The service's working
 // folder is its own, because a process holds its working folder open there and
 // the shim's may be a worktree.
-function launch(place: Place, main: string): void {
+export function launch(place: Place, main: string): void {
   mkdirSync(place.folder, { recursive: true })
   const child = spawn(process.execPath, [main, 'launch', place.folder, place.address], { cwd: place.folder, detached: true, stdio: 'ignore', windowsHide: true })
   child.on('error', () => {})

@@ -1444,7 +1444,10 @@ test('an agent that only loads replays the session, and the replay reaches no re
   assert.ok(!readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('an old line'), 'the message file keeps no replay');
 });
 
-test('each refusal leaves the record, the lock and the processes as they were', LIMIT, async () => {
+/** A time limit no test could wait out: the test ends it with `cutShort` once the agent was asked (GRIM-532). */
+const NEVER_OPENS = 6_666_000;
+
+test('each refusal leaves the record, the lock and the processes as they were', LIMIT, async t => {
   const unchanged = async (lead, why) => {
     const before = recordOf();
     assert.equal(await resumeOf(lead), refusedAs(why));
@@ -1465,7 +1468,9 @@ test('each refusal leaves the record, the lock and the processes as they were', 
   // One that never answers is given up at the time limit.
   await service.close();
   plan({ capabilities: RESUMES, hangs: 'session/resume' });
-  await serve(new Map([['fake', acpAdapter(command(), { openMs: 500 })]]));
+  await serve(new Map([['fake', acpAdapter(command(), { openMs: NEVER_OPENS })]]));
+  const asked = got('session/resume').length;
+  cutShort(t, NEVER_OPENS, () => got('session/resume').length > asked, 'the agent is asked to resume');
   const again = await connect(at, { folder });
   assert.match(await again.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   await unchanged(again, REFUSALS_TEXT.resumeTimedOut);

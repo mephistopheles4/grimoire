@@ -936,10 +936,19 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
 
 /** Runs `work`, and gives up on it when the time is up or the signal comes. */
 async function within(ms: number, signal: AbortSignal, work: () => Promise<void>): Promise<void> {
-  const over = AbortSignal.any([signal, AbortSignal.timeout(ms)])
-  const givenUp = new Promise<never>((_, reject) => over.addEventListener('abort', () => reject(over.reason), { once: true }))
-  over.throwIfAborted()
-  await Promise.race([work(), givenUp])
+  signal.throwIfAborted()
+  // The limit is a sleep of the timers module, as the pause is, so that a test can end it once the agent has been asked.
+  const done = new AbortController()
+  const givenUp = sleep(ms, undefined, { signal: AbortSignal.any([signal, done.signal]), ref: false }).then(
+    () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError')),
+    () => Promise.reject(signal.reason),
+  )
+  givenUp.catch(() => {})
+  try {
+    await Promise.race([work(), givenUp])
+  } finally {
+    done.abort()
+  }
 }
 
 // --- the model and the effort ---
