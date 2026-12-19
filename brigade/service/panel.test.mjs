@@ -22,7 +22,7 @@ import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mjs';
 import { until as wait, untilEnded } from './wait.mjs';
 import { codexFigures, openUsage, readAgyUsage, readCodexUsage } from './usage.ts';
-import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, VIEW_SAYS, WEB_SAYS } from './words.ts';
+import { FIRST_LINES, LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, VIEW_SAYS, WEB_SAYS } from './words.ts';
 
 const deps = await loadBrigadeDeps();
 
@@ -35,7 +35,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
 const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
@@ -257,8 +257,8 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
   for (const tool of listed) assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, tool.name);
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
-  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' } };
-  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry'];
+  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_send_member: { member: 'm1', text: 'hi' } };
+  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_send_member'];
   const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
     for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
@@ -1240,7 +1240,8 @@ test('claim 8: a page in a browser has the eleven tools, with their inputs check
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
-  const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
+  // The browser page has no Send (GRIM-538 R1).
+  const allowed = OF_PAGE.filter(name => !['panel_send_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
   assert.equal(allowed.length, 11);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
@@ -1474,4 +1475,63 @@ test('claim 10, and brigade-panel C24 as GRIM-369 changed it: a page in a browse
   const [entry] = (await second.snapshot({ lead: A })).ownerList;
   assert.deepEqual([entry.id, entry.note, entry.why, entry.canAllow], [passed.request, 'Needs the network.', 'passed', true]);
   assert.doesNotMatch(JSON.stringify(await second.call('panel_answer_entry', { lead: A, entry: passed.request, decision: 'allow' })), /Refused/);
+});
+
+// --- the owner writes to a member (GRIM-538) ---
+
+const inboxOf = async lead => (await lead.tool('status', {}, ofModel(A))).content.map(({ text }) => text).join('\n');
+const writtenOf = async (lead, member) => (await lead.press('panel_member_messages', { member })).structuredContent.messages;
+const log = file => readFileSync(join(at.folder, file), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+
+test("GRIM-538 claims 1 to 4: the owner's send reaches the member under the owner's line, is kept with its delivery, and its copy reaches the lead as data", async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  const { events, sent, lines } = harness.members.get('worker');
+  events.state('idle');
+  assert.equal((await lead.press('panel_send_member', { member, text: 'Keep the 36 px column.' })).structuredContent.said, 'delivered');
+  assert.deepEqual([sent.at(-1), lines.at(-1)], ['Keep the 36 px column.', FIRST_LINES.owner]);
+  const [kept] = await writtenOf(lead, member);
+  assert.deepEqual([kept.text, kept.from, kept.delivery, kept.surface, kept.leadSaw], ['Keep the 36 px column.', 'owner', 'delivered', 'app', undefined]);
+  assert.match(kept.run, /^[0-9a-f]{16}$/);
+  assert.deepEqual(log('service.log').filter(({ what }) => what === 'owner send').map(({ surface, member: id }) => [surface, id]), [['app', member]]);
+  assert.ok(!readFileSync(join(at.folder, 'service.log'), 'utf8').includes('36 px'), 'the log never holds the text');
+
+  const inbox = await inboxOf(lead);
+  assert.ok(inbox.includes(`${FIRST_LINES.ownerCopy('worker', 'app')}\n\nKeep the 36 px column.`), inbox);
+  await waitFor(async () => (await writtenOf(lead, member))[0].leadSaw === true);
+});
+
+test('GRIM-538 claim 5: a model, a member the panel does not show, an empty or long text, and a full lead inbox are refused, and nothing is sent or kept', async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  const { sent } = harness.members.get('worker');
+  isRefused(await lead.tool('panel_send_member', { member, text: 'hi' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+  isRefused(await lead.press('panel_send_member', { member: 'f'.repeat(32), text: 'hi' }), REFUSALS.member);
+  isRefused(await lead.press('panel_send_member', { member, text: ' ' }), REFUSALS.message);
+  isRefused(await lead.press('panel_send_member', { member, text: 'x'.repeat(20001) }), REFUSALS.long);
+  const leadId = /Brigade lead ([0-9a-f]{32})/.exec(await inboxOf(lead))[1];
+  const other = await connect(at, { folder });
+  for (let i = 0; i < DEFAULTS.maxHeld; i++) await other.call('send', { member: leadId, message: `m${i}` });
+  isRefused(await lead.press('panel_send_member', { member, text: 'hi' }), REFUSALS.leadInboxFull);
+  assert.deepEqual([sent, await writtenOf(lead, member)], [[], []]);
+});
+
+test('GRIM-538 claims 10 and 11: a working member holds the owner\'s message, which is kept as held until it goes, and a member idle for hours still gets it', async t => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  const { events, sent } = harness.members.get('worker');
+  events.state('working');
+  assert.equal((await lead.press('panel_send_member', { member, text: 'After this turn.' })).structuredContent.said, 'held');
+  assert.equal((await writtenOf(lead, member))[0].delivery, 'held');
+  events.state('idle');
+  assert.deepEqual([sent.at(-1), (await writtenOf(lead, member))[0].delivery], ['After this turn.', 'delivered']);
+  events.state('idle');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 60 * 60 * 1000 });
+  assert.equal((await lead.press('panel_send_member', { member, text: 'Still there?' })).structuredContent.said, 'delivered');
 });
