@@ -36,11 +36,11 @@ test('the single-pass tag strip cannot come back in the mod, which draws untrust
   fails(dir, /brigade\/hooks\/card\.tsx:1 strips tags in one pass/);
 });
 
-// ---- zero dependencies ----
-// check.mjs opens with "Zero dependencies, one command" and CONTRIBUTING says
-// it twice as a rule for patches. Nothing enforced it: no check mentioned
-// package.json outside a comment, no test covered it, and CI runs this script
-// and nothing else. A patch adding a manifest and a dependency went green.
+// ---- locked dependencies only ----
+// Rule 6 once held "zero dependencies". The owner lifted that (GRIM-519, the
+// lead's decisions 144 and 145): a package comes in only as a package.json with
+// its package-lock.json beside it, nothing that runs at install, and none at a
+// plugin root, which the engine installs into every session.
 
 test('a dependency manifest anywhere in the tree fails', () => {
   const dir = tree();
@@ -68,13 +68,13 @@ test('a root athanor.json that keeps the image build to tests/container passes',
   passes(dir);
 });
 
-test('a root package.json fails whatever it holds, with no exemption, printed safely', () => {
+test('a root package.json with no lock beside it fails whatever it holds, printed safely', () => {
   const bodies = [JSON.stringify({ athanor: athanorOnly }), '{}\n', '[]\n', 'not json at all\n', '/home/zq-acct/oops\n',
     JSON.stringify({ athanor: athanorOnly, 'a\u001bb': {}, '/home/zq-acct/x': {} })];
   const dir = tree();
   for (const body of bodies) {
     writeFileSync(join(dir, 'package.json'), body);
-    const r = fails(dir, /package\.json: a dependency manifest or lockfile — delete it/);
+    const r = fails(dir, /package\.json: a dependency manifest or lockfile that is not a package\.json with its package-lock\.json beside it — delete it/);
     assert.doesNotMatch(r, /zq-acct/, `body ${JSON.stringify(body)}`);
     assert.equal(r.includes(String.fromCodePoint(0x1b)), false);
   }
@@ -253,6 +253,38 @@ test('a contributor\'s own untracked settings files are ignored, so the check ne
   const dir = tree();
   writeFileSync(join(dir, '.npmrc'), '//registry.example.invalid/:_authToken=placeholder\n');
   writeFileSync(join(dir, 'skills', 'eagle-eye', '.yarnrc.yml'), 'npmAuthToken: placeholder\n');
+  passes(dir);
+});
+
+// A locked package.json in a folder, and the imports it declares.
+const lockedIn = (dir, folder, manifest, packages = {}) => {
+  modFile(dir, `${folder}/package.json`, JSON.stringify(manifest));
+  modFile(dir, `${folder}/package-lock.json`, JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...packages } }));
+};
+
+test('a package.json with its lock beside it passes, and so does a bare import, or import type, of what it declares', () => {
+  const dir = tree();
+  lockedIn(dir, 'tools/x', { dependencies: { 'left-pad': '1.3.0', '@scope/types': '2.0.0' } });
+  const q = "'";
+  modFile(dir, 'scripts/uses.mjs', `import pad from ${q}left-pad${q};\n`);
+  modFile(dir, 'scripts/types.ts', `import type { T } from ${q}@scope/types/sub${q};\n`);
+  passes(dir);
+});
+
+test('a locked package.json fails with an install or lifecycle script, or a locked package that has one', () => {
+  const dir = tree();
+  lockedIn(dir, 'tools/a', { scripts: { postinstall: 'node x.js', test: 'node --test' } });
+  lockedIn(dir, 'tools/b', { dependencies: { native: '1.0.0' } }, { 'node_modules/native': { version: '1.0.0', hasInstallScript: true } });
+  const r = fails(dir, /tools\/a\/package\.json: a package\.json that has an install or lifecycle script \("postinstall"\)/);
+  assert.match(r, /tools\/b\/package\.json: a package\.json that locks a package with an install script \(node_modules\/native\)/);
+});
+
+test('a locked package.json at a plugin root fails when it declares a dependency, because the engine installs it into every session', () => {
+  const dir = tree();
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'grimoire', devDependencies: { 'left-pad': '1.3.0' } }));
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }));
+  fails(dir, /- package\.json: a package\.json that declares a dependency at a plugin root/);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'grimoire' }));
   passes(dir);
 });
 

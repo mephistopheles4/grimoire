@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// grimoire's whole contract. Zero dependencies, one command.
+// grimoire's whole contract. One command, run with nothing installed.
 //
 //   node scripts/check.mjs
 //
@@ -20,9 +20,12 @@
 // 4. Every plugin in the marketplace manifest exists on disk with a manifest, and
 //    the listing and the README's Antigravity command name the latest release.
 // 5. A branch leaves the version in every manifest alone (checks-and-release C12).
-// 6. Nothing in the tree takes a dependency: no manifest, no lockfile,
-//    no package-manager settings file (.npmrc, .yarnrc.yml),
-//    no root binding.gyp, and no import of a bare specifier. A root
+// 6. A dependency comes in only locked: a package.json with its
+//    package-lock.json beside it, no install or lifecycle script and no
+//    locked package with one, and none at a plugin root; no other manifest
+//    or lockfile, no package-manager settings file (.npmrc, .yarnrc.yml),
+//    no root binding.gyp, and no import of a bare specifier that no such
+//    manifest, or a locked deps-package.json, declares. A root
 //    athanor.json is athanor's configuration, not a manifest, and its image
 //    build folder is held to tests/container/. The
 //    mod's module may import the engine's own `claude-code`, which the engine
@@ -396,7 +399,7 @@ if (!mergeBase) {
   }
 }
 
-// 6. Zero dependencies, the claim this file opens with: scripts/lib/dependencies.mjs.
+// 6. Locked dependencies only: scripts/lib/dependencies.mjs.
 for (const p of dependencyProblems(root, files)) fail(p);
 
 // Every test CI runs has a local route through an athanor command (GRIM-185).

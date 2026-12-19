@@ -191,8 +191,10 @@ const acts = {
   exit: code => process.exit(Number(code)),
   idleExit: () => (endTurn(), process.exit(0)),
   error: text => write({ id: turn, error: { code: text, message: text, data: text } }),
+  // One message of `size` bytes in one line, over the limit a test sets.
+  long: size => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x'.repeat(Number(size)) } } } })}\n`),
   // As text: this program's own JSON.stringify could not write it either.
-  nest: () => writeSync(1, `{"id":"p2","method":"session/request_permission","params":{"toolCall":{"rawInput":${'['.repeat(20000)}${']'.repeat(20000)}}}}\n`),
+  nest: () => writeSync(1, `{"jsonrpc":"2.0","id":"p2","method":"session/request_permission","params":{"sessionId":${JSON.stringify(sessionId)},"options":[],"toolCall":{"toolCallId":"n1","rawInput":${'['.repeat(20000)}${']'.repeat(20000)}}}}\n`),
   // Asks between two turns, once the test makes `ask-idle`.
   askIdle() {
     isAskingIdle = true;

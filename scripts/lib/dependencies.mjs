@@ -1,16 +1,21 @@
-// Rule 6 of scripts/check.mjs. Zero dependencies — the claim that script opens with.
+// Rule 6 of scripts/check.mjs. Locked dependencies only — the claim that script opens with.
 //
-// CONTRIBUTING states it twice as a rule for patches and nothing enforced it:
-// no check mentioned package.json outside a comment, no test covered it, and
-// CI runs that script and nothing else. A patch adding a manifest and a
-// dependency went green. The rule held only because the tree gave it nowhere
-// to land.
+// The repository once took no dependency at all, and this rule held that. The
+// owner lifted the stance (GRIM-519, the lead's decisions 144 and 145): a
+// package may now come in, but only pinned, locked and installed with npm ci,
+// with nothing that runs at install.
 //
-// Two ways in, so two rules. A manifest that can install, or a lockfile, is
-// the install step this repository does not have; the one exemption below is a
-// manifest that holds no dependency and nothing an install acts on. A bare
-// specifier — an import path that is neither relative nor a node builtin — is
-// a dependency whether or not a manifest declares it.
+// Two ways in, so two rules. A manifest is a package.json, and passes only with
+// its package-lock.json beside it, with no install or lifecycle script in the
+// manifest and no package in the lock that has one. At a plugin root it may
+// declare no dependency at all: the engine installs a plugin root that holds a
+// manifest and a lockfile, so packages there would install into every session
+// (decision 145). Those go in a locked folder of their own, as brigade/deps/
+// does with its deps-package.json and deps-package-lock.json. Every other
+// manifest or lockfile name fails. A bare specifier — an import path that is
+// neither relative nor a node builtin — passes only when it names a package
+// that such a manifest, or a deps-package.json with its lock beside it,
+// declares.
 //
 // Say the width, twice over. The rule reads every suffix the Claude Code
 // engine loads a mod's module from — .ts, .tsx, .jsx, .js, .mjs, .cjs, .mts
@@ -175,19 +180,74 @@ export function specifiersOn(line) {
   return found;
 }
 
+// npm runs these scripts of a manifest at install, or around a pack.
+const LIFECYCLE = new Set(['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'prepack', 'postpack', 'dependencies']);
+const DEPENDENCY_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
+// A plugin root is a folder that holds a plugin's own manifest, such as .claude-plugin/plugin.json.
+const PLUGIN_MANIFEST = /(?:^|\/)\.[a-z]+-plugin\/plugin\.json$/;
+const folderOf = p => p.slice(0, Math.max(0, p.lastIndexOf('/')));
+const readJson = f => {
+  try {
+    const value = JSON.parse(readFileSync(f, 'utf8'));
+    return isObject(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const declared = manifest => DEPENDENCY_KEYS.flatMap(k => (isObject(manifest[k]) ? Object.keys(manifest[k]) : Array.isArray(manifest[k]) ? manifest[k] : []));
+// The package a bare specifier names: its scope and name, or its name.
+const packageOf = spec => spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
+
+/**
+ * Why a package.json with its lock beside it is not accepted, or null when it is. `atPluginRoot`: the engine would
+ * install it into every session.
+ */
+function manifestProblem(manifest, lock, atPluginRoot) {
+  if (!manifest) return 'does not parse as a JSON object';
+  if (!lock) return 'has a package-lock.json beside it that does not parse as a JSON object';
+  const scripts = isObject(manifest.scripts) ? Object.keys(manifest.scripts).filter(k => LIFECYCLE.has(k)) : [];
+  if (scripts.length) return `has an install or lifecycle script (${scripts.map(k => `"${shown(k)}"`).join(', ')}), which npm would run`;
+  const running = Object.entries(isObject(lock.packages) ? lock.packages : {}).filter(([, entry]) => isObject(entry) && entry.hasInstallScript === true);
+  if (running.length) return `locks a package with an install script (${running.map(([path]) => shown(path) || 'the root').join(', ')})`;
+  if (atPluginRoot && declared(manifest).length) return 'declares a dependency at a plugin root, which the engine would install into every session — put the packages in a locked folder of their own, as brigade/deps/ does';
+  return null;
+}
+
 export function dependencyProblems(root, files = walk(root).files) {
   const problems = [];
   const fail = m => problems.push(m);
   const { rel, relRaw } = pathsIn(root);
-  for (const f of files.filter(f => isManifest(basename(f)))) {
+  const byPath = new Map(files.map(f => [relRaw(f), f]));
+  const pluginRoots = new Set(files.map(relRaw).filter(p => PLUGIN_MANIFEST.test(p)).map(p => folderOf(folderOf(p))));
+  // The packages a bare import may name: those an accepted manifest, or a locked deps-package.json, declares.
+  const names = new Set();
+  const accepted = new Set();
+  for (const f of files.filter(f => basename(f) === 'package.json')) {
+    const folder = folderOf(relRaw(f));
+    const lockPath = `${folder ? `${folder}/` : ''}package-lock.json`;
+    const lockFile = byPath.get(lockPath);
+    if (!lockFile) continue;
+    const manifest = readJson(f);
+    const problem = manifestProblem(manifest, readJson(lockFile), pluginRoots.has(folder));
+    if (problem) {
+      fail(`${rel(f)}: a package.json that ${problem}. A manifest passes only with its package-lock.json beside it, installed with npm ci, and with nothing that runs at install. See CONTRIBUTING.md on dependencies.`);
+      continue;
+    }
+    accepted.add(f).add(lockFile);
+    for (const name of declared(manifest)) names.add(name);
+  }
+  for (const f of files.filter(f => basename(f) === 'deps-package.json' && byPath.has(`${folderOf(relRaw(f)) ? `${folderOf(relRaw(f))}/` : ''}deps-package-lock.json`))) {
+    for (const name of declared(readJson(f) ?? {})) names.add(name);
+  }
+  for (const f of files.filter(f => isManifest(basename(f)) && !accepted.has(f))) {
     fail(
-      `${rel(f)}: a dependency manifest or lockfile — delete it. This repository takes no dependency and has no install step, which is what lets the tests run on \`node --test\` and the skill run from a checkout. athanor's configuration lives in the root athanor.json, not in a package.json. See CONTRIBUTING.md, "Do not add a dependency", and SECURITY.md for why it matters more than it looks.`,
+      `${rel(f)}: a dependency manifest or lockfile that is not a package.json with its package-lock.json beside it — delete it, or make it that pair. A package comes in only pinned and locked, installed with npm ci. athanor's configuration lives in the root athanor.json, not in a package.json. See CONTRIBUTING.md on dependencies, and SECURITY.md for why it matters more than it looks.`,
     );
   }
 
   for (const f of files.filter(f => isSettingsFile(basename(f)))) {
     fail(
-      `${rel(f)}: a package-manager settings file — remove it, or keep it outside the checkout, since it may hold a registry token. This repository has no install step, and a fetch run from a folder that holds the file would read it. See CONTRIBUTING.md, "Do not add a dependency".`,
+      `${rel(f)}: a package-manager settings file — remove it, or keep it outside the checkout, since it may hold a registry token. An install or a fetch run from a folder that holds the file would read it. See CONTRIBUTING.md on dependencies.`,
     );
   }
 
@@ -234,9 +294,9 @@ export function dependencyProblems(root, files = walk(root).files) {
     readFileSync(f, 'utf8')
       .split('\n')
       .forEach((line, i) => {
-        for (const spec of specifiersOn(line).filter(s => bare(s) && !(inMod && engine(s)))) {
+        for (const spec of specifiersOn(line).filter(s => bare(s) && !(inMod && engine(s)) && (s.startsWith('//') || !names.has(packageOf(s))))) {
           fail(
-            `${rel(f)}:${i + 1} imports "${shown(spec)}" — import a relative path or a node: builtin instead. A bare specifier is a dependency, and this repository has none, so nothing installs it and the file does not load. See CONTRIBUTING.md, "Do not add a dependency".`,
+            `${rel(f)}:${i + 1} imports "${shown(spec)}" — import a relative path, a node: builtin, or a package a locked manifest declares. A bare specifier no manifest declares is a dependency nothing installs, so the file does not load. See CONTRIBUTING.md on dependencies.`,
           );
         }
       });

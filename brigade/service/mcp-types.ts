@@ -1,7 +1,9 @@
 // Structural TypeScript interfaces for the Brigade service's pinned runtime packages
-// (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws).
-// Pure types only: keeps `node scripts/typecheck.mjs` (--types node) clean with no
-// node_modules types on disk. Schema & export parity is checked in ./deps.test.mjs.
+// (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws). Pure types only.
+// Schema & export parity is checked in ./deps.test.mjs. @agentclientprotocol/sdk's are
+// the types it ships, which `node scripts/typecheck.mjs --deps` reads (GRIM-519).
+
+import type * as Acp from '@agentclientprotocol/sdk'
 
 export type JsonRpcId = string | number | null
 
@@ -195,9 +197,13 @@ export type WsModule = {
   WebSocketServer: WsWebSocketServerConstructor
 }
 
+/** The parts of the pinned `@agentclientprotocol/sdk` the service uses, with the types the package ships. */
+export type AcpModule = Pick<typeof Acp, 'client' | 'ndJsonStream' | 'RequestError'>
+
 export type BrigadeDeps = {
   dir: string
   sdk: SdkModule
   extApps: ExtAppsModule
   ws: WsModule
+  acp: AcpModule
 }

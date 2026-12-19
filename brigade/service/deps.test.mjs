@@ -52,6 +52,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
   assert.equal(manifest.scripts, undefined, 'deps-package.json must have no scripts');
   assert.equal(manifest.optionalDependencies, undefined, 'deps-package.json must have no optionalDependencies');
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), [
+    '@agentclientprotocol/sdk',
     '@modelcontextprotocol/ext-apps',
     '@modelcontextprotocol/sdk',
     'ws',
@@ -91,6 +92,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'server', 'index.js'],
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
     ['ws', 'wrapper.mjs'],
+    ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
   ];
   const fakeCi = async (folder) => {
     ciCalls++;
@@ -144,7 +146,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
   assert.equal(chosen, customDir);
 });
 
-test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws match mcp-types contracts', async () => {
+test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @agentclientprotocol/sdk, and ws match mcp-types contracts', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'real-deps') });
   assert.equal(hasDepsEntries(deps.dir), true);
 
@@ -211,6 +213,12 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and
     }).success,
     true,
   );
+
+  // @agentclientprotocol/sdk: the client app, the line stream and the error class acp.ts uses
+  assert.equal(typeof deps.acp.client, 'function');
+  assert.equal(typeof deps.acp.client().onRequest, 'function');
+  assert.equal(typeof deps.acp.ndJsonStream, 'function');
+  assert.equal(new deps.acp.RequestError(-32601, 'x').code, -32601);
 
   // ws WebSocketServer + WebSocket loopback round-trip
   const { WebSocket, WebSocketServer } = deps.ws;

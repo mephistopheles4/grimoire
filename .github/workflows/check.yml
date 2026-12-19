@@ -144,7 +144,9 @@ jobs:
       #
       # Without the engine's types, which only a session that loads the mod
       # writes, the files that import `claude-code` are left out, and the
-      # script names them. CONTRIBUTING.md ("Type check") says why.
+      # script names them. CONTRIBUTING.md ("Type check") says why. A type-only
+      # import of a pinned Brigade package reads the types that package ships,
+      # from the folder the step above installed (--deps, GRIM-519).
       #
       # **Dependabot does not watch these pins** either; bump them by hand,
       # and keep the three versions in CONTRIBUTING.md in step.
@@ -158,7 +160,7 @@ jobs:
           tar -xzf "$T/types-node-24.19.2.tgz" --strip-components=1 -C "$T/node_modules/@types/node"
           tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
           cd "$GITHUB_WORKSPACE"
-          node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types"
+          node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$GRIMOIRE_DEPS_DIR"
 
       # **Incantation's runtime, only when a change touches it.** The install
       # downloads about 1.2 GB from the hosts the plan names, so it runs by
