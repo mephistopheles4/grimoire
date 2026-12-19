@@ -607,10 +607,11 @@ test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMI
 });
 
 test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async t => {
-  // The start races its answers against limits of five seconds at most; a pause, the real ten-second default too, is longer.
+  // The start races its answers against limits of five seconds at most, and the session's open against one of a minute
+  // (GRIM-532); a pause, the real ten-second default too, is none of these.
   const asked = sleepsAsked(t);
   await opened('fake', { modes: OFFERED, offers }, {}, PAUSE);
-  assert.ok(asked.length > 0 && asked.every(ms => ms <= 5000), `the sleeps asked for: ${asked}`);
+  assert.ok(asked.length > 0 && asked.every(ms => ms <= 5000 || ms === 60_000), `the sleeps asked for: ${asked}`);
 });
 
 test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
