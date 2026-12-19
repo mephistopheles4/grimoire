@@ -15,6 +15,8 @@ export type LeadIdRecord = {
   conversation?: string
   /** The lead keys it has held, the newest last: the key members are filed under. */
   keys: string[]
+  /** The ids merged into it by `join_as_lead` (GRIM-539), the newest last: a send to one reaches this lead. */
+  aliases?: string[]
   createdAt: number
   seenAt: number
 }
@@ -22,10 +24,13 @@ export type LeadIdRecord = {
 export type LeadIds = {
   /** The lead that makes a call under this key, minted at its first call. */
   forCall(key: string, conversation?: string): LeadIdRecord
-  /** The record with this id, or undefined. */
+  /** The record with this id, or with it among its aliases, or undefined. */
   byId(id: string): LeadIdRecord | undefined
-  /** Makes the caller under `key` the lead with this id from now on. The key leaves any other record. */
-  take(id: string, key: string, conversation?: string): LeadIdRecord | undefined
+  /**
+   * Makes the caller under `key` the lead with this id from now on. The record the caller held before is merged
+   * into it (GRIM-539): its keys and id come along, so the members filed under either follow. `merged` names that id.
+   */
+  take(id: string, key: string, conversation?: string): { record: LeadIdRecord; merged?: string } | undefined
   /** Sets the name of a lead. */
   rename(id: string, name: string): void
   /** Every record. */
@@ -37,6 +42,7 @@ export type LeadIds = {
 const FILE = 'lead-ids.json'
 const MAX_RECORDS = 500
 const MAX_KEYS = 20
+const MAX_ALIASES = 20
 const MAX_FILE_BYTES = 2_000_000
 export const UNSEEN_MS = 30 * 24 * 60 * 60 * 1000
 /** A record's `seenAt` is written at most this often, so a lead's calls do not each write the file. */
@@ -49,7 +55,7 @@ const isTime = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
 function isLeadIdRecord(v: unknown): v is LeadIdRecord {
   if (typeof v !== 'object' || v === null) return false
   const r = v as Record<string, unknown>
-  const known = ['id', 'position', 'name', 'conversation', 'keys', 'createdAt', 'seenAt']
+  const known = ['id', 'position', 'name', 'conversation', 'keys', 'aliases', 'createdAt', 'seenAt']
   return (
     Object.keys(r).every(k => known.includes(k)) &&
     typeof r.id === 'string' && ID.test(r.id) &&
@@ -57,6 +63,7 @@ function isLeadIdRecord(v: unknown): v is LeadIdRecord {
     (r.name === undefined || isText(r.name, 64)) &&
     (r.conversation === undefined || isText(r.conversation, 200)) &&
     Array.isArray(r.keys) && r.keys.length <= MAX_KEYS && r.keys.every(k => isText(k, 300)) &&
+    (r.aliases === undefined || (Array.isArray(r.aliases) && r.aliases.length <= MAX_ALIASES && r.aliases.every(a => typeof a === 'string' && ID.test(a)))) &&
     isTime(r.createdAt) && isTime(r.seenAt)
   )
 }
@@ -92,7 +99,7 @@ export function openLeadIds(folder: string, { now = Date.now, error = (_: unknow
     }
   }
 
-  const byId = (id: string) => records.find(r => r.id === id)
+  const byId = (id: string) => records.find(r => r.id === id) ?? records.find(r => r.aliases?.includes(id))
   // Only a record's last key is a live caller; its earlier keys only say whose members to bring back.
   const byKey = (key: string) => records.find(r => r.keys.at(-1) === key)
 
@@ -127,12 +134,21 @@ export function openLeadIds(folder: string, { now = Date.now, error = (_: unknow
     take(id, key, conversation) {
       const record = byId(id)
       if (!record) return undefined
+      // The record the caller holds now, by its conversation or its live key, is merged into the one it takes.
+      const own = (conversation !== undefined ? records.find(r => r.conversation === conversation) : undefined) ?? byKey(key)
+      const merged = own !== undefined && own !== record ? own : undefined
+      if (merged) {
+        record.keys = [...record.keys.filter(k => !merged.keys.includes(k)), ...merged.keys].slice(-MAX_KEYS)
+        record.aliases = [...(record.aliases ?? []), ...(merged.aliases ?? []), merged.id].filter(a => a !== record.id).slice(-MAX_ALIASES)
+        if (record.name === undefined && merged.name !== undefined) record.name = merged.name
+        records.splice(records.indexOf(merged), 1)
+      }
       if (conversation !== undefined && record.conversation !== conversation) {
         for (const other of records) if (other.conversation === conversation) delete other.conversation
         record.conversation = conversation
       }
       hold(record, key)
-      return seen(record, true)
+      return { record: seen(record, true), ...(merged ? { merged: merged.id } : {}) }
     },
     rename(id, name) {
       const record = byId(id)

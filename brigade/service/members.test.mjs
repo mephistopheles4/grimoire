@@ -494,6 +494,32 @@ test('brigade-service C49: a lead with no conversation takes its id back with jo
   assert.equal(idOf(await next.call('status')), id);
 });
 
+test('GRIM-539: join_as_lead with an earlier id merges the caller\'s newer id into it, so members of both reach the lead and the newer id is an alias', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'before');
+  const id = idOf(await lead.call('status'));
+  await lead.close();
+  await waitFor(() => recordOf('before').leadGone);
+
+  const next = await asLead();
+  const newer = idOf(await next.call('status'));
+  assert.notEqual(newer, id);
+  await run(next, 'after');
+  const before = await connect(at, { folder, member: harness.members.get('before').id });
+  const after = await connect(at, { folder, member: harness.members.get('after').id });
+  assert.match(await before.call('send', { member: id, message: 'b1' }), /is gone\. Your message waits in its inbox/, 'the earlier id has no live lead yet');
+
+  assert.match(await after.call('send', { member: newer, message: 'a0' }), /^held: in the inbox|^delivered/);
+  const joined = await texts(next, 'join_as_lead', { id });
+  assert.match(joined[0], new RegExp(`^You are Brigade lead ${id}\\.`));
+  assert.deepEqual(entries(joined).map(([, , text]) => text), ['b1', 'a0'], 'what waited for either id goes beside the answer');
+  assert.doesNotMatch(await next.call('read', { member: 'before' }), /^Refused/, 'a member of the earlier id comes back');
+  assert.doesNotMatch(await next.call('read', { member: 'after' }), /^Refused/, 'a member started since the reconnect stays');
+  assert.match(await after.call('send', { member: newer, message: 'a1' }), /^held: in the inbox|^delivered/, 'a send to the merged id reaches the lead');
+  assert.deepEqual(entries(await texts(next, 'status')).map(([, , text]) => text), ['a1']);
+});
+
 test('brigade-service C49: a lead whose conversation comes back on a new connection or a restart keeps its id, and join_as_lead brings its members back', async () => {
   const service = await serve();
   const CHAT = { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000001') };
@@ -531,6 +557,20 @@ test('brigade-service C50: a lead-id file that cannot be read is set aside, and 
   const minted = ids.forCall('c-1');
   assert.match(minted.id, /^[0-9a-f]{32}$/);
   assert.equal(openLeadIds(place).byId(minted.id)?.keys.at(-1), 'c-1', 'the next start reads it back');
+});
+
+test('GRIM-539: a merged id stays an alias across a restart, and its earlier keys come along', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  const ids = openLeadIds(place, { now: () => 5, error: () => {} });
+  const old = ids.forCall('k-old');
+  const newer = ids.forCall('k-mid');
+  assert.equal(ids.take(newer.id, 'k-new')?.merged, undefined, 'a caller with no record of its own merges nothing');
+  assert.equal(ids.byId(newer.id)?.keys.length, 2, 'the newer lead holds two keys');
+  assert.equal(ids.take(old.id, 'k-new')?.merged, newer.id);
+  const again = openLeadIds(place, { error: problem => assert.fail(String(problem)) });
+  assert.equal(again.byId(newer.id)?.id, old.id, 'the merged id finds the lead it merged into');
+  assert.deepEqual(again.byId(old.id)?.keys, ['k-old', 'k-mid', 'k-new'], 'every key of the merged record follows');
+  assert.equal(again.all().length, 1);
 });
 
 // --- a message to a lead (brigade-service C51 to C53) ---

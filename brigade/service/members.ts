@@ -1622,6 +1622,28 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return lead && isLiveLead(lead) ? lead : undefined
   }
 
+  /** Moves every waiting message of an id merged into another into that one's inbox, oldest first, and ends the merged inbox (GRIM-539). */
+  function mergeInbox(fromId: string, toId: string): void {
+    const from = inboxes.get(fromId)
+    inboxes.delete(fromId)
+    if (!from) return
+    clearTimeout(from.hourTimer)
+    const to = inboxOf(toId)
+    for (const held of from.held.filter(held => !held.isDropped)) {
+      clearTimeout(held.out?.timer)
+      held.out = undefined
+      held.pulledBy = undefined
+      held.toPull = undefined
+      held.tries = 0
+      held.n = to.next++
+      to.held.push(held)
+    }
+    to.handed.push(...from.handed)
+    to.told.push(...from.told)
+    armHour(to)
+    for (const wake of [...to.waits, ...from.waits]) wake()
+  }
+
   /** Moves waiting messages from a gone lead's inbox to the taking-over lead's inbox (GRIM-526). */
   function moveInbox(fromLead: LeadIdRecord, toId: string, takenIds: ReadonlySet<string>): void {
     const from = inboxes.get(fromLead.id)
@@ -2631,8 +2653,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const keys = id === undefined ? leadIds.forCall(who.leadKey, who.leadUuid).keys : (leadIds.byId(id as string)?.keys ?? [])
       if ([...members.values()].some(({ record }) => isLive(record) && (isSameLead(record.lead, who.leadKey) || keys.includes(record.lead)))) return { refused: REFUSALS.joinOracleLeads }
     }
-    const lead = id === undefined ? leadIds.forCall(who.leadKey, who.leadUuid) : leadIds.take(id as string, who.leadKey, who.leadUuid)
-    if (!lead) return { refused: REFUSALS.joinUnknown }
+    const taken = id === undefined ? { record: leadIds.forCall(who.leadKey, who.leadUuid) } : leadIds.take(id as string, who.leadKey, who.leadUuid)
+    if (!taken) return { refused: REFUSALS.joinUnknown }
+    const lead = taken.record
+    // The id the caller held is now an alias of this one: what waited for it waits here (GRIM-539).
+    if (taken.merged !== undefined) mergeInbox(taken.merged, lead.id)
     if (name !== undefined) {
       const isTaken = typeof name === 'string' && ([...members.values()].some(m => m.record.name === name && isLive(m.record)) || leadIds.all().some(other => other !== lead && other.name === name && isLiveLead(other)))
       if (typeof name !== 'string' || !goodName(name) || isTaken) return { refused: REFUSALS.joinName }
