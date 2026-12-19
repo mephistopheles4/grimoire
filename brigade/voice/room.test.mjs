@@ -20,6 +20,8 @@ after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDe
 const rooms = [];
 afterEach(async () => Promise.all(rooms.splice(0).map(room => room.close())));
 
+/** The room's recheck of the phone place, as phone.ts has it. */
+const RECHECK_MS = 30 * 1000;
 const ADDRESS = '127.0.0.1';
 const NAME = 'testpc';
 const CODE = 'ABCD-EFGH';
@@ -40,7 +42,7 @@ const voiceOf = (view = {}) => {
   return { ...it, isOn: () => it.on, set: on => (it.on = on) };
 };
 
-async function room({ voice = voiceOf(), load, pid = 777, alive = () => true, recheckMs } = {}) {
+async function room({ voice = voiceOf(), load, pid = 777, alive = () => true } = {}) {
   const folder = join(work, String(folders++));
   const home = join(work, `home-${folders}`);
   mkdirSync(folder);
@@ -62,7 +64,6 @@ async function room({ voice = voiceOf(), load, pid = 777, alive = () => true, re
       newCode: () => CODE,
       certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make: async () => true, erase: () => {} },
       lock: openHostLock(folder, { pid, isAlive: alive, settleMs: 5 }),
-      ...(recheckMs ? { recheckMs } : {}),
     },
   });
   rooms.push(made);
@@ -162,11 +163,14 @@ test('a phone\'s wait answers whether voice is on and nothing else, and every ot
   }
 });
 
-test('the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async () => {
+test('the room\'s errors are fixed words: no error text, address, port, path, name, code or ticket', async t => {
+  // The recheck runs on the test's own clock, set before the room opens (GRIM-529).
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const secret = `D:/work/${CODE} 192.168.1.7:47613 ticket-abc`;
-  const { room: made, told } = await room({ load: async () => { throw new Error(secret); }, recheckMs: 20 });
+  const { room: made, told } = await room({ load: async () => { throw new Error(secret); } });
   // The owner's press fails; each recheck after it fails too, and goes to stderr in fixed words.
   await made.multiplayer({ isOn: true }).catch(() => {});
+  t.mock.timers.tick(RECHECK_MS);
   await until(() => told.failed.length > 0, 'a failed recheck is told');
   made.access().close();
   for (const line of told.failed) {
