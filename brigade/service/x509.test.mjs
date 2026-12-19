@@ -14,7 +14,9 @@ import { openMemoryCertificate } from './phone-memory-certificate.ts';
 import { openPhoneAccess } from './phone.ts';
 import { makeCertificate } from './x509.ts';
 import { loadBrigadeDeps } from './deps.ts';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { comes } from './wait.mjs';
 
 const ADDRESS = '127.0.0.1';
 /** The folder of the pinned packages, where @peculiar/x509 is. */
@@ -200,7 +202,7 @@ test('a TLS client that trusts it alone completes a handshake with the listener,
   }
 });
 
-test('the X.509 package and its global Reflect patch load at the first certificate made, not with the other pinned packages', () => {
+test('the X.509 package and its global Reflect patch load at the first certificate made, not with the other pinned packages', async () => {
   // A process of its own, so that no other test has made one first.
   const script = `
     const { loadBrigadeDeps } = await import(${JSON.stringify(new URL('./deps.ts', import.meta.url).href)});
@@ -209,6 +211,10 @@ test('the X.509 package and its global Reflect patch load at the first certifica
     const before = typeof Reflect.getMetadata;
     await makeCertificate('127.0.0.1', dir);
     console.log(before, typeof Reflect.getMetadata);`;
-  const said = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: process.env }).trim();
-  assert.equal(said, 'undefined function');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: process.env, stdio: ['ignore', 'pipe', 'inherit'] });
+  let said = '';
+  child.stdout.on('data', part => (said += part));
+  const [code] = await comes(once(child, 'close'), 'the child process ends');
+  assert.equal(code, 0);
+  assert.equal(said.trim(), 'undefined function');
 });
