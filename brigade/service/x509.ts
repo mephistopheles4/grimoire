@@ -8,7 +8,7 @@
 import { createHash, createPrivateKey, webcrypto } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type * as X509Package from '../deps/node_modules/@peculiar/x509/build/index.js'
+import type * as X509Package from '@peculiar/x509'
 
 /** What the caller keeps: PEM strings alone, so no key object outlives the making. */
 export type Made = { cert: string; key: string; endsAt: number; sha256: string }
