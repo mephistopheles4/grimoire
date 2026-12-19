@@ -1158,7 +1158,7 @@ async function dismissFlagged($: EngineInterface) {
 // What `gh` says of a pull request comes from the lead's snapshot, which the Brigade service gathers once for
 // every surface (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md). The pane draws its own roster and
 // finds each pull request's row in it. A card the snapshot does not hold draws its own words, as every card does
-// while there is none: the service is not there, is of another version, or this pane lost its key in a reload.
+// while there is none: the service is not there, is of another version, or this pane holds no key it counts.
 
 /** The last snapshot of this lead, kept while the service does not answer. */
 let leadView: LeadView | undefined
@@ -1278,7 +1278,7 @@ async function startFollowing($: EngineInterface, live: () => boolean) {
 /** The line of a tab while it lacks details, which `what` names. */
 function viewLacks(what: string): string | undefined {
   if (viewLack === 'other version') return OTHER_VERSION
-  if (keyLack === 'refused' || keyLack === 'lost') return `${what} unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.`
+  if (keyLack === 'refused' || keyLack === 'lost') return `${what} unavailable: the Brigade service gave this pane no key, or its key no longer counts. Restart Claude to see them again.`
   return viewLack !== undefined || keyLack === 'unreached' ? `${what} unavailable` : undefined
 }
 const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
@@ -3221,7 +3221,8 @@ async function askService($: EngineInterface, tool: 'start', args: Partial<Start
 // The owner types /brigade browser, and the service opens the panel and gives this session a
 // seat in it, with which the mod fetches what the owner presses. What the page shows of this lead
 // is what the mod reports (`reportLead`), with or without a seat. The mod stays the only writer:
-// a press goes the way of the same press in the pane. The key of the seat is in this module alone.
+// a press goes the way of the same press in the pane. The key of the seat is in this module, and in the session state a
+// reload takes back (`paneHold`, GRIM-523).
 // With no seat the service hears from askCopy, once a minute, from reportLead, on a change, and from the pane key's calls below.
 
 type Seat = {
@@ -3254,7 +3255,8 @@ async function askCopy($: EngineInterface, live: () => boolean) {
 //
 // As it loads, before the session takes a prompt, the mod asks the service for this connection's
 // key, which the service gives once per connection and never again on it. The key is in this
-// module alone: a reload loses it, and the service then refuses a second one, so the pane says
+// module, and in the session state a reload takes back (`paneHold`, GRIM-523), so a reload asks for
+// none. A load that has no key the connection counts is refused a second one, so the pane says
 // Allow is off until the session starts again. A restart of the service does not: the mod renews
 // its key on the new connection with a proof its old key gives (brigade-service C30). While the pane is open the mod lists its members'
 // held requests and owner's-list entries, asks for an input only on a press of Show input, and
@@ -3298,9 +3300,16 @@ let keyReached = false
 /** The ask under way, so that a second caller waits for it and sends none of its own. */
 let keyAsk: Promise<void> | undefined
 
-/** Asks for this connection's key, once per load: again only when the last ask never reached the service. */
-function askPaneKey($: EngineInterface): Promise<void> {
-  if (keyReached) return Promise.resolve()
+/** Asks for this connection's key, once per load: again only when the last ask never reached the service. A load's first ask
+ *  takes back first what an earlier load of this session kept (GRIM-523), and every other ask waits for that. */
+async function askPaneKey($: EngineInterface): Promise<void> {
+  handing ??= takeBack($)
+  const verdict = await handing
+  if (verdict === 'gone' && !isGoneTaken) {
+    isGoneTaken = true
+    return keyGone($)
+  }
+  if (keyReached) return
   keyAsk ??= askKeyOnce($).finally(() => (keyAsk = undefined))
   return keyAsk
 }
@@ -3309,6 +3318,13 @@ function askPaneKey($: EngineInterface): Promise<void> {
 let keyRefusal = ''
 
 async function askKeyOnce($: EngineInterface) {
+  // A later load holds the key now; this copy asks for none (GRIM-523, S6).
+  if (await supersededNow($)) return
+  await askKeyAfresh($)
+  await syncHold($)
+}
+
+async function askKeyAfresh($: EngineInterface) {
   paneKey = undefined
   keyRefusal = ''
   keyLack = 'asking'
@@ -3336,7 +3352,12 @@ let keyGoing: Promise<void> | undefined
 
 /** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (brigade-service C30). */
 function keyGone($: EngineInterface): Promise<void> {
-  const going: Promise<void> = keyGoing ?? keyGoneOnce($).then(() => undefined).finally(() => (keyGoing = undefined))
+  const once = async () => {
+    if (await supersededNow($)) return
+    await keyGoneOnce($)
+    await syncHold($)
+  }
+  const going: Promise<void> = keyGoing ?? once().finally(() => (keyGoing = undefined))
   keyGoing = going
   return going
 }
@@ -3383,6 +3404,7 @@ let listHadKey = false
 /** The list says this connection has a key, and this pane holds none: someone else asked. One ask
  *  contests the connection, so no renewal follows a restart (brigade-service C30). */
 async function contestKey($: EngineInterface) {
+  if (await supersededNow($)) return
   const got = await askPane($, { key: true }).catch(() => undefined)
   if (typeof got !== 'string') return
   try {
@@ -3392,6 +3414,192 @@ async function contestKey($: EngineInterface) {
   } catch {
     // Not a key: the connection is contested, which is all this ask was for.
   }
+  await syncHold($)
+}
+
+// --- GRIM-523: what a reload hands on ---
+//
+// A reload of the plugin runs a fresh module on the same connection, so the module's key would be gone and its ask a
+// second one, which the service contests (brigade-service C30). The mod keeps its key, its renewal secret and its browser
+// seat in its session state too, `paneHold`, never with `lasts`, so no transcript holds them. A load's first key ask takes
+// them back, and keeps the key only once the connection's list shows it holds that key; else the key is gone, as after a
+// restart of the service. A copy with a `.git` at its root, a test copy, keeps them in its module alone, so code a model or
+// a branch can change never reads them. Each load writes its own id, `gen`, and a load whose id is no longer the one kept
+// asks, contests, listens and writes nothing more. Every read and write drops its errors: no text is made from the value.
+
+const PANE_HOLD = { plugin: 'grimoire', key: 'paneHold' } as const
+type PaneHold = { v: 1; gen: string; key: string | null; renew: string | null; seat?: { key: string; sid: string } }
+const HOLD_GEN = /^[0-9a-f]{32}$/
+const HOLD_SECRET = /^[0-9a-f]{64}$/
+const HOLD_SEAT = /^[0-9a-f]{32}$/
+
+/** A value of `paneHold`'s shape, or undefined. It answers yes or no and makes no text of the value. */
+function holdOf(value: unknown): PaneHold | undefined {
+  try {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+    const { v, gen, key, renew, seat } = value as Record<string, unknown>
+    if (v !== 1 || typeof gen !== 'string' || !HOLD_GEN.test(gen)) return undefined
+    if (key !== null && (typeof key !== 'string' || !HOLD_SECRET.test(key))) return undefined
+    if (renew !== null && (typeof renew !== 'string' || !HOLD_SECRET.test(renew))) return undefined
+    if (seat === undefined) return { v, gen, key, renew }
+    if (typeof seat !== 'object' || seat === null || Array.isArray(seat)) return undefined
+    const { key: seatKey, sid } = seat as Record<string, unknown>
+    if (typeof seatKey !== 'string' || !HOLD_SEAT.test(seatKey) || typeof sid !== 'string' || !SESSION_ID.test(sid)) return undefined
+    return { v, gen, key, renew, seat: { key: seatKey, sid } }
+  } catch {
+    return undefined
+  }
+}
+
+const hexOf = (bytes: Uint8Array): string => [...bytes].map(x => x.toString(16).padStart(2, '0')).join('')
+/** One load's id: no secret, only told apart from another load's. */
+const freshGen = (): string => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+
+let loadGen = freshGen()
+/** The version of `paneHold` this load last read or wrote, for its compare-and-set. */
+let holdVersion = 0
+/** This load wrote its id: from then on another id kept there means a later load. */
+let hasClaimed = false
+let isSuperseded = false
+let lastHeld = ''
+let isHandingOn: boolean | undefined
+/** The take-back of this load's first key ask, and whether its "gone" was acted on. */
+let handing: Promise<'gone' | undefined> | undefined
+let isGoneTaken = false
+let holdTurn: Promise<unknown> = Promise.resolve()
+/** A session.start ran in this module. */
+let isStarted = false
+
+/** Whether this copy hands on: not a test copy, whose root holds a `.git`. */
+async function handsOn($: EngineInterface): Promise<boolean> {
+  if (isHandingOn === undefined) {
+    const root = $.plugin.root
+    const isTest = await $.fs.stat(`${root}${sepOf(root)}.git`, { resolve: true }).then(() => true, () => false)
+    isHandingOn = !isTest
+  }
+  return isHandingOn
+}
+
+async function readHold($: EngineInterface): Promise<{ hold: PaneHold | undefined; version: number } | undefined> {
+  try {
+    const { value, version } = await $.state.get(PANE_HOLD)
+    return { hold: holdOf(value), version }
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether a later load has taken the hand-on over: then this copy asks, contests, listens and writes nothing more. */
+async function supersededNow($: EngineInterface): Promise<boolean> {
+  if (isSuperseded || !hasClaimed) return isSuperseded
+  const got = await readHold($)
+  if (got?.hold !== undefined && got.hold.gen !== loadGen) isSuperseded = true
+  return isSuperseded
+}
+
+/** Writes what this load holds now, when it changed, one write at a time. */
+function syncHold($: EngineInterface): Promise<void> {
+  const run = holdTurn.then(() => syncHoldOnce($), () => syncHoldOnce($))
+  holdTurn = run.catch(() => undefined)
+  return run.catch(() => undefined)
+}
+
+async function syncHoldOnce($: EngineInterface) {
+  if (!(await handsOn($)) || (await supersededNow($))) return
+  const seat = browserSeat
+  const value: PaneHold = { v: 1, gen: loadGen, key: paneKey === undefined ? null : hexOf(paneKey), renew: renewSecret ?? null, ...(seat ? { seat: { key: seat.key, sid: seat.sid } } : {}) }
+  const text = JSON.stringify(value)
+  if (hasClaimed && text === lastHeld) return
+  // A write that misses before this load's first one landed goes again on the version found: the first write is the
+  // load's claim. One that misses after it means a later load wrote, and this one stops.
+  for (let tries = 0; tries < 3; tries++) {
+    const got = await $.state.set(PANE_HOLD, value, { ifVersion: holdVersion })
+    holdVersion = got.version
+    if (got.isSet) {
+      hasClaimed = true
+      lastHeld = text
+      return
+    }
+    const now = await readHold($)
+    if (now === undefined) return
+    holdVersion = now.version
+    if (hasClaimed && now.hold !== undefined && now.hold.gen !== loadGen) {
+      isSuperseded = true
+      return
+    }
+  }
+}
+
+/** What an earlier load of this session kept, taken back at this load's first key ask: the seat as it was, and the key once
+ *  the connection's list shows it holds that one. "gone" when it holds another or none: then keyGone renews, asks afresh or
+ *  contests, as for any key that stopped counting. A list that does not answer leaves the key, and the ask goes as before. */
+async function takeBack($: EngineInterface): Promise<'gone' | undefined> {
+  try {
+    if (!(await handsOn($))) return undefined
+    const got = await readHold($)
+    if (got === undefined) return undefined
+    holdVersion = got.version
+    const hold = got.hold
+    if (hold === undefined) return undefined
+    if (hold.seat !== undefined && browserSeat === undefined) {
+      const seat: Seat = { key: hold.seat.key, sid: hold.seat.sid, applied: new Set() }
+      browserSeat = seat
+      $.clock.after(0, () => void listenToBrowser($, seat, []))
+      $.clock.after(0, () => void armQuietly($).catch(() => undefined))
+    }
+    const key = hold.key === null ? undefined : keyOf(hold.key)
+    if (key === undefined) return undefined
+    const listed = await listTurn(() => askPane($, { waiting: true })).catch(() => undefined)
+    const list = typeof listed === 'string' ? waitsOf(listed) : undefined
+    if (list === undefined) return undefined
+    paneKey = key
+    renewSecret = hold.renew ?? undefined
+    keyReached = true
+    listHadKey = list.hasKey
+    if (list.hasKey && list.keyTag === keyTagOf(key)) {
+      keyLack = undefined
+      return undefined
+    }
+    return 'gone'
+  } catch {
+    return undefined
+  }
+}
+
+/** The list names a key this pane does not hold: an earlier load may have renewed it after this one took the value back. */
+async function takeKept($: EngineInterface, tag: string | undefined): Promise<boolean> {
+  if (tag === undefined || !(await handsOn($))) return false
+  const got = await readHold($)
+  const held = got?.hold
+  const key = held?.key ? keyOf(held.key) : undefined
+  if (held === undefined || key === undefined || keyTagOf(key) !== tag) return false
+  paneKey = key
+  renewSecret = held.renew ?? undefined
+  keyLack = undefined
+  return true
+}
+
+/** A second session.start in one module, as the tests raise a reload: what a fresh module would not know starts over. */
+async function startKeyOver() {
+  await Promise.allSettled([keyAsk, keyGoing, handing].filter(p => p !== undefined))
+  paneKey = undefined
+  renewSecret = undefined
+  keyLack = 'asking'
+  keyReached = false
+  keyRefusal = ''
+  listHadKey = false
+  reported = undefined
+  browserSeat = undefined
+  shownInputs.clear()
+  waitSaid.clear()
+  waitNote = undefined
+  handing = undefined
+  isGoneTaken = false
+  loadGen = freshGen()
+  hasClaimed = false
+  isSuperseded = false
+  lastHeld = ''
+  holdVersion = 0
 }
 
 /** Lists what waits on the owner, and redraws when it changed. */
@@ -3411,9 +3619,13 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     const isOther = list.hasKey && paneKey !== undefined && list.keyTag !== undefined && list.keyTag !== keyTagOf(paneKey)
     if (keyGoing !== undefined) {
       // keyGone is asking; this list may be from before its answer.
+    } else if (isOther && (await takeKept($, list.keyTag))) {
+      // An earlier load renewed the key after this one took it back (GRIM-523).
     } else if ((!list.hasKey && paneKey !== undefined) || isOther) await keyGone($)
     else if (list.hasKey && paneKey === undefined && !listHadKey) await contestKey($)
     listHadKey = list.hasKey
+    // What a reload would take back, when it changed: a seat dropped meanwhile included (GRIM-523).
+    await syncHold($)
     // The service dropped what it had of this lead, so the next tick reports it again.
     if (list.hasKey && reported?.digest !== undefined && list.reported !== reported.digest) reported = undefined
     // The next poll of the records goes by this lead's members alone (GRIM-292).
@@ -3509,6 +3721,7 @@ function leaveBrowser($: EngineInterface) {
   const seat = browserSeat
   browserSeat = undefined
   if (seat === undefined) return
+  void syncHold($)
   void where($).then(at => ('error' in at ? undefined : askPage($, { config: at.config, browser: { seat: seat.key, leave: true } }))).catch(() => undefined)
 }
 
@@ -3588,6 +3801,8 @@ async function reportForPage($: EngineInterface): Promise<string | undefined> {
 const LISTEN_GAP_MS = 1000
 async function listenToBrowser($: EngineInterface, seat: Seat, results: PressResult[]) {
   if (browserSeat !== seat) return
+  // A later load listens on this seat now; a call of this one's would end its call (GRIM-523, S6).
+  if (await supersededNow($)) return
   try {
     const began = await $.clock.now()
     const at = await where($)
@@ -3716,6 +3931,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
     browserSeat = seat
     $.clock.after(0, () => void listenToBrowser($, seat, []))
   }
+  await syncHold($)
   return answer.said
 }
 
@@ -4204,6 +4420,18 @@ export const register: Register = on => {
   // Multiplayer is on, above the prompt in every chat while the switch is on.
   registerPhoneBand(on)
 
+  // What a reload takes back is the mod's own writes alone (GRIM-523): a value the engine brings back from a transcript,
+  // or any other writer's, is denied. It decides at once from the origin, awaits nothing and makes no text of the value.
+  on('state.set', { plugin: 'grimoire', key: 'paneHold' }, ($, e, next) => {
+    let isOwn = false
+    try {
+      isOwn = next.origin.plugin === 'grimoire'
+    } catch {
+      isOwn = false
+    }
+    return isOwn ? next(e) : { isSet: false, version: 0 }
+  })
+
   on('session.start', async ($, e, next) => {
     // The usage summary writer's clock and session: the engine's epoch and
     // this session's id, read once here and never awaited. Only numbers and
@@ -4217,10 +4445,16 @@ export const register: Register = on => {
     void leadRelayStart($, folder => void $.clock.now().then(now => heardIn(watch, loadedCards, quietRows, folder, now), () => undefined)).catch(() => undefined)
     // The pane's key, asked for first, so that no turn of a model runs before it (brigade-service C29).
     // A service that does not answer within 10 s leaves the pane with no Allow.
+    // A load takes back what an earlier one of this session kept, as its first key ask (GRIM-523). A second start in one
+    // module, as the tests raise a reload, starts the key's memory over as a fresh module would.
+    if (isStarted) await startKeyOver()
+    isStarted = true
     let keyTimer: Timer | undefined
     await Promise.race([askPaneKey($), new Promise<void>(res => (keyTimer = $.clock.after(10000, () => res())))]).catch(() => undefined)
     keyTimer?.cancel()
     if (keyLack === 'asking') keyLack = 'unreached'
+    // This load's claim on what a reload takes back.
+    await syncHold($)
     await $.command.register({
       name: 'brigade',
       description:

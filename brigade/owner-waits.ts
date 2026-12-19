@@ -38,8 +38,8 @@ export type Waiting = {
 export type Shown = { input: string; nonce?: string; isCut: boolean; isKept: boolean; at: number }
 
 /** Why this pane holds no key: none was asked yet, the service refused it (given to another call
- *  first, or to this pane before a reload), the service could not be asked yet, or the service
- *  started again and holds no key for this session. */
+ *  first; a reload takes the pane's own key back, GRIM-523), the service could not be asked yet, or
+ *  the service started again and holds no key for this session. */
 export type KeyLack = 'asking' | 'refused' | 'unreached' | 'lost'
 
 /** The longest id the pane keys a button by: the service's ids are 16 hex digits. */
@@ -110,7 +110,7 @@ export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack |
 
 const LACK_SAYS: Record<KeyLack, string> = {
   asking: 'Allow is off until the Brigade service gives this pane its key.',
-  refused: "Allow is off in this pane: the Brigade service gives one key per session, and this pane's went before it asked, to another call or to this pane before it reloaded. This session has to start again for it.",
+  refused: "Allow is off in this pane: the Brigade service gives one key per session, and another call asked for this session's first. This session has to start again for it.",
   unreached: 'Allow is off in this pane: the Brigade service has not answered its ask for a key yet. The pane asks again at each poll.',
   lost: 'Allow and Show input are off in this pane: its key no longer counts, as after the Brigade service or its connection started again, and the service gave no new one, as it does for a session it served before or a key another call asked for first. They come back when this session starts again.',
 }

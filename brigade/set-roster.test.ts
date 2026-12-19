@@ -307,6 +307,8 @@ type World = ReturnType<typeof makeFs> & {
   usage: unknown
   /** Another plugin that rewrites the pane's state as it is set, as row 15 names. */
   plant?: (key: string, value: any) => any
+  /** The keys of the state writes that asked to last with the transcript (GRIM-523). */
+  lasting: string[]
   /** What the stand-in service read of the cards' sessions at each read: `live`, `warmth`, `meters` and `links`, each a list by card title. */
   said: [string, string][]
   /** What the pane asked the stand-in service to open, and what it answers in place of opening it: a refusal, nothing, or a wait. */
@@ -468,6 +470,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     order: [] as string[],
     usage: undefined as unknown,
     states: [] as [string, string][],
+    lasting: [] as string[],
     said: [] as [string, string][],
     opens: [] as string[],
     listings: 0,
@@ -635,6 +638,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     if (w.noRedraw && !(w.levelLands && e.key === 'autonomy')) return { value: { isSet: true, version: 1 } } as any
     if (w.plant !== undefined) e = { ...e, value: w.plant(e.key, e.value) }
     w.states.push([String(e.key), JSON.stringify(e.value) ?? ''])
+    if (e.lasts !== undefined) w.lasting.push(String(e.key))
     if (e.key === 'roster') {
       w.roster.push(e.value)
       w.log.push(`roster ${JSON.stringify(e.value)}`)
@@ -4434,7 +4438,7 @@ for (const [label, says] of [['a service that is not there', UNREACHED], ['a ref
   })
 }
 
-test('GRIM-443: a pane with no key, as after a plugin reload, asks for no snapshot, draws its cards as the lead wrote them and says to restart Claude; the watch still tells the lead', async ($, on) => {
+test('GRIM-443: a pane with no key asks for no snapshot, draws its cards as the lead wrote them and says to restart Claude; the watch still tells the lead', async ($, on) => {
   const seen = submits(on)
   const w = await namedPane(on, $, [ALPHA], w => {
     w.pane = () => undefined
@@ -7730,7 +7734,7 @@ test('C99: after a plugin reload Decisions says to restart Claude, and draws no 
     seed(w, LOG, logText([kept(1, 100)]))
   })
   const text = await textOf(mounted)
-  expect(text).toContain('Decisions unavailable: this pane lost its key, as after a plugin reload. Restart Claude to see them again.')
+  expect(text).toContain('Decisions unavailable: the Brigade service gave this pane no key, or its key no longer counts. Restart Claude to see them again.')
   expect(text.includes('Question 1?')).toBe(false)
 })
 
@@ -12059,14 +12063,14 @@ function browserService(w: World, $: any) {
     s.order.push('state')
     return w.serve(given)
   }
-  const s = { calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
+  const s = { seat: 'seat-key', calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
     const b = e.args.engine?.browser
     if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
     if ('open' in b) return s.opens.push(b), says((b.open.isInPane && s.inPane) || s.opened)
-    if (b.seat !== 'seat-key') return { deny: 'no such seat' }
+    if (b.seat !== s.seat) return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
     if ('move' in b) return s.moves.push(b.move), says({})
     if ('leave' in b) return s.leaves++, says({})
@@ -12567,7 +12571,7 @@ test('GRIM-439: /brigade browser opens nothing where the page could not show thi
   // A mod that loaded again: the service gave this connection its one key already.
   w.pane = (asked, config) => (asked.key === true ? 'Refused: this connection was given its key already.' : given(asked, config))
   await start($)
-  expect((await typedBrowser($)).text).toBe("No browser was opened: this session can't show itself in the panel, as happens once the plugin was reloaded.\nNEXT: Restart Claude, then try again.")
+  expect((await typedBrowser($)).text).toBe("No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: Restart Claude, then try again.")
   expect(s.opens).toEqual([])
 })
 
@@ -14554,10 +14558,11 @@ function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown
   }
   return s
 }
-async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: Parameters<typeof keyService>[1] = {}) {
+async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: Parameters<typeof keyService>[1] = {}, setup: (w: World) => void = () => {}) {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(SEEDED) } })
+    setup(w)
   })
   const s = keyService(w, over)
   // The session starts, with the transcript that names the config folder, and the mod loads: it asks for its key.
@@ -14722,6 +14727,156 @@ test('a second restart renews under the next secret, which the pane works out as
   await w.clock.advance(600)
   await w.clock.settle()
   expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+})
+
+// --- GRIM-523: a plugin reload keeps the pane's key ------------------------------------------------
+//
+// A reload is a second session.start in the same module, which starts the key's memory over as a fresh module would:
+// without the key the mod kept in its session state, the reload's ask would be a second one, and contested.
+
+test('GRIM-523 C1: after a reload the pane asks for no second key, and Show input and Allow still count', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  await reloadMod($, w)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
+  expect(await textOf(mounted)).not.toContain('Allow and Show input are off')
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.settle()
+  await press($, `wait-allow-${WAIT_ID}`)
+  await w.clock.settle()
+  expect(s.presses.length).toBe(1)
+})
+
+const SEAT = '5e'.repeat(16)
+const keyAsksOf = (w: World) => w.paneCalls.filter(c => c.key === true && c.renew === undefined).length
+// A service that gives one key per connection, and a browser seat of the service's shape.
+function seatWorld(on: On, $: any) {
+  const w = world(on)
+  const s = browserService(w, $)
+  s.seat = SEAT
+  s.opened = { said: BROWSER_OPENED, seat: SEAT }
+  const given = w.pane as NonNullable<World['pane']>
+  let keys = 0
+  w.pane = (asked, config) => (asked.key === true && keys++ > 0 ? 'Refused: this connection was given its key already.' : given(asked, config))
+  return { w, s }
+}
+// The session starts and the mod loads, as before a reload.
+async function seatStart($: any, w: World) {
+  await start($)
+  await $.session.start({ cwd: 'C:\\work' })
+  await w.clock.settle()
+}
+
+test('GRIM-523 C2 and C3: after a reload the panel opens in a browser with no word of a restart, and the seat goes on listening', async ($, on) => {
+  const { w, s } = seatWorld(on, $)
+  await seatStart($, w)
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  await reloadMod($, w)
+  const before = s.listens
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  // The service answers only the seat it gave: the reload listens on that one.
+  expect(s.listens).toBeGreaterThan(before)
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect(s.opens.at(-1)).toEqual({ open: { session: SID }, seat: SEAT })
+  expect(keyAsksOf(w)).toBe(1)
+})
+
+// Each case: what changed on the connection, then the key asks and renewals the reload's start sends, and whether Show input opens.
+for (const [kind, over, asks, renewals, shows] of [
+  ['the connection holds no key and gives a new one', { hasKey: false, keyAsks: 0, key: RENEWED_KEY }, 2, 0, true],
+  ['the service started again and offers a renewal', { hasKey: false, renewNonce: RENEW_NONCE }, 1, 1, true],
+  // A second ask contests a connection whose key is another's.
+  ['the connection holds another key', { tag: '0'.repeat(16) }, 2, 0, false],
+] as const) {
+  test(`GRIM-523 C4: a kept key is never used once ${kind}: the reload acts on it before the first prompt`, async ($, on) => {
+    const { w, s } = await waitPane(on, $, 'desktop')
+    Object.assign(s, over)
+    await reloadMod($, w)
+    expect([keyAsksOf(w), s.renewals.length]).toEqual([asks, renewals])
+    await press($, `wait-show-${WAIT_ID}`)
+    await w.clock.settle()
+    // Show input signs with the key the connection holds now, or is off.
+    expect(s.views.length).toBe(shows ? 1 : 0)
+    if (!shows) expect(await textOf(mounted)).toContain('Allow and Show input are off in this pane: its key no longer counts')
+  })
+}
+
+test('GRIM-523 C5: what a reload takes back is kept for the session alone, and in no answer, row or toast', async ($, on) => {
+  const stored: any[] = []
+  on('store.set', ((_$: any, e: any, next: any) => (stored.push(e), next(e))) as any)
+  const { w } = await waitPane(on, $, 'desktop')
+  await reloadMod($, w)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(w.states.some(([key]) => key === 'paneHold')).toBe(true)
+  expect(w.lasting.filter(key => key === 'paneHold')).toEqual([])
+  const secrets = [PANE_KEY, renewSecretOf(keyOf(PANE_KEY) as Uint8Array)]
+  const seen = JSON.stringify([stored, w.toasts, w.notes, w.paneCalls, await textOf(mounted), (await readLevel($)).text])
+  expect(secrets.filter(x => seen.includes(x))).toEqual([])
+})
+
+test('GRIM-523 C6: a kept value of the wrong shape is passed over and says nothing of itself, and the reload asks as today', async ($, on) => {
+  const { w } = await waitPane(on, $, 'desktop', {}, w => {
+    w.plant = (key, value) => (key === 'paneHold' ? { ...value, key: `${value.key}SECRET` } : value)
+  })
+  await reloadMod($, w)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  // As with nothing kept: the reload's ask, refused, then the contest the next list starts.
+  expect(keyAsksOf(w)).toBe(3)
+  const text = await textOf(mounted)
+  expect(text).toContain('is off in this pane')
+  expect(JSON.stringify([w.toasts, w.notes, text]).includes('SECRET')).toBe(false)
+})
+
+test('GRIM-523 C6: a test copy, with a .git at its root, keeps nothing for a reload and takes nothing back', async ($, on) => {
+  const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
+  const { w } = await waitPane(on, $, 'desktop', {}, w => {
+    w.dirs(root)
+    w.put(`${root}${SEP}.git`, { type: 'file', data: { text: 'gitdir: elsewhere' } })
+  })
+  expect(keyAsksOf(w)).toBe(1)
+  await reloadMod($, w)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(w.states.filter(([key]) => key === 'paneHold')).toEqual([])
+  // As with nothing kept: the reload's ask, refused, then the contest the next list starts.
+  expect(keyAsksOf(w)).toBe(3)
+})
+
+test('GRIM-523 C7: a load whose id is no longer the one kept asks for no key', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  // A later load writes: from here on the id kept is another load's. A renewal is a write of this copy's.
+  w.plant = (key, value) => (key === 'paneHold' ? { ...value, gen: 'f'.repeat(32) } : value)
+  Object.assign(s, { hasKey: false, renewNonce: RENEW_NONCE })
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(1)
+  // The connection is new: the old copy asks nothing, and leaves the key to the load that holds it.
+  Object.assign(s, { hasKey: false, keyAsks: 0 })
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(keyAsksOf(w)).toBe(1)
+})
+
+test('GRIM-523 C7: a load whose id is no longer the one kept listens on no seat, so it fetches no press', async ($, on) => {
+  const { w, s } = seatWorld(on, $)
+  await seatStart($, w)
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  expect(s.listens).toBeGreaterThan(0)
+  // A later load writes: from here on the id kept is another load's. A new seat is a write of this copy's.
+  w.plant = (key, value) => (key === 'paneHold' ? { ...value, gen: 'f'.repeat(32) } : value)
+  const next = '6f'.repeat(16)
+  Object.assign(s, { seat: next, opened: { said: BROWSER_OPENED, seat: next } })
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  const before = s.listens
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(s.listens).toBe(before)
 })
 
 test('a pane whose key is not the one its connection holds asks once, which contests the connection, and says Allow is off', async ($, on) => {
