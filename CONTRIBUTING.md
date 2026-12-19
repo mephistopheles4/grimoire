@@ -570,8 +570,18 @@ tar -xzf typescript-typescript-linux-x64-7.0.2.tgz --strip-components=1 -C tsc
 tar -xzf types-node-24.19.2.tgz --strip-components=1 -C node_modules/@types/node
 tar -xzf undici-types-7.24.6.tgz --strip-components=1 -C node_modules/undici-types
 cd -
-node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types"
+D="$(mktemp -d)"   # Brigade's pinned runtime packages, installed as CI does
+cp brigade/deps/deps-package.json "$D/package.json"
+cp brigade/deps/deps-package-lock.json "$D/package-lock.json"
+npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$D"
+node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types" --deps "$D"
 ```
+
+`--deps` is the folder that holds Brigade's pinned runtime packages in its
+`node_modules/`, the one `GRIMOIRE_DEPS_DIR` names. A type-only import of one of
+them, such as `import type { RequestPermissionResponse } from
+'@agentclientprotocol/sdk'`, reads the types that package ships, with no copy of
+them in the tree.
 
 On another platform, fetch `@typescript/typescript-<platform>-<arch>` instead
 (`win32-x64` holds `lib/tsc.exe`). `npm pack` installs nothing and runs no package script.
@@ -643,8 +653,15 @@ lockfile, installed with `--ignore-scripts` and loaded by resolved path
 [ADR 0088](docs/adr/0088-packages-are-the-default.md)). See
 [`SECURITY.md`](SECURITY.md) for how they are held.
 
-`node scripts/check.mjs` enforces this. It fails on a lockfile, in any case,
-and on any `package.json`, the root one included. The configuration athanor
+`node scripts/check.mjs` enforces how one comes in. A `package.json` passes only
+with its `package-lock.json` beside it, so that `npm ci` installs exactly what
+is locked, with no install or lifecycle script in the manifest and no locked
+package that has one. At a plugin root, the repository's own included, it may
+declare no dependency, because the engine installs a plugin root that holds a
+manifest and a lockfile into every session: packages go in a locked folder of
+their own, as `brigade/deps/` does with its `deps-package.json` and
+`deps-package-lock.json`. Every other manifest or lockfile name fails, in any
+case. The configuration athanor
 reads is the root `athanor.json` (see "Run the check in a container" above),
 and the check fails when that file sets
 `dockerfile` or `context` to anything but `tests/container/Dockerfile` and
@@ -653,14 +670,15 @@ has network access and receives the tracked files under that folder, with your
 uncommitted edits. A symbolic link at `tests`, `tests/container` or in it fails
 too, because athanor follows links, and so does that folder spelled in another
 case, because a checkout that folds case finds it and Linux CI does not, or with
-no plain `tests/container/Dockerfile` in it. `Package.json` and a `package.json`
-in a folder fail, and so does a `binding.gyp` at the root, which npm would
-build. A package-manager settings file, `.npmrc` or `.yarnrc.yml`, fails
+no plain `tests/container/Dockerfile` in it. `Package.json` fails, and so
+does a `binding.gyp` at the root, which npm would build. A package-manager settings file, `.npmrc` or `.yarnrc.yml`, fails
 anywhere and in any case, because npm reads a `.npmrc` in the folder it runs
 from. `.gitignore` lists both, so your own `.npmrc`, which may hold a registry
 token, is never committed or read; a branch that drops those lines, or
 force-adds one, fails. It also fails on any code file importing a bare specifier — an import path that
-is not relative, not absolute, and not a `node:` builtin. A path starting with
+is not relative, not absolute, and not a `node:` builtin — that names a package
+no accepted manifest, or locked `deps-package.json`, declares; an `import type`
+counts the same. A path starting with
 `//` names a host, so it counts as a package, not as absolute. Code means every
 suffix Node or the Claude Code engine loads: `.ts`, `.tsx`, `.jsx`, `.js`,
 `.mjs`, `.cjs`, `.mts` and `.cts`. Inside the mod (see below), `claude-code`

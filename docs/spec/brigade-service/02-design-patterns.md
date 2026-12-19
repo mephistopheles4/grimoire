@@ -69,10 +69,11 @@ Antigravity, Codex, Claude Code and an agent the owner names each run as a
 child of the service that speaks the Agent Client Protocol, one JSON-RPC
 message a line. The pinned `@agentclientprotocol/sdk` carries the protocol:
 its framing, request ids, dispatch, `$/cancel_request`, the 64 MiB line limit
-(its `maxMessageBytes`), and its answers to what it cannot take. The service
-adds only what the SDK leaves to its user: an agent whose connection the SDK
-gives up on while the agent still runs is ended, and no request waits on an
-agent that has ended. Each
+(its `maxMessageBytes`), and its answers to what it cannot take. An agent that
+writes a line over that limit, a message nested deeper than 10,000 levels, or
+one a handler of the service throws on, is ended, as before the SDK: the
+service closes the connection, and ends the program of a connection that closed
+while it runs. No request waits on an agent that has ended. Each
 adapter only says where it may start, how its program is found and what its
 agent reports. The rules for callers, inboxes and requests
 live in one place, the same for every harness.

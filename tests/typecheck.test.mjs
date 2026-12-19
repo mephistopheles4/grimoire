@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { check } from '../scripts/typecheck.mjs';
 
-const ARGS = ['--tsc', '/t/tsc', '--types', '/t/types'];
+const ARGS = ['--tsc', '/t/tsc', '--types', '/t/types', '--deps', '/t/deps'];
 const run = (stdout, status, { engineTypes = true, args = ARGS, exists = () => true } = {}) =>
   check({
     args,
@@ -40,7 +40,9 @@ test('output the check cannot read, or a tsc that did not finish, fails', () => 
 });
 
 test('a missing option or tool is refused with a next step, before tsc runs', () => {
-  for (const r of [run('', 0, { args: ['--tsc', '/t/tsc'] }), run('', 0, { args: [...ARGS, '--x'] }), run('', 0, { exists: () => false })]) {
+  const noDeps = run('', 0, { exists: p => !/node_modules$/.test(p) });
+  assert.match(noDeps.lines[0], /^No node_modules\/ in the folder --deps names\.$/);
+  for (const r of [run('', 0, { args: ['--tsc', '/t/tsc'] }), run('', 0, { args: ARGS.slice(0, 4) }), run('', 0, { args: [...ARGS, '--x'] }), run('', 0, { exists: () => false }), noDeps]) {
     assert.equal(r.ok, false);
     assert.match(r.lines.at(-2), /^NEXT: \S/);
   }

@@ -749,8 +749,12 @@ The realistic risks:
   CI (GRIM-522). The skills' renderers import Node built-in modules only,
   because a skill runs from its folder with no install. A poisoned package in a
   lockfile is the risk the pins and the audit hold.
-  `scripts/check.mjs` fails on a lockfile, on any `package.json`, and on a
-  `.npmrc` or `.yarnrc.yml`, which npm and Yarn read as settings. The root
+  `scripts/check.mjs` fails on a `package.json` without its `package-lock.json`
+  beside it, on one with an install or lifecycle script or a locked package that
+  has one, on one that declares a dependency at a plugin root, which the engine
+  would install into every session, on every other manifest or lockfile, on a
+  bare import of a package no locked manifest declares, and on a `.npmrc` or
+  `.yarnrc.yml`, which npm and Yarn read as settings. The root
   `athanor.json`, which athanor reads to run the check in a container, is not
   a manifest and carries no dependency. Its build folder is held to `tests/container/` with no `inputs` and no
   symbolic link there, because the image build has network access. The check

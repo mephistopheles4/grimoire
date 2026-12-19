@@ -28,6 +28,7 @@ import type { npmCi } from './npm.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
+import type { AnyMessage, RequestPermissionResponse, Stream } from '@agentclientprotocol/sdk'
 import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
@@ -1081,17 +1082,59 @@ function agentError({ code, message, data }: { code: number; message: string; da
 }
 
 /** The answer to a permission request that nobody will answer now. */
-const CANCELLED = { outcome: { outcome: 'cancelled' } }
-const selected = (optionId: unknown) => ({ outcome: { outcome: 'selected', optionId } })
+const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
+// The agent's own option id, as it gave it.
+const selected = (optionId: unknown): RequestPermissionResponse => ({ outcome: { outcome: 'selected', optionId: optionId as string } })
 /** The SDK's code for a request its sender withdrew with `$/cancel_request`. */
 const REQUEST_CANCELLED = -32800
+
+/** The deepest a message from an agent may nest. Deeper, and the agent is ended, as before the SDK. */
+const MAX_DEPTH = 10000
+/** Whether a value nests deeper than `max`, walked without recursion, so the walk itself takes any depth. */
+function isDeeper(value: unknown, max: number): boolean {
+  const open: [unknown, number][] = [[value, 0]]
+  while (open.length) {
+    const [next, depth] = open.pop() as [unknown, number]
+    if (typeof next !== 'object' || next === null) continue
+    if (depth >= max) return true
+    for (const inner of Object.values(next)) if (typeof inner === 'object' && inner !== null) open.push([inner, depth + 1])
+  }
+  return false
+}
+/** The SDK's answer for a request whose handler threw. */
+const INTERNAL_ERROR = -32603
+
+/**
+ * The SDK's message stream, through the one seam it takes: an agent whose message nests deeper than `MAX_DEPTH`, or
+ * whose request one of the service's handlers threw on, is ended, as before the SDK. Each is told to `close`, the
+ * connection's own close, and the program is ended when the connection closes while it runs.
+ */
+function taken(stream: Stream, close: (problem: Error) => void): Stream {
+  const readable = stream.readable.pipeThrough(
+    new TransformStream<AnyMessage, AnyMessage>({
+      transform(message, out) {
+        if (isDeeper(message, MAX_DEPTH)) close(new Error(`A message nests deeper than ${MAX_DEPTH}.`))
+        else out.enqueue(message)
+      },
+    }),
+  )
+  const writes = new TransformStream<AnyMessage, AnyMessage>({
+    transform(message, out) {
+      out.enqueue(message)
+      const { error } = object(message)
+      if (object(error).code === INTERNAL_ERROR) close(new Error('A handler of the service threw.'))
+    },
+  })
+  void writes.readable.pipeTo(stream.writable).catch(() => {})
+  return { readable, writable: writes.writable }
+}
 
 function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, allows: CodeToolRule = () => false): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
   /** The permission requests not answered yet, each with what settles its answer. */
-  const held = new Map<Ask, (answer: Message) => void>()
+  const held = new Map<Ask, (answer: RequestPermissionResponse) => void>()
   let isGap = false
   let hasSaid = false
 
@@ -1104,17 +1147,26 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   const app = sdk
     .client({ name: SERVER_NAME })
     .onNotification('session/update', ({ params }) => {
-      if (!agent.isLoading) update(object(params))
+      try {
+        if (!agent.isLoading) update(object(params))
+      } catch (problem) {
+        // Gap: the SDK logs a notification handler's throw and reads on, with no hook to tell.
+        connection.close(problem)
+      }
     })
-    // Nobody asked for what a replay would ask.
+    // Nobody asked for what a replay would ask. A throw here is the SDK's own -32603 answer, which `taken` sees.
     .onRequest('session/request_permission', ({ params, signal }) => (agent.isLoading ? CANCELLED : permission(object(params), signal)))
     .onNotification('*', ({ method, params }) => {
       if (method !== '_claude/sdkMessage') return
-      const { sessionId, message: told } = object(params)
-      const { subtype, state } = object(told)
-      if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
+      try {
+        const { sessionId, message: told } = object(params)
+        const { subtype, state } = object(told)
+        if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
+      } catch (problem) {
+        connection.close(problem)
+      }
     })
-  const connection = app.connect(sdk.ndJsonStream(output, input, { maxMessageBytes: maxLine }))
+  const connection: ReturnType<typeof app.connect> = app.connect(taken(sdk.ndJsonStream(output, input, { maxMessageBytes: maxLine }), problem => connection.close(problem)))
 
   const agent: Agent = {
     ask: (method, params) =>
@@ -1204,7 +1256,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     }
   }
 
-  function permission(params: Message, signal: AbortSignal): Message | Promise<Message> {
+  function permission(params: Message, signal: AbortSignal): RequestPermissionResponse | Promise<RequestPermissionResponse> {
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
