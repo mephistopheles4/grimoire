@@ -932,8 +932,8 @@ test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s sett
     [entry(folder) + inDouble(folder, 'untrusted'), unread],
     [entry(folder, 'untrusted') + inDouble(folder), unread],
     [`${entry(folder)}trust_level = "trusted"\n`, unread],
-    // A multi-line string that looks like an entry is a string.
-    [`note = """\n${entry(folder)}"""\n`, untrusted],
+    // A multi-line string that looks like an entry is a string: a literal one, as a Windows path holds backslashes.
+    [`note = '''\n${entry(folder)}'''\n`, untrusted],
     ['', untrusted],
     [entry(folder, 'untrusted'), untrusted],
     [`[projects.'${folder}']\ntrust_level = true\n`, untrusted],
