@@ -590,21 +590,22 @@ test('while Claude speaks the digits are the line\'s own loudness, and the mic\'
 
 /** A command poll: any length, as the test moves its clock by it. */
 const COMMAND_POLL_MS = 1000;
+/** Waits for `check` while the listener's command polls run on the test's mocked clock, one poll at each look. */
+const polled = (t, check, what) => until(() => (t.mock.timers.tick(COMMAND_POLL_MS), check()), what);
 
 test('T16: a click file holding mute or unmute is read once, removed, and acts like the person\'s own mute', async t => {
   // The command polls run on the test's own clock, and each look moves it on by one poll (GRIM-529).
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const polled = (check, what) => until(() => (t.mock.timers.tick(COMMAND_POLL_MS), check()), what);
   const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
   const click = join(runDir(r.home), 'command');
   writeFileSync(click, 'mute');
-  await polled(() => statusOf(r.home) === 'muted', 'the click mutes');
+  await polled(t, () => statusOf(r.home) === 'muted', 'the click mutes');
   assert.equal(existsSync(click), false, 'read once and removed');
   writeFileSync(click, 'unmute\n');
-  await polled(() => statusOf(r.home) === 'listening', 'the click unmutes');
+  await polled(t, () => statusOf(r.home) === 'listening', 'the click unmutes');
   // The notice rides in the next delivery, as the voice mute's does; the last change wins.
   r.turn();
   const out = await wait(r.home);
@@ -614,7 +615,6 @@ test('T16: a click file holding mute or unmute is read once, removed, and acts l
 test('T16: a click file that is anything else is removed and acts on nothing: wrong words, too big, stale, or a link', async t => {
   // The command polls run on the test's own clock, and each look moves it on by one poll (GRIM-529).
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const polled = (check, what) => until(() => (t.mock.timers.tick(COMMAND_POLL_MS), check()), what);
   const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
   t.after(r.cleanup);
   const l = await r.start();
@@ -622,7 +622,7 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   const click = join(runDir(r.home), 'command');
   for (const body of ['stop', 'mute now', 'mute'.padEnd(40, ' ') + 'mute', '']) {
     writeFileSync(click, body);
-    await polled(() => !existsSync(click), `removed: ${JSON.stringify(body.slice(0, 8))}`);
+    await polled(t, () => !existsSync(click), `removed: ${JSON.stringify(body.slice(0, 8))}`);
     assert.equal(statusOf(r.home), 'listening');
   }
   // Made old before it is put there, or the listener could read it while it is new.
@@ -631,7 +631,7 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   const old = new Date(Date.now() - 2 * HANG_MS);
   utimesSync(made, old, old);
   renameSync(made, click);
-  await polled(() => !existsSync(click), 'a stale click is removed');
+  await polled(t, () => !existsSync(click), 'a stale click is removed');
   assert.equal(statusOf(r.home), 'listening', 'a stale click does nothing');
   const target = join(r.home, 'elsewhere.txt');
   writeFileSync(target, 'mute');
@@ -640,7 +640,7 @@ test('T16: a click file that is anything else is removed and acts on nothing: wr
   } catch {
     return; // no link rights on this machine
   }
-  await polled(() => !lstatSync(click, { throwIfNoEntry: false }), 'the link is removed');
+  await polled(t, () => !lstatSync(click, { throwIfNoEntry: false }), 'the link is removed');
   assert.equal(statusOf(r.home), 'listening', 'a link is never followed');
 });
 
