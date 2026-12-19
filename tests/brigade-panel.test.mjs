@@ -817,9 +817,11 @@ const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.pars
 test('C13: an idle sign shades from soft toward amber over the last 20 warm minutes, and turns red only once the cache is cold (GRIM-531)', async () => {
   const late = Date.parse('2026-12-03T15:01:30Z') - 37 * 60_000; // 5 minutes left on the page's clock, where graph() leaves 42
   const { root } = await openPage({ cards: [card('fresh', { graph: graph() }), card('late', { graph: graph({ warmUntil: late }) }), card('cold', { graph: graph({ warmUntil: 1 }) }), card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() })] });
+  // The working card draws first (GRIM-530), and its pulse is two signs; the idle moons follow in roster order.
   const signs = root.querySelectorAll('.sign');
-  assert.deepEqual(signs.slice(0, 3).map(sign => [sign.is('.cold'), sign.closest('.dial').getAttribute('style') ?? null]), [[false, '--late-by: 0%'], [false, '--late-by: 75%'], [true, null]]);
-  assert.equal(signs[3].is('.cold'), false, 'a working session is never cold');
+  const moons = signs.filter(sign => !sign.is('.beat') && !sign.is('.trace'));
+  assert.deepEqual(moons.map(sign => [sign.is('.cold'), sign.closest('.dial').getAttribute('style') ?? null]), [[false, '--late-by: 0%'], [false, '--late-by: 75%'], [true, null]]);
+  assert.ok(signs.filter(sign => sign.is('.beat')).every(sign => !sign.is('.cold')), 'a working session is never cold');
 });
 
 test('C13: a session whose program never said its context still has its cache disc and words, with an empty ring (GRIM-531)', async () => {
