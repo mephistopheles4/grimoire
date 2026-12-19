@@ -836,7 +836,7 @@ const emptyHome = () => {
 /** The server as an app starts it. */
 function started(args = [], more = {}) {
   const { cwd, env } = emptyHome();
-  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), ...args], { cwd, env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', join(import.meta.dirname, 'main.ts'), ...args], { cwd, env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'pipe'] });
   const exit = new Promise(done => child.on('close', done));
   let errors = '';
   child.stderr.on('data', chunk => (errors += chunk));

@@ -104,7 +104,8 @@ temporary folders. Where `athanor` is not on your PATH, or produces no result, r
 `node scripts/check.mjs` on the host instead.
 
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
-no byte-order mark. The repository has no root `package.json`. `athanor.json`
+no byte-order mark. The root `package.json` holds scripts only (`private: true`,
+no dependencies and no lockfile). `athanor.json`
 names the Dockerfile in `tests/container/`, which is the whole build context,
 and six commands:
 
@@ -661,7 +662,10 @@ declare no dependency, because the engine installs a plugin root that holds a
 manifest and a lockfile into every session: packages go in a locked folder of
 their own, as `brigade/deps/` does with its `deps-package.json` and
 `deps-package-lock.json`. Every other manifest or lockfile name fails, in any
-case. The configuration athanor
+case, but for one: a scripts-only root `package.json` with no lock beside it
+(`private: true`, only `name`, `private`, `description` and `scripts`, and no
+lifecycle scripts), which gives the standard `npm test` and `npm run check`.
+The configuration athanor
 reads is the root `athanor.json` (see "Run the check in a container" above),
 and the check fails when that file sets
 `dockerfile` or `context` to anything but `tests/container/Dockerfile` and

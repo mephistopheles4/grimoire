@@ -36,7 +36,7 @@ export function byLetter(path: string, real: string, realOf: (path: string) => s
 const FIRST = join(import.meta.dirname, 'local-files-first.ts')
 
 /** What the environment of a language server adds, so that each Node process and thread of it loads that module before any code of its own. A thread that runs a text and no file loads what `--require` names, and not what `--import` does. */
-export const onLocalFiles = (env: { [name: string]: string | undefined }) => ({ NODE_OPTIONS: [env.NODE_OPTIONS, `--require=${JSON.stringify(FIRST)}`].filter(Boolean).join(' ') })
+export const onLocalFiles = (env: { [name: string]: string | undefined }) => ({ NODE_OPTIONS: [env.NODE_OPTIONS, '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', `--require=${JSON.stringify(FIRST)}`].filter(Boolean).join(' ') })
 
 /** The path that an argument of a file call is, when it is one. */
 function spelled(value: unknown): string | undefined {

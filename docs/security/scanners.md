@@ -649,7 +649,8 @@ The script asks the npm registry, so the check script does not run it; run
   because a skill runs from its folder with no install, and the tests run on
   `node --test`. The Brigade service's pinned packages are audited above.
   `scripts/check.mjs` fails on a
-  lockfile, on any `package.json`, and on a `.npmrc` or `.yarnrc.yml`. The root `athanor.json`, whose image
+  lockfile, on any `package.json` other than a scripts-only root `package.json`
+  (`private: true`, no dependencies and no lifecycle scripts), and on a `.npmrc` or `.yarnrc.yml`. The root `athanor.json`, whose image
   build folder is held to `tests/container/`, is athanor's configuration. The
   one package CI fetches is Claude Code, for
   the plugin validator and the mod's tests, and only on the runner; athanor's

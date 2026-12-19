@@ -26,7 +26,7 @@ test('the script runs each rule whose tests call it directly', () => {
   const dir = tree();
   appendFileSync(fixtureMd(dir), '\nSee ~/.claude/skills/ for the file.\n\n```\nbare\n```\n');
   modFile(dir, 'skills/unsealed-fixture/notes.md', `a${String.fromCodePoint(0x200b)}b\n`);
-  modFile(dir, 'package.json', '{}\n');
+  modFile(dir, 'package-lock.json', '{}\n');
   const m = readJson(listing(dir));
   m.plugins[0].version = '9.9.9';
   writeJson(listing(dir), m);
@@ -40,7 +40,7 @@ test('the script runs each rule whose tests call it directly', () => {
     /^  - skills\/unsealed-fixture\/SKILL\.md:\d+ holds a fixed path/m,
     /^  - skills\/unsealed-fixture\/notes\.md:1 holds U\+200B/m,
     /^  - skills\/unsealed-fixture\/SKILL\.md:\d+ opens a code fence with no language/m,
-    /^  - package\.json: a dependency manifest or lockfile/m,
+    /^  - package-lock\.json: a dependency manifest or lockfile/m,
     /^  - marketplace\.json "grimoire": drop "version"/m,
     /^  - brigade\/extra\.ts:1 imports "\/opt\/lib\/m\.ts", an absolute path/m,
     /^  - skills\/unsealed-fixture\/agents\/openai\.yaml is a file Codex reads/m,
