@@ -56,8 +56,8 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@agentclientprotocol/sdk',
     '@modelcontextprotocol/ext-apps',
     '@modelcontextprotocol/sdk',
-    'vscode-jsonrpc',
     'qrcode-generator',
+    'vscode-jsonrpc',
     'ws',
   ]);
 
