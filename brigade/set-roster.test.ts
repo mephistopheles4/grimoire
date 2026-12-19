@@ -6447,6 +6447,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('acp-carded')], todos: [] }) } })
     })
     putRecord(w, 2, { name: 'acp-carded', harness: 'antigravity', state: 'working' })
+    putRecord(w, 3, { name: 'acp-ended', harness: 'some-agent', state: 'done' })
     const id = '2'.padStart(32, '0')
     const nonce = 'c'.repeat(32)
     const sends: any[] = []
@@ -6461,22 +6462,35 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await brigade($)
     await w.clock.settle()
     const m = await mountOn($, surface)
-    const box = `send-0-${id}`
+    const box = `send-0-${id}-0`
     expect(await m.find({ key: box })).toBeUndefined()
     await m.press({ key: `messages-0-${id}` })
     expect((await m.find({ key: box }))?.props.label).toBe('Your lead sees it too')
     const text = 'Keep the 36 px column.\nAnd the dial.'
     await m.input({ plugin: 'grimoire', key: box, text, kind: 'change' })
+    // What the owner types is the engine's field's alone: the mod draws none of it.
+    expect((await m.find({ key: box }))?.props.value).toBeUndefined()
     await m.input({ plugin: 'grimoire', key: box, text })
     expect(sends).toEqual([{ member: id, text, nonce, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, sendMessage(nonce, id, inputDigest(text))) }])
     expect(w.toasts.at(-1)).toBe('Sent to acp-carded: delivered')
-    expect((await m.find({ key: box }))?.props.value).toBe('')
+    // A taken send gives the box a new key, so its field starts empty.
+    const next = `send-0-${id}-1`
+    expect([await m.find({ key: box }), (await m.find({ key: next }))?.props.value]).toEqual([undefined, undefined])
     refuse = true
-    await m.input({ plugin: 'grimoire', key: box, text: 'again', kind: 'change' })
-    await m.input({ plugin: 'grimoire', key: box, text: 'again' })
-    expect([w.toasts.at(-1), (await m.find({ key: box }))?.props.value]).toEqual(['Refused: the inbox is full.', 'again'])
-    // The text is in no plugin state, where another tool of the session could read it.
-    expect(JSON.stringify(w.states).includes('36 px')).toBe(false)
+    await m.input({ plugin: 'grimoire', key: next, text: 'again', kind: 'change' })
+    await m.input({ plugin: 'grimoire', key: next, text: 'again' })
+    // A refused one keeps its key, so the engine's field keeps the text.
+    expect([w.toasts.at(-1), (await m.find({ key: next })) !== undefined]).toEqual(['Refused: the inbox is full.', true])
+    // Neither text is in plugin state or drawn in the tree, where other devices and tools could read it.
+    const drawn = `${await textOf(m)}${JSON.stringify(w.states)}`
+    expect([drawn.includes('36 px'), drawn.includes('again')]).toEqual([false, false])
+    // An ended member's messages have no box.
+    await m.press({ key: 'grp-finished' })
+    const ended = '3'.padStart(32, '0')
+    const endedKey = (await m.findAll({})).map((n: Drawn) => String(n.props.key ?? '')).find((k: string) => k.startsWith('messages-') && k.endsWith(ended))
+    expect(endedKey).toBeDefined()
+    await m.press({ key: endedKey as string })
+    expect((await m.findAll({})).some((n: Drawn) => String(n.props.key ?? '').startsWith('send-') && String(n.props.key).includes(ended))).toBe(false)
   })
 }
 

@@ -608,14 +608,14 @@ async function readOpened(id: string, $: EngineInterface) {
   // The service writes the file in place, so one caught half-written leaves what was read before.
   return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
 }
-// What the owner is writing to each member in the pane's box (GRIM-541), kept so a refused send leaves the text in the box,
-// and the members a send is under way to. Module memory only: no tool of the session reads them, and a reload drops them.
-const drafts = new Map<string, string>()
-const sending = new Set<string>()
-// The box's key: `place` keeps two cards' boxes apart, as the Messages button's does.
-/** The longest message a send takes, as the service's (brigade/service/members.ts MAX_READ). */
-const MAX_SEND = 20000
-const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/
+// The owner's box (GRIM-541). The mod never draws what the owner types: the engine's field holds it, so a refused send
+// leaves it there and no draft is in the tree that reaches other devices. A taken send moves the member's count on, which
+// gives the box a new key and so an empty field. Module memory only: no tool of the session reads it.
+const sent = new Map<string, number>()
+// One send at a time across the pane: the list's nonce holds until a send spends it, so two at once would share it.
+let isSending = false
+// The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
+const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
 // The quiet-member watch's times and the last poll's matched rows (brigade-panel
 // C13), in module memory only: a reload starts every window again.
 const watch = newWatch()
@@ -1763,18 +1763,21 @@ async function openSaid($: EngineInterface, said: Pick<ViewCard, 'title' | 'canO
 // One send per member at a time; the text stays in the box until the service takes it.
 async function sendOwner($: EngineInterface, id: string, text: string) {
   const name = oneLine(members.find(m => m.id === id)?.name ?? 'the member', 40)
-  if (text.trim() === '' || sending.has(id)) return
+  if (text.trim() === '' || isSending) return
   const key = paneKey
   if (key === undefined) return $.ui.toast(`Could not send to ${name}: this pane lost its key. Restart Claude to write from here.`)
-  sending.add(id)
+  isSending = true
   try {
-    const listed = await listTurn(() => askPane($, { waiting: true })).catch(() => undefined)
-    const nonce = typeof listed === 'string' ? waitsOf(listed)?.sendNonce : undefined
-    if (nonce === undefined) return $.ui.toast(typeof listed === 'object' ? listed.refused : `The Brigade service did not answer, so nothing went to ${name}.`)
-    const got = await askPane($, { send: { member: id, text, nonce, mac: signSend(key, nonce, id, text) } })
+    // The list and the send in one turn, so no other list lands between them.
+    const got = await listTurn(async () => {
+      const listed = await askPane($, { waiting: true }).catch(() => undefined)
+      const nonce = typeof listed === 'string' ? waitsOf(listed)?.sendNonce : undefined
+      if (nonce === undefined) return typeof listed === 'object' ? listed : { refused: `The Brigade service did not answer, so nothing went to ${name}.` }
+      return askPane($, { send: { member: id, text, nonce, mac: signSend(key, nonce, id, text) } })
+    })
     if (typeof got === 'object') return $.ui.toast(got.refused)
     if (got === undefined) return $.ui.toast(`The Brigade service did not answer, so ${name} may not have your message.`)
-    drafts.delete(id)
+    sent.set(id, ((sent.get(id) ?? 0) + 1) % 1000000)
     let said = ''
     try {
       const parsed = JSON.parse(got)
@@ -1783,7 +1786,7 @@ async function sendOwner($: EngineInterface, id: string, text: string) {
     $.ui.toast(`Sent to ${name}${said === '' ? '' : `: ${said}`}`)
     if (openedMember?.id === id) openedMember = await readOpened(id, $)
   } finally {
-    sending.delete(id)
+    isSending = false
     await redraw($)
   }
 }
@@ -5172,16 +5175,11 @@ export const register: Register = on => {
   })
 
 
-  // The owner's box under a member's messages (GRIM-541): each change is kept, and Enter sends.
+  // The owner's box under a member's messages (GRIM-541): a change is the engine's alone, and Enter sends.
   on('ui.input', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
     const id = SEND_KEY.exec(e.element)?.[1]
     if (id === undefined) return next(e)
-    if (e.kind === 'change') {
-      if (e.value === '') drafts.delete(id)
-      else drafts.set(id, e.value.slice(0, MAX_SEND))
-      return { element: e.element, value: e.value }
-    }
-    await sendOwner($, id, e.value)
+    if (e.kind === 'submit') await sendOwner($, id, e.value)
     return { element: e.element, value: e.value }
   })
 
@@ -5581,12 +5579,11 @@ export const register: Register = on => {
           {/* The owner's box (GRIM-541): Enter sends, Shift+Enter makes a new line, Esc gives the keys back to the prompt. */}
           {opened !== undefined && member.isLive && (
             <Input
-              key={`send-${place}-${member.id}`}
+              key={`send-${place}-${member.id}-${sent.get(member.id) ?? 0}`}
               rows={3}
               label="Your lead sees it too"
               placeholder={`Write to ${oneLine(member.name, 40)}`}
-              submitLabel={sending.has(member.id) ? 'sending' : 'send'}
-              value={drafts.get(member.id) ?? ''}
+              submitLabel={isSending ? 'sending' : 'send'}
               onSubmit={noop}
             />
           )}

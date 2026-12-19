@@ -62,7 +62,8 @@ type Held = {
   isRenewTried?: boolean
   isContested?: boolean
   renewNonce?: string
-  /** The one nonce the owner's next send from the pane signs (GRIM-541), fresh at each list and spent by any try. */
+  /** The one nonce the owner's next send from the pane signs (GRIM-541): a list gives one when there is none, and a send whose
+   *  signature holds spends it. */
   sendNonce?: string
   /** The SHA-256 of the last report kept. */
   reported?: string
@@ -178,10 +179,11 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     const { member, text, nonce, mac } = given
     if (typeof member !== 'string' || typeof text !== 'string' || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
     const meant = own.sendNonce
-    // A send's nonce counts once, whatever comes of it; the next list gives a fresh one.
-    own.sendNonce = undefined
     if (meant === undefined || meant !== nonce) return { refused: PANE_KEY_REFUSALS.nonce }
+    // As a view's nonce: it goes once a signed send uses it, and not on a wrong signature, so a caller with no key,
+    // which can read the list, cannot spend the pane's nonce. One under a 256-bit key is not guessed.
     if (!holds(own.key, sendMessage(nonce, member, digestOf(text)), mac)) return { refused: PANE_KEY_REFUSALS.send }
+    own.sendNonce = undefined
     if (!members.of(who.connection).some(({ id }) => id === member)) return { refused: REFUSALS.member }
     return members.call('send', who, { member, message: text, surface: 'pane' }, signal, meta, 'owner')
   }

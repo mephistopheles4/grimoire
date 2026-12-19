@@ -537,6 +537,8 @@ test("GRIM-541: the owner's send from the pane, signed over the list's nonce, th
   events.state('idle');
   assert.equal((await one.pane({ send: { member: id, text, nonce, mac: sendMac(key, nonce, id, text) } })).said, 'delivered');
   assert.deepEqual([sent.at(-1), lines.at(-1)], [text, FIRST_LINES.owner]);
+  const kept = JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.at(-1);
+  assert.deepEqual([kept.text, kept.from, kept.surface], [text, 'owner', 'pane']);
   assert.equal(await one.pane({ send: { member: id, text, nonce, mac: sendMac(key, nonce, id, text) } }), refused(PANE_KEY_REFUSALS.nonce), 'a used nonce');
 });
 
@@ -554,18 +556,17 @@ test("GRIM-541: a send with no key, another key, another text or member than sig
   const nonce = async (who = one) => (await who.pane({ waiting: true })).sendNonce;
   const send = async (fields, who = one) => who.pane({ send: { member: id, text: 'hi', ...fields } });
   assert.equal(await keyless.pane({ waiting: true }).then(l => l.sendNonce), undefined, 'no nonce without the key');
-  let n = await nonce();
+  const n = await nonce();
   assert.equal(await send({ nonce: n, mac: sendMac(key, n, id, 'hi') }, keyless), refused(PANE_KEY_REFUSALS.noKey));
   assert.equal(await send({ nonce: n, mac: sendMac(otherKey, n, id, 'hi') }), refused(PANE_KEY_REFUSALS.send), 'another key');
-  n = await nonce();
   assert.equal(await send({ nonce: n, mac: sendMac(key, n, id, 'bye') }), refused(PANE_KEY_REFUSALS.send), 'another text');
-  n = await nonce();
   assert.equal(await send({ nonce: n, member: theirs, mac: sendMac(key, n, id, 'hi') }), refused(PANE_KEY_REFUSALS.send), 'another member');
-  n = await nonce();
-  assert.equal(await send({ nonce: n, member: theirs, mac: sendMac(key, n, theirs, 'hi') }), refused(REFUSALS.member), "another lead's member");
   assert.equal(await send({ nonce: 'e'.repeat(32), mac: sendMac(key, 'e'.repeat(32), id, 'hi') }), refused(PANE_KEY_REFUSALS.nonce));
-  n = await nonce();
   // No proof of the mod, as a lead's model could send it.
   assert.equal(await one.pane({ send: { member: id, text: 'hi', nonce: n, mac: sendMac(key, n, id, 'hi') } }, null), refused(REFUSALS.config));
+  // None of those spent the pane's nonce: a send the key signed still holds it, and spends it, here on another lead's member.
+  assert.equal(await nonce(), n);
+  assert.equal(await send({ nonce: n, member: theirs, mac: sendMac(key, n, theirs, 'hi') }), refused(REFUSALS.member), "another lead's member");
+  assert.equal(await send({ nonce: n, mac: sendMac(key, n, id, 'hi') }), refused(PANE_KEY_REFUSALS.nonce), 'spent by the signed send');
   assert.deepEqual([harness.members.get('worker').sent, harness.members.get('other').sent], [[], []]);
 });
