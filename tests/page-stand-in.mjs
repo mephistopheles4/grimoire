@@ -85,7 +85,8 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   const page = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
   const window = {
     parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
-    matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
+    // A width query reads `innerWidth`, which `resize` sets; any other query is false.
+    matchMedia: query => ({ get matches() { const least = /min-width: (\d+)px/.exec(query); return least !== null && window.innerWidth >= Number(least[1]); } }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
     // URL is the browser's own WHATWG parser; the panel's link check reads an address with it (brigade-panel C29).
     ResizeObserver: class { observe() {} }, innerHeight: 500, innerWidth: 800, TextEncoder, URL, getComputedStyle: () => ({ lineHeight: '19px' }),
     setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
@@ -194,7 +195,17 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     for (const act of listeners.get('visibilitychange')) act();
     await settle();
   };
+  /** A key pressed where the focus is, as the page's own key listener hears it. */
+  const keyDown = async (key, more = {}) => {
+    for (const act of listeners.get('keydown') ?? []) act({ key, target: page.activeElement, repeat: false, preventDefault() {}, ...more });
+    await settle();
+  };
+  const resize = async width => {
+    window.innerWidth = width;
+    for (const act of listeners.get('resize') ?? []) act();
+    await settle();
+  };
   const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
   const callsOf = tool => app.calls.filter(call => call.tool === tool);
-  return { app, page, root, passed, seen, find, press, type, turnTo, isOff, callsOf };
+  return { app, page, root, passed, seen, find, press, type, turnTo, resize, keyDown, isOff, callsOf };
 }

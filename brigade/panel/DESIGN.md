@@ -84,6 +84,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
   - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
   - [What it wrote](#what-it-wrote)
+  - [A member's chat](#a-members-chat)
 - [Do's and Don'ts](#dos-and-donts)
 - [What the data cannot show](#what-the-data-cannot-show)
 - [Where the safety rules are](#where-the-safety-rules-are)
@@ -176,6 +177,8 @@ F8. When something opens inside a row (a question, details, a confirmation), the
 The owner wants to open this panel in a browser after this stack. Nothing for that is built now. The same parts and the same order in the page serve both, and only the style sheet differs. A wide side pane gets these layouts too.
 
 W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. If the owner was on Sessions when the page grew, the right column shows Decisions.
+
+W1a. **A member's chat from 900 px:** Sessions stays at the left, and the chat takes the rest of the page at the right, in place of Decisions and Pull requests: 5 to 6 below 1300 px, 5 to 10 from there. It stands still while the list scrolls. A tab press or Close ends the chat.
 
 W2. **From 1300 px:** three columns, Sessions, Decisions, Pull requests, in widths of 5 to 6 to 4. The tabs go away, and each column has its title. The page is at most 1680 px wide, in the middle.
 
@@ -515,7 +518,25 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row ends with what the session wrote**, under its buttons, when it has a member: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. A live member with no message has `It has written nothing yet.` One that ended with none has `No messages are kept of it.` Under the last message, where older text went, stands `Older text is no longer kept.` After a failed call with nothing to show: `The messages can't be read now. The panel keeps trying.`
+C17. **An opened row ends with its buttons.** Its **Chat** button, after the quick action and before the member's acts, opens the member's chat, which [A member's chat](#a-members-chat) describes.
+
+### A member's chat
+
+The owner approved mock-up v8 (GRIM-538, boards "C refined"). The chat is where the owner reads a member's whole conversation and writes to it.
+
+M1. **Below 900 px the chat takes the pane** in place of the tabs and the list. At its top, `All sessions` goes back to the list, and so does Esc. Under it one line holds the member's name, its state words and **Stop**, whose question stands under that line as a card's does.
+
+M2. **From 900 px** it is the right-hand column (W1a). The row whose chat is open has a full outline in the owner's blue. A press on another row switches the chat to it. Esc puts the focus back on the row, and **Close** ends the chat.
+
+M3. **The conversation runs oldest first**, each message with its time in small soft type over its whole text, at most 68 characters wide. The text is drawn as text: no link, no Markdown, and none of it in a button. Where older text went, at the top, stands `Older text is no longer kept.` A blue rule reading `N new` stands before the first message this page had not drawn; the page keeps that in its own memory, so a fresh page shows no rule. A live member with no message has `It has written nothing yet.`, one that ended with none has, `No messages are kept of it.`, and a failed read with nothing to show has `The messages can't be read now. The panel keeps trying.`
+
+M4. **What the owner wrote** sits on the raised fill, headed `You · <age> · <delivery>`. The delivery reads `delivered`, `read at its next step`, `held until it is idle`, `held while it is paused`, or `not delivered: the service restarted`. Once the lead took its copy the heading adds an eye and `lead saw it`; when no live lead had a copy, `lead has not seen it`. The page asks again every 2.5 seconds while one of these can still change.
+
+M5. **The box** stands under the conversation in an app's panel, labelled `To <name>. Your lead sees it too.` Enter sends, and Shift+Enter makes a new line. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it. The draft, the open chat and the marks of M3 live in the page's memory alone, and no lead tool reads them.
+
+M6. **No box** for a member that has ended: its conversation stays. The browser page has no box either (GRIM-538 R1); it says `A browser page cannot write to <name>. Write to it from the Brigade panel in Claude Desktop, the Codex app or Antigravity.`
+
+M7. **A permission the member waits on** stands above the conversation, the same block and the same presses as in **Waiting on you**.
 
 ## Do's and Don'ts
 
@@ -557,7 +578,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 
 | Rule | Here |
 | --- | --- |
-| Text stays text, links are rebuilt | P8, C3, C7, C17, G2, Do's and Don'ts |
+| Text stays text, links are rebuilt | P8, C3, C7, M3, G2, Do's and Don'ts |
 | No `<form>` | X1, Do's and Don'ts |
 | Patching keeps typing, focus and scroll | X5 |
 | 500 ms delay, and no Allow for an input not kept whole | P3, P7 |

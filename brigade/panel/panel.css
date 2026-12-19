@@ -203,12 +203,21 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .figure dt { display: flex; align-items: center; gap: 6px; width: 74px; }
 .figure .icon { width: 14px; height: 14px; }
 
-/* What a member wrote */
-.messages { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); }
-.messages li { margin-top: 8px; }
-.messages li + li { margin-top: 12px; }
-.messages .written { max-width: 68ch; white-space: pre-wrap; tab-size: 4; }
-.messages > .text-button, .messages > .small { margin-top: 8px; }
+/* A member's chat (DESIGN.md, "A member's chat") */
+.chat { padding-top: 12px; }
+.chat-head { margin-bottom: 12px; }
+.chat-head > .row { margin-top: 6px; } .chat-head h3 { font-size: 15px; font-weight: 600; }
+.back .icon { width: 14px; height: 14px; margin-right: 2px; }
+.chat .rows { margin-bottom: 12px; }
+.conversation ul { display: flex; flex-direction: column; gap: 12px; }
+.conversation .written { max-width: 68ch; white-space: pre-wrap; tab-size: 4; }
+.conversation .mine { padding: 8px 10px; border-radius: var(--r); background: var(--raised); }
+.saw { display: inline-flex; align-items: center; gap: 3px; } .saw .icon { width: 13px; height: 13px; }
+.new-rule { display: flex; align-items: center; gap: 8px; color: var(--you); }
+.new-rule::before, .new-rule::after { content: ''; flex: 1; border-top: 1px solid var(--you-line); }
+.chat-box { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chat-box textarea[aria-disabled='true'] { opacity: .6; }
+.card.chatted { outline: 2px solid var(--you-line); outline-offset: 2px; border-radius: var(--r); }
 
 /* A permission request */
 .rows > li.request, .rows > li.request:first-child { margin-bottom: 10px; padding: 12px; border: 1px solid var(--you-line); border-radius: var(--r); background: var(--you-bg); }
@@ -315,8 +324,10 @@ header > .note { margin: 0; padding: 6px var(--side); }
   .autonomy { display: grid; grid-template-columns: auto 330px 1fr; gap: 4px 16px; align-items: center; padding-block: 10px; }
   .autonomy > .row, .says { margin: 0; }
   .goal-box, .autonomy > .note { grid-column: 2 / 4; max-width: 640px; margin-top: 4px; }
+  .views.with-chat .chat-view { position: sticky; top: var(--head); max-height: calc(100vh - var(--head) - var(--foot)); overflow-y: auto; }
 }
 @media (min-width: 1300px) {
   .views { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) minmax(0, 4fr); width: 100%; max-width: 1680px; margin: 0 auto; }
+  .views.with-chat { grid-template-columns: minmax(0, 5fr) minmax(0, 10fr); }
   .view-title { position: static; width: auto; height: auto; clip-path: none; padding-top: 16px; font-size: 17px; font-weight: 600; line-height: 24px; }
 }
