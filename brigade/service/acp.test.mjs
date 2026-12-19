@@ -808,7 +808,7 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   plan({ stderr: SECRET, errors: { initialize: error } });
   answers.push(await run(lead, { name: 'never' }));
   plan({ stderr: SECRET, helper: true });
-  for (const name of ['breaks', 'dies', 'leaves', 'nests']) {
+  for (const name of ['breaks', 'dies', 'leaves']) {
     answers.push(await run(lead, { name }));
     await becomes('idle', name);
   }
@@ -817,8 +817,6 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   await lead.call('send', { member: 'breaks', message: `error ${SECRET}` });
   await lead.call('send', { member: 'dies', message: 'exit 3' });
   await lead.call('send', { member: 'leaves', message: 'idleExit' });
-  await lead.call('send', { member: 'nests', message: 'nest' });
-  await becomes('failed', 'nests');
   await becomes('failed', 'breaks');
   await becomes('failed', 'dies');
   await becomes('done', 'leaves');
@@ -826,7 +824,7 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
 
   assert.equal(answers[0], 'Refused: the harness did not start it.');
   assert.deepEqual(['never', 'breaks', 'dies'].map(name => recordOf(name).reason), ['start', 'turn', 'ended']);
-  for (const name of ['breaks', 'dies', 'leaves', 'nests']) assert.equal(isLocked(name), false, name);
+  for (const name of ['breaks', 'dies', 'leaves']) assert.equal(isLocked(name), false, name);
   // Windows has no process group, so there a helper outlives an agent that ended by itself.
   const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
   await waitFor('every agent and helper has ended', () => !pids.some(isRunning));
@@ -840,7 +838,7 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   }
 });
 
-test('GRIM-519: an agent that writes a line over the limit is ended, and the service runs on', LIMIT, async () => {
+test('GRIM-519: an agent that writes a line over the limit is ended, and the service runs on, past a 20,000-deep request too', LIMIT, async () => {
   await serve(new Map([['fake', acpAdapter(command(), { maxLine: 64 * 1024 })]]));
   const lead = await connect(at, { folder });
   plan({});
@@ -849,6 +847,10 @@ test('GRIM-519: an agent that writes a line over the limit is ended, and the ser
   await lead.call('send', { member: 'long', message: `long ${128 * 1024}` });
   await becomes('failed', 'long');
   assert.equal(recordOf('long').reason, 'ended');
+  // Deep enough to overflow the stack where JSON.stringify recurses, as Node 24's does.
+  await run(lead, { name: 'nests' });
+  await becomes('idle', 'nests');
+  await lead.call('send', { member: 'nests', message: 'nest' });
   // The service runs on: another member starts and goes idle.
   await run(lead, { name: 'after' });
   await becomes('idle', 'after');

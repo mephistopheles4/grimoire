@@ -28,7 +28,7 @@ import type { npmCi } from './npm.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
-import type { AcpHandlerContext, AcpModule } from './mcp-types.ts'
+import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
 import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
@@ -1070,7 +1070,7 @@ function codeToolRule(kind: Own['allowsCodeTools']): CodeToolRule {
 }
 
 /**
- * The agent's error answer, as it gave it. An answer the SDK could not take as JSON-RPC, such as one whose code is no
+ * Gap: the agent's error answer, as it gave it. An answer the SDK could not take as JSON-RPC, such as one whose code is no
  * number, comes as the SDK's own invalid request with that answer as its data: its own error is read from there.
  */
 function agentError({ code, message, data }: { code: number; message: string; data?: unknown }): AgentError {
@@ -1085,14 +1085,6 @@ const CANCELLED = { outcome: { outcome: 'cancelled' } }
 const selected = (optionId: unknown) => ({ outcome: { outcome: 'selected', optionId } })
 /** The SDK's code for a request its sender withdrew with `$/cancel_request`. */
 const REQUEST_CANCELLED = -32800
-/**
- * How the SDK's answer begins to a JSON object it could not take as a message at all, such as one nested too deep to
- * check: an invalid request with no id to answer, and the object as its data. A batch or a bare value is read past.
- */
-const UNTAKEN = /^\{"jsonrpc":"2\.0","id":null,"error":\{"code":-32600,"message":"Invalid request","data":\{/
-/** How many bytes of a written chunk are read to match `UNTAKEN`. */
-const UNTAKEN_HEAD = 128
-const decoder = new TextDecoder()
 
 function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, allows: CodeToolRule = () => false): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
@@ -1103,58 +1095,25 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   let isGap = false
   let hasSaid = false
 
-  // An agent that writes what cannot be read, or what its handling cannot take, is ended, so that it does not end the service.
-  let isBroken = false
-  const broken = () => {
-    if (!isBroken) void killTree(child.pid as number)
-    isBroken = true
-  }
-
-  // What a program that has ended can no longer read is dropped: its end is the news, not the write.
+  // Gap: a write to a program whose input has closed must not close the connection, which would stop the SDK reading
+  // what the program wrote last. Its end is the news, not the write.
   stdin.on('error', () => {})
-  const output = new WritableStream<Uint8Array>({
-    write(chunk) {
-      // The SDK's own answer to a message it could not take as JSON-RPC at all, such as one nested too deep to check.
-      // A line that is no JSON gets its -32700 and is read past.
-      if (UNTAKEN.test(decoder.decode(chunk.subarray(0, UNTAKEN_HEAD)))) broken()
-      stdin.write(chunk)
-    },
-  })
+  const output = new WritableStream<Uint8Array>({ write: chunk => void stdin.write(chunk) })
   const input = Readable.toWeb(stdout) as ReadableStream<Uint8Array>
-  const guarded =
-    <T>(handle: (context: AcpHandlerContext) => T) =>
-    (context: AcpHandlerContext): T | undefined => {
-      if (isBroken) return undefined
-      try {
-        return handle(context)
-      } catch (problem) {
-        broken()
-        throw problem
-      }
-    }
 
   const app = sdk
     .client({ name: SERVER_NAME })
-    .onNotification(
-      'session/update',
-      guarded(({ params }) => {
-        if (!agent.isLoading) update(object(params))
-      }),
-    )
+    .onNotification('session/update', ({ params }) => {
+      if (!agent.isLoading) update(object(params))
+    })
     // Nobody asked for what a replay would ask.
-    .onRequest(
-      'session/request_permission',
-      guarded(({ params, signal }) => (agent.isLoading ? CANCELLED : permission(object(params), signal))),
-    )
-    .onNotification(
-      '*',
-      guarded(({ method, params }) => {
-        if (method !== '_claude/sdkMessage') return
-        const { sessionId, message: told } = object(params)
-        const { subtype, state } = object(told)
-        if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
-      }),
-    )
+    .onRequest('session/request_permission', ({ params, signal }) => (agent.isLoading ? CANCELLED : permission(object(params), signal)))
+    .onNotification('*', ({ method, params }) => {
+      if (method !== '_claude/sdkMessage') return
+      const { sessionId, message: told } = object(params)
+      const { subtype, state } = object(told)
+      if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
+    })
   const connection = app.connect(sdk.ndJsonStream(output, input, { maxMessageBytes: maxLine }))
 
   const agent: Agent = {
@@ -1178,20 +1137,21 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     drained: Promise.race([Promise.all([connection.closed, new Promise(resolve => stderr.on('close', resolve))]), ended.then(() => sleep(1000, undefined, { ref: false }))]),
   }
 
+  // Gap: the SDK sees the program's end only as the end of its output, which a program it left behind may hold open.
   // What is still open once the program has ended is never answered.
   void ended.then(async how => {
     await agent.drained
     connection.close(how)
   })
 
-  // The connection closes before the agent's output does, or before its program ends, only when the SDK gave up on it:
-  // a line over the limit, or an answer it could not write, as to an object nested too deep to write back on Node 24.
-  // Its output is no longer read then, so the agent is ended.
+  // Gap: the SDK owns the connection, not the program. It closes the connection before the agent's output ends, or
+  // before its program does, only when it gave up on it, as on a line over the limit: the agent is ended then, since
+  // nothing reads it any more.
   let isOver = false
   stdout.once('end', () => (isOver = true))
   void ended.then(() => (isOver = true))
   void connection.closed.then(() => {
-    if (!isOver) broken()
+    if (!isOver) void killTree(child.pid as number)
   })
 
   function update({ sessionId, update: given }: Message): void {
