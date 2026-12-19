@@ -12,6 +12,7 @@ import type * as SdkTypes from '@modelcontextprotocol/sdk/dist/esm/types.js'
 import type * as Acp from '@agentclientprotocol/sdk'
 import type * as Rpc from 'vscode-jsonrpc/lib/node/main'
 import type { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/dist/esm/validation/ajv-provider.js'
+import type * as SmolToml from 'smol-toml'
 
 export type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/dist/esm/shared/transport.js'
 
@@ -107,10 +108,8 @@ export type AcpModule = Pick<typeof Acp, 'client' | 'ndJsonStream' | 'RequestErr
 /** What lsp.ts takes from vscode-jsonrpc, with the types the package ships. */
 export type JsonRpcModule = Pick<typeof Rpc, 'createMessageConnection' | 'StreamMessageReader' | 'StreamMessageWriter' | 'ResponseError' | 'ErrorCodes'>
 
-/** `smol-toml`: TOML text to plain values. It throws on text that is not TOML. */
-export type TomlModule = {
-  parse(text: string): Record<string, unknown>
-}
+/** `smol-toml`'s `parse`: TOML text to plain values. It throws on text that is not TOML. */
+export type TomlModule = Pick<typeof SmolToml, 'parse'>
 
 export type BrigadeDeps = {
   dir: string

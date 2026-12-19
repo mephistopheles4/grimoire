@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { samePath } from '../start.ts'
 import { localPath } from './local-files.ts'
 import { codexHome, PLATFORM } from './ports.ts'
+import type { TomlModule } from './mcp-types.ts'
 
 /** The folders the owner trusted in Antigravity's terminal, or undefined when the list can't be read. */
 export function trustedWorkspaces(home: string): string[] | undefined {
@@ -50,14 +51,11 @@ function pathsOf(address: unknown): string[] {
   }
 }
 
-/** Reads TOML text: `smol-toml`'s `parse`, from the pinned packages (./deps.ts). */
-export type TomlParse = (text: string) => Record<string, unknown>
-
 /** The parser for Codex's settings, given once the pinned packages are loaded. Until then no Codex file is read. */
-let parseToml: TomlParse | undefined
+let parseToml: TomlModule['parse'] | undefined
 
 /** Gives the parser that Codex's settings are read with. The service calls it once its pinned packages are loaded. */
-export function useToml(parse: TomlParse): void {
+export function useToml(parse: TomlModule['parse']): void {
   parseToml = parse
 }
 
