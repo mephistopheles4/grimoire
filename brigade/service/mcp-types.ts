@@ -1,9 +1,10 @@
 // Structural TypeScript interfaces for the Brigade service's pinned runtime packages
 // (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws). Pure types only.
-// Schema & export parity is checked in ./deps.test.mjs. @agentclientprotocol/sdk's are
-// the types it ships, which `node scripts/typecheck.mjs --deps` reads (GRIM-519).
+// Schema & export parity is checked in ./deps.test.mjs. @agentclientprotocol/sdk's and
+// vscode-jsonrpc's are the types they ship, which `node scripts/typecheck.mjs --deps` reads (GRIM-519).
 
 import type * as Acp from '@agentclientprotocol/sdk'
+import type * as Rpc from 'vscode-jsonrpc/lib/node/main'
 
 export type JsonRpcId = string | number | null
 
@@ -200,37 +201,8 @@ export type WsModule = {
 /** The parts of the pinned `@agentclientprotocol/sdk` the service uses, with the types the package ships. */
 export type AcpModule = Pick<typeof Acp, 'client' | 'ndJsonStream' | 'RequestError'>
 
-/** A disposable that `vscode-jsonrpc`'s events hand back. */
-export type JsonRpcDisposable = { dispose(): void }
-
-/** The reader of messages with a length header, on a byte stream. */
-export type JsonRpcReader = {
-  onError(listener: (error: Error) => void): JsonRpcDisposable
-}
-
-export type JsonRpcWriter = object
-
-/** What `vscode-jsonrpc` reads from and writes to. */
-export type JsonRpcConnection = {
-  /** A handler for one method, or with no method a handler for every request no other handler takes. */
-  onRequest(method: string, handler: (params: unknown) => unknown): JsonRpcDisposable
-  onRequest(handler: (method: string, params: unknown) => unknown): JsonRpcDisposable
-  sendRequest(method: string, params: object): Promise<unknown>
-  sendNotification(method: string, params: object): Promise<void>
-  listen(): void
-  dispose(): void
-}
-
-export type JsonRpcResponseError = Error & { code: number; data?: unknown }
-
-export type JsonRpcModule = {
-  createMessageConnection(reader: JsonRpcReader, writer: JsonRpcWriter): JsonRpcConnection
-  StreamMessageReader: new (readable: NodeJS.ReadableStream) => JsonRpcReader
-  StreamMessageWriter: new (writable: NodeJS.WritableStream) => JsonRpcWriter
-  ResponseError: abstract new (...args: never[]) => JsonRpcResponseError
-  /** The codes `vscode-jsonrpc` gives an answer that never came, as when a message could not be written. */
-  ErrorCodes: { MessageWriteError: number }
-}
+/** What lsp.ts takes from vscode-jsonrpc, with the types the package ships. */
+export type JsonRpcModule = Pick<typeof Rpc, 'createMessageConnection' | 'StreamMessageReader' | 'StreamMessageWriter' | 'ResponseError' | 'ErrorCodes'>
 
 export type BrigadeDeps = {
   dir: string
