@@ -957,8 +957,12 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   // The same shim, which starts again at its next try and not after five seconds (GRIM-532). Each copy's service starts once:
   // the shim's later tries, while its own comes up, start no second one.
   const shimAt = JSON.stringify(pathToFileURL(join(older, 'brigade', 'service', 'shim.ts')).href);
-  const patient = `import { launch, runShim } from ${shimAt}; const started = new Set(); await runShim({ startAgainMs: 0, launch: (place, main) => started.has(main) || (started.add(main), launch(place, main)) }); process.exit(0);`;
+  // It writes the services it started, in order, for the test to read.
+  const order = join(at, 'started.json');
+  const patient = `import { writeFileSync } from 'node:fs'; import { launch, runShim } from ${shimAt}; const started = new Set(); await runShim({ startAgainMs: 0, launch: (place, main) => started.has(main) || (started.add(main), writeFileSync(${JSON.stringify(order)}, JSON.stringify([...started])), launch(place, main)) }); process.exit(0);`;
   assert.equal(await served(older, ['--input-type=module', '-e', patient]), '0.0.1');
+  const main = root => realpathSync(join(root, 'brigade', 'service', 'main.ts'));
+  assert.deepEqual(JSON.parse(readFileSync(order, 'utf8')).map(started => realpathSync(started)), [main(newest), main(older)], 'the newest copy\'s service first, then its own');
 });
 
 test('GRIM-227: the newest installed copy is found in each app\'s own place, and a folder that holds no whole copy counts for none', t => {

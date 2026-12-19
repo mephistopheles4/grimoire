@@ -744,6 +744,9 @@ test('T18: a reply that ends on its own is not an interruption, and the turn aft
 });
 
 // Claim 5 of the skill: no wait before listening is worked out from the length of a line.
+/** The fake engine's tail (300 ms) and one idle look (50 ms) more. */
+const PAST_TAIL_MS = 350;
+
 test('claim 5: the listener hears the turn that follows a line as soon as it ends, and is idle, whatever the line\'s length', async t => {
   // The reply's tail runs on the test's clock, moved on at each look, and not on the real one (GRIM-532).
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
@@ -761,7 +764,10 @@ test('claim 5: the listener hears the turn that follows a line as soon as it end
     await asked(r.home, 2);
     assert.deepEqual(order, [], 'nothing is over while it plays');
     r.player.plays[0].end();
-    assert.equal(await passing(t.mock, idle, 'the listener is idle', 50), 'idle\n');
+    // The same move of the clock for each line: a tail that grew with the line would not be over by then.
+    await quiet(r);
+    t.mock.timers.tick(PAST_TAIL_MS);
+    assert.equal(await comes(idle, 'the listener is idle once the tail is over'), 'idle\n');
     r.push(1000, 12);
     r.push(3163, 15);
     r.push(1000, 15);
