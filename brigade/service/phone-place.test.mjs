@@ -25,13 +25,13 @@ import { connect } from './stand-in.mjs';
 import { comes, passing, shortTmp, until } from './wait.mjs';
 import { loadBrigadeDeps } from './deps.ts';
 
-/** The folder of the pinned packages: the phone page's QR code comes from there. */
-const DEPS = (await loadBrigadeDeps()).dir;
 
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gpp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const opened = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));
+/** The folder of the pinned packages: the phone page's QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 const ROUTER = '192.0.2.1';
 const MAC = '0a:1b:2c:3d:4e:5f';

@@ -19,11 +19,11 @@ import { once } from 'node:events';
 import { comes } from './wait.mjs';
 
 const ADDRESS = '127.0.0.1';
-/** The folder of the pinned packages, where @peculiar/x509 is. */
-const DEPS = (await loadBrigadeDeps()).dir;
 const HOUR = 3600 * 1000;
 const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gx-')));
 after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+/** The folder of the pinned packages, where @peculiar/x509 is. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 
 /** One DER element at `at`: its tag, and where its contents start and end. */
