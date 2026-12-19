@@ -178,9 +178,9 @@ The owner wants to open this panel in a browser after this stack. Nothing for th
 
 W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. If the owner was on Sessions when the page grew, the right column shows Decisions.
 
-W2. **From 1300 px:** three columns, Sessions, Decisions, Pull requests, in widths of 5 to 6 to 4. The tabs go away, and each column has its title. The page is at most 1680 px wide, in the middle.
-
 W1a. **A member's chat from 900 px:** Sessions stays at the left, and the chat takes the rest of the page at the right, in place of Decisions and Pull requests: 5 to 6 below 1300 px, 5 to 10 from there. It stands still while the list scrolls. A tab press or Close ends the chat.
+
+W2. **From 1300 px:** three columns, Sessions, Decisions, Pull requests, in widths of 5 to 6 to 4. The tabs go away, and each column has its title. The page is at most 1680 px wide, in the middle.
 
 W3. The foot runs across the page in one row: the label, the control at 330 px, and the explanation. The goal box opens under the control and is at most 640 px wide. The plans stand at the left, and the opened ones beside each other, 336 px wide.
 
@@ -518,7 +518,7 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row has no messages.** Its **Chat** button, after the quick action and before the member's acts, opens the member's chat, which [A member's chat](#a-members-chat) describes.
+C17. **An opened row ends with its buttons.** Its **Chat** button, after the quick action and before the member's acts, opens the member's chat, which [A member's chat](#a-members-chat) describes.
 
 ### A member's chat
 
@@ -528,11 +528,11 @@ M1. **Below 900 px the chat takes the pane** in place of the tabs and the list. 
 
 M2. **From 900 px** it is the right-hand column (W1a). The row whose chat is open has a full outline in the owner's blue. A press on another row switches the chat to it. Esc puts the focus back on the row, and **Close** ends the chat.
 
-M3. **The conversation runs oldest first**, each message with its time in small soft type over its whole text, at most 68 characters wide. The text is drawn as text: no link, no Markdown, and none of it in a button. Where older text went, at the top, stands `Older text is no longer kept.` A blue rule reading `N new` stands before the first message this page had not drawn; the page keeps that in its own memory, so a fresh page shows no rule. The words for no message and for a failed read are C17's old ones: `It has written nothing yet.`, `No messages are kept of it.` and `The messages can't be read now. The panel keeps trying.`
+M3. **The conversation runs oldest first**, each message with its time in small soft type over its whole text, at most 68 characters wide. The text is drawn as text: no link, no Markdown, and none of it in a button. Where older text went, at the top, stands `Older text is no longer kept.` A blue rule reading `N new` stands before the first message this page had not drawn; the page keeps that in its own memory, so a fresh page shows no rule. A live member with no message has `It has written nothing yet.`, one that ended with none has, `No messages are kept of it.`, and a failed read with nothing to show has `The messages can't be read now. The panel keeps trying.`
 
 M4. **What the owner wrote** sits on the raised fill, headed `You · <age> · <delivery>`. The delivery reads `delivered`, `read at its next step`, `held until it is idle`, `held while it is paused`, or `not delivered: the service restarted`. Once the lead took its copy the heading adds an eye and `lead saw it`; when no live lead had a copy, `lead has not seen it`. The page asks again every 2.5 seconds while one of these can still change.
 
-M5. **The box** stands under the conversation in an app's panel, labelled `To <name>. Your lead sees it too.` Enter sends, and Shift+Enter makes a new line. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it.
+M5. **The box** stands under the conversation in an app's panel, labelled `To <name>. Your lead sees it too.` Enter sends, and Shift+Enter makes a new line. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it. The draft, the open chat and the marks of M3 live in the page's memory alone, and no lead tool reads them.
 
 M6. **No box** for a member that has ended: its conversation stays. The browser page has no box either (GRIM-538 R1); it says `A browser page cannot write to <name>. Write to it from the Brigade panel in Claude Desktop, the Codex app or Antigravity.`
 

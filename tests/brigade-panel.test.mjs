@@ -1026,7 +1026,18 @@ test('GRIM-241: leading and trailing blank lines are trimmed and blank entries a
   assert.deepEqual([asked.at(-1), shownOf(opened.root)()], [{ member: member('tide-tables').id, from: 2 }, ['  First.', 'Second\n\nline.', 'Third.']]);
 });
 
-test('C119: from 900 px the list and the chat sit side by side, a row press switches the chat, and Esc goes back to the list', async () => {
+test('C118: a chat whose member leaves the list gives the pane back to the list', async () => {
+  const { kept, tools } = writer(wrote('Hello.'));
+  const opened = await openPage({ cards: [writes('tide-tables', kept), card('crane-hours')] }, { tools });
+  await chatWith(opened, 'tide-tables');
+  assert.doesNotMatch(opened.seen(), /crane-hours/);
+  opened.snapshot.cards = [card('crane-hours')];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /crane-hours/);
+  assert.equal(opened.root.querySelectorAll('.chat').length, 0);
+});
+
+test('C119: from 900 px the list and the chat sit side by side, a row press switches the chat, and Esc puts the focus on its row', async () => {
   const a = writer(wrote('From tide.'));
   const b = writer(wrote('From crane.'));
   const tools = { panel_member_messages: inputs => (inputs.member === member('crane-hours').id ? b : a).tools.panel_member_messages(inputs) };
@@ -1057,7 +1068,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   await chatWith(opened, 'tide-tables');
   assert.match(seen(), /To tide-tables\. Your lead sees it too\./);
   const box = () => page.getElementById('chat-box');
-  for (const name of ['spellcheck', 'autocomplete', 'autocorrect', 'writingsuggestions']) assert.ok(['false', 'off'].includes(box().getAttribute(name)), name);
+  for (const [name, value] of Object.entries({ spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false' })) assert.equal(box().getAttribute(name), value, name);
   assert.equal(box().getAttribute('maxlength'), '20000');
   assert.ok(isOff('chat-send'), 'nothing to send yet');
   await type('chat-box', 'Line one');
@@ -1073,7 +1084,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   assert.equal(await key(), true);
   assert.deepEqual(sent(), [{ member: member('tide-tables').id, text: 'Line one' }]);
   assert.ok(isOff('chat-send'));
-  assert.equal(box().getAttribute('aria-disabled'), 'true');
+  assert.deepEqual([box().getAttribute('aria-disabled'), box().getAttribute('readonly')], ['true', '']);
   assert.match(seen(), /Sending/);
   await key();
   assert.equal(sent().length, 1, 'a second Enter while the call runs sends nothing');
@@ -1103,6 +1114,11 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   kept.messages = [owner(1, { delivery: 'delivered', leadSaw: true }), ...kept.messages.slice(1)];
   await opened.passed(2500);
   assert.equal(heads()[0], 'delivered · lead saw it', 'the page asks again while a message can still change');
+  kept.messages = kept.messages.map(one => ({ ...one, delivery: one.delivery === 'lost' ? 'lost' : 'delivered', leadSaw: true }));
+  await opened.passed(2500);
+  const settled = opened.callsOf('panel_member_messages').length;
+  await opened.passed(10_000);
+  assert.equal(opened.callsOf('panel_member_messages').length, settled, 'and stops once none can');
 });
 
 test('C121: a member that has ended has no box, and its conversation stays', async () => {
@@ -1121,10 +1137,11 @@ test('C121: a permission the member waits on shows above the conversation, with 
   const one = writes('tide-tables', kept);
   const opened = await openPage({ cards: [one], requests: [request('npm test', { member: one.member.id })] }, { tools });
   await chatWith(opened, 'tide-tables');
-  const text = opened.root.querySelector('.chat').textContent;
+  const chat = opened.root.querySelector('.chat');
+  const text = chat.textContent;
+  assert.ok(text.indexOf('tide-tables asks for permission') >= 0);
   assert.ok(text.indexOf('tide-tables asks for permission') < text.indexOf('I need to run the tests.'));
-  assert.ok(opened.find('Allow once'));
-  assert.ok(opened.find('Deny'));
+  assert.deepEqual(chat.querySelectorAll('button').map(node => node.textContent).filter(word => ['Allow once', 'Deny'].includes(word)), ['Allow once', 'Deny']);
 });
 
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {

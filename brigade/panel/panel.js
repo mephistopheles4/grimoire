@@ -34,7 +34,8 @@
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(),
-    // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (S2).
+    // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
+    // They live in this page's memory alone: no lead tool reads them.
     chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
   });
 
@@ -1037,7 +1038,7 @@
     // The focus stays on whichever opener was pressed: the name or the chip.
     // A click handler hands in its event, so only a string names the opener.
     const open = opener => {
-      // With a chat open beside the list, another row's press switches the chat to it (S2, W1).
+      // With a chat open beside the list, another row's press switches the chat to it (W1a, M2).
       if (medium.matches && ui.chat !== undefined && member && ui.chat !== member.id) {
         openChatOf(member.id, false);
         ui.openCards.add(uid);
@@ -1051,7 +1052,7 @@
       leaves(look.group, uid, index, `Stopped ${title}.`);
     });
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
-    const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
+    const openInHarness = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
     // A failed row's sign dismisses it on one press, and shows a cross under the pointer or the focus.
@@ -1092,9 +1093,9 @@
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
-            // Chat opens the member's whole conversation (GRIM-538 S2). It is a view, so no act of the member's.
-            member && button('Chat', () => openChatOf(member.id), { key: 'talk', id: `talk-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
-            canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isWaiting(place) }),
+            // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's.
+            member && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
+            canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place) }),
             canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place) }),
             canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' }),
             canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index)))),
@@ -1129,7 +1130,7 @@
     paused: 'held while it is paused', lost: 'not delivered: the service restarted',
   };
 
-  /** Opens a member's chat. The messages drawn before mark where the new ones begin (S2, "N new"). */
+  /** Opens a member's chat. The messages drawn before mark where the new ones begin (M3). */
   function openChatOf(id, isFocused = true) {
     ui.chat = id;
     ui.chatFrom = ui.drawnUpTo.get(id);
@@ -1143,7 +1144,7 @@
     const uid = snap?.cards.find(({ member }) => member?.id === ui.chat)?.uid;
     ui.chat = undefined;
     ui.chatStop = false;
-    if (uid !== undefined) wanted = `talk-${uid}`;
+    if (uid !== undefined) wanted = `chat-open-${uid}`;
     render();
   }
 
@@ -1155,7 +1156,7 @@
     const text = ui.drafts.get(member.id) ?? '';
     if (text.trim() === '' || isWaiting(place)) return;
     void press(place, 'Sending', 'panel_send_member', { member: member.id, text }, () => {
-      ui.drafts.delete(member.id); // A refusal keeps the text in the box (S6).
+      ui.drafts.delete(member.id); // A refusal keeps the text in the box (M5).
       const its = ui.written.get(member.id);
       if (its) its.isDue = true;
       speak(`Sent to ${title}`);
@@ -1704,7 +1705,7 @@
 
   const VIEWS = { sessions: ['Sessions', sessions], decisions: ['Decisions', decisions], pulls: ['Pull requests', pulls] };
   const ORDER = Object.keys(VIEWS);
-  // With a member's chat open, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (S2, W1).
+  // With a member's chat open, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (W1a, M1).
   const isShown = id => (chatCard() && medium.matches ? id === 'sessions' : wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions'))));
 
   function go(view) {
@@ -1853,7 +1854,7 @@
         render();
       }
     } else if (chatCard() && !asked && ui.goal === undefined) {
-      // Esc leaves a narrow chat for the list, and on a wide page puts the focus back on the list (S2, W1).
+      // Esc leaves a narrow chat for the list, and on a wide page puts the focus back on its row (M1, M2).
       if (!medium.matches) closeChat();
       else {
         wanted = `card-${chatCard().uid}`;
