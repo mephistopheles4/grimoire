@@ -14781,6 +14781,8 @@ test('GRIM-523 C2 and C3: after a reload the panel opens in a browser with no wo
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
   expect(s.opens.at(-1)).toEqual({ open: { session: SID }, seat: SEAT })
   expect(keyAsksOf(w)).toBe(1)
+  // The seat key, as the pane's key in C5, is in no row, toast or tool answer.
+  expect(JSON.stringify([w.toasts, w.notes, (await readLevel($)).text]).includes(SEAT)).toBe(false)
 })
 
 // Each case: what changed on the connection, then the key asks and renewals the reload's start sends, and whether Show input opens.

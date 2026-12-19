@@ -3423,9 +3423,11 @@ async function contestKey($: EngineInterface) {
 // second one, which the service contests (brigade-service C30). The mod keeps its key, its renewal secret and its browser
 // seat in its session state too, `paneHold`, never with `lasts`, so no transcript holds them. A load's first key ask takes
 // them back, and keeps the key only once the connection's list shows it holds that key; else the key is gone, as after a
-// restart of the service. A copy with a `.git` at its root, a test copy, keeps them in its module alone, so code a model or
-// a branch can change never reads them. Each load writes its own id, `gen`, and a load whose id is no longer the one kept
-// asks, contests, listens and writes nothing more. Every read and write drops its errors: no text is made from the value.
+// restart of the service. A copy with a `.git` at its root, a test copy, keeps them in its module alone, so a session that
+// runs one never writes them. The check runs in the copy that reads: an edited installed copy can drop it, as it could take
+// a fresh key at the next start (threat model, code that runs). Each load writes its own id, `gen`, and a load whose id is
+// no longer the one kept asks, contests, listens and writes nothing more. Every read and write drops its errors: no text is
+// made from the value.
 
 const PANE_HOLD = { plugin: 'grimoire', key: 'paneHold' } as const
 type PaneHold = { v: 1; gen: string; key: string | null; renew: string | null; seat?: { key: string; sid: string } }
@@ -4429,7 +4431,8 @@ export const register: Register = on => {
     } catch {
       isOwn = false
     }
-    return isOwn ? next(e) : { isSet: false, version: 0 }
+    // A `state.set` hook answers as a call on `$` does, with a value or a deny. A denied restore reads back as no value.
+    return isOwn ? next(e) : { deny: 'paneHold is written by the grimoire mod alone, so this write did not land.\nNEXT: Leave paneHold to the mod: a reload takes it back by itself.' }
   })
 
   on('session.start', async ($, e, next) => {
