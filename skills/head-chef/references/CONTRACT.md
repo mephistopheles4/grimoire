@@ -884,7 +884,7 @@ gives it, and sends the prompt as written. On a Desktop start you fill them in
 yourself, the same way, from `status`'s first line, and send it as written:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead.
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words.
 ```
 
 `<issue>` is the work's issue as its tracker names it: a key such as
@@ -899,7 +899,7 @@ A background start may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead), and keep decisions on your lead. Your lead, not the owner, adds: <note>
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Your lead, not the owner, adds: <note>
 ```
 
 ### references/roster.md: The roster
