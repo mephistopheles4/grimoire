@@ -720,9 +720,11 @@
   const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
 
   /** A group: its heading with a count, a fold when it has one, and what is in it. */
-  function group(id, title, count, { folds = false, isYours = false, beside }, ...body) {
+  function group(id, title, count, { folds = false, isYours = false, beside, working }, ...body) {
     const isShut = folds && ui.folded.has(id);
-    const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, String(count));
+    // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530).
+    const some = working > 0 && working < count ? ` · ${many(working)} working` : '';
+    const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, `${count}${some}`);
     const turnOver = () => {
       if (!ui.folded.delete(id)) ui.folded.add(id);
       render();
@@ -1185,7 +1187,7 @@
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
-      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside },
+      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside, working: view.groups[1].working },
         pickingWorking.bar,
         workingList, (!workingList || (undo && working.length === 0)) && h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },

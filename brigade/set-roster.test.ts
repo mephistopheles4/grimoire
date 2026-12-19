@@ -2685,10 +2685,11 @@ for (const surface of SURFACES) {
       expect(images.length).toBe(0)
       // 16 eighth-block cells in the tone's colour, between dim end marks.
       const bars = (await m.findAll({ type: 'Text', text: /^[█▏▎▍▌▋▊▉ ]{16}$/ })) as Drawn[]
+      // The working card's comes first: Working and idle draws its working cards above the rest (GRIM-530).
       expect(bars.map(b => [b.text, b.props.color])).toEqual([
+        ['█'.repeat(16), 'success'],
         [`▏${' '.repeat(15)}`, 'error'],
         [`███▎${' '.repeat(12)}`, 'warning'],
-        ['█'.repeat(16), 'success'],
       ])
     }
   })
@@ -3278,10 +3279,11 @@ for (const surface of SURFACES) {
     } else {
       expect(images.length).toBe(0)
       // 16 eighth-block cells between dim end marks.
+      // The working card's comes first (GRIM-530).
       expect(rows.map(r => spoken(r.children[1]))).toEqual([
+        `▕${'█'.repeat(12)}${' '.repeat(4)}▏`,
         `▕██████▋${' '.repeat(9)}▏`,
         `▕${'█'.repeat(16)}▏`,
-        `▕${'█'.repeat(12)}${' '.repeat(4)}▏`,
       ])
     }
   })
@@ -3518,7 +3520,8 @@ for (const surface of SURFACES) {
     // The tab row sits under the header line, inside the card, above the
     // cache block: in drawing order, the title, the tabs, then ◆ cache.
     const title = all.findIndex(n => n.type === 'Text' && n.text === 'need-tabs')
-    const tab = all.findIndex(n => n.type !== 'Box' && spoken(n) === (surface === 'desktop' ? '◆' : '● Cache · context'))
+    // work-one works, so it draws above need-tabs (GRIM-530): its own tabs come before need-tabs' title.
+    const tab = all.findIndex((n, k) => k > title && n.type !== 'Box' && spoken(n) === (surface === 'desktop' ? '◆' : '● Cache · context'))
     const cache = all.findIndex((n, k) => k > tab && n.type === 'Text' && n.text === '◆ cache')
     expect(title).toBeGreaterThan(-1)
     expect(tab).toBeGreaterThan(title)
@@ -3626,8 +3629,10 @@ for (const surface of SURFACES) {
     expect(all.some(n => String(n.text ?? '').includes('compaction') && /\d compactions?\b/.test(String(n.text)))).toBe(false)
     const trendImage = all.find(n => n.type === 'Svg' && String(n.props.alt).startsWith('Context trend'))
     expect(trendImage).toBeUndefined()
-    const outlookImage = all.find(n => n.type === 'Svg' && String(n.props.alt).startsWith('Context 412k of 1M'))
+    // work-one's plain meter reads the same size, and it is drawn first, as it works (GRIM-530).
+    const outlookImage = all.find(n => n.type === 'Svg' && String(n.props.alt).startsWith('Context 412k of 1M,'))
     if (surface === 'desktop') {
+      expect(all.filter(n => n.type === 'Svg' && String(n.props.alt).startsWith('Context 412k of 1M')).map(n => n.props.alt)).toEqual(['Context 412k of 1M', 'Context 412k of 1M, compacts at about 967k'])
       expect(outlookImage?.props.alt).toBe('Context 412k of 1M, compacts at about 967k')
       expect(String(outlookImage?.props.source).includes('class="muted"')).toBe(true)
     } else {
@@ -4790,7 +4795,8 @@ test('desktop, C4: every card in all three groups has `⋯`, holding Open, Split
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'grp-finished' })
   const openers = (await nodes(m)).filter(n => n.type === 'Button' && String(n.props.key).startsWith('menu-')).map(n => String(n.props.key))
-  expect(openers).toEqual(['menu-0-waiter', 'menu-1-worker', 'menu-2-linked', 'menu-3-finisher'])
+  // In Working and idle the working cards come first, and each keeps its roster index in its key (GRIM-530).
+  expect(openers).toEqual(['menu-1-worker', 'menu-2-linked', 'menu-0-waiter', 'menu-3-finisher'])
   // Closed: no item is drawn, and the finished card's Dismiss needs no menu (GRIM-170).
   expect(await itemKeys(m)).toEqual(['dismiss-3-finisher'])
   await m.press({ key: 'grp-finished' })

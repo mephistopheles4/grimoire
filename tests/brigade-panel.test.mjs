@@ -802,6 +802,16 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
   assert.match(seen(), /This session lost its lead when the app or the service restarted\./);
 });
 
+test('C5: Working and idle draws its working cards first and says how many work (GRIM-530)', async () => {
+  const cards = [card('rests'), card('busy', { word: 'working', member: member('busy', { state: 'working' }) }), card('also rests')];
+  const { seen } = await openPage({ cards });
+  assert.match(seen(), /Working and idle3 · 1 working/);
+  assert.ok(seen().indexOf('busy') < seen().indexOf('rests'), 'the working card is drawn above the idle ones');
+  assert.ok(seen().indexOf('rests') < seen().indexOf('also rests'), 'the idle cards keep the roster order');
+  const all = await openPage({ cards: [card('one', { word: 'working', member: member('one', { state: 'working' }) })] });
+  assert.match(all.seen(), /Working and idle1(?! ·)/, 'no working count when every card works');
+});
+
 const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
 
 test('C13 to C16: a closed card says when a context is nearly full and the cache of an idle session, and an opened one draws its burn (GRIM-417)', async () => {
