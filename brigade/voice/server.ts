@@ -143,7 +143,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
   /** The pop-out page's mic (S4.4): its tickets and its one socket, for this voice alone. */
   let pageSound: PageSound | undefined
   const soundNow = () => (sound ??= openSharedSound({ home, at: () => phoneAt }))
-  const pageSoundNow = () => (pageSound ??= openPageSound({ sound: soundNow() }))
+  const pageSoundNow = () => (pageSound ??= openPageSound({ ws: deps.ws, sound: soundNow() }))
   const stateFolder = () => roomGiven.folder ?? ownPlace(undefined, home).folder
   /** The setup wizard's acts (incantation C57). Voice on in any chat or app holds the mic. */
   const wizard = openSetup({ home, isVoiceOn: () => voice?.isActive() === true || Boolean(readMic()), ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
@@ -174,6 +174,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     const folder = stateFolder()
     const own = voice
     return openRoom({
+      ws: deps.ws,
       depsDir: deps.dir,
       home,
       folder,
@@ -223,7 +224,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       // The kept page port is the lock holder's to use (S4.4): only while this server's room is on, which holds the lock.
       keptPort: () => (room?.isOn() ? keptPagePort(stateFolder()) : undefined),
       // With no ticket given in this voice, the socket meets a page sound with no pipe, which refuses it.
-      upgrade: (request, socket, caller) => (pageSound ?? openPageSound({})).upgrade(request, socket, caller),
+      upgrade: (request, socket, caller, head) => (pageSound ?? openPageSound({ ws: deps.ws })).upgrade(request, socket, caller, head),
     })
     web = openedWeb
     return openedWeb

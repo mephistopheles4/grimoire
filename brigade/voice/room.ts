@@ -19,6 +19,7 @@ import { micOfRoom, namedLines, NO_OWNER_NAME, speakersOf } from './browser.ts'
 import type { Line, Multiplayer } from './browser.ts'
 import { phoneVoicePage } from './page.ts'
 import { readWispSettings } from './settings.ts'
+import type { WsModule } from '../service/mcp-types.ts'
 
 /** How long a phone's wait for voice to start or end lasts, and how often it looks, as the service's page has it. */
 const NEXT_MS = 9 * 1000
@@ -32,6 +33,8 @@ export type RoomVoice = {
 }
 
 export type RoomOptions = {
+  /** The pinned `ws` (../service/deps.ts), which reads the phones' sockets. */
+  ws: WsModule
   /** The folder of the pinned packages (../service/deps.ts): the phone page's QR code and the in-memory certificate's package come from there. */
   depsDir: string
   /** The person's home folder: the listener's state, for the speakers and the run folder's pipe names. */
@@ -71,7 +74,7 @@ export type Room = {
   close(): Promise<void>
 }
 
-export function openRoom({ depsDir, home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
+export function openRoom({ ws, depsDir, home, folder, port, at, voice, chatName, changed, failed, sound: shared, phone: given = {} }: RoomOptions): Room {
   /** The popup's handle of each joined phone, for this room alone: random, so no store id reaches the page (docs/spec/incantation/03-modules.md). */
   const refs = new Map<string, string>()
   const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
@@ -82,6 +85,7 @@ export function openRoom({ depsDir, home, folder, port, at, voice, chatName, cha
   // Windows marks a network Private; elsewhere the room holds to the one it was turned on for (docs/adr/0086).
   const oneNetwork = given.oneNetwork ?? process.platform !== 'win32'
   const access = openPhoneAccess({
+    ws,
     folder,
     port,
     readNetwork: given.readNetwork ?? (() => readNetwork()),

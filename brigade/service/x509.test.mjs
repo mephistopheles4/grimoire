@@ -23,7 +23,7 @@ const HOUR = 3600 * 1000;
 const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gx-')));
 after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 /** The folder of the pinned packages, where @peculiar/x509 is. */
-const DEPS = (await loadBrigadeDeps()).dir;
+const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 
 
 /** One DER element at `at`: its tag, and where its contents start and end. */
@@ -153,6 +153,7 @@ async function serve(certificate) {
   const { port } = probe.address();
   await new Promise(done => probe.close(done));
   const access = openPhoneAccess({
+    ws: WS,
     folder, port, certificate, keepsSwitch: false,
     readNetwork: async () => ({ address: ADDRESS }),
     interfaces: () => 'a',

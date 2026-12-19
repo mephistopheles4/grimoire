@@ -30,7 +30,7 @@ export type WebOptions = {
   /** How many pages and waiting links there may be at once. One when not given; a kept port is for one page alone. */
   mostPages?: number
   /** Takes a WebSocket at /sound of the page signed in now, once the server's own checks held (incantation C28). Answers whether it was taken; a refusal it writes itself. With none, no upgrade is taken. */
-  upgrade?(request: IncomingMessage, socket: Duplex, caller: object): boolean
+  upgrade?(request: IncomingMessage, socket: Duplex, caller: object, head?: Buffer): boolean
   /** Hears of one counted event: a refused upgrade, by its reason. Nothing else. */
   counted?(what: string): void
   /** Answers one call of a page. `body` is what it sent, unchecked, and undefined when that was no JSON. `caller` is the same object for all calls of one page, and another for the next. */
@@ -214,7 +214,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     }
 
     /** The checks of the server's own on a socket (incantation C28): exact Host and Origin, the path, a page signed in now. The ticket is the caller's. */
-    function takeSocket(request: IncomingMessage, socket: Duplex): void {
+    function takeSocket(request: IncomingMessage, socket: Duplex, head: Buffer): void {
       const { host, origin, upgrade: asked, 'sec-websocket-key': key, 'sec-websocket-version': version } = request.headers
       const no = (status: number, reason: keyof typeof SOUND_REFUSALS) => {
         counted(`refused: ${reason}`)
@@ -227,7 +227,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       if (origin !== `http://${own}`) return void no(403, 'origin')
       if (isOver || token === undefined) return void no(401, 'ticket')
       if (!isUpgradeKey(key, version)) return void no(400, 'upgrade')
-      if (!upgrade(request, socket, caller)) return
+      if (!upgrade(request, socket, caller, head)) return
       sockets.add(socket)
       socket.once('close', () => sockets.delete(socket))
     }
@@ -241,10 +241,10 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       asked.add(request.socket)
       void receive(request, response).catch(() => response.destroy())
     })
-    server.on('upgrade', (request: IncomingMessage, socket: Duplex) => {
+    server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
       socket.on('error', () => {})
       try {
-        takeSocket(request, socket)
+        takeSocket(request, socket, head)
       } catch {
         // No malformed request stops the service (incantation C28).
         socket.destroy()

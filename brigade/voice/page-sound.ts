@@ -14,7 +14,9 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { PAGE_HOLDER, textOfDown } from '../service/phone-sound.ts'
 import type { Down, PhoneSound, SharedSound } from '../service/phone-sound.ts'
-import { acceptOf, frameOf, readFrames, refuseUpgrade, soundOf, speakersOf } from '../service/sound-socket.ts'
+import { refuseUpgrade, soundOf, speakersOf, takeSocket } from '../service/sound-socket.ts'
+import type { SoundReader, SoundSocket } from '../service/sound-socket.ts'
+import type { WsModule } from '../service/mcp-types.ts'
 import { SOUND_REFUSALS, refusalText } from '../service/words.ts'
 
 /** A ticket is good once, for this long (S6.2). */
@@ -26,13 +28,15 @@ export type PageSound = {
   /** A new ticket of 256 bits for the page `caller`, good once and for 30 seconds. The one it had before is good no more. */
   ticket(caller: object): string
   /** Takes the socket of the page `caller`, signed in now, when its ticket holds and no other socket is open (S6.3). Answers whether it was taken. */
-  upgrade(request: IncomingMessage, socket: Duplex, caller: object): boolean
+  upgrade(request: IncomingMessage, socket: Duplex, caller: object, head?: Buffer): boolean
   /** Whether the page holds the mic now, as this end of the pipe knows. */
   isHolding(): boolean
   close(): void
 }
 
-export function openPageSound({ sound, counted = () => {}, now = Date.now, limits }: {
+export function openPageSound({ ws, sound, counted = () => {}, now = Date.now, limits }: {
+  /** The pinned `ws` (../service/deps.ts), which reads the page's socket (../service/sound-socket.ts). */
+  ws: WsModule
   /** The service's one pipe to the listener. With none, a socket is taken and let go at once. */
   sound?: SharedSound
   /** Hears of one counted event: a refusal by its reason. Nothing else. */
@@ -43,29 +47,29 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
 }): PageSound {
   const tickets = new Map<string, { caller: object; until: number }>()
   /** The one open socket (S6.3). */
-  let open: Duplex | undefined
+  let open: SoundSocket | undefined
   const maxUnread = limits?.unread ?? MAX_UNREAD
   /** The speakers' numbers on the open socket (S8.7.3): new with each socket. */
   let speakers = speakersOf()
 
-  const toPage = (frame: Buffer) => {
-    if (!open || open.destroyed) return
-    if (open.writableLength > maxUnread) open.destroy()
-    else open.write(frame)
+  const toPage = (send: (socket: SoundSocket) => void) => {
+    if (!open || !open.isOpen()) return
+    if (open.unread() > maxUnread) open.destroy()
+    else send(open)
   }
-  const textTo = (value: object) => toPage(frameOf(0x1, Buffer.from(JSON.stringify(value), 'utf8')))
+  const textTo = (value: object) => toPage(socket => socket.text(value))
   /** Tells the page to let go of the mic (S4.6), and closes its socket: it sends nothing more. */
   const letGo = (value: object = { letGo: true }) => {
     const socket = open
     if (!socket) return
     open = undefined
-    socket.end(frameOf(0x1, Buffer.from(JSON.stringify(value), 'utf8')))
+    socket.end(value)
   }
 
   const view: PhoneSound | undefined = sound?.join(
     {
       down(_id, what: Down) {
-        if ('wav' in what || 'voice' in what) toPage(frameOf(0x2, soundOf(what, speakers)))
+        if ('wav' in what || 'voice' in what) toPage(socket => socket.binary(soundOf(what, speakers)))
         else textTo(textOfDown(what))
       },
       // The listener ended while the page held the mic: voice is off.
@@ -83,15 +87,16 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
     id => id === PAGE_HOLDER,
   )
 
-  function readPage(socket: Duplex): void {
-    readFrames(socket, {
+  /** What the page's socket sends, read as ../service/sound-socket.ts reads it. `socket` is the one it comes on. */
+  function pageReader(socket: () => SoundSocket | undefined): SoundReader {
+    return {
       counted,
       now,
       binary: payload => {
-        if (open === socket) view?.samples(PAGE_HOLDER, payload)
+        if (open !== undefined && open === socket()) view?.samples(PAGE_HOLDER, payload)
       },
       text(payload) {
-        if (open !== socket) return
+        if (open === undefined || open !== socket()) return
         let said: { played?: unknown; failed?: unknown; leave?: unknown } | undefined
         try {
           said = JSON.parse(payload.toString('utf8')) as typeof said
@@ -107,7 +112,7 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
         if (Number.isInteger(line) && (line as number) >= 0 && (line as number) <= 0xffffffff) view?.played(PAGE_HOLDER, line as number, said?.played !== undefined)
         else counted('refused: text')
       },
-    })
+    }
   }
 
   return {
@@ -118,10 +123,10 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
       tickets.set(ticket, { caller, until: now() + TICKET_MS })
       return ticket
     },
-    upgrade(request, socket, caller) {
+    upgrade(request, raw, caller, head) {
       const no = (status: number, reason: 'ticket' | 'busy') => {
         counted(`refused: ${reason}`)
-        return refuseUpgrade(socket, status, refusalText({ refused: SOUND_REFUSALS[reason] }))
+        return refuseUpgrade(raw, status, refusalText({ refused: SOUND_REFUSALS[reason] }))
       }
       const protocol = request.headers['sec-websocket-protocol']
       const given = typeof protocol === 'string' && !protocol.includes(',') ? protocol.trim() : ''
@@ -129,19 +134,18 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
       const held = tickets.get(given)
       tickets.delete(given)
       if (!held || held.until < now() || held.caller !== caller) return no(401, 'ticket')
-      if (open && !open.destroyed) return no(409, 'busy')
-      socket.write(acceptOf(request.headers['sec-websocket-key'] as string, given))
+      if (open && open.isOpen()) return no(409, 'busy')
+      // http's server keeps a socket half open: a page whose end closed with no close frame has gone all the same.
+      raw.once('end', () => raw.destroy())
+      const socket: SoundSocket = takeSocket(ws, request, raw, head, given, pageReader(() => socket))
       open = socket
       speakers = speakersOf()
-      // http's server keeps a socket half open: a page whose end closed with no close frame has gone all the same.
-      socket.once('end', () => socket.destroy())
-      socket.once('close', () => {
+      socket.onClose(() => {
         if (open !== socket) return
         open = undefined
         // The page's socket closed: it lets go, and ffmpeg holds the mic again (S4.5).
         view?.leave(PAGE_HOLDER)
       })
-      readPage(socket)
       // The socket is the take (S4.2): with no listener to take it, or a refusal, the page lets go at once.
       void (view ? view.takePage(PAGE_HOLDER) : Promise.resolve(false)).then(taken => {
         if (!taken && open === socket) letGo({ letGo: true, refused: true })
