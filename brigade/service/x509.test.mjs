@@ -98,7 +98,8 @@ test('the serial is positive and in its shortest form for random bytes that star
     const { raw } = new X509Certificate((await makeCertificate(ADDRESS, DEPS, { random })).cert);
     const at = raw.indexOf(before) + before.length;
     const serial = raw.subarray(at + 1, at + 1 + raw[at]);
-    assert.ok(serial.length >= 1 && serial.length <= 16, `${serial.length} bytes`);
+    // Sixteen random bytes, and a 00 before them when the first is 80 or more: within RFC 5280's 20.
+    assert.ok(serial.length >= 1 && serial.length <= 17, `${serial.length} bytes`);
     assert.ok(serial[0] < 0x80, 'not negative');
     assert.ok(serial.some(byte => byte !== 0), 'not zero');
     assert.ok(serial.length === 1 || serial[0] !== 0 || serial[1] >= 0x80, 'no byte that could be left out');

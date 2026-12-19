@@ -5,7 +5,7 @@
 // The package needs `reflect-metadata`, which adds to the global `Reflect`. Both load here, at the first certificate
 // made, and not with the other pinned packages (./deps.ts): only a process that makes one loads them.
 
-import { createHash, createPrivateKey, randomBytes, webcrypto } from 'node:crypto'
+import { createHash, createPrivateKey, webcrypto } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -48,27 +48,18 @@ function x509From(depsDir: string): Promise<X509> {
 }
 
 /**
- * Sixteen random bytes as a serial. The first bit is cleared, so that it is not negative, and the second is set, so that it
- * is not zero and has no leading byte that DER would leave out.
- */
-function serialOf(random: Buffer): string {
-  const serial = Buffer.from(random)
-  serial[0] = (serial[0] & 0x7f) | 0x40
-  return serial.toString('hex')
-}
-
-/**
  * A new ECDSA P-256 key and its certificate, both as PEM, good from an hour ago for 397 days: `CN=grimoire`, the address
- * alone as its name, for a TLS server. `now` and `random` are here for the tests.
+ * alone as its name, for a TLS server. Its serial is the package's own: 16 random bytes, made positive and short. `now` and
+ * `random`, which stands in for those bytes, are here for the tests.
  */
-export async function makeCertificate(address: string, depsDir: string, { now = Date.now(), random = randomBytes(16) }: { now?: number; random?: Buffer } = {}): Promise<Made> {
+export async function makeCertificate(address: string, depsDir: string, { now = Date.now(), random }: { now?: number; random?: Buffer } = {}): Promise<Made> {
   const x509 = await x509From(depsDir)
   const keys = await webcrypto.subtle.generateKey(ECDSA, true, ['sign', 'verify'])
   // The certificate holds whole seconds.
   const from = Math.floor((now - HOUR_MS) / 1000) * 1000
   const endsAt = from + DAYS * 24 * HOUR_MS
   const made = await x509.X509CertificateGenerator.createSelfSigned({
-    serialNumber: serialOf(random),
+    ...(random ? { serialNumber: random.toString('hex') } : {}),
     name: 'CN=grimoire',
     notBefore: new Date(from),
     notAfter: new Date(endsAt),
