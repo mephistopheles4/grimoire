@@ -19,6 +19,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [The view snapshot](#the-view-snapshot)
 - [A member's chat (GRIM-538, the web panel's in GRIM-540)](#a-members-chat-grim-538-the-web-panels-in-grim-540)
 - [A plugin reload](#a-plugin-reload)
+- [A member's chat (GRIM-538)](#a-members-chat-grim-538)
 
 <!-- /toc -->
 
@@ -245,3 +246,11 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C116.** A reload uses a kept key only once the connection's list shows the connection holds that key. With none there it asks or renews before the first prompt, and with another key there it contests. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L14795), "a kept key is never used once…: the reload acts on it before the first prompt".
 
 **C117.** What a reload takes back is kept in the mod's session state alone, never with the transcript, and is in no answer, row or toast. A value of the wrong shape is passed over, a test copy with a `.git` at its root neither keeps nor takes it, and a load whose id is no longer the one kept asks for no key and listens on no seat. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L14808), "what a reload takes back is kept for the session alone, and in no answer, row or toast" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L14822), "a kept value of the wrong shape is passed over and says nothing of itself…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L14836), "a test copy, with a .git at its root, keeps nothing for a reload and takes nothing back" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L14851), "a load whose id is no longer the one kept asks for no key" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts#L14866), "a load whose id is no longer the one kept listens on no seat, so it fetches no press".
+
+## A member's chat (GRIM-538)
+
+**C122.** In the Claude Code pane, a live member's open messages have the owner's box under them, labelled "Your lead sees it too". Enter sends what it holds. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "GRIM-541, terminal: under a live member's open messages the owner's box sends on Enter…".
+
+**C123.** The pane's send is signed with the pane's key over a nonce the service's list gave, the member's id and the SHA-256 of the text. The service takes it once, only from the connection that holds the key and only for one of that connection's members; any other is refused and sends nothing. Test: [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs), "GRIM-541: a send with no key, another key, another text or member than signed…".
+
+**C124.** A send the service refuses leaves its text in the box, with the refusal in a toast; one it takes empties the box and says what became of it. The text is in no plugin state. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "GRIM-541, desktop: …a refused send keeps the text".

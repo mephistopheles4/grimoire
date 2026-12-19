@@ -268,7 +268,7 @@ import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -608,6 +608,14 @@ async function readOpened(id: string, $: EngineInterface) {
   // The service writes the file in place, so one caught half-written leaves what was read before.
   return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
 }
+// The owner's box (GRIM-541). The mod never draws what the owner types: the engine's field holds it, so a refused send
+// leaves it there and no draft is in the tree that reaches other devices. A taken send moves the member's count on, which
+// gives the box a new key and so an empty field. Module memory only: no tool of the session reads it.
+const sent = new Map<string, number>()
+// One send at a time across the pane: the list's nonce holds until a send spends it, so two at once would share it.
+let isSending = false
+// The box's key: `place` keeps two cards' boxes apart, as the Messages button's does; the count empties it after a send.
+const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
 // The quiet-member watch's times and the last poll's matched rows (brigade-panel
 // C13), in module memory only: a reload starts every window again.
 const watch = newWatch()
@@ -1747,6 +1755,39 @@ async function openSaid($: EngineInterface, said: Pick<ViewCard, 'title' | 'canO
       : 'What you write there works in the same folder, and Brigade does not see it.'}`)
   } finally {
     linking.delete(asked)
+  }
+}
+
+// The owner's words to a member, typed in the pane's box (GRIM-541). The send is signed with the pane's key over a nonce the
+// service's list gives, the member's id and the SHA-256 of the text, so the lead's model on the same connection sends none.
+// One send per member at a time; the text stays in the box until the service takes it.
+async function sendOwner($: EngineInterface, id: string, text: string) {
+  const name = oneLine(members.find(m => m.id === id)?.name ?? 'the member', 40)
+  if (text.trim() === '' || isSending) return
+  const key = paneKey
+  if (key === undefined) return $.ui.toast(`Could not send to ${name}: this pane lost its key. Restart Claude to write from here.`)
+  isSending = true
+  try {
+    // The list and the send in one turn, so no other list lands between them.
+    const got = await listTurn(async () => {
+      const listed = await askPane($, { waiting: true }).catch(() => undefined)
+      const nonce = typeof listed === 'string' ? waitsOf(listed)?.sendNonce : undefined
+      if (nonce === undefined) return typeof listed === 'object' ? listed : { refused: `The Brigade service did not answer, so nothing went to ${name}.` }
+      return askPane($, { send: { member: id, text, nonce, mac: signSend(key, nonce, id, text) } })
+    })
+    if (typeof got === 'object') return $.ui.toast(got.refused)
+    if (got === undefined) return $.ui.toast(`The Brigade service did not answer, so ${name} may not have your message.`)
+    sent.set(id, ((sent.get(id) ?? 0) + 1) % 1000000)
+    let said = ''
+    try {
+      const parsed = JSON.parse(got)
+      said = typeof parsed?.said === 'string' ? oneLine(parsed.said, 120) : ''
+    } catch {}
+    $.ui.toast(`Sent to ${name}${said === '' ? '' : `: ${said}`}`)
+    if (openedMember?.id === id) openedMember = await readOpened(id, $)
+  } finally {
+    isSending = false
+    await redraw($)
   }
 }
 
@@ -5134,6 +5175,14 @@ export const register: Register = on => {
   })
 
 
+  // The owner's box under a member's messages (GRIM-541): a change is the engine's alone, and Enter sends.
+  on('ui.input', { plugin: 'grimoire', requestId: PANE }, async ($, e, next) => {
+    const id = SEND_KEY.exec(e.element)?.[1]
+    if (id === undefined) return next(e)
+    if (e.kind === 'submit') await sendOwner($, id, e.value)
+    return { element: e.element, value: e.value }
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const table = $.ui.resolve(e)
     const { Box, Text, Button, Link } = table
@@ -5527,6 +5576,17 @@ export const register: Register = on => {
                 ))}
               </Box>
             ))}
+          {/* The owner's box (GRIM-541): Enter sends, Shift+Enter makes a new line, Esc gives the keys back to the prompt. */}
+          {opened !== undefined && member.isLive && Input !== undefined && (
+            <Input
+              key={`send-${place}-${member.id}-${sent.get(member.id) ?? 0}`}
+              rows={3}
+              label="Your lead sees it too"
+              placeholder={`Write to ${oneLine(member.name, 40)}`}
+              submitLabel={isSending ? 'sending' : 'send'}
+              onSubmit={noop}
+            />
+          )}
           {/* The panel in a browser is there on Windows, macOS and Linux (ADR 0021). */}
           {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
         </Box>

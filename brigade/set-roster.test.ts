@@ -36,7 +36,7 @@ import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, leadIdAnswer, NO_SERVICE, originRefusal } from './start-run.ts'
-import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage, sendMessage, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, mergeMarks, SHAPE_TAIL, shownDecisions, STOP_KINDS, sha256Hex, withArchive, withLeadFlags } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -6435,6 +6435,62 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect((await textOf(m)).includes("The messages can't be read now.")).toBe(true)
     // None of it is in plugin state, where another tool of the session could read it.
     expect(JSON.stringify(w.states).includes('Hello.')).toBe(false)
+  })
+}
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-541, ${surface}: under a live member's open messages the owner's box sends on Enter, signed with the pane's key, and a refused send keeps the text`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.dirs(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages`)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('acp-carded')], todos: [] }) } })
+    })
+    putRecord(w, 2, { name: 'acp-carded', harness: 'antigravity', state: 'working' })
+    putRecord(w, 3, { name: 'acp-ended', harness: 'some-agent', state: 'done' })
+    const id = '2'.padStart(32, '0')
+    const nonce = 'c'.repeat(32)
+    const sends: any[] = []
+    let refuse = false
+    w.pane = async asked => {
+      if (asked.key === true) return { key: PANE_KEY }
+      if (asked.send !== undefined) return (sends.push(asked.send), refuse ? 'Refused: the inbox is full.' : { said: 'delivered' })
+      if (asked.waiting === true) return { hasKey: true, items: [], own: [id, '3'.padStart(32, '0')], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), sendNonce: nonce }
+      return w.serve(asked)
+    }
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const box = `send-0-${id}-0`
+    expect(await m.find({ key: box })).toBeUndefined()
+    await m.press({ key: `messages-0-${id}` })
+    expect((await m.find({ key: box }))?.props.label).toBe('Your lead sees it too')
+    const text = 'Keep the 36 px column.\nAnd the dial.'
+    await m.input({ plugin: 'grimoire', key: box, text, kind: 'change' })
+    // What the owner types is the engine's field's alone: the mod draws none of it.
+    expect((await m.find({ key: box }))?.props.value).toBeUndefined()
+    await m.input({ plugin: 'grimoire', key: box, text })
+    expect(sends).toEqual([{ member: id, text, nonce, mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, sendMessage(nonce, id, inputDigest(text))) }])
+    expect(w.toasts.at(-1)).toBe('Sent to acp-carded: delivered')
+    // A taken send gives the box a new key, so its field starts empty.
+    const next = `send-0-${id}-1`
+    expect([await m.find({ key: box }), (await m.find({ key: next }))?.props.value]).toEqual([undefined, undefined])
+    refuse = true
+    await m.input({ plugin: 'grimoire', key: next, text: 'again', kind: 'change' })
+    await m.input({ plugin: 'grimoire', key: next, text: 'again' })
+    // A refused one keeps its key, so the engine's field keeps the text.
+    expect([w.toasts.at(-1), (await m.find({ key: next })) !== undefined]).toEqual(['Refused: the inbox is full.', true])
+    // Neither text is in plugin state or drawn in the tree, where other devices and tools could read it.
+    const drawn = `${await textOf(m)}${JSON.stringify(w.states)}`
+    expect([drawn.includes('36 px'), drawn.includes('again')]).toEqual([false, false])
+    // An ended member's messages have no box.
+    await m.press({ key: 'grp-finished' })
+    const ended = '3'.padStart(32, '0')
+    const endedKey = (await m.findAll({})).map((n: Drawn) => String(n.props.key ?? '')).find((k: string) => k.startsWith('messages-') && k.endsWith(ended))
+    expect(endedKey).toBeDefined()
+    await m.press({ key: endedKey as string })
+    expect((await m.findAll({})).some((n: Drawn) => String(n.props.key ?? '').startsWith('send-') && String(n.props.key).includes(ended))).toBe(false)
   })
 }
 

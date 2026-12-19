@@ -34,6 +34,10 @@ export const lookMessage = (digest: string): string => `look\n${digest}`
  *  nothing but a link the service found itself, so the same one twice does no more than the owner's second press. */
 export const openMessage = (digest: string): string => `open\n${digest}`
 
+/** What the owner's send from the pane signs (GRIM-541): the word, a nonce the list gave, the member's id and the SHA-256 of the
+ *  text. No press message starts with `send`, as a nonce is hex, nor another one here. */
+export const sendMessage = (nonce: string, member: string, digest: string): string => `send\n${nonce}\n${member}\n${digest}`
+
 /** What a renewal proof signs after a restart of the service (brigade-service C30):
  *  the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
 export const renewMessage = (nonce: string): string => `renew\n${nonce}`
