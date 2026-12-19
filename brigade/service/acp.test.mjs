@@ -20,6 +20,7 @@ import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
+import { oneAtATime } from './worktree.ts';
 import { HANG_MS, cutShort, endLeft, isRunning, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
@@ -303,6 +304,43 @@ test('S4.3: a start that cannot make its worktree, or whose agent does not open,
   symlinkSync(join(work, 'elsewhere'), join(folder, '.claude'), 'junction');
   assert.match(await run(lead, { name: 'c' }), /^Refused: its worktree could not be made/);
   assert.deepEqual(readdirSync(join(work, 'elsewhere')), []);
+});
+
+test('GRIM-524: what git said of a worktree it could not make goes to the service log, and not to the lead', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  // A post-checkout hook that fails makes `git worktree add` fail, with its words on git's error output.
+  const hooks = mkdtempSync(join(work, 'hooks-'));
+  writeFileSync(join(hooks, 'post-checkout'), `#!/bin/sh\necho ${SECRET} >&2\nexit 1\n`, { mode: 0o755 });
+  git(folder, 'config', 'core.hooksPath', hooks);
+  const said = await run(lead, { name: 'a' });
+  assert.match(said, /^Refused: its worktree could not be made/);
+  assert.ok(!said.includes(SECRET), said);
+  assert.ok(readFileSync(join(at.folder, 'service.log'), 'utf8').includes(SECRET), "git's words are in the service log");
+});
+
+test('GRIM-524: git work on one repository runs one at a time, and on another does not wait for it', async () => {
+  const seen = [];
+  let release;
+  const held = new Promise(resolve => (release = resolve));
+  const first = oneAtATime(folder, async () => {
+    seen.push('first in');
+    await held;
+    seen.push('first out');
+  });
+  // Refused work does not stop the queue.
+  const failing = oneAtATime(folder, async () => {
+    seen.push('failing in');
+    throw new Error('refused');
+  });
+  const second = oneAtATime(folder, async () => seen.push('second in'));
+  await oneAtATime(work, async () => seen.push('other repository'));
+  assert.deepEqual(seen, ['first in', 'other repository']);
+  release();
+  await first;
+  await assert.rejects(failing, /refused/);
+  await second;
+  assert.deepEqual(seen, ['first in', 'other repository', 'first out', 'failing in', 'second in']);
 });
 
 // --- S4.4: Antigravity's auto mode ---

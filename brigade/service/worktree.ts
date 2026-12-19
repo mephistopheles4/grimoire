@@ -38,24 +38,62 @@ export async function nameRefusal(folder: string, name: string): Promise<string 
   return held === undefined ? undefined : NAME_REASONS.branch
 }
 
-/** Fetches origin and makes the member's worktree, locked under its id. Answers what the start's answer says of the fetch, and the commit it was made from. */
-export async function makeWorktree(input: Inputs, id: string, signal: AbortSignal): Promise<{ said: string; base: string }> {
-  const { folder, name } = input
-  const worktree = worktreeFolder(folder, name, PLATFORM)
-  const program = programPath('git', folder)
-  const fetched = 'value' in program && (await run(fetchArgv(program.value, folder), { ...FETCH_INIT, signal }))?.exitCode === 0
+/** The last git work queued on each repository, by `repositoryKey`. */
+const queues = new Map<string, Promise<void>>()
 
-  const base = (await git(folder, ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}'], GIT_MS, signal))?.trim()
-  if (!base) throw new StartFailed('base')
-  // A link on the way would put the worktree somewhere else.
-  for (const above of [join(folder, '.claude'), join(folder, '.claude', 'worktrees')]) {
-    const found = lstatSync(above, { throwIfNoEntry: false })
-    if (found && !found.isDirectory()) throw new StartFailed('worktree')
+/** One repository's key: its real path, in one case on Windows, whose paths ignore case. */
+function repositoryKey(folder: string): string {
+  let path = folder
+  try {
+    path = realpathSync.native(folder)
+  } catch {
+    // A folder that cannot be resolved keeps its own name; git refuses it on its own.
   }
-  const add = ['worktree', 'add', '--quiet', '--no-track', '--lock', '--reason', lockReason(id), '-b', worktreeBranch(name), worktree, base]
-  const made = await git(folder, add, FILES_MS, signal)
-  if (made === undefined || !samePath(realpathSync.native(worktree), worktree, PLATFORM)) throw new StartFailed('worktree')
-  return { said: fetchSentence(fetched), base }
+  return PLATFORM === 'win32' ? path.toLowerCase() : path
+}
+
+/**
+ * Runs `work` once every earlier work on the same repository has ended, whatever came of it (GRIM-524). Two starts in one
+ * repository at once ran `fetch` and `worktree add` side by side, which share the repository's lock files, and under load
+ * one of them lost and its start was refused.
+ */
+export function oneAtATime<T>(folder: string, work: () => Promise<T>): Promise<T> {
+  const key = repositoryKey(folder)
+  const turn = (queues.get(key) ?? Promise.resolve()).then(work)
+  const ended = turn.then(
+    () => {},
+    () => {},
+  )
+  queues.set(key, ended)
+  void ended.then(() => {
+    if (queues.get(key) === ended) queues.delete(key)
+  })
+  return turn
+}
+
+/** Fetches origin and makes the member's worktree, locked under its id. Answers what the start's answer says of the fetch, and the commit it was made from. */
+export function makeWorktree(input: Inputs, id: string, signal: AbortSignal): Promise<{ said: string; base: string }> {
+  return oneAtATime(input.folder, async () => {
+    const { folder, name } = input
+    const worktree = worktreeFolder(folder, name, PLATFORM)
+    const program = programPath('git', folder)
+    const fetched = 'value' in program && (await run(fetchArgv(program.value, folder), { ...FETCH_INIT, signal }))?.exitCode === 0
+
+    const base = (await git(folder, ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}'], GIT_MS, signal))?.trim()
+    if (!base) throw new StartFailed('base')
+    // A link on the way would put the worktree somewhere else.
+    for (const above of [join(folder, '.claude'), join(folder, '.claude', 'worktrees')]) {
+      const found = lstatSync(above, { throwIfNoEntry: false })
+      if (found && !found.isDirectory()) throw new StartFailed('worktree')
+    }
+    const add = ['worktree', 'add', '--quiet', '--no-track', '--lock', '--reason', lockReason(id), '-b', worktreeBranch(name), worktree, base]
+    const made = 'value' in program ? await run([program.value, '-C', folder, ...add], { timeoutMs: FILES_MS, env: QUIET, signal }) : undefined
+    if (made?.exitCode !== 0 || !samePath(realpathSync.native(worktree), worktree, PLATFORM)) {
+      // What git said goes to the service log, so that a refusal names its cause.
+      throw Object.assign(new StartFailed('worktree'), made?.stderr ? { output: made.stderr } : {})
+    }
+    return { said: fetchSentence(fetched), base }
+  })
 }
 
 /**
@@ -74,11 +112,13 @@ export async function takeBack({ folder, name }: Inputs, base: string): Promise<
     const held = await heldFolder(worktree)
     if (held) return held
   }
-  // Git looks for untracked files as the owner's settings say, and they may say not to.
-  const removed = await git(folder, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)
-  if (removed === undefined || lstatSync(worktree, { throwIfNoEntry: false })) return 'git'
-  // Git deletes it only while it is still at that commit.
-  return (await git(folder, ['update-ref', '-d', branch, base])) === undefined ? 'branch' : undefined
+  return oneAtATime(folder, async () => {
+    // Git looks for untracked files as the owner's settings say, and they may say not to.
+    const removed = await git(folder, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)
+    if (removed === undefined || lstatSync(worktree, { throwIfNoEntry: false })) return 'git'
+    // Git deletes it only while it is still at that commit.
+    return (await git(folder, ['update-ref', '-d', branch, base])) === undefined ? 'branch' : undefined
+  })
 }
 
 /** Whether a folder holds anything but files and folders, at any depth, or cannot be read. It stops at the first. */
