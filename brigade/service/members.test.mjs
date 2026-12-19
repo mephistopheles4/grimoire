@@ -508,7 +508,7 @@ test('GRIM-539: join_as_lead with an earlier id merges the caller\'s newer id in
   await run(next, 'after');
   const before = await connect(at, { folder, member: harness.members.get('before').id });
   const after = await connect(at, { folder, member: harness.members.get('after').id });
-  assert.match(await before.call('send', { member: id, message: 'b1' }), /^held: in the inbox|^delivered|gone/);
+  assert.match(await before.call('send', { member: id, message: 'b1' }), /is gone\. Your message waits in its inbox/, 'the earlier id has no live lead yet');
 
   assert.match(await after.call('send', { member: newer, message: 'a0' }), /^held: in the inbox|^delivered/);
   const joined = await texts(next, 'join_as_lead', { id });
@@ -559,15 +559,17 @@ test('brigade-service C50: a lead-id file that cannot be read is set aside, and 
   assert.equal(openLeadIds(place).byId(minted.id)?.keys.at(-1), 'c-1', 'the next start reads it back');
 });
 
-test('GRIM-539: a merged id stays an alias across a restart, and the records written before aliases still load', () => {
+test('GRIM-539: a merged id stays an alias across a restart, and its earlier keys come along', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const ids = openLeadIds(place, { now: () => 5, error: () => {} });
   const old = ids.forCall('k-old');
-  const newer = ids.forCall('k-new');
+  const newer = ids.forCall('k-mid');
+  assert.equal(ids.take(newer.id, 'k-new')?.merged, undefined, 'a caller with no record of its own merges nothing');
+  assert.equal(ids.byId(newer.id)?.keys.length, 2, 'the newer lead holds two keys');
   assert.equal(ids.take(old.id, 'k-new')?.merged, newer.id);
   const again = openLeadIds(place, { error: problem => assert.fail(String(problem)) });
   assert.equal(again.byId(newer.id)?.id, old.id, 'the merged id finds the lead it merged into');
-  assert.deepEqual(again.byId(old.id)?.keys, ['k-old', 'k-new']);
+  assert.deepEqual(again.byId(old.id)?.keys, ['k-old', 'k-mid', 'k-new'], 'every key of the merged record follows');
   assert.equal(again.all().length, 1);
 });
 
