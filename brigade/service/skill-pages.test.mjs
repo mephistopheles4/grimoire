@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
+import { appLibrary } from '../panel/app-library.ts';
 import { assembleSkillPageApp, assembleSkillPageBrowser, scanHtmlTagBlocks } from '../pages/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { leadOfTool } from './hosts.ts';
@@ -152,7 +153,10 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   assert.ok(!html.includes('Box </script>'));
   assert.ok(html.includes('\\u003c/script\\u003e'));
 
-  const app = assembleSkillPageApp();
+  const app = assembleSkillPageApp(deps.dir);
+  // GRIM-518: the app's page carries the App class its bridge speaks through; the browser's page speaks over its socket and has none.
+  assert.ok(app.html.includes(`<script>${appLibrary(deps.dir)}</script>`));
+  assert.ok(!html.includes('const McpApps'));
   assert.ok(app.cspMeta.includes("default-src 'none'"));
   assert.ok(app.cspMeta.includes("connect-src 'none'"));
   assert.ok(app.cspMeta.includes("require-trusted-types-for 'script'"));
@@ -348,6 +352,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   };
   const ext = openSkillPageTools({
     dataDir: dir,
+    depsDir: deps.dir,
     skillWeb: web,
     members: membersStub,
     opener: url => {
@@ -651,6 +656,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   let failOpener = false;
   const ext = openSkillPageTools({
     dataDir: dir,
+    depsDir: deps.dir,
     skillWeb,
     members: {
       enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }),

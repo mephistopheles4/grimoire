@@ -1,154 +1,53 @@
-// Structural TypeScript interfaces for the Brigade service's pinned runtime packages
-// (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws). Pure types only.
-// Schema & export parity is checked in ./deps.test.mjs. @agentclientprotocol/sdk's and
-// vscode-jsonrpc's are the types they ship, which `node scripts/typecheck.mjs --deps` reads (GRIM-519).
+// Types of the Brigade service's pinned runtime packages (brigade/deps/deps-package.json), from the
+// packages' own declarations: the type check reads them from the deps folder (scripts/typecheck.mjs --deps).
+// Type imports only: Node erases them, so nothing here loads at run time, where deps.ts imports each package
+// from the deps folder by its path. ws ships no declarations, so its shapes stay written here. Schema & export
+// parity is checked in ./deps.test.mjs.
 
+import type * as ExtAppsApp from '@modelcontextprotocol/ext-apps/dist/src/app.js'
+import type * as ExtAppsServer from '@modelcontextprotocol/ext-apps/dist/src/server/index.js'
+import type { Server } from '@modelcontextprotocol/sdk/dist/esm/server/index.js'
+import type { RequestHandlerExtra as Extra } from '@modelcontextprotocol/sdk/dist/esm/shared/protocol.js'
+import type * as SdkTypes from '@modelcontextprotocol/sdk/dist/esm/types.js'
 import type * as Acp from '@agentclientprotocol/sdk'
 import type * as Rpc from 'vscode-jsonrpc/lib/node/main'
+import type { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/dist/esm/validation/ajv-provider.js'
 
-export type JsonRpcId = string | number | null
+export type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/dist/esm/shared/transport.js'
 
-export type JsonRpcRequest = {
-  jsonrpc: '2.0'
-  id: JsonRpcId
-  method: string
-  params?: Record<string, unknown>
-}
+export type JsonRpcMessage = SdkTypes.JSONRPCMessage
 
-export type JsonRpcNotification = {
-  jsonrpc: '2.0'
-  method: string
-  params?: Record<string, unknown>
-}
+/** What the SDK's Server hands each request handler beside the request. */
+export type RequestHandlerExtra = Extra<SdkTypes.ServerRequest, SdkTypes.ServerNotification>
 
-export type JsonRpcResultResponse = {
-  jsonrpc: '2.0'
-  id: JsonRpcId
-  result: Record<string, unknown>
-}
+export type SdkModule = Pick<
+  typeof SdkTypes,
+  | 'McpError'
+  | 'ErrorCode'
+  | 'InitializeRequestSchema'
+  | 'InitializedNotificationSchema'
+  | 'PingRequestSchema'
+  | 'ListToolsRequestSchema'
+  | 'CallToolRequestSchema'
+  | 'ListResourcesRequestSchema'
+  | 'ReadResourceRequestSchema'
+  | 'CancelledNotificationSchema'
+> & { Server: typeof Server; AjvJsonSchemaValidator: typeof AjvJsonSchemaValidator }
 
-export type JsonRpcErrorResponse = {
-  jsonrpc: '2.0'
-  id: JsonRpcId
-  error: {
-    code: number
-    message: string
-    data?: unknown
-  }
-}
-
-export type JsonRpcMessage =
-  | JsonRpcRequest
-  | JsonRpcNotification
-  | JsonRpcResultResponse
-  | JsonRpcErrorResponse
-  | { [key: string]: unknown }
-
-export type TransportSendOptions = {
-  relatedRequestId?: string | number
-  resumptionToken?: string
-  onresumptiontoken?: (token: string) => void
-}
-
-export type Transport = {
-  start(): Promise<void>
-  send(message: JsonRpcMessage, options?: TransportSendOptions): Promise<void>
-  close(): Promise<void>
-  onclose?: () => void
-  onerror?: (error: Error) => void
-  onmessage?: (message: JsonRpcMessage, extra?: Record<string, unknown>) => void
-  sessionId?: string
-}
-
-export type RequestHandlerExtra = {
-  signal: AbortSignal
-  sessionId?: string
-  _meta?: Record<string, unknown>
-  requestId: string | number
-  sendNotification(notification: { method: string; params?: Record<string, unknown> }): Promise<void>
-}
-
-export type SdkServer = {
-  connect(transport: Transport): Promise<void>
-  close(): Promise<void>
-  setRequestHandler<T = unknown>(
-    schema: unknown,
-    handler: (request: T, extra: RequestHandlerExtra) => unknown | Promise<unknown>,
-  ): void
-  setNotificationHandler<T = unknown>(
-    schema: unknown,
-    handler: (notification: T) => void | Promise<void>,
-  ): void
-  registerCapabilities(capabilities: Record<string, unknown>): void
-  sendToolListChanged(): Promise<void>
-  sendResourceListChanged(): Promise<void>
-}
-
-export type SdkServerConstructor = new (
-  serverInfo: { name: string; version: string },
-  options?: { capabilities?: Record<string, unknown>; instructions?: string },
-) => SdkServer
-
-export type McpErrorInstance = Error & {
-  code: number
-  data?: unknown
-}
-
-export type McpErrorConstructor = new (code: number, message: string, data?: unknown) => McpErrorInstance
-
-export type SdkErrorCode = {
-  readonly ConnectionClosed: number
-  readonly RequestTimeout: number
-  readonly ParseError: number
-  readonly InvalidRequest: number
-  readonly MethodNotFound: number
-  readonly InvalidParams: number
-  readonly InternalError: number
-}
-
-export type SdkModule = {
-  Server: SdkServerConstructor
-  McpError: McpErrorConstructor
-  ErrorCode: SdkErrorCode
-  InitializeRequestSchema: unknown
-  InitializedNotificationSchema: unknown
-  PingRequestSchema: unknown
-  ListToolsRequestSchema: unknown
-  CallToolRequestSchema: unknown
-  ListResourcesRequestSchema: unknown
-  ReadResourceRequestSchema: unknown
-  CancelledNotificationSchema: unknown
-}
-
-export type SafeParseResult = {
-  success: boolean
-  data?: unknown
-  error?: unknown
-}
-
-export type SchemaLike = {
-  safeParse(input: unknown): SafeParseResult
-}
-
-export type ExtAppsModule = {
-  EXTENSION_ID: string
-  RESOURCE_MIME_TYPE: string
-  RESOURCE_URI_META_KEY: string
-  getUiCapability(capabilities: unknown): { mimeTypes?: string[] } | undefined
-  registerAppTool?: (...args: unknown[]) => unknown
-  registerAppResource?: (...args: unknown[]) => unknown
-  schemas: {
-    McpUiInitializeRequestSchema: SchemaLike
-    McpUiInitializedNotificationSchema: SchemaLike
-    McpUiToolInputNotificationSchema: SchemaLike
-    McpUiToolResultNotificationSchema: SchemaLike
-    McpUiMessageRequestSchema: SchemaLike
-    McpUiOpenLinkRequestSchema: SchemaLike
-    McpUiSizeChangedNotificationSchema: SchemaLike
-    McpUiResourceCspSchema: SchemaLike
-    McpUiResourceMetaSchema: SchemaLike
-    McpUiToolMetaSchema: SchemaLike
-  }
+export type ExtAppsModule = Pick<typeof ExtAppsServer, 'EXTENSION_ID' | 'RESOURCE_MIME_TYPE' | 'RESOURCE_URI_META_KEY' | 'getUiCapability'> & {
+  schemas: Pick<
+    typeof ExtAppsApp,
+    | 'McpUiInitializeRequestSchema'
+    | 'McpUiInitializedNotificationSchema'
+    | 'McpUiToolInputNotificationSchema'
+    | 'McpUiToolResultNotificationSchema'
+    | 'McpUiMessageRequestSchema'
+    | 'McpUiOpenLinkRequestSchema'
+    | 'McpUiSizeChangedNotificationSchema'
+    | 'McpUiResourceCspSchema'
+    | 'McpUiResourceMetaSchema'
+    | 'McpUiToolMetaSchema'
+  >
 }
 
 export type WsWebSocket = {
@@ -197,6 +96,9 @@ export type WsModule = {
   WebSocket: WsWebSocketConstructor
   WebSocketServer: WsWebSocketServerConstructor
 }
+
+// acp.ts's handlers do not fit the package's own types: a guard answers undefined for an agent that broke, where
+// ClientRequestHandler (bindings.d.ts) wants a response. Until acp.ts changes, these shapes stay written here.
 
 /** The parts of the pinned `@agentclientprotocol/sdk` the service uses, with the types the package ships. */
 export type AcpModule = Pick<typeof Acp, 'client' | 'ndJsonStream' | 'RequestError'>

@@ -5,6 +5,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
+import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { HOST_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
 import { readMic as readOwnMic, readMicFrom, readPageMic, readSpeakers } from '../service/mic.ts'
@@ -15,6 +16,7 @@ import { openSharedSound, pipeFromHolder } from '../service/phone-sound.ts'
 import type { PipeAt, SharedSound } from '../service/phone-sound.ts'
 import { openWeb } from '../service/web.ts'
 import type { Web } from '../service/web.ts'
+import type { BrigadeDeps, JsonRpcMessage, RequestHandlerExtra } from '../service/mcp-types.ts'
 import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
@@ -30,11 +32,12 @@ import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispActio
 import { openSetup } from './setup.ts'
 import type { RunSetup, SetupAnswer, StartSetup } from './setup.ts'
 import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_URI, pageTools, POPOUT_SOUND, POPPED_OUT, REFUSED, sentenceOf, VOICE_ROOM } from './tools.ts'
-import type { SchemaProp, Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
 import type { Say, Voice } from './voice.ts'
 
 export type ServerOptions = {
+  /** Brigade's pinned packages (../service/deps.ts): the MCP SDK dispatches every call after `initialize`, and the page carries ext-apps' App class from their folder. */
+  deps: BrigadeDeps
   /** Its registration is Codex's. */
   isCodex: boolean
   /** A member of a brigade has no owner at its side, so it gets nothing. */
@@ -67,7 +70,7 @@ export type Server = {
   close(): Promise<void>
 }
 
-const MIME = 'text/html;profile=mcp-app'
+const MIME = RESOURCE_MIME_TYPE
 /** What the app reads of the page before it draws it. Codex gives it a place beside the chat. */
 const looks = (app: Host) => ({
   ui: { prefersBorder: false },
@@ -83,38 +86,6 @@ const done = (data: object): Given => ({ text: 'ok', data })
 /** The one word that a page gets when voice is on and not its own. */
 const elsewhere: Given = { text: 'elsewhere', data: { state: 'elsewhere' } }
 
-function fitsValue(wanted: SchemaProp, value: unknown): boolean {
-  if (wanted.type === 'array') {
-    if (!Array.isArray(value)) return false
-    if (wanted.maxItems !== undefined && value.length > wanted.maxItems) return false
-    return wanted.items ? value.every(item => fitsValue(wanted.items!, item)) : true
-  }
-  if (wanted.type === 'object') {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
-    const rec = value as Args
-    const props = wanted.properties ?? {}
-    const okKeys = Object.entries(rec).every(([k, v]) => Object.hasOwn(props, k) && fitsValue(props[k]!, v))
-    const okReq = (wanted.required ?? []).every(k => Object.hasOwn(rec, k))
-    return okKeys && okReq
-  }
-  if (typeof value !== wanted.type) return false
-  if (wanted.enum && !wanted.enum.includes(value as string)) return false
-  if (wanted.type === 'string' && wanted.maxLength !== undefined && (value as string).length > wanted.maxLength) return false
-  return true
-}
-
-function fits(tool: Tool, args: Args): boolean {
-  if (args === null || typeof args !== 'object' || Array.isArray(args)) return false
-  const { properties, required } = tool.inputSchema
-  const isKnown = Object.entries(args).every(([name, value]) => {
-    const wanted = Object.hasOwn(properties, name) ? properties[name] : undefined
-    return wanted !== undefined && fitsValue(wanted, value)
-  })
-  if (!isKnown || !required.every(name => Object.hasOwn(args, name))) return false
-  if (tool.name === 'voice_settings') return validateWispAction(args) !== null
-  return true
-}
-
 const REF = /^[0-9a-f]{16}$/
 /** How long the pop-out page's wait for voice to start or end lasts, and how often it looks, as browser.ts has it. */
 const NEXT_MS = 9 * 1000
@@ -129,7 +100,16 @@ const noSound = (why: keyof typeof POPOUT_SOUND) => {
   return { refused, next }
 }
 
-export function openServer({ isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, setupRun, setupStart }: ServerOptions): Server {
+/**
+ * A call's `arguments` or `_meta` that is not an object. The SDK parses each request against its schema before any handler
+ * (Protocol.setRequestHandler) and answers a mismatch as an internal error in zod's words; the voice server answers it itself.
+ */
+const isRecord = (value: unknown): value is Args => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** An error the SDK sends as it is: its code and these words. Its McpError would put `MCP error <code>:` before them. */
+const failure = (code: number, message: string) => Object.assign(new Error(message), { code })
+
+export function openServer({ deps, isCodex, isMember, home = homedir(), listen = runListener, guard = runGuard, readMic = () => readOwnMic(home), applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, hasRoom = VOICE_ROOM, room: roomGiven = {}, failed = line => void process.stderr.write(`${line}\n`), opener: openerGiven, setupRun, setupStart }: ServerOptions): Server {
   const PAGE_TOOLS = pageTools(hasRoom)
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
@@ -148,8 +128,6 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     settingsTurn = next.catch(() => {})
     return next
   }
-  /** The calls under way that can be given up, by request id. */
-  const calls = new Map<unknown, AbortController>()
   const code = randomMark(6)
   const label = isCodex ? `${LABEL.slice(0, -1)} ${code}]` : LABEL
   /** The phone room of this voice, from the owner's first press: none at each start (S4.2). */
@@ -352,7 +330,7 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
   }
 
   function read(app: Host): object {
-    page ??= voicePage(hasRoom)
+    page ??= voicePage(hasRoom, deps.dir)
     const text = page.replace(KEY_MARK, randomBytes(16).toString('hex')).replace(HOST_MARK, app)
     return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: looks(app) }] }
   }
@@ -517,59 +495,99 @@ export function openServer({ isCodex, isMember, home = homedir(), listen = runLi
     return { ...own, lines, micFrom: readMicFrom(home), multiplayer: room.isOn(), ...speakers }
   }
 
-  async function call(app: Host, { id, params }: Message): Promise<Given | undefined> {
-    const { name, arguments: given, _meta: meta } = (params ?? {}) as { name?: string; arguments?: Args; _meta?: unknown }
-    const args = given ?? {}
-    const isOfPage = PAGE_TOOLS.some(tool => tool.name === name)
-    const tool = [...modelTools(app), ...PAGE_TOOLS].find(tool => tool.name === name)
-    if (!tool) return undefined
-    const cancel = new AbortController()
-    calls.set(id, cancel)
+  async function call(app: Host, name: unknown, given: unknown, meta: unknown, signal: AbortSignal): Promise<Given | undefined> {
+    const fits = typeof name === 'string' ? schemas.get(name) : undefined
+    if (!fits || typeof name !== 'string') return undefined
+    const args = (given ?? {}) as Args
     try {
-      if (!fits(tool, args)) return refused(REFUSED.input)
-      return await (isOfPage ? callOfPage(app, tool.name, args, meta, cancel.signal) : callOfModel(app, tool.name, args, meta, cancel.signal))
+      if (!fits(args).valid || (name === 'voice_settings' && !validateWispAction(args))) return refused(REFUSED.input)
+      return await (PAGE_TOOLS.some(tool => tool.name === name) ? callOfPage(app, name, args, meta, signal) : callOfModel(app, name, args, meta, signal))
     } catch {
       return refused(REFUSED.failed)
-    } finally {
-      calls.delete(id)
     }
   }
+
+  // --- the protocol: the SDK's Server, past `initialize` ---
+
+  const { sdk } = deps
+  // The SDK's own JSON Schema validator checks each call's arguments against the schema its tool lists.
+  const validator = new sdk.AjvJsonSchemaValidator()
+  const schemas = new Map([...modelTools(isCodex ? 'codex' : 'antigravity'), ...PAGE_TOOLS].map(tool => [tool.name, validator.getValidator(tool.inputSchema)]))
+  const mcp = new sdk.Server({ name: 'grimoire-incantation', version: VERSION }, { capabilities: { tools: {}, resources: {} } })
+  /** Whoever waits for the answer to a request, by its id. */
+  const waiting = new Map<unknown, (reply: Message | undefined) => void>()
+  /** A call's `arguments` and `_meta` as the app sent them, kept apart when the SDK's schema would refuse them. */
+  const kept = new Map<unknown, { arguments?: unknown; _meta?: unknown }>()
+  /** Hands the waiter of a request its answer, or undefined for a call the app gave up. */
+  const settle = (id: unknown, reply: Message | undefined) => {
+    waiting.get(id)?.(reply)
+    waiting.delete(id)
+  }
+  const pipe = { start: async () => {}, send: async (message: JsonRpcMessage) => settle((message as Message).id, message as Message), close: async () => {} } as {
+    start(): Promise<void>
+    send(message: JsonRpcMessage): Promise<void>
+    close(): Promise<void>
+    onmessage?: (message: JsonRpcMessage) => void
+  }
+  const noMethod = () => failure(-32601, 'The voice server does not know this method.')
+  ;(mcp as { fallbackRequestHandler?: () => Promise<never> }).fallbackRequestHandler = async () => {
+    throw noMethod()
+  }
+  mcp.setRequestHandler(sdk.ListToolsRequestSchema, () => ({ tools: host ? [...modelTools(host), ...PAGE_TOOLS] : [] }))
+  mcp.setRequestHandler(sdk.ListResourcesRequestSchema, () => ({ resources: host ? [{ uri: PAGE_URI, name: 'Incantation', mimeType: MIME, _meta: looks(host) }] : [] }))
+  mcp.setRequestHandler(sdk.ReadResourceRequestSchema, (request: { params: { uri: string } }) => {
+    if (host && request.params.uri === PAGE_URI) return read(host)
+    throw failure(-32002, 'The voice server has no such resource.')
+  })
+  mcp.setRequestHandler(sdk.CallToolRequestSchema, (request: { params: { name: string; arguments?: unknown; _meta?: unknown } }, extra: RequestHandlerExtra) => {
+    const { params } = request
+    const raw = kept.get(extra.requestId)
+    kept.delete(extra.requestId)
+    return (async () => {
+      const given = host && (await call(host, params.name, raw && 'arguments' in raw ? raw.arguments : params.arguments, raw && '_meta' in raw ? raw._meta : params._meta, extra.signal))
+      if (!given) throw failure(-32602, REFUSED.tool)
+      const { text, data, isError } = given
+      return { content: [{ type: 'text', text }], ...(data ? { structuredContent: data } : {}), ...(isError ? { isError } : {}) }
+    })()
+  })
+  const connected = mcp.connect(pipe)
 
   return {
     async answer(message) {
       if (!message) return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not a JSON object.' } }
       const { id, method } = message
       const params = (message.params ?? {}) as Message
-      if (method === 'notifications/cancelled') calls.get(params.requestId)?.abort()
-      if (id === undefined || typeof method !== 'string') return undefined
-      const result = (value: object) => ({ jsonrpc: '2.0', id, result: value })
-      const error = (number: number, text: string) => ({ jsonrpc: '2.0', id, error: { code: number, message: text } })
-      switch (method) {
-        case 'initialize':
-          host = greet(params)
-          return result({ protocolVersion: protocolOf(params), capabilities: { tools: {}, ...(host ? { resources: {} } : {}) }, serverInfo: { name: 'grimoire-incantation', version: VERSION } })
-        case 'ping':
-          return result({})
-        case 'tools/list':
-          return result({ tools: host ? [...modelTools(host), ...PAGE_TOOLS] : [] })
-        case 'resources/list':
-          return result({ resources: host ? [{ uri: PAGE_URI, name: 'Incantation', mimeType: MIME, _meta: looks(host) }] : [] })
-        case 'resources/read':
-          return host && params.uri === PAGE_URI ? result(read(host)) : error(-32002, 'The voice server has no such resource.')
-        case 'tools/call': {
-          const given = host && (await call(host, message))
-          if (!given) return error(-32602, REFUSED.tool)
-          const { text, data, isError } = given
-          return result({ content: [{ type: 'text', text }], ...(data ? { structuredContent: data } : {}), ...(isError ? { isError } : {}) })
-        }
+      if (typeof method !== 'string') return undefined
+      await connected
+      if (id === undefined) {
+        // On notifications/cancelled the SDK aborts the call and never answers it, so its waiter here gets undefined now.
+        if (method === 'notifications/cancelled') settle(params.requestId, undefined)
+        pipe.onmessage?.(message as JsonRpcMessage)
+        return undefined
       }
-      return error(-32601, 'The voice server does not know this method.')
+      // The voice server's own. Which app this is decides its tools and capabilities, which the SDK's Server fixes before it
+      // connects, and the SDK's InitializeRequestSchema would refuse a greeting with no protocolVersion or clientInfo.version.
+      if (method === 'initialize') {
+        host = greet(params)
+        return { jsonrpc: '2.0', id, result: { protocolVersion: protocolOf(params), capabilities: { tools: {}, ...(host ? { resources: {} } : {}) }, serverInfo: { name: 'grimoire-incantation', version: VERSION } } }
+      }
+      let sent = message
+      // The SDK's schema would answer a name that is no string as an internal error, in zod's words.
+      if (method === 'tools/call' && typeof params.name !== 'string') return { jsonrpc: '2.0', id, error: { code: -32602, message: REFUSED.tool } }
+      if (method === 'tools/call' && (('arguments' in params && params.arguments !== undefined && !isRecord(params.arguments)) || ('_meta' in params && params._meta !== undefined && !isRecord(params._meta)))) {
+        kept.set(id, { arguments: params.arguments, _meta: params._meta })
+        const { arguments: _a, _meta: _m, ...rest } = params
+        sent = { ...message, params: rest }
+      }
+      const answered = new Promise<Message | undefined>(done => waiting.set(id, done))
+      pipe.onmessage?.(sent as JsonRpcMessage)
+      return answered
     },
     close: () => {
       wizard.close()
       const closed = closeRoom()
       voice?.drop()
-      return closed
+      return closed.finally(() => mcp.close())
     },
   }
 }

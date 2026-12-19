@@ -13,12 +13,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
+import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/assemble.ts';
+import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { browserVoicePage, KEY_MARK, phoneVoicePage, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
 import { comes } from '../brigade/service/wait.mjs';
-import { REFUSED } from '../brigade/voice/tools.ts';
+import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
 const KEY = 'b'.repeat(32);
@@ -27,7 +28,8 @@ const APPS = ['antigravity', 'codex'];
 const DOCKED = { displayMode: 'fullscreen' };
 const SENTENCE = 'Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice k7q2mx] is my own spoken words.';
 const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
-const script = scriptOf(voicePage());
+const deps = await loadBrigadeDeps();
+const script = scriptOf(voicePage(VOICE_ROOM, deps.dir));
 
 const mic = (word = 'listening', voice = 'on') => ({ stamp: 1, word, digits: '012345670123456701234567', voice });
 const on = (more = {}) => ({ state: 'on', mic: mic(), heard: 'rename the file', said: ['Hi. I am listening.'], missed: [], notices: [], ...more });
@@ -149,7 +151,7 @@ test('claim 16: in Codex the voice page sends and the Brigade page never does', 
   };
   const tools = { panel_snapshot: () => snapshot, panel_set_autonomy: ({ level }) => ({ level, setAt: 0, previousLevel: 2 }) };
   // With what the service writes into the page's own template, so a template that did not name the app would fail here.
-  const page = assemblePage().replace(HOST_MARK, 'codex');
+  const page = panelPage(deps.dir).replace(HOST_MARK, 'codex');
   const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
   const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
   await brigade.press('tide-tables');
@@ -172,7 +174,7 @@ for (const name of APPS) {
     const [{ text, _meta: meta }] = contents;
     assert.deepEqual(meta['openai/ui'], name === 'codex' ? { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } : undefined);
     const data = Object.fromEntries(['page-key', 'page-host'].map(id => [id, JSON.parse(new RegExp(`id="${id}">(.*?)<`).exec(text)[1])]));
-    assert.deepEqual([data['page-host'], text.includes('{{')], [name, false]);
+    assert.deepEqual([data['page-host'], /\{\{\w+\}\}/.test(text)], [name, false]);
     const call = tool => async args => {
       const { content, structuredContent, isError } = await own.call(tool, args, own.marks.page(CHAT));
       return isError ? { refused: content[0].text } : structuredContent;
@@ -847,7 +849,7 @@ async function beTheApp(html, steps) {
     if (data.passed) return passed();
     const { id, method, params } = data;
     const answer = result => say({ jsonrpc: '2.0', id, result });
-    if (method === 'ui/initialize') answer({ hostCapabilities: { message: {} }, hostContext: { displayMode: 'fullscreen', theme: 'light' } });
+    if (method === 'ui/initialize') answer({ protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: { message: {} }, hostContext: { displayMode: 'fullscreen', theme: 'light' } });
     if (method === 'ui/message') {
       seen.messages.push(params.content[0].text);
       answer({});
@@ -908,7 +910,7 @@ async function runInChrome(html, steps, flags) {
 
 test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its policy, draws each state and sends the server\'s line', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage());
+  const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage(VOICE_ROOM, deps.dir));
   const probed = assemblePage(style, CLOCK + script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
   const run = (html, steps) => runInChrome(html, steps, ['--disable-gpu']);
   const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
@@ -1085,16 +1087,16 @@ test('M9: where the room holds to one network the popup warns before the press, 
 });
 
 test('S4.1: a phone\'s page has no QR button and no multiplayer at all, nor the app\'s page while the voice server hosts no room', async () => {
-  assert.doesNotMatch(scriptOf(voicePage(false)), /function createMultiplayer|voice_multiplayer/);
+  assert.doesNotMatch(scriptOf(voicePage(false, deps.dir)), /function createMultiplayer|voice_multiplayer/);
   assert.doesNotMatch(phoneVoicePage().html, /function createMultiplayer|voice_multiplayer/);
-  const { find } = await openPage(on(), { script: scriptOf(voicePage(false)) });
+  const { find } = await openPage(on(), { script: scriptOf(voicePage(false, deps.dir)) });
   assert.equal(find('Multiplayer voice'), undefined);
 });
 
 // --- the app's page of Codex and Antigravity (docs/spec/incantation/03-modules.md) ---
 
 test('the app\'s page is assembled with the QR, the popup and their style, and without the page\'s mic', () => {
-  const html = voicePage(true);
+  const html = voicePage(true, deps.dir);
   assert.match(scriptOf(html), /function createMultiplayer/);
   assert.match(scriptOf(html), /function qrModules/);
   assert.match(html.split('<style>')[1], /\.joined h3/, 'multiplayer.css, which page.css does not hold');

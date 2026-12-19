@@ -495,10 +495,11 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
   skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,
+    depsDir: deps.dir,
     skillWeb,
     members,
     isRestarting: () => restartWanted,

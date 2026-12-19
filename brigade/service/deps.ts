@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { APP_BUNDLE } from '../panel/app-library.ts'
 import type { Noted } from './files.ts'
 import type { AcpModule, BrigadeDeps, ExtAppsModule, JsonRpcModule, SdkModule, WsModule } from './mcp-types.ts'
 import { ownPlace } from './names.ts'
@@ -32,8 +33,11 @@ const DONE_LOCK = 'installed-lock.json'
 const ENTRY_PARTS = {
   sdkServer: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'server', 'index.js'],
   sdkTypes: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'types.js'],
+  sdkAjv: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'validation', 'ajv-provider.js'],
   extAppsServer: ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'server', 'index.js'],
   extAppsApp: ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
+  // Not imported here: its text goes into each MCP App page (../panel/app-library.ts).
+  extAppsBundle: APP_BUNDLE,
   ws: ['ws', 'wrapper.mjs'],
   acp: ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
   jsonrpc: ['vscode-jsonrpc', 'lib', 'node', 'main.js'],
@@ -66,6 +70,8 @@ export type EnsureDepsOptions = {
   ms?: number
   ci?: typeof npmCi
   containerDir?: string
+  /** False for a process that only reads what the Brigade service installed, as the voice server does: it refuses where it would install. */
+  canInstall?: boolean
 }
 
 const inFlight = new Map<string, Promise<string>>()
@@ -157,7 +163,8 @@ async function installAtomically({
 
 /**
  * Resolves the directory containing Brigade's pinned runtime packages (`node_modules/`),
- * installing atomically into `<data>/deps/<lockSha256_16>/` when needed.
+ * installing atomically into `<data>/deps/<lockSha256_16>/` when needed and `canInstall` allows;
+ * otherwise it refuses with `DEPS_REFUSALS.missing`.
  */
 export async function ensureDepsDir({
   folder,
@@ -168,6 +175,7 @@ export async function ensureDepsDir({
   ms = DEPS_INSTALL_MS,
   ci = npmCi,
   containerDir = CONTAINER_DEPS_DIR,
+  canInstall = true,
 }: EnsureDepsOptions = {}): Promise<string> {
   const envDir = env.GRIMOIRE_DEPS_DIR?.trim()
   if (envDir) {
@@ -186,6 +194,8 @@ export async function ensureDepsDir({
 
   if (containerDir && hasDepsEntries(containerDir)) return containerDir
 
+  if (!canInstall) throw new DepsRefused(DEPS_REFUSALS.missing)
+
   let running = inFlight.get(target)
   if (!running) {
     running = installAtomically({ from, to: target, shippedLock, signal, noted, ms, ci }).finally(() => {
@@ -202,9 +212,10 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
 
   const load = (parts: readonly string[]) => import(pathToFileURL(entryPath(dir, parts)).href)
 
-  const [sdkServer, sdkTypes, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod] = await Promise.all([
+  const [sdkServer, sdkTypes, sdkAjv, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod] = await Promise.all([
     load(ENTRY_PARTS.sdkServer),
     load(ENTRY_PARTS.sdkTypes),
+    load(ENTRY_PARTS.sdkAjv),
     load(ENTRY_PARTS.extAppsServer),
     load(ENTRY_PARTS.extAppsApp),
     load(ENTRY_PARTS.ws),
@@ -224,6 +235,7 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     ListResourcesRequestSchema: sdkTypes.ListResourcesRequestSchema,
     ReadResourceRequestSchema: sdkTypes.ReadResourceRequestSchema,
     CancelledNotificationSchema: sdkTypes.CancelledNotificationSchema,
+    AjvJsonSchemaValidator: sdkAjv.AjvJsonSchemaValidator,
   }
 
   const extApps: ExtAppsModule = {
@@ -231,8 +243,6 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     RESOURCE_MIME_TYPE: extAppsServer.RESOURCE_MIME_TYPE,
     RESOURCE_URI_META_KEY: extAppsServer.RESOURCE_URI_META_KEY,
     getUiCapability: extAppsServer.getUiCapability,
-    registerAppTool: extAppsServer.registerAppTool,
-    registerAppResource: extAppsServer.registerAppResource,
     schemas: {
       McpUiInitializeRequestSchema: extAppsApp.McpUiInitializeRequestSchema,
       McpUiInitializedNotificationSchema: extAppsApp.McpUiInitializedNotificationSchema,

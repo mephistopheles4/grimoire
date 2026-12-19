@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { voicePage, browserVoicePage, phoneVoicePage } from './page.ts';
-import { REFUSED } from './tools.ts';
+import { loadBrigadeDeps } from '../service/deps.ts';
+import { REFUSED, VOICE_ROOM } from './tools.ts';
 
 const here = import.meta.dirname;
 const source = readFileSync(join(here, 'wizard.js'), 'utf8');
@@ -201,14 +202,14 @@ test('incantation C57: a later visit opens on the summary, and a change of model
   assert.match(textOf(w.it.draw()), /Voice setup/);
 });
 
-test('incantation C58: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', () => {
+test('incantation C58: no word of the wizard names a host, a limit for a time, or other voice languages, and the pages that hold it', async () => {
   assert.ok(HOSTS.length >= 8 && HOSTS.includes('huggingface.co'), 'the host list is read whole');
   keepsTheRules(source.replace(/^\s*\/\/.*$/gm, ''));
   keepsTheRules(WIZARD_LINES);
   const setupRefusals = Object.entries(REFUSED).filter(([key]) => key.startsWith('setup')).map(([, line]) => line);
   assert.ok(setupRefusals.length >= 3, 'the server\'s setup refusals are read');
   for (const line of setupRefusals) keepsTheRules(line);
-  for (const page of [voicePage(), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
+  for (const page of [voicePage(VOICE_ROOM, (await loadBrigadeDeps()).dir), browserVoicePage().html ?? JSON.stringify(browserVoicePage())]) assert.ok(String(page).includes('function createSetupWizard('), 'the PC pages have it');
   assert.ok(!JSON.stringify(phoneVoicePage()).includes('function createSetupWizard('), "a phone's page has no wizard");
 });
 

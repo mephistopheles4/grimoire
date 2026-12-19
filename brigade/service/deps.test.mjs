@@ -1,6 +1,7 @@
 // Tests for Brigade's pinned runtime packages, runtime loader (./deps.ts),
 // structural types (./mcp-types.ts), and BrigadeTransport / SDK Server integration.
 
+import { appLibrary, RESOURCE_MIME_TYPE } from '../panel/app-library.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -87,11 +88,19 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
   const dataDir = join(work, 'data-atomic');
   const hash = lockHash16(SHIPPED_DEPS);
   let ciCalls = 0;
+  // GRIM-518: a process that only reads, as the voice server, refuses where it would install, and runs no npm.
+  await assert.rejects(
+    ensureDepsDir({ folder: join(work, 'read-only'), env: {}, containerDir: '', canInstall: false, ci: async () => assert.fail('no install') }),
+    error => error instanceof DepsRefused && /\nNEXT: /.test(error.message),
+  );
+  assert.equal(existsSync(join(work, 'read-only', 'deps')), false);
   const fakeEntryParts = [
     ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'server', 'index.js'],
     ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'types.js'],
+    ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'validation', 'ajv-provider.js'],
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'server', 'index.js'],
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
+    ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app-with-deps.js'],
     ['ws', 'wrapper.mjs'],
     ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
     ['vscode-jsonrpc', 'lib', 'node', 'main.js'],
@@ -107,6 +116,20 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     }
     return { end: 'done' };
   };
+  // GRIM-518: an install without the App class's browser build, which each MCP App page carries, is not whole.
+  const noBundle = join(work, 'no-bundle');
+  for (const parts of fakeEntryParts.filter(parts => parts.at(-1) !== 'app-with-deps.js')) {
+    mkdirSync(join(noBundle, 'node_modules', ...parts, '..'), { recursive: true });
+    writeFileSync(join(noBundle, 'node_modules', ...parts), 'export {};\n');
+  }
+  assert.equal(hasDepsEntries(noBundle), false);
+  // Nor is one without the SDK's validator, which checks each voice call's arguments.
+  const noValidator = join(work, 'no-validator');
+  for (const parts of fakeEntryParts.filter(parts => parts.at(-1) !== 'ajv-provider.js')) {
+    mkdirSync(join(noValidator, 'node_modules', ...parts, '..'), { recursive: true });
+    writeFileSync(join(noValidator, 'node_modules', ...parts), 'export {};\n');
+  }
+  assert.equal(hasDepsEntries(noValidator), false);
 
   // Concurrent calls deduplicate into one atomic install.
   const [dirA, dirB] = await Promise.all([
@@ -165,6 +188,17 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   const { extApps } = deps;
   assert.equal(extApps.EXTENSION_ID, 'io.modelcontextprotocol/ui');
   assert.equal(extApps.RESOURCE_MIME_TYPE, 'text/html;profile=mcp-app');
+  // The pages' own constant (GRIM-518) is the package's.
+  assert.equal(RESOURCE_MIME_TYPE, extApps.RESOURCE_MIME_TYPE);
+  // The App class's browser build goes inline into each page, as one script that sets McpApps; a build that cannot stand inline makes none.
+  const BUNDLE = ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app-with-deps.js'];
+  for (const [name, text] of [['no-exports', 'var a=1;'], ['script-end', 'var a="</script>";export{a as App,a as PostMessageTransport};'], ['comment', 'var a="<!--";export{a as App,a as PostMessageTransport};'], ['import-left', 'import{x}from"y";var a=1;export{a as App,a as PostMessageTransport};'], ['no-app', 'var a=1;export{a as PostMessageTransport};']]) {
+    const dir = join(work, `bundle-${name}`);
+    mkdirSync(join(dir, 'node_modules', ...BUNDLE, '..'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', ...BUNDLE), text);
+    assert.throws(() => appLibrary(dir), /ext-apps browser build[^\n]*\nNEXT: /, name);
+  }
+  assert.match(appLibrary(deps.dir), /^const McpApps = \(\(\) => \{\n'use strict';\n[\s\S]*\nreturn \{ App: [\w$]+, PostMessageTransport: [\w$]+ \};\n\}\)\(\);\n$/);
   assert.equal(extApps.RESOURCE_URI_META_KEY, 'ui/resourceUri');
   assert.deepEqual(
     extApps.getUiCapability({ extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }),

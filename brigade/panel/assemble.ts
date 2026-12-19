@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { appLibrary } from './app-library.ts'
 
 /** Where the page gets the name of the app it is for. */
 export const HOST_MARK = '{{host}}'
@@ -68,6 +69,9 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
   const parts: { [name: string]: string } = { style, script, styleHash: hash(style), scriptHash: hash(script) }
   return template.replace(/\{\{(\w+)\}\}/g, (mark, name) => parts[name] ?? mark)
 }
+
+/** The Brigade panel's page for an app, with the ext-apps App class its bridge speaks through, from the deps folder `depsDir`. */
+export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + panelScript(sharedScript()))
 
 /** The same of a page in a browser. */
 export const browserScript = () => read('browser.js') + read('draw.js')

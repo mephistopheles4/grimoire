@@ -11,7 +11,9 @@ import { EventEmitter } from 'node:events';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { appLibrary } from '../panel/app-library.ts';
 import { assembleBrowserPage, assemblePage, slim } from '../panel/assemble.ts';
+import { loadBrigadeDeps } from './deps.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { LOOK_MS } from './holds.ts';
@@ -21,6 +23,8 @@ import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } f
 import { until as wait, untilEnded } from './wait.mjs';
 import { codexFigures, openUsage, readAgyUsage, readCodexUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, VIEW_SAYS, WEB_SAYS } from './words.ts';
+
+const deps = await loadBrigadeDeps();
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -138,9 +142,14 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; require-trusted-types-for 'script';`);
   // The addresses that are there: what a link may start with (any https address since GRIM-288), and the name of SVG's
   // elements. Nothing is loaded from them, and no host is named.
-  assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
-  assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
-  assert.ok(page.text.length < 120 * 1024);
+  // The ext-apps App class's build stands first in the script, as the package has it (GRIM-518); the rest is the panel's own.
+  const library = appLibrary(deps.dir);
+  assert.ok(page.text.includes(`<script>${library}`));
+  const own = page.text.replace(library, '');
+  assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
+  assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
+  assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
+  assert.ok(own.length < 120 * 1024);
   delete process.env.BRIGADE_PANEL_HTML;
 });
 

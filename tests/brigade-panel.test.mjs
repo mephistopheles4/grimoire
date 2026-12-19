@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { assembleBrowserPage, assemblePage } from '../brigade/panel/assemble.ts';
+import { assembleBrowserPage, assemblePage, panelPage } from '../brigade/panel/assemble.ts';
+import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
@@ -20,7 +21,8 @@ import { openDocument, settle } from './page-stand-in.mjs';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
-const script = scriptOf(assemblePage());
+const deps = await loadBrigadeDeps();
+const script = scriptOf(panelPage(deps.dir));
 const browserScript = scriptOf(assembleBrowserPage().html);
 
 const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
@@ -159,6 +161,7 @@ test('claim 12: the page takes no message but the app\'s, and answers a ping', a
   for (const source of [{}, null]) app.deliver({ jsonrpc: '2.0', id: 'p0', method: 'ping' }, source);
   assert.equal(app.replies.length, 0);
   app.deliver({ jsonrpc: '2.0', id: 'p1', method: 'ping' });
+  await settle();
   assert.deepEqual(app.replies.map(({ id, result }) => [id, { ...result }]), [['p1', {}]]);
 });
 
@@ -184,19 +187,27 @@ test('claim 12: hostile text stays text', async () => {
 test('claim 12: the app\'s variables pass only with a plain name, and its colours only as a full set', async () => {
   const { page, app } = await openPage({}, { context: { theme: 'dark' } });
   const root = page.documentElement.style;
-  const change = variables => app.say('ui/notifications/host-context-changed', { styles: { variables } });
+  const change = async variables => {
+    app.say('ui/notifications/host-context-changed', { styles: { variables } });
+    await settle();
+  };
   assert.equal(root.get('color-scheme'), 'dark');
-  change({ '--font-sans': 'Inter', 'color': 'red', '--a b': 'red', [`--${'a'.repeat(81)}`]: 'red', '--color-text-primary': '#111' });
-  assert.deepEqual([...root.keys()].filter(name => !['color-scheme', '--head', '--foot'].includes(name)), ['--font-sans', '--color-text-primary']);
+  // GRIM-518: the App class drops a whole change that names a variable the standard has not, so none of it passes.
+  await change({ '--font-sans': 'Evil', 'color': 'red', '--a b': 'red', [`--${'a'.repeat(81)}`]: 'red' });
+  assert.equal(root.has('--font-sans'), false);
+  await change({ '--font-sans': 'Inter', '--color-text-primary': '#111' });
+  assert.deepEqual([...root.keys()].filter(name => !['color-scheme', '--head', '--foot'].includes(name)).sort(), ['--color-text-primary', '--font-sans']);
   assert.equal(page.body.style.get('--sans'), 'var(--font-sans)');
   assert.equal(page.body.style.has('--text'), false, 'one colour alone is not used');
   const names = ['background', 'text', 'border'].flatMap(part => ['primary', 'secondary', 'info', 'warning', 'danger'].map(kind => `--color-${part}-${kind}`));
-  change(Object.fromEntries([...names, '--color-background-inverse', '--color-text-inverse'].map(name => [name, '#123456'])));
+  await change(Object.fromEntries([...names, '--color-background-inverse', '--color-text-inverse'].map(name => [name, '#123456'])));
   assert.equal(page.body.style.get('--text'), 'var(--color-text-primary)');
   assert.equal([...page.body.style.keys()].length, 18);
+  // A value that is no string is no change the standard has: the App class drops it whole, theme and all.
   app.say('ui/notifications/host-context-changed', { theme: 'light', styles: { variables: { '--color-border-danger': null } } });
-  assert.equal(root.get('color-scheme'), 'light');
-  assert.equal(page.body.style.has('--text'), false, 'the set is no longer whole');
+  await settle();
+  assert.equal(root.get('color-scheme'), 'dark');
+  assert.equal(page.body.style.get('--text'), 'var(--color-text-primary)');
 });
 
 test('claim 12, brigade-panel C29: a link opens only on a press, through the app, and only to an https address with no userinfo, port or IP host', async () => {
@@ -1574,7 +1585,7 @@ function measure(t, snapshot, widths, ready, probe) {
         document.body.setAttribute('data-measured', JSON.stringify(measured));
       }
       if (data.id === undefined || data.method === undefined) return;
-      const result = data.method === 'ui/initialize' ? { hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
+      const result = data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
       source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
