@@ -881,8 +881,16 @@
   const percentOf = ({ used, full }) => Math.round((100 * used) / full);
   const sizeOf = tokens => (tokens >= 999_500 ? `${(tokens / 1e6).toFixed(1).replace('.0', '')}M` : tokens >= 9_950 ? `${Math.round(tokens / 1000)}k` : tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(Math.round(tokens)));
   const rateOf = ({ burn }) => sizeOf(burn.reduce((sum, tokens) => sum + tokens, 0) / burn.length);
-  /** The minutes that the cache stays warm. Each step of a session that works renews it. */
-  const warmFor = ({ graph, look }) => (look.word === 'working' ? 60 : Math.min(60, Math.max(0, Math.ceil((graph.warmUntil - now) / MINUTE))));
+  /** The minutes that the cache stays warm. Each step of a session that works renews it. The page is drawn again when the count drops. */
+  const warmFor = ({ graph, look }) => {
+    if (look.word === 'working') return 60;
+    const left = Math.min(60, Math.max(0, Math.ceil((graph.warmUntil - now) / MINUTE)));
+    if (left > 0) isAhead(graph.warmUntil - (left - 1) * MINUTE);
+    return left;
+  };
+  const LATE = 20; // Over the cache's last 20 minutes, its disc and an idle sign shade toward amber (GRIM-531).
+  /** How far an idle session's cache is into its last minutes, from 0 to 100. */
+  const lateness = one => Math.round((100 * Math.max(0, LATE - warmFor(one))) / LATE);
 
   const round = r => `M18 ${18 - r}a${r} ${r} 0 1 1 0 ${2 * r}a${r} ${r} 0 1 1 0 ${-2 * r}`;
   /** A part of a circle, from the top and clockwise. */
@@ -895,15 +903,20 @@
     h('path', { key: 'trace', class: `${look} trace`, d: ICONS.working, transform, pathLength: 100 }),
   ];
 
+  /** The disc behind the sign is the part of an hour that the cache stays warm. It is neutral, shades to a light amber
+   *  over its last minutes, and once the cache is cold an idle sign is red (GRIM-531). */
   function dial(one) {
     const { graph, look } = one;
     const percent = graph && percentOf(graph);
-    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
-      graph?.warmUntil !== undefined && arc(5.75, warmFor(one) / 0.6, 'warm'),
+    const isCached = graph?.warmUntil !== undefined;
+    const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
+    const idleSign = isCold ? 'sign cold' : 'sign soft';
+    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', style: isCached && !isCold && look.word !== 'working' ? `--late-by: ${lateness(one)}%` : undefined },
+      isCached && arc(5.75, warmFor(one) / 0.6, 'warm'),
       h('path', { class: 'track', d: round(16) }), graph && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
-        : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? 'sign soft' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
+        : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? idleSign : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
 
   /** GRIM-417: an opened card's burn of the last 30 minutes, a bar a minute on the session's own scale, so it reads as a trend. */

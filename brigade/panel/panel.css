@@ -7,6 +7,7 @@ body {
   --text: light-dark(#16201d, #e6ebe9); --soft: light-dark(#53605c, #a5b1ad); --solid: light-dark(#16201d, #e6ebe9); --on-solid: light-dark(#fbfcfb, #161a19);
   --you: light-dark(#0b57c2, #8ab8ff); --you-bg: light-dark(#e9f1fe, #17263d); --you-line: light-dark(#3b78d8, #4f86d6);
   --warn: light-dark(#8a4b00, #f0b45a); --warn-bg: light-dark(#fdf1dc, #33260f); --warn-line: light-dark(#c27400, #b57a1e);
+  --late: light-dark(#f6e3a1, #4a3f1c);
   --bad: light-dark(#b3261e, #ff9a90); --bad-bg: light-dark(#fdecea, #3a1b19); --bad-line: light-dark(#d0453c, #c9564c); --good: light-dark(#1d6b3c, #7fcf9b);
   /* One for each app, on its usage alone, and the states of a pull request. A closed one is bad, a draft soft. */
   --claude: light-dark(#7a4fd0, #b79bff); --codex: light-dark(#0b7f7c, #4fcac4); --antigravity: light-dark(#b83a86, #f08cc4);
@@ -168,10 +169,11 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .track { stroke: var(--line); }
 .of-claude { --app: var(--claude); } .of-codex { --app: var(--codex); } .of-antigravity { --app: var(--antigravity); }
 .arc { stroke: var(--app); } .arc.hours { stroke: color-mix(in srgb, var(--app) 62%, var(--ground)); } .arc.low { stroke: var(--warn-line); }
-.warm { stroke: color-mix(in srgb, var(--app) 24%, var(--ground)); stroke-width: 11.5; }
+/* The cache's disc is neutral, and over its last minutes it shades to a light amber; an idle sign shades with it, and is red once the cache is cold (GRIM-531). */
+.warm { stroke: color-mix(in oklab, var(--late) var(--late-by, 0%), color-mix(in srgb, var(--soft) 18%, var(--ground))); stroke-width: 11.5; }
 .sign { stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; } .sign.bad { stroke: var(--bad); }
 /* An idle moon is soft, so a working pulse reads as the brighter, livelier sign. */
-.sign.soft { stroke: var(--soft); }
+.sign.soft { stroke: color-mix(in oklab, var(--warn) var(--late-by, 0%), var(--soft)); } .sign.cold { stroke: var(--bad); }
 /* A failed row's sign is its Dismiss button: the cross takes the place of the ! under the pointer or the focus, and on a touch screen. */
 .quit { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bad); }
 .quit .cross { position: absolute; left: 10px; top: 12px; display: none; color: var(--text); }

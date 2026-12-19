@@ -814,6 +814,14 @@ test('C5: Working and idle draws its working cards first and says how many work 
 
 const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
 
+test('C13: an idle sign shades from soft toward amber over the last 20 warm minutes, and turns red only once the cache is cold (GRIM-531)', async () => {
+  const late = Date.parse('2026-12-03T15:01:30Z') - 37 * 60_000; // 5 minutes left on the page's clock, where graph() leaves 42
+  const { root } = await openPage({ cards: [card('fresh', { graph: graph() }), card('late', { graph: graph({ warmUntil: late }) }), card('cold', { graph: graph({ warmUntil: 1 }) }), card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() })] });
+  const signs = root.querySelectorAll('.sign');
+  assert.deepEqual(signs.slice(0, 3).map(sign => [sign.is('.cold'), sign.closest('.dial').getAttribute('style') ?? null]), [[false, '--late-by: 0%'], [false, '--late-by: 75%'], [true, null]]);
+  assert.equal(signs[3].is('.cold'), false, 'a working session is never cold');
+});
+
 test('C13 to C16: a closed card says when a context is nearly full and the cache of an idle session, and an opened one draws its burn (GRIM-417)', async () => {
   const gone = { member: member('gone', { state: 'failed', isLive: false }) };
   const { seen, root, press } = await openPage({ cards: [

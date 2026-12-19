@@ -24,6 +24,7 @@ import type { PullRequests } from './pulls.ts'
 import type { Sessions } from './sessions.ts'
 import type { Gathered } from './snapshot.ts'
 import type { Graph, Usage } from './usage.ts'
+import { CLAUDE_CODE } from './names.ts'
 
 /** The most of a request's input that the panel has before it asks for the rest. */
 export const MAX_SHOWN_INPUT = 2000
@@ -65,6 +66,12 @@ export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'auto
   sessions?: { look(): ReturnType<Sessions['look']> }
   reports?: readonly Said[] }
 
+/** How long a prompt cache stays warm after the last call that read or wrote it. */
+const CACHE_WARM_MS = 60 * 60 * 1000
+/** When a Claude Code member's cache goes cold: an hour after its last change of state, which a call to the model ends.
+ *  Other harnesses cache by rules of their own, so they have no such time (GRIM-531). */
+const warmUntilOf = ({ harness, stateAt }: DispatchRecord): number | undefined => (harness === CLAUDE_CODE ? stateAt + CACHE_WARM_MS : undefined)
+
 /** What the service would take now for a member, from its owner or its lead. */
 const actsOf = (member: DispatchRecord, canOpenChats: boolean): MemberAct[] => [
   ...(isLive(member) ? [member.leadGone ? ('take_over' as const) : ('stop' as const)] : []),
@@ -79,8 +86,10 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
     const { settings, context, burn } = members.figures(found.id) ?? {}
+    const warmUntil = warmUntilOf(found as DispatchRecord)
     const graph: Graph | undefined = context && {
       ...context,
+      ...(warmUntil !== undefined && { warmUntil }),
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), burnByTurn: true }),
     }
     return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats), ...(settings ? { settings } : {}) }
