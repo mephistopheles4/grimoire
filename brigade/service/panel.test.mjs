@@ -149,7 +149,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  assert.ok(own.length < 120 * 1024);
+  // 132 KiB since GRIM-540's member chat, which the 120 KiB of GRIM-163 could not hold.
+  assert.ok(own.length < 132 * 1024, `the page's own part is ${own.length} characters`);
   delete process.env.BRIGADE_PANEL_HTML;
 });
 
