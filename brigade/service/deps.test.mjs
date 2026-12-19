@@ -56,7 +56,9 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@agentclientprotocol/sdk',
     '@modelcontextprotocol/ext-apps',
     '@modelcontextprotocol/sdk',
+    '@peculiar/x509',
     'qrcode-generator',
+    'reflect-metadata',
     'vscode-jsonrpc',
     'ws',
   ]);
@@ -106,6 +108,8 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
     ['vscode-jsonrpc', 'lib', 'node', 'main.js'],
     ['qrcode-generator', 'dist', 'qrcode.js'],
+    ['reflect-metadata', 'Reflect.js'],
+    ['@peculiar', 'x509', 'build', 'index.js'],
   ];
   const fakeCi = async (folder) => {
     ciCalls++;

@@ -31,14 +31,14 @@ import { loadBrigadeDeps } from './deps.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
 
-/** The folder of the pinned packages: the pages' QR code comes from there. */
-const DEPS = (await loadBrigadeDeps()).dir;
 
 // macOS's temp folder is long, and a unix socket path there is capped at 104 bytes; the fake listener's socket sits under `work`, so on darwin it goes under /tmp.
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const opened = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));
+/** The folder of the pinned packages: the pages' QR code comes from there. */
+const DEPS = (await loadBrigadeDeps()).dir;
 
 const ADDRESS = '127.0.0.1';
 const NAME = 'testpc';
