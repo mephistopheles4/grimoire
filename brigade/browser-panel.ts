@@ -30,7 +30,7 @@ export const BROWSER_SAYS = {
   elsewhere: 'Type it on the computer: it opens a browser there.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',
-  noKey: "No browser was opened: this session can't show itself in the panel, as happens once the plugin was reloaded.\nNEXT: Restart Claude, then try again.",
+  noKey: "No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: Restart Claude, then try again.",
   tooLarge: "No browser was opened: this lead's roster, log and pull requests are over the panel's 1 MiB.\nNEXT: Ask the lead to take finished cards off its roster, then try again.",
   noAnswer: 'The Brigade service did not answer, so a browser may or may not have opened. Try again.',
   failed: '/brigade browser failed. Try again.',

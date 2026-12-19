@@ -292,9 +292,11 @@ reads it:
 - The pull request watch, which writes the lead's notes, keeps its own `gh`
   query in the mod: it asks for other fields, draws nothing, and goes on with no
   service.
-- After a plugin reload the mod holds no pane key, so it can neither report nor
-  ask. The Sessions and Pull requests tabs then draw the roster's own words, the
-  Decisions tab draws none, and each has one line that says to restart Claude.
+- A mod that holds no pane key, as when another call asked for the connection's
+  key first, can neither report nor ask. The Sessions and Pull requests tabs then
+  draw the roster's own words, the Decisions tab draws none, and each has one line
+  that says to restart Claude. A plugin reload keeps the key: the mod takes it back
+  from its session state (GRIM-523).
 
 ## A change is told by a held call
 
