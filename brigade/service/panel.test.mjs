@@ -1503,7 +1503,7 @@ test("GRIM-538 claims 1 to 4: the owner's send reaches the member under the owne
   await waitFor(async () => (await writtenOf(lead, member))[0].leadSaw === true);
 });
 
-test('GRIM-538 claim 16: a member the panel does not show, an empty or long text, and a full lead inbox are refused, and nothing is sent or kept', async () => {
+test('GRIM-538 claim 16: a member the panel does not show, an empty or long text are refused, and nothing is sent or kept', async () => {
   await serve();
   const lead = await app();
   await run(lead, 'worker');
@@ -1512,10 +1512,6 @@ test('GRIM-538 claim 16: a member the panel does not show, an empty or long text
   isRefused(await lead.press('panel_send_member', { member: 'f'.repeat(32), text: 'hi' }), REFUSALS.member);
   isRefused(await lead.press('panel_send_member', { member, text: ' ' }), REFUSALS.message);
   isRefused(await lead.press('panel_send_member', { member, text: 'x'.repeat(20001) }), REFUSALS.long);
-  const leadId = /Brigade lead ([0-9a-f]{32})/.exec(await inboxOf(lead))[1];
-  const other = await connect(at, { folder });
-  for (let i = 0; i < DEFAULTS.maxHeld; i++) await other.call('send', { member: leadId, message: `m${i}` });
-  isRefused(await lead.press('panel_send_member', { member, text: 'hi' }), REFUSALS.leadInboxFull);
   assert.deepEqual([sent, await writtenOf(lead, member)], [[], []]);
 });
 
@@ -1596,4 +1592,32 @@ test("GRIM-538: another session's message that copies the owner's first line, or
   const copy = FIRST_LINES.ownerCopy('worker', 'app');
   await peer.call('send', { member: leadId, message: copy });
   assert.ok((await inboxOf(lead)).includes(`${FIRST_LINES.notOwner}${copy}`));
+});
+
+test("GRIM-538 (lead's decision 296): the owner's copies have their own room, so the owner's own sends never refuse the next, a full inbox doesn't refuse the owner, and a member's report still gets in", async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const member = recordOf('worker').id;
+  const { events } = harness.members.get('worker');
+  const leadId = /Brigade lead ([0-9a-f]{32})/.exec(await inboxOf(lead))[1];
+  const ownerSends = async from => {
+    for (let i = from; i <= from + DEFAULTS.maxHeld; i++) {
+      events.state('idle');
+      assert.equal((await lead.press('panel_send_member', { member, text: `o${i}` })).structuredContent.said, 'delivered', `o${i}`);
+    }
+  };
+  // More of the owner's messages than the room holds, with no pull between.
+  await ownerSends(0);
+  const report = await connect(at, { folder, member: harness.members.get('worker').id });
+  assert.doesNotMatch(await report.call('send', { member: leadId, message: 'My report.' }), /^Refused/, "the copies don't crowd out a member's report");
+  // Other senders fill their own room; the owner still sends.
+  const other = await connect(at, { folder });
+  for (let i = 1; i < DEFAULTS.maxHeld; i++) await other.call('send', { member: leadId, message: `m${i}` });
+  assert.match(await other.call('send', { member: leadId, message: 'one more' }), /^Refused/);
+  await ownerSends(100);
+  const inbox = await inboxOf(lead);
+  assert.ok(inbox.includes('My report.') && inbox.includes(`${FIRST_LINES.ownerCopy('worker', 'app')}\n\no${100 + DEFAULTS.maxHeld}`));
+  await waitFor(async () => (await writtenOf(lead, member)).at(-1).leadSaw === true);
+  assert.equal((await writtenOf(lead, member))[0].leadSaw, undefined, "a dropped copy's entry was never seen");
 });

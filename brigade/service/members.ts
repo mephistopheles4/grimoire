@@ -1024,6 +1024,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }, QUIET_MAX_MS)
     timer.unref()
     held.routine = { at: Date.now(), timer }
+    // A full room drops its oldest copy, whose entry keeps no leadSaw: the owner's own sends never refuse the next (GRIM-538).
+    const copies = inbox.held.filter(one => one.ownerCopy)
+    if (copies.length >= settings.maxHeld) {
+      const oldest = copies[0]
+      clearTimeout(oldest.routine?.timer)
+      clearTimeout(oldest.out?.timer)
+      inbox.held = inbox.held.filter(one => one !== oldest)
+    }
     inbox.held.push(held)
     if (!isLiveLead(lead)) armHour(inbox)
   }
@@ -1472,7 +1480,6 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (cold) return { refused: REFUSALS.cold, ...(isCallerMember ? { next: COLD_PEER_NEXT } : {}) }
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
     const copyInbox = owner?.copyTo && inboxOf(owner.copyTo.id)
-    if (copyInbox && copyInbox.held.length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
     const isLead = !owner && (steers(who, member) || leads(who, member))
     const firstLine = owner ? FIRST_LINES.owner : isLead ? FIRST_LINES.lead : who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : FIRST_LINES.otherLead
     // An interrupt needs a harness that can end a turn; else it would be a plain send that says nothing of it.
@@ -1625,7 +1632,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
     if (who.leadId === lead.id) return { refused: REFUSALS.self }
     const inbox = inboxOf(lead.id)
-    if (inbox.held.length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
+    // The owner's copies have a room of their own, so they never crowd out a member's report (GRIM-538).
+    if (inbox.held.filter(held => !held.ownerCopy).length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
     // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not.
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
