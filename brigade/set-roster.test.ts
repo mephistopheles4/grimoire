@@ -6455,8 +6455,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
     w.pane = async asked => {
       if (asked.key === true) return { key: PANE_KEY }
       if (asked.send !== undefined) return (sends.push(asked.send), refuse ? 'Refused: the inbox is full.' : { said: 'delivered' })
-      const given: any = await w.serve(asked)
-      return asked.waiting === true && typeof given === 'object' ? { ...given, sendNonce: nonce } : given
+      if (asked.waiting === true) return { hasKey: true, items: [], own: [id, '3'.padStart(32, '0')], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), sendNonce: nonce }
+      return w.serve(asked)
     }
     await start($)
     await brigade($)

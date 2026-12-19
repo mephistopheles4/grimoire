@@ -19,6 +19,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [The view snapshot](#the-view-snapshot)
 - [A member's chat (GRIM-538, the web panel's in GRIM-540)](#a-members-chat-grim-538-the-web-panels-in-grim-540)
 - [A plugin reload](#a-plugin-reload)
+- [A member's chat (GRIM-538)](#a-members-chat-grim-538)
 
 <!-- /toc -->
 

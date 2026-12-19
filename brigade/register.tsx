@@ -5185,7 +5185,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const table = $.ui.resolve(e)
-    const { Box, Text, Button, Link, Input } = table
+    const { Box, Text, Button, Link } = table
     // The render only reads the stored reading: it fetches none.
     const Svg = 'Svg' in table ? table.Svg : undefined
     // The clock moves the warmth line and the ages too: the roster timer's
@@ -5577,7 +5577,7 @@ export const register: Register = on => {
               </Box>
             ))}
           {/* The owner's box (GRIM-541): Enter sends, Shift+Enter makes a new line, Esc gives the keys back to the prompt. */}
-          {opened !== undefined && member.isLive && (
+          {opened !== undefined && member.isLive && Input !== undefined && (
             <Input
               key={`send-${place}-${member.id}-${sent.get(member.id) ?? 0}`}
               rows={3}
