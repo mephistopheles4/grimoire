@@ -136,24 +136,25 @@ const isRecord = (v: unknown): v is Message => typeof v === 'object' && v !== nu
  * refusal checks) without allowing SDK JSON-RPC framing to drop them silently.
  */
 export class BrigadeTransport implements Transport {
-  onmessage?: (message: JsonRpcMessage, extra?: Record<string, unknown>) => void
+  onmessage?: Transport['onmessage']
   onerror?: (error: Error) => void
   onclose?: () => void
   sessionId?: string
 
   private readonly socket: Pick<Socket, 'write'>
-  private readonly onWritten?: (message: JsonRpcMessage, isWritten: boolean) => void
+  private readonly onWritten?: (message: Message, isWritten: boolean) => void
   private readonly rawMetaById = new Map<unknown, unknown>()
   private closed = false
 
-  constructor(socket: Pick<Socket, 'write'>, options?: { onWritten?: (message: JsonRpcMessage, isWritten: boolean) => void }) {
+  constructor(socket: Pick<Socket, 'write'>, options?: { onWritten?: (message: Message, isWritten: boolean) => void }) {
     this.socket = socket
     this.onWritten = options?.onWritten
   }
 
   async start(): Promise<void> {}
 
-  send(message: JsonRpcMessage, _options?: TransportSendOptions): Promise<void> {
+  /** Also sends what the SDK's own types leave out, as an error answer with a null id. */
+  send(message: JsonRpcMessage | Message, _options?: TransportSendOptions): Promise<void> {
     if (this.closed) {
       this.onWritten?.(message, false)
       return Promise.resolve()
@@ -169,7 +170,7 @@ export class BrigadeTransport implements Transport {
   /** Hands an incoming parsed JSON-RPC object (post `brigade:` control interception) to the MCP Server. */
   receive(message: Message): void {
     if (this.closed) return
-    let wireMessage: JsonRpcMessage = message
+    let wireMessage = message
     if (isRecord(message.params)) {
       if ('_meta' in message.params) {
         if (message.id !== undefined) this.rawMetaById.set(message.id, message.params._meta)
@@ -184,7 +185,8 @@ export class BrigadeTransport implements Transport {
       delete rest.params
       wireMessage = rest
     }
-    this.onmessage?.(wireMessage)
+    // The SDK's Protocol sorts what it is given and answers what it cannot take.
+    this.onmessage?.(wireMessage as JsonRpcMessage)
   }
 
   /** Consumes the raw `_meta` value received on request `id`, if any. */

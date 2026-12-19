@@ -33,6 +33,7 @@ const DONE_LOCK = 'installed-lock.json'
 const ENTRY_PARTS = {
   sdkServer: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'server', 'index.js'],
   sdkTypes: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'types.js'],
+  sdkAjv: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'validation', 'ajv-provider.js'],
   extAppsServer: ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'server', 'index.js'],
   extAppsApp: ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
   // Not imported here: its text goes into each MCP App page (../panel/app-library.ts).
@@ -211,9 +212,10 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
 
   const load = (parts: readonly string[]) => import(pathToFileURL(entryPath(dir, parts)).href)
 
-  const [sdkServer, sdkTypes, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod] = await Promise.all([
+  const [sdkServer, sdkTypes, sdkAjv, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod] = await Promise.all([
     load(ENTRY_PARTS.sdkServer),
     load(ENTRY_PARTS.sdkTypes),
+    load(ENTRY_PARTS.sdkAjv),
     load(ENTRY_PARTS.extAppsServer),
     load(ENTRY_PARTS.extAppsApp),
     load(ENTRY_PARTS.ws),
@@ -233,6 +235,7 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     ListResourcesRequestSchema: sdkTypes.ListResourcesRequestSchema,
     ReadResourceRequestSchema: sdkTypes.ReadResourceRequestSchema,
     CancelledNotificationSchema: sdkTypes.CancelledNotificationSchema,
+    AjvJsonSchemaValidator: sdkAjv.AjvJsonSchemaValidator,
   }
 
   const extApps: ExtAppsModule = {

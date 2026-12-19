@@ -97,6 +97,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
   const fakeEntryParts = [
     ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'server', 'index.js'],
     ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'types.js'],
+    ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'validation', 'ajv-provider.js'],
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'server', 'index.js'],
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app-with-deps.js'],

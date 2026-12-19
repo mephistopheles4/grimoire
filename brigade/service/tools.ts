@@ -13,7 +13,7 @@ import { isCodexLead, isOfModel, senderOf } from './hosts.ts'
 import { hasPanel } from './leads.ts'
 import type { EditsCheck } from './edits-check.ts'
 import type { Leads } from './leads.ts'
-import type { JsonRpcMessage, RequestHandlerExtra, SdkModule } from './mcp-types.ts'
+import type { RequestHandlerExtra, SdkModule } from './mcp-types.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
@@ -384,7 +384,7 @@ async function callToolFor(
 
 export type McpConnection = {
   handleMessage(message: Message | undefined): Promise<void>
-  notifyWritten(message: JsonRpcMessage, isWritten: boolean): void
+  notifyWritten(message: Message, isWritten: boolean): void
   close(): Promise<void>
 }
 
