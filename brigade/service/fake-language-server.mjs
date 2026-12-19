@@ -35,6 +35,8 @@
 //   SLOW            the problems of that text are answered once a file `go` lies in the tools folder
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
+//   GARBLE          asked for diagnostics, the server writes a message with no length first, and goes on
+//   ASKS            once the file is open, the server asks its client to make an edit, and logs the answer whole
 
 import child, { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
@@ -128,7 +130,8 @@ export function serve(language, native) {
     const body = JSON.stringify({ jsonrpc: '2.0', ...message });
     process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
-  const ask = (method, params) => new Promise(done => (asked.set(++id, done), write({ id, method, params })));
+  /** The answer's result, or with `whole` the answer itself, error and all. */
+  const ask = (method, params, whole = false) => new Promise(done => (asked.set(++id, answer => done(whole ? answer : answer.result)), write({ id, method, params })));
 
   const wordAt = ({ textDocument, position }) => {
     const line = open.get(textDocument.uri).split('\n')[position.line];
@@ -170,6 +173,7 @@ export function serve(language, native) {
   const problems = (uri, word = /\b(?:BAD|LONG|HINT)\b/g) =>
     linesOf(open.get(uri)).flatMap((line, at) => {
       if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid });
+      if (line.includes('GARBLE')) process.stdout.write('Garbled: yes\r\n\r\n');
       if (line.includes('CRASH')) {
         writeSync(2, line);
         process.exit(3);
@@ -284,6 +288,7 @@ export function serve(language, native) {
       open.set(textDocument.uri, textDocument.text);
       first.set(textDocument.uri, textDocument.text);
       last = textDocument.uri;
+      if (textDocument.text.includes('ASKS')) void ask('workspace/applyEdit', { edit: { changes: {} } }, true).then(({ result = 'none', error = null }) => log({ applyEdit: result, error }));
     },
     'textDocument/didChange': ({ textDocument, contentChanges }) => void open.set(textDocument.uri, contentChanges[0].text),
     'textDocument/didClose': ({ textDocument }) => void open.delete(textDocument.uri),
@@ -437,7 +442,7 @@ export function serve(language, native) {
   };
 
   async function answer(message) {
-    if (!message.method) return asked.get(message.id)(message.result);
+    if (!message.method) return asked.get(message.id)(message);
     try {
       const result = await methods[message.method]?.(message.params);
       if (message.id !== undefined) write({ id: message.id, result: result ?? null });

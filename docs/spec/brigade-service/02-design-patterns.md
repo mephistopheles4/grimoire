@@ -362,7 +362,7 @@ start log.
 ## Pinned runtime packages load without bare specifiers
 
 The service uses `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`,
-`@agentclientprotocol/sdk`, and `ws` from a pinned non-manifest lockfile pair in `brigade/deps/` (mirrored
+`@agentclientprotocol/sdk`, `vscode-jsonrpc`, and `ws` from a pinned non-manifest lockfile pair in `brigade/deps/` (mirrored
 in `tests/container/` for offline container builds). `deps.ts` checks
 `GRIMOIRE_DEPS_DIR`, else installs atomically with `--ignore-scripts
 --omit=optional` into `<data>/deps/<lockSha256_16>/`, and loads modules by

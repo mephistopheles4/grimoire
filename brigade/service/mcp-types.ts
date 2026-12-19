@@ -1,9 +1,10 @@
 // Structural TypeScript interfaces for the Brigade service's pinned runtime packages
 // (@modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, and ws). Pure types only.
-// Schema & export parity is checked in ./deps.test.mjs. @agentclientprotocol/sdk's are
-// the types it ships, which `node scripts/typecheck.mjs --deps` reads (GRIM-519).
+// Schema & export parity is checked in ./deps.test.mjs. @agentclientprotocol/sdk's and
+// vscode-jsonrpc's are the types they ship, which `node scripts/typecheck.mjs --deps` reads (GRIM-519).
 
 import type * as Acp from '@agentclientprotocol/sdk'
+import type * as Rpc from 'vscode-jsonrpc/lib/node/main'
 
 export type JsonRpcId = string | number | null
 
@@ -200,10 +201,14 @@ export type WsModule = {
 /** The parts of the pinned `@agentclientprotocol/sdk` the service uses, with the types the package ships. */
 export type AcpModule = Pick<typeof Acp, 'client' | 'ndJsonStream' | 'RequestError'>
 
+/** What lsp.ts takes from vscode-jsonrpc, with the types the package ships. */
+export type JsonRpcModule = Pick<typeof Rpc, 'createMessageConnection' | 'StreamMessageReader' | 'StreamMessageWriter' | 'ResponseError' | 'ErrorCodes'>
+
 export type BrigadeDeps = {
   dir: string
   sdk: SdkModule
   extApps: ExtAppsModule
   ws: WsModule
   acp: AcpModule
+  jsonrpc: JsonRpcModule
 }

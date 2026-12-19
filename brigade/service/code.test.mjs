@@ -408,9 +408,32 @@ test('a server that ends by itself is refused in fixed words, the service log ha
   assert.ok(pids.length > 0);
   await waitFor(() => !pids.some(runs));
   const kept = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
-  const { code, output } = kept.find(({ what }) => what === 'language server typescript');
-  assert.deepEqual([code, output], [3, 'CRASH why']);
+  const ended = kept.filter(({ what }) => what === 'language server typescript');
+  assert.equal(ended.length, 1, 'its end is told once');
+  assert.deepEqual([ended[0].code, ended[0].output], [3, 'CRASH why']);
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
+});
+
+test('a server that writes a message with no length is ended, the service log says why, and the next call starts another', async () => {
+  await serve();
+  write(repo, { ...TS, 'garbled.ts': 'GARBLE BAD' });
+  const lead = await connect(at, { folder: repo });
+  assert.equal(await lead.call('code_diagnostics', { file: 'garbled.ts' }), 'Refused: the language server ended before it answered.');
+  const kept = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+  const ended = kept.filter(({ what }) => what === 'language server typescript');
+  assert.equal(ended.length, 1);
+  assert.match(ended[0].message, /Content-Length/);
+  assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
+  assert.equal(started().length, 2);
+});
+
+test('a request of the server other than for its settings is answered with nothing, and no error', async () => {
+  await serve();
+  write(repo, { ...TS, 'asks.ts': 'ASKS' });
+  const lead = await connect(at, { folder: repo });
+  await lead.call('code_diagnostics', { file: 'asks.ts' });
+  await waitFor(() => log().some(line => 'applyEdit' in line));
+  assert.deepEqual(log().find(line => 'applyEdit' in line), { language: 'typescript', pid: started()[0].pid, applyEdit: null, error: null });
 });
 
 test('claim 21: a rename changes every reference inside the project', async () => {

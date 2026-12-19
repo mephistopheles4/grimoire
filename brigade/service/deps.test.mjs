@@ -55,6 +55,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@agentclientprotocol/sdk',
     '@modelcontextprotocol/ext-apps',
     '@modelcontextprotocol/sdk',
+    'vscode-jsonrpc',
     'ws',
   ]);
 
@@ -93,6 +94,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['@modelcontextprotocol', 'ext-apps', 'dist', 'src', 'app.js'],
     ['ws', 'wrapper.mjs'],
     ['@agentclientprotocol', 'sdk', 'dist', 'v1', 'stable', 'acp.js'],
+    ['vscode-jsonrpc', 'lib', 'node', 'main.js'],
   ];
   const fakeCi = async (folder) => {
     ciCalls++;
@@ -219,6 +221,11 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   assert.equal(typeof deps.acp.client().onRequest, 'function');
   assert.equal(typeof deps.acp.ndJsonStream, 'function');
   assert.equal(new deps.acp.RequestError(-32601, 'x').code, -32601);
+
+  // vscode-jsonrpc: the stream reader and writer, the connection and the error class lsp.ts uses
+  for (const name of ['createMessageConnection', 'StreamMessageReader', 'StreamMessageWriter']) assert.equal(typeof deps.jsonrpc[name], 'function', name);
+  assert.equal(new deps.jsonrpc.ResponseError(-32601, 'x').code, -32601);
+  assert.equal(deps.jsonrpc.ErrorCodes.MessageWriteError, -32099);
 
   // ws WebSocketServer + WebSocket loopback round-trip
   const { WebSocket, WebSocketServer } = deps.ws;

@@ -512,7 +512,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(skillPagesOptions?.ackTimeoutMs !== undefined ? { ackTimeoutMs: skillPagesOptions.ackTimeoutMs } : {}),
     ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
   })
-  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
+  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, rpc: deps.jsonrpc, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
   // An app may rewrite this copy in place at the same version, so no newer shim asks for the restart: the service
