@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Releases through release-please (docs/adr/0023-releases-come-from-conventional-titles.md). Zero dependencies,
-// like the check.
+// Releases through release-please (docs/adr/0023-releases-come-from-conventional-titles.md).
 //
 //   node scripts/release.mjs title      the pull request title check
 //

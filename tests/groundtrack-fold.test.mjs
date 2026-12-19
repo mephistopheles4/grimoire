@@ -1,8 +1,7 @@
 // The one module the page and the renderer both run, reached directly.
 //
-// This is the seam that makes the walk fold testable at all. The repository
-// takes no dependency, so there is no headless browser and there never will
-// be: the fold has to be reachable from Node with no DOM. The module lives
+// This is the seam that makes the walk fold testable at all. The check runs no
+// headless browser, so the fold has to be reachable from Node with no DOM. The module lives
 // apart from the markup that calls it for exactly that reason, and
 // render.mjs inlines it into the page so the page and this test run the same
 // function.

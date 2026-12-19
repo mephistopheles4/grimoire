@@ -88,8 +88,8 @@ cannot ask git which files it tracks.
 It does not check tables of contents; `check.yml` does, on Linux, macOS and Windows. After a heading change,
 or a doc crossing 100 lines, run `node scripts/toc.mjs`.
 
-You need Node 24 or later, with the npm that comes with it, and nothing else. There is no install step, because
-there are no dependencies. The skills' own scripts and the one command share
+You need Node 24 or later, with the npm that comes with it, and nothing else. There is no install step: the
+check imports no package. The skills' own scripts and the one command share
 that floor, and CI runs on it. `tests/brigade-view.test.mjs` imports the Brigade
 mod's TypeScript modules as they are, which Node 24 does by default.
 
@@ -632,10 +632,16 @@ you looked at on the page.
 The rule is narrower: if the patch changes what the renderer or the check does,
 the pull request shows the test that fails without it.
 
-**Do not add a dependency.** The renderer is deliberately zero-dependency: it
-imports node built-in modules and nothing else. A patch that adds a package
-needs to argue for itself in the pull request body before anybody reads the
-diff. See [`SECURITY.md`](SECURITY.md) for why this matters more than it looks.
+**Use a package before writing your own.** A maintained package or a standard
+tool comes before new hand-written code. New code that a known package already
+covers names, in the pull request body, the requirement no package meets. The
+first dependency, "safety" with no named attack, and star counts are not such
+requirements. A skill still runs from its folder with no install, so its
+scripts take no package. The Brigade service's packages are pinned by a
+lockfile, installed with `--ignore-scripts` and loaded by resolved path
+([ADR 0081](docs/adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md),
+[ADR 0088](docs/adr/0088-packages-are-the-default.md)). See
+[`SECURITY.md`](SECURITY.md) for how they are held.
 
 `node scripts/check.mjs` enforces this. It fails on a lockfile, in any case,
 and on any `package.json`, the root one included. The configuration athanor

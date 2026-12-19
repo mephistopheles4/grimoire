@@ -30,6 +30,9 @@ gets; a section that fails is told of in its own tab.
 change of major.
 
 **Alternatives.** A JSON Schema file needs a validator, and the repository adds
-no dependency; it would also be a second source of truth beside the code. An
+no dependency; it would also be a second source of truth beside the code. The
+no-dependency reason is superseded by
+[ADR 0088](0088-packages-are-the-default.md); the second source of truth still
+holds. An
 unversioned shape leaves a mod and an older service to misread each other in
 silence.

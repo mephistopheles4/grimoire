@@ -1,5 +1,5 @@
 // Read-only reader for ~/.pact model and tier-table configuration (GRIM-448).
-// Uses Node built-ins only; never reads any harness's own config directory.
+// Never reads any harness's own config directory.
 
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'

@@ -744,8 +744,11 @@ The realistic risks:
   installer. Branch protection and `scripts/check.mjs`, which holds the mod to
   its folders, guard this. The SkillSpector job scans `skills/` only, so it
   does not read the mod.
-- **A dependency.** The renderers import Node built-in modules only, so there is
-  no dependency tree to poison. That is true now, not a promise about later.
+- **A dependency.** The Brigade service and the Claude Code adapter take npm
+  packages, pinned by lockfile, installed with `--ignore-scripts` and audited in
+  CI (GRIM-522). The skills' renderers import Node built-in modules only,
+  because a skill runs from its folder with no install. A poisoned package in a
+  lockfile is the risk the pins and the audit hold.
   `scripts/check.mjs` fails on a lockfile, on any `package.json`, and on a
   `.npmrc` or `.yarnrc.yml`, which npm and Yarn read as settings. The root
   `athanor.json`, which athanor reads to run the check in a container, is not
