@@ -645,9 +645,10 @@ The script asks the npm registry, so the check script does not run it; run
 
 ## What is deliberately not installed
 
-- **No dependencies.** The renderers import Node built-ins only, and the tests
-  run on `node --test`. There is no dependency tree to poison, and nothing in
-  the repository's own code to install. `scripts/check.mjs` fails on a
+- **No dependencies in the skills.** The renderers import Node built-ins only,
+  because a skill runs from its folder with no install, and the tests run on
+  `node --test`. The Brigade service's pinned packages are audited above.
+  `scripts/check.mjs` fails on a
   lockfile, on any `package.json`, and on a `.npmrc` or `.yarnrc.yml`. The root `athanor.json`, whose image
   build folder is held to `tests/container/`, is athanor's configuration. The
   one package CI fetches is Claude Code, for

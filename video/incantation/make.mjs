@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Gets the film ready to render. Node built-ins only.
+// Gets the film ready to render.
 //
 //   node make.mjs voices   fetch any extra Phonon voice lines.json uses (pinned and checked), have OpenRouter speak
 //                          the roles in its "cloud" block (needs OPENROUTER_API_KEY for lines not cached yet), then

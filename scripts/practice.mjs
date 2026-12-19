@@ -14,7 +14,7 @@
 // every turn's flags, settings file and environment from the variant table
 // below plus the values `start` validated.
 //
-// Maintainer tooling: it ships with no skill. It imports node built-ins only.
+// Maintainer tooling: it ships with no skill.
 // No shell is involved anywhere, and the message never travels as an argument.
 //
 // Variants: clean, owner-pact, user-skills, full-account. desktop-app is a
