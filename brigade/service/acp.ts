@@ -754,7 +754,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
       // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (docs/security/brigade.md, "Claude Code members").
       const meta = own.sessionMeta?.(folder, worktree)
-      // No folder beyond the worktree: a member's agent is given no additional directories (GRIM-543).
+      // No additional directories: each harness's own sandbox and approval decide what a member writes beyond its worktree (GRIM-543).
       const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}) }
       if (resume !== undefined) {
         modes = await reopen(agent, capabilities, resume, place)

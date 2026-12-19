@@ -878,8 +878,9 @@ test('GRIM-519: an agent that writes a line over the limit, or a message nested 
 
 test('S8: an agent gets its own id, and none of the variables, the git settings or the GitHub App settings of the session that started the service', LIMIT, async t => {
   const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
-  const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY', 'GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
-  const planted = [...names, ...gits, 'GRIMOIRE_TEST_KEPT'];
+  const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
+  const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
+  const planted = [...names, ...gits, ...apps, 'GRIMOIRE_TEST_KEPT'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -895,7 +896,7 @@ test('S8: an agent gets its own id, and none of the variables, the git settings 
     await becomes('idle', harness);
     const { member, variables } = seen().findLast(({ pid }) => pid);
     assert.equal(member, recordOf(harness).id);
-    assert.deepEqual([...names, ...gits].filter(name => variables.includes(name)), [], harness);
+    assert.deepEqual([...names, ...gits, ...apps].filter(name => variables.includes(name)), [], harness);
     assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
   }
 });
@@ -1893,7 +1894,8 @@ test('brigade-service C13: a Claude Code start passes only in a folder that .cla
 test("the adapter gets the found claude, the member id and the git settings, and no session's variables; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
   const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
-  const planted = [...names, ...gits, 'CLAUDE_CODE_EXECUTABLE'];
+  const apps = ['GH_APP_AUTH_CONFIG', 'gh_app_test_any'];
+  const planted = [...names, ...gits, ...apps, 'CLAUDE_CODE_EXECUTABLE'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -1909,7 +1911,7 @@ test("the adapter gets the found claude, the member id and the git settings, and
   const [first] = seen();
   assert.deepEqual([first.member, first.claude], [recordOf().id, setup.claude]);
   assert.deepEqual(gits.filter(name => first.variables.includes(name)), gits, 'a Claude Code member keeps the git settings');
-  assert.deepEqual(names.filter(name => first.variables.includes(name)), []);
+  assert.deepEqual([...names, ...apps].filter(name => first.variables.includes(name)), [], 'nor the GitHub App settings');
   assert.equal(got('session/set_mode').length, 0, 'the service sets no mode, though the agent offers some');
   assert.deepEqual(got('session/new')[0].params._meta, NO_SKIP);
 
