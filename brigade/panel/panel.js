@@ -34,6 +34,8 @@
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(),
+    // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (S2).
+    chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
   });
 
   let ui = fresh();
@@ -172,6 +174,8 @@
     return epoch === undefined ? undefined : { epoch, version };
   }
 
+  /** Whether an owner's message may still change: one still held, or whose copy no lead has taken yet. */
+  const isChanging = ({ from, delivery, leadSaw, noLead }) => from === 'owner' && delivery !== 'lost' && (delivery === 'held' || delivery === 'paused' || (leadSaw !== true && noLead !== true));
   let reading = []; // the members whose messages are drawn
   let watched = new Set(); // and those the newest question named, so that the service says when they write
   /**
@@ -183,9 +187,11 @@
     for (const { id, wrote } of hasEnded ? [] : reading) {
       const its = of.written.get(id) ?? { messages: [], shown: 3 };
       of.written.set(id, its);
-      if (wrote === undefined || its.isAsking || its.wrote === wrote) continue;
+      if (wrote === undefined || its.isAsking || (its.wrote === wrote && !its.isDue)) continue;
       its.isAsking = true;
-      const from = its.messages.at(-1)?.n;
+      its.isDue = false;
+      // An owner's message can still change its delivery or its lead's mark, so the answer starts there (GRIM-538).
+      const from = its.messages.find(isChanging)?.n ?? its.messages.at(-1)?.n;
       host.call('panel_member_messages', { ...(lead === undefined ? {} : { lead }), member: id, ...(from === undefined ? {} : { from }) }, true).then(({ data, hasEnded: isOver }) => {
         its.isAsking = !data; // After a failure nothing asks for it before the time below.
         if (of !== ui || hasEnded) return;
@@ -193,8 +199,13 @@
         its.isLost = !data;
         if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, wrote });
         render();
-        if (data) readWritten(); // It can have written more meanwhile.
-        else setTimeout(() => {
+        if (data) {
+          readWritten(); // It can have written more meanwhile.
+          if (its.messages.some(isChanging)) setTimeout(() => {
+            its.isDue = true;
+            if (of === ui && !document.hidden) readWritten();
+          }, AGAIN);
+        } else setTimeout(() => {
           its.isAsking = false;
           if (of === ui && !document.hidden) readWritten();
         }, AGAIN);
@@ -660,7 +671,8 @@
     closed: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-3M10 2.5l3 3M13 2.5l-3 3`,
     draft: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 3.5v.1M11.5 7v.1`,
     right: 'M6 4l4 4l-4 4', down: 'M4 6l4 4l4-4', search: 'M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.5 10.5l3 3',
-    flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8',
+    flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8', left: 'M10 4l-4 4l4 4',
+    eye: 'M1.5 8c1.8-3 4-4.5 6.5-4.5s4.7 1.5 6.5 4.5c-1.8 3-4 4.5-6.5 4.5s-4.7-1.5-6.5-4.5zM8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
     popout: 'M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3.5a.5.5 0 0 1-.5.5h-8.5a.5.5 0 0 1-.5-.5v-8.5a.5.5 0 0 1 .5-.5h3.5',
     // GRIM-415: the review marks. The owner's approval is a solid disc with its check cut out.
     owner: [['M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4', 'solid'], ['M5.3 8.2l1.9 1.9l3.6-3.9', 'cut']],
@@ -789,7 +801,7 @@
   /** A held request, or with `isEntry` an entry of the owner's list, already denied (brigade-panel C23).
    *  Allow shows only where the service says it may (`canAllow`): never for an input cut when held
    *  or not kept since the service started again. */
-  function request(one, index, isEntry = false) {
+  function request(one, index, isEntry = false, where = '') {
     const { id, name, fullLength } = one;
     const place = `request ${id}`;
     const loaded = ui.loaded.get(id);
@@ -822,7 +834,7 @@
       wanted = `request-${id}`;
     });
     const [no, noWord, noing] = isEntry ? ['leave', 'Leave', 'Leaving'] : ['deny', 'Deny', 'Denying'];
-    const deny = () => button(doing === noing ? doing : noWord, answer(no, noing), { key: no, off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
+    const deny = () => button(doing === noing ? doing : noWord, answer(no, noing), { key: no, off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `${where}who-${id}` });
     const elsewhere = one.why === 'answered elsewhere or cancelled';
     const why = one.why === 'passed' ? 'The lead passed it to you; it was denied.' : elsewhere ? 'It was answered elsewhere, or its turn was cancelled.' : 'Nobody answered it in time; it was denied.';
     // An entry says first what became of it, so it never reads as a prompt still open.
@@ -830,9 +842,9 @@
     // The service keeps no title on disk, so an entry from before its restart has none.
     const isUntitled = isEntry && one.isKept === false;
 
-    return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
+    return h('li', { key: id, id: `${where}request-${id}`, class: 'request', tabindex: '-1' },
       h('div', { class: 'row' },
-        h('h4', { id: `who-${id}`, class: 'grow any' }, heading),
+        h('h4', { id: `${where}who-${id}`, class: 'grow any' }, heading),
         loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
       h('p', { class: 'any' }, isUntitled ? h('span', { class: 'soft' }, 'Its title was not kept when the Brigade service started again.') : title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
       isEntry && h('p', { key: 'why', class: 'small soft' }, why),
@@ -840,7 +852,7 @@
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
       h('div', { key: 'buttons', class: 'row', 'data-request': id },
-        !isLost && mayAllow && button(doing === 'Allowing' ? doing : isEntry ? 'Allow with a one-time pass' : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isWaiting(place), firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+        !isLost && mayAllow && button(doing === 'Allowing' ? doing : isEntry ? 'Allow with a one-time pass' : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isWaiting(place), firm: true, look: 'button main', 'aria-describedby': `${where}who-${id}` }),
         !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
         deny()),
       isEntry && one.isKept === false
@@ -1025,7 +1037,11 @@
     // The focus stays on whichever opener was pressed: the name or the chip.
     // A click handler hands in its event, so only a string names the opener.
     const open = opener => {
-      if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
+      // With a chat open beside the list, another row's press switches the chat to it (S2, W1).
+      if (medium.matches && ui.chat !== undefined && member && ui.chat !== member.id) {
+        openChatOf(member.id, false);
+        ui.openCards.add(uid);
+      } else if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
       show(typeof opener === 'string' ? opener : `card-${uid}`);
     };
     const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
@@ -1040,7 +1056,8 @@
     const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
     // A failed row's sign dismisses it on one press, and shows a cross under the pointer or the focus.
     const quits = isBad(look.word) && canDismiss(look.word, 'panel');
-    return h('li', { key: uid, class: 'card' },
+    const isChatted = member !== undefined && ui.chat === member.id && medium.matches;
+    return h('li', { key: uid, class: isChatted ? 'card chatted' : 'card' },
       box || (quits
         ? h('button', { type: 'button', class: `${dialLook} quit`, 'aria-label': `Dismiss ${title}`, title: 'Dismiss', onclick: () => dismiss([uid], look.group, index) }, dial(one), icon('cross', 'cross'))
         : h('span', { class: dialLook, onclick: open }, dial(one))),
@@ -1075,8 +1092,10 @@
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            // Chat opens the member's whole conversation (GRIM-538 S2). It is a view, so no act of the member's.
+            member && button('Chat', () => openChatOf(member.id), { key: 'talk', id: `talk-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isWaiting(place) }),
-            canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), look: 'button main' }),
+            canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place) }),
             canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' }),
             canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index)))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
@@ -1085,8 +1104,7 @@
             button(label('Stop it', 'Stopping'), stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
-        noteAt(place),
-        isOpen && member && written(member)));
+        noteAt(place)));
   }
 
   /** Strips leading and trailing blank lines without touching internal line breaks. */
@@ -1102,26 +1120,133 @@
     return start.slice(0, end);
   }
 
-  /** What a member wrote, the newest first (C17). */
-  function written(member) {
+  // --- a member's chat (GRIM-538 S2; DESIGN.md, "A member's chat") ---
+
+  const MAX_TEXT = 20_000; // as many characters as `send` takes
+  /** How the service passed on what the owner wrote, from the record's `delivery`. */
+  const DELIVERY = {
+    delivered: 'delivered', 'mid-work': 'read at its next step', held: 'held until it is idle',
+    paused: 'held while it is paused', lost: 'not delivered: the service restarted',
+  };
+
+  /** Opens a member's chat. The messages drawn before mark where the new ones begin (S2, "N new"). */
+  function openChatOf(id, isFocused = true) {
+    ui.chat = id;
+    ui.chatFrom = ui.drawnUpTo.get(id);
+    ui.chatStop = false;
+    if (isFocused) wanted = 'chat-title';
+    render();
+  }
+
+  /** Closes the chat, and the focus goes back to the Chat button that opened it. */
+  function closeChat() {
+    const uid = snap?.cards.find(({ member }) => member?.id === ui.chat)?.uid;
+    ui.chat = undefined;
+    ui.chatStop = false;
+    if (uid !== undefined) wanted = `talk-${uid}`;
+    render();
+  }
+
+  /** The card whose chat is open, while its member is listed. */
+  const chatCard = () => (ui.chat === undefined ? undefined : snap.cards.find(({ member }) => member?.id === ui.chat));
+
+  function sendTo(member, title) {
+    const place = `chat ${member.id}`;
+    const text = ui.drafts.get(member.id) ?? '';
+    if (text.trim() === '' || isWaiting(place)) return;
+    void press(place, 'Sending', 'panel_send_member', { member: member.id, text }, () => {
+      ui.drafts.delete(member.id); // A refusal keeps the text in the box (S6).
+      const its = ui.written.get(member.id);
+      if (its) its.isDue = true;
+      speak(`Sent to ${title}`);
+      wanted = 'chat-box';
+    });
+  }
+
+  /** One message: the member's in plain type, the owner's on the raised fill with where it went. */
+  function message({ n, at, text, from, delivery, leadSaw, noLead }) {
+    if (from !== 'owner') return h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text));
+    const lead = leadSaw === true ? [' · ', h('span', { class: 'saw' }, icon('eye'), 'lead saw it')] : noLead === true ? ' · lead has not seen it' : '';
+    return h('li', { key: n, class: 'mine' },
+      h('p', { class: 'small soft' }, `You · ${ageText(at, now) ?? when(at)}`, DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead),
+      h('p', { class: 'written any' }, text));
+  }
+
+  /** The chat with one member: its line, what it waits on, the conversation oldest first, and the box (S2). */
+  function chat(one) {
+    const { title, member } = one;
     reading.push(member);
-    const { messages = [], shown, isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
+    const place = `chat ${member.id}`;
+    const { messages = [], isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
     const visible = messages.flatMap(entry => {
       const text = trimBlank(entry.text);
       return text.trim() === '' ? [] : [{ ...entry, text }];
     });
-    const older = visible.length - shown;
-    const more = () => {
-      ui.written.get(member.id).shown += 10;
+    const newest = visible.at(-1)?.n;
+    if (newest !== undefined && !(ui.drawnUpTo.get(member.id) >= newest)) ui.drawnUpTo.set(member.id, newest);
+    const firstNew = ui.chatFrom === undefined ? -1 : visible.findIndex(({ n }) => n > ui.chatFrom);
+    const rows = visible.map(message);
+    if (firstNew >= 0) rows.splice(firstNew, 0, h('li', { key: 'new', class: 'new-rule small' }, h('span', {}, `${visible.length - firstNew} new`)));
+    const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
+
+    const draft = ui.drafts.get(member.id) ?? '';
+    const doing = ui.busy.get(place)?.word;
+    const isSending = doing === 'Sending';
+    const off = isWaiting(place);
+    const canStop = member.acts.includes('stop');
+    const stop = () => press(place, 'Stopping', 'panel_stop_member', { member: member.id }, () => {
+      ui.chatStop = false;
+      note(place, `Stopped ${title}.`);
+    });
+    const waits = snap.requests.filter(request => request.member === member.id);
+    const keys = event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      event.preventDefault(); // Shift+Enter makes a new line, as in the box itself.
+      sendTo(member, title);
+    };
+    const typed = ({ target }) => {
+      ui.drafts.set(member.id, target.value);
       render();
     };
-    const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
-    return h('div', { key: 'written', class: 'messages' },
-      h('h4', {}, 'Messages'),
-      visible.length === 0 ? none && small(none) : h('ul', {}, visible.slice(-shown).reverse().map(({ n, at, text }) =>
-        h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text)))),
-      older > 0 && button(`Show ${Math.min(older, 10)} older`, more, { key: 'older', look: 'text-button' }),
-      older <= 0 && isCut && small('Older text is no longer kept.'));
+
+    return h('section', { key: `chat ${member.id}`, class: 'chat', 'aria-labelledby': 'chat-title' },
+      h('div', { class: 'chat-head' },
+        medium.matches
+          ? button('Close', closeChat, { key: 'close', id: 'chat-close', look: 'text-button', 'aria-label': `Close the chat with ${title}` })
+          : button([icon('left'), 'All sessions'], closeChat, { key: 'back', id: 'chat-back', look: 'text-button back' }),
+        h('div', { class: 'row' },
+          h('h3', { id: 'chat-title', class: 'grow any', tabindex: '-1' }, title),
+          h('span', { class: 'small soft' }, stateWords(one)),
+          canStop && !ui.chatStop && button('Stop', () => {
+            ui.chatStop = true;
+            wanted = 'chat-stop-it';
+            render();
+          }, { key: 'stop', id: 'chat-stop', off, look: 'button stop' })),
+        ui.chatStop && h('div', { key: 'stop', class: 'question danger' },
+          h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
+          h('div', { class: 'row' },
+            button(doing === 'Stopping' ? doing : 'Stop it', stop, { key: 'stop', id: 'chat-stop-it', off, firm: true, look: 'button stop' }),
+            button('Cancel', () => {
+              ui.chatStop = false;
+              wanted = 'chat-stop';
+              render();
+            }, { off: isBusy(place) })))),
+      waits.length > 0 && h('ul', { key: 'waits', class: 'rows' }, waits.map((request_, index) => request(request_, index, false, 'chat-'))),
+      h('div', { key: 'talk', class: 'conversation' },
+        isCut && small('Older text is no longer kept.'),
+        visible.length === 0 ? none && small(none) : h('ul', {}, rows)),
+      member.isLive && host.canWriteMembers === true && h('div', { key: 'box', class: 'chat-box' },
+        h('label', { for: 'chat-box', class: 'small soft' }, `To ${title}. Your lead sees it too.`),
+        h('textarea', {
+          id: 'chat-box', rows: '3', maxlength: String(MAX_TEXT), value: draft, 'aria-disabled': off ? 'true' : undefined, readonly: off ? true : undefined,
+          spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false',
+          oninput: typed, onkeydown: keys,
+        }),
+        h('div', { class: 'row' },
+          h('span', { class: 'grow small soft' }, 'Enter sends. Shift+Enter makes a new line.'),
+          button(isSending ? 'Sending' : 'Send', () => sendTo(member, title), { key: 'send', id: 'chat-send', off: off || draft.trim() === '', look: 'button main' }))),
+      member.isLive && host.canWriteMembers !== true && small(`A browser page cannot write to ${title}. Write to it from the Brigade panel in Claude Desktop, the Codex app or Antigravity.`),
+      noteAt(place));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
@@ -1579,9 +1704,11 @@
 
   const VIEWS = { sessions: ['Sessions', sessions], decisions: ['Decisions', decisions], pulls: ['Pull requests', pulls] };
   const ORDER = Object.keys(VIEWS);
-  const isShown = id => wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions')));
+  // With a member's chat open, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (S2, W1).
+  const isShown = id => (chatCard() && medium.matches ? id === 'sessions' : wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions'))));
 
   function go(view) {
+    ui.chat = undefined;
     ui.scroll[ui.view] = scrollY;
     ui.view = view;
     still.clear(); // The owner comes back to these buttons (P3).
@@ -1685,6 +1812,7 @@
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), signOut());
+    const talking = chatCard();
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
@@ -1693,12 +1821,14 @@
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),
         ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),
-        !wide.matches && tabs()),
-      h('main', { key: 'views', class: 'views' }, ORDER.map(id => {
-        const isPanel = !wide.matches && !(medium.matches && id === 'sessions');
-        return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
-          isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
-      })),
+        !wide.matches && !(talking && !medium.matches) && tabs()),
+      talking && !medium.matches
+        ? h('main', { key: 'talking', class: 'views talking' }, chat(talking))
+        : h('main', { key: 'views', class: talking ? 'views with-chat' : 'views' }, ORDER.map(id => {
+          const isPanel = !wide.matches && !(medium.matches && id === 'sessions');
+          return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
+            isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
+        }), talking && h('div', { key: 'chat', class: 'view chat-view' }, chat(talking))),
       h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && planUsage(), autonomy()),
     ];
   }
@@ -1716,7 +1846,20 @@
     if (event.repeat && event.key === 'Enter' && event.target.tagName === 'BUTTON') return event.preventDefault();
     if (event.key !== 'Escape') return;
     const asked = ui.question;
-    if (asked && !event.target.closest('.goal-box')) {
+    if (ui.chatStop) {
+      if (!isBusy(`chat ${ui.chat}`)) {
+        ui.chatStop = false;
+        wanted = 'chat-stop';
+        render();
+      }
+    } else if (chatCard() && !asked && ui.goal === undefined) {
+      // Esc leaves a narrow chat for the list, and on a wide page puts the focus back on the list (S2, W1).
+      if (!medium.matches) closeChat();
+      else {
+        wanted = `card-${chatCard().uid}`;
+        render();
+      }
+    } else if (asked && !event.target.closest('.goal-box')) {
       if (!asked.isSending && !isBusy(asked.kind === 'all' ? 'all' : `card ${asked.uid}`)) closeQuestion();
     } else if (ui.goal !== undefined && !isBusy('level')) closeGoal();
     else if (Object.values(ui.chosen).some(Boolean)) {

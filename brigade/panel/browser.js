@@ -118,6 +118,8 @@ function connectHost() {
     },
     canSend: () => false,
     canDeliver: () => false,
+    // The browser page offers no send to a member: panel_send_member is not one of its tools (GRIM-538 R1).
+    canWriteMembers: false,
     isLink,
     opened,
     leave,
