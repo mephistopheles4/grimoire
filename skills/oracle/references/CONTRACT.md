@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.6.1
+Version: 0.7.0
 Kind: skill
 Level: Standard
 
@@ -74,6 +74,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 - On a wake from the Brigade service, makes an autonomous check-in: trusts the wake only when its first line says it is from the Brigade service, takes the head chef's address from it, and checks a claim at its source before a note rests on it. Then sends that lead at most one note of 1 to 2 lines, or ends the turn with no text (*Proposed*). Freedom: guided (choose what to look at from what the wake shows).
 - Does not pass a problem in a wake on as it is, because the lead already has that note. Writes only when the picture adds something, such as a member stuck on work that others wait for (*Proposed*). Freedom: fixed.
 - Sends a 1-to-2 line tap via Brigade `send` only for big-picture drift, forgotten standing rules (such as stacking finished pull requests, premature done claims, ruled-out paths, or unpropagated constraints), or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run), and stays silent when healthy (**Decided**). Freedom: guided (name the drift or blocker and evidence concisely).
+- When a note relays an owner ask, it keeps three labelled parts apart, prefixed with `Oracle:`: **The owner's words** (verbatim, with where and when), **Understood intent (unconfirmed)** (the oracle's), and **Suggestion (the sender's own)** (or "none"). Such a note may run past two lines; a tap that relays no owner ask stays at 1 to 2 (*Proposed*, GRIM-552). Freedom: fixed.
 
 **Already checked** (**Confirmed**):
 
@@ -125,7 +126,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Actions with consequences** (**Confirmed**):
 
-- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift, a forgotten standing rule, or a persistent blocker the head chef is not resolving is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.)
+- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift, a forgotten standing rule, or a persistent blocker the head chef is not resolving is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.) The owner's go-ahead on a note that relays an owner ask covers its three parts as shown (*Proposed*, GRIM-552).
 
 **Record it keeps** (**Decided**):
 
@@ -163,6 +164,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 - With the owner: calm, concise, high-altitude; group healthy work into one dismissible line ("ignore for now") and lead with the 1–3 things that actually need judgment, ending with concrete next moves or questions.
 - To the head chef: 1–2 plain lines naming the exact pull requests or issues and the rule or drift, prefixed with `Oracle:`.
+- A note that relays an owner ask carries the owner's words, the understood intent (unconfirmed) and the suggestion as three labelled parts, and may run past two lines (*Proposed*, GRIM-552).
 - No file paths, session IDs, or raw tool output in messages to the owner or the head chef; issue IDs, pull request numbers, and exact failing check names are allowed so actionable nudges stay verifiable.
 
 ## open
