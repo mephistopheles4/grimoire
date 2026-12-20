@@ -1,7 +1,8 @@
 // The pull request watch (brigade-panel C14), as plain TypeScript with no engine
 // import, so tests/brigade-prs.test.mjs runs it directly. A member's open pull
-// request that has failed checks, a conflict or a new review, or is ready to
-// merge, is noted to the lead once while that stands. The lead then keeps no
+// request that has failed checks, a conflict or a new review, is ready to
+// merge, or is approved and green but held as a draft or by GitHub (GRIM-555),
+// is noted to the lead once while that stands. The lead then keeps no
 // timer for it. A target branch that moved gives one reminder. A repository that
 // can't be read is told once too, since the lead would otherwise have neither.
 //
@@ -38,8 +39,8 @@ const MOVE_WAIT = 3
 // A query, and not `gh pr list`, whose base commit is not where the target branch
 // is now. It is read-only, and asks for no title, body or review text.
 const FIELDS =
-  'number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus author{login} baseRefName baseRef{target{oid}} ' +
-  'reviews(last:100){nodes{id state authorAssociation author{login}}} ' +
+  'number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} ' +
+  'reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} ' +
   'statusCheckRollup{contexts(first:100){nodes{' +
   '...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ' +
   '...on StatusContext{context state createdAt}}}}'
@@ -53,10 +54,10 @@ const ONE_QUERY = `query($owner:String!,$name:String!,$pr:Int!){repository(owner
 // GitHub also gives the owner their own review before they submit it, under the
 // same id: the filter drops it.
 const ENTRY =
-  '{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,' +
+  '{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,' +
   'author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,' +
   'checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],' +
-  'reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login}]}'
+  'reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}]}'
 const FILTER = `[.data.repository.pullRequests.nodes[]|${ENTRY}]`
 // One pull request that is still open, as a list of one; one that has ended, or none, is an empty list.
 const ONE_FILTER = `[.data.repository.pullRequest|select(. != null and .state == "OPEN")|${ENTRY}]`
@@ -87,7 +88,10 @@ export const watchHereRun = (): GhRun => ({ argv: WATCH_ARGV, init: { timeoutMs:
 const CONFLICT = 'has a conflict'
 const BEHIND = 'is green but behind its base'
 const READY = 'is ready to merge'
-type Standing = 'has failed checks' | typeof CONFLICT | typeof BEHIND | typeof READY
+// Approved and green, but held (GRIM-555): a draft, or a branch GitHub blocks.
+const HELD_DRAFT = 'is approved and green, but still a draft'
+const HELD_BLOCKED = 'is approved and green, but GitHub blocks its merge'
+type Standing = 'has failed checks' | typeof CONFLICT | typeof BEHIND | typeof READY | typeof HELD_DRAFT | typeof HELD_BLOCKED
 
 // What a review is, in the note's words and their order.
 const OWNER_APPROVED = "has an approval by the repository's owner"
@@ -114,6 +118,28 @@ const PASSED = new Set<unknown>(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const FAILED = new Set<unknown>(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE'])
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The associations whose approval counts for the held standings: those GitHub gives write access, as a rule. */
+const WRITERS = new Set<unknown>(['OWNER', 'MEMBER', 'COLLABORATOR'])
+/** The review states that are a reviewer's word on the change; a comment is none (GRIM-555). */
+const WORDS = new Set<unknown>(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'])
+
+/**
+ * Whether the pull request stands approved for the held standings (GRIM-555): each
+ * writer's latest word, in GitHub's oldest-first order, asks for no change, and one
+ * is an approval on the head, or on an older head while GitHub's review decision is
+ * still APPROVED. A decision that wants a review or a change holds it whatever the reviews say.
+ */
+function isApproved(reviews: readonly unknown[], author: string, head: string, decision: unknown): boolean {
+  if (decision === 'REVIEW_REQUIRED' || decision === 'CHANGES_REQUESTED') return false
+  const latest = new Map<string, Record<string, unknown>>()
+  for (const r of reviews) {
+    if (isRecord(r) && typeof r.by === 'string' && r.by !== author && WRITERS.has(r.as) && WORDS.has(r.state)) latest.set(r.by, r)
+  }
+  const words = [...latest.values()]
+  if (words.some(r => r.state === 'CHANGES_REQUESTED')) return false
+  return words.some(r => r.state === 'APPROVED' && (r.oid === head || decision === 'APPROVED'))
+}
 
 // The checks' state. A superseded run stays in GitHub's answer, so a check is
 // its run that started last; a run still going holds its check whatever its
@@ -167,6 +193,10 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
     const merge = e.mergeStateStatus
     // Green, and GitHub's merge state is this one.
     const green = (state: string) => (e.isDraft || checks !== 'passed' ? false : merge === 'UNKNOWN' ? undefined : merge === state)
+    // Approved and green but held: a draft whatever its merge state, or a branch GitHub blocks.
+    const approved = checks === 'passed' && e.mergeable !== 'CONFLICTING' && isApproved(e.reviews, author, e.headRefOid, e.reviewDecision)
+    const held = (draft: boolean) =>
+      !approved || e.isDraft !== draft ? false : e.mergeable === 'UNKNOWN' || (!draft && merge === 'UNKNOWN') ? undefined : draft || merge === 'BLOCKED'
     out.push({
       number: Number(url[2]),
       repo: (url[1] ?? '').toLowerCase(),
@@ -180,6 +210,8 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
         // green one here, and GitHub refuses to merge it.
         [BEHIND, green('BEHIND')],
         [READY, green('CLEAN')],
+        [HELD_DRAFT, held(true)],
+        [HELD_BLOCKED, held(false)],
       ]),
       // Who approved is GitHub's own word for the account, never its login.
       reviews: e.reviews.flatMap(r =>
@@ -245,6 +277,8 @@ export function readDone(w: PrWatch, repo: string, ok: boolean): void {
 }
 
 const says = `as head-chef's "Pull request notes" says.`
+/** The standings not said while a move reminder for their pull request waits: GitHub may still give them from before the move. */
+const MOVE_HELD = new Set<Standing>([CONFLICT, BEHIND, HELD_DRAFT, HELD_BLOCKED])
 const named = (title: string) => (TITLE.test(title) ? title : 'a member')
 // At most MAX_NAMED of them, and a count of the rest.
 const listed = (who: readonly string[]) => `${who.slice(0, MAX_NAMED).join(', ')}${who.length > MAX_NAMED ? ` and ${who.length - MAX_NAMED} more` : ''}`
@@ -336,7 +370,7 @@ export function prNote(
   for (const { key, p, was, who, now } of read) {
     if (lines.length === MAX_NAMED) break
     const events = [...now]
-      .filter(([event, stands]) => stands === true && !was.noted.has(event) && (was.move === undefined || (event !== CONFLICT && event !== BEHIND)))
+      .filter(([event, stands]) => stands === true && !was.noted.has(event) && (was.move === undefined || !MOVE_HELD.has(event)))
       .map(([event]) => event)
     const fresh = p.reviews.filter(r => !was.seen.has(r.id))
     // A held review still goes with a note that is sent anyway, so ready never passes it.
@@ -346,7 +380,7 @@ export function prNote(
     for (const r of reviews) was.seen.add(r.id)
     if (reviews.length > 0) was.hold = REVIEW_GAP
     // Ready comes last, after a review the lead should know of first.
-    const last = (e: Standing) => e === READY || e === BEHIND
+    const last = (e: Standing) => e === READY || e === BEHIND || e === HELD_DRAFT || e === HELD_BLOCKED
     const words = [...events.filter(e => !last(e)), ...REVIEW_WORDS.filter(what => reviews.some(r => r.what === what)), ...events.filter(last)]
     prs.push({ key, events, reviews: reviews.map(r => r.id) })
     lines.push(`${who} ${words.join(' and ')}`)
