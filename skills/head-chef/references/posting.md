@@ -11,3 +11,7 @@ the background. A stack takes `gh stack merge <top pr> --yes --squash`, which
 pins no head and takes no body, so read each of its heads just before. Close a
 pull request another one replaces. Write the merge body yourself; the subject
 is GitHub's default.
+
+Why stack: once a stack's pull requests are approved and ready, CI runs on
+all of them in parallel, and one `gh stack merge` on its top lands them all,
+in place of a merge and a wait for checks per pull request.

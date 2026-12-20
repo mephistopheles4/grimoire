@@ -107,9 +107,9 @@ asks for gh 2.90.0 or later), as its
 [command reference](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands)
 says, not from git habit. `gh stack <command> --help` is the last word.
 
-- **Why stack.** Stack approved, ready pull requests: CI runs on every pull
-  request in the stack in parallel, and one `stack merge` on its top lands them
-  all, in place of a merge and a wait for checks per pull request.
+- **Why stack.** Once a stack's pull requests are approved and ready, CI runs
+  on all of them in parallel, and one `stack merge` on its top lands them all,
+  in place of a merge and a wait for checks per pull request.
 - **When work is a stack.** A change needs another that has not merged, and
   each is its own pull request, bottom first. A stack is two or more pull
   requests; a stack of one does not exist. Work that does not depend on other
