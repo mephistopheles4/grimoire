@@ -557,7 +557,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   let wakes: Wakes | undefined
   const files = openFiles(folder)
   const ownerList = openOwnerList(folder, files)
-  const leadIds = openLeadIds(folder, { error: problem => files.error('lead-ids', problem) })
+  // A lead record is named, and kept past the cap, while a live member is filed under one of its keys or it is the oracle's (GRIM-559 C6).
+  // At load no member is in memory yet, so their saved records say which keys are named.
+  const leadIds = openLeadIds(folder, {
+    error: problem => files.error('lead-ids', problem),
+    namedKeys: new Set(files.load().filter(isLive).map(({ lead }) => lead)),
+    isNamed: lead => oracle?.id === lead.id || [...members.values()].some(({ record }) => isLive(record) && lead.keys.includes(record.lead)),
+  })
   /** The callers by the lead key they last called under, to tell a live lead (brigade-service C47). */
   const keyCallers = new Map<string, Caller>()
   /** Each lead's inbox, by its Brigade id. */
@@ -583,7 +589,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // A connection's end can ask for this too, where nothing else catches what it throws.
     try {
       for (const id of files.prune()) members.delete(id)
-      leadIds.prune(lead => [...members.values()].some(({ record }) => isLive(record) && lead.keys.includes(record.lead)))
+      leadIds.prune()
     } catch (problem) {
       files.error('prune', problem)
     }
