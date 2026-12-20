@@ -331,6 +331,8 @@ type LeadInbox = {
   noteWokeAt?: number
   oracleWokeAt?: number
   oracleTimer?: NodeJS.Timeout
+  /** The answers of read with no member on their way: once one is written, the counts were shown (GRIM-558, D6). */
+  readBy: Set<AbortSignal>
 }
 
 /** Who sent an entry of a lead's inbox (GRIM-558, D7). */
@@ -1622,7 +1624,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function inboxOf(id: string): LeadInbox {
     let inbox = inboxes.get(id)
-    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set(), told: [], refused: new Map(), refusedCarried: 0, oracleDropped: 0, noteArmed: true }))
+    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set(), told: [], refused: new Map(), refusedCarried: 0, oracleDropped: 0, noteArmed: true, readBy: new Set() }))
     return inbox
   }
 
@@ -1922,7 +1924,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const going = inbox.held.filter(held => held.pulledBy === undefined && !held.out)
     // They leave once the answer that carries them is written (`written`), as the pull's do.
     for (const held of going) held.pulledBy = signal
-    shown(inbox)
+    // The counts reset only once this answer is written, so a failed write keeps them.
+    inbox.readBy.add(signal)
     return { text: [INBOX_SAYS.waiting(going.length), ...going.map(held => INBOX_SAYS.entry(held.n, held.firstLine, held.text))].join('\n\n') }
   }
 
@@ -2110,6 +2113,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function written(answer: AbortSignal, isWritten: boolean): void {
     for (const box of inboxes.values()) {
+      if (box.readBy.delete(answer) && isWritten) shown(box)
       const carried = box.held.filter(held => held.pulledBy === answer)
       if (carried.length === 0) continue
       if (isWritten) takeOut(box, carried)

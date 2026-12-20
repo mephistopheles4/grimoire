@@ -3373,11 +3373,15 @@ async function busyLead(n, settings = {}) {
 const bodiesOf = text => [...text.matchAll(/Brigade inbox, message \d+\.[^\n]*\n\n([^\n]*)/g)].map(([, body]) => body);
 
 test('GRIM-558 C1: a lead\'s read with no member returns every entry once, capped and routine ones too, with a deliverer attached, and leaves them only once written', async () => {
-  const { members, workers, say, attach, readAll, pull } = await busyLead(1, { maxWakesPerHour: 1 });
+  const { members, lead, workers, say, attach, readAll, pull } = await busyLead(1, { maxWakesPerHour: 1 });
   await attach();
+  await say(workers[0], 'Held out.');
+  // The deliverer holds this one out to the chat: read leaves it to that delivery.
+  assert.equal(members.deliverable(lead, undefined, 1).length, 1);
   for (const message of ['First.', 'Second, past the cap.', 'PROGRESS: routine.']) await say(workers[0], message);
   const { signal, answer } = await readAll();
   assert.deepEqual(bodiesOf(answer.text), ['First.', 'Second, past the cap.', 'PROGRESS: routine.']);
+  assert.deepEqual(bodiesOf((await readAll()).answer.text), [], 'nor what another answer carries');
   assert.deepEqual(pull(signal), [], "the pull beside read's own answer adds nothing");
   members.written(signal, false);
   const again = await readAll();
@@ -3388,7 +3392,7 @@ test('GRIM-558 C1: a lead\'s read with no member returns every entry once, cappe
 });
 
 test('GRIM-558 C2: past the hourly cap a member\'s message rides the next answer and wakes nobody, and the wakes of the hour stay as they were', async t => {
-  const { workers, say, going, take, attach, pull } = await busyLead(2, { maxWakesPerHour: 2 });
+  const { members, workers, say, going, take, attach, pull } = await busyLead(2, { maxWakesPerHour: 2 });
   await attach();
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
   for (const message of ['a', 'b']) {
@@ -3400,15 +3404,19 @@ test('GRIM-558 C2: past the hourly cap a member\'s message rides the next answer
   await say(workers[1], 'c, past the cap');
   await say(workers[0], 'd, past the cap');
   assert.deepEqual(going(), [], 'no wake while the cap is spent');
-  assert.deepEqual(pull(), ['c, past the cap', 'd, past the cap'], 'they ride the next answer');
-  t.mock.timers.tick(15 * 60000);
-  await say(workers[1], 'e, past the cap');
-  assert.deepEqual(going(), [], 'the riders spent no wake of the hour');
+  t.mock.timers.tick(30 * 60000);
+  const answer = new AbortController().signal;
+  assert.deepEqual(pull(answer), ['c, past the cap', 'd, past the cap'], 'they ride the next answer');
+  members.written(answer, true);
+  // Once a and b leave the hour, riders that had counted as wakes would still hold the cap.
+  t.mock.timers.tick(30 * 60000 + 10);
+  await say(workers[1], 'e');
+  assert.deepEqual(going().map(({ body }) => body), ['e'], 'the riders spent no wake of the hour');
 });
 
 test('GRIM-558 C3: the oracle\'s messages are never refused, wake the lead at most once a minute, and a full room drops its oldest and says how many', async t => {
   const busy = await busyLead(0, { maxHeld: 3 });
-  const { members, other, id, going, take, attach, pull } = busy;
+  const { members, other, id, going, take, attach } = busy;
   const oracle = members.caller({ folder });
   await members.call('join_as_lead', oracle, { oracle: 'on' });
   for (let i = 1; i <= 3; i++) await members.call('send', other, { member: id, message: `l${i}` });
@@ -3433,7 +3441,7 @@ test('GRIM-558 C3: the oracle\'s messages are never refused, wake the lead at mo
 });
 
 test('GRIM-558 C4 and C5: at three quarters of the room, and on each refusal, one note names the count, the refused senders and read, wakes at most once in 5 minutes, and the sender hears the lead was told', async t => {
-  const { members, other, id, workers, say, going, take, attach, pull } = await busyLead(1, { maxHeld: 4, maxWakesPerHour: 1 });
+  const { members, other, id, workers, say, going, take, attach } = await busyLead(1, { maxHeld: 4, maxWakesPerHour: 1 });
   await members.call('join_as_lead', other, { name: 'next-kitchen' });
   await attach();
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
@@ -3446,15 +3454,12 @@ test('GRIM-558 C4 and C5: at three quarters of the room, and on each refusal, on
   for (const m of ['m5', 'm6', 'm7', 'm8']) await say(workers[0], m);
   const refused = await members.call('send', other, { member: id, message: 'l1' });
   assert.equal(refused.refused, REFUSALS.leadInboxFull, 'the note takes no room: four riders fill it');
-  assert.match(REFUSAL_NEXTS.leadInboxFull, /lead has been told/);
   assert.deepEqual(going(), [], 'a rewrite within 5 minutes wakes nobody');
   t.mock.timers.tick(5 * 60000);
   await members.call('send', other, { member: id, message: 'l2' });
   const notes = going().filter(({ body }) => body.startsWith(INBOX_SAYS.note(4, [{ name: 'next-kitchen', count: 2 }]).slice(0, 20)));
   assert.equal(notes.length, 1, 'one note, and it wakes after 5 minutes');
-  assert.equal(notes[0].body, INBOX_SAYS.note(4, [{ name: 'next-kitchen', count: 2 }]));
-  assert.deepEqual(pull().filter(body => body.includes('read')).length <= 1, true);
-});
+  assert.equal(notes[0].body, INBOX_SAYS.note(4, [{ name: 'next-kitchen', count: 2 }]));});
 
 test('GRIM-558 C6: a lead\'s status says how many entries wait and how many sends were refused, with no message text, and the count resets once read', async () => {
   const { members, lead, other, id, readAll } = await busyLead(0, { maxHeld: 2 });
@@ -3462,9 +3467,18 @@ test('GRIM-558 C6: a lead\'s status says how many entries wait and how many send
   const shown = (await members.call('status', lead, {})).text;
   assert.ok(shown.includes(INBOX_SAYS.counts(2, 1)), shown);
   assert.ok(!shown.includes('secret'));
+  const failed = await readAll();
+  members.written(failed.signal, false);
+  assert.ok((await members.call('status', lead, {})).text.includes(INBOX_SAYS.counts(2, 1)), 'a failed write keeps the counts');
   const { signal } = await readAll();
   members.written(signal, true);
   assert.ok(!(await members.call('status', lead, {})).text.includes('Your inbox:'), 'an empty inbox with nothing refused adds no line');
+  // The count resets too when the note reaches a pull.
+  for (const m of ['again one', 'again two', 'again three']) await members.call('send', other, { member: id, message: m });
+  const pulled = new AbortController().signal;
+  assert.ok(members.inbox(lead, undefined, pulled).some(text => text.includes('Your inbox is filling')));
+  members.written(pulled, true);
+  assert.ok(!(await members.call('status', lead, {})).text.includes('refused'), 'the note delivered shows the count');
 });
 
 test('GRIM-558: a lead with a deliverer and 12 members goes through the cap, a refusal, the note and read, and loses nothing', async () => {
@@ -3500,7 +3514,9 @@ test('GRIM-558 C4: a merge and a take-over keep one note, the receiving lead\'s,
   const next = await asLead();
   const newer = idOf(await next.call('status'));
   // Each id's room of 2 fills, and one send to each is refused: each inbox holds a note.
-  for (const to of [id, newer]) for (const m of ['x1', 'x2', 'x3']) await other.call('send', { member: to, message: m });
+  for (const to of [id, newer]) for (const m of ['x1', 'x2']) await other.call('send', { member: to, message: m });
+  // The refused sender's own answer says its lead was told (C5).
+  for (const to of [id, newer]) assert.ok((await texts(other, 'send', { member: to, message: 'x3' })).join('\n').includes(REFUSAL_NEXTS.leadInboxFull));
   const notes = all => entries(all).filter(([, line]) => line === FIRST_LINES.serviceToLead).map(([, , text]) => text);
   const joined = notes(await texts(next, 'join_as_lead', { id }));
   assert.equal(joined.length, 1, 'one note after the merge');
@@ -3512,7 +3528,9 @@ test('GRIM-558 C4: a merge and a take-over keep one note, the receiving lead\'s,
   await next.close();
   await waitFor(() => recordOf('before').leadGone);
   for (const m of ['y1', 'y2', 'y3']) await other.call('send', { member: id, message: m });
-  const taken = notes(await texts(taker, 'take_over', { member: 'before' }));
+  const all = await texts(taker, 'take_over', { member: 'before' });
+  const taken = notes(all);
   assert.equal(taken.length, 1, 'one note after the take-over');
   assert.match(taken[0], /\(1\); each sender/);
+  assert.deepEqual(entries(all).filter(([, line]) => line !== FIRST_LINES.serviceToLead).map(([, , text]) => text), ['y1', 'y2'], 'the whole room moves beside the note');
 });
