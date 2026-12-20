@@ -157,13 +157,22 @@ export function heardIn(w: Watch, cards: readonly Card[], matched: ReadonlyMap<s
  *  most ten, each with its member id when `ids` holds one in its shape, and a
  *  count for the rest. Nothing else from the roster or a session reaches it. */
 export function quietNote(titles: readonly string[], namesServiceMember = false, ids: ReadonlyMap<string, string> = new Map()): string {
+  const { who } = whoOf(titles, ids)
+  return `Brigade (plugin note): ${who} went idle or stopped with no report since your last message. Ask each once, as head-chef's "Sending and idle notices" says.${namesServiceMember ? ` ${READ_FIRST}` : ''}`
+}
+
+/** Who a note names: the titles that pass the title check, at most ten, each
+ *  with its member id when `ids` holds one in its shape, and a count for the
+ *  rest. `many` says whether it names more than one member. The sitting note
+ *  (sitting.ts) names members the same way. */
+export function whoOf(titles: readonly string[], ids: ReadonlyMap<string, string> = new Map()): { who: string; many: boolean } {
   const shown = titles.filter(t => TITLE.test(t)).slice(0, MAX_TITLES)
   const rest = titles.length - shown.length
   const who =
     shown.length === 0
       ? `${rest} ${rest === 1 ? 'member' : 'members'}`
       : `${shown.map(t => memberNamed(t, ids.get(t))).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`
-  return `Brigade (plugin note): ${who} went idle or stopped with no report since your last message. Ask each once, as head-chef's "Sending and idle notices" says.${namesServiceMember ? ` ${READ_FIRST}` : ''}`
+  return { who, many: titles.length > 1 }
 }
 
 /** The note's last sentence when it names a member the Brigade service runs. */

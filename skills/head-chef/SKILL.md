@@ -81,6 +81,9 @@ member is cold" in `references/starting.md` says.
 - Reach a Desktop session the same way, by the lead id its messages name.
 - When a Brigade note names a quiet member, ask it once. If it has been idle
   over an hour, tell the owner instead.
+- When a Brigade note says a member has sat idle 20 minutes: give it its next
+  item if you have one, stop it if its work is done, and if it waits on the
+  owner, end the turn with one short line.
 - When a member waits on its own run, check it after 15 minutes, or at twice
   its estimate. If there is no progress, tell the owner: look into it, stop
   it, or keep waiting.
