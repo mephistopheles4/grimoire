@@ -127,6 +127,14 @@ jobs:
           rm -f "$RUNNER_TEMP/grimoire-deps/package.json" "$RUNNER_TEMP/grimoire-deps/package-lock.json"
       - name: Set GRIMOIRE_DEPS_DIR
         run: echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
+      - name: Install the test-hygiene lint
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-lint"
+          cp tests/container/lint/deps-package.json "$RUNNER_TEMP/grimoire-lint/package.json"
+          cp tests/container/lint/deps-package-lock.json "$RUNNER_TEMP/grimoire-lint/package-lock.json"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
+          rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
+          echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
       # Fails on a missing or stale table of contents in a doc
       # scripts/toc.config.json covers.
@@ -677,6 +685,14 @@ jobs:
           rm -f "$RUNNER_TEMP/grimoire-deps/package.json" "$RUNNER_TEMP/grimoire-deps/package-lock.json"
       - name: Set GRIMOIRE_DEPS_DIR
         run: echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
+      - name: Install the test-hygiene lint
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-lint"
+          cp tests/container/lint/deps-package.json "$RUNNER_TEMP/grimoire-lint/package.json"
+          cp tests/container/lint/deps-package-lock.json "$RUNNER_TEMP/grimoire-lint/package-lock.json"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
+          rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
+          echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
 
   # **Known vulnerabilities in the pinned runtime packages (GRIM-522).**

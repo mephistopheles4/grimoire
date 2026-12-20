@@ -43,6 +43,10 @@ After a heading change in a doc `scripts/toc.config.json` covers, or a Markdown 
 
 Beyond logs, ADRs, tests and the files loaded whole or written for people, the config leaves out head-chef's change log, each skill reference that keeps its own `## Contents` list, head-chef's `roster.md` and `starting.md`, whose text is copied into contract schedules, and eagle-eye's `CONTRACT.md`, where a table's comment markers trip the skill scanner's `P2` rule. Add a new file of any of the last three kinds there.
 
+## The test-hygiene lint
+
+`lint/check.mjs` holds the tests to waiting for events and to running the code, with ESLint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mjs` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `eslint/eslint.config.mjs` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mjs` needs the owner's yes to it by name.
+
 ## Refusals
 
 - **Every refusal names its way out.** Each refusal a tool, script or hook here prints says what failed and then, on a `NEXT:` line, what to do instead, as the pact cleaner's `REFUSED` and `NEXT:` lines do; a `NOTE:` line may sit between them. A hook's deny reason, which the harness shows as one text, says both in it. A new refusal comes with its next step, or the refusal test fails.

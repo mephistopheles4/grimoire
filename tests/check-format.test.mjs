@@ -299,6 +299,16 @@ test('a locked package.json fails with an install or lifecycle script, or a lock
   assert.match(r, /tools\/b\/package\.json: a package\.json that locks a package with an install script \(node_modules\/native\)/);
 });
 
+test('a locked deps-package.json fails when its lock holds a package with an install script, and passes without one (GRIM-554)', () => {
+  const dir = tree();
+  modFile(dir, 'tools/c/deps-package.json', JSON.stringify({ devDependencies: { native: '1.0.0' } }));
+  const lock = installs => JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/native': { version: '1.0.0', ...(installs && { hasInstallScript: true }) } } });
+  modFile(dir, 'tools/c/deps-package-lock.json', lock(true));
+  fails(dir, /tools\/c\/deps-package\.json: a deps-package\.json that locks a package with an install script \(node_modules\/native\)/);
+  modFile(dir, 'tools/c/deps-package-lock.json', lock(false));
+  passes(dir);
+});
+
 test('a locked package.json at a plugin root fails when it declares a dependency, because the engine installs it into every session', () => {
   const dir = tree();
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'grimoire', devDependencies: { 'left-pad': '1.3.0' } }));

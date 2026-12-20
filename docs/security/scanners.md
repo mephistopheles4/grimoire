@@ -630,8 +630,8 @@ version can disagree with CI.
 ## npm audit: the pinned runtime packages
 
 The `npm-audit` job in `check.yml` runs `node scripts/npm-audit.mjs`, which runs
-`npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter
-and `tests/container` (GRIM-522). A high or critical advisory fails the job,
+`npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter,
+`tests/container` (GRIM-522) and the test-hygiene lint's `tests/container/lint` (GRIM-554). A high or critical advisory fails the job,
 and the `check` gate with it, in both tiers. A moderate one does not. It runs on
 Linux alone, since `npm audit` reads the whole lockfile on any OS. A test fails
 when git tracks a lockfile the script does not audit.
