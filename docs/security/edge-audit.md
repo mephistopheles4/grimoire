@@ -107,8 +107,10 @@ set, no key is read, and a run never falls back to a paid route. Any other
 value is no route: the probe says `no`, and a run exits `3`.
 
 - **Who receives it.** Only the Clef supervisor, on `127.0.0.1`. The request
-  has no key, no `Origin` header and no `model` field. Nothing leaves the
-  machine, and the dry run says so.
+  has no key, no `Origin` header and no `model` field. It goes out on
+  `node:http` with no agent, never through `fetch`, so a proxy that the
+  environment names never carries it. Nothing leaves the machine, and the dry
+  run says so.
 - **The script it runs.** A real run starts Clef with
   `<node> ~/.pact/tools/clef.mjs ensure --wait 60`, up to three times while
   Clef is starting. This script is outside the skill folder, so the seal does
@@ -160,7 +162,9 @@ value is no route: the probe says `no`, and a run exits `3`.
 Whatever URL it names would receive the key and the box text, so it accepts
 only an address in `127.0.0.0/8`, or `::1`. It does not accept the name
 `localhost`, which a hosts file can point anywhere. It is checked before the key
-is read. Anything else exits `5` with nothing read and nothing sent.
+is read. Anything else exits `5` with nothing read and nothing sent. A plain
+`http:` override goes out on `node:http` with no agent, as the local route
+does, so it too reaches only the address it names.
 
 ## What it refuses and what it cannot change
 
