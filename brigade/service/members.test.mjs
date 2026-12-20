@@ -602,6 +602,18 @@ test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named rec
   assert.equal(openLeadIds(crowded, { namedKeys: all, error: problem => assert.fail(String(problem)) }).all().length, 510);
 });
 
+test('GRIM-562: the Brigade ids a hand-over file names are kept past 500 at load, by id or by alias', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  const planted = leadRecords(562);
+  planted[1].aliases = ['a'.repeat(32)];
+  writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(planted));
+  const ids = openLeadIds(place, { namedIds: new Set([planted[0].id, 'a'.repeat(32)]), error: problem => assert.fail(String(problem)) });
+  assert.equal(ids.all().length, 500);
+  assert.ok(ids.byId(planted[0].id), 'named by its id');
+  assert.ok(ids.byId(planted[1].id), 'named by an alias');
+  assert.equal(ids.byId(planted[2].id), undefined, 'the oldest unnamed one goes');
+});
+
 test('GRIM-559 C6: a lead-id file over the byte limit is still read while it parses and is under the ceiling; past the ceiling it is set aside unread, with a fixed word logged', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(3);

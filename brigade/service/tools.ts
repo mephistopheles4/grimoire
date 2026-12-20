@@ -8,7 +8,7 @@
 import { SESSION_ID } from '../roster.ts'
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
-import { chatCopyIsOld, ownCopyIsOld } from './copies.ts'
+import { chatCopyIsOld, isNewer, ownCopyIsOld } from './copies.ts'
 import { isCodexLead, isOfModel, senderOf } from './hosts.ts'
 import { hasPanel } from './leads.ts'
 import type { EditsCheck } from './edits-check.ts'
@@ -621,7 +621,8 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
   const wasWaiting = restart.waits
   // The next service resumes the members this one ends now (brigade-service C98).
-  members.forRestart()
+  // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
+  members.forRestart(restart.newer === undefined || !isNewer(version, restart.newer))
   restart.now()
   return { text: wasWaiting ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }
 }

@@ -531,6 +531,9 @@ export class ResumeFailed extends Error {
 export const RESUME_SAYS = {
   resumed: (name: string): string => `${name} was resumed after the restart and is idle. Send it a message to go on.`,
   notResumed: (name: string, why: string): string => `${name} could not be resumed after the restart: ${why}.`,
+  /** To the next lead that calls, when the hand-over file an earlier service left could not be used (GRIM-559 D4). */
+  handOverUnusable:
+    'The Brigade service could not use what the service before it handed over, so the inboxes and held messages from before the restart are gone. Its members stay as they were left: status lists them, and resume starts each again.',
 } as const
 
 /** Why a start failed once its record was written. */
