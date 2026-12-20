@@ -1,0 +1,104 @@
+// How the Brigade service runs git on a member's worktree (GRIM-547): with the git folder named, as the main
+// checkout records it, and with hooks and the file-system monitor off. Nothing in the worktree says where its git
+// folder is; only the main checkout's own `.git/worktrees/*/gitdir` files do.
+
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, sep } from 'node:path'
+import { samePath } from '../start.ts'
+
+const PLATFORM = process.platform === 'win32' ? 'win32' : 'posix'
+
+/** Why git cannot be run on a member's worktree, each with what to do instead. */
+export const MEMBER_GIT = {
+  home: 'the service has no folder for git settings of its own\nNEXT: Restart the Brigade service, and tell the owner when it is refused again.',
+  hooks: "the service's empty hooks folder is not an empty folder of its own\nNEXT: Tell the owner, who can delete it so the service makes it again.",
+  main: 'the main checkout has no .git folder of its own\nNEXT: Start from the main checkout, not a worktree.',
+  none: 'the main checkout records no worktree at this folder\nNEXT: Tell the owner, who can run git worktree prune in the main checkout.',
+  several: 'the main checkout records more than one worktree at this folder\nNEXT: Tell the owner, who can run git worktree prune in the main checkout.',
+} as const
+
+type Found = { value: string } | { why: string }
+
+let home: string | undefined
+
+/** Where the service keeps its own files. Its empty hooks folder goes there, where no member's sandbox reaches. */
+export function setGitHome(folder: string): void {
+  home = folder
+}
+
+const isOwnFolder = (path: string) => {
+  const found = lstatSync(path, { throwIfNoEntry: false })
+  return found?.isDirectory() === true && samePath(realpathSync.native(path), path, PLATFORM)
+}
+
+/** The service's empty hooks folder, made when it is missing. */
+export function emptyHooks(): Found {
+  if (home === undefined) return { why: MEMBER_GIT.home }
+  const hooks = join(home, 'empty-hooks')
+  try {
+    mkdirSync(hooks, { recursive: true })
+    return isOwnFolder(hooks) && readdirSync(hooks).length === 0 ? { value: hooks } : { why: MEMBER_GIT.hooks }
+  } catch {
+    return { why: MEMBER_GIT.hooks }
+  }
+}
+
+/**
+ * The git folder that the main checkout `main` records for the worktree at `worktree`: the one folder under
+ * `<main>/.git/worktrees` whose `gitdir` file names `<worktree>/.git`. It runs no git and reads nothing in the worktree.
+ */
+export function worktreeGitDir(main: string, worktree: string): Found {
+  const admin = join(main, '.git', 'worktrees')
+  try {
+    if (!isOwnFolder(join(main, '.git'))) return { why: MEMBER_GIT.main }
+    if (!isOwnFolder(admin)) return { why: MEMBER_GIT.none }
+    const real = realpathSync.native(worktree)
+    const matches = readdirSync(admin).filter(id => {
+      const at = join(admin, id)
+      if (!isOwnFolder(at)) return false
+      const named = readFileSync(join(at, 'gitdir'), { encoding: 'utf8', flag: 'r' }).trim()
+      if (named === '' || basename(named) !== '.git') return false
+      // Git writes forward slashes on Windows too.
+      const folder = dirname(PLATFORM === 'win32' ? named.replaceAll('/', '\\') : named)
+      return samePath(folder, real, PLATFORM) || samePath(folder, worktree, PLATFORM)
+    })
+    if (matches.length === 0) return { why: MEMBER_GIT.none }
+    if (matches.length > 1) return { why: MEMBER_GIT.several }
+    return { value: join(admin, matches[0]!) }
+  } catch {
+    return { why: MEMBER_GIT.none }
+  }
+}
+
+type Args = { value: string[] } | { why: string }
+
+/** Settings for git that run no hook and no file-system monitor, whatever the repository's own settings say. */
+export function hooksOff(): Args {
+  const hooks = emptyHooks()
+  return 'why' in hooks ? hooks : { value: ['-c', `core.hooksPath=${hooks.value}`, '-c', 'core.fsmonitor=false'] }
+}
+
+/** What goes between the git program and its command on a member's worktree: its git folder, its work tree, and no hook or monitor. */
+export function memberGitArgs(main: string, worktree: string): Args {
+  const gitDir = worktreeGitDir(main, worktree)
+  if ('why' in gitDir) return gitDir
+  const off = hooksOff()
+  return 'why' in off ? off : { value: [`--git-dir=${gitDir.value}`, `--work-tree=${worktree}`, ...off.value] }
+}
+
+/** Where a member's worktree lies: `<main>/.claude/worktrees/<name>`. The main checkout, when `folder` is one; else undefined. */
+export function mainOfWorktree(folder: string): string | undefined {
+  const worktrees = dirname(folder)
+  const claude = dirname(worktrees)
+  return basename(worktrees) === 'worktrees' && basename(claude) === '.claude' && basename(folder) !== '' ? dirname(claude) : undefined
+}
+
+/** Whether a path lies in a member's worktree, below its top: `<main>/.claude/worktrees/<name>/<more>`. */
+export function isBelowWorktree(path: string): boolean {
+  const parts = path.split(sep)
+  for (let i = 0; i + 2 < parts.length - 1; i++) if (parts[i] === '.claude' && parts[i + 1] === 'worktrees') return true
+  return false
+}
+
+/** Whether a path lies in a folder of members' clones, one whose name ends in `.brigade`, or is one. */
+export const isInClones = (path: string): boolean => path.split(sep).some(part => /\.brigade$/i.test(part))

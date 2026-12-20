@@ -17,6 +17,7 @@ import type { EditsCheck } from './edits-check.ts'
 import { openFiles } from './files.ts'
 import { openLeads } from './leads.ts'
 import type { Leads } from './leads.ts'
+import { setGitHome } from './member-git.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
 import { isTestCopy } from './names.ts'
@@ -384,6 +385,7 @@ export async function startService({ place, version, settings, harnesses = new M
   }
 
   mkdirSync(place.folder, { recursive: true })
+  setGitHome(place.folder)
   if (!(await takePipe(server, place))) return null
   try {
     deps = givenDeps ? await givenDeps : await loadBrigadeDeps({ folder: place.folder, signal: depsAbort.signal, noted: openFiles(place.folder).noted })

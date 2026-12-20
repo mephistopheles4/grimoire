@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { StatAnswer } from '../roster.ts'
 import { folderSpelling, resolveProgram, SHIM_ONLY, shimEntry } from '../start.ts'
 import type { InstallPorts, Platform } from '../start.ts'
+import { memberGitArgs } from './member-git.ts'
 import { endGroup, killTree, run } from './processes.ts'
 
 export const PLATFORM: Platform = process.platform === 'win32' ? 'win32' : 'posix'
@@ -59,6 +60,7 @@ export const nodePorts = (folder: string, signal: AbortSignal): InstallPorts => 
   read: async path => readFileSync(path, 'utf8'),
   program: async name => programPath(name, folder),
   entry: async name => shimPath(name, folder),
+  memberGit: async worktree => memberGitArgs(folder, worktree),
 })
 
 function stat(path: string): StatAnswer {

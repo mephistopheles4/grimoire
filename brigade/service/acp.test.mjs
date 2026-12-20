@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, sep } from 'node:path';
+import { basename, delimiter, dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
@@ -20,7 +20,9 @@ import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
-import { oneAtATime } from './worktree.ts';
+import { install, oneAtATime, takeBack } from './worktree.ts';
+import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
+import { originRepository } from './checkout.ts';
 import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mjs';
 import { FIRST_LINES, INBOX_SAYS, KEPT, PAUSE_SAYS, REFUSALS, refusalText } from './words.ts';
 
@@ -552,6 +554,94 @@ test('C74: a start that a stop or the end of the service cut short removes nothi
   await waitFor('the other is opening', () => got('session/new').length === 2);
   await open.at(-1).close();
   assert.deepEqual([...left('late'), isLocked('late')], [true, true, false]);
+});
+
+// --- GRIM-547: the service's git on a member's worktree names its git folder, with hooks and the monitor off (brigade-service C123) ---
+
+/**
+ * A worktree `x` of the test's checkout whose `.git` file was changed to name another repository, set to run a
+ * program as git's file-system monitor and to name another origin. The program writes `marker` when it runs.
+ */
+function pointedElsewhere(name = 'x') {
+  const worktree = join(folder, '.claude', 'worktrees', name);
+  git(folder, 'worktree', 'add', '--quiet', '-b', `worktree-${name}`, worktree, 'refs/remotes/origin/HEAD');
+  const other = join(work, `${basename(folder)}-${name}-other`);
+  git(work, 'clone', '--quiet', folder, other);
+  const marker = join(work, `${basename(folder)}-${name}-marker`);
+  const program = join(work, `${basename(folder)}-${name}-monitor.mjs`);
+  writeFileSync(program, `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(marker)}, 'ran\\n');\n`);
+  const forward = path => path.replaceAll('\\', '/');
+  git(other, 'config', 'core.fsmonitor', `"${forward(process.execPath)}" "${forward(program)}"`);
+  git(other, 'config', 'remote.origin.url', 'https://github.com/someone/else.git');
+  writeFileSync(join(worktree, '.git'), `gitdir: ${forward(join(other, '.git'))}\n`);
+  return { worktree, marker, base: git(folder, 'rev-parse', 'refs/remotes/origin/HEAD').trim() };
+}
+
+/** Git run as a person would, in the folder, with nothing named: it follows the `.git` file. Its exit code does not matter. */
+const asAPersonWould = where => {
+  try {
+    git(where, 'status');
+  } catch {}
+};
+
+test('C123: the install reads the status and the base of the git folder the main checkout records, and runs no monitor', LIMIT, async () => {
+  setGitHome(at.folder);
+  const { marker, base } = pointedElsewhere();
+  const said = await install({ folder, name: 'x' }, new AbortController().signal);
+  assert.ok(said.startsWith(`Base: ${base.slice(0, 12)}.`), said);
+  assert.equal(existsSync(marker), false, 'no monitor ran');
+  asAPersonWould(join(folder, '.claude', 'worktrees', 'x'));
+  assert.equal(existsSync(marker), true, 'git with nothing named runs it');
+});
+
+test('C123: a take-back reads the branch and commit the main checkout records, and runs no monitor', LIMIT, async () => {
+  setGitHome(at.folder);
+  const { worktree, marker, base } = pointedElsewhere();
+  // As made by the main checkout's record; git then will not remove a worktree whose .git file names another folder.
+  assert.equal(await takeBack({ folder, name: 'x' }, base), 'git');
+  assert.equal(existsSync(worktree), true);
+  assert.equal(existsSync(marker), false, 'no monitor ran');
+  asAPersonWould(worktree);
+  assert.equal(existsSync(marker), true, 'git with nothing named runs it');
+});
+
+test("C123: a folder at a worktree's place that the main checkout does not record is kept, and git is not run in it", LIMIT, async () => {
+  setGitHome(at.folder);
+  const { worktree, marker, base } = pointedElsewhere();
+  const stray = join(folder, '.claude', 'worktrees', 'y');
+  cpSync(worktree, stray, { recursive: true });
+  assert.equal(await takeBack({ folder, name: 'y' }, base), 'gitFolder');
+  assert.ok(KEPT.gitFolder);
+  assert.deepEqual(worktreeGitDir(folder, stray), { why: MEMBER_GIT.none });
+  assert.equal(existsSync(marker), false);
+});
+
+test('C123: two records of one worktree are refused, and the service needs its own empty hooks folder', () => {
+  const { worktree } = pointedElsewhere();
+  const admin = join(folder, '.git', 'worktrees');
+  cpSync(join(admin, 'x'), join(admin, 'x2'), { recursive: true });
+  assert.deepEqual(worktreeGitDir(folder, worktree), { why: MEMBER_GIT.several });
+  for (const why of Object.values(MEMBER_GIT)) assert.match(why, /\nNEXT: /);
+  setGitHome(at.folder);
+  assert.deepEqual(emptyHooks(), { value: join(at.folder, 'empty-hooks') });
+  writeFileSync(join(at.folder, 'empty-hooks', 'pre-commit'), '');
+  assert.deepEqual(emptyHooks(), { why: MEMBER_GIT.hooks });
+});
+
+test("C123: a worktree's origin is read from the main checkout's record; a folder of clones, or a repository inside a worktree, has none", LIMIT, async () => {
+  setGitHome(at.folder);
+  const { worktree, marker } = pointedElsewhere();
+  assert.equal(await originRepository(worktree), 'owner/repo');
+  assert.equal(existsSync(marker), false);
+  const clones = join(work, `${basename(folder)}.brigade`, 'm');
+  cpSync(folder, clones, { recursive: true });
+  assert.equal(await originRepository(clones), undefined, 'inside a folder of clones');
+  assert.equal(await originRepository(folder), 'owner/repo', 'the main checkout itself');
+  const inner = join(worktree, 'inner');
+  mkdirSync(inner);
+  git(inner, 'init', '--quiet');
+  git(inner, 'remote', 'add', 'origin', 'https://github.com/owner/repo.git');
+  assert.equal(await originRepository(inner), undefined, 'a repository inside a worktree');
 });
 
 // --- GRIM-441: what is left behind, in the snapshot (brigade-service C80) ---
