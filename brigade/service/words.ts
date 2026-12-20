@@ -555,6 +555,7 @@ export const KEPT = {
   aside: 'its folder could not be moved back, and has .moving after its name',
   git: 'git would not remove it, or stopped partway',
   branch: 'its folder is gone, but git would not delete its branch',
+  gitFolder: 'the main checkout records no one git folder for it',
 } as const
 
 export type KeptReason = keyof typeof KEPT

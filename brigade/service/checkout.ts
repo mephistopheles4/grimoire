@@ -9,6 +9,7 @@ import { REPO } from '../roster.ts'
 import { folderSpelling, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath } from '../start.ts'
 import { folderRefusal, originRefusal } from '../start-run.ts'
 import { byLetter, isNamedInside } from './local-files.ts'
+import { hooksOff, isBelowWorktree, isInClones, mainOfWorktree, memberGitArgs } from './member-git.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 
@@ -54,6 +55,8 @@ export function ownFile(path: string, worktree: string): string | undefined {
 /**
  * The GitHub repository a folder's origin names, or undefined. The folder must have a
  * `.git` of its own and be reached by no link, so that git never takes one above it.
+ * A member's folder is read with its git folder named as its main checkout records it, and with no hook or monitor
+ * (GRIM-547). A folder of members' clones, and a repository inside a member's worktree, has none.
  */
 export async function originRepository(folder: string): Promise<string | undefined> {
   try {
@@ -61,6 +64,11 @@ export async function originRepository(folder: string): Promise<string | undefin
   } catch {
     return undefined
   }
+  if (isInClones(folder) || isBelowWorktree(folder)) return undefined
+  // A member's worktree is known by its place, whatever its own .git is.
+  const main = mainOfWorktree(folder)
+  const given = main === undefined ? hooksOff() : memberGitArgs(main, folder)
+  if ('why' in given) return undefined
   const git = programPath('git', folder)
   // Git would read a parent with a delimiter in its name as two folders, below.
   if ('why' in git || dirname(folder).includes(delimiter)) return undefined
@@ -68,7 +76,8 @@ export async function originRepository(folder: string): Promise<string | undefin
   const none = Object.fromEntries(Object.keys(process.env).filter(name => /^GIT_/i.test(name)).map(name => [name, undefined]))
   // Git passes by a `.git` that holds no repository, and would go on to the folders above.
   const env = { ...none, GIT_CEILING_DIRECTORIES: dirname(folder) }
-  const ran = await run(originArgv(git.value, folder), { timeoutMs: ORIGIN_TIMEOUT_MS, env })
+  const [program, ...args] = originArgv(git.value, folder)
+  const ran = await run([program!, ...given.value, ...args], { timeoutMs: ORIGIN_TIMEOUT_MS, env })
   const named = /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?\s*$/i.exec(ran?.stdout ?? '')?.[1]
   return named !== undefined && REPO.test(named) && 'value' in originMatch(ran, named) ? named : undefined
 }

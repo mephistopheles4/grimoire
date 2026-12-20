@@ -567,6 +567,9 @@ export type InstallPorts = {
   program: (name: string) => Promise<{ value: string } | { why: string }>
   /** A package manager's script behind its Windows `.cmd` shim, run through node when it has no program of its own (shimEntry). */
   entry: (name: string) => Promise<{ value: string } | { why: string }>
+  /** What goes between git and its command on the member's worktree: the git folder the main checkout records, the
+   *  work tree, and no hook or file-system monitor (GRIM-547). */
+  memberGit: (worktree: string) => Promise<{ value: string[] } | { why: string }>
 }
 
 const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', '.yarnrc.yml'] as const
@@ -587,12 +590,16 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     const git = await ports.program('git')
     if ('why' in git) return answer(notInstalled('worktree'))
     let ready = false
+    let named: string[] = []
     const began = await ports.now()
     for (;;) {
       const dir = await ports.stat(worktree)
       if ('found' in dir && dir.found.kind === 'dir' && !dir.found.isLink && dir.found.realPath !== undefined && samePath(dir.found.realPath, worktree, platform)) {
+        const found = await ports.memberGit(worktree)
+        if ('why' in found) return answer(notInstalled('worktree'))
+        named = found.value
         // A git run that rejects is not ready, not a throw.
-        const status = await ports.run([git.value, '-C', worktree, 'status', '--porcelain', '--untracked-files=no'], { timeoutMs: GIT_STATUS_TIMEOUT_MS }).catch(() => undefined)
+        const status = await ports.run([git.value, ...named, 'status', '--porcelain', '--untracked-files=no'], { timeoutMs: GIT_STATUS_TIMEOUT_MS }).catch(() => undefined)
         ready = isRecord(status) && status.exitCode === 0 && status.isStdoutTruncated === false && status.stdout === ''
       }
       if (ready || (await ports.now()) - began >= WORKTREE_WAIT_MS) break
@@ -601,7 +608,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     if (!ready) return answer(notInstalled('worktree'))
     // The base, before the install, so nothing the member does can move it. A failed read stops nothing.
     try {
-      base = baseOf(await ports.run([git.value, '-C', worktree, 'rev-parse', '--verify', 'HEAD'], { timeoutMs: BASE_TIMEOUT_MS }))
+      base = baseOf(await ports.run([git.value, ...named, 'rev-parse', '--verify', 'HEAD'], { timeoutMs: BASE_TIMEOUT_MS }))
     } catch {
       base = undefined
     }

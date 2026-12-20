@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
+import { hooksOff, memberGitArgs } from './member-git.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import { StartFailed } from './words.ts'
@@ -28,6 +29,14 @@ async function git(folder: string, args: string[], timeoutMs = GIT_MS, signal?: 
   const program = programPath('git', folder)
   if ('why' in program) return undefined
   const ran = await run([program.value, '-C', folder, ...args], { timeoutMs, env: QUIET, signal })
+  return ran?.exitCode === 0 ? ran.stdout : undefined
+}
+
+/** Runs git on a member's worktree, with what `memberGitArgs` names before its command. Undefined when it did not exit 0. */
+async function gitOn(folder: string, named: string[], args: string[]): Promise<string | undefined> {
+  const program = programPath('git', folder)
+  if ('why' in program) return undefined
+  const ran = await run([program.value, ...named, ...args], { timeoutMs: GIT_MS, env: QUIET })
   return ran?.exitCode === 0 ? ran.stdout : undefined
 }
 
@@ -105,7 +114,12 @@ export async function takeBack({ folder, name }: Inputs, base: string): Promise<
   const worktree = worktreeFolder(folder, name, PLATFORM)
   const branch = `refs/heads/${worktreeBranch(name)}`
   const isFolder = lstatSync(worktree, { throwIfNoEntry: false })?.isDirectory() === true && samePath(realpathSync.native(worktree), worktree, PLATFORM)
-  const isAsMade = isFolder && (await git(worktree, ['symbolic-ref', 'HEAD']))?.trim() === branch && (await git(worktree, ['rev-parse', '--verify', 'HEAD']))?.trim() === base
+  if (!isFolder) return 'changed'
+  // Its git folder as the main checkout records it, never as the worktree's own .git file says (GRIM-547).
+  const named = memberGitArgs(folder, worktree)
+  const off = hooksOff()
+  if ('why' in named || 'why' in off) return 'gitFolder'
+  const isAsMade = (await gitOn(folder, named.value, ['symbolic-ref', 'HEAD']))?.trim() === branch && (await gitOn(folder, named.value, ['rev-parse', '--verify', 'HEAD']))?.trim() === base
   if (!isAsMade) return 'changed'
   if (await holdsLink(worktree)) return 'link'
   if (PLATFORM === 'win32') {
@@ -114,7 +128,8 @@ export async function takeBack({ folder, name }: Inputs, base: string): Promise<
   }
   return oneAtATime(folder, async () => {
     // Git looks for untracked files as the owner's settings say, and they may say not to.
-    const removed = await git(folder, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)
+    // Git looks at the worktree's files to see they are clean, and runs no hook or monitor for it.
+    const removed = await git(folder, [...off.value, '-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', worktree], FILES_MS)
     if (removed === undefined || lstatSync(worktree, { throwIfNoEntry: false })) return 'git'
     // Git deletes it only while it is still at that commit.
     return (await git(folder, ['update-ref', '-d', branch, base])) === undefined ? 'branch' : undefined

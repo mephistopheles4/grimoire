@@ -542,13 +542,15 @@ const DIR = { found: { kind: 'dir', size: 0, isLink: false, realPath: WT } };
 const CLEAN = { exitCode: 0, stdout: '', isStdoutTruncated: false };
 const PNPM = 'pnpm install --frozen-lockfile';
 const SHA = '0123456789abcdef0123456789abcdef01234567';
+const GIT_DIR = 'C:\\r\\.git\\worktrees\\w';
+const NAMED = [`--git-dir=${GIT_DIR}`, `--work-tree=${WT}`, '-c', 'core.fsmonitor=false'];
 const HEAD_OK = { exitCode: 0, stdout: `${SHA}\n`, isStdoutTruncated: false };
 
 // Stand-in ports: `files` are the lockfile names present, `over` replaces the answer for a stat by its path
 // below the worktree (or the worktree itself), `aborts[n]` is the n-th answer of aborted(), `texts` the text of a file
 // by name, and the clock moves only when sleep is called.
 function world(opts = {}) {
-  const { files = [], over = {}, status = CLEAN, head = HEAD_OK, aborts = [], missingProgram, throws, texts = {}, entries } = opts;
+  const { files = [], over = {}, status = CLEAN, head = HEAD_OK, aborts = [], missingProgram, throws, texts = {}, entries, unrecorded } = opts;
   const code = 'code' in opts ? opts.code : 0;
   const calls = { stat: [], run: [], spawn: [], sleep: [], read: [], program: [], aborted: 0 };
   let clock = 0;
@@ -571,7 +573,7 @@ function world(opts = {}) {
     run: async (argv, init) => {
       boom('run');
       calls.run.push({ argv, init });
-      if (argv[3] !== 'rev-parse') return status;
+      if (!argv.includes('rev-parse')) return status;
       if (head === 'reject') throw new Error('C:\\secret\\path TOKEN=abc');
       return head;
     },
@@ -600,6 +602,7 @@ function world(opts = {}) {
       return name === missingProgram ? { why: 'program: not found on PATH' } : { value: name === 'node' ? NODE : `C:\\bin\\${name}.exe` };
     },
     entry: async name => (entries?.[name] ? { value: entries[name] } : { why: 'program: not found on PATH' }),
+    memberGit: async worktree => (unrecorded ? { why: 'none' } : { value: [`--git-dir=${GIT_DIR}`, `--work-tree=${worktree}`, '-c', 'core.fsmonitor=false'] }),
   };
   return { ports, calls };
 }
@@ -610,8 +613,8 @@ test('brigade-service C14: a ready worktree with pnpm-lock.yaml runs git status 
   const w = world({ files: ['pnpm-lock.yaml'] });
   const sentence = await after(w);
   assert.deepEqual(w.calls.run, [
-    { argv: ['C:\\bin\\git.exe', '-C', WT, 'status', '--porcelain', '--untracked-files=no'], init: { timeoutMs: 5000 } },
-    { argv: ['C:\\bin\\git.exe', '-C', WT, 'rev-parse', '--verify', 'HEAD'], init: { timeoutMs: 5000 } },
+    { argv: ['C:\\bin\\git.exe', ...NAMED, 'status', '--porcelain', '--untracked-files=no'], init: { timeoutMs: 5000 } },
+    { argv: ['C:\\bin\\git.exe', ...NAMED, 'rev-parse', '--verify', 'HEAD'], init: { timeoutMs: 5000 } },
   ]);
   assert.deepEqual(w.calls.spawn, [{ argv: [NODE, '-e', S.INSTALL_WRAPPER, WT, 'C:\\bin\\pnpm.exe', 'install', '--frozen-lockfile'], init: { cwd: 'C:\\bin' }, cap: 250000 }]);
   assert.notEqual(w.calls.spawn[0].init.cwd, WT, 'the wrapper starts outside the worktree');
@@ -664,6 +667,7 @@ test('brigade-service C76: each Not installed case answers its own sentence and 
   const cases = [
     [world({ files: ['pnpm-lock.yaml'], aborts: [true] }), S.notInstalled('abandoned')],
     [world({ files: ['pnpm-lock.yaml'], over: { [WT]: { missing: true } } }), S.notInstalled('worktree')],
+    [world({ files: ['pnpm-lock.yaml'], unrecorded: true }), S.notInstalled('worktree')],
     [world({ files: ['pnpm-lock.yaml'], over: { 'yarn.lock': { failed: 'EPERM C:\\secret\\path' } } }), S.notInstalled('read')],
     [world({ files: ['pnpm-lock.yaml'], over: { node_modules: DIR } }), S.notInstalled('modules')],
     [world({ over: { 'pnpm-lock.yaml': { found: { kind: 'file', size: 1, isLink: true } } } }), S.notInstalled('read')],
@@ -777,7 +781,7 @@ test('ADR 0043: a ready worktree gives the first 12 hex digits of its HEAD, read
   const w = world({ files: ['pnpm-lock.yaml'] });
   const seen = [];
   const { run, stat } = w.ports;
-  w.ports.run = async (argv, init) => { seen.push(argv[3]); return run(argv, init); };
+  w.ports.run = async (argv, init) => { seen.push(argv[NAMED.length + 1]); return run(argv, init); };
   w.ports.stat = async p => { seen.push(p === WT ? 'worktree' : p.slice(WT.length + 1)); return stat(p); };
   assert.deepEqual(await full(w), { base: '0123456789ab', sentence: S.installed(PNPM) });
   assert.deepEqual(seen.slice(0, 4), ['worktree', 'status', 'rev-parse', 'pnpm-lock.yaml']);
@@ -802,10 +806,10 @@ test('ADR 0043: a base of another shape, a cut output, a failed run or a rejecte
 });
 
 test('ADR 0043: with the call abandoned, no git, or a worktree not ready, no base is read; a later abort or throw keeps the one read', async () => {
-  for (const opts of [{ aborts: [true] }, { missingProgram: 'git' }, { status: { exitCode: 1, stdout: '', isStdoutTruncated: false } }, { throws: 'stat' }]) {
+  for (const opts of [{ aborts: [true] }, { missingProgram: 'git' }, { unrecorded: true }, { status: { exitCode: 1, stdout: '', isStdoutTruncated: false } }, { throws: 'stat' }]) {
     const w = world({ files: ['pnpm-lock.yaml'], ...opts });
     assert.equal((await full(w)).base, undefined, JSON.stringify(opts));
-    assert.ok(!w.calls.run.some(r => r.argv[3] === 'rev-parse'), JSON.stringify(opts));
+    assert.ok(!w.calls.run.some(r => r.argv.includes('rev-parse')), JSON.stringify(opts));
   }
   for (const opts of [{ aborts: [false, true] }, { throws: 'spawn' }, { files: [] }]) {
     assert.equal((await full(world({ files: ['pnpm-lock.yaml'], ...opts }))).base, '0123456789ab', JSON.stringify(opts));
