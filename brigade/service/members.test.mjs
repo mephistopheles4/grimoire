@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { hmacSha256Hex, keyOf, lookMessage, reportMessage } from '../pane-key.ts';
 import { LOOK_MS } from './holds.ts';
 import { metaOf, metaOfChat } from './hosts.ts';
-import { openLeadIds } from './lead-ids.ts';
+import { LEAD_IDS_SET_ASIDE, openLeadIds } from './lead-ids.ts';
 import { digestOf, openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
@@ -550,7 +550,7 @@ test('brigade-service C50: a lead-id file that cannot be read is set aside, and 
     const ids = openLeadIds(place, { now: () => 5, error: problem => errors.push(problem) });
     assert.deepEqual(ids.all(), [], broken);
     assert.ok(readdirSync(place).includes('lead-ids.json.5.bad'), broken);
-    assert.equal(errors.length, 1, broken);
+    assert.deepEqual(errors.map(({ message }) => message), [LEAD_IDS_SET_ASIDE], `${broken}: a fixed word, never the error's text`);
   }
   const place = mkdtempSync(join(work, 'ids-'));
   const ids = openLeadIds(place, { now: () => 5, error: () => {} });
@@ -571,6 +571,98 @@ test('GRIM-539: a merged id stays an alias across a restart, and its earlier key
   assert.equal(again.byId(newer.id)?.id, old.id, 'the merged id finds the lead it merged into');
   assert.deepEqual(again.byId(old.id)?.keys, ['k-old', 'k-mid', 'k-new'], 'every key of the merged record follows');
   assert.equal(again.all().length, 1);
+});
+
+// --- a full lead-id file (GRIM-559 C6) ---
+
+/** `count` lead records, the first seen at `from` and each next one a second later, each under its own key `k-<n>`. */
+const leadRecords = (count, from = 1000) =>
+  Array.from({ length: count }, (_, n) => ({ id: n.toString(16).padStart(32, '0'), position: 'lead', keys: [`k-${n}`], createdAt: from + n * 1000, seenAt: from + n * 1000 }));
+const SET_ASIDE = /^lead-ids\.json\.\d+\.bad$/;
+
+test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named record and the newest of the rest, 500 in all, and is not set aside', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  const planted = leadRecords(562);
+  writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(planted));
+  // The three oldest are named: a live member is filed under one of their keys.
+  const named = new Set(['k-0', 'k-1', 'k-2']);
+  const ids = openLeadIds(place, { namedKeys: named, error: problem => assert.fail(String(problem)) });
+  const kept = new Set(ids.all().map(({ id }) => id));
+  assert.equal(kept.size, 500);
+  for (const n of [0, 1, 2]) assert.ok(kept.has(planted[n].id), `named record ${n} is kept`);
+  for (const record of planted.slice(-497)) assert.ok(kept.has(record.id), 'the newest of the rest are kept');
+  assert.deepEqual(readdirSync(place).filter(file => SET_ASIDE.test(file)), [], 'nothing is set aside');
+  assert.equal(JSON.parse(readFileSync(join(place, 'lead-ids.json'), 'utf8')).length, 500, 'the file is written back at 500');
+
+  // Named records win over the cap.
+  const crowded = mkdtempSync(join(work, 'ids-'));
+  writeFileSync(join(crowded, 'lead-ids.json'), JSON.stringify(planted));
+  const all = new Set(planted.slice(0, 510).flatMap(({ keys }) => keys));
+  assert.equal(openLeadIds(crowded, { namedKeys: all, error: problem => assert.fail(String(problem)) }).all().length, 510);
+});
+
+test('GRIM-559 C6: a lead-id file over the byte limit is still read while it parses and is under the ceiling; past the ceiling it is set aside unread, with a fixed word logged', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  const planted = leadRecords(3);
+  // Over today's 2,000,000-byte limit, under ten times it.
+  writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(planted) + ' '.repeat(3_000_000));
+  assert.equal(openLeadIds(place, { error: problem => assert.fail(String(problem)) }).all().length, 3);
+
+  const huge = mkdtempSync(join(work, 'ids-'));
+  writeFileSync(join(huge, 'lead-ids.json'), JSON.stringify(planted) + ' '.repeat(20_000_001));
+  const errors = [];
+  assert.deepEqual(openLeadIds(huge, { now: () => 7, error: problem => errors.push(problem) }).all(), []);
+  assert.ok(readdirSync(huge).includes('lead-ids.json.7.bad'));
+  assert.deepEqual(errors.map(({ message }) => message), [LEAD_IDS_SET_ASIDE]);
+});
+
+test('GRIM-559 C6: the running file passes 500 only by named records', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(leadRecords(500)));
+  let named = new Set(['k-0']);
+  const ids = openLeadIds(place, { now: () => 10_000_000, isNamed: record => record.keys.some(key => named.has(key)), error: problem => assert.fail(String(problem)) });
+  const fresh = ids.forCall('k-new');
+  assert.equal(ids.all().length, 500, 'a new record makes room by the oldest record no one names');
+  assert.ok(ids.byId(fresh.id));
+  assert.ok(ids.byId(leadRecords(1)[0].id), 'the named oldest stays');
+  assert.equal(ids.byId(leadRecords(2)[1].id), undefined, 'the oldest unnamed one goes');
+  assert.equal(JSON.parse(readFileSync(join(place, 'lead-ids.json'), 'utf8')).length, 500);
+
+  named = new Set(ids.all().flatMap(({ keys }) => keys));
+  ids.forCall('k-newer');
+  assert.equal(ids.all().length, 501, 'with every record named, the file passes 500');
+});
+
+test('GRIM-559 C6: a set-aside lead-id file is deleted after 30 days', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  const now = 40 * DAY;
+  const old = `lead-ids.json.${now - 30 * DAY - 1}.bad`;
+  const young = `lead-ids.json.${now - 30 * DAY + HOUR}.bad`;
+  for (const file of [old, young, 'lead-ids.json.notatime.bad']) writeFileSync(join(place, file), '[]');
+  openLeadIds(place, { now: () => now, error: problem => assert.fail(String(problem)) });
+  assert.deepEqual(readdirSync(place).sort(), [young, 'lead-ids.json.notatime.bad'].sort());
+});
+
+test('GRIM-559 C6: after a restart over a lead-id file of more than 500 records, a lead with a live member keeps its id and join_as_lead with it is taken', async () => {
+  const service = await serve();
+  const lead = await asLead();
+  await run(lead, 'kept');
+  const id = idOf(await lead.call('status'));
+  await lead.close();
+  await service.close();
+  // A service that ended without stopping its member, as a crash leaves it: the saved record is still live.
+  const member = recordOf('kept');
+  writeFileSync(join(at.folder, 'records', `${member.id}.json`), JSON.stringify({ ...member, state: 'idle' }));
+  const path = join(at.folder, 'lead-ids.json');
+  const own = JSON.parse(readFileSync(path, 'utf8'));
+  // 600 newer records: the lead's own is the oldest, and only its live member names it.
+  writeFileSync(path, JSON.stringify([...own, ...leadRecords(600, Date.now() + DAY)]));
+
+  await serve();
+  const next = await asLead();
+  assert.match(await next.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}\\.`));
+  assert.ok(JSON.parse(readFileSync(path, 'utf8')).length <= 500, 'the file is back at 500 at most');
+  assert.deepEqual(readdirSync(at.folder).filter(file => SET_ASIDE.test(file)), []);
 });
 
 // --- a message to a lead (brigade-service C51 to C53) ---
