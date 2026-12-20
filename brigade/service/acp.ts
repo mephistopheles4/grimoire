@@ -496,7 +496,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       const given = await own.given?.(input.folder)
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
-        await unlockWorktree(input.folder, id)
+        await unlockWorktree(input.folder, id, problem => events.logged('unlock', problem))
         // Only an empty one goes. Node deletes what is in a folder by its path, so a program that
         // outlived the member could swap a folder there for a link and lead the deletion outside.
         if (temp) await rmdir(temp).catch(() => {})
@@ -530,7 +530,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
-        await unlockWorktree(folder, id)
+        await unlockWorktree(folder, id, problem => events.logged('unlock', problem))
         if (temp) await rmdir(temp).catch(() => {})
       }
       try {

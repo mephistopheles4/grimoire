@@ -971,10 +971,13 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   assert.ok(!JSON.stringify([answers, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
   const lines = log.split('\n').filter(Boolean).map(line => JSON.parse(line));
   for (const [name, what, code] of [['never', 'start', -32603], ['breaks', 'turn', undefined], ['dies', 'ended', 3]]) {
-    const line = lines.find(line => line.member === recordOf(name).id);
-    assert.deepEqual([line.what, line.code, line.output.trim()], [what, code, SECRET]);
+    // By `what` too: an unlock that left a worktree locked would log a line of its own for the member (GRIM-533).
+    const line = lines.find(line => line.member === recordOf(name).id && line.what === what);
+    assert.ok(line, `${name} has a ${what} line`);
+    assert.deepEqual([line.code, line.output.trim()], [code, SECRET]);
     if (name !== 'dies') assert.equal(line.message, SECRET);
   }
+  assert.deepEqual(lines.filter(line => line.what === 'unlock'), [], 'every unlock left its worktree unlocked');
 });
 
 test('GRIM-519: an agent that writes a line over the limit, or a message nested too deep, is ended, and the service runs on', LIMIT, async () => {

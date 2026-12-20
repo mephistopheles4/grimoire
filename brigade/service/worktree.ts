@@ -172,17 +172,53 @@ const lockReason = (id: string) => `grimoire-brigade member ${id}`
 
 /** The worktrees locked under this member's id, by their paths as git writes them. */
 async function lockedBy(folder: string, id: string): Promise<string[]> {
+  return locksIn((await git(folder, ['worktree', 'list', '--porcelain'])) ?? '', id)
+}
+
+/** The worktrees locked under this member's id in what `git worktree list --porcelain` wrote. */
+function locksIn(porcelain: string, id: string): string[] {
   // One block a worktree: `worktree <path>`, then its facts, `locked <reason>` among them.
-  const blocks = (await git(folder, ['worktree', 'list', '--porcelain']))?.split(/\r?\n\r?\n/) ?? []
-  return blocks
+  return porcelain
+    .split(/\r?\n\r?\n/)
     .map(block => block.split(/\r?\n/))
     .filter(lines => lines.includes(`locked ${lockReason(id)}`))
     .map(lines => lines[0].replace(/^worktree /, ''))
 }
 
-/** Unlocks the worktree this member's start locked, and no other. One that is gone or was never made needs nothing. */
-export async function unlockWorktree(folder: string, id: string): Promise<void> {
-  for (const worktree of await lockedBy(folder, id)) await git(folder, ['worktree', 'unlock', worktree])
+/** Runs git with these arguments in one checkout. Undefined when it gave no exit code: not found, not started, or ended for running too long. */
+export type Git = (args: string[]) => Promise<{ exitCode: number; stdout: string; stderr: string } | undefined>
+
+/** Hears why an unlock left a worktree locked: fixed words, with git's error output as `output` (GRIM-533). */
+export type UnlockLogged = (problem: Error) => void
+
+/**
+ * Unlocks the worktree this member's start locked, and no other. One that is gone or was never made needs nothing.
+ * `logged` hears each git call that left the lock on, for the service log (GRIM-533).
+ */
+export function unlockWorktree(folder: string, id: string, logged?: UnlockLogged): Promise<void> {
+  const program = programPath('git', folder)
+  const runGit: Git = args => ('why' in program ? Promise.resolve(undefined) : run([program.value, '-C', folder, ...args], { timeoutMs: GIT_MS, env: QUIET }))
+  return unlockWith(runGit, id, logged)
+}
+
+/** `unlockWorktree` with the git it runs handed in. */
+export async function unlockWith(git: Git, id: string, logged: UnlockLogged = () => {}): Promise<void> {
+  const failed = (what: string, ran: Awaited<ReturnType<Git>>) =>
+    logged(Object.assign(new Error(`${what} failed${ran ? '' : ' (no exit code)'}`), ran?.stderr ? { output: ran.stderr } : {}))
+  const list = async () => {
+    const ran = await git(['worktree', 'list', '--porcelain'])
+    if (ran?.exitCode === 0) return locksIn(ran.stdout, id)
+    failed('worktree list', ran)
+    return undefined
+  }
+  for (const worktree of (await list()) ?? []) {
+    const ran = await git(['worktree', 'unlock', worktree])
+    if (ran?.exitCode === 0) continue
+    // Another release of this member may have unlocked it first, which leaves nothing to tell.
+    const ranList = await git(['worktree', 'list', '--porcelain'])
+    if (ranList?.exitCode === 0 && !locksIn(ranList.stdout, id).includes(worktree)) continue
+    failed('worktree unlock', ran)
+  }
 }
 
 /**

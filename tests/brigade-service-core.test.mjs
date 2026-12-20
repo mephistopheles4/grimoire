@@ -10,5 +10,6 @@ import '../brigade/service/wakes.test.mjs';
 import '../brigade/service/policy.test.mjs';
 import '../brigade/service/holds.test.mjs';
 import '../brigade/service/leftovers.test.mjs';
+import '../brigade/service/worktree.test.mjs';
 import '../brigade/service/local-files.test.mjs';
 import '../brigade/service/snapshot.test.mjs';
