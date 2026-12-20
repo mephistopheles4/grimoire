@@ -943,12 +943,13 @@ for (let round = 1; round <= 3; round++) {
     await next.close();
     await lead.close();
     await service.close();
-    // C16's key part: none of the keys, the renewal secrets, their tags or the renewal's nonce is in a log of the service.
-    const secrets = [key, renewed.key, given.key, renewSecretOf(keyOf(key)), nextRenewSecret(renewSecretOf(keyOf(key)), listed.renewNonce), keyTagOf(keyOf(key)), keyTagOf(keyOf(renewed.key)), listed.renewNonce];
-    for (const log of ['service.log', 'start.log']) {
-      const text = existsSync(join(at.folder, log)) ? readFileSync(join(at.folder, log), 'utf8') : '';
-      assert.deepEqual(secrets.filter(secret => text.includes(secret)), [], log);
-    }
+    // C16's key part: none of the keys, the renewal secrets, their tags or the renewal's nonce is in any file of the service's
+    // folder, its logs included.
+    const secrets = [key, renewed.key, given.key, renewSecretOf(keyOf(key)), renewSecretOf(keyOf(given.key)), nextRenewSecret(renewSecretOf(keyOf(key)), listed.renewNonce), keyTagOf(keyOf(key)), keyTagOf(keyOf(renewed.key)), listed.renewNonce];
+    const filesIn = folder => readdirSync(folder, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesIn(join(folder, entry.name)) : entry.isFile() ? [join(folder, entry.name)] : []));
+    const files = filesIn(at.folder);
+    assert.ok(files.some(file => file.endsWith('settings.json')), 'the service folder was read');
+    for (const file of files) assert.deepEqual(secrets.filter(secret => readFileSync(file, 'latin1').includes(secret)), [], file);
   });
 }
 
