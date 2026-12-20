@@ -24,13 +24,13 @@ import { READS_SOURCE, SEEN_FILE, shippedCode } from './reads-source.mjs';
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
 export const NEXT = {
-  argument: 'NEXT: run node lint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
-  missing: 'NEXT: run the check with athanor (athanor run check), whose image has the lint; or install tests/container/lint/ as CONTRIBUTING.md ("Wait for the event, not for a time") says and set GRIMOIRE_LINT_DIR to that folder.',
-  canary: 'NEXT: a rule no longer reports what lint/canary.mjs expects, as a package bump or a config edit can do. Read the lines above, and change the rule or the config, not the canary, unless the guard is meant to change.',
-  findings: 'NEXT: fix each finding above as its own NEXT says; no comment lifts a rule. If nothing else can show the claim, stop and bring the test to the owner.',
-  source: "NEXT: run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before you add it to lint/reads-source.mjs.",
-  stale: 'NEXT: take the pair out of READS_SOURCE in lint/reads-source.mjs.',
-  unread: 'NEXT: a file the old guard read is no longer linted; put it back under FILES in lint/eslint.config.mjs.',
+  argument: 'NEXT: Run node lint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
+  missing: 'NEXT: Run the check with athanor (athanor run check), whose image has the lint; or install tests/container/lint/ as CONTRIBUTING.md ("Wait for the event, not for a time") says and set GRIMOIRE_LINT_DIR to that folder.',
+  canary: 'NEXT: A rule no longer reports what lint/canary.mjs expects, as a package bump or a config edit can do. Read the lines above, and change the rule or the config, not the canary, unless the guard is meant to change.',
+  findings: 'NEXT: Fix each finding above as its own NEXT says; no comment lifts a rule. If nothing else can show the claim, stop and bring the test to the owner.',
+  source: "NEXT: Run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before you add it to lint/reads-source.mjs.",
+  stale: 'NEXT: Take the pair out of READS_SOURCE in lint/reads-source.mjs.',
+  unread: 'NEXT: A file the old guard read is no longer linted; put it back under FILES in lint/eslint.config.mjs.',
 };
 
 /** ESLint and the TypeScript parser, from the folder GRIMOIRE_LINT_DIR names, or why they cannot be loaded. */
