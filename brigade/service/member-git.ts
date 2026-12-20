@@ -3,7 +3,7 @@
 // folder is; only the main checkout's own `.git/worktrees/*/gitdir` files do.
 
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
-import { basename, dirname, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { samePath } from '../start.ts'
 
 const PLATFORM = process.platform === 'win32' ? 'win32' : 'posix'
@@ -58,8 +58,9 @@ export function worktreeGitDir(main: string, worktree: string): Found {
       if (!isOwnFolder(at)) return false
       const named = readFileSync(join(at, 'gitdir'), { encoding: 'utf8', flag: 'r' }).trim()
       if (named === '' || basename(named) !== '.git') return false
-      // Git writes forward slashes on Windows too.
-      const folder = dirname(PLATFORM === 'win32' ? named.replaceAll('/', '\\') : named)
+      // Git writes forward slashes on Windows too, and a path relative to the record's own folder when set to.
+      const spelled = PLATFORM === 'win32' ? named.replaceAll('/', '\\') : named
+      const folder = dirname(isAbsolute(spelled) ? spelled : resolve(at, spelled))
       return samePath(folder, real, PLATFORM) || samePath(folder, worktree, PLATFORM)
     })
     if (matches.length === 0) return { why: MEMBER_GIT.none }
@@ -90,13 +91,16 @@ export function memberGitArgs(main: string, worktree: string): Args {
 export function mainOfWorktree(folder: string): string | undefined {
   const worktrees = dirname(folder)
   const claude = dirname(worktrees)
-  return basename(worktrees) === 'worktrees' && basename(claude) === '.claude' && basename(folder) !== '' ? dirname(claude) : undefined
+  return isNamed(basename(worktrees), 'worktrees') && isNamed(basename(claude), '.claude') && basename(folder) !== '' ? dirname(claude) : undefined
 }
+
+/** Whether a folder's name is this one: in any case on Windows, whose names ignore case. */
+const isNamed = (name: string | undefined, wanted: string) => (PLATFORM === 'win32' ? name?.toLowerCase() === wanted : name === wanted)
 
 /** Whether a path lies in a member's worktree, below its top: `<main>/.claude/worktrees/<name>/<more>`. */
 export function isBelowWorktree(path: string): boolean {
   const parts = path.split(sep)
-  for (let i = 0; i + 2 < parts.length - 1; i++) if (parts[i] === '.claude' && parts[i + 1] === 'worktrees') return true
+  for (let i = 0; i + 2 < parts.length - 1; i++) if (isNamed(parts[i], '.claude') && isNamed(parts[i + 1], 'worktrees')) return true
   return false
 }
 

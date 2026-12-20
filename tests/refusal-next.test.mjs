@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { SHAPE_TAIL } from '../brigade/decisions.ts';
 import { engineAnswer } from '../brigade/start-run.ts';
 import { REFUSED } from '../brigade/voice/tools.ts';
+import { MEMBER_GIT } from '../brigade/service/member-git.ts';
 import { NEXT_LINE, NEXT_UNNAMED, nextOf, REFUSAL_NEXTS, REFUSAL_TABLES, refusalText, REFUSALS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -25,6 +26,10 @@ test('each table of refusals gives every refusal in it a next step, and no other
       assert.notEqual(next, NEXT_UNNAMED, `${name}.${key}`);
     }
   }
+});
+
+test("each refusal of the service's git on a member's worktree names its next step (GRIM-547)", () => {
+  for (const [key, why] of Object.entries(MEMBER_GIT)) assert.match(why, /^[^\n]+\nNEXT: [A-Z][^\n]*\.$/, key);
 });
 
 test('each refusal of a Claude Code start over ACP has its own next step', () => {

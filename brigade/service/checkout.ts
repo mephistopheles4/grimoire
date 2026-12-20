@@ -65,7 +65,8 @@ export async function originRepository(folder: string): Promise<string | undefin
     return undefined
   }
   if (isInClones(folder) || isBelowWorktree(folder)) return undefined
-  const main = lstatSync(join(folder, '.git'), { throwIfNoEntry: false })?.isFile() ? mainOfWorktree(folder) : undefined
+  // A member's worktree is known by its place, whatever its own .git is.
+  const main = mainOfWorktree(folder)
   const given = main === undefined ? hooksOff() : memberGitArgs(main, folder)
   if ('why' in given) return undefined
   const git = programPath('git', folder)

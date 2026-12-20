@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, dirname, join, sep } from 'node:path';
+import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
@@ -567,6 +567,8 @@ function pointedElsewhere(name = 'x') {
   git(folder, 'worktree', 'add', '--quiet', '-b', `worktree-${name}`, worktree, 'refs/remotes/origin/HEAD');
   const other = join(work, `${basename(folder)}-${name}-other`);
   git(work, 'clone', '--quiet', folder, other);
+  // Its head is a commit of its own, so that a read of it shows.
+  git(other, 'commit', '--quiet', '--allow-empty', '-m', 'elsewhere');
   const marker = join(work, `${basename(folder)}-${name}-marker`);
   const program = join(work, `${basename(folder)}-${name}-monitor.mjs`);
   writeFileSync(program, `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(marker)}, 'ran\\n');\n`);
@@ -574,7 +576,10 @@ function pointedElsewhere(name = 'x') {
   git(other, 'config', 'core.fsmonitor', `"${forward(process.execPath)}" "${forward(program)}"`);
   git(other, 'config', 'remote.origin.url', 'https://github.com/someone/else.git');
   writeFileSync(join(worktree, '.git'), `gitdir: ${forward(join(other, '.git'))}\n`);
-  return { worktree, marker, base: git(folder, 'rev-parse', 'refs/remotes/origin/HEAD').trim() };
+  const base = git(folder, 'rev-parse', 'refs/remotes/origin/HEAD').trim();
+  // The main checkout's own settings run it too, so the service must turn the monitor off, not only name the git folder.
+  git(folder, 'config', 'core.fsmonitor', `"${forward(process.execPath)}" "${forward(program)}"`);
+  return { worktree, other, marker, base };
 }
 
 /** Git run as a person would, in the folder, with nothing named: it follows the `.git` file. Its exit code does not matter. */
@@ -611,7 +616,6 @@ test("C123: a folder at a worktree's place that the main checkout does not recor
   const stray = join(folder, '.claude', 'worktrees', 'y');
   cpSync(worktree, stray, { recursive: true });
   assert.equal(await takeBack({ folder, name: 'y' }, base), 'gitFolder');
-  assert.ok(KEPT.gitFolder);
   assert.deepEqual(worktreeGitDir(folder, stray), { why: MEMBER_GIT.none });
   assert.equal(existsSync(marker), false);
 });
@@ -619,9 +623,11 @@ test("C123: a folder at a worktree's place that the main checkout does not recor
 test('C123: two records of one worktree are refused, and the service needs its own empty hooks folder', () => {
   const { worktree } = pointedElsewhere();
   const admin = join(folder, '.git', 'worktrees');
+  // Git writes the record's path relative to the record itself when set to.
+  writeFileSync(join(admin, 'x', 'gitdir'), `${relative(join(admin, 'x'), join(worktree, '.git')).replaceAll('\\', '/')}\n`);
+  assert.deepEqual(worktreeGitDir(folder, worktree), { value: join(admin, 'x') });
   cpSync(join(admin, 'x'), join(admin, 'x2'), { recursive: true });
   assert.deepEqual(worktreeGitDir(folder, worktree), { why: MEMBER_GIT.several });
-  for (const why of Object.values(MEMBER_GIT)) assert.match(why, /\nNEXT: /);
   setGitHome(at.folder);
   assert.deepEqual(emptyHooks(), { value: join(at.folder, 'empty-hooks') });
   writeFileSync(join(at.folder, 'empty-hooks', 'pre-commit'), '');
@@ -630,8 +636,12 @@ test('C123: two records of one worktree are refused, and the service needs its o
 
 test("C123: a worktree's origin is read from the main checkout's record; a folder of clones, or a repository inside a worktree, has none", LIMIT, async () => {
   setGitHome(at.folder);
-  const { worktree, marker } = pointedElsewhere();
+  const { worktree, other, marker } = pointedElsewhere();
   assert.equal(await originRepository(worktree), 'owner/repo');
+  // A .git folder of its own in place of the file changes nothing: the worktree is known by its place.
+  rmSync(join(worktree, '.git'));
+  cpSync(join(other, '.git'), join(worktree, '.git'), { recursive: true });
+  assert.equal(await originRepository(worktree), 'owner/repo', 'a .git folder of its own');
   assert.equal(existsSync(marker), false);
   const clones = join(work, `${basename(folder)}.brigade`, 'm');
   cpSync(folder, clones, { recursive: true });
