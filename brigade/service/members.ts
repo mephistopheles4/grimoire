@@ -1173,6 +1173,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     dropOracle()
     if (before !== undefined) putInInbox(before, ORACLE_SAYS.replaced)
     oracle = { id, regularFrom: Date.now(), named: new WeakMap() }
+    // A carried lead's entries from this lead go back to the oracle's room (GRIM-558 D7).
+    for (const box of inboxes.values()) for (const held of box.held) if (held.kind === 'lead' && held.fromLead === id) held.kind = 'oracle'
   }
 
   const isOracle = (who: Acting) => !who.member && oracle !== undefined && who.leadId === oracle.id
@@ -2779,8 +2781,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         if (held.firstLine === FIRST_LINES.otherLead) return [{ n: held.n, kind: 'lead', from: '', text: held.text }]
         return []
       })
-      // GRIM-558 sets the refused and dropped counts here, once its inbox keeps them.
-      return entries.length > 0 ? [{ id, entries, refused: 0, oracleDropped: 0 }] : []
+      // The refused and dropped counts go too, so the warnings survive the restart (GRIM-558 D7).
+      const refused = refusedOf(box)
+      return entries.length > 0 || refused > 0 || box.oracleDropped > 0 ? [{ id, entries, refused, oracleDropped: box.oracleDropped }] : []
     })
   }
 
@@ -2888,10 +2891,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (entry.kind === 'member' && !from) continue
       const isKnownLead = entry.kind === 'lead' && entry.from !== '' && leadIds.byId(entry.from) !== undefined
       const firstLine = from ? FIRST_LINES.member(from.record.name, from.record.harness) : isKnownLead ? FIRST_LINES.fromLead(entry.from) : FIRST_LINES.otherLead
-      box.held.push({ text: markForged(entry.text), firstLine, isPeer: from !== undefined, n: entry.n, tries: 0, ...(from ? { from: from.record.id } : {}), ...(isKnownLead ? { fromLead: entry.from } : {}) })
+      // The oracle's entries come as a lead's, and go back to its room when it registers again (GRIM-558 D7).
+      const kind: HeldKind = from ? 'member' : isKnownLead && oracle?.id === entry.from ? 'oracle' : 'lead'
+      box.held.push({ text: markForged(entry.text), firstLine, isPeer: from !== undefined, n: entry.n, tries: 0, kind, ...(from ? { from: from.record.id } : {}), ...(isKnownLead ? { fromLead: entry.from } : {}) })
     }
     box.held.sort((a, b) => a.n - b.n)
     box.next = Math.max(box.next, ...box.held.map(held => held.n + 1))
+    box.refusedCarried += carried.refused
+    box.oracleDropped += carried.oracleDropped
+    if (carried.refused > 0) writeNote(box)
   }
 
   function resumeNotes(caller: Caller, lead: string | undefined): string[] {
