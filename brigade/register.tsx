@@ -88,6 +88,7 @@ import {
 import type { BrowserAnswer, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
 import {
   BROWSER_SAYS,
+  noKeySays,
   askPage,
   checkPress,
   hasPane,
@@ -268,7 +269,7 @@ import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, headOf, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signView, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, keyStepSays, lookOf, noViewSays, parseWaitKey, shownOf, signLook, signOpen, signPress, signRenew, signReport, signSend, signView, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -1286,7 +1287,7 @@ async function startFollowing($: EngineInterface, live: () => boolean) {
 /** The line of a tab while it lacks details, which `what` names. */
 function viewLacks(what: string): string | undefined {
   if (viewLack === 'other version') return OTHER_VERSION
-  if (keyLack === 'refused' || keyLack === 'lost') return `${what} unavailable: the Brigade service gave this pane no key, or its key no longer counts. Restart Claude to see them again.`
+  if (keyLack === 'refused' || keyLack === 'lost') return `${what} unavailable: the Brigade service gave this pane no key, or its key no longer counts. ${keyStepSays(isCopyOff())}`
   return viewLack !== undefined || keyLack === 'unreached' ? `${what} unavailable` : undefined
 }
 const pullsLack = () => viewLacks('PR details') ?? (leadView?.pullRequests.unavailable === true ? 'PR details unavailable' : undefined)
@@ -3278,6 +3279,10 @@ let browserSeat: Seat | undefined
 /** The service's words for a chat whose connection is older than it, and empty for any other. */
 let copyOld = ''
 
+/** Whether the service said this chat's copy is not its own, so the step back to a key may need the plugin updated (GRIM-561, C11).
+ *  Only whether: no word of the service's goes into that step. */
+const isCopyOff = (): boolean => copyOld !== ''
+
 /** Words from the service with its out-of-date sentence taken off their end,
  *  since the pane shows that sentence on its own (GRIM-201). */
 const withoutCopy = (said: string): string => (copyOld !== '' && said.endsWith(copyOld) ? said.slice(0, -copyOld.length).trimEnd() : said)
@@ -3693,7 +3698,7 @@ async function showWait($: EngineInterface, id: string): Promise<Shown | undefin
   if (ownerWaits.find(w => w.id === id)?.view === undefined) await pollWaits($, () => true)
   const item = ownerWaits.find(w => w.id === id)
   if (paneKey === undefined || item?.view === undefined) {
-    waitSaid.set(id, noViewSays(paneKey === undefined ? (keyLack ?? 'asking') : undefined))
+    waitSaid.set(id, noViewSays(paneKey === undefined ? (keyLack ?? 'asking') : undefined, isCopyOff()))
     return undefined
   }
   const nonce = item.view
@@ -3725,7 +3730,7 @@ async function pressWait($: EngineInterface, act: 'show' | 'hide' | 'allow' | 'd
   if (!(await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true))) return
   if ((act === 'deny' && item.is !== 'request') || (act === 'leave' && item.is !== 'entry')) return
   const shown = act === 'allow' ? shownInputs.get(id) : (shownInputs.get(id) ?? (await showWait($, id)))
-  if (act === 'allow' && !allowOf(item, shown, keyLack).canAllow) return
+  if (act === 'allow' && !allowOf(item, shown, keyLack, isCopyOff()).canAllow) return
   if (paneKey === undefined || shown?.nonce === undefined) {
     waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
     return redraw($)
@@ -3833,7 +3838,7 @@ async function reportForPage($: EngineInterface): Promise<string | undefined> {
   await askPaneKey($)
   await reportLead($)
   // A refusal that is not of the key, as for another config folder, comes back from the open too, which gives the owner its words.
-  if (paneKey === undefined && keyReached) return keyRefusal === '' || /\bkey\b/.test(keyRefusal) ? BROWSER_SAYS.noKey : undefined
+  if (paneKey === undefined && keyReached) return keyRefusal === '' || /\bkey\b/.test(keyRefusal) ? noKeySays(isCopyOff()) : undefined
   const last = lastReport()
   if (last === undefined || last.digest !== undefined) return undefined
   // Signed with the service's own key, a report is refused for a state over the cap, or by a service from before the report.
@@ -6149,7 +6154,7 @@ export const register: Register = on => {
     // facts, then the input on Show input, and Allow once that input has been shown.
     const waitRow = (w: Waiting) => {
       const shown = shownInputs.get(w.id)
-      const allow = allowOf(w, shown, keyLack)
+      const allow = allowOf(w, shown, keyLack, isCopyOff())
       const hidden = shown === undefined ? 0 : drawnInput(shown.input).hidden
       return (
         <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
