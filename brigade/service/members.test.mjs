@@ -3489,3 +3489,30 @@ test('GRIM-558: a lead with a deliverer and 12 members goes through the cap, a r
   assert.ok(got.some(body => /refused because it was full, from w\d+ \(\d+\)/.test(body)), 'a note named the refused senders');
   assert.deepEqual(bodiesOf((await readAll()).answer.text), [], 'read took everything that waited');
 });
+
+test('GRIM-558 C4: a merge and a take-over keep one note, the receiving lead\'s, rewritten with the sum', async () => {
+  await serve({ maxHeld: 2 });
+  const [lead, other] = [await asLead(), await asLead()];
+  await run(lead, 'before');
+  const id = idOf(await lead.call('status'));
+  await lead.close();
+  await waitFor(() => recordOf('before').leadGone);
+  const next = await asLead();
+  const newer = idOf(await next.call('status'));
+  // Each id's room of 2 fills, and one send to each is refused: each inbox holds a note.
+  for (const to of [id, newer]) for (const m of ['x1', 'x2', 'x3']) await other.call('send', { member: to, message: m });
+  const notes = all => entries(all).filter(([, line]) => line === FIRST_LINES.serviceToLead).map(([, , text]) => text);
+  const joined = notes(await texts(next, 'join_as_lead', { id }));
+  assert.equal(joined.length, 1, 'one note after the merge');
+  assert.match(joined[0], /\(2\); each sender/, 'rewritten with the sum of both refusals');
+
+  // A take-over moves the gone lead's note into the taker's inbox as one note.
+  const taker = await asLead();
+  await taker.call('status');
+  await next.close();
+  await waitFor(() => recordOf('before').leadGone);
+  for (const m of ['y1', 'y2', 'y3']) await other.call('send', { member: id, message: m });
+  const taken = notes(await texts(taker, 'take_over', { member: 'before' }));
+  assert.equal(taken.length, 1, 'one note after the take-over');
+  assert.match(taken[0], /\(1\); each sender/);
+});
