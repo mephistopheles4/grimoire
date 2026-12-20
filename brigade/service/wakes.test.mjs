@@ -1145,3 +1145,71 @@ test("GRIM-425: an app lead's wake for a member whose turn ended on a routine wo
   wakes.close();
   pulls.close();
 });
+
+test('GRIM-556 C127: a member that sits idle past the wait, with no send from the lead, wakes an app lead once each spell', async () => {
+  // Also after its idle wake, on a waitsOnLead card and with no pull request cards; a refused wake offers it again; a send, a move or a stop ends the spell.
+  plant(A, 'roster', { cards: [card({ title: 'waiter', status: 'idle', waitsOnLead: true })], todos: [] });
+  await serve({ wake: { sittingMs: 400 } });
+  const lead = await app();
+  await run(lead, 'waiter');
+  await run(lead, 'worker');
+  harness.members.get('waiter').events.state('idle');
+  harness.members.get('worker').events.state('idle');
+  // Another lead's member, idle as long: never in A's note.
+  await run(lead, 'b-sitter', ofModel(B));
+  harness.members.get('b-sitter').events.state('idle');
+  const idleWake = (await lead.nextWake(A)).structuredContent.wake;
+  assert.match(idleWake?.text ?? '', /^\[brigade\] worker \(member [0-9a-f]{32}\) went idle\./, 'the C17 idle wake comes first, and not for the waiting card');
+  await lead.ackWake(idleWake.id, 'taken', A);
+
+  await pass(500, lead);
+  const sat = (await lead.nextWake(A)).structuredContent.wake;
+  const SAT = /\(member [0-9a-f]{32}\) has sat idle 20 minutes since its last turn \(give it its next item, or stop it, as head-chef's "Sending and idle notices" says\)/;
+  assert.match(sat?.text ?? '', new RegExp(`^\\[brigade\\] .*waiter ${SAT.source}`), 'the waiting card is noted too');
+  assert.match(sat.text, new RegExp(`worker ${SAT.source}`));
+  assert.doesNotMatch(sat.text, /b-sitter/, "one lead's note never reaches another");
+  // A refused wake offers it again, once.
+  await lead.ackWake(sat.id, 'refused', A);
+  const again = (await lead.nextWake(A)).structuredContent.wake;
+  assert.match(again?.text ?? '', SAT);
+  await lead.ackWake(again.id, 'taken', A);
+  assert.match(await lead.call('status', { note: again.id }, ofModel(A)), new RegExp(`^Wake note ${again.id}: verified \\(Quiet: .*has sat idle`));
+
+  // Once each spell.
+  await pass(500, lead);
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
+
+  // A send ends the spell; the member's next idle spell is noted after its own wait.
+  await lead.call('send', { member: 'worker', message: 'next item' }, ofModel(A));
+  await pass(10, lead);
+  harness.members.get('worker').events.state('working');
+  await pass(10, lead);
+  harness.members.get('worker').events.state('idle');
+  const second = (await lead.nextWake(A)).structuredContent.wake;
+  assert.match(second?.text ?? '', /worker \(member [0-9a-f]{32}\) went idle\./);
+  await lead.ackWake(second.id, 'taken', A);
+  await pass(500, lead);
+  const satAgain = (await lead.nextWake(A)).structuredContent.wake;
+  assert.match(satAgain?.text ?? '', new RegExp(`^\\[brigade\\] worker ${SAT.source}\\.`), 'only the new spell, not the waiting card again');
+  await lead.ackWake(satAgain.id, 'taken', A);
+
+  // A stop ends it for good.
+  await lead.call('send', { member: 'worker', message: 'one more' }, ofModel(A));
+  await pass(10, lead);
+  harness.members.get('worker').events.state('working');
+  await pass(10, lead);
+  harness.members.get('worker').events.state('idle');
+  await lead.ackWake((await lead.nextWake(A)).structuredContent.wake.id, 'taken', A);
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  await pass(500, lead);
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
+
+  // A send alone ends the spell: the service moves the idle member it delivers to to working.
+  await run(lead, 'sent-to');
+  harness.members.get('sent-to').events.state('idle');
+  await lead.ackWake((await lead.nextWake(A)).structuredContent.wake.id, 'taken', A);
+  await pass(10, lead);
+  await lead.call('send', { member: 'sent-to', message: 'next item' }, ofModel(A));
+  await pass(500, lead);
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
+});

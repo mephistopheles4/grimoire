@@ -287,6 +287,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
+  cardSeats, landed as sittingLanded, newSitting, released as sittingReleased, sittingCheck,
+// @ts-ignore TS5097: Node needs the extension.
+} from './sitting.ts'
+import {
   isNone, isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
@@ -619,6 +623,8 @@ const SEND_KEY = /^send-(?:m|[0-9]{1,3})-([0-9a-f]{32})-[0-9]{1,6}$/
 // The quiet-member watch's times and the last poll's matched rows (brigade-panel
 // C13), in module memory only: a reload starts every window again.
 const watch = newWatch()
+/** The sitting note's spells (GRIM-556), beside the quiet watch. */
+const sitting = newSitting()
 let quietRows: ReadonlyMap<string, readonly SessionRow[]> = new Map()
 
 async function pollLive($: EngineInterface, open: () => boolean) {
@@ -689,6 +695,9 @@ async function pollLive($: EngineInterface, open: () => boolean) {
           // Through the lead relay, the one path of every Brigade line into the chat (lead-relay.ts).
           leadPost($, q.text, isLanded => (isLanded ? quietLanded(watch, q) : quietReleased(watch, q)), q.routine)
         }
+        // The sitting note (GRIM-556): a member idle 20 minutes with no send from the lead since, once each idle spell.
+        const f = sittingCheck(sitting, cardSeats(watch, served.cards, served.rows, scoped, now), now)
+        if (f !== undefined) leadPost($, f.text, isLanded => (isLanded ? sittingLanded(sitting, f) : sittingReleased(sitting, f)), false)
       } catch {
         // No note this poll: the next one checks again.
       }
