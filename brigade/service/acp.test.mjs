@@ -1812,6 +1812,27 @@ test("brigade-service C124: after a confirmed restart the lead's inbox, the memb
   assert.match(await owl.call('join_as_lead', { id: oracleId }), new RegExp(ORACLE_SAYS.self.replace('.', '\\.')));
 });
 
+test("GRIM-558 D7: a lead's refused and dropped counts cross a confirmed restart, and the lead is told of them", LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve(undefined, { ...DEFAULTS, maxHeld: 2 });
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const leadId = idIn(await lead.call('status'));
+  const other = await connect(at, { folder: work });
+  await other.call('join_as_lead', { name: 'other' });
+  for (const message of ['one', 'two', 'three']) await other.call('send', { member: leadId, message });
+  await confirmedRestart(service, other);
+  const box = JSON.parse(readFileSync(HAND_OVER(), 'utf8')).leads.find(one => one.id === leadId);
+  assert.deepEqual([box.refused, box.oracleDropped], [1, 0]);
+
+  await serve(undefined, { ...DEFAULTS, maxHeld: 2 });
+  await waitFor('it was resumed', () => got('session/resume').length === 1);
+  const back = await connect(at, { folder });
+  const joined = [...(await textsOf(back, 'join_as_lead', { id: leadId })), ...(await textsOf(back, 'status'))];
+  assert.ok(joined.some(text => text.includes('refused because it was full') && text.includes('(1)')), joined.join('\n'));
+});
+
 test('brigade-service C128: the hand-over file holds only what D4 names', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();

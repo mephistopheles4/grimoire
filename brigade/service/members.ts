@@ -321,7 +321,22 @@ type LeadInbox = {
   hourTimer?: NodeJS.Timeout
   /** Each member's message of the last hour that went out, by sender and its text's digest alone: the same again is a repeat (GRIM-403). */
   told: { from: string; digest: string; at: number }[]
+  /** Sends refused since the count was last shown, by sender name, and those a hand-over carried as one number (GRIM-558, GRIM-562). */
+  refused: Map<string, number>
+  refusedCarried: number
+  /** The oracle's messages its room dropped since the lead last took one (GRIM-558). */
+  oracleDropped: number
+  /** Whether the note may be written at three quarters of the room again, and when the note and the oracle last woke the lead. */
+  noteArmed: boolean
+  noteWokeAt?: number
+  oracleWokeAt?: number
+  oracleTimer?: NodeJS.Timeout
+  /** The answers of read with no member on their way: once one is written, the counts were shown (GRIM-558, D6). */
+  readBy: Set<AbortSignal>
 }
+
+/** Who sent an entry of a lead's inbox (GRIM-558, D7). */
+type HeldKind = 'member' | 'lead' | 'oracle' | 'ownerCopy' | 'service' | 'note'
 
 /**
  * A lead's message with its delivery (brigade-service C54): the connection that holds it out to a chat and until when,
@@ -346,6 +361,11 @@ type LeadHeld = Held & {
   folder?: string
   /** The copy of the owner's message to a member: the record's entry that its taking marks as seen (GRIM-538). */
   ownerCopy?: { member: Member; entry: Message }
+  kind?: HeldKind
+  /** It goes beside the lead's next answer and wakes nobody (GRIM-558): an oracle message within the minute, or a note within 5 minutes. */
+  rides?: boolean
+  /** An oracle message's own text, before a count of dropped ones was put ahead of it. */
+  base?: string
 }
 
 /** The chat's deliverer of a lead's queue: its connection, when it last called, and the waits it has open (brigade-service C54). */
@@ -497,6 +517,10 @@ const WAIT_MS = 50000
 const DELIVERER_MS = 60 * 1000
 /** An entry out to a chat with no outcome in this long failed its try. */
 const OUT_MS = 30 * 1000
+/** How often a lead's note may wake it, and its oracle's messages; and the oracle's room in its inbox (GRIM-558, D3 and D4). */
+const NOTE_WAKE_MS = 5 * 60000
+const ORACLE_WAKE_MS = 60000
+const MAX_ORACLE_HELD = 20
 /** After this many failed tries an entry goes to the pull. */
 const MAX_DELIVERY_TRIES = 3
 /** The most of a turn's last message kept to test it for ROUTINE: more than any routine one. */
@@ -1025,7 +1049,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** Puts the service's own message in a lead's inbox. */
   function putInInbox(id: string, text: string): LeadHeld {
     const inbox = inboxOf(id)
-    const held: LeadHeld = { text, firstLine: FIRST_LINES.serviceToLead, isPeer: false, n: inbox.next++, tries: 0 }
+    const held: LeadHeld = { text, firstLine: FIRST_LINES.serviceToLead, isPeer: false, n: inbox.next++, tries: 0, kind: 'service' }
     inbox.held.push(held)
     for (const wake of [...inbox.waits]) wake()
     return held
@@ -1042,7 +1066,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * It is filed under the member's id, so it moves with the member on a take-over, and it waits as a routine message does.
    */
   function copyToLead(lead: LeadIdRecord, inbox: LeadInbox, member: Member, entry: Message, surface: MessageSurface): void {
-    const held: LeadHeld = { text: entry.text, firstLine: FIRST_LINES.ownerCopy(member.record.name, surface), isPeer: false, n: inbox.next++, tries: 0, from: member.record.id, ownerCopy: { member, entry } }
+    const held: LeadHeld = { text: entry.text, firstLine: FIRST_LINES.ownerCopy(member.record.name, surface), isPeer: false, n: inbox.next++, tries: 0, from: member.record.id, ownerCopy: { member, entry }, kind: 'ownerCopy' }
     const timer = setTimeout(() => {
       if (held.routine?.timer !== timer) return
       held.routine = undefined
@@ -1149,6 +1173,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     dropOracle()
     if (before !== undefined) putInInbox(before, ORACLE_SAYS.replaced)
     oracle = { id, regularFrom: Date.now(), named: new WeakMap() }
+    // A carried lead's entries from this lead go back to the oracle's room (GRIM-558 D7).
+    for (const box of inboxes.values()) for (const held of box.held) if (held.kind === 'lead' && held.fromLead === id) held.kind = 'oracle'
   }
 
   const isOracle = (who: Acting) => !who.member && oracle !== undefined && who.leadId === oracle.id
@@ -1576,14 +1602,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const isWaiting = isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0
     // A member that has ended changes no more.
     const woke =
-      inbox && pullable(inbox).length > 0
+      inbox && mayWakeLead(inbox)
         ? 'inbox'
         : isWaiting
           ? await new Promise<'member' | 'inbox' | undefined>(resolve => {
               const done = (why?: 'member' | 'inbox') => (clearTimeout(timer), member.watchers.delete(watcher), inbox?.waits.delete(onInbox), resolve(why))
               const watcher = () => done('member')
               // A message a deliverer takes into the chat does not end it.
-              const onInbox = () => inbox !== undefined && pullable(inbox).length > 0 && done('inbox')
+              const onInbox = () => inbox !== undefined && mayWakeLead(inbox) && done('inbox')
               const timer = setTimeout(done, WAIT_MS)
               member.watchers.add(watcher)
               inbox?.waits.add(onInbox)
@@ -1600,7 +1626,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function inboxOf(id: string): LeadInbox {
     let inbox = inboxes.get(id)
-    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set(), told: [] }))
+    if (!inbox) inboxes.set(id, (inbox = { held: [], next: 1, handed: [], waits: new Set(), told: [], refused: new Map(), refusedCarried: 0, oracleDropped: 0, noteArmed: true, readBy: new Set() }))
     return inbox
   }
 
@@ -1643,13 +1669,74 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * wakes it may go, else nothing: a routine message waits for either, or for QUIET_MAX_MS, when its timer clears it.
    */
   function forChat(inbox: LeadInbox): LeadInbox['held'] {
-    const going = takable(inbox)
-    if (inbox.deliverer?.ride === true) return going
+    const free = new Set(takable(inbox))
+    // Past the cap, a member's message rides with what goes, and never wakes the lead itself (GRIM-558, D2).
+    if (inbox.deliverer?.ride === true) return inbox.held
     // Only a waking message not yet out counts, so one out to the chat lets no routine message through as a wake of its
     // own; and it goes first, so a page that takes one at a time (panel.ts) wakes for it and not for a routine one.
-    const wakes = going.filter(held => held.routine === undefined)
+    const wakes = inbox.held.filter(held => free.has(held) && !held.rides && held.routine === undefined)
     if (!wakes.some(held => !held.toPull && !held.out && held.pulledBy === undefined)) return []
-    return [...wakes, ...going.filter(held => held.routine !== undefined)]
+    return [...wakes, ...inbox.held.filter(held => !wakes.includes(held))]
+  }
+
+  /** Whether an entry goes only beside an answer, waking nobody: past the cap, or riding (GRIM-558). */
+  function rides(inbox: LeadInbox, held: LeadHeld, free = new Set(takable(inbox))): boolean {
+    return held.rides === true || !free.has(held)
+  }
+
+  /** The entries that take room of the 20: not the owner's copies, the oracle's or the note (GRIM-538, GRIM-558). */
+  const inRoom = (held: LeadHeld) => !held.ownerCopy && held.kind !== 'oracle' && held.kind !== 'note'
+  const roomOf = (inbox: LeadInbox) => inbox.held.filter(inRoom).length
+  const waitingOf = (inbox: LeadInbox) => inbox.held.filter(held => held.kind !== 'note').length
+  const refusedOf = (inbox: LeadInbox) => [...inbox.refused.values()].reduce((all, n) => all + n, inbox.refusedCarried)
+
+  /** Writes the one note of a lead's inbox, in place; it wakes the lead at most once in 5 minutes, else rides (GRIM-558, D4). */
+  function writeNote(inbox: LeadInbox): void {
+    const text = INBOX_SAYS.note(waitingOf(inbox), [...inbox.refused].map(([name, count]) => ({ name, count })), inbox.refusedCarried)
+    let note = inbox.held.find(held => held.kind === 'note')
+    if (!note) inbox.held.push((note = { text, firstLine: FIRST_LINES.serviceToLead, isPeer: false, n: inbox.next++, tries: 0, kind: 'note' }))
+    note.text = text
+    const now = Date.now()
+    note.rides = inbox.noteWokeAt !== undefined && now - inbox.noteWokeAt < NOTE_WAKE_MS
+    if (note.rides) return
+    inbox.noteWokeAt = now
+    for (const wake of [...inbox.waits]) wake()
+  }
+
+  /** The name a refused sender goes by in the note. */
+  function senderName(who: Acting): string {
+    if (who.member) return who.member.record.name
+    const lead = who.leadId === undefined ? undefined : leadIds.byId(who.leadId)
+    return lead?.name ?? (lead ? `Brigade lead ${lead.id}` : 'a session')
+  }
+
+  /** An oracle message goes to its own room: never refused, a full room drops its oldest, and it wakes at most once a minute (GRIM-558, D3). */
+  function putOracle(inbox: LeadInbox, held: LeadHeld): void {
+    inbox.held.push(held)
+    const room = inbox.held.filter(one => one.kind === 'oracle' && !isHandedOut(one))
+    const over = room.slice(0, Math.max(0, room.length - MAX_ORACLE_HELD))
+    if (over.length > 0) {
+      inbox.oracleDropped += over.length
+      inbox.held = inbox.held.filter(one => !over.includes(one))
+      const oldest = inbox.held.find(one => one.kind === 'oracle' && !isHandedOut(one)) as LeadHeld
+      oldest.base ??= oldest.text
+      oldest.text = `${INBOX_SAYS.oracleDropped(inbox.oracleDropped)}\n\n${oldest.base}`
+    }
+    const now = Date.now()
+    if (inbox.oracleWokeAt === undefined || now - inbox.oracleWokeAt >= ORACLE_WAKE_MS) {
+      inbox.oracleWokeAt = now
+      for (const wake of [...inbox.waits]) wake()
+      return
+    }
+    held.rides = true
+    if (inbox.oracleTimer) return
+    inbox.oracleTimer = setTimeout(() => {
+      inbox.oracleTimer = undefined
+      inbox.oracleWokeAt = Date.now()
+      for (const one of inbox.held) if (one.kind === 'oracle') one.rides = undefined
+      for (const wake of [...inbox.waits]) wake()
+    }, inbox.oracleWokeAt + ORACLE_WAKE_MS - now)
+    inbox.oracleTimer.unref()
   }
 
   // Any session to any lead, live or not: it may come back. COLD WAKE does not apply to a lead.
@@ -1658,12 +1745,18 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (message.length > MAX_READ) return { refused: REFUSALS.long }
     if (who.leadId === lead.id) return { refused: REFUSALS.self }
     const inbox = inboxOf(lead.id)
-    // The owner's copies have a room of their own, so they never crowd out a member's report (GRIM-538).
-    if (inbox.held.filter(held => !held.ownerCopy).length >= settings.maxHeld) return { refused: REFUSALS.leadInboxFull }
+    const kind: HeldKind = who.member ? 'member' : isOracle(who) ? 'oracle' : 'lead'
+    // The owner's copies, the oracle's messages and the note have rooms of their own, so they never crowd out a member's report (GRIM-538, GRIM-558).
+    if (kind !== 'oracle' && roomOf(inbox) >= settings.maxHeld) {
+      const name = senderName(who)
+      inbox.refused.set(name, (inbox.refused.get(name) ?? 0) + 1)
+      writeNote(inbox)
+      return { refused: REFUSALS.leadInboxFull }
+    }
     // A member's message counts toward the cap; another lead's does not, as a lead's to a member does not.
     const isPeer = who.member !== undefined
     const firstLine = who.member ? FIRST_LINES.member(who.member.record.name, who.member.record.harness) : who.leadId === undefined ? FIRST_LINES.otherLead : FIRST_LINES.fromLead(who.leadId)
-    const held: LeadHeld = { text: markForged(message), firstLine, isPeer, n: inbox.next++, tries: 0, ...(!who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
+    const held: LeadHeld = { text: markForged(message), firstLine, isPeer, n: inbox.next++, tries: 0, kind, ...(!who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
     // A session the service runs no member for may be one the lead tracks by its session file (GRIM-425).
     if (who.member === undefined && typeof who.folder === 'string' && who.folder !== '' && who.folder.length <= MAX_FOLDER) held.folder = who.folder
     if (who.member !== undefined) {
@@ -1681,7 +1774,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         held.routine = { at: Date.now(), timer }
       }
     }
+    if (kind === 'oracle') {
+      putOracle(inbox, held)
+      return { text: !isLiveLead(lead) ? INBOX_SAYS.leadGone(lead.id) : isDelivered(inbox) || !held.rides ? 'delivered' : INBOX_SAYS.toLead(lead.id) }
+    }
     inbox.held.push(held)
+    if (inbox.noteArmed && roomOf(inbox) >= Math.ceil((settings.maxHeld * 3) / 4)) {
+      inbox.noteArmed = false
+      writeNote(inbox)
+    }
     const isLive = isLiveLead(lead)
     const current = who.member && !isLive ? currentLeadOf(who.member) : undefined
     const goneCurrent = current && current.id !== lead.id ? current : undefined
@@ -1708,8 +1809,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     inboxes.delete(fromId)
     if (!from) return
     clearTimeout(from.hourTimer)
+    clearTimeout(from.oracleTimer)
     const to = inboxOf(toId)
-    for (const held of from.held.filter(held => !held.isDropped)) {
+    // A merge keeps one note, the receiving lead's, rewritten with the sum (GRIM-558, D4).
+    for (const [name, n] of from.refused) to.refused.set(name, (to.refused.get(name) ?? 0) + n)
+    to.refusedCarried += from.refusedCarried
+    to.oracleDropped += from.oracleDropped
+    for (const held of from.held.filter(held => !held.isDropped && held.kind !== 'note')) {
       clearTimeout(held.out?.timer)
       held.out = undefined
       held.pulledBy = undefined
@@ -1720,6 +1826,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     to.handed.push(...from.handed)
     to.told.push(...from.told)
+    if (from.held.some(held => held.kind === 'note') || to.held.some(held => held.kind === 'note')) writeNote(to)
     armHour(to)
     for (const wake of [...to.waits, ...from.waits]) wake()
   }
@@ -1730,8 +1837,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!from || from.held.length === 0) return
     const to = inboxOf(toId)
     const hasOtherLive = membersOf(fromLead) > 0
-    const eligible = from.held.filter(held => !held.isDropped && (!hasOtherLive || (held.from !== undefined && takenIds.has(held.from))))
-    const room = Math.max(0, settings.maxHeld - to.held.length)
+    const eligible = from.held.filter(held => !held.isDropped && held.kind !== 'note' && (!hasOtherLive || (held.from !== undefined && takenIds.has(held.from))))
+    const room = Math.max(0, settings.maxHeld - roomOf(to))
     const moving = eligible.slice(0, room)
     if (moving.length === 0) return
     for (const held of moving) {
@@ -1747,6 +1854,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     const moved = new Set(moving)
     from.held = from.held.filter(held => !moved.has(held))
+    if (from.held.some(held => held.kind === 'note')) {
+      for (const [name, n] of from.refused) to.refused.set(name, (to.refused.get(name) ?? 0) + n)
+      to.refusedCarried += from.refusedCarried
+      from.held = from.held.filter(held => held.kind !== 'note')
+      from.refused.clear()
+      from.refusedCarried = 0
+      writeNote(to)
+    }
     armHour(to)
     for (const wake of [...to.waits]) wake()
   }
@@ -1763,12 +1878,26 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /** What the pull may hand out: everything that may go while no deliverer waits, else what failed three tries. */
   function pullable(inbox: LeadInbox): LeadHeld[] {
-    const going = takable(inbox).filter(held => held.pulledBy === undefined)
-    return isDelivered(inbox) ? going.filter(held => held.toPull) : going
+    const going = inbox.held.filter(held => held.pulledBy === undefined)
+    if (!isDelivered(inbox)) return going
+    // Past the cap, or riding, an entry goes beside the next answer even with a deliverer attached (GRIM-558, D2).
+    const free = new Set(takable(inbox))
+    return going.filter(held => held.toPull || (!held.out && rides(inbox, held, free)))
+  }
+
+  /** Whether something may wake a lead that waits on its inbox: not an entry that only rides (GRIM-558). */
+  function mayWakeLead(inbox: LeadInbox): boolean {
+    const free = new Set(takable(inbox))
+    return pullable(inbox).some(held => !rides(inbox, held, free))
   }
 
   /** Takes entries out of the inbox: each leaves it, and a member's counts toward the hour. */
   function takeOut(inbox: LeadInbox, going: readonly LeadHeld[]): void {
+    // A message that rode past the cap spent no wake of the hour (GRIM-558, D2).
+    const free = new Set(takable(inbox))
+    // The counts are shown once the note reaches the chat or a pull (GRIM-558, D6).
+    if (going.some(held => held.kind === 'note')) shown(inbox)
+    if (going.some(held => held.kind === 'oracle')) inbox.oracleDropped = 0
     for (const { ownerCopy } of going) {
       if (!ownerCopy) continue
       ownerCopy.entry.leadSaw = true
@@ -1779,8 +1908,27 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     inbox.told = inbox.told.filter(told => told.at > Date.now() - HOUR_MS)
     for (const held of going) if (held.from !== undefined) inbox.told.push({ from: held.from, digest: digestOf(held.text), at: Date.now() })
     inbox.held = inbox.held.filter(held => !going.includes(held))
-    for (const held of going) if (held.isPeer) inbox.handed.push(Date.now())
+    for (const held of going) if (held.isPeer && free.has(held)) inbox.handed.push(Date.now())
+    if (roomOf(inbox) < settings.maxHeld / 2) inbox.noteArmed = true
     armHour(inbox)
+  }
+
+  /** The refused count was shown to the lead: it starts again. */
+  function shown(inbox: LeadInbox): void {
+    inbox.refused.clear()
+    inbox.refusedCarried = 0
+  }
+
+  /** A lead's read with no member: every entry that waits, oldest first, but one already on its way (GRIM-558, D1). */
+  function readInbox(who: Acting, signal: AbortSignal): Answer {
+    if (who.member || who.leadId === undefined) return { refused: REFUSALS.leadOnly }
+    const inbox = inboxOf(who.leadId)
+    const going = inbox.held.filter(held => held.pulledBy === undefined && !held.out)
+    // They leave once the answer that carries them is written (`written`), as the pull's do.
+    for (const held of going) held.pulledBy = signal
+    // The counts reset only once this answer is written, so a failed write keeps them.
+    inbox.readBy.add(signal)
+    return { text: [INBOX_SAYS.waiting(going.length), ...going.map(held => INBOX_SAYS.entry(held.n, held.firstLine, held.text))].join('\n\n') }
   }
 
   /** A member's message the cap holds frees when the oldest of the hour leaves it: a lead that waits, or its deliverer, hears it then. */
@@ -1934,7 +2082,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (who.leadId === undefined) return { refused: REFUSALS.member }
     const inbox = inboxOf(who.leadId)
     const until = Date.now() + WAIT_MS
-    let came = pullable(inbox).length > 0
+    let came = mayWakeLead(inbox)
     while (!came && Date.now() < until) {
       const woke = await new Promise<boolean>(resolve => {
         const done = (why: boolean) => (clearTimeout(timer), inbox.waits.delete(onInbox), resolve(why))
@@ -1943,7 +2091,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         inbox.waits.add(onInbox)
       })
       // A message a deliverer takes into the chat is not this wait's.
-      came = woke && pullable(inbox).length > 0
+      came = woke && mayWakeLead(inbox)
       if (!woke) break
       if (!came) await new Promise(resolve => setTimeout(resolve, 0))
     }
@@ -1967,6 +2115,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function written(answer: AbortSignal, isWritten: boolean): void {
     for (const box of inboxes.values()) {
+      if (box.readBy.delete(answer) && isWritten) shown(box)
       const carried = box.held.filter(held => held.pulledBy === answer)
       if (carried.length === 0) continue
       if (isWritten) takeOut(box, carried)
@@ -2632,8 +2781,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         if (held.firstLine === FIRST_LINES.otherLead) return [{ n: held.n, kind: 'lead', from: '', text: held.text }]
         return []
       })
-      // GRIM-558 sets the refused and dropped counts here, once its inbox keeps them.
-      return entries.length > 0 ? [{ id, entries, refused: 0, oracleDropped: 0 }] : []
+      // The refused and dropped counts go too, so the warnings survive the restart (GRIM-558 D7).
+      const refused = refusedOf(box)
+      return entries.length > 0 || refused > 0 || box.oracleDropped > 0 ? [{ id, entries, refused, oracleDropped: box.oracleDropped }] : []
     })
   }
 
@@ -2741,10 +2891,15 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (entry.kind === 'member' && !from) continue
       const isKnownLead = entry.kind === 'lead' && entry.from !== '' && leadIds.byId(entry.from) !== undefined
       const firstLine = from ? FIRST_LINES.member(from.record.name, from.record.harness) : isKnownLead ? FIRST_LINES.fromLead(entry.from) : FIRST_LINES.otherLead
-      box.held.push({ text: markForged(entry.text), firstLine, isPeer: from !== undefined, n: entry.n, tries: 0, ...(from ? { from: from.record.id } : {}), ...(isKnownLead ? { fromLead: entry.from } : {}) })
+      // The oracle's entries come as a lead's, and go back to its room when it registers again (GRIM-558 D7).
+      const kind: HeldKind = from ? 'member' : isKnownLead && oracle?.id === entry.from ? 'oracle' : 'lead'
+      box.held.push({ text: markForged(entry.text), firstLine, isPeer: from !== undefined, n: entry.n, tries: 0, kind, ...(from ? { from: from.record.id } : {}), ...(isKnownLead ? { fromLead: entry.from } : {}) })
     }
     box.held.sort((a, b) => a.n - b.n)
     box.next = Math.max(box.next, ...box.held.map(held => held.n + 1))
+    box.refusedCarried += carried.refused
+    box.oracleDropped += carried.oracleDropped
+    if (carried.refused > 0) writeNote(box)
   }
 
   function resumeNotes(caller: Caller, lead: string | undefined): string[] {
@@ -2840,6 +2995,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
     // A lead waits on its own inbox (brigade-service C53).
     if (tool === 'wait' && args.member === undefined && !who.member) return waitInbox(who)
+    // A lead reads its own inbox whole (GRIM-558, D1).
+    if (tool === 'read' && args.member === undefined) return readInbox(who, signal)
     // The owner's words from the Brigade panel go to that member alone: never to a lead by the name, and never into a tie (GRIM-538).
     if (tool === 'send' && whoOverride === 'owner') return ownerSend(who, args)
     const member = find(args.member)
@@ -2911,6 +3068,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const others = leadIds.all().filter(lead => lead !== own && isLiveLead(lead))
     return [
       ...(own ? [`You are Brigade lead ${own.id}${nameOfLead(own)}.${oracleOf(own) ? ` ${ORACLE_SAYS.self}` : ''}`] : []),
+      // Only when something waits or was refused, so an empty inbox adds no line (GRIM-558, D6).
+      ...(own && (waitingOf(inboxOf(own.id)) > 0 || refusedOf(inboxOf(own.id)) > 0) ? [INBOX_SAYS.counts(waitingOf(inboxOf(own.id)), refusedOf(inboxOf(own.id)))] : []),
       ...(others.length > 0 ? [`Other live leads: ${others.map(lead => `Brigade lead ${lead.id}${nameOfLead(lead)}, ${membersOf(lead)} live members${oracleOf(lead) ? `, ${ORACLE_SAYS.mark}` : ''}`).join('; ')}.`] : []),
     ]
   }
