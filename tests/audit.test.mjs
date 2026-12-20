@@ -698,7 +698,7 @@ test('an unreachable service is retried once, then fails', async () => {
   await svc.close();
   const r = await runAudit([portable], { EAGLE_EYE_AUDIT_ENDPOINT: svc.url, TYPESAFE_API_KEY: KEY });
   assert.equal(r.code, 4);
-  assert.match(r.stderr, /could not be reached twice/);
+  assert.match(r.stderr, /could not be reached twice \(ECONNREFUSED\)/);
   // Nothing reached the service, so nothing was charged and nothing is claimed.
   assert.doesNotMatch(r.stderr, /Sent \d/);
   assertNoKey(r);

@@ -796,25 +796,29 @@ const DIRECT_TIMEOUT_MS = 300_000;
 // providers' endpoints are https, and the override takes loopback only. Node's
 // fetch can send even a loopback request through a proxy that the environment
 // names, and node:http with no agent never does, so this request reaches only
-// the address it names. The answer has the parts of fetch's that post reads.
+// the address it names. The answer has the parts of fetch's that post reads,
+// and comes, as fetch's does, once the status arrives: a body that breaks off
+// later fails its read, not the request.
 function direct(url, { method, headers, body }) {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       url,
       { method, headers: { ...headers, 'Content-Length': Buffer.byteLength(body) }, agent: false, timeout: DIRECT_TIMEOUT_MS },
       res => {
-        const chunks = [];
-        res.on('data', c => chunks.push(c));
-        res.on('error', reject);
-        res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
-          const status = res.statusCode ?? 0;
-          resolve({
-            status,
-            ok: status >= 200 && status < 300,
-            arrayBuffer: async () => {},
-            json: async () => JSON.parse(text),
-          });
+        const text = new Promise((done, fail) => {
+          const chunks = [];
+          res.on('data', c => chunks.push(c));
+          res.on('error', fail);
+          res.on('aborted', () => fail(new Error('the answer broke off')));
+          res.on('end', () => (res.complete ? done(Buffer.concat(chunks).toString('utf8')) : fail(new Error('the answer broke off'))));
+        });
+        text.catch(() => {});
+        const status = res.statusCode ?? 0;
+        resolve({
+          status,
+          ok: status >= 200 && status < 300,
+          arrayBuffer: () => text.then(() => {}),
+          json: () => text.then(t => JSON.parse(t)),
         });
       },
     );
