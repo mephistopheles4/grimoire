@@ -52,7 +52,9 @@ before any member resumes.
   already holds an open issue on.
 - A planted or edited file can put a lead's or a peer's words in an inbox. It
   cannot speak as the owner or the service.
-- A resume can still fail; the member is then listed as GRIM-559's C7 says.
+- A resume can still fail. The member then stays stopped, `status` lists it,
+  and its lead is told once that it was not resumed. A carried member this
+  service cannot resume at all is named to its lead once, with what it lost.
 
 **What was not chosen:**
 

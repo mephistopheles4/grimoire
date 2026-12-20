@@ -1896,13 +1896,37 @@ test('brigade-service C127: a planted hand-over file speaks for no owner or serv
   assert.ok(!texts.some(text => text.includes(ORACLE_SAYS.self)), 'a lead with a member is not registered as the oracle');
 });
 
+test("brigade-service C124: a carried member that cannot be resumed is named to its lead, with what it loses", LIMIT, async () => {
+  const { service, lead: first } = await stoppedWorker();
+  const leadId = idIn(await first.call('status'));
+  await service.close();
+  const { id, lead } = recordOf();
+  // Its session is gone, so its harness cannot open it again.
+  const path = join(at.folder, 'records', `${id}.json`);
+  const { session, ...unresumable } = JSON.parse(readFileSync(path, 'utf8'));
+  assert.ok(session);
+  writeFileSync(path, JSON.stringify(unresumable));
+  writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead, held: [{ kind: 'lead', text: 'say lost' }] }], leads: [] }));
+  const next = await serve();
+  await waitFor('the file is gone', () => !existsSync(HAND_OVER()));
+  const back = await connect(at, { folder });
+  const texts = [...(await textsOf(back, 'join_as_lead', { id: leadId })), ...(await textsOf(back, 'status'))];
+  assert.ok(texts.some(text => text.includes(RESUME_SAYS.notCarried('worker'))), texts.join('\n'));
+  assert.ok(!(await textsOf(back, 'status')).some(text => text.includes(RESUME_SAYS.notCarried('worker'))), 'told once');
+  assert.equal(got('session/resume').length, 0);
+  await next.close();
+});
+
 test('brigade-service C127: a member the file files under another lead than its record names is not resumed from it', LIMIT, async () => {
-  const { service } = await stoppedWorker();
+  const { service, lead: first } = await stoppedWorker();
+  const leadId = idIn(await first.call('status'));
   await service.close();
   const { id } = recordOf();
   writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead: 'c-0000000000000000', held: [{ kind: 'lead', text: 'say moved' }] }], leads: [] }));
   const next = await serve();
   await waitFor('the file is gone', () => !existsSync(HAND_OVER()));
+  const back = await connect(at, { folder });
+  assert.ok(![...(await textsOf(back, 'join_as_lead', { id: leadId })), ...(await textsOf(back, 'status'))].some(text => text.includes(RESUME_SAYS.notCarried('worker'))), 'the file does not speak for its record, so its lead gets no note');
   await next.close();
   assert.deepEqual([recordOf().state, recordOf().lead === 'c-0000000000000000', got('session/resume').length], ['stopped', false, 0]);
 });

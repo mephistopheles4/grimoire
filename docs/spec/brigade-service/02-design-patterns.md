@@ -54,7 +54,8 @@ it. It rebuilds every first line from the sender's kind, which is never the
 owner's or the service's, quotes every text as a send's, takes an owner's
 message only when the record still holds it undelivered, registers the oracle
 only past `join_as_lead`'s checks, and gives nothing to a lead or member that is
-not there. A file over 10 minutes old, of a shape it does not know, or failing
+not there; a carried member it cannot resume is named to its lead, with what
+it loses. A file over 10 minutes old, of a shape it does not know, or failing
 its shape is deleted unused: the log gets a fixed word and the shape number,
 and the next lead that calls is told in a fixed sentence. With no hand-over file, a
 `resume.json` of today's shape is read as before. The members' own sessions are

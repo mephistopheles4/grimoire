@@ -2675,6 +2675,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     })
     const isResuming = new Set(resuming.map(({ member }) => member))
     for (const { member, carried } of resuming) takeOnMember(member, carried)
+    // A carried member that this service cannot resume, and whose record names the same lead as the file, is named to
+    // that lead, because what waited for it is gone. One the file files under another lead gets no note: the file does
+    // not speak for its record.
+    for (const carried of given.members) {
+      const member = members.get(carried.id)
+      if (member && !isResuming.has(member) && member.record.lead === carried.lead && !isLive(member.record)) member.resumeNote = RESUME_SAYS.notCarried(member.record.name)
+    }
     for (const carried of given.leads) takeOnLead(carried)
     if (given.oracle !== undefined) {
       const lead = leadIds.byId(given.oracle)
