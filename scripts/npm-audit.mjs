@@ -40,6 +40,8 @@ export const LOCKFILES = [
   ['brigade/deps', 'deps'],
   ['brigade/adapters/claude-code', 'adapter'],
   ['tests/container', 'deps'],
+  // The test-hygiene lint (GRIM-554): run in athanor's image and in CI, never on a user's machine.
+  ['tests/container/lint', 'deps'],
 ];
 
 const BLOCKING = new Set(['high', 'critical']);

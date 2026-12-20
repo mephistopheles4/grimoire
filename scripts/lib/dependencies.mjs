@@ -289,8 +289,18 @@ export function dependencyProblems(root, files = walk(root).files) {
     accepted.add(f).add(lockFile);
     for (const name of declared(manifest)) names.add(name);
   }
-  for (const f of files.filter(f => basename(f) === 'deps-package.json' && byPath.has(`${folderOf(relRaw(f)) ? `${folderOf(relRaw(f))}/` : ''}deps-package-lock.json`))) {
-    for (const name of declared(readJson(f) ?? {})) names.add(name);
+  // A locked deps-package.json is installed with npm ci from a copy named package.json, so it is held to the same
+  // test as a package.json pair (GRIM-554): nothing in it or its lock runs at install.
+  for (const f of files.filter(f => basename(f) === 'deps-package.json')) {
+    const lockFile = byPath.get(`${folderOf(relRaw(f)) ? `${folderOf(relRaw(f))}/` : ''}deps-package-lock.json`);
+    if (!lockFile) continue;
+    const manifest = readJson(f);
+    const problem = manifestProblem(manifest, readJson(lockFile), false)?.replace('a package-lock.json', 'a deps-package-lock.json');
+    if (problem) {
+      fail(`${rel(f)}: a deps-package.json that ${problem}. A locked folder passes only with its deps-package-lock.json beside it, installed with npm ci --ignore-scripts, and with nothing that runs at install. See CONTRIBUTING.md on dependencies.`);
+      continue;
+    }
+    for (const name of declared(manifest)) names.add(name);
   }
   for (const f of files.filter(f => isManifest(basename(f)) && !accepted.has(f))) {
     // A root package.json with no lock beside it passes only scripts-only (GRIM-535).

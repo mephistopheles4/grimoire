@@ -314,8 +314,8 @@ malformed one to a temporary directory at run time. `tests/render.test.mjs` and
 
 **Wait for the event, not for a time.** A test that sleeps, reads a stopwatch or sets a
 short deadline passes or fails on how busy the runner is, and makes every run longer.
-None does, and no comment excuses one: `tests/test-hygiene.test.mjs` refuses each in
-every test file and test helper (GRIM-491). What to do instead, in this order:
+None does, and no comment excuses one: the test-hygiene lint refuses each in
+every test file and test helper (GRIM-491, GRIM-554). What to do instead, in this order:
 
 - Wait for what you check with `until`, `untilEnded` or `comes` from
   `brigade/service/wait.mjs`. They take no time from you: each gives up after 90 seconds
@@ -353,10 +353,30 @@ case, move the decision into a module that takes the engine's calls as arguments
 run that. Before you replace a check on the text, break the code and see the new test fail. A test may read a file
 as text to hold two copies of one thing together, to see that a name one file uses exists in another, or when the
 document is the input. A rule that only the text can show, such as "no file under `brigade/` removes a worktree",
-needs the owner's yes by name (GRIM-492). `tests/test-hygiene.test.mjs` holds this: it fails a test that reads a
-shipped code file or a prompt (a skill's `SKILL.md`, `CONTRACT.md` and references, or an `AGENTS.md`), unless its
-`READS_SOURCE` names the pair, and no comment lifts it. Add a pair only once the owner has said yes to it by name. A
+needs the owner's yes by name (GRIM-492). The test-hygiene lint holds this: it fails a test that reads a
+shipped code file or a prompt (a skill's `SKILL.md`, `CONTRACT.md` and references, or an `AGENTS.md`), unless
+`READS_SOURCE` in `lint/reads-source.mjs` names the pair, and no comment lifts it. Add a pair only once the owner has said yes to it by name. A
 pair covers the whole file, so in a test that already has one, hold yourself to the rule: check no phrase.
+
+**The test-hygiene lint.** `lint/check.mjs` holds both rules above. It runs ESLint with
+`lint/eslint.config.mjs`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
+every file the tests are made of. It never fixes a file. `tests/test-hygiene.test.mjs` runs it, so `athanor run check`,
+`athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mjs`, plants every case the guard is
+known to catch and every case it lets by, and the check refuses before it lints a test when one of them reports
+otherwise. The packages are pinned in `tests/container/lint/` and installed in athanor's image and in CI's `linux` and
+`node24` jobs, and `GRIMOIRE_LINT_DIR` names where they are. A host run with neither `GRIMOIRE_LINT_DIR` nor `CI` set
+skips the lint and says so. To run it on the host, install the pinned packages first:
+
+```bash
+D="$(mktemp -d)"   # any folder outside the checkout
+cp tests/container/lint/deps-package.json "$D/package.json"
+cp tests/container/lint/deps-package-lock.json "$D/package-lock.json"
+npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$D"
+GRIMOIRE_LINT_DIR="$D" node lint/check.mjs
+```
+
+`lint/pact-selectors.mjs` is a vendored copy of the pact's selectors. To update it, copy the lists from the pact's
+`eslint/eslint.config.mjs` and set that commit in its Source line.
 
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside

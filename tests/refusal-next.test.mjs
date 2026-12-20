@@ -11,6 +11,7 @@ import { SHAPE_TAIL } from '../brigade/decisions.ts';
 import { engineAnswer } from '../brigade/start-run.ts';
 import { REFUSED } from '../brigade/voice/tools.ts';
 import { MEMBER_GIT } from '../brigade/service/member-git.ts';
+import { NEXT as LINT_NEXT } from '../lint/check.mjs';
 import { NEXT_LINE, NEXT_UNNAMED, nextOf, REFUSAL_NEXTS, REFUSAL_TABLES, refusalText, REFUSALS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -165,6 +166,18 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
     // A deny written as `{ deny }` names no text this scan can read.
     const shorthand = /[{,]\s*deny\s*[,}]/.exec(text);
     assert.equal(shorthand, null, `${file}:${shorthand && text.slice(0, shorthand.index).split('\n').length}: a deny written as { deny }; write it as deny: with its text`);
+  }
+});
+
+test("the test-hygiene lint's refusals each name a next step, and one with no lint folder or with an argument says it last (GRIM-554)", () => {
+  for (const [key, next] of Object.entries(LINT_NEXT)) assert.match(next, /^NEXT: [A-Z][^\n]*\.$/, key);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GRIMOIRE_LINT_DIR'));
+  for (const args of [[], ['--fix']]) {
+    const r = spawnSync(process.execPath, [join(root, 'lint', 'check.mjs'), ...args], { cwd: root, env, encoding: 'utf8', timeout: 90_000 });
+    const lines = `${r.stdout}${r.stderr}`.trim().split(/\r?\n/);
+    assert.notEqual(r.status, 0, lines.join('\n'));
+    assert.match(lines.at(-2), /^REFUSED lint\/(?:missing|argument): /, lines.join('\n'));
+    assert.match(lines.at(-1), /^NEXT: [A-Z][^\n]*\.$/, lines.join('\n'));
   }
 });
 
