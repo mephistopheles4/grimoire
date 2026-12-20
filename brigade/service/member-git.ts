@@ -34,8 +34,9 @@ const isOwnFolder = (path: string) => {
 /** The service's empty hooks folder, made when it is missing. */
 export function emptyHooks(): Found {
   if (home === undefined) return { why: MEMBER_GIT.home }
-  const hooks = join(home, 'empty-hooks')
   try {
+    // The service's folder may lie behind a link, as macOS's temporary folder does; the hooks folder itself may not.
+    const hooks = join(realpathSync.native(home), 'empty-hooks')
     mkdirSync(hooks, { recursive: true })
     return isOwnFolder(hooks) && readdirSync(hooks).length === 0 ? { value: hooks } : { why: MEMBER_GIT.hooks }
   } catch {

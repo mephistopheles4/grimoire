@@ -630,8 +630,14 @@ test('C123: two records of one worktree are refused, and the service needs its o
   assert.deepEqual(worktreeGitDir(folder, worktree), { why: MEMBER_GIT.several });
   setGitHome(at.folder);
   assert.deepEqual(emptyHooks(), { value: join(at.folder, 'empty-hooks') });
+  // A service folder reached through a link has its hooks folder at the real path.
+  const linked = join(work, `${basename(folder)}-linked-data`);
+  symlinkSync(at.folder, linked, 'junction');
+  setGitHome(linked);
+  assert.deepEqual(emptyHooks(), { value: join(at.folder, 'empty-hooks') });
   writeFileSync(join(at.folder, 'empty-hooks', 'pre-commit'), '');
   assert.deepEqual(emptyHooks(), { why: MEMBER_GIT.hooks });
+  setGitHome(at.folder);
 });
 
 test("C123: a worktree's origin is read from the main checkout's record; a folder of clones, or a repository inside a worktree, has none", LIMIT, async () => {

@@ -19,6 +19,7 @@ import { sweepTicks, ticksFrom, toggleTick } from '../view.ts'
 import { originRepository } from './checkout.ts'
 import { count, each, openFiles, shape } from './files.ts'
 import type { Args, Caller } from './members.ts'
+import { setGitHome } from './member-git.ts'
 import { PLATFORM } from './ports.ts'
 import { LEAD_REFUSALS, NEXT_LINE } from './words.ts'
 
@@ -161,6 +162,8 @@ const held = <T>(isShape: (v: unknown) => boolean) => (body: string): Checked<T>
 
 /** `prune` drops the service's old records and log lines, once a day at most. A call on a lead's state asks for it as a member's does. */
 export function openLeads({ folder, prune }: { folder: string; prune: () => void }): Leads {
+  // The pin reads a workspace's origin with git, whose empty hooks folder lives in this same folder (GRIM-547).
+  setGitHome(folder)
   const files = openFiles(folder)
   const home = join(folder, 'leads')
   /** The leads each connection with a panel holds. */
