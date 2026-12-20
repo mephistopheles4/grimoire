@@ -101,24 +101,39 @@ export function lookOf(answer: string): View | 'unchanged' | 'other version' | u
   }
 }
 
-/** Whether Allow is drawn for one item, and if not, the words in its place. */
-export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined): { canAllow: true } | { canAllow: false; why: string } {
+/** Whether Allow is drawn for one item, and if not, the words in its place. `isCopyOff`: the service said this chat's copy is
+ *  not its own (keyStepSays). */
+export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined, isCopyOff = false): { canAllow: true } | { canAllow: false; why: string } {
   if (item.isCut || shown?.isCut === true) return { canAllow: false, why: 'Too long to show whole: it was cut when held, so it cannot be allowed. Deny or leave it.' }
   if (!item.isKept || shown?.isKept === false) return { canAllow: false, why: 'Its input was not kept when the Brigade service started again, so nobody can be shown it. Leave it.' }
-  if (lack !== undefined) return { canAllow: false, why: LACK_SAYS[lack] }
+  if (lack !== undefined) return { canAllow: false, why: lackSays(lack, isCopyOff) }
   if (shown === undefined) return { canAllow: false, why: 'Show the input to allow it.' }
-  return shown.nonce === undefined ? { canAllow: false, why: LACK_SAYS.unreached } : { canAllow: true }
+  return shown.nonce === undefined ? { canAllow: false, why: lackSays('unreached', isCopyOff) } : { canAllow: true }
 }
 
-const LACK_SAYS: Record<KeyLack, string> = {
-  asking: 'Allow is off until the Brigade service gives this pane its key.',
-  refused: "Allow is off in this pane: the Brigade service gives one key per session, and another call asked for this session's first. This session has to start again for it.",
-  unreached: 'Allow is off in this pane: the Brigade service has not answered its ask for a key yet. The pane asks again at each poll.',
-  lost: 'Allow and Show input are off in this pane: its key no longer counts, as after the Brigade service or its connection started again, and the service gave no new one, as it does for a session it served before or a key another call asked for first. They come back when this session starts again.',
+/** The one step that brings this pane's key back once the service will give it none (GRIM-561, C11), for every place that
+ *  says the pane holds no key. Contested or spent, a key comes back only on a new connection, and an app restart starts a new
+ *  shim, whose first connection the service gives a key to, an older running service included (decision 603). A chat whose
+ *  copy the service says is not its own may need the plugin updated too. Never `restart` with `confirm`: that ends members,
+ *  and a model can ask for it. */
+export const keyStepSays = (isCopyOff: boolean): string =>
+  isCopyOff ? 'Restart Claude for a new key, and if it stays off, update the grimoire plugin and restart Claude again.' : 'Restart Claude for a new key.'
+
+function lackSays(lack: KeyLack, isCopyOff: boolean): string {
+  switch (lack) {
+    case 'asking':
+      return 'Allow is off until the Brigade service gives this pane its key.'
+    case 'unreached':
+      return 'Allow is off in this pane: the Brigade service has not answered its ask for a key yet. The pane asks again at each poll.'
+    case 'refused':
+      return `Allow is off in this pane: the Brigade service gives one key per session, and another call asked for this session's first. ${keyStepSays(isCopyOff)}`
+    case 'lost':
+      return `Allow and Show input are off in this pane: its key no longer counts, as after the Brigade service or its connection started again, and the service gave no new one, as it does for a session it served before or a key another call asked for first. ${keyStepSays(isCopyOff)}`
+  }
 }
 
 /** Why Show input shows nothing: the service gives an input only to a Show input signed under the pane's key. */
-export const noViewSays = (lack: KeyLack | undefined): string => (lack === undefined ? 'The Brigade service gave no nonce for this one yet. Show input again.' : LACK_SAYS[lack].replace(/^Allow is off/, 'Allow and Show input are off'))
+export const noViewSays = (lack: KeyLack | undefined, isCopyOff = false): string => (lack === undefined ? 'The Brigade service gave no nonce for this one yet. Show input again.' : lackSays(lack, isCopyOff).replace(/^Allow is off/, 'Allow and Show input are off'))
 
 /** What the press of an item's button is, read from its key whole. */
 export type WaitPress = { act: 'show' | 'hide' | 'allow' | 'deny' | 'leave'; id: string }

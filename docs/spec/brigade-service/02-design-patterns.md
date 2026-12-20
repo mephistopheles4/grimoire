@@ -171,8 +171,14 @@ therefore proves that it held the key before:
 
 Each connection has one try. A second key ask on a connection contests its key,
 and a contested connection renews nothing. In each failed case Allow is off in
-that pane until the session starts again. That favours security over keeping
-Allow: no business driver decides it, and allowing more tries later is easy.
+that pane, and every place that says so names one step, from one source in the
+mod: restart Claude for a new key. An app restart starts a new shim, whose first
+connection gets a key, an older running service included, so the step works in
+the contested and the spent state alike; a chat whose copy the service says is
+not its own is told to update the plugin too if the key stays off. No step names
+`restart` with `confirm`, which ends members and which a model can ask for
+(GRIM-561). That favours security over keeping Allow: no business driver decides
+it, and allowing more tries later is easy.
 [Owner allows](../../adr/0036-only-the-owner-allows-a-members-request.md) ·
 [Pane key](../../adr/0045-a-pane-key-comes-back-only-by-the-shims-proof.md) ·
 [Code tools allow](../../adr/0044-member-code-tools-run-on-the-services-own-allow.md)
@@ -323,7 +329,7 @@ reads it:
 - A mod that holds no pane key, as when another call asked for the connection's
   key first, can neither report nor ask. The Sessions and Pull requests tabs then
   draw the roster's own words, the Decisions tab draws none, and each has one line
-  that says to restart Claude. A plugin reload keeps the key: the mod takes it back
+  that names the step back to a key (GRIM-561). A plugin reload keeps the key: the mod takes it back
   from its session state (GRIM-523).
 
 ## A change is told by a held call

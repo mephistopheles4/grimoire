@@ -936,6 +936,80 @@ test('brigade-service C30, a real shim and service: the mod renews its key throu
   await service.close();
 });
 
+// GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main), with a real service and real shims: a restart, a renewal,
+// then a reload that keeps its shim (the kept key still counts) or starts a new one (a first connection, which gives a key on the first ask).
+for (let round = 1; round <= 3; round++) {
+  test(`GRIM-561 C10, run ${round}: after a restart and a renewal, a reload's kept key counts on its shim, and a new shim gives one`, LIMIT, async () => {
+    const at = place();
+    const serve = () => startService({ place: at, version: VERSION, settings: DEFAULTS });
+    let service = await serve();
+    const lead = shim(at, { version: VERSION });
+    await lead.open();
+    const paneOf = one => async given => {
+      const { result } = await one.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), pane: given } } });
+      const text = result.content[0].text;
+      return result.isError ? { refused: text } : JSON.parse(text);
+    };
+    const pane = paneOf(lead);
+    const mac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+    const { key } = await pane({ key: true });
+    await service.close();
+    service = await serve();
+    let listed;
+    await waitFor('the shim has reached the new service', async () => {
+      listed = await pane({ waiting: true }).catch(() => undefined);
+      return listed?.hasKey === false;
+    });
+    const renewed = await pane({ key: true, renew: { nonce: listed.renewNonce, mac: mac(renewSecretOf(keyOf(key)), listed.renewNonce) } });
+    assert.match(renewed.key ?? renewed.refused, /^[0-9a-f]{64}$/);
+    // A reload that keeps the shim: the list shows the renewed key's tag, which the mod's take-back keeps.
+    assert.equal((await pane({ waiting: true })).keyTag, keyTagOf(keyOf(renewed.key)));
+    // A reload that starts a new shim: its first connection gives a key on the first ask.
+    const next = shim(at, { version: VERSION });
+    await next.open();
+    const given = await paneOf(next)({ key: true });
+    assert.match(given.key ?? given.refused, /^[0-9a-f]{64}$/);
+    await next.close();
+    await lead.close();
+    await service.close();
+    // C16's key part: none of the keys, the renewal secrets, their tags or the renewal's nonce is in any file of the service's
+    // folder, its logs included.
+    const secrets = [key, renewed.key, given.key, renewSecretOf(keyOf(key)), renewSecretOf(keyOf(given.key)), nextRenewSecret(renewSecretOf(keyOf(key)), listed.renewNonce), keyTagOf(keyOf(key)), keyTagOf(keyOf(renewed.key)), listed.renewNonce];
+    const filesIn = folder => readdirSync(folder, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesIn(join(folder, entry.name)) : entry.isFile() ? [join(folder, entry.name)] : []));
+    const files = filesIn(at.folder);
+    assert.ok(files.some(file => file.endsWith('settings.json')), 'the service folder was read');
+    for (const file of files) assert.deepEqual(secrets.filter(secret => readFileSync(file, 'latin1').includes(secret)), [], file);
+  });
+}
+
+// GRIM-561 C13, and why "Restart Claude" is the step while a newer copy waits (decision 603): a newer copy's shim that an
+// older running service serves, as after an app restart, is a first connection, and its pane gets a key on its first ask.
+test('GRIM-561 C13: while a newer copy waits on an older service with a live member, a pane opened from either copy gets a key', LIMIT, async () => {
+  const at = place();
+  const harness = standIn();
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  const lead = await connect(at, { folder: work });
+  await lead.call('start', request({ folder: checkout(join(work, 'waits-561')), name: 'keeper' }));
+  const paneOf = one => async given => {
+    const { result } = await one.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), pane: given } } });
+    const text = result.content[0].text;
+    return result.isError ? { refused: text } : JSON.parse(text);
+  };
+  const newer = shim(at);
+  const opened = await newer.open();
+  assert.equal(opened.result.serverInfo.version, '0.0.2');
+  assert.match(opened.result.instructions, /restart waits/);
+  const fromNewer = await paneOf(newer)({ key: true });
+  assert.match(fromNewer.key ?? fromNewer.refused, /^[0-9a-f]{64}$/);
+  const older = shim(at, { version: '0.0.2' });
+  await older.open();
+  const fromOlder = await paneOf(older)({ key: true });
+  assert.match(fromOlder.key ?? fromOlder.refused, /^[0-9a-f]{64}$/);
+  await lead.call('stop', { member: 'keeper' });
+  assert.equal(await old.done, 'restart');
+  await Promise.all([newer.close(), older.close()]);
+});
+
 test('brigade-service C55: an answer counts as written only when its write succeeds; none to write and a failed write do not', () => {
   const said = [];
   const socket = problem => ({ write: (_text, done) => (done(problem), true) });

@@ -4454,7 +4454,7 @@ test('GRIM-443: a pane with no key asks for no snapshot, draws its cards as the 
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'view-prs' })
   const text = await textOf(m)
-  expect(text).toContain('Restart Claude to see them again.')
+  expect(text).toContain('Restart Claude for a new key.')
   expect(text.includes('Title 341')).toBe(false)
   expect(prNotes(seen).map(e => e.text).join()).toContain('alpha PR 341 has a conflict')
   await w.clock.advance(60000)
@@ -7796,7 +7796,7 @@ test('C99: after a plugin reload Decisions says to restart Claude, and draws no 
     seed(w, LOG, logText([kept(1, 100)]))
   })
   const text = await textOf(mounted)
-  expect(text).toContain('Decisions unavailable: the Brigade service gave this pane no key, or its key no longer counts. Restart Claude to see them again.')
+  expect(text).toContain('Decisions unavailable: the Brigade service gave this pane no key, or its key no longer counts. Restart Claude for a new key.')
   expect(text.includes('Question 1?')).toBe(false)
 })
 
@@ -12633,7 +12633,7 @@ test('GRIM-439: /brigade browser opens nothing where the page could not show thi
   // A mod that loaded again: the service gave this connection its one key already.
   w.pane = (asked, config) => (asked.key === true ? 'Refused: this connection was given its key already.' : given(asked, config))
   await start($)
-  expect((await typedBrowser($)).text).toBe("No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: Restart Claude, then try again.")
+  expect((await typedBrowser($)).text).toBe("No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: Restart Claude for a new key. Then try again.")
   expect(s.opens).toEqual([])
 })
 
@@ -14846,6 +14846,91 @@ test('GRIM-523 C1: after a reload the pane asks for no second key, and Show inpu
   await w.clock.settle()
   expect(s.presses.length).toBe(1)
 })
+
+// GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main): the service starts again, the pane renews its key, then the plugin reloads.
+for (let round = 1; round <= 3; round++) {
+  test(`GRIM-561 C10, run ${round}: a reload after a restart of the service and a renewal keeps the key, and Allow counts`, async ($, on) => {
+    const { w, s } = await waitPane(on, $, 'desktop')
+    // Sequence 1: the service starts again; the pane renews its key on its next poll.
+    Object.assign(s, { hasKey: false, renewNonce: RENEW_NONCE })
+    await w.clock.advance(3000)
+    await w.clock.settle()
+    expect([s.renewals.length, s.key]).toEqual([1, RENEWED_KEY])
+    // Sequence 2: /reload-plugins, on the same connection.
+    await reloadMod($, w)
+    await w.clock.advance(3000)
+    await w.clock.settle()
+    expect(keyAsksOf(w)).toBe(1)
+    expect(await textOf(mounted)).not.toContain('is off in this pane')
+    await press($, `wait-show-${WAIT_ID}`)
+    await w.clock.settle()
+    await press($, `wait-allow-${WAIT_ID}`)
+    await w.clock.settle()
+    // The press is signed under the renewed key, over the input drawn: the one the service now holds for the connection.
+    expect(s.presses).toEqual([{ id: WAIT_ID, decision: 'allow', nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(RENEWED_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\nallow`) }])
+  })
+}
+
+// --- GRIM-561 C11: where the pane holds no key, the step it names brings the key back in that state ---------------
+//
+// Contested and spent-renewal alike, an app restart starts a new shim, whose first connection gets a key; a chat whose copy
+// is not the service's needs the plugin updated too. No step names `restart` with `confirm`.
+
+const KEY_STEP = 'Restart Claude for a new key.'
+const UPDATE_STEP = 'Restart Claude for a new key, and if it stays off, update the grimoire plugin and restart Claude again.'
+const COPY_OLD = "This chat runs Brigade 0.324.0, older than the service's 0.325.0: restart Claude, and if this stays, update the grimoire plugin and restart Claude again."
+
+/** The pane's text a minute on, when the mod has asked the service of its copy again. */
+async function aMinuteOn(w: World) {
+  await w.clock.advance(60000)
+  await w.clock.settle()
+  return textOf(mounted)
+}
+
+for (const [state, over] of [
+  ['contested: another call asked for the first key', { keyAsks: 1 }],
+  ['spent: the one renewal after a restart failed', {}],
+] as const) {
+  for (const isOld of [false, true]) {
+    test(`GRIM-561 C11, ${state}, ${isOld ? "the chat's copy is not the service's" : 'one version'}: the pane names the step that brings the key back`, async ($, on) => {
+      const { w, s } = await waitPane(on, $, 'desktop', over, w => (w.copy = isOld ? { said: COPY_OLD } : {}))
+      if (state.startsWith('spent')) {
+        // The service started again and offers a renewal, but the shim's secret is not the pane's: the one try is refused.
+        Object.assign(s, { hasKey: false, renewNonce: RENEW_NONCE, secret: '0'.repeat(64) })
+        await w.clock.advance(3000)
+        await w.clock.settle()
+        expect(s.renewals.length).toBe(1)
+      }
+      const text = await aMinuteOn(w)
+      expect(text).toContain(isOld ? UPDATE_STEP : KEY_STEP)
+      if (!isOld) expect(text).not.toContain('if it stays off')
+      expect(text).not.toContain('confirm')
+      expect(text).not.toContain('This session has to start again')
+      expect(text).not.toContain('They come back when this session starts again')
+    })
+  }
+}
+
+for (const isOld of [false, true]) {
+  test(`GRIM-561 C11: /brigade browser with no key names the step for ${isOld ? "a chat whose copy is not the service's" : 'one version'}`, async ($, on) => {
+    const { w } = seatWorld(on, $)
+    w.copy = isOld ? { said: COPY_OLD } : {}
+    w.pane = asked => (asked.key === true ? 'Refused: this connection was given its key already.' : asked.waiting === true ? { hasKey: true, items: [] } : 'Refused: this connection holds no key.')
+    await seatStart($, w)
+    await w.clock.advance(60000)
+    await w.clock.settle()
+    expect((await typedBrowser($)).text).toBe(`No browser was opened: this session can't show itself in the panel, as the Brigade service gave its pane no key.\nNEXT: ${isOld ? UPDATE_STEP : KEY_STEP} Then try again.`)
+  })
+
+  test(`GRIM-561 C11: Decisions with no key names the step for ${isOld ? "a chat whose copy is not the service's" : 'one version'}`, async ($, on) => {
+    const w = await decisionsPane(on, $, 'desktop', w => {
+      w.pane = () => undefined
+      w.copy = isOld ? { said: COPY_OLD } : {}
+      seed(w, LOG, logText([kept(1, 100)]))
+    })
+    expect(await aMinuteOn(w)).toContain(`Decisions unavailable: the Brigade service gave this pane no key, or its key no longer counts. ${isOld ? UPDATE_STEP : KEY_STEP}`)
+  })
+}
 
 const SEAT = '5e'.repeat(16)
 const keyAsksOf = (w: World) => w.paneCalls.filter(c => c.key === true && c.renew === undefined).length
