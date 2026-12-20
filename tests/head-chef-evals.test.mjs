@@ -89,3 +89,15 @@ test('no head-chef home holds a part fence (#604 S6)', () => {
     assert.doesNotMatch(read(`skills/head-chef/${f}`), /<!--[ \t]*contract:(begin|end)/, `${f} holds a part fence`);
   }
 });
+
+// GRIM-552: a relayed owner ask keeps three labelled parts apart. The lead's SKILL.md names the
+// three labels; dropping one fails here. Oracle's SKILL.md is not read: test-hygiene (GRIM-492)
+// keeps that pair for the owner's yes.
+test('head-chef SKILL.md names the three labels of a relayed owner ask', () => {
+  for (const file of ['skills/head-chef/SKILL.md']) {
+    const text = read(file);
+    for (const label of ["**The owner's words**", '**Understood intent (unconfirmed)**', "**Suggestion (the sender's own)**"]) {
+      assert.ok(text.includes(label), `${file} names ${label}`);
+    }
+  }
+});
