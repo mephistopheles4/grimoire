@@ -39,16 +39,34 @@ it waits until no member is live and ends, and the next service starts from the
 new files. A lead whose copy is another build of the running version can also
 restart the service from its own copy with `restart`, on the owner's word.
 
-A confirmed restart ends the members that speak the Agent Client Protocol and
-writes those it can resume to `resume.json`. The next service reads the file
-once, deletes it, drops it when it is over 10 minutes old, and opens the
-members' own sessions again one at a time. What an agent replays of an opened
-session is dropped, because it is not news. A resume that fails puts the
-member's record back as it was. A service that stops by itself writes no such
+A confirmed restart ends the members that speak the Agent Client Protocol.
+Once their programs have ended, it writes the hand-over file, `hand-over.json`,
+when the copy that starts next is this one's version or newer, and today's
+`resume.json` alone toward an older copy. The hand-over file carries the members
+it can resume, by id, with the lead key each is filed under; the registered
+oracle; each lead's waiting messages from members and leads, with the numbers
+they had; the messages held for each member; and whether its lead had paused
+it. The owner's held messages and
+a member's unread output go only as marks into the member's own messages
+record: an entry's number and a SHA-256. The next service takes the file by
+rename before any member resumes, reads it once as outside input and deletes
+it. It rebuilds every first line from the sender's kind, which is never the
+owner's or the service's, quotes every text as a send's, takes an owner's
+message only when the record still holds it undelivered, registers the oracle
+only past `join_as_lead`'s checks, and gives nothing to a lead or member that is
+not there; a carried member it cannot resume is named to its lead, with what
+it loses. A file over 10 minutes old, of a shape it does not know, or failing
+its shape is deleted unused: the log gets a fixed word and the shape number,
+and the next lead that calls is told in a fixed sentence. With no hand-over file, a
+`resume.json` of today's shape is read as before. The members' own sessions are
+then opened again one at a time. What an agent replays of an opened session is
+dropped, because it is not news. A resume that fails puts the member's record
+back as it was. A service that stops by itself, or crashes, writes neither
 file.
 [One service decision](../../adr/0042-one-service-per-account-and-one-per-test-copy.md) ·
 [Outside the app's job](../../adr/0083-windows-starts-the-brigade-service-outside-the-apps-job.md) ·
-[Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md)
+[Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md) ·
+[Hand-over decision](../../adr/0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md)
 
 ## The hello settles who is calling
 
@@ -161,7 +179,8 @@ Allow: no business driver decides it, and allowing more tries later is easy.
 
 ## Messages wait in an inbox
 
-Each live member has one inbox in the service's memory. A send to an idle
+Each live member has one inbox in the service's memory, which a confirmed
+restart hands to the next service in the hand-over file. A send to an idle
 member is delivered; to a working member whose harness takes steering, it is
 taken into the turn at the next tool call; otherwise it is held and goes out
 in order when the member is idle. The lead alone interrupts or pauses a member
@@ -205,7 +224,8 @@ nothing more, and what it could do before does not change.
 
 ## A lead's inbox is a queue into its chat
 
-Each lead has an inbox of at most 20 messages in the service's memory, and
+Each lead has an inbox of at most 20 messages in the service's memory, which a
+confirmed restart hands to the next service with each entry's number, and
 the panel's wake notes join it there. A deliverer that waits on the queue,
 the Brigade page or the Brigade mod, brings each entry into the lead's chat
 and says when the chat took it; only then does the entry leave. After three
@@ -238,7 +258,8 @@ Brigade mod can match it to a session it tracks by file.
 ## One oracle is woken with facts
 
 The oracle keeps the big picture and steers nobody. One lead session registers
-as it, in memory alone, and the monitor's look wakes it: every 30 minutes while a
+as it, in memory and across a confirmed restart in the hand-over file, and the
+monitor's look wakes it: every 30 minutes while a
 member works, and once for a problem its lead was told of 30 minutes ago that
 is still there. The service supplies the moment and the facts. Whether a note
 to the lead is worth it is the oracle's judgment, and what to do is the lead's.

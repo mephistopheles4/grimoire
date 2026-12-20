@@ -602,6 +602,18 @@ test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named rec
   assert.equal(openLeadIds(crowded, { namedKeys: all, error: problem => assert.fail(String(problem)) }).all().length, 510);
 });
 
+test('GRIM-562: the Brigade ids a hand-over file names are kept past 500 at load, by id or by alias', () => {
+  const place = mkdtempSync(join(work, 'ids-'));
+  const planted = leadRecords(562);
+  planted[1].aliases = ['a'.repeat(32)];
+  writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(planted));
+  const ids = openLeadIds(place, { namedIds: new Set([planted[0].id, 'a'.repeat(32)]), error: problem => assert.fail(String(problem)) });
+  assert.equal(ids.all().length, 500);
+  assert.ok(ids.byId(planted[0].id), 'named by its id');
+  assert.ok(ids.byId(planted[1].id), 'named by an alias');
+  assert.equal(ids.byId(planted[2].id), undefined, 'the oldest unnamed one goes');
+});
+
 test('GRIM-559 C6: a lead-id file over the byte limit is still read while it parses and is under the ceiling; past the ceiling it is set aside unread, with a fixed word logged', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(3);
@@ -1358,15 +1370,19 @@ test('C115: a lead registers as the one oracle and ends it, a newer one takes it
   assert.doesNotMatch((await members.call('status', lead, {})).text, /registered oracle/);
 });
 
-test('C115: the restart tool says that the registered oracle is lost, and refuses the oracle itself', async () => {
+test('C115: the restart tool says whether the registered oracle is lost or crosses, and refuses the oracle itself', async () => {
   await serve();
   const lead = await asLead();
   const oracle = await asLead();
   await oracle.call('join_as_lead', { oracle: 'on' });
   assert.equal(await oracle.call('restart'), `Refused: ${REFUSALS.oracle}.`);
-  const ends = hasOracle => RESTART_SAYS.ends([], 0, 0, hasOracle);
-  assert.match(ends(true), /The registered oracle is lost/);
-  assert.doesNotMatch(ends(false), /oracle/);
+  const ends = (hasOracle, handsOver) => RESTART_SAYS.ends([{ name: 'worker', hasUnread: true, resumes: true }], 0, 0, hasOracle, handsOver);
+  assert.match(ends(true, false), /The registered oracle is lost/);
+  assert.doesNotMatch(ends(false, false), /oracle/);
+  // GRIM-562: toward this version or newer the hand-over file carries the oracle and a resumed member's unread output.
+  assert.match(ends(true, true), /The registered oracle stays registered/);
+  assert.match(ends(true, false), /no lead has read is lost: worker/);
+  assert.doesNotMatch(ends(true, true), /is lost/);
   assert.match(await lead.call('restart'), /Nothing to restart/);
 });
 

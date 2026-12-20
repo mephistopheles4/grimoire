@@ -44,6 +44,8 @@ export type LeadIdsOptions = {
   error?: (problem: unknown) => void
   /** The lead keys the saved records of live members are filed under, read before any member is: a record holding one is named at load (GRIM-559 C6). */
   namedKeys?: ReadonlySet<string>
+  /** The Brigade ids a hand-over file names, the oracle's and each lead's whose inbox it carries: a record with one as its id or an alias is named at load (GRIM-562). */
+  namedIds?: ReadonlySet<string>
   /** Whether a record is named while the service runs: a live member is filed under one of its keys, or it is the registered oracle's. */
   isNamed?: (record: LeadIdRecord) => boolean
 }
@@ -127,11 +129,11 @@ function load(path: string, now: () => number, error: (problem: unknown) => void
   return []
 }
 
-export function openLeadIds(folder: string, { now = Date.now, error = (_: unknown) => {}, namedKeys = new Set(), isNamed = () => false }: LeadIdsOptions = {}): LeadIds {
+export function openLeadIds(folder: string, { now = Date.now, error = (_: unknown) => {}, namedKeys = new Set(), namedIds = new Set(), isNamed = () => false }: LeadIdsOptions = {}): LeadIds {
   const path = join(folder, FILE)
   dropOldSetAside(folder, now, error)
   const loaded = load(path, now, error)
-  const records: LeadIdRecord[] = newest(loaded, r => r.keys.some(k => namedKeys.has(k)), MAX_RECORDS)
+  const records: LeadIdRecord[] = newest(loaded, r => r.keys.some(k => namedKeys.has(k)) || namedIds.has(r.id) || (r.aliases ?? []).some(id => namedIds.has(id)), MAX_RECORDS)
 
   function save(): void {
     try {

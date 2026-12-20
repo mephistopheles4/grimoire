@@ -38,3 +38,5 @@ and says which lead each member belongs to.
   restart, so the mod would have to change too.
 - **Rules in the skill alone.** Nothing would hold an oracle that a wake starts
   with no person in the chat.
+
+Amended by [ADR 0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md): a confirmed restart hands lead inboxes, held messages and the oracle's registration to the next service in a file it deletes once read.

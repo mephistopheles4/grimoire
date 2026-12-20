@@ -25,3 +25,5 @@ and a security review of its own.
 **Alternatives.** Inboxes walled per brigade would make every exchange go
 through the lead. An inbox in a file would outlive the service and add a store
 to protect.
+
+Amended by [ADR 0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md): a confirmed restart hands lead inboxes, held messages and the oracle's registration to the next service in a file it deletes once read.
