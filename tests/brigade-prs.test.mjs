@@ -21,6 +21,7 @@ const pr = (number, over = {}) => ({
   headRefOid: 'a'.repeat(40),
   mergeable: 'MERGEABLE',
   mergeStateStatus: 'BLOCKED',
+  reviewDecision: null,
   author: 'mephistos-homunculus',
   base: 'main',
   tip: '1'.repeat(40),
@@ -217,9 +218,9 @@ test('C4: the run is fixed, reads only, and asks for no title or text; a reposit
   const run = watchRun('other/proj');
   assert.deepEqual(run.argv, [
     'gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f',
-    'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt}}}}}}}}',
+    'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt}}}}}}}}',
     '--jq',
-    '[.data.repository.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login}]}]',
+    '[.data.repository.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}]}]',
   ]);
   assert.deepEqual(run.init, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } });
   for (const repo of [undefined, 'evil.example/o/r']) assert.equal(watchRun(repo), undefined);
@@ -349,6 +350,95 @@ test('C3: a reminder that did not land is given again at the next read, its conf
   assert.equal(read(w, now), moved('build-9 PR 71 (conflict)'));
   assert.equal(read(w, now), undefined);
 });
+
+// --- approved and green, but held (GRIM-555) ---------------------------------------
+
+const HEAD = 'a'.repeat(40);
+const approval = (id, over = {}) => review(id, { by: 'mephistopheles4', state: 'APPROVED', as: 'OWNER', oid: HEAD, ...over });
+const APPROVED = { reviews: [approval('PRR_A')] };
+const DRAFT = { ...APPROVED, isDraft: true, mergeStateStatus: 'DRAFT' };
+const HELD_DRAFT = 'is approved and green, but still a draft';
+const HELD_BLOCKED = 'is approved and green, but GitHub blocks its merge';
+const OWNER_APPROVED = "has an approval by the repository's owner";
+
+test('GRIM-555 C1: an approved, green draft is noted once, last in its line, and the note wakes the lead', () => {
+  const w = newPrWatch();
+  const n = found(w, DRAFT);
+  assert.equal(n.text, says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+  assert.equal(isRoutineNote(n), false);
+  assert.equal(read(w, DRAFT), undefined, 'once');
+  for (const as of ['MEMBER', 'COLLABORATOR']) {
+    assert.equal(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A', { as })] }), says(`has an approval, not by the repository's owner and ${HELD_DRAFT}`), as);
+  }
+  // A draft's merge state says nothing of it.
+  assert.equal(read(newPrWatch(), { ...DRAFT, mergeStateStatus: 'UNKNOWN' }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+  // A comment is no reviewer's latest word: the approval before it stands.
+  assert.match(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A'), approval('PRR_B', { state: 'COMMENTED' })] }), /but still a draft/);
+});
+
+test('GRIM-555 C2: an approved, green, blocked pull request is noted with its own words; clean or behind keep theirs; hooks or unstable get neither', () => {
+  assert.equal(read(newPrWatch(), APPROVED), says(`${OWNER_APPROVED} and ${HELD_BLOCKED}`));
+  assert.equal(read(newPrWatch(), { ...APPROVED, ...READY }), says(`${OWNER_APPROVED} and is ready to merge`));
+  assert.equal(read(newPrWatch(), { ...APPROVED, ...BEHIND }), says(`${OWNER_APPROVED} and is green but behind its base`));
+  for (const mergeStateStatus of ['HAS_HOOKS', 'UNSTABLE', 'UNKNOWN']) {
+    assert.equal(read(newPrWatch(), { ...APPROVED, mergeStateStatus }), says(OWNER_APPROVED), mergeStateStatus);
+  }
+});
+
+for (const [label, over] of [
+  ['the approval is on an older head', { reviews: [approval('PRR_A', { oid: 'c'.repeat(40) })] }],
+  ['the author approved', { reviews: [approval('PRR_A', { by: 'mephistos-homunculus' })] }],
+  ['the approver is not an owner, member or collaborator', { reviews: [approval('PRR_A', { as: 'CONTRIBUTOR' })] }],
+  ['the same reviewer approved and then asked for changes', { reviews: [approval('PRR_A'), approval('PRR_B', { state: 'CHANGES_REQUESTED' })] }],
+  ['the approval was dismissed', { reviews: [approval('PRR_A'), approval('PRR_B', { state: 'DISMISSED' })] }],
+  ['another reviewer asks for changes', { reviews: [approval('PRR_A'), approval('PRR_B', { by: 'someone', as: 'MEMBER', state: 'CHANGES_REQUESTED' })] }],
+  ['a check failed', { ...RED }],
+  ['a check is running', { checks: [check(null)] }],
+  ['there are no checks', { checks: [] }],
+  ['GitHub says it conflicts', { mergeable: 'CONFLICTING' }],
+  ['GitHub has not worked out a conflict', { mergeable: 'UNKNOWN' }],
+]) {
+  test(`GRIM-555 C3: no held note when ${label}`, () => {
+    const text = read(newPrWatch(), { ...DRAFT, ...over }) ?? '';
+    assert.doesNotMatch(text, /is approved and green/);
+  });
+}
+
+test('GRIM-555 C7: an approval on an older head counts while GitHub still says the pull request is approved', () => {
+  const stale = { ...DRAFT, reviews: [approval('PRR_A', { oid: 'c'.repeat(40) })] };
+  assert.equal(read(newPrWatch(), { ...stale, reviewDecision: 'APPROVED' }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+  assert.equal(read(newPrWatch(), { ...stale, isDraft: false, mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED' }), says(`${OWNER_APPROVED} and ${HELD_BLOCKED}`));
+  // GitHub's decision alone is no approval Brigade can name.
+  assert.doesNotMatch(read(newPrWatch(), { ...DRAFT, reviews: [], reviewDecision: 'APPROVED' }) ?? '', /is approved and green/);
+});
+
+test('GRIM-555 C8: no held note when GitHub says a review is still required, or changes are asked for', () => {
+  for (const reviewDecision of ['REVIEW_REQUIRED', 'CHANGES_REQUESTED']) {
+    assert.equal(read(newPrWatch(), { ...DRAFT, reviewDecision }), says(OWNER_APPROVED), reviewDecision);
+  }
+});
+
+test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back is noted again, and a target-branch move gives no held note while its reminder waits', () => {
+  const w = newPrWatch();
+  assert.ok(read(w, DRAFT));
+  const pushed = { headRefOid: 'b'.repeat(40) };
+  assert.equal(read(w, { ...DRAFT, ...pushed }), undefined, 'the approval is on the old head');
+  assert.equal(read(w, { ...DRAFT, ...pushed, reviews: [approval('PRR_A'), approval('PRR_B', { oid: 'b'.repeat(40) })] }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+  const v = newPrWatch();
+  assert.ok(read(v, DRAFT));
+  assert.equal(read(v, { ...DRAFT, ...RED }), says('has failed checks'), 'it ended');
+  assert.equal(read(v, DRAFT), says(HELD_DRAFT), 'it stands again');
+  // While a move reminder waits on another pull request to the same branch, neither held form is said.
+  for (const held of [DRAFT, APPROVED]) {
+    const m = newPrWatch();
+    const members = cards([71, 'build-9'], [72, 'build-10']);
+    const both = (a, b) => prNote(m, members, parsed(pr(71, a), pr(72, b)), new Map(), true)?.text ?? '';
+    both({ reviews: [approval('PRR_A')], ...UNKNOWN }, {});
+    assert.doesNotMatch(both({ ...held, ...MOVED }, MOVED), /is approved and green/, 'the move read');
+    assert.doesNotMatch(both({ ...held, ...MOVED }, { ...MOVED, ...UNKNOWN }), /is approved and green/, 'the move still waits');
+  }
+});
+
 
 // --- a lead that is not idle (C10) -------------------------------------------------
 
