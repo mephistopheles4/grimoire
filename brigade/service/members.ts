@@ -794,7 +794,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const { record } = member
     return (member.stopping ??= (async () => {
       const isGone = !record.child || (await endRecorded(record.child))
-      if (isGone) await unlockWorktree(folderOf(record), record.id)
+      if (isGone) await unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
       if (isLive(record)) fail(member, isGone ? 'crash' : 'stop', undefined)
       else if (isGone) move(member, 'stopped')
     })().catch(problem => files.error('recover', problem, record.id)))
@@ -827,7 +827,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   function endBeforeAcp(member: Member): Promise<void> {
     const { record } = member
     return (member.stopping ??= (async () => {
-      await unlockWorktree(folderOf(record), record.id)
+      await unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
       move(member, 'failed', 'beforeAcp')
     })().catch(problem => files.error('recover', problem, record.id)))
   }
@@ -937,7 +937,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   async function lose(member: Member): Promise<void> {
     const { record } = member
-    await unlockWorktree(folderOf(record), record.id)
+    await unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
     if (!isWatched(member) || isClosing) return
     const isTold = tellLead(member, INBOX_SAYS.lost(record.name))
     if (isTold) member.tellings.lost = { since: Date.now(), at: Date.now() }
