@@ -943,6 +943,12 @@ for (let round = 1; round <= 3; round++) {
     await next.close();
     await lead.close();
     await service.close();
+    // C16's key part: none of the keys, the renewal secrets, their tags or the renewal's nonce is in a log of the service.
+    const secrets = [key, renewed.key, given.key, renewSecretOf(keyOf(key)), nextRenewSecret(renewSecretOf(keyOf(key)), listed.renewNonce), keyTagOf(keyOf(key)), keyTagOf(keyOf(renewed.key)), listed.renewNonce];
+    for (const log of ['service.log', 'start.log']) {
+      const text = existsSync(join(at.folder, log)) ? readFileSync(join(at.folder, log), 'utf8') : '';
+      assert.deepEqual(secrets.filter(secret => text.includes(secret)), [], log);
+    }
   });
 }
 
