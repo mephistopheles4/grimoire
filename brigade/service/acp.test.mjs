@@ -1919,7 +1919,8 @@ test('brigade-service C124 (GRIM-560): past 500 lead records, a confirmed restar
   const oracle = await connect(at, { folder: work });
   const oracleId = idIn(await oracle.call('join_as_lead', { name: 'owl', oracle: 'on' }));
   assert.match(await lead.call('send', { member: waitingId, message: 'for later' }), /^held|^delivered/);
-  await confirmedRestart(service, oracle);
+  // The oracle restarts nothing, and the waiting lead's own call would take its message: a lead of its own confirms.
+  await confirmedRestart(service, await connect(at, { folder: work }));
   // 600 newer records, none of which a live member names: the three are the oldest, and only the hand-over file names them.
   const path = join(at.folder, 'lead-ids.json');
   const newer = Array.from({ length: 600 }, (_, n) => ({ id: (n + 1).toString(16).padStart(32, 'f'), position: 'lead', keys: [`k-${n}`], createdAt: Date.now() + n, seenAt: Date.now() + n }));
