@@ -575,6 +575,8 @@ function pointedElsewhere(name = 'x') {
   const forward = path => path.replaceAll('\\', '/');
   git(other, 'config', 'core.fsmonitor', `"${forward(process.execPath)}" "${forward(program)}"`);
   git(other, 'config', 'remote.origin.url', 'https://github.com/someone/else.git');
+  // Git makes the file hidden on Windows, which refuses to write over a hidden file: it is replaced.
+  rmSync(join(worktree, '.git'));
   writeFileSync(join(worktree, '.git'), `gitdir: ${forward(join(other, '.git'))}\n`);
   const base = git(folder, 'rev-parse', 'refs/remotes/origin/HEAD').trim();
   // The main checkout's own settings run it too, so the service must turn the monitor off, not only name the git folder.
