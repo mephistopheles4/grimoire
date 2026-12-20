@@ -33,6 +33,9 @@ test('GRIM-533 C2: a failed unlock that left the lock on is logged, and the next
   const { calls, logged } = await unlocked([ok(locks), refused('error: unable to unlink'), ok(locks), ok()]);
   assert.deepEqual(calls, [LIST, unlock('/w/one'), LIST, unlock('/w/two')]);
   assert.deepEqual(logged, [{ message: 'worktree unlock failed', output: 'error: unable to unlink' }]);
+  // A list after it that fails too cannot show the lock gone, so the unlock is still logged.
+  const unseen = await unlocked([ok(porcelain([['/w/one', ID]])), refused('error: unable to unlink'), refused('fatal: index locked')]);
+  assert.deepEqual(unseen.logged, [{ message: 'worktree unlock failed', output: 'error: unable to unlink' }]);
 });
 
 test('GRIM-533 C3: a failed unlock whose lock another release took off logs nothing', async () => {
@@ -41,11 +44,14 @@ test('GRIM-533 C3: a failed unlock whose lock another release took off logs noth
   assert.deepEqual(logged, []);
 });
 
-test('GRIM-533 C4: git that did not exit by itself is logged as timed out, with no output', async () => {
+test('GRIM-533 C4: git that gave no exit code is logged as such, with no output, and a refusal with no words is not', async () => {
   const { logged } = await unlocked([undefined]);
-  assert.deepEqual(logged, [{ message: 'worktree list failed (timed out)', output: undefined }]);
-  const again = await unlocked([ok(porcelain([['/w/one', ID]])), undefined, undefined]);
-  assert.deepEqual(again.logged, [{ message: 'worktree unlock failed (timed out)', output: undefined }]);
+  assert.deepEqual(logged, [{ message: 'worktree list failed (no exit code)', output: undefined }]);
+  // The unlock's own answer names the failure, not the list after it.
+  const again = await unlocked([ok(porcelain([['/w/one', ID]])), undefined, ok(porcelain([['/w/one', ID]]))]);
+  assert.deepEqual(again.logged, [{ message: 'worktree unlock failed (no exit code)', output: undefined }]);
+  const wordless = await unlocked([refused('')]);
+  assert.deepEqual(wordless.logged, [{ message: 'worktree list failed', output: undefined }]);
 });
 
 test('GRIM-533 C5: an unlock that works logs nothing, and runs one list and one unlock a worktree of its own', async () => {

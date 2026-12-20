@@ -170,7 +170,7 @@ function locksIn(porcelain: string, id: string): string[] {
     .map(lines => lines[0].replace(/^worktree /, ''))
 }
 
-/** Runs git with these arguments in one checkout. Undefined when git did not exit by itself. */
+/** Runs git with these arguments in one checkout. Undefined when it gave no exit code: not found, not started, or ended for running too long. */
 export type Git = (args: string[]) => Promise<{ exitCode: number; stdout: string; stderr: string } | undefined>
 
 /** Hears why an unlock left a worktree locked: fixed words, with git's error output as `output` (GRIM-533). */
@@ -189,7 +189,7 @@ export function unlockWorktree(folder: string, id: string, logged?: UnlockLogged
 /** `unlockWorktree` with the git it runs handed in. */
 export async function unlockWith(git: Git, id: string, logged: UnlockLogged = () => {}): Promise<void> {
   const failed = (what: string, ran: Awaited<ReturnType<Git>>) =>
-    logged(Object.assign(new Error(`${what} failed${ran ? '' : ' (timed out)'}`), ran?.stderr ? { output: ran.stderr } : {}))
+    logged(Object.assign(new Error(`${what} failed${ran ? '' : ' (no exit code)'}`), ran?.stderr ? { output: ran.stderr } : {}))
   const list = async () => {
     const ran = await git(['worktree', 'list', '--porcelain'])
     if (ran?.exitCode === 0) return locksIn(ran.stdout, id)
