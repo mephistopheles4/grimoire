@@ -8,7 +8,8 @@
 // the lint is skipped, as scripts/check.mjs runs with nothing installed; under CI it never is.
 //
 // No comment lifts a rule, and there is no list of exceptions. The one file that may name a timer is
-// brigade/service/wait.mjs, whose waits take no time from their caller; the second test holds what it exports.
+// brigade/service/wait.mjs, whose waits take no time from their caller; the test 'the shared waits take no time from their caller' holds what
+// it exports.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

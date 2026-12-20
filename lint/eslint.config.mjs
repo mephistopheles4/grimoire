@@ -1,12 +1,12 @@
 // The test-hygiene lint's configuration (GRIM-554, from GRIM-301, GRIM-468, GRIM-488, GRIM-491, GRIM-492). No test may
 // pass or fail by how busy the machine is, and a test runs the code rather than reading it (CONTRIBUTING.md, "Wait for the
-// event, not for a time"). lint/check.mjs builds ESLint from this with the locked packages, which it loads by path from
+// event, not for a time" and "Test what the code does"). lint/check.mjs builds ESLint from this with the locked packages, which it loads by path from
 // GRIMOIRE_LINT_DIR, so this file imports no package.
 //
 // No comment lifts a rule: inline config is off, and lint/check.mjs fails on the warning ESLint gives for one. The one file
 // that may name a timer is brigade/service/wait.mjs, whose waits take no time from their caller.
 //
-// Each check of the guard before GRIM-554 (tests/test-hygiene.test.mjs's rules 1 to 7), and what keeps it now:
+// Each check of the tokenizer guard that GRIM-554 replaced (its rules 1 to 7), and what keeps it now:
 //   1. No timer: setTimeout or setInterval by its bare name or off any object but a made-up window or clock (hygiene/timer,
 //      and the pact's no-restricted-globals and -properties); by its text in brackets (hygiene/timer); the timers module
 //      (no-restricted-imports, the pact's require and import() selectors, and hygiene/timer for its name in any string);

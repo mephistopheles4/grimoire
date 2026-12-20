@@ -1,7 +1,6 @@
 // The test-hygiene plugin (GRIM-554): ESLint rules for what the pact's no-restricted-* selectors
 // (lint/pact-selectors.mjs) cannot express, because a selector sees neither a name's value nor a string's text. Each rule
-// runs on ESLint's own parse and scope analysis. lint/eslint.config.mjs maps each check of the old tokenizer guard to its
-// rule here or to a selector.
+// runs on ESLint's own parse and scope analysis. lint/eslint.config.mjs maps each check to its rule here or to a selector.
 //
 // Each message starts `test-hygiene/<family>:`, the family lint/check.mjs counts, and ends with its NEXT: step.
 
@@ -9,13 +8,13 @@
 export const LONG_MS = 60_000;
 
 export const NEXT = {
-  timer: 'wait for the event with until, untilEnded or comes from brigade/service/wait.mjs, or put the code on a mocked clock with mock.timers.',
-  stopwatch: 'count the work, or wait for the event with until; never time it.',
-  limit: "check the order of events or a count of work, not a duration; a hang is ended by until's one deadline.",
-  deadline: `give the shared wait no time of its own, and an answer at least ${LONG_MS} ms; a hang is ended by HANG_MS.`,
-  timeout: `drop the timeout, or give one of at least ${LONG_MS} ms that only ends a hang; a child run with spawnSync, execFileSync or execSync takes such a timeout.`,
-  copy: 'import the helper from brigade/service/wait.mjs instead of writing a copy.',
-  source: "run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before adding it to lint/reads-source.mjs.",
+  timer: 'Wait for the event with until, untilEnded or comes from brigade/service/wait.mjs, or put the code on a mocked clock with mock.timers.',
+  stopwatch: 'Count the work, or wait for the event with until; never time it.',
+  limit: "Check the order of events or a count of work, not a duration; a hang is ended by until's one deadline.",
+  deadline: `Give the shared wait no time of its own, and an answer at least ${LONG_MS} ms; a hang is ended by HANG_MS.`,
+  timeout: `Drop the timeout, or give one of at least ${LONG_MS} ms that only ends a hang; a child run with spawnSync, execFileSync or execSync takes such a timeout.`,
+  copy: 'Import the helper from brigade/service/wait.mjs instead of writing a copy.',
+  source: "Run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before adding it to lint/reads-source.mjs.",
 };
 export const say = (family, what) => `test-hygiene/${family}: ${what}. NEXT: ${NEXT[family]}`;
 

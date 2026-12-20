@@ -4,8 +4,8 @@
 //   node lint/check.mjs     exits 0 when clean, 1 on anything else; takes no argument
 //
 // ESLint and its TypeScript parser are the pinned ones in tests/container/lint/, installed with npm ci --ignore-scripts
-// into the folder GRIMOIRE_LINT_DIR names: athanor's image and CI's linux job set it (CONTRIBUTING.md, "Wait for the
-// event, not for a time", says how to install them by hand). They are loaded by path from there, as Brigade loads its
+// into the folder GRIMOIRE_LINT_DIR names: athanor's image and CI's linux and node24 jobs set it (CONTRIBUTING.md, "The
+// test-hygiene lint", says how to install them by hand). They are loaded by path from there, as Brigade loads its
 // packages, so nothing here imports a package by name.
 //
 // It first lints the canary (lint/canary.mjs) and refuses unless each case reports what it should: each way to wait by
@@ -25,12 +25,12 @@ const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
 
 export const NEXT = {
   argument: 'NEXT: Run node lint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
-  missing: 'NEXT: Run the check with athanor (athanor run check), whose image has the lint; or install tests/container/lint/ as CONTRIBUTING.md ("Wait for the event, not for a time") says and set GRIMOIRE_LINT_DIR to that folder.',
+  missing: 'NEXT: Run the check with athanor (athanor run check), whose image has the lint; or install tests/container/lint/ as CONTRIBUTING.md ("The test-hygiene lint") says and set GRIMOIRE_LINT_DIR to that folder.',
   canary: 'NEXT: A rule no longer reports what lint/canary.mjs expects, as a package bump or a config edit can do. Read the lines above, and change the rule or the config, not the canary, unless the guard is meant to change.',
   findings: 'NEXT: Fix each finding above as its own NEXT says; no comment lifts a rule. If nothing else can show the claim, stop and bring the test to the owner.',
   source: "NEXT: Run the code and check what comes of it (CONTRIBUTING.md, \"Test what the code does\"); if only the text can show the rule, ask the owner for a yes to this pair by name before you add it to lint/reads-source.mjs.",
   stale: 'NEXT: Take the pair out of READS_SOURCE in lint/reads-source.mjs.',
-  unread: 'NEXT: A file the old guard read is no longer linted; put it back under FILES in lint/eslint.config.mjs.',
+  unread: 'NEXT: Put the file back under FILES in lint/eslint.config.mjs; the lint must cover it.',
 };
 
 /** ESLint and the TypeScript parser, from the folder GRIMOIRE_LINT_DIR names, or why they cannot be loaded. */
@@ -46,7 +46,7 @@ export async function loadLint(dir = process.env.GRIMOIRE_LINT_DIR?.trim()) {
   }
 }
 
-/** The shipped files that the names of one read's path lead to, as the guard before GRIM-554 matched them. */
+/** The shipped files one read's path names. */
 export function filesOf(rel, pieces, shipped) {
   if (pieces.includes(null)) return [];
   // A path that only starts at a file, such as `dirname(script)`, names folders, not that file.
@@ -124,11 +124,13 @@ async function canaryProblems(ESLint, tsParser) {
   const records = new Map();
   const lint = new ESLint({ cwd: REPO, overrideConfigFile: true, overrideConfig: configFor({ tsParser, recorder: makeRecorder(records) }), fix: false });
   const at = join(REPO, 'tests', 'a.test.mjs');
-  const families = async code => [...new Set(findingsIn(await lint.lintText(code, { filePath: at })).map(f => f.family))];
+  const found = async code => findingsIn(await lint.lintText(code, { filePath: at }));
+  const families = async code => [...new Set((await found(code)).map(f => f.family))];
   const problems = [];
   for (const [what, family, code] of CAUGHT) {
-    const got = await families(code);
-    if (got.length !== 1 || got[0] !== family) problems.push(`canary ${what}: expected [${family}], got [${got.join(', ')}]`);
+    // One finding, on one line, of its family: a rule that reports twice or on another line fails too.
+    const got = (await found(code)).map(f => `${f.line} ${f.family}`);
+    if (got.length !== 1 || !got[0].endsWith(` ${family}`)) problems.push(`canary ${what}: expected one [${family}], got [${got.join(', ')}]`);
   }
   for (const [what, code] of PASSED) {
     const got = await families(code);
@@ -153,7 +155,7 @@ async function canaryProblems(ESLint, tsParser) {
     if (got.length) problems.push(`canary ${what}: expected no read, got [${got.join(', ')}]`);
   }
   const disabled = await families(DISABLED);
-  if (!disabled.includes('timer') || !disabled.includes('inline-config')) problems.push(`canary a disable comment: expected [inline-config, timer], got [${disabled.sort().join(', ')}]`);
+  if (disabled.sort().join() !== 'inline-config,timer') problems.push(`canary a disable comment: expected [inline-config, timer], got [${disabled.sort().join(', ')}]`);
   return problems;
 }
 

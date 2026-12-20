@@ -361,7 +361,7 @@ pair covers the whole file, so in a test that already has one, hold yourself to 
 **The test-hygiene lint.** `lint/check.mjs` holds both rules above. It runs ESLint with
 `lint/eslint.config.mjs`, whose header maps each check to the rule that keeps it and lists what no rule sees, over
 every file the tests are made of. It never fixes a file. `tests/test-hygiene.test.mjs` runs it, so `athanor run check`,
-`athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mjs`, plants every case the guard is
+`athanor run fast` and CI all hold the tests to it. Its canary, `lint/canary.mjs`, plants every case the lint is
 known to catch and every case it lets by, and the check refuses before it lints a test when one of them reports
 otherwise. The packages are pinned in `tests/container/lint/` and installed in athanor's image and in CI's `linux` and
 `node24` jobs, and `GRIMOIRE_LINT_DIR` names where they are. A host run with neither `GRIMOIRE_LINT_DIR` nor `CI` set
