@@ -577,7 +577,8 @@ test('GRIM-539: a merged id stays an alias across a restart, and its earlier key
 
 /** `count` lead records, the first seen at `from` and each next one a second later, each under its own key `k-<n>`. */
 const leadRecords = (count, from = 1000) =>
-  Array.from({ length: count }, (_, n) => ({ id: n.toString(16).padStart(32, '0'), position: 'lead', keys: [`k-${n}`], createdAt: from + n * 1000, seenAt: from + n * 1000 }));
+  // Made in the reverse order they were seen, so an order by `createdAt` would keep the wrong ones.
+  Array.from({ length: count }, (_, n) => ({ id: n.toString(16).padStart(32, '0'), position: 'lead', keys: [`k-${n}`], createdAt: from + (count - n) * 1000, seenAt: from + n * 1000 }));
 const SET_ASIDE = /^lead-ids\.json\.\d+\.bad$/;
 
 test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named record and the newest of the rest, 500 in all, and is not set aside', () => {
@@ -607,6 +608,9 @@ test('GRIM-559 C6: a lead-id file over the byte limit is still read while it par
   // Over today's 2,000,000-byte limit, under ten times it.
   writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(planted) + ' '.repeat(3_000_000));
   assert.equal(openLeadIds(place, { error: problem => assert.fail(String(problem)) }).all().length, 3);
+  const body = JSON.stringify(planted);
+  writeFileSync(join(place, 'lead-ids.json'), body + ' '.repeat(20_000_000 - body.length));
+  assert.equal(openLeadIds(place, { error: problem => assert.fail(String(problem)) }).all().length, 3, 'a file of exactly ten times the limit is read');
 
   const huge = mkdtempSync(join(work, 'ids-'));
   writeFileSync(join(huge, 'lead-ids.json'), JSON.stringify(planted) + ' '.repeat(20_000_001));
@@ -633,6 +637,22 @@ test('GRIM-559 C6: the running file passes 500 only by named records', () => {
   assert.equal(ids.all().length, 501, 'with every record named, the file passes 500');
 });
 
+test("GRIM-559 C6: the registered oracle's record is named, and a new lead past 500 does not push it out", async () => {
+  mkdirSync(at.folder, { recursive: true });
+  const path = join(at.folder, 'lead-ids.json');
+  // 499 records seen after the oracle will be: its own record is the oldest, and no member names it.
+  writeFileSync(path, JSON.stringify(leadRecords(499, Date.now() + DAY)));
+  await serve();
+  const oracle = await asLead();
+  assert.match(await oracle.call('join_as_lead', { oracle: 'on' }), /^You are Brigade lead/);
+  const id = idOf(await oracle.call('status'));
+  assert.equal(JSON.parse(readFileSync(path, 'utf8')).length, 500);
+  await (await asLead()).call('status');
+  const after = JSON.parse(readFileSync(path, 'utf8'));
+  assert.equal(after.length, 500, 'the newcomer made room');
+  assert.ok(after.some(record => record.id === id), "the oracle's record stays");
+});
+
 test('GRIM-559 C6: a set-aside lead-id file is deleted after 30 days', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const now = 40 * DAY;
@@ -653,15 +673,20 @@ test('GRIM-559 C6: after a restart over a lead-id file of more than 500 records,
   // A service that ended without stopping its member, as a crash leaves it: the saved record is still live.
   const member = recordOf('kept');
   writeFileSync(join(at.folder, 'records', `${member.id}.json`), JSON.stringify({ ...member, state: 'idle' }));
+  // An ended member names nothing: the record it is filed under goes like any other.
+  const ended = { id: '1'.repeat(32), position: 'lead', keys: ['k-ended'], createdAt: 1, seenAt: 1 };
+  writeFileSync(join(at.folder, 'records', `${'2'.repeat(32)}.json`), JSON.stringify({ ...member, id: '2'.repeat(32), name: 'ended', lead: 'k-ended', state: 'stopped' }));
   const path = join(at.folder, 'lead-ids.json');
   const own = JSON.parse(readFileSync(path, 'utf8'));
   // 600 newer records: the lead's own is the oldest, and only its live member names it.
-  writeFileSync(path, JSON.stringify([...own, ...leadRecords(600, Date.now() + DAY)]));
+  writeFileSync(path, JSON.stringify([ended, ...own, ...leadRecords(600, Date.now() + DAY)]));
 
   await serve();
   const next = await asLead();
   assert.match(await next.call('join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}\\.`));
-  assert.ok(JSON.parse(readFileSync(path, 'utf8')).length <= 500, 'the file is back at 500 at most');
+  const after = JSON.parse(readFileSync(path, 'utf8'));
+  assert.ok(after.length <= 500, 'the file is back at 500 at most');
+  assert.ok(!after.some(({ id }) => id === ended.id), "an ended member's record names nothing");
   assert.deepEqual(readdirSync(at.folder).filter(file => SET_ASIDE.test(file)), []);
 });
 
