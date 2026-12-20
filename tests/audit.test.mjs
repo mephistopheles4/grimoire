@@ -1011,3 +1011,67 @@ test('C7: a Clef answer that lacks a pattern, adds a key or leaves 0 to 1 is ref
     }
   }));
 });
+
+// ---- a proxy in the environment (eagle-eye C13) ----
+//
+// A plain-http endpoint is always a loopback one, on the Clef route and under
+// the override. Its requests go only to that address, even when the
+// environment names a proxy that Node's fetch would use for it. The control
+// shows that this Node's fetch does use the proxy, so the test can fail.
+
+// A stand-in proxy that records what reached it and refuses all of it. A
+// CONNECT gets a 403, since a proxy that drops one makes some fetch retry.
+async function proxyFake() {
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    req.resume();
+    res.writeHead(403).end();
+  });
+  server.on('connect', (req, socket) => {
+    seen.push(`CONNECT ${req.url}`);
+    socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  return { url: `http://127.0.0.1:${port}`, seen, close: () => new Promise(resolve => server.close(resolve)) };
+}
+
+const proxied = proxy => ({
+  NODE_USE_ENV_PROXY: '1',
+  HTTP_PROXY: proxy.url,
+  http_proxy: null,
+  HTTPS_PROXY: null,
+  https_proxy: null,
+  NO_PROXY: null,
+  no_proxy: null,
+});
+
+test('C13: with a proxy in the environment, loopback requests reach their address and never the proxy', async () => {
+  const proxy = await proxyFake();
+  const clef = await clefFake();
+  const svc = await fake();
+  const { home } = clefHome({ out: ready(clef.base) });
+  try {
+    // The control: this Node's fetch sends a loopback request to the proxy.
+    const probe = join(work, 'fetch-probe.mjs');
+    writeFileSync(probe, 'await fetch(process.argv[2], { method: "POST", body: "{}" }).catch(() => {});\n');
+    await runAsync(probe, [`${clef.base}/v1/systemone`], { env: proxied(proxy) });
+    assert.ok(proxy.seen.length > 0, 'fetch did not use the proxy, so this test shows nothing');
+    assert.equal(clef.seen.length, 0);
+    proxy.seen.length = 0;
+
+    const local = await runClef([decisions], home, proxied(proxy));
+    assert.equal(local.code, 0, local.stderr);
+    assert.ok(clef.seen.length > 0);
+
+    const keyed = await runAudit([decisions], { ...proxied(proxy), TYPESAFE_API_KEY: KEY, EAGLE_EYE_AUDIT_ENDPOINT: svc.url });
+    assert.equal(keyed.code, 0, keyed.stderr);
+    assert.ok(svc.seen.length > 0);
+    assert.ok(svc.seen.every(s => s.auth === `Bearer ${KEY}`));
+
+    assert.deepEqual(proxy.seen, []);
+  } finally {
+    await Promise.all([proxy.close(), clef.close(), svc.close()]);
+  }
+});

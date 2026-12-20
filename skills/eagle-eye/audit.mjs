@@ -117,6 +117,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
@@ -787,6 +788,44 @@ const models = new Set();
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// How long a plain-http request may wait for its answer: fetch's own limit.
+const DIRECT_TIMEOUT_MS = 300_000;
+
+// A request to a plain-http endpoint goes out on node:http, with no agent, and
+// never through fetch. Only a loopback address can be plain http here: the
+// providers' endpoints are https, and the override takes loopback only. Node's
+// fetch can send even a loopback request through a proxy that the environment
+// names, and node:http with no agent never does, so this request reaches only
+// the address it names. The answer has the parts of fetch's that post reads.
+function direct(url, { method, headers, body }) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      url,
+      { method, headers: { ...headers, 'Content-Length': Buffer.byteLength(body) }, agent: false, timeout: DIRECT_TIMEOUT_MS },
+      res => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('error', reject);
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          const status = res.statusCode ?? 0;
+          resolve({
+            status,
+            ok: status >= 200 && status < 300,
+            arrayBuffer: async () => {},
+            json: async () => JSON.parse(text),
+          });
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(Object.assign(new Error('no answer in time'), { code: 'ETIMEDOUT' })));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+const send = (url, init) => (new URL(url).protocol === 'http:' ? direct(url, init) : fetch(url, init));
+
 // One request. One retry on a network error or a 5xx, and never on anything
 // else: a 4xx is an answer about the request, and asking again changes nothing.
 // An error message never carries the request, so the header cannot leak here.
@@ -794,7 +833,7 @@ async function post(body) {
   for (let attempt = 1; ; attempt++) {
     let res;
     try {
-      res = await fetch(endpoint, {
+      res = await send(endpoint, {
         method: 'POST',
         // Clef takes no key, so the local route sends none.
         headers: route.local ? { 'Content-Type': 'application/json' } : { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -805,7 +844,7 @@ async function post(body) {
         await sleep(RETRY_DELAY_MS);
         continue;
       }
-      return { refused: `the service could not be reached twice (${e.cause?.code ?? e.message})` };
+      return { refused: `the service could not be reached twice (${e.cause?.code ?? e.code ?? e.message})` };
     }
     sent++;
     // A body left unread holds its socket open, and process.exit with a socket
