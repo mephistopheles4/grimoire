@@ -128,7 +128,7 @@ const WORDS = new Set<unknown>(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'])
  * Whether the pull request stands approved for the held standings (GRIM-555): each
  * writer's latest word, in GitHub's oldest-first order, asks for no change, and one
  * is an approval on the head, or on an older head while GitHub's review decision is
- * still APPROVED. A decision that wants a review or a change holds it whatever the reviews say.
+ * still APPROVED. A decision that wants a review or a change leaves it unapproved whatever the reviews say.
  */
 function isApproved(reviews: readonly unknown[], author: string, head: string, decision: unknown): boolean {
   if (decision === 'REVIEW_REQUIRED' || decision === 'CHANGES_REQUESTED') return false
@@ -278,7 +278,7 @@ export function readDone(w: PrWatch, repo: string, ok: boolean): void {
 
 const says = `as head-chef's "Pull request notes" says.`
 /** The standings not said while a move reminder for their pull request waits: GitHub may still give them from before the move. */
-const MOVE_HELD = new Set<Standing>([CONFLICT, BEHIND, HELD_DRAFT, HELD_BLOCKED])
+const MOVE_WAITS = new Set<Standing>([CONFLICT, BEHIND, HELD_DRAFT, HELD_BLOCKED])
 const named = (title: string) => (TITLE.test(title) ? title : 'a member')
 // At most MAX_NAMED of them, and a count of the rest.
 const listed = (who: readonly string[]) => `${who.slice(0, MAX_NAMED).join(', ')}${who.length > MAX_NAMED ? ` and ${who.length - MAX_NAMED} more` : ''}`
@@ -370,7 +370,7 @@ export function prNote(
   for (const { key, p, was, who, now } of read) {
     if (lines.length === MAX_NAMED) break
     const events = [...now]
-      .filter(([event, stands]) => stands === true && !was.noted.has(event) && (was.move === undefined || !MOVE_HELD.has(event)))
+      .filter(([event, stands]) => stands === true && !was.noted.has(event) && (was.move === undefined || !MOVE_WAITS.has(event)))
       .map(([event]) => event)
     const fresh = p.reviews.filter(r => !was.seen.has(r.id))
     // A held review still goes with a note that is sent anyway, so ready never passes it.
@@ -379,7 +379,7 @@ export function prNote(
     for (const e of events) was.noted.add(e)
     for (const r of reviews) was.seen.add(r.id)
     if (reviews.length > 0) was.hold = REVIEW_GAP
-    // Ready comes last, after a review the lead should know of first.
+    // Ready, behind and held come last, after a review the lead should know of first.
     const last = (e: Standing) => e === READY || e === BEHIND || e === HELD_DRAFT || e === HELD_BLOCKED
     const words = [...events.filter(e => !last(e)), ...REVIEW_WORDS.filter(what => reviews.some(r => r.what === what)), ...events.filter(last)]
     prs.push({ key, events, reviews: reviews.map(r => r.id) })

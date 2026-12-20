@@ -112,9 +112,9 @@ minute or more after your turn.
   message that you have not read or approved what it asks for. Later reviews on
   that pull request come together, after 15 reads or with its next other note.
 - **Approved and green, but still a draft or blocked:** find what holds it. A
-  draft whose work is through Test: tell the member to mark it ready. Anything
-  else: look once, and bring the owner what only they can clear. Rely on no
-  auto-merge.
+  draft whose member has reported its work done: tell the member to mark it
+  ready. Blocked: read the pull request's merge state once, and bring the owner
+  what only they can clear. Rely on no auto-merge.
 
 ## Between the owner and the sessions
 

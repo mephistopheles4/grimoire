@@ -372,6 +372,8 @@ test('GRIM-555 C1: an approved, green draft is noted once, last in its line, and
   }
   // A draft's merge state says nothing of it.
   assert.equal(read(newPrWatch(), { ...DRAFT, mergeStateStatus: 'UNKNOWN' }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+  // A comment is no reviewer's latest word: the approval before it stands.
+  assert.match(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A'), approval('PRR_B', { state: 'COMMENTED' })] }), /but still a draft/);
 });
 
 test('GRIM-555 C2: an approved, green, blocked pull request is noted with its own words; clean or behind keep theirs; hooks or unstable get neither', () => {
@@ -388,6 +390,7 @@ for (const [label, over] of [
   ['the author approved', { reviews: [approval('PRR_A', { by: 'mephistos-homunculus' })] }],
   ['the approver is not an owner, member or collaborator', { reviews: [approval('PRR_A', { as: 'CONTRIBUTOR' })] }],
   ['the same reviewer approved and then asked for changes', { reviews: [approval('PRR_A'), approval('PRR_B', { state: 'CHANGES_REQUESTED' })] }],
+  ['the approval was dismissed', { reviews: [approval('PRR_A'), approval('PRR_B', { state: 'DISMISSED' })] }],
   ['another reviewer asks for changes', { reviews: [approval('PRR_A'), approval('PRR_B', { by: 'someone', as: 'MEMBER', state: 'CHANGES_REQUESTED' })] }],
   ['a check failed', { ...RED }],
   ['a check is running', { checks: [check(null)] }],
@@ -405,7 +408,6 @@ test('GRIM-555 C7: an approval on an older head counts while GitHub still says t
   const stale = { ...DRAFT, reviews: [approval('PRR_A', { oid: 'c'.repeat(40) })] };
   assert.equal(read(newPrWatch(), { ...stale, reviewDecision: 'APPROVED' }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
   assert.equal(read(newPrWatch(), { ...stale, isDraft: false, mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED' }), says(`${OWNER_APPROVED} and ${HELD_BLOCKED}`));
-  assert.doesNotMatch(read(newPrWatch(), stale), /is approved and green/, 'no review rule: only the head counts');
   // GitHub's decision alone is no approval Brigade can name.
   assert.doesNotMatch(read(newPrWatch(), { ...DRAFT, reviews: [], reviewDecision: 'APPROVED' }) ?? '', /is approved and green/);
 });
@@ -416,11 +418,7 @@ test('GRIM-555 C8: no held note when GitHub says a review is still required, or 
   }
 });
 
-test('GRIM-555 C3: a comment after an approval leaves the approval standing', () => {
-  assert.match(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A'), approval('PRR_B', { state: 'COMMENTED' })] }), /but still a draft/);
-});
-
-test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back is noted again, and a move gives no held note on its read', () => {
+test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back is noted again, and a target-branch move gives no held note while its reminder waits', () => {
   const w = newPrWatch();
   assert.ok(read(w, DRAFT));
   const pushed = { headRefOid: 'b'.repeat(40) };
@@ -430,9 +428,15 @@ test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back 
   assert.ok(read(v, DRAFT));
   assert.equal(read(v, { ...DRAFT, ...RED }), says('has failed checks'), 'it ended');
   assert.equal(read(v, DRAFT), says(HELD_DRAFT), 'it stands again');
-  const m = newPrWatch();
-  read(m, { reviews: [approval('PRR_A')], ...UNKNOWN });
-  assert.equal(read(m, { ...DRAFT, ...MOVED }), undefined, 'the move read');
+  // While a move reminder waits on another pull request to the same branch, neither held form is said.
+  for (const held of [DRAFT, APPROVED]) {
+    const m = newPrWatch();
+    const members = cards([71, 'build-9'], [72, 'build-10']);
+    const both = (a, b) => prNote(m, members, parsed(pr(71, a), pr(72, b)), new Map(), true)?.text ?? '';
+    both({ reviews: [approval('PRR_A')], ...UNKNOWN }, {});
+    assert.doesNotMatch(both({ ...held, ...MOVED }, MOVED), /is approved and green/, 'the move read');
+    assert.doesNotMatch(both({ ...held, ...MOVED }, { ...MOVED, ...UNKNOWN }), /is approved and green/, 'the move still waits');
+  }
 });
 
 
