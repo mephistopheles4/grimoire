@@ -107,13 +107,15 @@ asks for gh 2.90.0 or later), as its
 [command reference](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands)
 says, not from git habit. `gh stack <command> --help` is the last word.
 
-- **Why stack.** Once a stack's pull requests are approved and ready, CI runs
-  on all of them in parallel, and one `stack merge` on its top lands them all,
-  in place of a merge and a wait for checks per pull request.
+- **Stack what is approved.** Pull requests that are approved and ready to merge
+  are stacked on top of each other, whether or not their work began as a stack:
+  CI then runs on all of them in parallel, and one `stack merge` on the top
+  lands them all, in place of a merge and a wait for checks per pull request.
 - **When work is a stack.** A change needs another that has not merged, and
   each is its own pull request, bottom first. A stack is two or more pull
   requests; a stack of one does not exist. Work that does not depend on other
-  work is its own pull request or stack.
+  work starts as its own pull request, and joins a stack once it is approved and
+  ready, as Stack what is approved says.
 - **Run it with flags, never a menu.** Pass `--remote origin` to `submit`,
   `sync`, `rebase`, `push` and `link`. Never run `gh stack modify` or
   `gh stack switch`, which only open menus; use `gh stack up`, `down`, `top`

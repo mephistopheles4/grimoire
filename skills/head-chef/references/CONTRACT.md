@@ -831,7 +831,7 @@ cleanup at any level.
 ### references/posting.md: Posting
 
 Home: `references/posting.md`, the section "Posting". Carries out: "What goes out", "Merging".
-*Proposed*: moved from "What goes out" in `SKILL.md` (GRIM-44, r232). The merge commands moved here from "Merging" in `SKILL.md` on the owner's marks (2.62.0, GRIM-506). The paragraph on why approved, ready pull requests are stacked is *Proposed*, new (2.65.0, GRIM-551).
+*Proposed*: moved from "What goes out" in `SKILL.md` (GRIM-44, r232). The merge commands moved here from "Merging" in `SKILL.md` on the owner's marks (2.62.0, GRIM-506). The paragraph stacking approved, ready pull requests, and why, is *Proposed*, new (2.65.0, GRIM-551).
 
 Write the free text of any act on GitHub to a new file named `head-chef-post-<random>.md` in the system's temporary folder, outside any repository, post from it, and delete it after, whatever the result. A merge takes GitHub's default subject, with only its body from that file; any other title goes inline, in quotes, holding only letters, digits, spaces and `. _ - /`, never starting with `-`.
 
@@ -845,9 +845,10 @@ pins no head and takes no body, so read each of its heads just before. Close a
 pull request another one replaces. Write the merge body yourself; the subject
 is GitHub's default.
 
-Why stack: once a stack's pull requests are approved and ready, CI runs on
-all of them in parallel, and one `gh stack merge` on its top lands them all,
-in place of a merge and a wait for checks per pull request.
+Stack what is approved: Pull requests that are approved and ready to merge are
+stacked on top of each other, whether or not their work began as a stack: CI
+then runs on all of them in parallel, and one `gh stack merge` on the top lands
+them all, in place of a merge and a wait for checks per pull request.
 
 ### references/desktop.md: Starting a Desktop session
 
