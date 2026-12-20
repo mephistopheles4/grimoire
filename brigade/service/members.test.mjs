@@ -1370,15 +1370,19 @@ test('C115: a lead registers as the one oracle and ends it, a newer one takes it
   assert.doesNotMatch((await members.call('status', lead, {})).text, /registered oracle/);
 });
 
-test('C115: the restart tool says that the registered oracle is lost, and refuses the oracle itself', async () => {
+test('C115: the restart tool says whether the registered oracle is lost or crosses, and refuses the oracle itself', async () => {
   await serve();
   const lead = await asLead();
   const oracle = await asLead();
   await oracle.call('join_as_lead', { oracle: 'on' });
   assert.equal(await oracle.call('restart'), `Refused: ${REFUSALS.oracle}.`);
-  const ends = hasOracle => RESTART_SAYS.ends([], 0, 0, hasOracle);
-  assert.match(ends(true), /The registered oracle is lost/);
-  assert.doesNotMatch(ends(false), /oracle/);
+  const ends = (hasOracle, handsOver) => RESTART_SAYS.ends([{ name: 'worker', hasUnread: true, resumes: true }], 0, 0, hasOracle, handsOver);
+  assert.match(ends(true, false), /The registered oracle is lost/);
+  assert.doesNotMatch(ends(false, false), /oracle/);
+  // GRIM-562: toward this version or newer the hand-over file carries the oracle and a resumed member's unread output.
+  assert.match(ends(true, true), /The registered oracle stays registered/);
+  assert.match(ends(true, false), /no lead has read is lost: worker/);
+  assert.doesNotMatch(ends(true, true), /is lost/);
   assert.match(await lead.call('restart'), /Nothing to restart/);
 });
 

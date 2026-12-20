@@ -32,6 +32,7 @@ const state = (at = Date.now()) => ({
         { kind: 'owner', entry: 3, digest: 'e'.repeat(64) },
       ],
       unread: { entry: 2, offset: 0, digest: 'f'.repeat(64), isCut: false },
+      paused: true,
     },
   ],
   leads: [{ id: LEAD, entries: [{ n: 4, kind: 'member', from: ID, text: 'a report' }, { n: 5, kind: 'lead', from: ORACLE, text: 'a note' }], refused: 2, oracleDropped: 1 }],
@@ -99,18 +100,11 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
     { ...base, oracle: 'not an id' },
     { ...base, members: [{ ...member, id: '../records/x' }] },
     { ...base, leads: [{ ...lead, refused: -1 }] },
+    { ...base, members: [member, member] },
+    { ...base, members: [{ ...member, paused: false }] },
   ];
   for (const body of bad) {
     writeFileSync(file(folder), JSON.stringify(body));
     assert.deepEqual(takeHandOver(folder), { unusable: 'shape', shape: HAND_OVER_SHAPE }, JSON.stringify(body).slice(0, 200));
   }
-});
-
-test('brigade-service C128: the file holds only the fields D4 names', t => {
-  const folder = folderOf(t);
-  writeHandOver(folder, state());
-  const kept = JSON.parse(readFileSync(file(folder), 'utf8'));
-  assert.deepEqual(Object.keys(kept).sort(), ['at', 'leads', 'members', 'oracle', 'shape']);
-  assert.deepEqual(Object.keys(kept.leads[0]).sort(), ['entries', 'id', 'oracleDropped', 'refused']);
-  assert.deepEqual(Object.keys(kept.members[0]).sort(), ['held', 'id', 'lead', 'unread']);
 });

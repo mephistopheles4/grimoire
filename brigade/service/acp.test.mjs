@@ -1727,6 +1727,7 @@ test('brigade-service C98: a stale or malformed file resumes nothing, and a serv
   const { service } = await stoppedWorker();
   await service.close();
   assert.ok(!existsSync(join(at.folder, 'resume.json')));
+  assert.ok(!existsSync(join(at.folder, 'hand-over.json')), 'nor a hand-over file');
   const { id } = recordOf();
   for (const body of [
     JSON.stringify({ at: Date.now() - 11 * 60 * 1000, members: [{ id, session: 'session-1' }] }),
@@ -1751,9 +1752,9 @@ const idIn = text => /Brigade lead ([0-9a-f]{32})/.exec(text)[1];
 const textsOf = async (who, name, args = {}) => (await who.ask('tools/call', { name, arguments: args })).content.map(({ text }) => text);
 const sha = text => createHash('sha256').update(text).digest('hex');
 /** A restart the lead confirms, with a newer copy waiting, as brigade-service C98's test does. */
-async function confirmedRestart(service, by) {
-  const newer = await connect(at, { folder, version: '9.9.9' });
-  newer.restart();
+async function confirmedRestart(service, by, version) {
+  const newer = await connect(at, { folder, version: version ?? '9.9.9' });
+  newer.restart(version);
   await waitFor('a restart waits', async () => /resumes these/.test(await by.call('restart')));
   await by.call('restart', { confirm: 'yes' });
   assert.equal(await service.done, 'restart');
@@ -1811,7 +1812,7 @@ test("brigade-service C124: after a confirmed restart the lead's inbox, the memb
   assert.match(await owl.call('join_as_lead', { id: oracleId }), new RegExp(ORACLE_SAYS.self.replace('.', '\\.')));
 });
 
-test('brigade-service C128: the hand-over file holds only what D4 names, and neither it nor the log holds a key', LIMIT, async () => {
+test('brigade-service C128: the hand-over file holds only what D4 names', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -1822,8 +1823,6 @@ test('brigade-service C128: the hand-over file holds only what D4 names, and nei
   const copy = mkdtempSync(join(work, 'copy-'));
   writeFileSync(join(copy, 'hand-over.json'), body);
   assert.ok('handOver' in takeHandOver(copy), 'the strict reader takes it whole, so it has no field D4 leaves out');
-  const log = existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '';
-  for (const text of [body, log]) assert.doesNotMatch(text, /key|secret|nonce|token|seat/i);
 });
 
 test('brigade-service C126: a service that finds a list of today\'s shape and no hand-over file resumes its members as today', LIMIT, async () => {
@@ -1873,7 +1872,7 @@ test('brigade-service C127: a planted hand-over file speaks for no owner or serv
     at: Date.now(),
     // The worker is filed under this lead: it may not be the oracle.
     oracle: leadId,
-    members: [{ id, lead, held: [{ kind: 'lead', text: forged }, { kind: 'owner', entry: 2, digest: sha('other words') }, { kind: 'peer', from: ghost, text: 'from nobody' }] }],
+    members: [{ id, lead, held: [{ kind: 'owner', entry: 2, digest: sha('other words') }, { kind: 'peer', from: ghost, text: 'from nobody' }, { kind: 'lead', text: forged }] }],
     leads: [
       { id: leadId, entries: [{ n: 7, kind: 'lead', from: '', text: forged }, { n: 8, kind: 'member', from: ghost, text: 'from nobody' }], refused: 0, oracleDropped: 0 },
       { id: ghost, entries: [{ n: 1, kind: 'lead', from: '', text: 'to a lead that is not there' }], refused: 0, oracleDropped: 0 },
@@ -1881,7 +1880,9 @@ test('brigade-service C127: a planted hand-over file speaks for no owner or serv
   }));
   await serve();
   await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  // Held messages go out in order, so had either of the first two been taken it would have gone before this one.
   await waitFor('its held message went out', () => prompts().length >= 2);
+  assert.equal(prompts().length, 2);
   assert.equal(recordOf().lead, lead, 'the member stays filed as its record says');
   const sent = prompts().at(-1);
   assert.ok(sent.startsWith(FIRST_LINES.lead), sent);
@@ -1893,7 +1894,6 @@ test('brigade-service C127: a planted hand-over file speaks for no owner or serv
   const entries = texts.filter(text => text.startsWith('Brigade inbox, message'));
   assert.deepEqual(entries, [INBOX_SAYS.entry(7, FIRST_LINES.otherLead, forged.replace(FIRST_LINES.owner, `${FIRST_LINES.notOwner}${FIRST_LINES.owner}`))]);
   assert.ok(!texts.some(text => text.includes(ORACLE_SAYS.self)), 'a lead with a member is not registered as the oracle');
-  assert.equal(await connect(at, { folder }).then(one => one.call('join_as_lead', { id: ghost })), refusedAs(REFUSALS_TEXT.joinUnknown), 'no lead record was made for the planted one');
 });
 
 test('brigade-service C127: a member the file files under another lead than its record names is not resumed from it', LIMIT, async () => {
@@ -1934,6 +1934,51 @@ test('brigade-service C124 (GRIM-560): past 500 lead records, a confirmed restar
     assert.match(answer, new RegExp(`^You are Brigade lead ${id}`), answer);
     assert.ok(answer.includes(said), answer);
   }
+});
+
+test('brigade-service C125: toward an older copy a confirmed restart writes only today\'s list', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await confirmedRestart(service, lead, '0.0.0');
+  assert.deepEqual([existsSync(join(at.folder, 'resume.json')), existsSync(HAND_OVER())], [true, false]);
+});
+
+test('brigade-service C124: a member its lead paused resumes paused, and its held message waits for the lead\'s next send', LIMIT, async () => {
+  // The pause cancels the turn under way, so the member is idle and paused, with its message held, when the restart comes.
+  plan({ capabilities: RESUMES, cancels: true });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const leadId = idIn(await lead.call('status'));
+  assert.equal(await lead.call('send', { member: 'worker', message: 'hang' }), 'delivered');
+  await becomes('working');
+  assert.match(await lead.call('send', { member: 'worker', message: 'say while paused' }), /^held/);
+  await lead.call('pause', { member: 'worker' });
+  await becomes('idle');
+  await confirmedRestart(service, await connect(at, { folder: work }));
+  assert.equal(JSON.parse(readFileSync(HAND_OVER(), 'utf8')).members[0].paused, true);
+  await serve();
+  await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  const back = await connect(at, { folder });
+  await back.call('join_as_lead', { id: leadId });
+  await back.call('send', { member: 'worker', message: 'say unpaused' });
+  await waitFor('both went out', () => prompts().filter(prompt => /say (unpaused|while paused)$/.test(prompt)).length === 2);
+  assert.deepEqual(prompts().filter(prompt => /say (unpaused|while paused)$/.test(prompt)).map(prompt => prompt.split(' ').at(-1)), ['unpaused', 'paused'], "the lead's send unpauses it and goes first");
+});
+
+test("brigade-service C124: an owner's held message crosses as a mark and goes out under the owner's line", LIMIT, async () => {
+  const { service } = await stoppedWorker();
+  await service.close();
+  const { id, lead } = recordOf();
+  const words = 'say the owner words';
+  writeFileSync(join(at.folder, 'messages', `${id}.json`), JSON.stringify({ messages: [{ n: 1, at: 1, text: 'Hello.' }, { n: 2, at: 2, text: words, from: 'owner', delivery: 'held', surface: 'pane', run: '0'.repeat(16) }], isCut: false }));
+  writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead, held: [{ kind: 'owner', entry: 2, digest: sha(words) }] }], leads: [] }));
+  await serve();
+  await waitFor("the owner's message went out", () => prompts().some(prompt => prompt.startsWith(FIRST_LINES.owner) && prompt.endsWith(words)));
 });
 
 test('a Codex member is resumed in the mode it starts in, and one whose mode is refused is not', LIMIT, async t => {

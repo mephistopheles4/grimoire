@@ -194,7 +194,7 @@ const PROBLEM_SAYS: { readonly [kind in ProblemKind]: (since: string) => string 
 export const ORACLE_SAYS = {
   self: 'You are the registered oracle.',
   mark: 'the registered oracle',
-  on: 'You are the registered oracle until you call join_as_lead with oracle off, another session registers, or the service restarts. The service wakes you every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later.',
+  on: 'You are the registered oracle until you call join_as_lead with oracle off, another session registers, or the service restarts by itself or toward an older copy; a confirmed restart toward this version or newer keeps you registered. The service wakes you every 30 minutes while members work, and when a problem a lead was told of is still there 30 minutes later.',
   off: 'You are not the registered oracle.',
   replaced: 'You are no longer the registered oracle: another session has registered. No more wakes come to you.',
   /** A wake holds these facts and no goal, roster, decision, permission request, message or failure text. */
@@ -470,8 +470,9 @@ export const RESTART_SAYS = {
   waits: (version: string, newer: string | undefined): string =>
     `A newer ${newer ? `version of the Brigade service, ${newer},` : 'copy of the Brigade service'} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
   none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
-  ends: (ending: readonly { name: string; hasUnread: boolean; resumes?: boolean }[], starts: number, open: number, hasOracle: boolean): string => {
-    const unread = ending.filter(({ hasUnread }) => hasUnread).map(({ name }) => name)
+  /** `handsOver`: the next service takes the hand-over file, so the oracle and a resumed member's unread output cross (ADR 0089). */
+  ends: (ending: readonly { name: string; hasUnread: boolean; resumes?: boolean }[], starts: number, open: number, hasOracle: boolean, handsOver = false): string => {
+    const unread = ending.filter(({ hasUnread, resumes }) => hasUnread && !(handsOver && resumes)).map(({ name }) => name)
     const resumed = ending.filter(({ resumes }) => resumes).map(({ name }) => name)
     return [
       ending.length > 0 ? `It ends these members, and each loses its lead: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
@@ -480,7 +481,7 @@ export const RESTART_SAYS = {
       ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
       ...(starts > 0 ? [`It cuts ${starts === 1 ? 'a start' : `${starts} starts`} under way.`] : []),
       ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet ${open === 1 ? 'gets an error and is' : 'get an error and are'} not sent again.`] : []),
-      ...(hasOracle ? ['The registered oracle is lost: it gets no more wakes until it registers again with join_as_lead and oracle on.'] : []),
+      ...(hasOracle ? [handsOver ? 'The registered oracle stays registered in the new service.' : 'The registered oracle is lost: it gets no more wakes until it registers again with join_as_lead and oracle on.'] : []),
       'A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded.',
     ].join(' ')
   },
@@ -533,7 +534,7 @@ export const RESUME_SAYS = {
   notResumed: (name: string, why: string): string => `${name} could not be resumed after the restart: ${why}.`,
   /** To the next lead that calls, when the hand-over file an earlier service left could not be used (GRIM-559 D4). */
   handOverUnusable:
-    'The Brigade service could not use what the service before it handed over, so the inboxes and held messages from before the restart are gone. Its members stay as they were left: status lists them, and resume starts each again.',
+    'The Brigade service could not use what the service before it handed over, so the leads\' inboxes, the messages held for members, what members wrote that no lead had read, and the registered oracle from before the restart are gone. Its members stay as they were left: status lists them, and resume starts each again; an oracle registers again with join_as_lead and oracle on.',
 } as const
 
 /** Why a start failed once its record was written. */

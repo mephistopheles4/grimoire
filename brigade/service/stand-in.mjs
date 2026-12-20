@@ -212,8 +212,8 @@ export async function connect({ address }, hello, { check, roots } = {}) {
     tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),
     /** Gives up on the last call. */
     cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),
-    /** Asks as a newer shim does. */
-    restart: () => void socket.write(`${JSON.stringify({ brigade: 'restart' })}\n`),
+    /** Asks as a newer shim does, with the version it says when one is given. */
+    restart: version => void socket.write(`${JSON.stringify({ brigade: 'restart', ...(version ? { version } : {}) })}\n`),
     ask,
     /** The tool's text. A refusal's starts with "Refused: ", and its next step is checked and cut (whyOf). `params` go beside the tool's name and arguments. */
     call: async (name, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).content[0].text),

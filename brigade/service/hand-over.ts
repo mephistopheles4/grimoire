@@ -1,6 +1,6 @@
 // The hand-over file (GRIM-559 D4; docs/spec/brigade-service/03-modules.md): what one service hands the next across a
 // confirmed restart, toward a copy that reads it. It holds the members to resume, by id; the lead each is filed under;
-// the registered oracle; and the waiting messages of the leads' and the members' inboxes, each with a closed sender kind.
+// whether its lead paused it; the registered oracle; and the waiting messages of the leads' and the members' inboxes, each with a closed sender kind.
 // The owner's held messages and a member's unread output cross only as marks into the member's own messages record.
 // No key, secret, nonce, token or owner's-list entry is ever in it.
 //
@@ -35,7 +35,8 @@ export type CarriedHeld =
   | { kind: 'owner'; entry: number; digest: string; urgent?: true }
 /** Where a member's unread output begins in its messages record, and the SHA-256 of that output. */
 export type UnreadMark = { entry: number; offset: number; digest: string; isCut: boolean }
-export type CarriedMember = { id: string; lead: string; held: CarriedHeld[]; unread?: UnreadMark }
+/** `paused`: its lead had paused it, so it resumes paused (brigade-service C22). */
+export type CarriedMember = { id: string; lead: string; held: CarriedHeld[]; unread?: UnreadMark; paused?: true }
 export type HandOver = { shape: typeof HAND_OVER_SHAPE; at: number; oracle?: string; members: CarriedMember[]; leads: CarriedLead[] }
 
 /** Why a file could not be used, in a fixed word, with its shape number when it gave one. Never any of its text. */
@@ -63,6 +64,7 @@ const isMember = shape({
   lead: v => typeof v === 'string' && v !== '' && v.length <= MAX_KEY,
   held: few(isHeld),
   'unread?': shape({ entry: positive, offset: count, digest, isCut: v => typeof v === 'boolean' }),
+  'paused?': v => v === true,
 })
 const isHandOver = shape({ shape: v => v === HAND_OVER_SHAPE, at: count, 'oracle?': id, members: few(isMember), leads: few(isLead) })
 

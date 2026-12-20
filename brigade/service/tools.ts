@@ -616,13 +616,15 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   if (oracle === 'self') return { refused: REFUSALS.oracle }
   if (!restart.waits && !restart.otherBuild) return { text: RESTART_SAYS.none(version) }
   const ending = members.holding()
-  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open(), oracle === 'other')
+  // Toward a copy of this version or newer the next service takes the hand-over file (GRIM-559 D4); toward an older one, today's list alone.
+  const handsOver = restart.newer === undefined || !isNewer(version, restart.newer)
+  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open(), oracle === 'other', handsOver)
   // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
   if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
   const wasWaiting = restart.waits
   // The next service resumes the members this one ends now (brigade-service C98).
   // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
-  members.forRestart(restart.newer === undefined || !isNewer(version, restart.newer))
+  members.forRestart(handsOver)
   restart.now()
   return { text: wasWaiting ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }
 }

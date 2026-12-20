@@ -45,7 +45,8 @@ when the copy that starts next is this one's version or newer, and today's
 `resume.json` alone toward an older copy. The hand-over file carries the members
 it can resume, by id, with the lead key each is filed under; the registered
 oracle; each lead's waiting messages from members and leads, with the numbers
-they had; and the messages held for each member. The owner's held messages and
+they had; the messages held for each member; and whether its lead had paused
+it. The owner's held messages and
 a member's unread output go only as marks into the member's own messages
 record: an entry's number and a SHA-256. The next service takes the file by
 rename before any member resumes, reads it once as outside input and deletes
@@ -55,7 +56,7 @@ message only when the record still holds it undelivered, registers the oracle
 only past `join_as_lead`'s checks, and gives nothing to a lead or member that is
 not there. A file over 10 minutes old, of a shape it does not know, or failing
 its shape is deleted unused: the log gets a fixed word and the shape number,
-and the next lead that calls a fixed sentence. With no hand-over file, a
+and the next lead that calls is told in a fixed sentence. With no hand-over file, a
 `resume.json` of today's shape is read as before. The members' own sessions are
 then opened again one at a time. What an agent replays of an opened session is
 dropped, because it is not news. A resume that fails puts the member's record

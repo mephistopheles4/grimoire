@@ -492,16 +492,16 @@ test('GRIM-300: a lead whose copy is another build of the running version restar
   assert.equal((await lead.open()).result.instructions, undefined, 'another build alone restarts nothing by itself');
   assert.doesNotMatch(await restart(lead), /oracle/);
   await same.ask('tools/call', { name: 'join_as_lead', arguments: { oracle: 'on' } });
-  // brigade-service C115: both answers say that the oracle is lost.
-  const lost = /The registered oracle is lost/;
-  assert.match(await restart(lead), lost);
+  // brigade-service C115: another build of the same version takes the hand-over file, so both answers say the oracle stays (GRIM-562).
+  const stays = /The registered oracle stays registered in the new service\./;
+  assert.match(await restart(lead), stays);
   assert.match(await restart(lead), /^The Brigade service is version 0\.0\.2, and this chat's copy of the plugin is another build of that version\. Nothing restarts until you call restart again with confirm yes\. It ends no member\./);
   assert.ok(await serves(at), 'nothing restarts without confirm');
   assert.ok(!older.told.includes('bye'), 'nobody is told that it ends');
 
   const confirmed = await restart(lead, { confirm: 'yes' });
   assert.match(confirmed, /^The Brigade service restarts now from this chat's copy, or from a newer one that is installed\. It ends no member\./);
-  assert.match(confirmed, lost);
+  assert.match(confirmed, stays);
   assert.equal(await old.done, 'restart');
   await waitFor('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
   assert.ok([...older.controls, ...odd.controls].every(said => said.start === undefined), 'only the lead that confirmed starts the next service');

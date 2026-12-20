@@ -591,7 +591,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   let isClosing = false
   /** What a confirmed restart ends, and whether the copy that starts next reads the hand-over file (GRIM-559 D4). */
   let restarting: { ending: Member[]; readsHandOver: boolean } | undefined
-  /** The fixed line for the next lead that calls, when the hand-over file an earlier service left could not be used (brigade-service C5). */
+  /** The fixed line for the next lead that calls, when the hand-over file an earlier service left could not be used (brigade-service C125). */
   let handOverNote: string | undefined
 
   function add(record: DispatchRecord): Member {
@@ -865,8 +865,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   async function close(): Promise<void> {
     isClosing = true
-    // Ending a member empties what it holds, so that is kept first; its output is taken once its program has ended (GRIM-559 S5).
-    const heldOf = new Map(restarting?.ending.map(member => [member, [...member.held]]))
+    // Ending a member empties what it holds and unpauses it, so both are kept first; its output is taken once its program has ended (GRIM-559 S5).
+    const heldOf = new Map(restarting?.ending.map(member => [member, { held: [...member.held], isPaused: member.paused === true }]))
     for (const adapter of new Set(harnesses.values())) adapter.close?.()
     clearInterval(beats)
     clearInterval(looks)
@@ -2585,7 +2585,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // --- the hand-over file (GRIM-559 D4) ---
 
   /** Writes what the next service takes on, once every member's program has ended: the hand-over file toward a copy that reads it, else today's list alone. */
-  function handOver(ending: Member[], readsHandOver: boolean, heldOf: ReadonlyMap<Member, Held[]>): void {
+  function handOver(ending: Member[], readsHandOver: boolean, heldOf: ReadonlyMap<Member, { held: Held[]; isPaused: boolean }>): void {
     if (!readsHandOver) {
       if (ending.length > 0) files.saveResumes(ending.map(({ record }) => ({ id: record.id, session: record.session as string })))
       return
@@ -2594,15 +2594,18 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       shape: HAND_OVER_SHAPE,
       at: Date.now(),
       ...(oracle ? { oracle: oracle.id } : {}),
-      members: ending.map(member => carriedMember(member, heldOf.get(member) ?? [])),
+      members: ending.map(member => carriedMember(member, heldOf.get(member) ?? { held: [], isPaused: false })),
       leads: carriedLeads(),
     }
-    if (!writeHandOver(folder, given)) files.noted({ what: 'hand-over', end: 'unwritten' })
+    if (writeHandOver(folder, given)) return
+    // The members come back all the same, from today's list (GRIM-559 C12): only what waited for them is lost.
+    files.noted({ what: 'hand-over', end: 'unwritten' })
+    if (ending.length > 0) files.saveResumes(ending.map(({ record }) => ({ id: record.id, session: record.session as string })))
   }
 
-  function carriedMember(member: Member, held: Held[]): CarriedMember {
+  function carriedMember(member: Member, { held, isPaused }: { held: Held[]; isPaused: boolean }): CarriedMember {
     const unread = unreadMark(member)
-    return { id: member.record.id, lead: member.record.lead, held: held.flatMap(carriedHeld), ...(unread ? { unread } : {}) }
+    return { id: member.record.id, lead: member.record.lead, held: held.flatMap(carriedHeld), ...(unread ? { unread } : {}), ...(isPaused ? { paused: true as const } : {}) }
   }
 
   /** A message held for a member, by its sender's kind. The owner's goes as a mark into the member's messages record, never as text. A service notice is not carried. */
@@ -2660,7 +2663,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   /**
-   * Takes what the service before this one handed over, as outside input (GRIM-559 D4, brigade-service C15): every first
+   * Takes what the service before this one handed over, as outside input (GRIM-559 D4, brigade-service C127): every first
    * line is rebuilt from its sender's kind, every text is quoted as a send's is, the owner's messages come only from the
    * member's own record, the oracle only past join_as_lead's checks, and nothing goes to a lead or member that is not there.
    * Answers the members to resume.
@@ -2682,6 +2685,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   function takeOnMember(member: Member, carried: CarriedMember): void {
+    // A member its lead paused takes nothing until the lead's next send, after the restart as before it (brigade-service C22).
+    if (carried.paused) member.paused = true
     let kept: Kept | undefined
     try {
       kept = files.messages(member.record.id)
@@ -2753,7 +2758,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   /**
    * The members a confirmed restart of the service before this one ended, resumed one at a time: from the hand-over file
-   * when there is one, else from a list of today's shape (brigade-service C12).
+   * when there is one, else from a list of today's shape (brigade-service C126).
    */
   async function resumeAfterRestart(): Promise<void> {
     const taken = handedOver
@@ -2765,7 +2770,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         return member && member.record.state === 'stopped' && member.record.session === session ? [member] : []
       })
     } else if ('unusable' in taken) {
-      // A fixed word and the shape number: never the file's text (brigade-service C5).
+      // A fixed word and the shape number: never the file's text (brigade-service C125).
       files.noted({ what: 'hand-over', end: taken.unusable, ...(taken.shape !== undefined ? { shape: taken.shape } : {}) })
       handOverNote = RESUME_SAYS.handOverUnusable
       resuming = []

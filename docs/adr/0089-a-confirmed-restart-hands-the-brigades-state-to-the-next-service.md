@@ -20,7 +20,9 @@ before any member resumes.
   by id alone, each with the lead key it is filed under; the registered oracle's
   lead id; each lead's waiting messages from members and leads, the oracle's as
   a lead's, with the number each had; the messages held for each member from its
-  lead, another lead or a peer; and, from GRIM-558, two whole numbers per lead.
+  lead, another lead or a peer; whether its lead had paused it (the lead's
+  decision 613); and, from GRIM-558, two whole numbers per lead: how many
+  messages its inbox refused and how many oracle notes it dropped.
   The owner's held messages and a member's unread output cross as marks into
   the member's own messages record: an entry's number and a SHA-256, never the
   text. No key, secret, nonce or token, and no owner's-list entry.
@@ -29,7 +31,8 @@ before any member resumes.
   the service ends by itself or crashes.
 - **Read as outside input.** The next service takes the file by rename, reads it
   once and deletes it. Its shape is strict and capped. Every first line is
-  rebuilt from the sender's kind, which can only be a member, a lead or a peer,
+  rebuilt from the sender's kind: for a lead's inbox a member or a lead, and for
+  a member's held messages its lead, another lead or a peer,
   and every text is quoted as a send's is. An owner's message is taken only when
   the member's record still holds that entry undelivered, by number and digest.
   The oracle is registered again only past `join_as_lead`'s own checks. A
@@ -45,7 +48,8 @@ before any member resumes.
 **What it costs.**
 
 - Lead inbox text and peer messages are on disk for up to 10 minutes between two
-  services, in the folder the threat model already holds an open issue on.
+  services, in the folder the [threat model](../security/threat-model.md#open-issues)
+  already holds an open issue on.
 - A planted or edited file can put a lead's or a peer's words in an inbox. It
   cannot speak as the owner or the service.
 - A resume can still fail; the member is then listed as GRIM-559's C7 says.
