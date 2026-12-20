@@ -397,7 +397,7 @@ test('with every field at its maximum, the lead\'s name included, the prompt sta
 
 test('GRIM-464: the prompt includes teamwork guidance for the project\'s tracker and peer coordination without naming Linear', () => {
   const p = S.startPrompt(ok(check(GOOD)));
-  for (const phrase of ["the project's tracker", 'durable shared state', 'tap on the shoulder', 'status', '2 round-trips', "the owner's words first"]) {
+  for (const phrase of ["the project's tracker", 'durable shared state', 'tap on the shoulder', 'status', '2 round-trips', "Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion."]) {
     assert.ok(p.includes(phrase), phrase);
   }
   assert.doesNotMatch(p, /linear/i);
