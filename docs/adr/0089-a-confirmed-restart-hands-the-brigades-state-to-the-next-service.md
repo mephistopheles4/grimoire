@@ -1,0 +1,65 @@
+# A confirmed restart hands the brigade's state to the next service
+
+Proposed in GRIM-559 (decision D4) and built in GRIM-562; in force when its code
+merges. It amends [ADR 0040](0040-any-session-sends-to-any-live-member.md)'s
+"no inbox in a file", [ADR 0052](0052-brigade-lines-reach-the-leads-chat-by-incantations-path.md)'s "a restart
+drops it", and [ADR 0085](0085-the-service-wakes-one-registered-oracle.md)'s
+"the registration is in memory alone". The owner has yet to rule on it (GRIM-559
+spec, S10 item 2); a correction sends GRIM-562 back to Design.
+
+**The need.** On 2026-12-20 a confirmed restart lost every lead's inbox, the
+messages held for members, what seven members wrote that no lead had read, and
+the oracle's registration. A restart now comes with each Brigade update, so
+these losses would come with each update too.
+
+**Decision.** Once a confirmed restart has ended every member's program, the
+service writes `hand-over.json` in its own folder, and the next service takes it
+before any member resumes.
+
+- **What it holds, and nothing else:** a shape number; the members to resume,
+  by id alone, each with the lead key it is filed under; the registered oracle's
+  lead id; each lead's waiting messages from members and leads, the oracle's as
+  a lead's, with the number each had; the messages held for each member from its
+  lead, another lead or a peer; whether its lead had paused it (the lead's
+  decision 613); and, from GRIM-558, two whole numbers per lead: how many
+  messages its inbox refused and how many oracle notes it dropped.
+  The owner's held messages and a member's unread output cross as marks into
+  the member's own messages record: an entry's number and a SHA-256, never the
+  text. No key, secret, nonce or token, and no owner's-list entry.
+- **Only toward a copy that reads it.** When the next copy is older than this
+  one, the service writes today's `resume.json` alone. No file is written when
+  the service ends by itself or crashes.
+- **Read as outside input.** The next service takes the file by rename, reads it
+  once and deletes it. Its shape is strict and capped. Every first line is
+  rebuilt from the sender's kind: for a lead's inbox a member or a lead, and for
+  a member's held messages its lead, another lead or a peer,
+  and every text is quoted as a send's is. An owner's message is taken only when
+  the member's record still holds that entry undelivered, by number and digest.
+  The oracle is registered again only past `join_as_lead`'s own checks. A
+  message goes only to a lead whose record exists, and a member is resumed only
+  under the lead its own record names.
+- **When it cannot be used:** a file over 10 minutes old, of a shape the reader
+  does not know, or failing its shape, is deleted. The log gets a fixed word and
+  the shape number, never the file's text, and the next lead that calls is told
+  in a fixed sentence.
+- **The first upgrade.** A service that finds no hand-over file but a
+  `resume.json` of today's shape resumes from it, as before.
+
+**What it costs.**
+
+- Lead inbox text and peer messages are on disk for up to 10 minutes between two
+  services, in the folder the [threat model](../security/threat-model.md#open-issues)
+  already holds an open issue on.
+- A planted or edited file can put a lead's or a peer's words in an inbox. It
+  cannot speak as the owner or the service.
+- A resume can still fail. The member then stays stopped, `status` lists it,
+  and its lead is told once that it was not resumed. A carried member this
+  service cannot resume at all is named to its lead once, with what it lost.
+
+**What was not chosen:**
+
+- **Keeping everything in memory, as before.** Each update would lose it.
+- **Writing the owner's words and unread output as text.** A second copy of
+  them, unsigned, and with no way to tell a planted one from the owner's.
+- **Keeping a file that cannot be read** for a later version. It would hold text
+  on disk with no end.

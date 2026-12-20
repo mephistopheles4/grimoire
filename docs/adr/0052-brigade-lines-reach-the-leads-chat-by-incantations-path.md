@@ -27,3 +27,5 @@ deliverer's word that the chat took it is lost, and its number tells the lead so
 **Alternatives.** Leaving member text as data the lead asks for kept the lead
 polling. A deliverer of Brigade's own in each app would duplicate
 Incantation's, against the owner's words to use the same mechanism.
+
+Amended by [ADR 0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md): a confirmed restart hands lead inboxes, held messages and the oracle's registration to the next service in a file it deletes once read.
