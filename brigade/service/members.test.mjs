@@ -19,7 +19,7 @@ import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { passing, until as wait } from './wait.mjs';
-import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { COLD_PEER_NEXT, FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, REFUSAL_NEXTS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -776,16 +776,17 @@ test("brigade-service C52: the 21st message is refused, the members' messages pa
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   for (let i = 1; i <= 20; i++) await other.call('send', { member: id, message: `l${i}` });
   assert.equal(await member.call('send', { member: id, message: 'm0' }), `Refused: ${REFUSALS.leadInboxFull}.`);
-  assert.equal(entries(await texts(lead, 'status')).length, 20, "a lead's messages pass the cap");
+  assert.equal(entries(await texts(lead, 'status')).filter(([, line]) => line !== FIRST_LINES.serviceToLead).length, 20, "a lead's messages pass the cap, beside the note (GRIM-558)");
 
   for (const message of ['m1', 'm2']) assert.match(await member.call('send', { member: id, message }), /^held: in the inbox/);
   assert.deepEqual(entries(await texts(lead, 'status')).map(([, , text]) => text), ['m1', 'm2']);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   assert.equal(await member.call('send', { member: id, message: 'm3' }), INBOX_SAYS.leadCapped(id));
   await other.call('send', { member: id, message: 'l21' });
-  assert.deepEqual(entries(await texts(lead, 'status')).map(([, , text]) => text), ['l21'], 'm3 waits, and the lead goes past it');
+  // Past the cap, m3 rides the next answer beside l21 (GRIM-558, D2).
+  assert.deepEqual(entries(await texts(lead, 'status')).map(([, , text]) => text), ['m3', 'l21']);
   t.mock.timers.tick(HOUR + 10);
-  assert.deepEqual(entries(await texts(lead, 'status')).map(([, , text]) => text), ['m3']);
+  assert.deepEqual(entries(await texts(lead, 'status')), []);
   // COLD WAKE does not apply to a lead: one idle for over an hour takes a plain message.
   assert.match(await member.call('send', { member: id, message: 'Still there?' }), /^held: in the inbox/);
 });
@@ -3342,4 +3343,149 @@ test('GRIM-526: take_over tells working (steered), non-steering, and idle member
   await waitFor(() => declinedMember.sent.length === 1);
   assert.deepEqual(declinedMember.sent, [expected]);
   assert.deepEqual(declinedMember.lines, [FIRST_LINES.service]);
+});
+
+// --- GRIM-558: a lead's inbox never turns its oracle away, and the lead can read it whole ---
+
+/** A lead with `n` members and another lead, on the service's own interface. */
+async function busyLead(n, settings = {}) {
+  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, maxMembers: Math.max(n, 1), ...settings }, harnesses, changed: () => {} });
+  const lead = members.caller({ folder });
+  const other = members.caller({ folder });
+  const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)[1];
+  await members.call('status', other, {});
+  const workers = [];
+  for (let i = 0; i < n; i++) {
+    await members.call('start', lead, request({ folder, name: `w${i}` }));
+    workers.push(members.caller({ folder, member: harness.members.get(`w${i}`).id }));
+  }
+  const say = (who, message) => members.call('send', who, { member: id, message });
+  /** The texts the chat's deliverer may take now, and those it takes. */
+  const going = () => members.deliverable(lead, undefined, 50).map(({ n, text }) => ({ n, body: text.split('\n\n').at(-1) }));
+  const take = got => Promise.all(got.map(({ n }) => members.queue(lead, undefined, { config: ownConfig(), queue: { took: n } }, new AbortController().signal)));
+  /** Attaches the chat's deliverer, taking nothing. */
+  const attach = () => members.queue(lead, undefined, { config: ownConfig(), queue: { wait: true } }, AbortSignal.abort());
+  const pull = (signal = new AbortController().signal) => members.inbox(lead, undefined, signal).map(text => text.split('\n\n').at(-1));
+  const readAll = async (signal = new AbortController().signal) => ({ signal, answer: await members.call('read', lead, {}, signal) });
+  return { members, lead, other, id, workers, say, going, take, attach, pull, readAll };
+}
+
+const bodiesOf = text => [...text.matchAll(/Brigade inbox, message \d+\.[^\n]*\n\n([^\n]*)/g)].map(([, body]) => body);
+
+test('GRIM-558 C1: a lead\'s read with no member returns every entry once, capped and routine ones too, with a deliverer attached, and leaves them only once written', async () => {
+  const { members, workers, say, attach, readAll, pull } = await busyLead(1, { maxWakesPerHour: 1 });
+  await attach();
+  for (const message of ['First.', 'Second, past the cap.', 'PROGRESS: routine.']) await say(workers[0], message);
+  const { signal, answer } = await readAll();
+  assert.deepEqual(bodiesOf(answer.text), ['First.', 'Second, past the cap.', 'PROGRESS: routine.']);
+  assert.deepEqual(pull(signal), [], "the pull beside read's own answer adds nothing");
+  members.written(signal, false);
+  const again = await readAll();
+  assert.equal(bodiesOf(again.answer.text).length, 3, 'a failed write loses none');
+  members.written(again.signal, true);
+  assert.deepEqual(bodiesOf((await readAll()).answer.text), [], 'a written answer took them out');
+  assert.equal((await members.call('read', workers[0], {})).refused, REFUSALS.leadOnly);
+});
+
+test('GRIM-558 C2: past the hourly cap a member\'s message rides the next answer and wakes nobody, and the wakes of the hour stay as they were', async t => {
+  const { workers, say, going, take, attach, pull } = await busyLead(2, { maxWakesPerHour: 2 });
+  await attach();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  for (const message of ['a', 'b']) {
+    await say(workers[0], message);
+    const got = going();
+    assert.deepEqual(got.map(({ body }) => body), [message]);
+    await take(got);
+  }
+  await say(workers[1], 'c, past the cap');
+  await say(workers[0], 'd, past the cap');
+  assert.deepEqual(going(), [], 'no wake while the cap is spent');
+  assert.deepEqual(pull(), ['c, past the cap', 'd, past the cap'], 'they ride the next answer');
+  t.mock.timers.tick(15 * 60000);
+  await say(workers[1], 'e, past the cap');
+  assert.deepEqual(going(), [], 'the riders spent no wake of the hour');
+});
+
+test('GRIM-558 C3: the oracle\'s messages are never refused, wake the lead at most once a minute, and a full room drops its oldest and says how many', async t => {
+  const busy = await busyLead(0, { maxHeld: 3 });
+  const { members, other, id, going, take, attach, pull } = busy;
+  const oracle = members.caller({ folder });
+  await members.call('join_as_lead', oracle, { oracle: 'on' });
+  for (let i = 1; i <= 3; i++) await members.call('send', other, { member: id, message: `l${i}` });
+  assert.equal((await members.call('send', other, { member: id, message: 'l4' })).refused, REFUSALS.leadInboxFull);
+  await attach();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  assert.ok(!('refused' in (await members.call('send', oracle, { member: id, message: 'o1' }))));
+  const first = going().filter(({ body }) => body === 'o1');
+  assert.equal(first.length, 1, 'the first wakes the lead');
+  await take(going());
+  await members.call('send', oracle, { member: id, message: 'o2' });
+  assert.deepEqual(going().filter(({ body }) => body === 'o2'), [], 'a second within the minute rides');
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(going().filter(({ body }) => body === 'o2').length, 1, 'and wakes once the minute is over');
+  await take(going());
+  for (let i = 3; i <= 25; i++) await members.call('send', oracle, { member: id, message: `o${i}` });
+  const signal = new AbortController().signal;
+  const texts = members.inbox(busy.lead, undefined, signal);
+  const oracles = texts.filter(text => /\no\d+$/.test(text));
+  assert.equal(oracles.length, 20, 'the room holds 20');
+  assert.ok(oracles[0].includes(INBOX_SAYS.oracleDropped(3)) && oracles[0].endsWith('o6'), 'the oldest went, and the next one the lead gets says how many');
+});
+
+test('GRIM-558 C4 and C5: at three quarters of the room, and on each refusal, one note names the count, the refused senders and read, wakes at most once in 5 minutes, and the sender hears the lead was told', async t => {
+  const { members, other, id, workers, say, going, take, attach, pull } = await busyLead(1, { maxHeld: 4, maxWakesPerHour: 1 });
+  await members.call('join_as_lead', other, { name: 'next-kitchen' });
+  await attach();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  await say(workers[0], 'm1');
+  await take(going());
+  for (const m of ['m2', 'm3', 'm4']) await say(workers[0], m);
+  const first = going();
+  assert.ok(first.some(({ body }) => body === INBOX_SAYS.note(3, [])), 'the note wakes the lead the first time');
+  await take(first);
+  for (const m of ['m5', 'm6', 'm7', 'm8']) await say(workers[0], m);
+  const refused = await members.call('send', other, { member: id, message: 'l1' });
+  assert.equal(refused.refused, REFUSALS.leadInboxFull, 'the note takes no room: four riders fill it');
+  assert.match(REFUSAL_NEXTS.leadInboxFull, /lead has been told/);
+  assert.deepEqual(going(), [], 'a rewrite within 5 minutes wakes nobody');
+  t.mock.timers.tick(5 * 60000);
+  await members.call('send', other, { member: id, message: 'l2' });
+  const notes = going().filter(({ body }) => body.startsWith(INBOX_SAYS.note(4, [{ name: 'next-kitchen', count: 2 }]).slice(0, 20)));
+  assert.equal(notes.length, 1, 'one note, and it wakes after 5 minutes');
+  assert.equal(notes[0].body, INBOX_SAYS.note(4, [{ name: 'next-kitchen', count: 2 }]));
+  assert.deepEqual(pull().filter(body => body.includes('read')).length <= 1, true);
+});
+
+test('GRIM-558 C6: a lead\'s status says how many entries wait and how many sends were refused, with no message text, and the count resets once read', async () => {
+  const { members, lead, other, id, readAll } = await busyLead(0, { maxHeld: 2 });
+  for (const m of ['secret one', 'secret two', 'secret three']) await members.call('send', other, { member: id, message: m });
+  const shown = (await members.call('status', lead, {})).text;
+  assert.ok(shown.includes(INBOX_SAYS.counts(2, 1)), shown);
+  assert.ok(!shown.includes('secret'));
+  const { signal } = await readAll();
+  members.written(signal, true);
+  assert.ok(!(await members.call('status', lead, {})).text.includes('Your inbox:'), 'an empty inbox with nothing refused adds no line');
+});
+
+test('GRIM-558: a lead with a deliverer and 12 members goes through the cap, a refusal, the note and read, and loses nothing', async () => {
+  const { members, lead, workers, say, take, attach, readAll } = await busyLead(12, { maxWakesPerHour: 2 });
+  await attach();
+  const [sent, got] = [[], []];
+  for (const [i, worker] of workers.entries()) {
+    for (const round of [1, 2]) {
+      const message = `w${i} report ${round}`;
+      if (!('refused' in (await say(worker, message)))) sent.push(message);
+    }
+    // The chat takes one entry each round, as a busy lead might.
+    const one = members.deliverable(lead, undefined, 1).map(({ n, text }) => ({ n, body: text.split('\n\n').at(-1) }));
+    await take(one);
+    got.push(...one.map(({ body }) => body));
+  }
+  assert.ok(sent.length < 24, 'the room refused some');
+  const { signal, answer } = await readAll();
+  got.push(...bodiesOf(answer.text));
+  members.written(signal, true);
+  assert.deepEqual(sent.filter(message => !got.includes(message)), [], 'every message the room took reached the lead');
+  assert.ok(got.some(body => /refused because it was full, from w\d+ \(\d+\)/.test(body)), 'a note named the refused senders');
+  assert.deepEqual(bodiesOf((await readAll()).answer.text), [], 'read took everything that waited');
 });

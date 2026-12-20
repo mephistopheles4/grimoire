@@ -239,6 +239,18 @@ failed tries an entry goes to the pull. While no deliverer waits, the inbox
 rides beside the lead's next answer of any tool, except a call that carries
 `engine`, whose answer goes to code. `wait` with no member waits on the inbox.
 
+A lead's inbox never turns its oracle away, and the lead can read it whole
+(GRIM-558). `read` with no member takes every entry that waits, whatever the
+cap, the routine rule or a deliverer would do. Past the hourly cap, a member's
+message rides beside the lead's next answer and wakes it no more until a wake
+leaves the hour. The oracle's messages have a room of their own, of 20, that
+drops its oldest and says how many; they wake the lead at most once a minute.
+At three quarters of the 20, and on each refused send, the service keeps one
+note in the inbox that says how many wait, who was refused, and to call
+`read`; it wakes the lead at most once in 5 minutes. A lead's `status` gives
+the same two counts, with no message text. Each entry has a sender kind:
+member, lead, oracle, owner's copy, service or note.
+
 Only what matters wakes a lead (GRIM-403). A member's message that says only
 moving, begins `PROGRESS:`, or repeats one it sent that lead in the last hour
 is routine. A deliverer is not handed a routine message until a message that

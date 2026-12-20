@@ -29,3 +29,5 @@ polling. A deliverer of Brigade's own in each app would duplicate
 Incantation's, against the owner's words to use the same mechanism.
 
 Amended by [ADR 0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md): a confirmed restart hands lead inboxes, held messages and the oracle's registration to the next service in a file it deletes once read.
+
+Amended by [ADR 0090](0090-a-leads-inbox-lets-every-message-reach-it.md): the oracle's messages and the service's note have rooms of their own, and `read` with no member takes the whole inbox.

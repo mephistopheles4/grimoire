@@ -27,3 +27,5 @@ through the lead. An inbox in a file would outlive the service and add a store
 to protect.
 
 Amended by [ADR 0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md): a confirmed restart hands lead inboxes, held messages and the oracle's registration to the next service in a file it deletes once read.
+
+Its sentence that puts a lead's inbox under the members' hourly cap is superseded by [ADR 0090](0090-a-leads-inbox-lets-every-message-reach-it.md): past the cap, a member's message rides beside the lead's next answer.

@@ -1048,7 +1048,8 @@ test('brigade-panel C44: with no page for over a minute the pull takes over, and
   await other.call('send', { member: id, message: 'Late.' });
   const later = Date.now() + 61_000;
   t.mock.method(Date, 'now', () => later);
-  assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))), ['Late.']);
+  // The service's note of the refusal rides with it (GRIM-558).
+  assert.deepEqual(pulled(await lead.tool('status', {}, ofModel(A))).filter(text => !text.startsWith('Your inbox')), ['Late.']);
 });
 
 test('brigade-panel C43: the Codex page delivers with the code its sentence names, and a newer chat of the same lead takes the queue', async () => {
