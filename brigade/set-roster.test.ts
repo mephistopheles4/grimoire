@@ -14829,7 +14829,8 @@ for (let round = 1; round <= 3; round++) {
     await w.clock.settle()
     await press($, `wait-allow-${WAIT_ID}`)
     await w.clock.settle()
-    expect(s.presses.length).toBe(1)
+    // The press is signed under the renewed key, over the input drawn: the one the service now holds for the connection.
+    expect(s.presses).toEqual([{ id: WAIT_ID, decision: 'allow', nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(RENEWED_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\nallow`) }])
   })
 }
 
