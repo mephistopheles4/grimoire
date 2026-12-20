@@ -89,16 +89,43 @@ async function endService(at, what) {
   await waitFor(what, async () => !(await answers(at)));
 }
 
-/** The pid of the service process of that folder, as the system lists it. */
-function pidOf({ folder }) {
+/** The system's lines of its node and, on Windows, PowerShell processes: each a pid and a command line. */
+function processLines() {
   const [file, ...args] = WINDOWS
-    ? [POWERSHELL, '-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { '' + $_.ProcessId + ' ' + $_.CommandLine }"]
+    ? [POWERSHELL, '-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='node.exe' or Name='powershell.exe'\" | ForEach-Object { '' + $_.ProcessId + ' ' + $_.CommandLine }"]
     : ['ps', '-A', '-ww', '-o', 'pid=,args='];
   const { stdout } = spawnSync(file, args, { encoding: 'utf8', timeout: HANG_MS, maxBuffer: 1e8, windowsHide: true });
-  const [found, ...more] = stdout.split(/\r?\n/).filter(line => /main\.ts"?\s+"?service\b/.test(line) && line.includes(folder));
-  assert.ok(found && more.length === 0, `one service runs for ${folder}: ${[found, ...more].join('; ')}`);
+  return stdout.split(/\r?\n/);
+}
+
+/** The lines of the Brigade processes of that folder, by their role: each launcher and each service. */
+function processesOf({ folder }, roles = 'service', lines = processLines()) {
+  const role = new RegExp(`main\\.ts"?\\s+"?(?:${roles})\\b`);
+  return lines.filter(line => role.test(line) && line.includes(folder));
+}
+
+/** The pid of the service process of that folder, as the system lists it. */
+function pidOf(at) {
+  const [found, ...more] = processesOf(at);
+  assert.ok(found && more.length === 0, `one service runs for ${at.folder}: ${[found, ...more].join('; ')}`);
   return Number(found.trim().split(/\s+/)[0]);
 }
+
+/** A line of the script that has Windows start a service apart (./start-apart.ts). Its PowerShell's command line holds it, and no folder. */
+const STARTS_APART = SCRIPT.split('\n').find(line => line.includes('Win32_ProcessStartup'));
+
+/**
+ * Waits until the launches that raced for that folder's pipe have settled: one service runs, and no launcher or other
+ * service is left. A service still starting takes the pipe the moment the one there ends, so a restart sent before then
+ * can end one service and leave the next one serving (GRIM-557). On Windows a launcher hands the start to PowerShell
+ * and may end before the service exists, and that PowerShell names no folder, so any start still in PowerShell is a
+ * launch that has not settled.
+ */
+const settled = (at, what) =>
+  waitFor(what, () => {
+    const lines = processLines();
+    return processesOf(at, 'service|launch', lines).length === 1 && !lines.some(line => line.includes(STARTS_APART));
+  });
 
 // A shim in a process of its own, as a harness runs one, and off Windows in a
 // process group of its own, so that a test can kill the group.
@@ -239,6 +266,8 @@ test('claim 2: every installed copy starts and shares one service, and each test
   assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'codex', 'desktop'], ['checkout'], ['worktree']]);
 
   // As Codex starts it, with no service running: by its registration, in the plugin's folder, with a short environment.
+  // Each copy launched a service, so the ones that lost the race end first (GRIM-557).
+  await settled(owners[0], 'one service runs for the shared folder, and no other is starting');
   await endService(owners[0], 'the shared service has ended');
   const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
   assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);

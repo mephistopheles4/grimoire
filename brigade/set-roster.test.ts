@@ -14447,6 +14447,43 @@ test("a member idle with no report since the lead's message hands the lead one n
   expect(quietNotes(seen).length).toBe(1)
 })
 
+// The sitting note (GRIM-556): the rules are held in tests/brigade-sitting.test.mjs.
+const SITTING = /^Brigade \(plugin note\): .* sat idle 20 minutes/
+const sittingNotes = (seen: any[]) => seen.filter(e => SITTING.test(String(e.text)))
+
+test('GRIM-556 C126: a member that reported and then sat idle 20 minutes hands the lead one waking note, once in the spell', async ($, on) => {
+  const { w, seen } = await quietWorld(on, $)
+  await sendTo($, { to: 'build-q', message: 'go on' })
+  await $.session.receive({ origin: { kind: 'peer' }, text: reportFrom(Q_HOST, 'someone') })
+  // The member works a while after the send, then goes idle.
+  await w.clock.advance(10000)
+  goIdle(w)
+  await w.clock.advance(19 * 60000)
+  expect(sittingNotes(seen)).toEqual([])
+  await w.clock.advance(70000)
+  expect(sittingNotes(seen).map(e => e.text)).toEqual([
+    'Brigade (plugin note): build-q has sat idle 20 minutes since its last turn. Give it its next item, or stop it, as head-chef\'s "Sending and idle notices" says.',
+  ])
+  expect(quietNotes(seen)).toEqual([])
+  await w.clock.advance(40 * 60000)
+  expect(sittingNotes(seen).length).toBe(1)
+})
+
+test('GRIM-556 C126: a member the quiet note named at 2 minutes still gets the sitting note at 20, once (lead decision 606)', async ($, on) => {
+  const { w, seen } = await quietWorld(on, $)
+  await sendTo($, { to: 'build-q', message: 'go on' })
+  await w.clock.advance(10000)
+  goIdle(w)
+  await w.clock.advance(5 * 60000)
+  expect(quietNotes(seen).length).toBe(1)
+  expect(sittingNotes(seen)).toEqual([])
+  await w.clock.advance(16 * 60000)
+  expect(sittingNotes(seen).length).toBe(1)
+  await w.clock.advance(40 * 60000)
+  expect(quietNotes(seen).length).toBe(1)
+  expect(sittingNotes(seen).length).toBe(1)
+})
+
 test("a peer's report after the lead's message stops the note, and a subagent's send records nothing", async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
