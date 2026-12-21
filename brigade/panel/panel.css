@@ -224,6 +224,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .chat { --gutter: var(--side); display: flex; flex: 1; flex-direction: column; }
 .chat-head { position: sticky; top: var(--head, 0px); z-index: 1; padding: 8px var(--gutter); border-bottom: 1px solid var(--line); background: var(--picked); }
 .chat-head > .row { flex-wrap: nowrap; min-height: 28px; }
+.chat-head .row > .grow { flex: 1 1 auto; min-width: min-content; } /* a long name folds before the state runs under Stop */
 .chat-head :is(h2, h3) { font-size: 14px; }
 .chat-head .icon-button:hover { background: var(--said); }
 .chat-head .icon-button:first-child { margin: 0 -4px 0 -8px; }

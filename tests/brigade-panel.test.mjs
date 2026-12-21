@@ -1901,8 +1901,9 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two
 test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 900, 1440];
-  // Its member waits on a permission, which stands last over the box.
-  const one = card('tide-tables', { member: member('tide-tables', { wrote: 'w1' }) });
+  // Its member has a long name and waits on a permission, which stands last over the box.
+  const name = 'review-followups-of-the-brigade-panel-look-568-b';
+  const one = card(name, { member: member(name, { wrote: 'w1' }) });
   const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
   const measured = measure(t, snapshot, widths, '.name', async () => {
     document.querySelector('.name').click();
@@ -1923,7 +1924,9 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
       box.value = text;
       box.dispatchEvent(new Event('input'));
     };
-    const over = [document.scrollingElement, scroller].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+    const isOver = () => [document.scrollingElement, scroller].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+    const state = document.querySelector('.chat-head .grow');
+    let over = isOver() || state.scrollWidth > state.clientWidth;
     const isLastSeen = () => document.querySelector('.chat .request').getBoundingClientRect().bottom <= document.querySelector('.chat-box').getBoundingClientRect().top;
     const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
     const opened = isLastSeen() && isBoxSeen();
@@ -1933,7 +1936,10 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const up = scroller.scrollTop - 500;
     scrollTo(up);
     write('one\ntwo\nthree\nfour\nfive');
-    return { over, opened, grown, staysUp: up > 0 && scroller.scrollTop === up && isBoxSeen() };
+    const isUp = up > 0 && scroller.scrollTop === up && isBoxSeen();
+    document.getElementById('chat-stop').click();
+    over ||= isOver();
+    return { over, opened, grown, staysUp: isUp };
   });
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, opened: true, grown: true, staysUp: true }])));
 });
