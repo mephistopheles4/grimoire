@@ -309,7 +309,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
         if (there && lead !== undefined && !there.some(one => one.lead === lead)) return { refused: PANEL_REFUSALS.lead }
         return snapshot(asker, args, {
           fallbackMode,
-          ...(there ? { leads: there } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: panelSentenceOf(codeOf(lead)), linePrefix: ownerLineOf(codeOf(lead)) }),
+          ...(there || from.lead === undefined ? { leads: there ?? [] } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: panelSentenceOf(codeOf(from.lead)), linePrefix: ownerLineOf(codeOf(from.lead)) }),
           ...(args.includeMic === true ? { mic: shownMic() } : {}),
         })
       })
