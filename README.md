@@ -6,7 +6,7 @@
 
 <p align="center"><strong>A spellbook of agent skills for AI. Cast wisely.</strong></p>
 
-<p align="center"><a href="https://grimoire.aymandiab.com">grimoire.aymandiab.com</a>: install steps, the six skills and live example pages.</p>
+<p align="center"><a href="https://grimoire.aymandiab.com">grimoire.aymandiab.com</a></p>
 
 <p align="center">
   <a href="skills/incantation"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/incantation/incantation-sigil-dark.svg"><img src="docs/brand/incantation/incantation-sigil-light.svg" width="112" alt="incantation"></picture></a>
