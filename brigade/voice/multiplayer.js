@@ -15,7 +15,7 @@ function createMultiplayer(given) {
   const isLit = () => (inFrame && !isOpen() ? isLive?.() === true : state.isOn);
 
   const LOOK_MS = 5000;
-  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the band and the replies use; here they say "in the chat".
+  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the replies use; here they say "in the chat".
   const WHY = {
     public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
     adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
@@ -178,7 +178,10 @@ function createMultiplayer(given) {
     return h('section', { key: 'joined', class: 'joined', 'aria-labelledby': 'joined-title' },
       h('h3', { id: 'joined-title' }, 'Joined', joined.length > 0 && h('span', { class: 'count' }, String(joined.length))),
       joined.length === 0
-        ? h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet. Each person who joins shows here with their name.')
+        ? [
+          h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet. Each person who joins shows here with their name.'),
+          h('p', { key: 'firewall', class: 'small soft' }, 'If this computer asks whether Node may accept connections, allow it. On Windows, allow Private networks only. On a Mac, this lets every Node program accept connections.'),
+        ]
         : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, host, ref }) => {
           // `(host)` holds brackets, which no name can: a look-alike name never reads as the owner (S6.8.3).
           const who = `${person}${host === true ? ' (host)' : ''}`;

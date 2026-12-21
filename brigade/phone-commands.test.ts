@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { test } from './test-kit.ts'
 import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
 import { PHONE_WHY_SAYS } from './mic-view.ts'
-import { onNote } from './phone-band.tsx'
+import { onNote } from './phone-note.tsx'
 
 // Phone access as the owner switches it at the PC (docs/spec/incantation/03-modules.md):
 // a command is typed, the mod answers it without a model turn, and the service is a script of answers.

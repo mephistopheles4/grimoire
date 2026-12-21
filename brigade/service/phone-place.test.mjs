@@ -574,7 +574,7 @@ test('M9: in the Brigade service the room opens with the certificate made in mem
     held.network = at({ ...HOME, router: '192.0.2.2' });
     answers.push(await mod({ renew: {} }));
     assert.equal(answers[2].why, 'moved');
-    assert.equal(JSON.parse(readFileSync(phoneFile(folder), 'utf8')).why, 'moved', 'the band says it too');
+    assert.deepEqual(JSON.parse(readFileSync(phoneFile(folder), 'utf8')), {}, 'still on, with no address');
     for (const word of ['en0', ROUTER, '192.0.2.2', MAC]) assert.ok(!JSON.stringify(answers).includes(word) && !textOf(folder).includes(word), 'a detail of the network got out');
   } finally {
     await close();
@@ -582,7 +582,7 @@ test('M9: in the Brigade service the room opens with the certificate made in mem
   assert.ok(!existsSync(join(folder, 'phone.on')));
 });
 
-test('M8: the end of the service takes the band and who joined with it', async () => {
+test('M8: the end of the service takes run/network and who joined with it', async () => {
   const certificate = openMemoryCertificate({ depsDir: DEPS });
   const { folder, port, mod, close } = await service({ phone: { oneNetwork: true, certificate } });
   try {
@@ -597,23 +597,23 @@ test('M8: the end of the service takes the band and who joined with it', async (
   assert.deepEqual(openPhoneStore(folder).list(), []);
 });
 
-test('M8: a service\'s start clears the band that a crash left, but not while another host holds the lock; one whose switch is off leaves another\'s band', async () => {
+test('M8: a service\'s start clears the run/network that a crash left, but not while another host holds the lock; one whose switch is off leaves another\'s file', async () => {
   const folder = folderNow();
   mkdirSync(dirname(phoneFile(folder)), { recursive: true });
-  const band = JSON.stringify({ why: 'port', joined: [] });
-  writeFileSync(phoneFile(folder), band);
+  const left = JSON.stringify({});
+  writeFileSync(phoneFile(folder), left);
   const first = await service({ folder, phone: { oneNetwork: true } });
   try {
     assert.equal(existsSync(phoneFile(folder)), false);
-    writeFileSync(phoneFile(folder), band);
+    writeFileSync(phoneFile(folder), left);
   } finally {
     await first.close();
   }
-  assert.equal(readFileSync(phoneFile(folder), 'utf8'), band, 'it wrote none, so it deletes none');
+  assert.equal(readFileSync(phoneFile(folder), 'utf8'), left, 'it wrote none, so it deletes none');
   writeFileSync(join(folder, HOST_LOCK), `${process.ppid} ${'a'.repeat(24)}`);
   const second = await service({ folder, phone: { oneNetwork: true } });
   await second.close();
-  assert.equal(readFileSync(phoneFile(folder), 'utf8'), band);
+  assert.equal(readFileSync(phoneFile(folder), 'utf8'), left);
 });
 
 /** The voice server's room, with a voice that is on. */

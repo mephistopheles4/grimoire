@@ -45,7 +45,7 @@ export type Certificate = {
 /** Why nothing listens while the switch is on (S4.4, S5.5). `moved`: not on the network it was turned on for. */
 export type Why = Extract<Network, { refused: string }>['refused'] | 'moved' | 'port' | 'expired' | 'certificate' | 'renew' | 'host'
 
-/** What the band and `/incantation phones` show. Addresses go to this computer's own band alone; names also go to the note and the phones reply, which reach the model's provider (S10). */
+/** What run/network, the popup and `/incantation phones` are drawn from. None of them shows a phone's address; names also go to the note and the phones reply, which reach the model's provider (S10). */
 export type PhoneStatus = {
   isOn: boolean
   /** The room holds to the network it was turned on for: the popup and the reply say so. */
@@ -78,7 +78,7 @@ export type PhoneOptions = {
   /** Answers one call of the voice page, as for the page on this computer. */
   /** `tag` is the calling phone's own, so its view can mark it among those heard (incantation C55). */
   answerPage(body: unknown, tag?: string): Promise<object>
-  /** Hears that what the band shows has changed. */
+  /** Hears that the status has changed. */
   changed?(): void
   /** Hears of one counted event: a refusal by its reason, a connection, a disconnection. Nothing else. */
   counted?(what: string): void

@@ -317,9 +317,9 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './phone-commands.ts'
 import {
-  registerPhoneBand,
+  registerPhoneNote,
 // @ts-ignore TS5097: Node needs the extension.
-} from './phone-band.tsx'
+} from './phone-note.tsx'
 import {
   registerRelay, relayStart, relayTurnStart,
 // @ts-ignore TS5097: Node needs the extension.
@@ -4497,8 +4497,8 @@ export const register: Register = on => {
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
   registerPhoneCommands(on)
-  // Multiplayer is on, above the prompt in every chat while the switch is on.
-  registerPhoneBand(on)
+  // The one note that multiplayer is on, in the chat that holds voice.
+  registerPhoneNote(on)
 
   // What a reload takes back is the mod's own writes alone (GRIM-523): a value the engine brings back from a transcript,
   // or any other writer's, is denied. It decides at once from the origin, awaits nothing and makes no text of the value.

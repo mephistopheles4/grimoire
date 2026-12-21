@@ -211,8 +211,6 @@ declare module 'claude-code' {
       /** The session that started the voice listener and when, so that a
        *  reload goes on with it; an empty id for none. Nothing that was said. */
       voiceBound: { session: string; at: number }
-      /** run/network as last read: the phone access line, with the address, the joined names and the owner's display name (docs/spec/incantation/03-modules.md); no lead tool reads it. */
-      phoneBand: string
     }
   }
 }
