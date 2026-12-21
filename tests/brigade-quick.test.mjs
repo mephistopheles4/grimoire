@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { FILL_FAILED, SEND_FAILED, SEND_UNSAID, SENT, TITLE, pressInto, quickAction, quickDigest, quickPress, quickSurface } = await import('../brigade/quick.ts');
+const { FILL_FAILED, SEND_FAILED, SEND_WAITS, SENT, TITLE, pressInto, quickAction, quickDigest, quickPress, quickSurface } = await import('../brigade/quick.ts');
 const { slug } = await import('../brigade/view.ts');
 
 const card = (title, over = {}) => ({ title, work: 'w', settings: 's', status: 'working', since: 0, ...over });
@@ -207,7 +207,7 @@ test("claims 9 and 12: the press reads only isFilled off the fill's answer, whic
 });
 
 test('GRIM-566: with a send, a press sends the line and says so, and leaves the prompt box alone; one that fails gives the line to type', async () => {
-  for (const [isSent, said] of [[true, SENT], [false, SEND_FAILED('What does "a" need from me?')], [undefined, SEND_UNSAID]]) {
+  for (const [isSent, said] of [[true, SENT], [false, SEND_FAILED('What does "a" need from me?')], ['waiting', SEND_WAITS]]) {
     const [sent, toasts] = [[], []];
     const never = async () => assert.fail('the box is the owner\'s');
     await pressInto({ surface: 'desktop', line: async () => 'What does "a" need from me?', send: async line => (sent.push(line), isSent), read: never, fill: never, toast: text => toasts.push(text) });

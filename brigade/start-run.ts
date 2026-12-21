@@ -100,8 +100,8 @@ export type PressAct =
 
 export type Press = PressAct & { id: string }
 
-/** What came of a press. Nothing changed but when it is `done`. */
-export type PressResult = { id: string; result: 'done' | 'changed' | 'no room' | 'unwritten' | 'refused' }
+/** What came of a press. Nothing changed but when it is `done`, or `waiting`: a line for the chat that goes in once the step that runs has ended. */
+export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'refused' }
 
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link` and `isThere` are the Incantation page's. */
 export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; isPageMicOff?: true }

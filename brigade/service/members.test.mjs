@@ -2217,14 +2217,14 @@ test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches 
   const { content } = await lead.request('tools/call', { name: 'status', arguments: {} });
   assert.ok(content.some(({ text }) => text.includes(`${FIRST_LINES.ownerCopy('worker', 'browser')}\n\nKeep the 36 px column.`)), JSON.stringify(content));
 
-  for (const [result, how] of [['done', 'taken'], ['refused', 'refused']]) {
+  for (const [result, how] of [['done', 'taken'], ['waiting', 'waiting'], ['refused', 'refused']]) {
     const pressed = page.call('panel_send_line', { lead: ONE, line: 'Merge PR #7 in o/r.' });
     const [{ id, ...act }] = (await listen()).presses;
     assert.deepEqual(act, { act: 'say', line: 'Merge PR #7 in o/r.' });
     const listening = listen([{ id, result }]);
     assert.deepEqual(await pressed, { data: { how } });
     // The next call takes the listener's place, so this one ends with nothing.
-    if (how === 'taken') void listening;
+    if (how !== 'refused') void listening;
   }
 });
 
@@ -2670,24 +2670,29 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
   t.mock.timers.tick(10000);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   const unheard = press('panel_set_autonomy', { level: 1 });
-  while (web.service.web.answering() === 0) await new Promise(setImmediate);
+  const line = press('panel_send_line', { line: 'Merge PR #7 in o/r.' });
+  while (web.service.web.answering() < 2) await new Promise(setImmediate);
   t.mock.timers.tick(4999);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   t.mock.timers.tick(1);
   assert.deepEqual(await unheard, { refused: `${SEAT_REFUSALS.unheard}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` });
+  assert.deepEqual(await line, { data: { how: 'unheard' } });
   const later = mod.listen();
   await mod.lead.call('status');
   t.mock.timers.tick(10000);
   assert.deepEqual(await later, { presses: [] });
 
   const unsure = press('panel_set_autonomy', { level: 1 });
+  const silent = press('panel_send_line', { line: 'Merge PR #7 in o/r.' });
+  while (web.service.web.answering() < 2) await new Promise(setImmediate);
   const { presses } = await mod.listen();
-  assert.equal(presses.length, 1);
+  assert.equal(presses.length, 2);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   t.mock.timers.tick(14999);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   t.mock.timers.tick(1);
   assert.deepEqual(await unsure, {});
+  assert.deepEqual(await silent, { data: { how: 'silent' } });
 });
 
 test('a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 120_000 }, async t => {

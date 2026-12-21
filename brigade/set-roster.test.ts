@@ -12434,7 +12434,9 @@ test('a level and a goal from the browser are set and logged as a press, also wi
 })
 
 test("GRIM-566: a line pressed on the page goes into the chat as the owner's words, once, and the mod says whether the engine took it", async ($, on) => {
-  const seen = submits(on, e => (e.text === 'No.' ? { drop: 'no' } : { text: e.text }))
+  let letIn = () => {}
+  const held = new Promise<void>(done => (letIn = done))
+  const seen = submits(on, e => (e.text === 'No.' ? { drop: 'no' } : e.text === 'Held.' ? held.then(() => ({ text: e.text })) : { text: e.text }))
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
@@ -12442,6 +12444,30 @@ test("GRIM-566: a line pressed on the page goes into the chat as the owner's wor
   const say = (n: number, line: string) => ({ id: `${n}`.repeat(31) + 'b', act: 'say', line })
   expect(await browserPress(w, s, say(1, 'Merge PR #7 in o/r.'), say(1, 'Merge PR #7 in o/r.'), say(2, 'No.'))).toEqual(['done', 'refused'])
   expect(seen.slice(before).map((e: any) => [e.text, e.origin?.asUser, e.wait])).toEqual([['Merge PR #7 in o/r.', true, false], ['No.', true, false]])
+  // The tool call that runs holds this one past the 5 s, and it still goes in.
+  expect(await browserPress(w, s, say(3, 'Held.'))).toEqual([])
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(s.results).toEqual([{ id: say(3, '').id, result: 'waiting' }])
+  letIn()
+  await w.clock.settle()
+  expect(seen.at(-1).text).toBe('Held.')
+})
+
+test('GRIM-566: a line pressed for the session before a clear does not go into the one after', async ($, on) => {
+  const seen = submits(on)
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  const before = seen.length
+  // The clear comes after the mod fetched the press and before it is done.
+  const { service } = w
+  w.service = (_$, e) => {
+    if (s.presses.length > 0) w.sid = SID.replace('1111', '9999')
+    return service(_$, e)
+  }
+  expect(await browserPress(w, s, { id: 'c'.repeat(32), act: 'say', line: 'Merge PR #7 in o/r.' })).toEqual(['refused'])
+  expect(seen.length).toBe(before)
 })
 
 test('an act that the mod does not know is refused', async ($, on) => {
@@ -13317,7 +13343,7 @@ for (const [name, box] of [['a draft', { draft: SECRET }], ['a one-character dra
   })
 }
 
-test("GRIM-566: a press of Ask lead sends its line to the chat as the owner's words, also while a turn runs, and leaves a draft alone", async ($, on) => {
+test("GRIM-566: a press of Ask lead sends its line to the chat as the owner's words, and leaves a draft alone", async ($, on) => {
   const { w, seen } = await quickPane(on, $, { draft: SECRET })
   const { m } = await quickMount($, 'desktop')
   await pressQuickItem(m, 0)
@@ -13381,6 +13407,12 @@ test('#223 claim 7: a press of Ask lead whose card has since changed fills and s
   expect(seen.fills).toEqual([])
   expect(seen.submits).toEqual([])
   expect(w.toasts).toEqual([QUICK_CHANGED])
+  await openQuickMenu(m, 1)
+  const again = await call($, { cards: [card('alpha', { status: 'working' }), card(QUICK_ROSTER.cards[1].title, { status: 'working' }), QUICK_ROSTER.cards[2]], todos: [] })
+  expect(again.ok).toBe(true)
+  await $.ui.press({ plugin: 'grimoire', requestId: 'brigade', key: QUICK_KEYS[1], surface: 'desktop' })
+  expect(seen.fills).toEqual([])
+  expect(w.toasts).toEqual([QUICK_CHANGED, 'The card changed. Nothing was put in the prompt box.'])
 })
 
 // Claim 12's fill half (the text a fill answers with, which carries the owner's draft, goes nowhere) has no

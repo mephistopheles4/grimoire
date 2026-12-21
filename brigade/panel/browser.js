@@ -5,7 +5,8 @@
 //   app                         is not there, as no app is around the page.
 //   open                        is not there, as the page's own links open by themselves.
 //   send(text, late, lead)      goes through the service, as no app is around the page. It answers 'unheard'
-//                               too, when nothing beside the lead's chat took the message.
+//                               too, when nothing beside the lead's chat took the message, and 'waiting'
+//                               when it goes in once the lead's step has ended.
 //   call(tool, inputs, isPoll)  answers { hasEnded: true } too, when the page is signed in no more.
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.

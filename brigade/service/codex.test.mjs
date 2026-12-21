@@ -540,6 +540,11 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   const code = /\[brigade ([a-z0-9]+)\]/.exec(sentence)[1];
   assert.equal(linePrefix, ownerLineOf(code));
   assert.ok(sentence.includes(`"${linePrefix.slice(linePrefix.indexOf('] ') + 2, linePrefix.indexOf(','))}" is my own message`), sentence);
+  // The code speaks as the owner, so another chat has its own.
+  const second = await app();
+  await second.call('read_autonomy', {}, ofChat(B));
+  assert.notEqual((await second.press('panel_snapshot', {}, ofPage(B))).structuredContent.linePrefix, linePrefix);
+  assert.equal((await lead.press('panel_snapshot')).structuredContent.linePrefix, linePrefix);
   // An Antigravity lead's page lists the Codex chat, as Codex itself opens no browser.
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });

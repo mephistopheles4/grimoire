@@ -1942,15 +1942,17 @@ async function linearSlugNow($: EngineInterface): Promise<string | undefined> {
 }
 
 const SAY_MS = 5000
-/** Puts a line the owner pressed into this chat as their own words, also while a turn runs. Answers undefined when the engine has not said in time whether it took it. */
-async function sayAsOwner($: EngineInterface, text: string): Promise<boolean | undefined> {
-  // `wait: false` enters the turn that runs. An engine from before it waits for idle, and past SAY_MS counts as unsaid.
+/** Puts a line the owner pressed for the session `id` into its chat as their own words, also while a turn runs. The engine
+ *  answers when the line is in, which is after the tool call that runs, so past SAY_MS it is `waiting`: it still goes in. */
+async function sayAsOwner($: EngineInterface, id: string, text: string): Promise<boolean | 'waiting'> {
+  // `wait: false` enters the turn that runs. An engine from before it waits for idle.
   const prompt = { text, asUser: true as const, wait: false }
-  const said = serial(() => $.prompt.submit(prompt)).then(
+  // A clear or a resume can come before its turn does: what was pressed was meant for the session before.
+  const said = serial(async () => ((await $.session.id()) === id ? $.prompt.submit(prompt) : { drop: 'another session' })).then(
     answer => (answer as { drop?: unknown } | undefined)?.drop === undefined,
     () => false,
   )
-  return Promise.race([said, $.clock.sleep(SAY_MS).then(() => undefined)])
+  return Promise.race([said, $.clock.sleep(SAY_MS).then(() => 'waiting' as const)])
 }
 
 // A card's quick action on Desktop (issue 223). Ask lead sends its line at once, as
@@ -1967,9 +1969,10 @@ const quickOf = (moves: Moves) => (c: unknown) => {
   return quickActionOf(c, first, isMerge ? cardPrs(c).flatMap((p, k) => (p.repo === undefined ? (first(p, k)?.repo ?? []) : []))[0] : undefined, moves)
 }
 async function pressQuick($: EngineInterface, surface: unknown, cards: readonly Card[], place: number, slugged: string | undefined, action: string | undefined, digest: string | undefined) {
+  const id = await $.session.id()
   await pressInto({
     surface,
-    ...(action === 'ask' ? { send: async (line: string) => sayAsOwner($, line) } : {}),
+    ...(action === 'ask' ? { send: async (line: string) => sayAsOwner($, id, line) } : {}),
     line: async () => quickPress(cards, place, slugged ?? '', action ?? '', digest, quickOf(await movesOf($))),
     read: async () => $.prompt.read(),
     fill: async given => $.prompt.fill(given),
@@ -3883,14 +3886,15 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
       browserSeat = undefined
       return
     }
+    // The session these were pressed for: a clear can come before they are done.
+    const { sid } = seat
     const next: PressResult[] = []
     for (const press of answer.presses) {
       const id = pressId(press)
       if (id === undefined || seat.applied.has(id)) continue
       seat.applied.add(id)
-      const result = await applyPress($, checkPress(press)).catch(() => 'unwritten' as const)
-      // With no result the service says that nobody knows what came of the press.
-      if (result !== undefined) next.push({ id, result })
+      const result = await applyPress($, sid, checkPress(press)).catch(() => 'unwritten' as const)
+      next.push({ id, result })
     }
     // The page has the state that a press left before it has the press's end.
     if (next.length > 0) await reportLead($)
@@ -3903,11 +3907,11 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
 
 // What one press does: the whole list, each by the path of the same press in the pane. A goal goes
 // the way of the mode command's, with the press's own entry in the log.
-async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result'] | undefined> {
+async function applyPress($: EngineInterface, sid: string, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
   if (press.act === 'say') {
-    const isIn = await sayAsOwner($, press.line)
-    return isIn === undefined ? undefined : isIn ? 'done' : 'refused'
+    const isIn = await sayAsOwner($, sid, press.line)
+    return isIn === 'waiting' ? 'waiting' : isIn ? 'done' : 'refused'
   }
   if (press.act === 'level') {
     const { level, goal } = press

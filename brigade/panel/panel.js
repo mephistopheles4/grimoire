@@ -520,6 +520,9 @@
     if (sent === 'taken') {
       ui.question = undefined;
       note(`card ${asked.uid}`, 'Sent to the lead.');
+    } else if (sent === 'waiting') {
+      ui.question = undefined;
+      note(`card ${asked.uid}`, 'The lead is in the middle of a step. This goes into its chat when the step ends, so do not send it again.');
     } else {
       asked.failed = sent;
       speak(CANNOT_SEND[sent]);
@@ -563,7 +566,7 @@
     const sent = canSend() ? await say(levelLine(level), of) : 'never';
     if (mine !== notice) return; // The level fell again, and that notice decides, or it is back where it was.
     notice = undefined;
-    if (sent === 'taken') untold.delete(of);
+    if (sent === 'taken' || sent === 'waiting') untold.delete(of);
     else {
       untold.set(of, mine.before);
       speak(`The level is ${LEVEL_NAMES[level]}, but the lead was not told.`);
@@ -1094,7 +1097,8 @@
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's.
-            member && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
+            // It slides into Ask lead's place, where the second half of a double click would press it.
+            member && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, firm: true, look: 'button main', 'aria-label': `Chat with ${title}` }),
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place) }),
             canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place) }),
             canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' }),

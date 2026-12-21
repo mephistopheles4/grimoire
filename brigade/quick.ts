@@ -42,7 +42,7 @@ export const CHANGED_UNSENT = 'The card changed. Nothing was sent.'
 export const DRAFT = 'The prompt box holds a draft. Send or clear it, then press again.'
 export const SENT = 'Sent to the lead.'
 export const SEND_FAILED = (line: string) => `Brigade could not send this to the lead. Type it instead: ${line}`
-export const SEND_UNSAID = 'The chat did not say whether it took this. Look there before you press again.'
+export const SEND_WAITS = 'The lead is in the middle of a step. This goes into the chat when the step ends, so do not send it again.'
 export const FILL_FAILED = (line: string) => `Brigade could not fill the prompt box. Type this instead: ${line}`
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -120,8 +120,8 @@ export function boxIsBlank(read: unknown): boolean {
 export type QuickPress = {
   surface: unknown
   line: () => Promise<string | undefined>
-  /** Puts the line in the chat as the owner's words, for an action that one press sends. Answers whether it went in, and undefined when nobody knows. */
-  send?: (line: string) => Promise<boolean | undefined>
+  /** Puts the line in the chat as the owner's words, for an action that one press sends. Answers whether it went in, and `waiting` while a step that runs holds it. */
+  send?: (line: string) => Promise<boolean | 'waiting'>
   read: () => Promise<unknown>
   fill: (given: { text: string; mode: 'append' }) => Promise<{ isFilled?: unknown } | undefined>
   toast: (text: string) => void
@@ -136,7 +136,7 @@ export async function pressInto({ surface, line: lineNow, send, read, fill, toas
   if (line === undefined) return toast(send ? CHANGED_UNSENT : CHANGED)
   if (send) {
     const isIn = await send(line).catch(() => false)
-    return toast(isIn === undefined ? SEND_UNSAID : isIn ? SENT : SEND_FAILED(line))
+    return toast(isIn === 'waiting' ? SEND_WAITS : isIn ? SENT : SEND_FAILED(line))
   }
   const isBlank = await read().then(boxIsBlank).catch(() => false)
   if (!isBlank) return toast(DRAFT)

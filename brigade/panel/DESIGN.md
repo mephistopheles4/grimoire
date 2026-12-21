@@ -325,6 +325,7 @@ Q3. **When it cannot be sent** there is no **Send it**. The line stays, with **C
 | fallback mode, or the app cannot take messages | `The panel can't send from here. Copy this into the lead's chat:` |
 | in a browser, nothing beside the lead's chat took it: its Brigade panel is closed, or in Codex the sentence was not sent | `Nothing beside the lead's chat took this, so it was not sent. Copy the line and send it there.` |
 | the app was asked and refused | `The app did not take the message. Copy the line and send it in the lead's chat.` |
+| the Claude Code lead is in the middle of a step | nothing to copy: the row says `The lead is in the middle of a step. This goes into its chat when the step ends, so do not send it again.` |
 | the app did not answer within 30 seconds | `The app did not answer. Look in the lead's chat before you send this again.` |
 
 Q4. After a press on **Send it**, both buttons are off until the app answers, as X7 says for every press. A sent line closes the question and shows `Sent to the lead.` for 10 seconds.

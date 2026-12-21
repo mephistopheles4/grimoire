@@ -172,10 +172,18 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
   }
 
-  /** What a Codex chat is told to vouch for: the lines that begin with this service's tag and code (brigade-panel C42 to C45). */
-  const code = randomMark(6)
+  /**
+   * What a Codex chat is told to vouch for: the lines that begin with this service's tag and the chat's own code
+   * (brigade-panel C42 to C45). One chat's code counts in no other, as a line under it can speak as the owner (C129).
+   */
+  const codes = new Map<string, string>()
+  function codeOf(lead: string): string {
+    const code = codes.get(lead) ?? randomMark(6)
+    codes.set(lead, code)
+    return code
+  }
   /** The tag each line the page takes into the chat begins with. In Codex it carries the code the owner's sentence names. */
-  const tagOf = (who: Caller) => (who.host === 'codex' ? `[brigade ${code}]` : '[brigade]')
+  const tagOf = (who: Caller, lead: string) => (who.host === 'codex' ? `[brigade ${codeOf(lead)}]` : '[brigade]')
 
   /**
    * The page's wait for the next line of its lead's queue (brigade-panel C44): a line the owner pressed in a browser
@@ -186,12 +194,12 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       const line = ownerLines.next(lead)
       if (line) {
         wakes?.waking(lead)
-        return { wake: { id: line.id, text: `${who.host === 'codex' ? ownerLineOf(code) : ''}${line.text}` } }
+        return { wake: { id: line.id, text: `${who.host === 'codex' ? ownerLineOf(codeOf(lead)) : ''}${line.text}` } }
       }
       const [first] = members.deliverable(who, lead, 1)
       // A line that wakes the lead lets the routine wake notes held for it go next (routine.ts; GRIM-425).
       if (first && first.routine === undefined) wakes?.waking(lead)
-      return first && { wake: { id: `m${first.n}`, text: `${tagOf(who)} ${first.text}` } }
+      return first && { wake: { id: `m${first.n}`, text: `${tagOf(who, lead)} ${first.text}` } }
     }
     const now = entry()
     if (now) return now
@@ -206,7 +214,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
             const timer = setTimeout(() => resolve({}), NEXT_MS)
             cut.signal.addEventListener('abort', () => (clearTimeout(timer), resolve({})), { once: true })
           })
-      if (got.wake) return { wake: { ...got.wake, text: got.wake.text.replace(/^\[brigade\] /, `${tagOf(who)} `) } }
+      if (got.wake) return { wake: { ...got.wake, text: got.wake.text.replace(/^\[brigade\] /, `${tagOf(who, lead)} `) } }
     } finally {
       for (const stop of stops) stop()
       signal.removeEventListener('abort', onAbort)
@@ -301,7 +309,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
         if (there && lead !== undefined && !there.some(one => one.lead === lead)) return { refused: PANEL_REFUSALS.lead }
         return snapshot(asker, args, {
           fallbackMode,
-          ...(there ? { leads: there } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: panelSentenceOf(code), linePrefix: ownerLineOf(code) }),
+          ...(there ? { leads: there } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: panelSentenceOf(codeOf(lead)), linePrefix: ownerLineOf(codeOf(lead)) }),
           ...(args.includeMic === true ? { mic: shownMic() } : {}),
         })
       })
@@ -389,13 +397,13 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     const { lead, line, ...more } = args
     if (Object.keys(more).length > 0 || !isLine(line)) return { refused: PANEL_REFUSALS.input }
     if (typeof lead !== 'string') return { refused: PANEL_REFUSALS.lead }
-    const tell = (how: LineOutcome) => done({ how })
+    const tell = (how: LineOutcome | 'waiting') => done({ how })
     if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, line))
     const seat = seats.of(lead)
     if (!seat) return { refused: PANEL_REFUSALS.lead }
     const came = await seat.press({ act: 'say', line })
     if (!came) return tell('silent')
-    return tell('value' in came ? 'taken' : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
+    return tell('value' in came ? (came.value === 'waiting' ? 'waiting' : 'taken') : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
   }
 
   const liveLeads = () =>

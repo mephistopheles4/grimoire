@@ -37,7 +37,7 @@ import { HAND_OVER_SHAPE, MAX_CARRIED_TEXT, takeHandOver, writeHandOver } from '
 import type { CarriedHeld, CarriedLead, CarriedLeadEntry, CarriedMember, HandOver, UnreadMark } from './hand-over.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed, startNext } from './words.ts'
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { unlockWorktree } from './worktree.ts'
@@ -494,10 +494,12 @@ type Pass = { member: string; kind: string; digest: string; until: number }
 /** The longest message a send takes, the owner's from the panel included. */
 export const MAX_READ = 20000
 const HOUR_MS = 60 * 60 * 1000
-/** The start of the owner's line and of the copy's: no sender but the service writes them (GRIM-538). */
-const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0]]
-/** Another sender's text with each line that starts as the owner's or the copy's marked as quoted. */
-const markForged = (message: string) => message.split('\n').map(line => OWNER_LINES.some(start => line.trimStart().startsWith(start)) ? FIRST_LINES.notOwner + line : line).join('\n')
+/** The start of the owner's line, of the copy's and of a line the owner pressed: no sender but the service writes them (GRIM-538, GRIM-566). */
+const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
+/** The tag that stands before a pressed line in Codex, whatever its code. */
+const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
+/** Another sender's text with each line that starts as one of those marked as quoted. */
+const markForged = (message: string) => message.split('\n').map(line => OWNER_LINES.some(start => line.replace(TAG, '').startsWith(start)) ? FIRST_LINES.notOwner + line : line).join('\n')
 /** This run of the service, on each message the owner writes: one an earlier run still held reads as lost (GRIM-538). Random, so it names no process, path or time. */
 const RUN = randomBytes(8).toString('hex')
 /** How long a turn holds a message before the member's lead is told (GRIM-452). */

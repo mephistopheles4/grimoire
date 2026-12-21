@@ -1461,9 +1461,9 @@ test('claim 16: in Codex every control of the panel can be pressed from the firs
 });
 
 test('claim 16: in Codex each quick action and a lowered level show their line to copy, whatever the app says it can do, and the page tells the chat nothing', async () => {
-  const LINES = { Ask: 'Merge PR #7 in o/r.', Merge: 'Merge PR 7.', 'Clean up': 'Clean up tide-tables.' };
-  for (const [label, line] of Object.entries(LINES)) {
-    const { press, seen, find, app } = await openPage({ ...full(), cards: [card('tide-tables', { quickAction: { action: label, label, line, quickDigest: 'q1' } })] }, DOCKED);
+  const LINES = [['ask', 'Ask lead', 'What does "tide-tables" need from me?'], ['merge', 'Merge', 'Merge PR #7 in o/r.'], ['cleanup', 'Clean up', 'Show me what cleaning up "tide-tables" would remove.']];
+  for (const [action, label, line] of LINES) {
+    const { press, seen, find, app } = await openPage({ ...full(), cards: [card('tide-tables', { quickAction: { action, label, line, quickDigest: 'q1' } })] }, DOCKED);
     await press('tide-tables');
     await press(`${label}: tide-tables`);
     assert.ok(seen().includes(`The panel can't send from here. Copy this into the lead's chat:${line}`), seen());
@@ -1659,6 +1659,11 @@ test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a brows
   await opened.press('Ask lead');
   assert.deepEqual(opened.callsOf('panel_send_line'), [{ tool: 'panel_send_line', lead: LEAD, line }]);
   assert.match(opened.seen(), /Sent to the lead\./);
+  // A busy lead still gets it, so there is nothing to copy.
+  opened.app.tools.panel_send_line = () => ({ how: 'waiting' });
+  await opened.press('Ask lead');
+  assert.match(opened.seen(), /This goes into its chat when the step ends, so do not send it again\./);
+  assert.ok(!opened.find('Copy'));
   opened.app.tools.panel_send_line = () => ({ how: 'unheard' });
   await opened.press('Ask lead');
   assert.ok(opened.seen().includes(line) && opened.find('Copy'));
