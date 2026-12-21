@@ -9,7 +9,8 @@
 # - `windows-service`: the table-of-contents check and the Brigade service's
 #   tests.
 # - `windows-mod`: the Brigade mod's tests.
-# - `npm-audit`: `npm audit` over the pinned runtime lockfiles, in both tiers.
+# - `npm-audit`: `npm audit` over the pinned runtime lockfiles, and OSV-Scanner
+#   over the voice runtime's Python lock files, in both tiers.
 # - `check`: the gate. It runs after the others and passes only when each one
 #   that should have run passed. The ruleset requires `check`, so it is the one
 #   name a pull request waits on, whichever tier ran.
@@ -700,7 +701,14 @@ jobs:
   # on a high or critical advisory that scripts/npm-audit-ignore.json does not
   # name; that script says why each rule is what it is. Linux alone, in both
   # tiers: npm audit reads the whole lockfile, whatever the runner's OS, so
-  # another OS would report the same advisories again. It is the one job whose
+  # another OS would report the same advisories again.
+  #
+  # scripts/python-audit.mjs does the same for the voice runtime's five Python
+  # lock files (GRIM-571), one per system, all read here whatever the runner's OS.
+  # It runs even when the npm audit failed, so one run names every advisory. The
+  # job keeps its first name, which the gate below reads.
+  #
+  # It is the one job whose
   # result can turn red with no change to the code: an advisory published today
   # reaches every pull request after.
   npm-audit:
@@ -715,6 +723,8 @@ jobs:
           node-version: '26'
           check-latest: true
       - run: node scripts/npm-audit.mjs
+      - run: node scripts/python-audit.mjs
+        if: ${{ !cancelled() }}
 
   # **The gate the ruleset requires.** It runs after every other job, also when
   # one failed or was cancelled (always(), so a cancelled run fails closed), and
