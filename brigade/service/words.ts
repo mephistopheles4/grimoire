@@ -313,9 +313,8 @@ export const WEB_SAYS = {
   opened: 'Opened the Brigade panel in your browser.',
   failed: 'The browser could not be opened on this machine.',
   unsupported: 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.',
-  /** docs/security/brigade.md, "The Brigade panel in a browser": the page in Claude Desktop's Browser pane, and its pop-out sign's answer. */
+  /** docs/security/brigade.md, "The Brigade panel in a browser": the page in Claude Desktop's Browser pane. */
   beside: 'Opened the Brigade panel beside the chat.',
-  popOut: 'Opening this page in your browser. This copy ends.',
 } as const
 
 /** What the owner is told of the Incantation page in a browser, and on it (incantation C27). */

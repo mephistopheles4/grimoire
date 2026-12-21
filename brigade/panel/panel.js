@@ -869,7 +869,7 @@
     if (left > 0) isAhead(now + 1000);
     const toggle = event => {
       event.preventDefault(); // The box shows what the service answers.
-      if (!off && !(event.detail > 1)) press(place, undefined, 'panel_toggle_todo', { id }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
+      if (!off && !(event.detail > 1)) press(place, undefined, 'panel_toggle_todo', { id, isTicked: !isTicked }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
     };
     return h('li', { key: id, class: isTicked ? 'todo ticked' : 'todo' },
       h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
@@ -1738,13 +1738,14 @@
   }
 
   /**
-   * The page in Claude Desktop's Browser pane opens itself in the default browser, on the lead it shows, which ends this
-   * copy (docs/security/brigade.md, "The Brigade panel in a browser"). The service says whether this page is in the pane.
+   * The page in Claude Desktop's Browser pane opens itself in the default browser, on the lead it shows, and stays
+   * open itself (docs/security/brigade.md, "The Brigade panel in a browser"). The service says whether this page is in the pane.
    */
   const popOut = () => snap?.inPane === true && h('button', {
     key: 'popout', type: 'button', class: 'icon-button popout', 'aria-label': 'Open in your browser', title: 'Open in your browser',
     'aria-disabled': isWaiting('popout') ? 'true' : undefined,
-    onclick: () => press('popout', undefined, 'panel_popout', {}, ({ said }) => note('popout', said)),
+    // The second click of a double click would open the page again and end the one just opened.
+    onclick: event => !(event.detail > 1) && press('popout', undefined, 'panel_popout', {}, ({ isOpen, said }) => note('popout', said, isOpen ? {} : { stays: true, tone: 'warn' })),
   }, icon('popout'));
   /** The sign where no lead bar is: at the top right of the page. */
   const popOutLine = () => snap?.inPane === true && h('div', { key: 'popout-line', class: 'popout-line' }, popOut(), noteAt('popout'));

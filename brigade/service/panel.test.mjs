@@ -1310,6 +1310,18 @@ test('GRIM-479: two pages on one lead each have their call held, and an Allow on
   assert.deepEqual([given, recordOf('worker').answered.length], [[true], 1]);
 });
 
+test('GRIM-567: a tick pressed on two pages counts once, and so does undoing it', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  const [first, second] = await twoPages(web, lead);
+  await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Do it' }] }, ofModel(A));
+  for (const isTicked of [true, false]) {
+    const came = await Promise.all([first, second].map(page => page.call('panel_toggle_todo', { lead: A, id: 't1', isTicked })));
+    assert.deepEqual(came.map(({ data }) => data.isTicked), [isTicked, isTicked]);
+    for (const page of [first, second]) assert.equal((await page.snapshot({ lead: A })).todos[0].tickedAt !== undefined, isTicked);
+  }
+});
+
 test('GRIM-479: of an Allow and a Deny sent together from two pages one is done and one is refused', async t => {
   const web = await serveWeb(t);
   const [first, second] = await twoPages(web, await app());

@@ -55,10 +55,11 @@ export type Web = {
    */
   open(lead: string, take?: (link: string) => void): Promise<Opened>
   /**
-   * Opens the browser on a new link that takes the place of `page`, for the same chat, and starts on `lead`. It ends that page
-   * and no other. Opens nothing when the page has ended by the time the link would be made.
+   * Opens the browser on a new link beside `page`, for the same chat, and starts on `lead`. `page` stays, and the other pages
+   * and links of that chat end, so a second one takes the place of the first. While one is being opened, another call for the
+   * same page gets its answer. Opens nothing when the page has ended by the time the link would be made. For more than one of `mostPages`.
    */
-  popOut(page: object, lead: string): Promise<void>
+  popOut(page: object, lead: string): Promise<Opened>
   /** A chat has another id now: its pages and links go with it, so its next `open` still ends them. */
   moved(from: string, to: string): void
   /** Whether a page is signed in or a link waits, or a new one is being opened. */
@@ -280,15 +281,17 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   const canOpen = () => platforms.includes(opener.platform) && opener.canOpen()
 
   /**
-   * Ends what the new page takes the place of: `replaced` alone, or all that its chat opened. Where there are `mostPages`
+   * Ends what the new page takes the place of: all that its chat opened, but for `staying`. Where there are `mostPages`
    * still, the signed-in page used longest ago goes too, and a link that waits only when no such page is left, the oldest first.
    */
-  function makeRoom({ chat }: Owner, replaced?: Door): void {
-    for (const door of replaced ? [replaced] : [...doors].filter(({ owner }) => owner.chat === chat)) door.end()
+  function makeRoom({ chat }: Owner, staying?: Door): void {
+    for (const door of [...doors]) if (door.owner.chat === chat && door !== staying) door.end()
     while (doors.size >= mostPages) {
-      const signedIn = [...doors].filter(({ usedAt }) => usedAt > 0)
-      const [first] = signedIn.length > 0 ? signedIn.sort((a, b) => a.usedAt - b.usedAt) : doors
-      first!.end()
+      const others = [...doors].filter(door => door !== staying)
+      const signedIn = others.filter(({ usedAt }) => usedAt > 0)
+      const [first] = signedIn.length > 0 ? signedIn.sort((a, b) => a.usedAt - b.usedAt) : others
+      if (!first) return
+      first.end()
     }
   }
 
@@ -317,9 +320,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
 
   /** One open after another: two at once would each end none. */
   let opening: Promise<unknown> = Promise.resolve()
-  function inTurn(owner: Owner, lead: string, { take, replaced }: { take?: (link: string) => void; replaced?: Door } = {}): Promise<Opened> {
+  function inTurn(owner: Owner, lead: string, { take, staying }: { take?: (link: string) => void; staying?: Door } = {}): Promise<Opened> {
     opens.add(owner)
-    const mine = opening.then(() => openNow(owner, lead, take, replaced)).finally(() => {
+    const mine = opening.then(() => openNow(owner, lead, take, staying)).finally(() => {
       opens.delete(owner)
       hearEnd()
     })
@@ -327,23 +330,30 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     return mine
   }
 
-  async function popOut(page: object, lead: string): Promise<void> {
-    const replaced = doorOf(page)
-    if (replaced) await inTurn(replaced.owner, lead, { replaced })
+  /** By page, the pop-out being opened from it. */
+  const poppingOut = new Map<object, Promise<Opened>>()
+  async function popOut(page: object, lead: string): Promise<Opened> {
+    const staying = doorOf(page)
+    if (!staying) return 'failed'
+    const under = poppingOut.get(page)
+    if (under) return under
+    const mine = inTurn(staying.owner, lead, { staying }).finally(() => poppingOut.delete(page))
+    poppingOut.set(page, mine)
+    return mine
   }
 
-  async function openNow(owner: Owner, lead: string, take?: (link: string) => void, replaced?: Door): Promise<Opened> {
+  async function openNow(owner: Owner, lead: string, take?: (link: string) => void, staying?: Door): Promise<Opened> {
     if (!take && !canOpen()) return 'unsupported'
     let door: Door | undefined
     try {
       const server = await serverForNewPage(owner)
-      // It may have closed meanwhile, or the page to replace have ended.
-      if (isClosed || (replaced && !doors.has(replaced))) {
+      // It may have closed meanwhile, or the page that popped out have ended.
+      if (isClosed || (staying && !doors.has(staying))) {
         server.close()
         return 'failed'
       }
       // From here to the new door nothing waits, so an old page that is slow to close keeps no new one out.
-      makeRoom(owner, replaced)
+      makeRoom(owner, staying)
       const made = openDoor(server, lead, owner, take !== undefined)
       door = made.door
       if (take) take(made.address)

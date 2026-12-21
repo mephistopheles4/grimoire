@@ -125,7 +125,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_send_member', "Sends the owner's words to one member, with a copy to its lead.", { member: text, text: field(MAX_READ) }),
   appOnly('panel_set_autonomy', 'Sets the autonomy level.', { level: { type: 'integer', enum: [1, 2, 3] } }, { goal: field(GOAL_MAX) }),
   appOnly('panel_mark_decision', 'Marks decisions as read or flagged.', { action: { type: 'string', enum: ['read', 'flag', 'unflag', 'mark_all_read'] } }, { ids: { type: 'array', maxItems: MAX_ENTRIES, items: text }, digest: text }),
-  appOnly('panel_toggle_todo', 'Ticks a to-do, or undoes its tick.', { id: text }),
+  appOnly('panel_toggle_todo', 'Ticks a to-do, or undoes its tick. With isTicked, sets it so.', { id: text }, { isTicked: { type: 'boolean' } }),
   appOnly('panel_answer_request', 'Allows or denies one permission request, once.', { request: text, decision: { type: 'string', enum: ['allow', 'deny'] } }),
   appOnly('panel_answer_entry', "Allows an entry on the owner's list with a one-time pass for its member, or leaves it.", { entry: text, decision: { type: 'string', enum: ['allow', 'leave'] } }),
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),

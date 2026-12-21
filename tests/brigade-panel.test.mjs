@@ -246,10 +246,17 @@ test('claim 12: every call carries the page\'s key, and at most four are under w
   assert.equal(app.calls.length, before);
   app.held.shift()();
   await settle();
-  assert.equal(app.calls[before].id, 't5');
+  assert.deepEqual([app.calls[before].id, app.calls[before].isTicked], ['t5', true], 'it says what it wants, so a press from two pages counts once');
   const polls = asked();
   await passed(31_000); // None of the four gets an answer.
   assert.ok(asked() > polls, 'their places are free again');
+});
+
+test('GRIM-567: a press on a ticked to-do asks to undo its tick', async () => {
+  const { app, press, callsOf } = await openPage({ todos: [{ id: 't1', text: 'one', isDone: false, tickedAt: Date.now() }] });
+  app.tools.panel_toggle_todo = () => ({ isTicked: false, isDone: false });
+  await press('Done: one');
+  assert.deepEqual(callsOf('panel_toggle_todo').map(({ id, isTicked }) => [id, isTicked]), [['t1', false]]);
 });
 
 test('claim 12: a call that the app never answers gives its place back after 30 seconds', async () => {
@@ -1718,6 +1725,18 @@ test('GRIM-482: in the Browser pane a press on a link asks the service to open i
   app.tools.panel_open_link = () => PANEL_REFUSALS.notShown;
   await press('HAR-1');
   assert.deepEqual(notes(), [url]);
+});
+
+test('GRIM-567: in the Browser pane the pop-out sign says what came of its press, and the second click of a double click opens nothing', async () => {
+  const { app, press, seen, callsOf } = await openInBrowser({ inPane: true });
+  app.tools.panel_popout = () => ({ isOpen: true, said: WEB_SAYS.opened });
+  await press('Open in your browser');
+  await press('Open in your browser', { detail: 2 });
+  assert.deepEqual(callsOf('panel_popout'), [{ tool: 'panel_popout', lead: LEAD }]);
+  assert.ok(seen().includes(WEB_SAYS.opened));
+  app.tools.panel_popout = () => ({ isOpen: false, said: WEB_SAYS.failed });
+  await press('Open in your browser');
+  assert.ok(seen().includes(WEB_SAYS.failed));
 });
 
 test('S4.3: in a browser the page itself remembers which plan is open', async () => {
