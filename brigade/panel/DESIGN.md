@@ -8,6 +8,8 @@ colors:
   edge: "light-dark(#77847f, #7b8985)"
   text: "light-dark(#16201d, #e6ebe9)"
   soft: "light-dark(#53605c, #a5b1ad)"
+  picked: "light-dark(#ebedeb, #252928)"
+  said: "light-dark(#dbdddc, #333736)"
   solid: "light-dark(#16201d, #e6ebe9)"
   on-solid: "light-dark(#fbfcfb, #161a19)"
   you: "light-dark(#0b57c2, #8ab8ff)"
@@ -35,12 +37,14 @@ typography:
 rounded:
   control: 6px
   inset: 4px
+  selected: 8px
+  bubble: 12px
   badge: 9px
 spacing:
   unit: 4px
   side: 12px
   side-wide: 24px
-  group-gap: 18px
+  group-gap: 20px
   column-gap: 32px
 components:
   button: { backgroundColor: transparent, borderColor: "{colors.edge}", textColor: "{colors.text}", rounded: "{rounded.control}", height: 28px, padding: 4px 11px }
@@ -48,6 +52,10 @@ components:
   button-stop: { borderColor: "{colors.bad-line}", textColor: "{colors.bad}" }
   button-text: { backgroundColor: transparent, textColor: "{colors.soft}", height: 24px }
   request: { backgroundColor: "{colors.you-bg}", borderColor: "{colors.you-line}", rounded: "{rounded.control}", padding: 12px }
+  card-selected: { backgroundColor: "{colors.picked}", borderColor: "{colors.edge}", rounded: "{rounded.selected}", padding: 8px }
+  message-owner: { backgroundColor: "{colors.said}", textColor: "{colors.text}", rounded: "{rounded.bubble}", padding: 8px 12px }
+  message-box: { backgroundColor: "{colors.ground}", borderColor: "{colors.edge}", rounded: "{rounded.bubble}", padding: 8px 8px 8px 12px }
+  send: { backgroundColor: "{colors.solid}", textColor: "{colors.on-solid}", rounded: "{rounded.selected}", size: 28px }
   badge: { backgroundColor: "{colors.you}", textColor: "{colors.ground}", rounded: "{rounded.badge}", height: 18px }
 ---
 
@@ -58,8 +66,8 @@ This file holds the colours, type and sizes, and the do's and don'ts. Change tho
 <!-- impeccable:design-map -->
 Name: Brigade panel
 Colors: primary: you light-dark(#0b57c2, #8ab8ff); secondary: warn light-dark(#8a4b00, #f0b45a); tertiary: pr-open light-dark(#1a7f37, #57c46c); neutral: ground light-dark(#fbfcfb, #161a19) (+5 more in the sidecar)
-Spacing: unit 4px, side 12px, side-wide 24px, group-gap 18px, column-gap 32px
-Radius: control 6px, inset 4px, badge 9px
+Spacing: unit 4px, side 12px, side-wide 24px, group-gap 20px, column-gap 32px
+Radius: control 6px, inset 4px, selected 8px, bubble 12px, badge 9px
 Don't:
 - Don't use blue for decoration, a link or a main button.
 - Don't put a card in a card, a coloured stripe at one side, or a label in capitals above a heading.
