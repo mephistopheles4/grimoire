@@ -5,6 +5,18 @@ extends: ../panel/DESIGN.md
 colors:
   strong-soft: "color-mix(in srgb, {soft} 58%, {text})"
   see-through-line: "color-mix(in srgb, {text} 14%, transparent)"
+typography:
+  state: { fontSize: 17px, lineHeight: 24px, fontWeight: 600 }
+  heading: { fontSize: 15px, lineHeight: 1.4, fontWeight: 600 }
+  group: { fontSize: 14px, lineHeight: 20px, fontWeight: 600 }
+  mark: { fontSize: 11px, fontWeight: 600 }
+  phone-field: { fontSize: 16px }
+components:
+  sign-button: { backgroundColor: "{colors.ground}", textColor: "{colors.text}", rounded: "{rounded.control}", size: 40px }
+  sign-button-muted: { backgroundColor: "{colors.solid}", textColor: "{colors.on-solid}" }
+  popover: { backgroundColor: "{colors.ground}", textColor: "{colors.text}", rounded: 8px, width: 340px }
+  switch: { backgroundColor: "{colors.raised}", rounded: 13px, width: 44px, height: 26px }
+  speaker-chip: { backgroundColor: "{colors.ground}", textColor: "{colors.text}", rounded: 17px, height: 34px }
 ---
 
 # Design of the Incantation page
@@ -18,6 +30,7 @@ The page looks like the [Brigade panel](../panel/DESIGN.md). That file's colours
 <!-- toc -->
 
 - [Overview](#overview)
+- [Typography](#typography)
 - [The band](#the-band)
 - [What was heard and said](#what-was-heard-and-said)
 - [Before and after](#before-and-after)
@@ -26,6 +39,8 @@ The page looks like the [Brigade panel](../panel/DESIGN.md). That file's colours
 - [What goes wrong](#what-goes-wrong)
 - [Keyboard and screen readers](#keyboard-and-screen-readers)
 - [Sizes](#sizes)
+- [Components](#components)
+- [Do's and Don'ts](#dos-and-donts)
 - [What the spec leaves open](#what-the-spec-leaves-open)
 
 <!-- /toc -->
@@ -41,6 +56,20 @@ The owner talks, and looks at this page only now and then. One look has to answe
 So the page is one column in that order, and the first two answers never scroll away.
 
 **What pulls against each other.** A creature that fills the page is alive, and text reads best on a still ground. The owner chose the creature under the whole page. So it is at full strength only where no text is, and faint under all the rest. The state is still a word, and the creature only repeats it.
+
+## Typography
+
+The panel's six styles hold (its T1 to T4). This page uses them so, and adds the last two:
+
+| Style | Where |
+| --- | --- |
+| 17 px, 600 | the state word (I2) |
+| 15 px, 600 | the heading before and after voice (I13), and a popover's title |
+| 14 px, 600 | the headings over what was heard and said |
+| 13 px | every line said, and all other text |
+| 12 px | the mic's state, who said a line and where, and a sign button's label |
+| 11 px | a badge, a count and a note under a preset |
+| 16 px | the fields a phone's owner types in, so the phone's browser does not zoom in (I37) |
 
 ## The band
 
@@ -205,6 +234,28 @@ I25. The state word is a heading of level 2, and **Last heard**, **What the chat
 I26. It works from 300 px. From 640 px the page's side margins are 24 px, and the column is at most 640 px wide and in the middle. The creature has the whole width of the page at every size.
 
 I27. There is no second column on a wide page. The three answers are read from top to bottom, and the page has little to fill a width with.
+
+## Components
+
+Buttons, notices, icons and the focus ring are the panel's. These are this page's own, in `page.css` unless another file is named.
+
+- **Sign button:** a drawn sign of 22 px in a square of 40 px, or 44 px on touch, with a thin `edge` and the control's corner. Muted, it is filled with `solid` and has a slash. **Stop voice** has a red edge and sign. An off one has a dashed edge (I6, I7).
+- **Label of a sign button:** small text on `solid`, over the button, for the pointer and the keyboard (I6).
+- **Popover:** at most 340 px wide, with 8 px corners, a thin `edge` and a soft shadow. Its title and its switch or close stand on one row (I36, I40). On a phone it is a sheet at the foot of the screen (I38, `phone.css`).
+- **Switch:** 44 by 26 px, with a knob that slides. It is green when on (I37).
+- **Speaker chip:** a circle of 34 px on `ground` with one or two letters, or a pill when it holds more. With no place for the creature it is 26 px high and stands beside the word (I41).
+- **Said line:** a small line with a sign, who and where, over the words, and a thin line between two (I34, I35).
+
+## Do's and Don'ts
+
+- **Do** say the state in a word; the creature only repeats it (I5).
+- **Do** keep each text on the creature at a contrast of at least 4.5 to 1 (I4).
+- **Do** draw all words as text, each line in the direction of its own language (I12).
+- **Do** keep **Stop voice** on while the mic may be open (I7).
+
+- **Don't** put the state's colour on a word (I2).
+- **Don't** move anything but the creature, a switch's knob, a phone's sheet as it opens and a waiting sign in the setup (I5, I37, I38).
+- **Don't** speak a heard or said line, or the state word, to a screen reader (I24).
 
 ## What the spec leaves open
 
