@@ -42,8 +42,10 @@ export type ReadCodexUsage = () => Promise<CodexReading | undefined>
 
 export type Usage = {
   plans(): ShownPlan[]
-  /** Keeps whether the owner has a plan or quota group open. False when it could not be written. */
+  /** Keeps whether the owner has a plan or quota group open, or the Autonomy part. False when it could not be written. */
   turn(key: string, isOpen: boolean): boolean
+  /** Whether the owner closed the Autonomy part of the page (GRIM-573). */
+  isAutonomyShut(): boolean
 }
 
 const CLAUDE = 'claude'
@@ -53,6 +55,9 @@ const AGY_GROUPS = [
   { id: '3p', key: 'antigravity-claude-gpt', name: 'Claude and GPT' },
 ]
 export const PLAN_KEYS: readonly string[] = [CLAUDE, ...AGY_GROUPS.map(({ key }) => key), CODEX]
+/** The Autonomy part, which is open at first, so its name in the file says that it is closed. */
+export const AUTONOMY = 'autonomy'
+const AUTONOMY_SHUT = 'autonomy-shut'
 const AGY_REFRESH_MS = 5 * 60000
 const AGY_TIMEOUT_MS = 10000
 const AGY_MAX_BYTES = 64 * 1024
@@ -252,7 +257,7 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
   function opened(): string[] {
     try {
       const { open } = JSON.parse(readSmall(choices, 1000))
-      return PLAN_KEYS.filter(key => open.includes(key))
+      return [...PLAN_KEYS, AUTONOMY_SHUT].filter(key => open.includes(key))
     } catch {
       return [] // None is open at first.
     }
@@ -281,10 +286,12 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
       }
       return shown
     },
+    isAutonomyShut: () => opened().includes(AUTONOMY_SHUT),
     turn(key, isOpen) {
-      const others = opened().filter(one => one !== key)
+      const [name, isIn] = key === AUTONOMY ? [AUTONOMY_SHUT, !isOpen] : [key, isOpen]
+      const others = opened().filter(one => one !== name)
       try {
-        writeFileSync(choices, JSON.stringify({ open: isOpen ? [...others, key] : others }))
+        writeFileSync(choices, JSON.stringify({ open: isIn ? [...others, name] : others }))
         return true
       } catch (problem) {
         files.error('panel choices', problem)

@@ -4,7 +4,7 @@
 
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { CARD_PRS_SCHEMA, MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO, STATUSES, TODO_LINK_ANY } from '../roster.ts'
-import { PLAN_KEYS } from './usage.ts'
+import { AUTONOMY, PLAN_KEYS } from './usage.ts'
 import type { Host } from './wire.ts'
 import { MAX_READ } from './members.ts'
 import { APP_WORDS } from './words.ts'
@@ -131,7 +131,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the app or the service restarted.', { member: text }),
   appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),
-  appOnly('panel_open_plan', 'Keeps whether one plan or quota group is open.', { harness: { type: 'string', enum: PLAN_KEYS }, isOpen: { type: 'boolean' } }, {}, false),
+  appOnly('panel_open_plan', 'Keeps whether one plan or quota group, or the Autonomy part, is open.', { harness: { type: 'string', enum: [...PLAN_KEYS, AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   appOnly('panel_next_wake', "Waits briefly for the next line of this lead's queue: a message to it or a [brigade] wake note.", {}, {}, false),
   appOnly(

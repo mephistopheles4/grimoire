@@ -101,8 +101,8 @@ function connectHost() {
   document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 
   const call = async (tool, inputs, isPoll = false) => {
-    // Which plan is open is kept for the app alone, so this page remembers its own choice.
-    if (tool === 'panel_open_plan') {
+    // Which plan is open is kept for the app alone, so this page remembers its own choice. The Autonomy part has one for every page.
+    if (tool === 'panel_open_plan' && inputs.harness !== 'autonomy') {
       openPlans.set(inputs.harness, inputs.isOpen);
       return { data: { isOpen: inputs.isOpen } };
     }

@@ -152,8 +152,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 140 KiB since a message is drawn as Markdown (GRIM-569); GRIM-540's member chat had raised it to 132 KiB.
-  assert.ok(own.length < 140 * 1024, `the page's own part is ${own.length} characters`);
+  // 144 KiB since the Autonomy part folds (GRIM-573); GRIM-569's Markdown had left under 1 KiB of its 140.
+  assert.ok(own.length < 144 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -1149,10 +1149,12 @@ test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service r
   assert.deepEqual((await lead.press('panel_open_plan', { harness: 'codex', isOpen: false })).structuredContent, { isOpen: false });
   isRefused(await lead.press('panel_open_plan', { harness: 'claude', isOpen: 1 }), PANEL_REFUSALS.input);
   assert.deepEqual((await lead.press('panel_open_plan', { harness: 'claude', isOpen: true })).structuredContent, { isOpen: true });
+  await lead.press('panel_open_plan', { harness: 'autonomy', isOpen: false });
   await service.close();
   await serve();
   const next = await app();
-  assert.equal((await next.snapshot({}, B)).usage[0].isOpen, true);
+  const kept = await next.snapshot({}, B);
+  assert.deepEqual([kept.usage[0].isOpen, kept.isAutonomyShut], [true, true], 'and the Autonomy part (C132)');
   await next.press('panel_open_plan', { harness: 'claude', isOpen: false });
   assert.equal((await next.snapshot({}, B)).usage[0].isOpen, false);
   rmSync(join(at.folder, 'panel.json'));
@@ -1161,6 +1163,23 @@ test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service r
 }));
 
 // --- a page in a browser (brigade-panel C31) ---
+
+test('C132: the service keeps whether the Autonomy part is closed, for a page in an app and in a browser, beside which plan is open', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await run(lead, 'worker');
+  const page = await inBrowser(web, lead);
+  const shut = async () => [(await lead.snapshot()).isAutonomyShut, (await page.snapshot({ lead: A })).isAutonomyShut];
+  assert.deepEqual(await shut(), [undefined, undefined], 'open at first');
+  await lead.press('panel_open_plan', { harness: 'codex', isOpen: true });
+  assert.deepEqual((await page.call('panel_open_plan', { harness: 'autonomy', isOpen: false })).data, { isOpen: false });
+  assert.deepEqual(await shut(), [true, true]);
+  assert.deepEqual(JSON.parse(readFileSync(join(at.folder, 'panel.json'), 'utf8')), { open: ['codex', 'autonomy-shut'] });
+  says(await page.call('panel_open_plan', { harness: 'codex', isOpen: false }), PANEL_REFUSALS.input);
+  isRefused(await lead.tool('panel_open_plan', { harness: 'autonomy', isOpen: true }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+  assert.deepEqual((await lead.press('panel_open_plan', { harness: 'autonomy', isOpen: true })).structuredContent, { isOpen: true });
+  assert.deepEqual(await shut(), [undefined, undefined]);
+});
 
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t, platform = 'win32') {
@@ -1241,14 +1260,14 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the twelve tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the thirteen tools, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
-  const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
+  const allowed = OF_PAGE.filter(name => !['panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 12);
+  assert.equal(allowed.length, 13);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });

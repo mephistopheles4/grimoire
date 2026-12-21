@@ -796,7 +796,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
     leads,
     members: { ...membersStub, leadOf: () => ({ lead: A }) },
     pullRequests: openPullRequests({ folder: at.folder, leads, members: membersStub }),
-    usage: {},
+    usage: { isAutonomyShut: () => false },
     web: { canOpen: () => false },
     opener: {},
     seats: { live: () => [], of: () => {} },
