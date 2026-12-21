@@ -50,7 +50,7 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 - The name is **Incantation**, and its familiar is **Wisp** by default (the owner can rename it).
 - The words are plain, in short sentences, one fact at a time, with the panel's terms and none of its jargon.
 - The creature from the owner's website lives under the page. The owner approved it on a demo (brigade/voice/DESIGN.md).
-- The page looks like the Brigade panel, and its rules I1 and on are in [DESIGN.md](DESIGN.md).
+- The page looks like the Brigade panel, and its rules I1 and on are in [its full design](.impeccable/design-full.md).
 
 ## Evidence on Hand
 

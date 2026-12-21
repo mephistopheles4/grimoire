@@ -1,4 +1,4 @@
-/* The Brigade panel's look. DESIGN.md beside this file gives each value and its reason. */
+/* The Brigade panel's look. DESIGN.md beside this file gives each value, and .impeccable/design-full.md its reason. */
 :root { color-scheme: light dark; scrollbar-color: var(--edge) transparent; scrollbar-width: thin; }
 /* On the rows and not as the root's padding: that would move the page at each letter typed in the foot. */
 main * { scroll-margin: var(--head, 0px) 0 var(--foot, 0px); }
