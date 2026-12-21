@@ -19,7 +19,7 @@ import {
   markTypedOn,
   onNote,
 // @ts-ignore TS5097: Node needs the extension.
-} from './phone-band.tsx'
+} from './phone-note.tsx'
 import {
   engineAnswer,
 // @ts-ignore TS5097: Node needs the extension.

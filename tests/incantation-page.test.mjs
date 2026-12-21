@@ -1004,6 +1004,8 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/', 'S10: Copy puts the address alone in the clipboard, which can be synced off this computer');
   assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHScan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
+  const firewall = /If this computer asks whether Node may accept connections, allow it\. On Windows, allow Private networks only\. On a Mac, this lets every Node program accept connections\./;
+  assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
   assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
   assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
   server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef' }, { person: '\u202eevil', phone: 'x', ref: 'fedcba9876543210' }] };
@@ -1011,6 +1013,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   pop.showPopover();
   await settle();
   assert.match(pop.textContent, /Joined2MayaPixel 8Remove/);
+  assert.doesNotMatch(pop.textContent, firewall, 'GRIM-283: once someone joined, the firewall let them in');
   const removes = pop.all().filter(node => node.tag === 'button' && node.textContent === 'Remove');
   assert.equal(removes.length, 2);
   assert.equal(removes[0].getAttribute('aria-label'), 'Remove Maya on “Pixel 8”');

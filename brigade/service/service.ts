@@ -54,7 +54,7 @@ import { openPhoneAccess } from './phone.ts'
 import { openSharedSound } from './phone-sound.ts'
 import type { SharedSound } from './phone-sound.ts'
 import type { PhoneAccess, PhoneOptions } from './phone.ts'
-import { openPhoneCalls, shownPhones, writePhoneBand } from './phone-calls.ts'
+import { openPhoneCalls, shownPhones, writePhoneFile } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import { openPhoneCertificate } from './phone-certificate.ts'
 import { openMemoryCertificate } from './phone-memory-certificate.ts'
@@ -189,8 +189,8 @@ export async function startService({ place, version, settings, harnesses = new M
   let voice: VoiceBrowser
   let phone: PhoneAccess
   const oneNetwork = phoneOptions?.oneNetwork ?? process.platform !== 'win32'
-  /** Whether this service wrote the band's file that is there now. */
-  let hasBand = false
+  /** Whether this service wrote the run/network that is there now. */
+  let hasPhoneFile = false
   let phoneCalls: PhoneCalls
   // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (docs/spec/incantation/03-modules.md).
   const phoneRefs = new Map<string, string>()
@@ -369,7 +369,7 @@ export async function startService({ place, version, settings, harnesses = new M
     phone.close()
     sound.close()
     try {
-      if (!oneNetwork || hasBand) writePhoneBand(home ?? homedir(), undefined)
+      if (!oneNetwork || hasPhoneFile) writePhoneFile(home ?? homedir(), undefined)
     } catch {
       // The next start writes it again.
     }
@@ -479,25 +479,25 @@ export async function startService({ place, version, settings, harnesses = new M
     sound,
     answerPage: (body, tag) => voice.page(body, tag),
     failed: openFiles(place.folder).error,
-    // Every chat's band draws the switch from this file.
+    // The chat that holds voice learns from this file that the switch is on.
     changed: () => {
       try {
         const { isOn } = phone.status()
-        // Off Windows a service whose switch is off leaves a band alone that another service wrote.
-        if (oneNetwork && !isOn && !hasBand) return
-        writePhoneBand(home ?? homedir(), phone.status(), phone.ownerName())
-        hasBand = isOn
+        // Off Windows a service whose switch is off leaves alone a file that another service wrote.
+        if (oneNetwork && !isOn && !hasPhoneFile) return
+        writePhoneFile(home ?? homedir(), phone.status())
+        hasPhoneFile = isOn
       } catch (problem) {
-        openFiles(place.folder).error('phone band', problem)
+        openFiles(place.folder).error('phone file', problem)
       }
     },
   })
   // What a crash left: no room of this computer is on until somebody turns one on. Another host's stays.
   if (oneNetwork && !phone.elsewhere()) {
     try {
-      writePhoneBand(home ?? homedir(), undefined)
+      writePhoneFile(home ?? homedir(), undefined)
     } catch (problem) {
-      openFiles(place.folder).error('phone band', problem)
+      openFiles(place.folder).error('phone file', problem)
     }
   }
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)

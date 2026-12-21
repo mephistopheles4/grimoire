@@ -286,7 +286,7 @@ test('S6.1: Join needs the code: none or a wrong one is refused, and it is taken
   for (const bad of [undefined, '', 'ABCD-EFGJ', 'ABCDEFGH1', 7]) assert.deepEqual((await join(bad)).json, { refused: PHONE_SAYS.code }, String(bad));
   assert.ok(typeof (await join('abcd efgh')).json.key === 'string');
   assert.equal(access.joinCode(), CODE);
-  assert.ok(!JSON.stringify(access.status()).includes(CODE), 'never in the status, which the mod and the band get');
+  assert.ok(!JSON.stringify(access.status()).includes(CODE), 'never in the status, which the mod gets');
   await access.off();
   assert.equal(access.joinCode(), undefined);
 });
@@ -854,8 +854,8 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     const on = await mod({ on: {} });
     assert.equal(on.link, `https://${ADDRESS}:${port}/`);
     assert.ok(!JSON.stringify(on).includes(CODE), 'S6.1: the mod, whose replies reach the model, never gets the code');
-    const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
-    assert.deepEqual(band(), { link: on.link, endsAt: CERT.endsAt, joined: [] }, 'S4.6: the band file');
+    const file = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
+    assert.deepEqual(file(), { link: on.link }, 'GRIM-283: the address alone');
     const page = await ask(port, '/', { method: 'GET' });
     assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
     assert.match(page.text, /Join this voice session|connectHost/);
@@ -867,9 +867,9 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_start', inputs: {} }) })).json, { refused: PHONE_SAYS.call });
     const listed = await mod({ status: {} });
     assert.deepEqual(listed.phones.map(({ person, phone: name }) => [person, name]), [['Maya', 'Pixel']]);
-    assert.deepEqual(band().joined, [{ person: 'Maya', phone: 'Pixel' }], 'S4.6: names alone, no address or key');
+    assert.deepEqual(file(), { link: on.link }, 'GRIM-283: no name of who joined');
     assert.deepEqual(await mod({ off: {} }), { isOn: false, endsAt: CERT.endsAt, sha256: CERT.sha256, phones: [] });
-    assert.equal(existsSync(phoneFile(folder)), false, 'S4.6: no band file while off');
+    assert.equal(existsSync(phoneFile(folder)), false, 'S4.6: no file while off');
     assert.ok(await isRefused(ask(port, '/')));
   } finally {
     who.close?.();
@@ -1665,7 +1665,7 @@ test('claim 14: with a display name set every tag is the same byte for byte', as
   assert.deepEqual([access.tagOf(ayo.id), access.tagOf(maya.id)], before);
 });
 
-test('claim 14: in the service the popup saves the name alone, the band and the popup mark the owner\'s phone (host), a phone is told who hosts, and no phone and no mod answer gets or sets it', async () => {
+test('claim 14: in the service the popup saves the name alone, the popup marks the owner\'s phone (host), a phone is told who hosts, and no phone and no mod answer gets or sets it', async () => {
   const folder = join(work, `owner-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-owner-${process.pid}-${places}` : join(folder, 's') };
@@ -1695,26 +1695,21 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     const phone = await joined(port, 'Sam', 'Pixel');
     const [{ id }] = (await mod({ status: {} })).phones;
     await mod({ mark: { id, mine: true } });
-    const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
-    assert.equal(band().owner, 'Ali');
-    assert.deepEqual(band().joined, [{ person: 'Ali', phone: 'Pixel', host: true }]);
     assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ ref, ...shown }) => shown), [{ person: 'Ali', phone: 'Pixel', host: true }]);
     assert.ok(!JSON.stringify(await mod({ status: {} })).includes('Ali'), 'no mod answer holds it');
     const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
     assert.equal(view.json.data.host, 'Ali');
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { owner: 'Sam' } }) })).json, { refused: PHONE_SAYS.call });
     await call('voice_multiplayer', { owner: 'Noor' });
-    assert.equal(band().owner, 'Noor', 'a Save while on rewrites the band at once');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.host, 'Noor', 'and a phone reads it at its next view');
-    // No log or record in the state folder holds the name: only its own file and the band do.
+    // No log, record or run file in the state folder holds the name: only its own file does.
     const holding = readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter(entry => entry.isFile() && readFileSync(join(entry.parentPath, entry.name), 'utf8').includes('Noor'))
       .map(entry => entry.name)
       .sort();
-    assert.deepEqual(holding, ['network', 'phone-owner.json']);
+    assert.deepEqual(holding, ['phone-owner.json']);
     await call('voice_multiplayer', { owner: '' });
-    assert.equal(band().owner, undefined, 'a Save while on rewrites the band at once');
-    assert.deepEqual(band().joined, [{ person: 'Sam', phone: 'Pixel' }]);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ person }) => person), ['Sam']);
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.host, 'the owner');
   } finally {
     who.close?.();
