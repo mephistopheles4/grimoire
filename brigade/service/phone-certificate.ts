@@ -113,7 +113,7 @@ export function openPhoneCertificate(folder: string, start: Start = spawn as unk
     async load({ address, name }) {
       const facts = readFacts()
       if (!facts || !existsSync(join(folder, PFX_BLOB)) || !existsSync(join(folder, PASS_BLOB))) return { refused: 'none' }
-      // The phone would warn of a name that is not in it: the band asks for a renew (S5.4).
+      // The phone would warn of a name that is not in it: the room asks for a renew (S5.4).
       if (name === undefined || facts.for !== networkMark({ address, name })) return { refused: 'other' }
       const out = await runScript(start, unwrapScript(folder), '')
       if (!out || out.length < 4) return { refused: 'failed' }
