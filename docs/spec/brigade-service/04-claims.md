@@ -56,6 +56,8 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C128.** The hand-over file holds only the fields GRIM-559's D4 names, so no pane key, renewal secret, seat key, key tag or nonce (GRIM-559 C16). Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1836), "the hand-over file holds only what D4 names".
 
+**C138.** A member started with no issue is loaded by the next service as any other member is (GRIM-563). Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs#L1849), "a member started with no issue is loaded and resumed after a confirmed restart, as any other is".
+
 **C99.** A service whose own copy changed on disk at the same version says that a restart waits, and ends for it once no member lives. A lead whose copy is another build of the running version restarts the service from that copy, on `confirm`. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L461), "a service whose own copy changed on disk at the same version says a restart waits, and ends…" · [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L504), "a lead whose copy is another build of the running version restarts the service from…".
 
 **C6.** A signal, an uncaught error or an unhandled rejection writes a log line as the service ends. Test: [`brigade/service/service.test.mjs`](../../../brigade/service/service.test.mjs#L720), "a signal, an uncaught error and an unhandled rejection each write a line…".

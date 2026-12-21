@@ -122,7 +122,7 @@ const isRecord = shape({
   harness: text,
   repository: text,
   worktree: text,
-  issue: text,
+  'issue?': text,
   starter: text,
   lead: text,
   leadGone: v => typeof v === 'boolean',

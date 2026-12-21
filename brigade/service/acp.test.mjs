@@ -1846,6 +1846,18 @@ test('brigade-service C128: the hand-over file holds only what D4 names', LIMIT,
   assert.ok('handOver' in takeHandOver(copy), 'the strict reader takes it whole, so it has no field D4 leaves out');
 });
 
+test('brigade-service C138: a member started with no issue is loaded and resumed after a confirmed restart, as any other is', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { issue: undefined }), /^Started worker/);
+  await becomes('idle');
+  await confirmedRestart(service, lead);
+  await serve();
+  await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  assert.match(await (await connect(at, { folder })).call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+});
+
 test('brigade-service C126: a service that finds a list of today\'s shape and no hand-over file resumes its members as today', LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
