@@ -12,10 +12,12 @@
 export const MOST_READ = 20_000
 
 /**
- * The most work the lexer may do on one message, since its length alone does not bound that: `steps` are the parts it tries,
- * `scanned` the letters it looks through for the end of an emphasis, and `cells` those of its tables, whose short rows it fills up.
+ * The most work the lexer may do on a message, since its length alone does not bound that. `steps` are the parts it tries,
+ * `scanned` the letters it looks through for the end of an emphasis or of a tag, `lines` those that a list or a quote goes
+ * through, once for each it stands in, and `cells` those of its tables, whose short rows it fills up. Each grows with the
+ * message, so that many short messages are held as one long one is.
  */
-const MOST_WORK = { steps: 30_000, scanned: 2_000_000, cells: 10_000 }
+const mostWork = ({ length }) => ({ steps: 200 + 3 * length, scanned: 1000 + 100 * length, lines: 200 + 5 * length, cells: 100 + length })
 
 /** How deep parts may stand in each other. What is deeper is shown as it was typed. */
 const DEEPEST = 16
@@ -40,8 +42,8 @@ const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: '\u0
 /** The lexer leaves an entity as it was typed. */
 const plain = text => text.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name])
 
-/** Text as it is drawn. In a link's label no run of blanks and no mark that turns the direction can move the site away from it. */
-const words = (text, isInLink) => (isInLink ? text.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\s+/g, ' ') : text)
+/** Text as it is drawn. In a link's label no run of blanks and no unseen character can move the site away from it. */
+const words = (text, isInLink) => (isInLink ? text.replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/[\s\u2800]+/g, ' ') : text)
 
 const SPANS = { strong: 'strong', em: 'em', del: 'del' }
 
@@ -100,9 +102,15 @@ function partOf(token, depth, isInLink) {
   }
 }
 
-/** The package's tokenizer, which throws once a message has taken more than `MOST_WORK`. */
-function limited(Tokenizer) {
-  const left = { ...MOST_WORK }
+/** How many lines stand before the first match of `end`. */
+function linesTo(end, text) {
+  const at = text.search(end)
+  return (at < 0 ? text : text.slice(0, at)).split('\n').length
+}
+
+/** The package's tokenizer, which throws once the message has taken more than `mostWork`. */
+function limited(Tokenizer, message) {
+  const left = mostWork(message)
   const spend = (kind, count) => {
     left[kind] -= count
     if (left[kind] < 0) throw new RangeError(`The message takes too many ${kind}.`)
@@ -125,6 +133,19 @@ function limited(Tokenizer) {
       if (text.startsWith('~')) spend('scanned', text.length)
       return super.del(text, ...rest)
     }
+    tag(text) {
+      if (/^<[?!]/.test(text)) spend('scanned', text.length)
+      return super.tag(text)
+    }
+    // Its lines go on past an empty one only to an indented line or another item, and a quote's never.
+    list(text) {
+      if (/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:\s|$)/.test(text)) spend('lines', linesTo(/\n[ \t]*\n(?![ \t\n]|[*+-]|\d)/, text))
+      return super.list(text)
+    }
+    blockquote(text) {
+      if (/^ {0,3}>/.test(text)) spend('lines', linesTo(/\n[ \t]*\n/, text))
+      return super.blockquote(text)
+    }
     table(text) {
       const found = this.rules.block.table.exec(text)
       if (found) spend('cells', found[1].split('|').length * ((found[3] ?? '').split('\n').length + 1))
@@ -140,7 +161,7 @@ function limited(Tokenizer) {
 export function readMessage({ lexer, Tokenizer }, text) {
   if (text.length > MOST_READ) return undefined
   try {
-    return partsOf(lexer(text, { gfm: true, tokenizer: limited(Tokenizer) }), 0, false)
+    return partsOf(lexer(text, { gfm: true, tokenizer: limited(Tokenizer, text) }), 0, false)
   } catch {
     return undefined
   }

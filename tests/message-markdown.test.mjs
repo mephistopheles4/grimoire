@@ -35,6 +35,7 @@ test('C131: a link names the site it opens unless its label is that very address
     ['[p](https://\u0440aypal.example)', link('https://xn--aypal-uye.example/', 'xn--aypal-uye.example', 'p')],
     ['![shot](https://a.example/p.png)', link('https://a.example/p.png', 'a.example', 'shot')],
     ['[a&nbsp;\u00A0 b\\\n\\\nc\u2069](https://a.example/b)', link('https://a.example/b', 'a.example', 'a b', ' ', ' ', 'c')],
+    ['[github.com\u2800\u200B \u3164\u2060\u2800](https://a.example/b)', link('https://a.example/b', 'a.example', 'github.com ')],
     ['[&nbsp;](https://a.example/b)', link('https://a.example/b', undefined, 'https://a.example/b')],
     ['[q](https://a.example/?a=1&amp;b=2)', link('https://a.example/?a=1&b=2', 'a.example', 'q')],
     ['[](https://a.example/b)', link('https://a.example/b', undefined, 'https://a.example/b')],
@@ -66,10 +67,13 @@ test('C131: a message that is too long, or that the lexer cannot read, is not re
 });
 
 test('C131: a message that would take the lexer too much work is not read, and an ordinary one as long is', () => {
-  const steps = Array.from({ length: 31 }, (_, n) => `${'>'.repeat(30 - n)} a`).join('\n');
+  const steps = Array.from({ length: 31 }, (_, n) => `${'>'.repeat(30 - n)} a`).join('\n'); // Short, as is the table after it: a chat holds many of them.
   const row = (cell, count) => cell.repeat(count);
   const table = `${row('|a', 300)}\n${row('|-', 300)}\n${row('a\n', 9000)}`;
-  for (const text of [steps, table, 'a>**'.repeat(5000), 'a_'.repeat(10_000), '~~a'.repeat(6000)]) assert.equal(read(text), undefined, text.slice(0, 20));
+  const small = `${row('|a', 100)}\n${row('|-', 100)}\n${row('a\n', 98)}`;
+  const lazy = levels => `${row('+ ', levels)}x\n${row('a\n', 9500)}`;
+  for (const text of [steps, small, table, lazy(100), lazy(300), `${row('>', 200)}x\n${row('a\n', 9500)}`, `x ${row('<?', 9000)}`, 'a>**'.repeat(5000), 'a_'.repeat(10_000), '~~a'.repeat(6000)]) assert.equal(read(text), undefined, text.slice(0, 20));
+  for (const text of ['- a', '|h|\n|-|\n|x|', '1. a\n2. b\n\ntext\n\n'.repeat(1000), '> a\n\n'.repeat(3000), '- a\n  - b\n    - c\n      - d\n'.repeat(600), '- a\n\n'.repeat(4000)]) assert.notEqual(read(text), undefined, text.slice(0, 20));
   const ordinary = '## Found\n\n- **three** `faults` in [it](https://a.example/b), _all_ ~~new~~\n- one more\n\n> said\n\n|a|b|\n|-|-|\n|1|2|\n\n';
   assert.equal(addressesIn(read(ordinary.repeat(150))).length, 150);
 });
