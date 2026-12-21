@@ -12,7 +12,7 @@
 // projects. The script copies each pair under npm's names into a folder of its
 // own outside the checkout, and audits that.
 //
-// **The one gate whose result changes without the code changing.** An advisory
+// **Its result can change without the code changing.** An advisory
 // published tomorrow turns today's green commit red. That is the point, but it
 // can block work on a transitive package nobody here can fix. The escape hatch
 // is npm-audit-ignore.json: each entry names the advisory's GHSA id, a reason

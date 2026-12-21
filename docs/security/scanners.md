@@ -38,6 +38,7 @@ plainly that it does not.
   - [Reproducing a red run](#reproducing-a-red-run)
 - [npm audit: the pinned runtime packages](#npm-audit-the-pinned-runtime-packages)
 - [OSV-Scanner: the voice runtime's Python packages](#osv-scanner-the-voice-runtimes-python-packages)
+- [The weekly run of both audits](#the-weekly-run-of-both-audits)
 - [What is deliberately not installed](#what-is-deliberately-not-installed)
 
 <!-- /toc -->
@@ -659,6 +660,14 @@ An accepted advisory goes in `scripts/python-audit-ignore.json`, with a reason a
 an `until` date, as for npm. The scanner runs from its own image, pinned by digest
 in the script; Dependabot does not watch that pin. It sends the package names
 and versions to osv.dev. The script needs Docker.
+
+## The weekly run of both audits
+
+[`.github/workflows/weekly-audit.yml`](../../.github/workflows/weekly-audit.yml)
+runs both scripts on `main` every Monday, and by hand, and nothing else of the
+check (GRIM-572). It gates no merge. When it does not pass, a second job
+opens a GitHub issue assigned to the owner that links the run and names no
+advisory. While that issue is open, a later failure opens no other.
 
 ## What is deliberately not installed
 
