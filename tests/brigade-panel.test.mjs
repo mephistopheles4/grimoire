@@ -2014,6 +2014,32 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two
   }
 });
 
+test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [300, 420, 1440];
+  const todos = [{ id: 't1', text: 'Approve it', session: 'berth-planner', isDone: false }, { id: 't2', text: `Say which quay stays free ${'for the ferry and the tugs '.repeat(6)}`, session: 'crane-scheduler', isDone: false }];
+  const measured = measure(t, snapshotOf({ todos }), widths, '.todo', () => {
+    const off = [];
+    for (const size of [13, 18]) {
+      document.body.style.fontSize = `${size}px`;
+      for (const row of document.querySelectorAll('.todo')) {
+        const ring = row.querySelector('.box').getBoundingClientRect();
+        const text = row.querySelector('.text');
+        const pen = document.createElement('canvas').getContext('2d');
+        pen.font = `${getComputedStyle(text).fontSize} ${getComputedStyle(text).fontFamily}`;
+        const first = document.createRange();
+        first.setStart(text.firstChild, 0);
+        first.setEnd(text.firstChild, 1);
+        const baseline = first.getClientRects()[0].top + pen.measureText('x').fontBoundingBoxAscent;
+        const middle = baseline - 0.35 * pen.measureText('x').actualBoundingBoxAscent - 0.15 * pen.measureText('H').actualBoundingBoxAscent;
+        off.push(Math.abs(ring.top + ring.height / 2 - middle) <= 0.75);
+      }
+    }
+    return { rows: off.length, onTheLine: off.every(Boolean) };
+  });
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
+});
+
 test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 900, 1440];

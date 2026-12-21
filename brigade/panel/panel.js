@@ -1014,7 +1014,7 @@
   const REVIEW_WORDS = { owner: 'approved by you', other: 'approved', changes: 'changes asked', commented: 'commented' };
   const REVIEWS = ['owner', 'other', 'changes', 'commented'];
   const reviewMark = (review, worded = false) => review && REVIEW_WORDS[review]
-    ? h('span', { class: `verdict r-${review}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))
+    ? h('span', { class: `verdict r-${review}${worded ? ' worded' : ''}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))
     : undefined;
   const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
   /** Every pull request there is a row for, a stack's layers in place of its entry. */

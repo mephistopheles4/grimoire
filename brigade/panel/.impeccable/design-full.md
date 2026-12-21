@@ -115,6 +115,8 @@ F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. A group's heading has 20 px over it and 4 px under it. A row has 8 px above and below, and 12 px from 900 px. Text buttons, folds and the plans line up with the text around them. A to-do's ring stands in the middle of the dial's column, so all text in Sessions starts at one place. A thin line separates rows, and a row has no box, but for the selected card (C8a). Only a permission request is a card.
 
+F5a. A sign beside words, a to-do's ring, a decision's arrow or box, a pull request's mark, a fold's arrow or a warning, stands on the middle of its first line, one line or wrapped, at any width and any text size, in the font the host gives (GRIM-574). That middle is the text's baseline less 0.35 of its x-height and 0.15 of its capital height, where a line of mixed letters has the middle of its ink. A sign beside a figure alone, such as a pull request's number or a count of reviews, stays centred on its pill.
+
 F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
 
 F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the rings are smaller.
