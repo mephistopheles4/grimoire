@@ -306,6 +306,34 @@ test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, a
   for (const one of links.slice(1)) await signIn(one);
 });
 
+test('GRIM-567: with 8 pages open a pop-out ends the one used longest ago, and never the page it was pressed on', LIMIT, async () => {
+  const callers = [];
+  const answer = async (_body, caller) => (callers.push(caller), {});
+  const { link, service, opened } = await serve({ answer });
+  const popper = await pageOf(link, chat(0));
+  await popper.works();
+  // The page pressed on is now the one used longest ago.
+  const pages = [];
+  for (let i = 1; i < 8; i++) pages.push(await pageOf(link, chat(i)));
+  assert.equal(await service.web.popOut(callers[0], chat(0)), 'opened');
+  await isGone(pages[0]);
+  await popper.works();
+  for (const page of pages.slice(1)) await page.works();
+  await signIn(partsOf(opened.at(-1)));
+  await listensOn(8);
+  await service.close();
+
+  // Also when it is the one page signed in, and links wait.
+  const all = await serve({ answer });
+  const alone = await pageOf(all.link, chat(0));
+  await alone.works();
+  const waits = [];
+  for (let i = 1; i < 8; i++) waits.push(await all.link(chat(i)));
+  assert.equal(await all.service.web.popOut(callers.at(-1), chat(0)), 'opened');
+  await isGone(waits[0]);
+  await alone.works();
+});
+
 test('claim 6: a connection carries one request, so none is left waiting behind an answer that nobody takes', LIMIT, async () => {
   const releases = [];
   const { service, link } = await serve({ answer: () => new Promise(done => releases.push(done)) });

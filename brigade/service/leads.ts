@@ -69,7 +69,8 @@ export type Leads = {
   /** The ticks, once the due ones are done. */
   ticks(lead: string): Checked<Ticks>
   /** Ticks an open to-do, or undoes its tick. */
-  toggleTodo(lead: string, id: string): Checked<Ticks>
+  /** Ticks a to-do or undoes its tick. With `isTicked`, only when it is not so yet: the same press from two pages counts once. */
+  toggleTodo(lead: string, id: string, isTicked?: unknown): Checked<Ticks>
   decisions(lead: string): Kept<DecisionLog>
   /** Logs one decision, as `log_decision` takes it, and answers the tool's words. */
   logDecision(lead: string, input: unknown): Checked<string>
@@ -256,12 +257,13 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return { value: next }
   }
 
-  function toggleTodo(lead: string, id: string): Checked<Ticks> {
+  function toggleTodo(lead: string, id: string, isTicked?: unknown): Checked<Ticks> {
     const list = roster(lead)
     if ('error' in list) return list
     const now = ticks(lead)
     if ('error' in now) return now
     if (!list.value?.todos.some(todo => todo.id === id) || now.value.done.includes(id)) return { error: LEAD_REFUSALS.todo }
+    if (now.value.ticking.some(({ name }) => name === id) === isTicked) return now
     const next: Ticks = { ...now.value, ticking: toggleTick(now.value.ticking, id, Date.now()) }
     return save(lead, 'ticks', next) ? { value: next } : { error: LEAD_REFUSALS.unwritten }
   }
