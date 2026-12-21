@@ -55,7 +55,16 @@ owner's or the service's, quotes every text as a send's, takes an owner's
 message only when the record still holds it undelivered, registers the oracle
 only past `join_as_lead`'s checks, and gives nothing to a lead or member that is
 not there; a carried member it cannot resume is named to its lead, with what
-it loses. A file over 10 minutes old, of a shape it does not know, or failing
+it loses.
+
+A carried member stays its lead's. The old service's `bye` tells each shim the
+connection it had, the shim says so as it reaches the next one, and the lead is
+filed under its new key with its id and members. A lead that does not come back
+in 10 minutes leaves them as left. Until a member's turn to resume, and while it
+resumes, it lists as `resuming` and holds what is sent to it. One that does not
+resume keeps those messages, is listed with one of four fixed reasons, and each
+sender's lead is told how many it holds back. Held calls answer as a confirmed
+restart begins, and the calls under way get 10 seconds. A file over 10 minutes old, of a shape it does not know, or failing
 its shape is deleted unused: the log gets a fixed word and the shape number,
 and the next lead that calls is told in a fixed sentence. With no hand-over file, a
 `resume.json` of today's shape is read as before. The members' own sessions are
