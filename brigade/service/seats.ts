@@ -73,7 +73,7 @@ function wordsFor({ act }: PressAct, result: Came): string {
   if (result === 'unwritten') return LEAD_REFUSALS.unwritten
   if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
-  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
+  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused }[act]
 }
 
 /** Why a call is none of a mod's. Any client can call `status` with any input. This takes none of an app's chat, which has no mod, nor a member's, which is no lead. */

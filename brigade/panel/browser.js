@@ -4,6 +4,8 @@
 // differs here:
 //   app                         is not there, as no app is around the page.
 //   open                        is not there, as the page's own links open by themselves.
+//   send(text, late, lead)      goes through the service, as no app is around the page. It answers 'unheard'
+//                               too, when nothing beside the lead's chat took the message.
 //   call(tool, inputs, isPoll)  answers { hasEnded: true } too, when the page is signed in no more.
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
@@ -97,29 +99,33 @@ function connectHost() {
   }
   document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 
+  const call = async (tool, inputs, isPoll = false) => {
+    // Which plan is open is kept for the app alone, so this page remembers its own choice.
+    if (tool === 'panel_open_plan') {
+      openPlans.set(inputs.harness, inputs.isOpen);
+      return { data: { isOpen: inputs.isOpen } };
+    }
+    await opened;
+    const answer = await new Promise(done => {
+      queue.push({ tool, inputs, isPoll, done });
+      next();
+    });
+    for (const plan of answer.data?.usage ?? []) plan.isOpen = openPlans.get(plan.key ?? plan.harness) ?? plan.isOpen;
+    return answer;
+  };
+
   return {
     words,
     isDocked: () => true,
     onDocked: async then => then(),
     onOpened: () => {},
-    call: async (tool, inputs, isPoll = false) => {
-      // Which plan is open is kept for the app alone, so this page remembers its own choice.
-      if (tool === 'panel_open_plan') {
-        openPlans.set(inputs.harness, inputs.isOpen);
-        return { data: { isOpen: inputs.isOpen } };
-      }
-      await opened;
-      const answer = await new Promise(done => {
-        queue.push({ tool, inputs, isPoll, done });
-        next();
-      });
-      for (const plan of answer.data?.usage ?? []) plan.isOpen = openPlans.get(plan.key ?? plan.harness) ?? plan.isOpen;
-      return answer;
+    call,
+    send: async (line, late, lead) => {
+      const { data, refused } = await call('panel_send_line', { lead, line });
+      return data?.how ?? (refused === undefined ? 'silent' : 'refused');
     },
-    canSend: () => false,
+    canSend: () => true,
     canDeliver: () => false,
-    // The browser page offers no send to a member: panel_send_member is not one of its tools (GRIM-538 R1).
-    canWriteMembers: false,
     isLink,
     opened,
     leave,

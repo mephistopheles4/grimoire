@@ -71,16 +71,16 @@ chat does not follow by itself: press **Retry** in it for what came since. **Bra
 that works in the same folder, beside the member. Once the member has ended, you can write in its chat. It then works
 in that folder again, and Brigade does not see it. Linux has no Codex app.
 Since 0.144.0, on Desktop only, a row that fits one of three actions shows a
-button left of the `⋯`: **Ask** on an idle row, **Merge** on a done
+button left of the `⋯`: **Ask lead** on an idle row, **Merge** on a done
 row with no `repo` whose pull request `gh` says is open, and **Clean up** on a
 done or stopped row with no pull request or one `gh` says is merged or closed.
-A button puts one line in your prompt box and sends nothing: you read it and
-press Enter, so the yes is still yours. Ask fills `What does "<title>" need from
-me?`, Merge fills `Merge PR #<n> in <owner>/<name>.`, and Clean up fills `Show me
+Ask lead sends `What does "<title>" need from me?` to this chat at once, as your
+message. The other two put one line in your prompt box and send nothing: you read
+it and press Enter, so the yes is still yours. Merge fills `Merge PR #<n> in <owner>/<name>.`, and Clean up fills `Show me
 what cleaning up "<title>" would remove.`, which asks for the list first. The
 title sits in double quotes, with any `"` or `\` in it escaped. A title over 80
-characters, all white space, or holding a control or other hidden character gets no button, and a button does nothing while the box holds a
-draft (a toast says so). If the box cannot be filled, a toast shows the line to type.
+characters, all white space, or holding a control or other hidden character gets no button, and Merge and Clean up do nothing while the box holds a
+draft (a toast says so). If the line can't be sent or the box can't be filled, a toast shows the line to type.
 The terminal, the phone and VS Code draw no button; ask the lead in chat there.
 Tick several rows and a bar at the foot dismisses them together. An idle row has no
 checkbox and can be dismissed while it stays idle; it comes back when its status
@@ -268,7 +268,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
 
 - **Sessions** shows what waits on you, then the sessions. A permission request has **Allow once** and **Deny**. They
   work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
-  only then. Ask, Merge and Clean up show the line they send, and send it to the chat on a second press. **Open in Codex**
+  only then. **Ask lead** asks the lead in its chat what a session needs from you, on one press. Merge and Clean up show
+  the line they send, and send it to the chat on a second press. **Open in Codex**
   on a Codex session opens its chat in the Codex app, and the line above it says what you can do there.
 - **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
 - **Pull requests** groups those on the lead's cards by state.
@@ -291,8 +292,8 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 - **In the chat.** The app can draw Brigade in the chat itself. It then shows only how much waits, as it was at that
   moment. Press **Expand** to open it beside the chat.
-- **Your presses are not sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
-  to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
+- **Your presses go to the chat once you have sent the page's sentence there.** Until then **Ask lead**, Merge and Clean up,
+  and the line that tells the lead of a lower level, are there to copy. A lower level holds at once, also without its line.
 - There is no **Open in browser**.
 - Messages to the lead, and notes on a quiet member or a pull request, go into the chat by themselves only after you
   have sent the sentence that the page shows there. Until then the lead works as before.
@@ -321,8 +322,9 @@ is about it. A Claude Code session's own permission prompt is not there: answer 
 
 You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
 
-- **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
-  to copy. Paste the line in the lead's chat and send it yourself.
+- **What you press for the lead** goes into its chat by way of the Brigade panel beside that chat, in the Antigravity and
+  the Codex app, so leave that panel open; in Codex, send its sentence there first. A Claude Code lead needs no panel. When
+  nothing takes the line, the page says so and gives it to you to copy.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat or

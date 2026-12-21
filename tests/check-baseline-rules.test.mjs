@@ -312,6 +312,7 @@ const SHIPPED = {
     ['EA2', 'references/CONTRACT.md'],
     ['EA2', 'README.md'],
     ['EA2', 'references/contract.changelog.md'],
+    ['EA2', 'references/other-apps.md', 'without asking'],
     ['AR2', 'README.md', 'no warning'],
     ['AR2', 'references/CONTRACT.md', 'no warning'],
   ],

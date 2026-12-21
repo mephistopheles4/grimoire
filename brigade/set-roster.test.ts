@@ -6484,13 +6484,14 @@ for (const surface of ['terminal', 'desktop'] as const) {
     // Neither text is in plugin state or drawn in the tree, where other devices and tools could read it.
     const drawn = `${await textOf(m)}${JSON.stringify(w.states)}`
     expect([drawn.includes('36 px'), drawn.includes('again')]).toEqual([false, false])
-    // An ended member's messages have no box.
+    // An ended member's messages say why there is nothing to write in, where the box stands.
     await m.press({ key: 'grp-finished' })
     const ended = '3'.padStart(32, '0')
     const endedKey = (await m.findAll({})).map((n: Drawn) => String(n.props.key ?? '')).find((k: string) => k.startsWith('messages-') && k.endsWith(ended))
     expect(endedKey).toBeDefined()
     await m.press({ key: endedKey as string })
     expect((await m.findAll({})).some((n: Drawn) => String(n.props.key ?? '').startsWith('send-') && String(n.props.key).includes(ended))).toBe(false)
+    expect(await textOf(m)).toContain('acp-ended has ended, so it takes no message.')
   })
 }
 
@@ -11165,6 +11166,8 @@ const sent = async (w: World) => {
 }
 // A wake of the lead relay's begins with its fixed first line (GRIM-403): each one must, and the tests read what follows it.
 const bare = (e: any) => {
+  // The owner's own words, which a press sends, have no such line.
+  if (e.origin?.asUser) return e
   expect(String(e.text).startsWith(`${WAKE_HEAD}\n\n`)).toBe(true)
   return { ...e, text: e.text.slice(WAKE_HEAD.length + 2) }
 }
@@ -12430,13 +12433,24 @@ test('a level and a goal from the browser are set and logged as a press, also wi
   expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
 })
 
+test("GRIM-566: a line pressed on the page goes into the chat as the owner's words, once, and the mod says whether the engine took it", async ($, on) => {
+  const seen = submits(on, e => (e.text === 'No.' ? { drop: 'no' } : { text: e.text }))
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  const before = seen.length
+  const say = (n: number, line: string) => ({ id: `${n}`.repeat(31) + 'b', act: 'say', line })
+  expect(await browserPress(w, s, say(1, 'Merge PR #7 in o/r.'), say(1, 'Merge PR #7 in o/r.'), say(2, 'No.'))).toEqual(['done', 'refused'])
+  expect(seen.slice(before).map((e: any) => [e.text, e.origin?.asUser, e.wait])).toEqual([['Merge PR #7 in o/r.', true, false], ['No.', true, false]])
+})
+
 test('an act that the mod does not know is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
   const before = w.text(LOG)
   const others = [
-    { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
+    { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' }, { act: 'say' }, { act: 'say', line: 'a\nb' },
     { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
   ]
   expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))
@@ -13203,7 +13217,7 @@ const QUICK_KEYS = [
   ['gamma', 'cleanup'],
 ].map(([title, action], i) => `quick-${i}-${title}-${action}-${sha256Hex([action, title, QUICK_LINES[i]].join('\n')).slice(0, 16)}`)
 const QUICK_DRAFT = 'The prompt box holds a draft. Send or clear it, then press again.'
-const QUICK_CHANGED = 'The card changed. Nothing was put in the prompt box.'
+const QUICK_CHANGED = 'The card changed. Nothing was sent.'
 const quickFailed = (line: string) => `Brigade could not fill the prompt box. Type this instead: ${line}`
 const SECRET = 'sk-SECRET-draft-0123456789'
 
@@ -13260,7 +13274,7 @@ const pressQuickItem = async (m: any, i: number) => {
   await m.press({ key: QUICK_KEYS[i] })
 }
 
-test('#223 desktop: each card that gets an action draws one button, keyed by place, slug, action and a digest, labelled Ask, Merge or Clean up', async ($, on) => {
+test('#223 desktop: each card that gets an action draws one button, keyed by place, slug, action and a digest, labelled Ask lead, Merge or Clean up', async ($, on) => {
   await quickPane(on, $)
   const { m, all } = await quickMount($, 'desktop')
   // No action button sits beside the `⋯`: the quick actions draw only inside an open menu (issue 598).
@@ -13269,19 +13283,19 @@ test('#223 desktop: each card that gets an action draws one button, keyed by pla
     await openQuickMenu(m, i)
     const drawn = await nodes(m)
     expect(quickKeys(drawn)).toEqual([key])
-    expect((await textOf(m)).includes(['Ask', 'Merge', 'Clean up'][i] as string)).toBe(true)
+    expect((await textOf(m)).includes(['Ask lead', 'Merge', 'Clean up'][i] as string)).toBe(true)
   }
 })
 
-test('#223 claim 13: a press on an empty box fills once, appended, with a space before the line, and puts nothing in a toast', async ($, on) => {
+test('#223 claim 13: a press of Merge or Clean up on an empty box fills once, appended, with a space before the line, and puts nothing in a toast', async ($, on) => {
   const { w, seen } = await quickPane(on, $)
   const { m } = await quickMount($, 'desktop')
-  for (const [i] of QUICK_KEYS.entries()) {
+  for (const i of [1, 2]) {
     await pressQuickItem(m, i)
     expect(seen.fills.at(-1)?.text).toBe(` ${QUICK_LINES[i]}`)
     expect(seen.fills.at(-1)?.mode).toBe('append')
   }
-  expect(seen.fills.length).toBe(3)
+  expect(seen.fills.length).toBe(2)
   expect(w.toasts).toEqual([])
 })
 
@@ -13289,7 +13303,7 @@ for (const [name, box] of [['a draft', { draft: SECRET }], ['a one-character dra
   test(`#223 claim 6: ${name} fills nothing, submits nothing and shows the draft toast`, async ($, on) => {
     const { w, seen } = await quickPane(on, $, box)
     const { m } = await quickMount($, 'desktop')
-    await pressQuickItem(m, 0)
+    await pressQuickItem(m, 1)
     const text = await textOf(m)
     expect(seen.reads).toBe(1)
     expect(seen.fills).toEqual([])
@@ -13302,6 +13316,15 @@ for (const [name, box] of [['a draft', { draft: SECRET }], ['a one-character dra
     expect(text).not.toContain(SECRET)
   })
 }
+
+test("GRIM-566: a press of Ask lead sends its line to the chat as the owner's words, also while a turn runs, and leaves a draft alone", async ($, on) => {
+  const { w, seen } = await quickPane(on, $, { draft: SECRET })
+  const { m } = await quickMount($, 'desktop')
+  await pressQuickItem(m, 0)
+  expect(seen.submits.map(e => [e.text, e.origin?.asUser, e.wait])).toEqual([[QUICK_LINES[0], true, false]])
+  expect([seen.reads, seen.fills.length]).toEqual([0, 0])
+  expect(w.toasts).toEqual(['Sent to the lead.'])
+})
 
 test('#223 claim 6: a box of only whitespace takes the line', async ($, on) => {
   const { seen } = await quickPane(on, $, { draft: ' \n ' })
@@ -13320,14 +13343,14 @@ for (const [name, fill] of [['throws', () => { throw new Error('forced fill fail
   })
 }
 
-test('#223 claim 9: a press submits nothing, calls no tool, runs no process and writes no state', async ($, on) => {
+test('#223 claim 9: a press of Merge or Clean up submits nothing, calls no tool, runs no process and writes no state', async ($, on) => {
   const { w, seen } = await quickPane(on, $)
   const { m } = await quickMount($, 'desktop')
   const figures = () => ({ states: w.states.filter(([k]: [string, string]) => k !== 'popover').length, procs: w.procs.length, checks: w.checks.length, mcp: w.mcpCalls.length, notes: w.notes.length })
   const before = figures()
-  for (const [i] of QUICK_KEYS.entries()) await pressQuickItem(m, i)
+  for (const i of [1, 2]) await pressQuickItem(m, i)
   expect(figures()).toEqual(before)
-  expect(seen.fills.length).toBe(QUICK_KEYS.length)
+  expect(seen.fills.length).toBe(2)
   expect(seen.submits).toEqual([])
   // Nothing of the fill's answer, which holds the box's text, is kept, logged or shown.
   expect(seen.stored).toEqual([])
@@ -13347,7 +13370,7 @@ for (const surface of ['terminal', 'mobile', 'vscode'] as const) {
 // draw ("no Button ... is drawn on the terminal surface"), so a quick press cannot be raised from one.
 // tests/brigade-quick.test.mjs runs the press itself with each surface instead.
 
-test('#223 claim 7: a press whose card has since changed fills nothing and shows the changed toast', async ($, on) => {
+test('#223 claim 7: a press of Ask lead whose card has since changed fills and sends nothing and shows the changed toast', async ($, on) => {
   const { w, seen } = await quickPane(on, $)
   const { m } = await quickMount($, 'desktop')
   await openQuickMenu(m, 0)
@@ -13356,6 +13379,7 @@ test('#223 claim 7: a press whose card has since changed fills nothing and shows
   await $.ui.press({ plugin: 'grimoire', requestId: 'brigade', key: QUICK_KEYS[0], surface: 'desktop' })
   expect(seen.reads).toBe(0)
   expect(seen.fills).toEqual([])
+  expect(seen.submits).toEqual([])
   expect(w.toasts).toEqual([QUICK_CHANGED])
 })
 

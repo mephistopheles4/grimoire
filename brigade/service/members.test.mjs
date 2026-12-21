@@ -2182,7 +2182,7 @@ async function claude(hello = { folder, paneKey: 1 }, params = CLAUDE) {
     return { asked, mac: hmacSha256Hex(keyOf(signer), lookMessage(digestOf(asked))) };
   };
   const look = (args = {}) => pane({ look: asks(args) });
-  return { ...client, ask, open, pane, signed, report, asks, look };
+  return { ...client, request: client.ask, ask, open, pane, signed, report, asks, look };
 }
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t) {
@@ -2198,6 +2198,29 @@ async function seated(web, session = ONE, fields = {}) {
   await lead.report(session, shown(fields));
   return { lead, seat, tell: more => lead.report(session, shown({ ...fields, ...more })), listen: (results = []) => lead.ask({ seat, listen: { results } }) };
 }
+
+test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches its member, and a line goes to its mod once, whose word on it is the answer", async t => {
+  const web = await serveWeb(t);
+  const { lead, listen } = await seated(web);
+  await run(lead, 'worker');
+  const { events, sent, lines } = harness.members.get('worker');
+  events.state('idle');
+  const page = await web.signIn();
+  assert.deepEqual(await page.call('panel_send_member', { lead: ONE, member: recordOf('worker').id, text: 'Keep the 36 px column.' }), { data: { said: 'delivered' } });
+  assert.deepEqual([sent.at(-1), lines.at(-1), keptOf('worker').messages.at(-1).surface], ['Keep the 36 px column.', FIRST_LINES.owner, 'browser']);
+  const { content } = await lead.request('tools/call', { name: 'status', arguments: {} });
+  assert.ok(content.some(({ text }) => text.includes(`${FIRST_LINES.ownerCopy('worker', 'browser')}\n\nKeep the 36 px column.`)), JSON.stringify(content));
+
+  for (const [result, how] of [['done', 'taken'], ['refused', 'refused']]) {
+    const pressed = page.call('panel_send_line', { lead: ONE, line: 'Merge PR #7 in o/r.' });
+    const [{ id, ...act }] = (await listen()).presses;
+    assert.deepEqual(act, { act: 'say', line: 'Merge PR #7 in o/r.' });
+    const listening = listen([{ id, result }]);
+    assert.deepEqual(await pressed, { data: { how } });
+    // The next call takes the listener's place, so this one ends with nothing.
+    if (how === 'taken') void listening;
+  }
+});
 
 test("an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);

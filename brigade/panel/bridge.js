@@ -15,11 +15,12 @@
 //   call(tool, inputs, isPoll)  one call to the page's server. Never rejects. Answers { data },
 //                               { refused: words }, or {} when no answer came. `isPoll`
 //                               says that no press made it.
-//   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
-//                               or 'silent' when no answer came. A later one goes to `late`.
-//   canSend()                   whether this page sends here. Without it there is no `send`.
+//   send(text, late, lead)      one message to the chat as the owner's words: 'taken', 'refused',
+//                               or 'silent' when no answer came. A later one goes to `late`. Only the
+//                               panel in a browser needs the lead, and it can also answer 'unheard'.
+//   canSend(isChosen, isVouched)  whether this page sends here. A page whose lead was chosen from a list
+//                               stands in no chat of that lead's.
 //   canDeliver(isVouched)       whether the lead's queue may come into the chat here (brigade-panel C42 to C45).
-//   canWriteMembers             whether the panel offers the owner's send to a member (GRIM-538): an app's panel does.
 //   isLink(url), open(url)      whether an address may be opened, and whether it was.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost(page) {
@@ -183,8 +184,7 @@ function connectHost(page) {
       await ready;
       return howTaken(await asked(options => host.sendMessage({ role: 'user', content: [{ type: 'text', text }] }, options), late && (answer => late(howTaken(answer)))));
     },
-    canSend: () => (app === 'antigravity' || page.isVouched === true) && abilities().message !== undefined,
-    canWriteMembers: true,
+    canSend: (isChosen, isVouched) => isChosen !== true && (app === 'antigravity' || page.isVouched === true || isVouched === true) && abilities().message !== undefined,
     canDeliver: isVouched => (app === 'antigravity' || isVouched === true) && abilities().message !== undefined,
     isLink,
     open: async url => {

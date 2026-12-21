@@ -87,7 +87,8 @@ const card = (title, { word = 'idle', ...more } = {}) => {
 };
 /** A card's pull requests, as it names them. The rest of each is in its row. */
 const pullsOf = (...numbers) => numbers.map(number => ({ number: String(number), state: 'open' }));
-const ask = (title, quickDigest = 'q1') => card(title, { quickAction: { action: 'ask', label: 'Ask', line: `What does ${title} need from me?`, quickDigest } });
+const merges = (title, quickDigest = 'q1') => card(title, { quickAction: { action: 'merge', label: 'Merge', line: 'Merge PR #7 in o/r.', quickDigest } });
+const asks = title => card(title, { quickAction: { action: 'ask', label: 'Ask lead', line: `What does "${title}" need from me?`, quickDigest: 'q1' } });
 const request = (input = 'npm test', more = {}) => ({ id: 'r1', member: 'm1', name: 'tide-tables', kind: 'execute', title: 'Run the tests', options: [], input: input.slice(0, 2000), fullLength: input.length, detailLoaded: false, firstSeenAt: 0, canAllow: true, ...more });
 const HALF = 500;
 
@@ -515,30 +516,30 @@ test('claim 12: each hidden character is drawn, and plain text that looks the sa
 // --- what the panel asks twice ---
 
 /** Opens the row and presses its action there (Q1). */
-const askOn = async ({ press }) => {
+const mergeOn = async ({ press }) => {
   await press('crane-hours');
-  await press('Ask: crane-hours');
+  await press('Merge: crane-hours');
 };
 
 test('Q1: the action is the first button of the opened row, and a closed row has none', async () => {
-  const { press, find, root } = await openPage({ cards: [ask('crane-hours')] });
-  assert.equal(find('Ask: crane-hours'), undefined);
+  const { press, find, root } = await openPage({ cards: [merges('crane-hours')] });
+  assert.equal(find('Merge: crane-hours'), undefined);
   await press('crane-hours');
   const [card] = root.querySelectorAll('.card');
-  assert.deepEqual(card.querySelectorAll('button').map(({ textContent }) => textContent), ['crane-hours', 'Ask', 'Chat', 'Stop', 'Dismiss']);
+  assert.deepEqual(card.querySelectorAll('button').map(({ textContent }) => textContent), ['crane-hours', 'Merge', 'Chat', 'Stop', 'Dismiss']);
 });
 
 test('claim 12: a quick action goes out on the second press, word for word', async () => {
-  const { app, press, seen, passed } = await openPage({ cards: [ask('crane-hours')] });
-  await askOn({ press });
+  const { app, press, seen, passed } = await openPage({ cards: [merges('crane-hours')] });
+  await mergeOn({ press });
   assert.deepEqual(app.messages, []);
-  assert.match(seen(), /This goes to the lead as your words:What does crane-hours need from me\?/);
+  assert.match(seen(), /This goes to the lead as your words:Merge PR #7 in o\/r\./);
   await press('Send it', { detail: 2 });
   assert.deepEqual(app.messages, [], 'a double click does not send');
   app.holds.add('ui/message');
   await press('Send it');
   await press('Sending');
-  assert.deepEqual(app.messages, ['What does crane-hours need from me?']);
+  assert.deepEqual(app.messages, ['Merge PR #7 in o/r.']);
   app.release();
   await settle();
   assert.match(seen(), /Sent to the lead\./);
@@ -547,17 +548,17 @@ test('claim 12: a quick action goes out on the second press, word for word', asy
 });
 
 test('claim 12: when the card changes, its question closes and nothing is sent', async () => {
-  for (const cards of [[ask('crane-hours', 'q2')], [card('crane-hours')], []]) {
-    const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [ask('crane-hours')] });
-    await askOn({ press });
+  for (const cards of [[merges('crane-hours', 'q2')], [card('crane-hours')], []]) {
+    const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [merges('crane-hours')] });
+    await mergeOn({ press });
     snapshot.cards = cards;
     await passed(2500);
     assert.equal(find('Send it'), undefined);
     assert.match(seen(), /The card changed, so nothing was sent\./);
     assert.deepEqual(app.messages, []);
   }
-  const silent = await openPage({ cards: [ask('crane-hours')] });
-  await askOn(silent);
+  const silent = await openPage({ cards: [merges('crane-hours')] });
+  await mergeOn(silent);
   silent.app.tools.panel_snapshot = () => 'no';
   await silent.passed(5000);
   assert.ok(silent.isOff('Send it'), 'nobody knows whether it changed');
@@ -566,24 +567,24 @@ test('claim 12: when the card changes, its question closes and nothing is sent',
 test('claim 12: where nothing can be sent, the line is there to copy and there is no Send it', async () => {
   const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
   for (const [changes, options] of [[{ fallbackMode: true, leads }, {}], [{}, { abilities: {} }]]) {
-    const { app, press, seen, find } = await openPage({ cards: [ask('crane-hours')], ...changes }, options);
-    await askOn({ press });
-    assert.match(seen(), /The panel can't send from here\. Copy this into the lead's chat:What does crane-hours need from me\?/);
+    const { app, press, seen, find } = await openPage({ cards: [merges('crane-hours')], ...changes }, options);
+    await mergeOn({ press });
+    assert.match(seen(), /The panel can't send from here\. Copy this into the lead's chat:Merge PR #7 in o\/r\./);
     assert.equal(find('Send it'), undefined);
     await press('Copy');
     assert.ok(find('Copied'));
     assert.deepEqual(app.messages, []);
   }
-  const refused = await openPage({ cards: [ask('crane-hours')] });
+  const refused = await openPage({ cards: [merges('crane-hours')] });
   refused.app.takes = () => ({ isError: true });
-  await askOn(refused);
+  await mergeOn(refused);
   await refused.press('Send it');
   assert.match(refused.seen(), /The app did not take the message\./);
   assert.equal(refused.find('Send it'), undefined);
 
-  const silent = await openPage({ cards: [ask('crane-hours')] });
+  const silent = await openPage({ cards: [merges('crane-hours')] });
   silent.app.holds.add('ui/message');
-  await askOn(silent);
+  await mergeOn(silent);
   await silent.press('Send it');
   await silent.passed(30_000);
   assert.match(silent.seen(), /The app did not answer\. Look in the lead's chat before you send this again\./);
@@ -639,12 +640,12 @@ test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stand
 });
 
 test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
-  const { app, snapshot, press, seen, passed } = await openPage({ cards: [ask('crane-hours'), card('tide-tables')] });
+  const { app, snapshot, press, seen, passed } = await openPage({ cards: [merges('crane-hours'), card('tide-tables')] });
   app.tools.panel_stop_member = () => {
     snapshot.cards = [card('tide-tables')];
     return { said: 'ok' };
   };
-  await askOn({ press });
+  await mergeOn({ press });
   snapshot.cards = [card('crane-hours', { word: 'done', group: 'finished' }), card('tide-tables')];
   await passed(2500);
   snapshot.cards = [card('crane-hours'), card('tide-tables')];
@@ -1121,14 +1122,20 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   assert.equal(opened.callsOf('panel_member_messages').length, settled, 'and stops once none can');
 });
 
-test('C121: a member that has ended has no box, and its conversation stays', async () => {
+test('C121: a member that has ended keeps its box, switched off, which says why, and its conversation stays', async () => {
   const { kept, tools } = writer(wrote('Done here.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
   assert.ok(opened.page.getElementById('chat-box'));
   opened.snapshot.cards = [writes('tide-tables', kept, { state: 'done', isLive: false })];
+  await opened.type('chat-box', 'One more thing.');
   await opened.passed(2500);
-  assert.equal(opened.page.getElementById('chat-box'), null);
+  const box = opened.page.getElementById('chat-box');
+  assert.deepEqual([box.getAttribute('aria-disabled'), box.getAttribute('readonly'), opened.isOff('chat-send')], ['true', '', true]);
+  box.onkeydown({ key: 'Enter', shiftKey: false, isComposing: false, preventDefault: () => {} });
+  await settle();
+  assert.deepEqual(opened.callsOf('panel_send_member'), []);
+  assert.match(opened.seen(), /tide-tables has ended, so it takes no message\./);
   assert.match(opened.seen(), /Done here\./);
 });
 
@@ -1402,7 +1409,7 @@ const DOCKED = { host: 'codex', context: { displayMode: 'fullscreen' } };
 const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', source: 'lead', waiting: false, work: 'HAR-33', question: 'Which tide table?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: '', revisit: '', answers: '' };
 /** A snapshot with something for each act of the panel. */
 const full = () => ({
-  cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
+  cards: [merges('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
   todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
   mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
@@ -1447,7 +1454,7 @@ test('claim 16: in Codex every control of the panel can be pressed from the firs
 });
 
 test('claim 16: in Codex each quick action and a lowered level show their line to copy, whatever the app says it can do, and the page tells the chat nothing', async () => {
-  const LINES = { Ask: 'What does tide-tables need from me?', Merge: 'Merge PR 7.', 'Clean up': 'Clean up tide-tables.' };
+  const LINES = { Ask: 'Merge PR #7 in o/r.', Merge: 'Merge PR 7.', 'Clean up': 'Clean up tide-tables.' };
   for (const [label, line] of Object.entries(LINES)) {
     const { press, seen, find, app } = await openPage({ ...full(), cards: [card('tide-tables', { quickAction: { action: label, label, line, quickDigest: 'q1' } })] }, DOCKED);
     await press('tide-tables');
@@ -1593,12 +1600,73 @@ test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that ask
   assert.equal(app.calls.at(-1).lead, OTHER);
 });
 
-test('C120: in a browser a member\'s chat has no box, and says where to write from', async () => {
-  const opened = await openInBrowser({ cards: [card('tide-tables')] });
+test("C120: in a browser a member's chat has the same box, and a send names the lead that the page shows", async () => {
+  const { kept, tools } = writer(wrote('Ready.'));
+  const opened = await openInBrowser({ cards: [writes('tide-tables', kept)] }, undefined, { tools: { ...tools, panel_send_member: () => ({ said: 'delivered' }) } });
   await chatWith(opened, 'tide-tables');
-  assert.equal(opened.page.getElementById('chat-box'), null);
-  assert.equal(opened.find('chat-send'), undefined);
-  assert.match(opened.seen(), /A browser page cannot write to tide-tables\. Write to it from the Brigade panel in Claude Desktop, the Codex app or Antigravity\./);
+  assert.match(opened.seen(), /To tide-tables\. Your lead sees it too\./);
+  await opened.type('chat-box', 'Keep the 36 px column.');
+  await opened.press('chat-send');
+  assert.deepEqual(opened.callsOf('panel_send_member'), [{ tool: 'panel_send_member', member: member('tide-tables').id, text: 'Keep the 36 px column.', lead: LEAD }]);
+  assert.equal(opened.page.getElementById('chat-box').value, '');
+});
+
+test('GRIM-566: in a browser a quick action goes to the lead on the second press, and Copy stands only where the send failed, with why', async () => {
+  const line = 'Merge PR #7 in o/r.';
+  const opened = await openInBrowser({ cards: [merges('tide-tables')] });
+  const { app, press, seen, find, callsOf } = opened;
+  await press('tide-tables');
+  for (const [how, words] of [['refused', /did not take the message/], ['silent', /did not answer/], ['unheard', /Nothing beside the lead's chat took this/]]) {
+    app.tools.panel_send_line = () => ({ how });
+    await press('Merge');
+    assert.ok(seen().includes(line));
+    assert.equal(find('Copy'), undefined, 'nothing to copy before a send failed');
+    await press('Send it');
+    assert.match(seen(), words);
+    assert.ok(find('Copy'));
+    await press('Close');
+  }
+  app.tools.panel_send_line = () => ({ how: 'taken' });
+  await press('Merge');
+  await press('Send it');
+  assert.match(seen(), /Sent to the lead\./);
+  assert.deepEqual(callsOf('panel_send_line').at(-1), { tool: 'panel_send_line', lead: LEAD, line });
+});
+
+test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a browser, and a failed one leaves its line to copy', async () => {
+  const line = 'What does "tide-tables" need from me?';
+  const inApp = await openPage({ cards: [asks('tide-tables')] });
+  await inApp.press('tide-tables');
+  inApp.app.holds.add('ui/message');
+  await inApp.press('Ask lead');
+  assert.ok(!inApp.find('Ask lead'), 'no second press while it goes');
+  inApp.app.holds.clear();
+  inApp.app.release();
+  await settle();
+  assert.deepEqual(inApp.app.messages, [line]);
+  assert.match(inApp.seen(), /Sent to the lead\./);
+
+  const opened = await openInBrowser({ cards: [asks('tide-tables')] });
+  opened.app.tools.panel_send_line = () => ({ how: 'taken' });
+  await opened.press('tide-tables');
+  await opened.press('Ask lead');
+  assert.deepEqual(opened.callsOf('panel_send_line'), [{ tool: 'panel_send_line', lead: LEAD, line }]);
+  assert.match(opened.seen(), /Sent to the lead\./);
+  opened.app.tools.panel_send_line = () => ({ how: 'unheard' });
+  await opened.press('Ask lead');
+  assert.ok(opened.seen().includes(line) && opened.find('Copy'));
+});
+
+test('GRIM-566: in Codex the page sends a line once the owner has sent its sentence, under the code that the sentence names', async () => {
+  const opened = await openPage({ cards: [asks('tide-tables')], canWake: true, sentence: 'Take [brigade k3x9q2] lines.', linePrefix: '[brigade k3x9q2] Pressed: ' }, { ...DOCKED, tools: { panel_next_wake: () => ({}), panel_wake_sent: () => ({}) } });
+  await opened.press('tide-tables');
+  await opened.press('Ask lead');
+  assert.deepEqual(opened.app.messages, []);
+  assert.ok(opened.find('Copy'));
+  await opened.press('Close');
+  await opened.press('I sent it');
+  await opened.press('Ask lead');
+  assert.deepEqual(opened.app.messages, ['[brigade k3x9q2] Pressed: What does "tide-tables" need from me?']);
 });
 
 test('S4.2: a lead that has gone brings the list back, also when it is the one that asked', async () => {
@@ -1611,14 +1679,20 @@ test('S4.2: a lead that has gone brings the list back, also when it is the one t
   assert.match(opened.seen(), /^No lead is open/);
 });
 
-test('claim 9: in a browser the level goes up and down, with a goal, and a lower one shows the line for the lead', async () => {
+test('claim 9: in a browser the level goes up and down, with a goal, and a lower one is told to the lead, with its line to copy when that fails', async () => {
   const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0 } });
   levels(opened, 2);
   await opened.press('level-3');
   await opened.type('goal', 'HAR-1 merged');
   await opened.press('Set Turbo');
+  opened.app.tools.panel_send_line = () => ({ how: 'taken' });
   await opened.press('level-1');
   assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 3, goal: 'HAR-1 merged', lead: LEAD }, { tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
+  assert.deepEqual(opened.callsOf('panel_send_line').map(({ line }) => line), ['Autonomy level is now Manual. Call read_autonomy before continuing.']);
+  assert.doesNotMatch(opened.seen(), /the lead was not told/);
+  await opened.press('level-2');
+  opened.app.tools.panel_send_line = () => ({ how: 'unheard' });
+  await opened.press('level-1');
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now Manual/);
 });
 
@@ -1968,7 +2042,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
   const opened = await openPage({
     canWake: true,
     autonomy: { level: 2, setAt: 0 },
-    cards: [ask('tide-tables')],
+    cards: [merges('tide-tables')],
   }, {
     tools: {
       panel_next_wake: () => (wakeQueue.length ? wakeQueue.shift() : fallbackAnswer()),
@@ -2000,7 +2074,7 @@ test('manualSending is separate from wakeSending (tell dispatches without 30s wa
   // While manual sendLine() is held (manualSending > 0), an incoming wake defers without posting to ui/message.
   opened.app.holds.add('ui/message');
   await opened.press('tide-tables');
-  await opened.press('Ask');
+  await opened.press('Merge');
   await opened.press('Send it');
   const messagesBeforeWake = opened.app.messages.length;
   wakeQueue.push({ wake: { id: '2-cccc', text: '[brigade] helper finished. · note 2-cccc' } });

@@ -415,12 +415,23 @@
     never: "The panel can't send from here. Copy this into the lead's chat:",
     refused: "The app did not take the message. Copy the line and send it in the lead's chat.",
     silent: "The app did not answer. Look in the lead's chat before you send this again.",
+    unheard: "Nothing beside the lead's chat took this, so it was not sent. Copy the line and send it there.",
   };
-  // Before a lead's first answer nobody knows whether the app named a conversation.
-  const canSend = () => snap?.fallbackMode === false && host.canSend();
   // The lead's queue comes in here; with a sentence, once the owner sent it.
   const codeOf = sentence => /\[brigade ([a-z0-9]+)\]/.exec(sentence ?? '')?.[1];
   const isVouched = () => vouched !== undefined && vouched === codeOf(snap?.sentence);
+  // Before a lead's first answer nobody knows whether the app named a conversation.
+  const canSend = () => snap !== undefined && host.canSend(snap.fallbackMode !== false, isVouched());
+  /** One line to a lead's chat as the owner's words. In Codex it says so, under the code that the owner vouched for. */
+  async function say(line, lead) {
+    manualSeq++;
+    manualSending++;
+    try {
+      return await host.send(`${snap.linePrefix ?? ''}${line}`, undefined, lead);
+    } finally {
+      manualSending--;
+    }
+  }
   const canDeliver = () => snap?.fallbackMode === false && host.canDeliver(isVouched());
   const canWake = () => Boolean(isDocked && !hasEnded && snap?.activeLead && snap.canWake === true && canDeliver());
 
@@ -503,14 +514,7 @@
     const asked = ui.question;
     asked.isSending = true;
     render();
-    manualSeq++;
-    manualSending++;
-    let sent;
-    try {
-      sent = await host.send(asked.line);
-    } finally {
-      manualSending--;
-    }
+    const sent = await say(asked.line, snap.activeLead);
     asked.isSending = false;
     if (of !== ui) return;
     if (sent === 'taken') {
@@ -556,16 +560,7 @@
     // What an earlier notice left open still counts: the lead may not have heard of that fall either.
     const open = notice?.of === of ? notice.before : 0;
     const mine = (notice = { of, before: Math.max(before, untold.get(of) ?? 0, open) });
-    let sent = 'never';
-    if (canSend()) {
-      manualSeq++;
-      manualSending++;
-      try {
-        sent = await host.send(levelLine(level));
-      } finally {
-        manualSending--;
-      }
-    }
+    const sent = canSend() ? await say(levelLine(level), of) : 'never';
     if (mine !== notice) return; // The level fell again, and that notice decides, or it is back where it was.
     notice = undefined;
     if (sent === 'taken') untold.delete(of);
@@ -1046,6 +1041,11 @@
       show(typeof opener === 'string' ? opener : `card-${uid}`);
     };
     const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
+    // It only asks, so one press sends it. Merge and Clean up show their line first.
+    const askLead = () => {
+      askQuick();
+      if (canSend() && !isStale()) void sendLine();
+    };
     const askStop = () => ask({ kind: 'stop', uid, opener: `stop-${uid}`, member: member.id });
     const stop = () => press(place, 'Stopping', 'panel_stop_member', { member: asked.member }, () => {
       ui.question = undefined;
@@ -1092,7 +1092,7 @@
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
-            quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's.
             member && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place) }),
@@ -1154,7 +1154,7 @@
   function sendTo(member, title) {
     const place = `chat ${member.id}`;
     const text = ui.drafts.get(member.id) ?? '';
-    if (text.trim() === '' || isWaiting(place)) return;
+    if (!member.isLive || text.trim() === '' || isWaiting(place)) return;
     void press(place, 'Sending', 'panel_send_member', { member: member.id, text }, () => {
       ui.drafts.delete(member.id); // A refusal keeps the text in the box (M5).
       const its = ui.written.get(member.id);
@@ -1194,6 +1194,7 @@
     const doing = ui.busy.get(place)?.word;
     const isSending = doing === 'Sending';
     const off = isWaiting(place);
+    const cannotWrite = off || !member.isLive;
     const canStop = member.acts.includes('stop');
     const stop = () => press(place, 'Stopping', 'panel_stop_member', { member: member.id }, () => {
       ui.chatStop = false;
@@ -1236,17 +1237,16 @@
       h('div', { key: 'talk', class: 'conversation' },
         isCut && small('Older text is no longer kept.'),
         visible.length === 0 ? none && small(none) : h('ul', {}, rows)),
-      member.isLive && host.canWriteMembers === true && h('div', { key: 'box', class: 'chat-box' },
-        h('label', { for: 'chat-box', class: 'small soft' }, `To ${title}. Your lead sees it too.`),
+      h('div', { key: 'box', class: 'chat-box' },
+        h('label', { for: 'chat-box', class: 'small soft' }, member.isLive ? `To ${title}. Your lead sees it too.` : `${title} has ended, so it takes no message.`),
         h('textarea', {
-          id: 'chat-box', rows: '3', maxlength: String(MAX_TEXT), value: draft, 'aria-disabled': off ? 'true' : undefined, readonly: off ? true : undefined,
+          id: 'chat-box', rows: '3', maxlength: String(MAX_TEXT), value: draft, 'aria-disabled': cannotWrite ? 'true' : undefined, readonly: cannotWrite ? true : undefined,
           spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false',
           oninput: typed, onkeydown: keys,
         }),
         h('div', { class: 'row' },
           h('span', { class: 'grow small soft' }, 'Enter sends. Shift+Enter makes a new line.'),
-          button(isSending ? 'Sending' : 'Send', () => sendTo(member, title), { key: 'send', id: 'chat-send', off: off || draft.trim() === '', look: 'button main' }))),
-      member.isLive && host.canWriteMembers !== true && small(`A browser page cannot write to ${title}. Write to it from the Brigade panel in Claude Desktop, the Codex app or Antigravity.`),
+          button(isSending ? 'Sending' : 'Send', () => sendTo(member, title), { key: 'send', id: 'chat-send', off: cannotWrite || draft.trim() === '', look: 'button main' }))),
       noteAt(place));
   }
 

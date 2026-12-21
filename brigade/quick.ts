@@ -1,9 +1,9 @@
 // A card's quick action (issue 223): which button a card shows, the one line it
 // puts in the lead's prompt box, and the check a press makes again. Plain
 // TypeScript with no engine import, so tests/brigade-quick.test.mjs imports it
-// as it is; keep it to erasable syntax. register.tsx draws the button and
-// fills the box, and only on Desktop. A button never sends: the owner reads
-// the line and presses Enter, so the yes stays the owner's own submission.
+// as it is; keep it to erasable syntax. register.tsx draws the button, and only
+// on Desktop. Ask lead sends its line at once, as it only asks. Merge and Clean up
+// fill the box: the owner reads the line and presses Enter.
 
 import {
   sha256Hex,
@@ -38,7 +38,11 @@ export type QuickAnswers = {
 }
 
 export const CHANGED = 'The card changed. Nothing was put in the prompt box.'
+export const CHANGED_UNSENT = 'The card changed. Nothing was sent.'
 export const DRAFT = 'The prompt box holds a draft. Send or clear it, then press again.'
+export const SENT = 'Sent to the lead.'
+export const SEND_FAILED = (line: string) => `Brigade could not send this to the lead. Type it instead: ${line}`
+export const SEND_UNSAID = 'The chat did not say whether it took this. Look there before you press again.'
 export const FILL_FAILED = (line: string) => `Brigade could not fill the prompt box. Type this instead: ${line}`
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -66,7 +70,7 @@ export function quickActionOf(c: unknown, answerOf: (p: CardPr, k: number) => { 
   if (!isRecord(c) || typeof c.title !== 'string' || !QUICK_TITLE.test(c.title)) return undefined
   const title = quoted(c.title)
   if (isIdle(c, moves)) {
-    return { action: 'ask', label: 'Ask', line: `What does ${title} need from me?` }
+    return { action: 'ask', label: 'Ask lead', line: `What does ${title} need from me?` }
   }
   // GRIM-415: each of the card's pull requests with gh's answer; one gh has not answered may be open.
   const prs = cardPrs(c).map((p, k) => ({ p, answer: answerOf(p, k) }))
@@ -116,17 +120,24 @@ export function boxIsBlank(read: unknown): boolean {
 export type QuickPress = {
   surface: unknown
   line: () => Promise<string | undefined>
+  /** Puts the line in the chat as the owner's words, for an action that one press sends. Answers whether it went in, and undefined when nobody knows. */
+  send?: (line: string) => Promise<boolean | undefined>
   read: () => Promise<unknown>
   fill: (given: { text: string; mode: 'append' }) => Promise<{ isFilled?: unknown } | undefined>
   toast: (text: string) => void
 }
 
-/** A press of a quick action: it fills a blank prompt box with the card's line, and sends nothing. The fill's answer
+/** A press of a quick action: with a `send` it sends the card's line, and leaves the prompt box alone. Without one it
+ *  fills a blank prompt box with the line, and sends nothing. The fill's answer
  *  also holds the box's text, which is the owner's: only `isFilled` is read off it. */
-export async function pressInto({ surface, line: lineNow, read, fill, toast }: QuickPress): Promise<void> {
+export async function pressInto({ surface, line: lineNow, send, read, fill, toast }: QuickPress): Promise<void> {
   if (!quickSurface(surface)) return
   const line = await lineNow()
-  if (line === undefined) return toast(CHANGED)
+  if (line === undefined) return toast(send ? CHANGED_UNSENT : CHANGED)
+  if (send) {
+    const isIn = await send(line).catch(() => false)
+    return toast(isIn === undefined ? SEND_UNSAID : isIn ? SENT : SEND_FAILED(line))
+  }
   const isBlank = await read().then(boxIsBlank).catch(() => false)
   if (!isBlank) return toast(DRAFT)
   const isFilled = await fill({ text: ' ' + line, mode: 'append' }).then(answer => answer?.isFilled === true).catch(() => false)

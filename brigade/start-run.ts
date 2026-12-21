@@ -96,6 +96,7 @@ export type PressAct =
   | { act: 'mark'; state: 'read' | 'flagged' | 'unflagged'; entries: { id: string; at: number }[] }
   | { act: 'mark_all'; digest: string }
   | { act: 'tick'; todo: string; isTicked: boolean }
+  | { act: 'say'; line: string }
 
 export type Press = PressAct & { id: string }
 

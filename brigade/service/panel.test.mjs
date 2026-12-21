@@ -20,7 +20,8 @@ import { LOOK_MS } from './holds.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mjs';
-import { until as wait, untilEnded } from './wait.mjs';
+import { UNFETCHED_MS } from './owner-lines.ts';
+import { cutShort, until as wait, untilEnded } from './wait.mjs';
 import { codexFigures, openUsage, readAgyUsage, readCodexUsage } from './usage.ts';
 import { FIRST_LINES, LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, VIEW_SAYS, WEB_SAYS } from './words.ts';
 
@@ -834,7 +835,7 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.deepEqual(looks, [A]);
   const line = 'What does "build-1" need from me?';
   assert.deepEqual([first.word, first.group, first.member.state, first.member.harness], ['idle', 'working', 'idle', 'stand-in']);
-  assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask', line, quickDigest: quickDigest('ask', 'build-1', line) });
+  assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask lead', line, quickDigest: quickDigest('ask', 'build-1', line) });
   assert.deepEqual([second.quickAction.action, second.member, third.quickAction.line], ['cleanup', undefined, 'Merge PR #8 in owner/repo.']);
   // GRIM-285 F39: a title of two words gets its button, quoted in the line.
   assert.equal(fourth.quickAction.line, 'What does "two words" need from me?');
@@ -1238,15 +1239,14 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the eleven tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the twelve tools, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
-  // The browser page has no Send (GRIM-538 ruling R1).
-  const allowed = OF_PAGE.filter(name => !['panel_send_member', 'panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
+  const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 11);
+  assert.equal(allowed.length, 12);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });
@@ -1504,6 +1504,75 @@ test("GRIM-538 claims 1 to 4: the owner's send reaches the member under the owne
   const inbox = await inboxOf(lead);
   assert.ok(inbox.includes(`${FIRST_LINES.ownerCopy('worker', 'app')}\n\nKeep the 36 px column.`), inbox);
   await waitFor(async () => (await writtenOf(lead, member))[0].leadSaw === true);
+});
+
+test("GRIM-566: the owner's send from a browser page reaches the member as the owner's, and its record, the log and the lead's copy name the page", async t => {
+  const web = await serveWeb(t);
+  const [lead, other] = [await app(), await app()];
+  await run(lead, 'worker');
+  await run(other, 'theirs', ofModel(B));
+  const member = recordOf('worker').id;
+  const { events, sent, lines } = harness.members.get('worker');
+  events.state('idle');
+  const page = await inBrowser(web, lead);
+  // The longest text there is, in letters of three bytes, fits in one request of the page.
+  const text = '\u6f6e'.repeat(20000);
+  assert.deepEqual(await page.call('panel_send_member', { lead: A, member, text }), { data: { said: 'delivered' } });
+  assert.deepEqual([sent.at(-1), lines.at(-1)], [text, FIRST_LINES.owner]);
+  const [kept] = await writtenOf(lead, member);
+  assert.deepEqual([kept.text, kept.from, kept.delivery, kept.surface], [text, 'owner', 'delivered', 'browser']);
+  assert.deepEqual(log('service.log').filter(({ what }) => what === 'owner send').map(({ surface, member: id }) => [surface, id]), [['browser', member]]);
+  assert.ok((await inboxOf(lead)).includes(`${FIRST_LINES.ownerCopy('worker', 'browser')}\n\n${text}`));
+
+  says(await page.call('panel_send_member', { lead: A, member: recordOf('theirs').id, text: 'hi' }), REFUSALS.member);
+  await lead.call('stop', { member: 'worker' }, ofModel(A));
+  says(await page.call('panel_send_member', { lead: A, member, text: 'Are you there?' }), REFUSALS.ended);
+  assert.equal(sent.at(-1), text);
+});
+
+test("GRIM-566: a line pressed in a browser goes into an Antigravity lead's chat bare, by its own page, whose word on it is the answer", async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await lead.call('read_autonomy', {}, ofModel(A));
+  const page = await inBrowser(web, lead);
+  const line = 'Merge PR #7 in o/r.';
+  // The page beside the chat holds its call for the next line, as it does all the time.
+  for (const how of ['taken', 'refused', 'silent']) {
+    const held = lead.press('panel_next_wake');
+    const pressed = page.call('panel_send_line', { lead: A, line });
+    const { wake } = (await held).structuredContent;
+    assert.equal(wake.text, line);
+    await lead.press('panel_wake_sent', { id: wake.id, how });
+    assert.deepEqual(await pressed, { data: { how } });
+  }
+  // The owner's own message went first, so the line is offered again.
+  const pressed = page.call('panel_send_line', { lead: A, line });
+  const first = (await lead.press('panel_next_wake')).structuredContent.wake;
+  await lead.press('panel_wake_sent', { id: first.id, how: 'deferred' });
+  const again = (await lead.press('panel_next_wake')).structuredContent.wake;
+  assert.deepEqual(again, first);
+  await lead.press('panel_wake_sent', { id: again.id, how: 'taken' });
+  assert.deepEqual(await pressed, { data: { how: 'taken' } });
+});
+
+test('GRIM-566: a line that no page beside the chat takes is withdrawn, and one that is no single line, or for no live lead, is refused', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await lead.call('read_autonomy', {}, ofModel(A));
+  const page = await inBrowser(web, lead);
+  for (const line of [undefined, '', 'a\nb', 'x'.repeat(501)]) says(await page.call('panel_send_line', { lead: A, line }), PANEL_REFUSALS.input);
+  says(await page.call('panel_send_line', { lead: A, line: 'x', more: 1 }), PANEL_REFUSALS.input);
+  says(await page.call('panel_send_line', { lead: B, line: 'x' }), PANEL_REFUSALS.lead);
+  // No app is offered it, so no model can call it.
+  assert.equal((await lead.press('panel_send_line', { lead: A, line: 'x' })).error.code, -32602);
+  cutShort(t, UNFETCHED_MS);
+  assert.deepEqual(await page.call('panel_send_line', { lead: A, line: 'What does "a" need from me?' }), { data: { how: 'unheard' } });
+  // It is gone: the next one is what the chat's page gets.
+  const pressed = page.call('panel_send_line', { lead: A, line: 'Second.' });
+  const { wake } = (await lead.press('panel_next_wake')).structuredContent;
+  assert.equal(wake.text, 'Second.');
+  await lead.press('panel_wake_sent', { id: wake.id, how: 'taken' });
+  await pressed;
 });
 
 test('GRIM-538 claim 16: a member the panel does not show, an empty or long text are refused, and nothing is sent or kept', async () => {
