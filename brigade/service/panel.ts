@@ -115,9 +115,6 @@ const NEXT_MS = 20 * 1000
 /** The pages that deliver a lead's queue into its chat (brigade-panel C42 to C45). */
 const isDeliveringHost = ({ host }: Caller) => host === 'antigravity' || host === 'codex'
 
-/** How long the pop-out's answer has to reach the page in the pane before the new page ends it (docs/security/brigade.md, "The Brigade panel in a browser"). */
-const POP_OUT_MS = 200
-
 /** The links of a snapshot as a page has it: of its to-dos and its pull requests, a stack's layers too. */
 const linksOf = ({ todos, pullRequests: { open, draft, merged, closed } }: Pick<View, 'todos' | 'pullRequests'>) =>
   [...todos, ...[...open, ...draft, ...merged, ...closed].flatMap(row => [row, ...(row.stack ?? [])])].flatMap(({ url }) => (url?.startsWith('https://') ? [url] : []))
@@ -347,16 +344,15 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
   }
 
   /**
-   * The pane's pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser"): the page opens in the default browser on the lead it shows, and that new
-   * page ends this one and no other. Its seat, if a Claude Code lead's, stays. Only the page in the pane has it.
+   * The pane's pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser"): the page opens in the default browser on the lead it shows, and this
+   * one stays. Only the page in the pane has it.
    */
-  function popOut(args: Args, page: object): PanelAnswer {
+  async function popOut(args: Args, page: object): Promise<PanelAnswer> {
     if (Object.keys(args).some(input => input !== 'lead')) return { refused: PANEL_REFUSALS.input }
     if (!web.isInPane(page) || !web.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
     const lead = typeof args.lead === 'string' && liveLeads().some(one => one.lead === args.lead) ? args.lead : ''
-    // After this answer has gone.
-    setTimeout(() => void web.popOut(page, lead), POP_OUT_MS)
-    return done({ said: WEB_SAYS.popOut })
+    const opened = await web.popOut(page, lead)
+    return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
   }
 
   /**
@@ -393,7 +389,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       case 'panel_mark_decision':
         return kept(mark(lead, args), () => ({}))
       case 'panel_toggle_todo':
-        return kept(leads.toggleTodo(lead, args.id as string), ({ ticking, done }) => ({ isTicked: ticking.some(({ name }) => name === args.id), isDone: done.includes(args.id as string) }))
+        return kept(leads.toggleTodo(lead, args.id as string, args.isTicked), ({ ticking, done }) => ({ isTicked: ticking.some(({ name }) => name === args.id), isDone: done.includes(args.id as string) }))
       case 'panel_stop_member':
       case 'panel_take_over':
         // Only what the panel shows, by its id: a name can be another lead's member's.
@@ -582,7 +578,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       if ('error' in ticks) return ticks
       const todo = list.value?.todos.find(({ id }) => id === args.id)?.id
       if (todo === undefined || ticks.value.done.includes(todo)) return { error: LEAD_REFUSALS.todo }
-      return { value: { act: 'tick', todo, isTicked: !ticks.value.ticking.some(({ name }) => name === todo) } }
+      return { value: { act: 'tick', todo, isTicked: typeof args.isTicked === 'boolean' ? args.isTicked : !ticks.value.ticking.some(({ name }) => name === todo) } }
     }
     const asked = markAsked(lead, args, () => {
       const read = sources.leads.review(lead)
@@ -640,7 +636,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     async callInBrowser(body, page) {
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
-      const given = tool === 'panel_popout' ? popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
+      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
       return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
     },

@@ -2187,9 +2187,15 @@ async function claude(hello = { folder, paneKey: 1 }, params = CLAUDE) {
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t) {
   const { links, signIn, web } = browser();
+  const { start } = web;
+  const opener = { isBroken: false };
+  web.start = (...given) => {
+    if (opener.isBroken) throw new Error('the opener did not start');
+    return start(...given);
+  };
   const service = await serve({}, { web });
   t.after(() => service.close());
-  return { links, signIn, service };
+  return { links, signIn, service, opener };
 }
 /** A lead with a seat and a page of its own. */
 async function seated(web, session = ONE, fields = {}) {
@@ -2228,7 +2234,7 @@ test("an app's chat and a member get no seat, and a Claude Code session gets one
   assert.equal(web.links.length, 1);
 });
 
-test('in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the seat kept', { timeout: 120_000 }, async t => {
+test('in the Browser pane the mod gets the link, the page shows its pop-out sign, and its press opens the default browser on that lead, with the page and the seat kept', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
   const given = await lead.ask({ open: { session: ONE, isInPane: true } });
@@ -2245,13 +2251,13 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.deepEqual(await pane.call('panel_answer_request', { lead: ONE, request: 'r', decision: 'allow' }), { refused: `Refused: ${REFUSALS.request}.` });
   assert.deepEqual(await pane.call('panel_popout', { lead: ONE, more: 1 }), { refused: `Refused: ${PANEL_REFUSALS.input}.` });
 
-  assert.deepEqual(await pane.call('panel_popout', { lead: ONE }), { data: { said: WEB_SAYS.popOut } });
-  await waitFor(() => web.links.length === 2);
+  assert.deepEqual(await pane.call('panel_popout', { lead: ONE }), { data: { isOpen: true, said: WEB_SAYS.opened } });
+  assert.equal(web.links.length, 2);
   const out = await web.signIn();
   assert.equal(out.lead, ONE);
-  await assert.rejects(pane.snapshot(), 'the new page ended the one in the pane');
   const drawn = await out.snapshot({ lead: ONE });
   assert.deepEqual([drawn.activeLead, drawn.inPane], [ONE, undefined]);
+  assert.equal((await pane.snapshot({ lead: ONE })).inPane, true, 'the page in the pane stays');
   assert.deepEqual(await lead.ask({ seat: given.seat, move: { session: ONE } }), {}, 'the seat stays');
   // A page in the default browser has no pop-out.
   assert.deepEqual(await out.call('panel_popout', { lead: ONE }), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
@@ -2282,58 +2288,80 @@ test('GRIM-479: after a seat moves to a new session id, an open from it ends the
   for (const page of [now, ofOther]) assert.ok(await page.snapshot());
 });
 
-test('GRIM-479: with a page in the pane and one in the default browser, only the first may pop out, and that ends its own page alone', { timeout: 120_000 }, async t => {
+/** Opens a page from chat ONE in the Browser pane, and signs it in. */
+async function paneOf(web, lead) {
+  const { link } = await lead.ask({ open: { session: ONE, isInPane: true } });
+  web.links.push(new URL(link));
+  return web.signIn();
+}
+
+test('GRIM-567: only the page in the pane may pop out, it stays, and popping out again replaces the page popped out before and no other', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
-  const inPane = async () => {
-    const { link, seat } = await lead.ask({ open: { session: ONE, isInPane: true } });
-    web.links.push(new URL(link));
-    return { seat, page: await web.signIn() };
-  };
-  const { page: pane } = await inPane();
-  const out = await pageFrom(web, TWO);
+  const pane = await paneOf(web, lead);
   const second = await claude();
   await second.open(TWO);
   await second.report(TWO, shown());
   const beside = await web.signIn();
-  await assert.rejects(out.snapshot());
   assert.deepEqual([(await pane.snapshot()).inPane, (await beside.snapshot()).inPane], [true, undefined]);
   assert.deepEqual(await beside.call('panel_popout', { lead: TWO }), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
 
-  // Two quick presses open one link, also when both are past the page's first check at once.
-  const { popOut } = web.service.web;
-  const made = [];
-  t.mock.method(web.service.web, 'popOut', (...given) => (made.push(popOut(...given), popOut(...given)), Promise.all(made)));
-  // Each press opens its link 200 ms after its answer.
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const opens = async () => {
-    made.length = 0;
-    t.mock.timers.tick(1000);
-    assert.ok(made.length > 0);
-    await Promise.all(made);
-  };
+  // Two presses at once open one link.
+  const said = { data: { isOpen: true, said: WEB_SAYS.opened } };
   const links = web.links.length;
-  const said = { data: { said: 'Opening this page in your browser. This copy ends.' } };
-  assert.deepEqual(await Promise.all([pane, pane].map(page => page.call('panel_popout', { lead: TWO }))), [said, said]);
-  await opens();
+  const press = () => pane.call('panel_popout', { lead: TWO });
+  const { popOut } = web.service.web;
+  const both = t.mock.method(web.service.web, 'popOut', async (...given) => (await Promise.all([popOut(...given), popOut(...given)]))[0]);
+  assert.deepEqual(await press(), said);
+  both.mock.restore();
   assert.equal(web.links.length, links + 1);
   const popped = await web.signIn();
   assert.equal(popped.lead, TWO, 'it starts on the lead shown');
+  for (const page of [pane, popped, beside]) assert.ok(await page.snapshot());
+
+  assert.deepEqual(await press(), said);
+  const again = await web.signIn();
+  await assert.rejects(popped.snapshot(), 'the page popped out before ends');
+  for (const page of [pane, again, beside]) assert.ok(await page.snapshot());
+
+  // Each signs out alone.
+  await again.leave();
+  await assert.rejects(again.snapshot());
+  assert.ok(await pane.snapshot());
+  await press();
+  const last = await web.signIn();
+  await pane.leave();
   await assert.rejects(pane.snapshot());
-  assert.ok(await beside.snapshot(), "the page of the lead shown is another chat's, and stays");
+  assert.ok(await last.snapshot());
 
-  // It is the page of the chat that it was popped out from.
-  const { page: again } = await inPane();
-  await assert.rejects(popped.snapshot());
-  assert.ok(await beside.snapshot());
+  // Opening the panel again from the chat still ends all of its pages, and no other chat's.
+  const newer = await paneOf(web, lead);
+  await assert.rejects(last.snapshot());
+  for (const page of [newer, beside]) assert.ok(await page.snapshot());
+});
 
-  // The chat opens a newer page before the link is made.
-  assert.deepEqual(await again.call('panel_popout', {}), said);
+test('GRIM-567: a pop-out opens nothing when its page ends before the link is made, and says so when the browser does not start', { timeout: 120_000 }, async t => {
+  const web = await serveWeb(t);
+  const lead = await claude();
+  const pane = await paneOf(web, lead);
+  const { popOut } = web.service.web;
+  // The chat opens a newer page first.
   const opened = web.links.length;
-  const newer = await pageFrom(web, ONE);
-  await opens();
+  let newer;
+  const late = t.mock.method(web.service.web, 'popOut', async (page, on) => {
+    newer = web.service.web.open(ONE);
+    return popOut(page, on);
+  });
+  await assert.rejects(pane.call('panel_popout', {}));
+  late.mock.restore();
+  assert.equal(await newer, 'opened');
+  assert.equal(await late.mock.calls[0].result, 'failed');
   assert.equal(web.links.length, opened + 1, 'the newer page alone');
-  assert.ok(await newer.snapshot());
+
+  const again = await paneOf(web, lead);
+  web.opener.isBroken = true;
+  assert.deepEqual(await again.call('panel_popout', {}), { data: { isOpen: false, said: WEB_SAYS.failed } });
+  assert.ok(await again.snapshot());
 });
 
 test('GRIM-479: signing out of one of two pages leaves the other and the seats, and signing out of the last drops the seats and every port', { timeout: 120_000 }, async t => {
@@ -2544,6 +2572,17 @@ test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex membe
   assert.deepEqual(await openMember('not-mine'), { refused: `Refused: ${REFUSALS.member}.` });
   assert.deepEqual(await openMember('own'), { data: {} });
   assert.deepEqual(web.links.slice(before).map(String), [`codex://threads/${TWO}`]);
+});
+
+test('GRIM-567: a tick from a second page, sent after the mod reported the first, asks the mod for a tick again and not to undo it', { timeout: 120_000 }, async t => {
+  const web = await serveWeb(t);
+  const mod = await seated(web, ONE, { roster: { cards: [], todos: [{ id: 't1', text: 'Do it' }] }, ticks: { ticking: [{ name: 't1', value: '4000' }], done: [] } });
+  const page = await web.signIn();
+  const pressed = page.call('panel_toggle_todo', { lead: ONE, id: 't1', isTicked: true });
+  const { presses: [{ id, ...act }] } = await mod.listen();
+  assert.deepEqual(act, { act: 'tick', todo: 't1', isTicked: true });
+  void mod.listen([{ id, result: 'done' }]);
+  assert.equal((await pressed).data.isTicked, true);
 });
 
 test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 120_000 }, async t => {

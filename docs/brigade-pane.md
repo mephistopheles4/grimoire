@@ -306,11 +306,13 @@ computer. The command opens the panel alone: no Brigade pane opens beside the ch
 want it. The button answers in the pane with the command's words. The Codex app opens none, but its chats are in the list. The
 page starts on the lead that opened it, and **Change** lists the others.
 
-Each chat can have its own page open beside the others, up to eight. Opening the panel again from the same chat ends that
-chat's page. A ninth page ends the one used longest ago. **Sign out** ends the page you press it on.
+Each chat can have its own page open beside the others, up to eight pages in all. Opening the panel again from the same chat ends
+what that chat had open. A ninth page ends the one used longest ago. **Sign out** ends the page you press it on.
 
 In Claude Desktop a Claude Code lead's page opens in the app's Browser pane, beside the chat, as the Incantation page does.
-The small arrow out of a box at its top right opens the same page in your default browser and ends the one in the pane, and no other.
+The small arrow out of a box at its top right opens the same page in your default browser too. Both then work side by side: each stays up to date, what you press on one shows on
+the other, and **Sign out** ends only the one you press it on. Pressing the arrow again opens a new page in your browser in place
+of the one it opened before.
 Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
 
 An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you press its pane's **Open in browser** or type `/brigade browser` in
@@ -325,11 +327,12 @@ You can do there what you do in the Antigravity app's panel, for each of these l
   to copy. Paste the line in the lead's chat and send it yourself.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
-The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat or
+The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or
 open a ninth page while this one is the one used longest ago, or when the service ends. Nothing is lost: open it again from your lead.
 
-Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone. Before you let
-an agent drive that browser, press **Sign out** on each page that is open. An agent can read and press there what you
+Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone. The page in Claude
+Desktop's Browser pane stays signed in after you press its arrow, and an agent may be able to drive that pane, so sign out there
+too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. An agent can read and press there what you
 can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
