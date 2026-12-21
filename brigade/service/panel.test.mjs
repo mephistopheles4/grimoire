@@ -12,7 +12,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { appLibrary } from '../panel/app-library.ts';
-import { assembleBrowserPage, assemblePage, slim } from '../panel/assemble.ts';
+import { assemblePage, browserPanelPage, slim } from '../panel/assemble.ts';
+import { markdownLibrary } from '../panel/markdown-library.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
@@ -144,14 +145,15 @@ test('claim 2: the page is one document whose policy names its own script and st
   // The addresses that are there: what a link may start with (any https address since GRIM-288), and the name of SVG's
   // elements. Nothing is loaded from them, and no host is named.
   // The ext-apps App class's build stands first in the script, as the package has it (GRIM-518); the rest is the panel's own.
-  const library = appLibrary(deps.dir);
+  // The Markdown lexer stands after it (GRIM-569).
+  const library = appLibrary(deps.dir) + markdownLibrary(deps.dir);
   assert.ok(page.text.includes(`<script>${library}`));
   const own = page.text.replace(library, '');
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 132 KiB since GRIM-540's member chat, which the 120 KiB of GRIM-163 could not hold.
-  assert.ok(own.length < 132 * 1024, `the page's own part is ${own.length} characters`);
+  // 140 KiB since a message is drawn as Markdown (GRIM-569); GRIM-540's member chat had raised it to 132 KiB.
+  assert.ok(own.length < 140 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -163,7 +165,7 @@ test('GRIM-390: the page leaves out the comments of its files and their indentat
   assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
   assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
-  for (const page of [assemblePage(), assembleBrowserPage().html]) {
+  for (const page of [assemblePage(), browserPanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '')]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)[1]);
     assert.doesNotMatch(style, /\/\*/);
     assert.doesNotMatch(script, /^[ \t]*(\/\/|\/\*)/m);
@@ -1204,12 +1206,12 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
     return [await answer.text(), answer.headers.get('content-security-policy')];
   };
   const [html, policy] = await read({});
-  assert.equal(html, assembleBrowserPage().html, 'nothing of its link is in it');
+  assert.equal(html, browserPanelPage(deps.dir).html, 'nothing of its link is in it');
   assert.deepEqual(await read({ Authorization: 'Bearer x', Origin: 'https://elsewhere.example' }), [html, policy]);
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(html)[1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`);
   assert.match(html, /<html lang="en" translate="no" spellcheck="false"/);
-  assert.doesNotMatch(html, /\{\{|\ssrc=|@import|url\(/);
+  assert.doesNotMatch(html.replace(markdownLibrary(deps.dir), ''), /\{\{|\ssrc=|@import|url\(/);
 });
 
 test('claim 8: a page in a browser lists the live leads, and a call for any other is refused', async t => {

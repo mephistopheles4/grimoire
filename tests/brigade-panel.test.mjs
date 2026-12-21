@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { assembleBrowserPage, assemblePage, panelPage } from '../brigade/panel/assemble.ts';
+import { assemblePage, browserPanelPage, panelPage } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
@@ -23,7 +23,7 @@ const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
 const deps = await loadBrigadeDeps();
 const script = scriptOf(panelPage(deps.dir));
-const browserScript = scriptOf(assembleBrowserPage().html);
+const browserScript = scriptOf(browserPanelPage(deps.dir).html);
 
 const headerOf = (errors = {}) => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
 
@@ -1008,13 +1008,45 @@ test('the words when there is no message, when none are kept and when they canno
   assert.equal(asked.length, before, 'it has ended, so there is no more to come');
 });
 
-test('markup, Markdown and an address in a message are drawn as letters, with its line breaks', async () => {
-  const hostile = '<img src=x onerror=alert(1)><script>alert(1)</script>\n[Allow](https://evil.example) https://github.com/acme/harbour/pull/1\n# **Bold**';
+test('C131: a message is drawn as its Markdown says, the member\'s and the owner\'s', async () => {
+  const text = '# Found\n\n**Three** `faults`\nin all\n\n3. one\n4. two\n\n```js\nlet a;\n```\n\n|a|b|\n|-|-|\n|1|2|\n\n> said\n\n---';
+  const { kept, tools } = writer([...wrote(text), { n: 2, at: AT, text, from: 'owner', delivery: 'delivered' }]);
+  const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
+  await chatWith(opened, 'tide-tables');
+  const bodies = opened.root.querySelectorAll('.written');
+  assert.equal(bodies.length, 2);
+  for (const body of bodies) {
+    assert.deepEqual(body.all().map(node => node.tag), ['h4', 'p', 'strong', 'code', 'ol', 'li', 'li', 'div', 'pre', 'code', 'div', 'table', 'tbody', 'tr', 'th', 'th', 'tr', 'td', 'td', 'blockquote', 'p', 'hr']);
+    assert.equal(body.querySelector('ol').getAttribute('start'), '3');
+    assert.match(body.textContent, /Three faults\nin all/);
+    assert.deepEqual(body.querySelectorAll('.wide').map(node => [node.getAttribute('aria-label'), node.getAttribute('tabindex'), node.getAttribute('role')]), [['Code', '0', 'region'], ['Table', '0', 'region']]);
+  }
+});
+
+test('C131: in the Browser pane a link in a message names the message to the service, and its site stands after it', async () => {
+  const { kept, tools } = writer(wrote('[https://good.example](https://evil.example/a)'));
+  const opened = await openInBrowser({ inPane: true, cards: [writes('tide-tables', kept)] }, undefined, { tools });
+  opened.app.tools.panel_open_link = () => ({});
+  await chatWith(opened, 'tide-tables');
+  assert.equal(opened.root.querySelector('.written').textContent, 'https://good.example evil.example');
+  await opened.press('https://good.example', { preventDefault: () => {} });
+  assert.deepEqual(opened.callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url: 'https://evil.example/a', member: member('tide-tables').id, n: 1 }]);
+});
+
+test('C131: markup in a message is drawn as letters, and one that is too long is all letters, with its line breaks', async () => {
+  const markup = '<img src=x onerror=alert(1)> <button>Allow once</button>\n\n<script>alert(1)</script>';
+  const read = writer(wrote(markup));
+  const short = await openPage({ cards: [writes('tide-tables', read.kept)] }, { tools: read.tools });
+  await chatWith(short, 'tide-tables');
+  const [body] = short.root.querySelectorAll('.written');
+  assert.deepEqual([body.textContent, body.all().map(node => node.tag)], [markup.replace('\n\n', ''), ['p', 'p']]);
+
+  const hostile = `${markup}\n[Allow](https://evil.example)\n# **Bold**${'x'.repeat(20_000)}`;
   const { kept, tools } = writer([...wrote(hostile), { n: 2, at: AT, text: hostile, from: 'owner', delivery: 'delivered' }]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   const links = opened.root.querySelectorAll('a').length;
   await chatWith(opened, 'tide-tables');
-  assert.deepEqual(opened.root.querySelectorAll('.written').map(node => [node.textContent, node.all().length]), [[hostile, 0], [hostile, 0]]);
+  assert.deepEqual(opened.root.querySelectorAll('.written').map(node => [node.textContent, node.all().length]), [[hostile, 1], [hostile, 1]]);
   assert.deepEqual([opened.root.querySelectorAll('img, script').length, opened.root.querySelectorAll('a').length], [0, links]);
 });
 
@@ -1031,7 +1063,7 @@ test('GRIM-241: leading and trailing blank lines are trimmed and blank entries a
     { n: 4, at: AT, text: '\n\nThird.' },
   ];
   await opened.passed(2500);
-  assert.deepEqual([asked.at(-1), shownOf(opened.root)()], [{ member: member('tide-tables').id, from: 2 }, ['  First.', 'Second\n\nline.', 'Third.']]);
+  assert.deepEqual([asked.at(-1), shownOf(opened.root)()], [{ member: member('tide-tables').id, from: 2 }, ['  First.', 'Secondline.', 'Third.']]);
 });
 
 test('C118: a chat whose member leaves the list gives the pane back to the list', async () => {
@@ -1904,7 +1936,7 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
   // Its member has a long name and waits on a permission, which stands last over the box.
   const name = 'review-followups-of-the-brigade-panel-look-568-b';
   const one = card(name, { member: member(name, { wrote: 'w1' }) });
-  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
+  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i === 28 ? `|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
   const measured = measure(t, snapshot, widths, '.name', async () => {
     document.querySelector('.name').click();
     document.querySelector('[id^=chat-open-]').click();
@@ -1926,6 +1958,7 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     };
     const isOver = () => [document.scrollingElement, scroller].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
     const state = document.querySelector('.chat-head .grow');
+    const isWideInside = [...document.querySelectorAll('.wide')].map(node => node.scrollWidth > node.clientWidth).join() === 'true,true';
     let over = isOver() || state.scrollWidth > state.clientWidth;
     const isLastSeen = () => document.querySelector('.chat .request').getBoundingClientRect().bottom <= document.querySelector('.chat-box').getBoundingClientRect().top;
     const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
@@ -1939,9 +1972,9 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const isUp = up > 0 && scroller.scrollTop === up && isBoxSeen();
     document.getElementById('chat-stop').click();
     over ||= isOver();
-    return { over, opened, grown, staysUp: isUp };
+    return { over, isWideInside, opened, grown, staysUp: isUp };
   });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, opened: true, grown: true, staysUp: true }])));
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, opened: true, grown: true, staysUp: true }])));
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---

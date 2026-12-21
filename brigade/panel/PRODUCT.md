@@ -32,7 +32,7 @@ One person can lead sessions in several agent apps from one view. Every app read
 
 ## Capabilities and Constraints
 
-- **A small security surface.** The page loads nothing from elsewhere: no image, font or script. The service runs on this machine alone. Members' words are drawn as text, never as markup.
+- **A small security surface.** The page loads nothing from elsewhere: no image, font or script. The service runs on this machine alone. Members' words are drawn as text, never as markup. In the chat a message's Markdown gives it paragraphs, lists, code, tables and links, all made by the page, and a link shows the site it opens.
 - **A press is the owner's own.** A permission, a stop or a level change needs a press. The panel never turns microphone input into one of these.
 - **Narrow first.** It works from 300 px wide, beside a chat, and lays out in columns on a wide page.
 - **The app's colours** are used as a full set or not at all.

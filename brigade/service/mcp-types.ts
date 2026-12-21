@@ -13,6 +13,7 @@ import type * as Acp from '@agentclientprotocol/sdk'
 import type * as Rpc from 'vscode-jsonrpc/lib/node/main'
 import type { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/dist/esm/validation/ajv-provider.js'
 import type * as SmolToml from 'smol-toml'
+import type * as Marked from 'marked'
 
 export type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/dist/esm/shared/transport.js'
 
@@ -111,6 +112,9 @@ export type JsonRpcModule = Pick<typeof Rpc, 'createMessageConnection' | 'Stream
 /** `smol-toml`'s `parse`: TOML text to plain values. It throws on text that is not TOML. */
 export type TomlModule = Pick<typeof SmolToml, 'parse'>
 
+/** `marked`'s lexer alone: Markdown to tokens. Nothing here renders. */
+export type MarkdownModule = Pick<typeof Marked, 'lexer'>
+
 export type BrigadeDeps = {
   dir: string
   sdk: SdkModule
@@ -119,4 +123,5 @@ export type BrigadeDeps = {
   acp: AcpModule
   jsonrpc: JsonRpcModule
   toml: TomlModule
+  markdown: MarkdownModule
 }

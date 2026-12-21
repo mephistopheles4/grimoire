@@ -57,6 +57,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@modelcontextprotocol/ext-apps',
     '@modelcontextprotocol/sdk',
     '@peculiar/x509',
+    'marked',
     'qrcode-generator',
     'reflect-metadata',
     'smol-toml',
@@ -112,6 +113,8 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['reflect-metadata', 'Reflect.js'],
     ['@peculiar', 'x509', 'build', 'index.js'],
     ['smol-toml', 'dist', 'index.js'],
+    ['marked', 'lib', 'marked.esm.js'],
+    ['marked', 'lib', 'marked.umd.js'],
   ];
   const fakeCi = async (folder) => {
     ciCalls++;
@@ -186,6 +189,9 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   // smol-toml: a quoted table name as Codex writes it, and a throw on text that is not TOML.
   assert.deepEqual(JSON.parse(JSON.stringify(deps.toml.parse("[projects.'C:\\\\a b']\ntrust_level = \"trusted\"\n"))), { projects: { 'C:\\\\a b': { trust_level: 'trusted' } } });
   assert.throws(() => deps.toml.parse('[a]\n[a]\n'));
+
+  // marked: its lexer alone, whose tokens ../message-markdown.mjs reads.
+  assert.deepEqual([Object.keys(deps.markdown), deps.markdown.lexer('# a')[0].type], [['lexer'], 'heading']);
 
   // @modelcontextprotocol/sdk
   assert.equal(typeof deps.sdk.Server, 'function');

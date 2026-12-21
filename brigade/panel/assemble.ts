@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appLibrary } from './app-library.ts'
+import { markdownLibrary } from './markdown-library.ts'
 
 /** Where the page gets the name of the app it is for. */
 export const HOST_MARK = '{{host}}'
@@ -39,6 +40,9 @@ export const viewModelScript = () => wrapModule(readPart(join(import.meta.dirnam
 /** The snapshot's shape and its check, as the page's `viewShape`. */
 export const viewShapeScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'view-shape.mjs'), 'viewShape')
 
+/** What a member's message is made of, as the page's `messageMarkdown`. */
+const messageMarkdownScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'message-markdown.mjs'), 'messageMarkdown')
+
 /** What each page has: the look, the way to the app, and what it draws with. */
 export const sharedStyle = () => read('panel.css')
 export const sharedScript = () => read('bridge.js') + read('draw.js')
@@ -61,7 +65,7 @@ export function slim(text: string, kind: 'script' | 'style'): string {
 }
 
 const panelStyle = () => slim(sharedStyle(), 'style')
-const panelScript = (way: string) => slim(way + viewModelScript() + viewShapeScript() + read('panel.js'), 'script')
+const panelScript = (way: string) => slim(way + viewModelScript() + viewShapeScript() + messageMarkdownScript() + read('panel.js'), 'script')
 
 /** The whole page, with `HOST_MARK` in place of the app. */
 export function assemblePage(style = panelStyle(), script = panelScript(sharedScript()), template = read('template.html')): string {
@@ -70,16 +74,19 @@ export function assemblePage(style = panelStyle(), script = panelScript(sharedSc
   return template.replace(/\{\{(\w+)\}\}/g, (mark, name) => parts[name] ?? mark)
 }
 
-/** The Brigade panel's page for an app, with the ext-apps App class its bridge speaks through, from the deps folder `depsDir`. */
-export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + panelScript(sharedScript()))
+/** The Brigade panel's page for an app, with the ext-apps App class its bridge speaks through and the Markdown lexer, from the deps folder `depsDir`. */
+export const panelPage = (depsDir: string) => assemblePage(panelStyle(), appLibrary(depsDir) + markdownLibrary(depsDir) + panelScript(sharedScript()))
 
 /** The same of a page in a browser. */
 export const browserScript = () => read('browser.js') + read('draw.js')
 
-/** A page for a browser, by default the panel, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
-export function assembleBrowserPage(style = panelStyle(), script = panelScript(browserScript()), template = read('browser.html')): { html: string; policy: string } {
+/** A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
+export function assembleBrowserPage(style: string, script: string, template = read('browser.html')): { html: string; policy: string } {
   return {
     html: assemblePage(style, script, template),
     policy: `default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`,
   }
 }
+
+/** The Brigade panel's page for a browser, with the Markdown lexer from the deps folder `depsDir`. */
+export const browserPanelPage = (depsDir: string) => assembleBrowserPage(panelStyle(), markdownLibrary(depsDir) + panelScript(browserScript()))

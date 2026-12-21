@@ -75,7 +75,7 @@ Don't:
 - Don't use `<form>`, web fonts, images, inline `style` attributes, or characters as icons.
 - Don't guess a state that the data does not hold.
 Do:
-- Do draw all text from the data as text.
+- Do draw all text from the data as text; a message in the chat also gets the look its Markdown asks for (M3).
 - Do make a link only from a `url` in the data, which the service has rebuilt by its own rules, and open it only when it is an `https:` address with a named host.
 - Do let each session have one row and each request one card.
 - Do say what a press will do before it does it, whenever it cannot be undone.
