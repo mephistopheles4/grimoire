@@ -53,7 +53,7 @@ components:
 
 # Design of the Brigade panel
 
-This file holds the colours, type and sizes, and what holds everywhere. Each rule with a letter and a number, such as K1 or M3, is in [the full design](.impeccable/design-full.md) with its reason, and is changed there.
+This file holds the colours, type and sizes, and the do's and don'ts. Change those here. All other rules are in [the full design](.impeccable/design-full.md), with their reasons, and are changed there: each rule with a letter and a number, such as K1 or P3, and the ones without a number, on depth, on shapes and on what the data cannot show.
 
 <!-- impeccable:design-map -->
 Name: Brigade panel

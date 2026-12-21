@@ -1,10 +1,10 @@
 # Design of the Incantation page
 
-This is the visual design of the voice page, as S6 of docs/spec/incantation/03-modules.md, brigade/voice/DESIGN.md and incantation C48 ask for it. The owner has approved the creature on a demo, and the list of what was said (I33 to I35) on a prototype, and not the rest yet. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the spec leaves open](#what-the-spec-leaves-open) once the owner has approved them.
+This is the visual design of the voice page, as S6 of docs/spec/incantation/03-modules.md and incantation C48 ask for it. The owner has approved the creature on a demo, and the list of what was said (I33 to I35) on a prototype, and not the rest yet. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the spec leaves open](#what-the-spec-leaves-open) once the owner has approved them.
 
 [`states.html`](../states.html) draws each state of the page in light and dark, and examples of the notices and of the reasons why voice is over. Open it in a browser. It needs no server and no mic. It runs the page that ships, `page.js`, `creature.js` and `page.css`, with made-up answers in place of the server's. It shows one group at a time, because a browser draws only so many creatures at once.
 
-The page looks like the [Brigade panel](../../panel/DESIGN.md). That file's colours, type, shapes, buttons, focus ring and notices hold here, and so do its rules K1 to K8, T1 to T4, F5 to F7 and X1 to X7. This file says only what is added or different. Its rules are named I1 and on.
+The page looks like the [Brigade panel](../../panel/DESIGN.md). That file's colours, type, shapes, buttons, focus ring and notices hold here, and so do the rules K1 to K8, T1 to T4, F5 to F7 and X1 to X7 of [its full design](../../panel/.impeccable/design-full.md). This file says only what is added or different. Its rules are named I1 and on.
 
 <!-- toc -->
 
@@ -38,17 +38,17 @@ So the page is one column in that order, and the first two answers never scroll 
 
 ## Typography
 
-The panel's six styles hold (its T1 to T4). This page uses them so, and adds the last two:
+The panel's styles hold (its T1 to T4). This table says where each one goes. The sizes of `body` and `small` are in the panel's [DESIGN.md](../../panel/DESIGN.md), and the others in this page's [DESIGN.md](../DESIGN.md).
 
 | Style | Where |
 | --- | --- |
-| 17 px, 600 | the state word (I2) |
-| 15 px, 600 | the heading before and after voice (I13), and a popover's title |
-| 14 px, 600 | the headings over what was heard and said |
-| 13 px | every line said, and all other text |
-| 12 px | the mic's state, who said a line and where, and a sign button's label |
-| 11 px | a badge, a count and a note under a preset |
-| 16 px | the fields a phone's owner types in, so the phone's browser does not zoom in (I37) |
+| `state`, the panel's `view` | the state word (I2), and a title on a phone (I38) |
+| `heading`, the panel's `question` | the heading before and after voice (I13), and a popover's title on the computer |
+| `group` | the headings over what was heard and said |
+| `body` | every line said, and all other text |
+| `small` | the mic's state, who said a line and where, and a sign button's label |
+| `mark` | a badge, a count and a note under a preset |
+| `phone-field` | the fields a phone's owner types in, so the phone's browser does not zoom in (I37) |
 
 ## The band
 
@@ -60,7 +60,7 @@ I3. **The state of the mic** stands at the right of the word, in 12 px: `The mic
 
 I4. **The creature** is the one of the owner's website. It lives behind the whole page and swims under the text. Between the state word and the buttons is an empty place, 36% of the pane high and from 120 to 264 px. There it is at full strength. Everywhere else it is so faint that each text on it keeps a contrast of at least 4.5 to 1. For that, soft text is nearer to `text` here than in the panel (`strong-soft`), and a thin line is see-through. With an app's own colours that leave text less contrast, the creature is fainter under it. Nothing between the creature and the text has a ground of its own, except a notice, the buttons and the sentence in Codex.
 
-I5. **Each state has its own shape, motion and colours** (brigade/voice/DESIGN.md). The colours are in `creature.js`, and on the creature alone. This is an exception to K1: blue there does not mean "waits for you". The page keeps them also beside a full set of the app's colours, because no app sends them. The ground under it is the app's. The creature is also the one exception to X6: nothing else on the page moves. While it hears, its head stays at the top middle, where it speaks from, so it looks as if it listens; into thinking it goes more slowly than into any other state (incantation C48). On a joined page (a phone's, or a guest's browser) the muted look follows that page's speaker, **Mute the voice**, and not its mic, which leaves it awake; muting that speaker mutes its mic too (docs/spec/incantation/03-modules.md, GRIM-327).
+I5. **Each state has its own shape, motion and colours**. The colours are in `creature.js`, and on the creature alone. This is an exception to K1: blue there does not mean "waits for you". The page keeps them also beside a full set of the app's colours, because no app sends them. The ground under it is the app's. The creature is also the one exception to X6: nothing else on the page moves. While it hears, its head stays at the top middle, where it speaks from, so it looks as if it listens; into thinking it goes more slowly than into any other state (incantation C48). On a joined page (a phone's, or a guest's browser) the muted look follows that page's speaker, **Mute the voice**, and not its mic, which leaves it awake; muting that speaker mutes its mic too (docs/spec/incantation/03-modules.md, GRIM-327).
 
 | State | What it does | Leading colour |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ I5. **Each state has its own shape, motion and colours** (brigade/voice/DESIGN.m
 | Speaking | gathers, swells with Claude's voice and sends out rings | violet |
 | Muted, Starting, Stopping, No answer, and while voice is off | lies at the foot of the page and all but stops | grey |
 
-With reduced motion it is one still picture for each state. In a pane under 420 px high it has no empty place and is faint all over. Where the browser can't draw it, it and its place are not there (brigade/voice/DESIGN.md). It is hidden from a screen reader.
+With reduced motion it is one still picture for each state. In a pane under 420 px high it has no empty place and is faint all over. Where the browser can't draw it, it and its place are not there. It is hidden from a screen reader.
 
 I6. **The three buttons are signs:** a microphone, a speaker and a red square (and on this computer's page in a browser a fourth, I36), each 22 px in a button of 40 px. A muted one has a slash through the sign and is filled in with `solid`, so it differs by more than the slash. A button that is off has a dashed border, and its sign stays readable. The words are the button's name for a screen reader, and a small label above it for the pointer and the keyboard. The pointer can go onto the label, and Escape puts it away.
 
@@ -216,25 +216,18 @@ I27. There is no second column on a wide page. The three answers are read from t
 
 ## Components
 
-Buttons, notices, icons and the focus ring are the panel's. These are this page's own, in `page.css` unless another file is named.
+Buttons, notices, icons and the focus ring are the panel's. These are this page's own, in `page.css` unless another file is named. Their sizes are in [DESIGN.md](../DESIGN.md).
 
-- **Sign button:** a drawn sign of 22 px in a square of 40 px, or 44 px on touch, with a thin `edge` and the control's corner. Muted, it is filled with `solid` and has a slash. **Stop voice** has a red edge and sign. An off one has a dashed edge (I6, I7).
+- **Sign button:** a drawn sign of 22 px in a square, 44 px on touch, with a thin `edge` and the control's corner. Muted, it is filled with `solid` and has a slash. **Stop voice** has a red edge and sign. An off one has a dashed edge (I6, I7).
 - **Label of a sign button:** small text on `solid`, over the button, for the pointer and the keyboard (I6).
-- **Popover:** at most 340 px wide, with 8 px corners, a thin `edge` and a soft shadow. Its title and its switch or close stand on one row (I36, I40). On a phone it is a sheet at the foot of the screen (I38, `phone.css`).
-- **Switch:** 44 by 26 px, with a knob that slides. It is green when on (I37).
-- **Speaker chip:** a circle of 34 px on `ground` with one or two letters, or a pill when it holds more. With no place for the creature it is 26 px high and stands beside the word (I41).
+- **Popover:** a box with a thin `edge` and a soft shadow. Its title and its switch or close stand on one row (I36, I40). On a phone it is a sheet at the foot of the screen (I38, `phone.css`).
+- **Switch:** a track with a knob that slides. It is green when on (I37).
+- **Speaker chip:** a circle on `ground` with one or two letters, or a pill when it holds more. With no place for the creature it is 26 px high and stands beside the word (I41).
 - **Said line:** a small line with a sign, who and where, over the words, and a thin line between two (I34, I35).
 
 ## Do's and Don'ts
 
-- **Do** say the state in a word; the creature only repeats it (I5).
-- **Do** keep each text on the creature at a contrast of at least 4.5 to 1 (I4).
-- **Do** draw all words as text, each line in the direction of its own language (I12).
-- **Do** keep **Stop voice** on while the mic may be open (I7).
-
-- **Don't** put the state's colour on a word (I2).
-- **Don't** move anything but the creature, a switch's knob, a phone's sheet as it opens and a waiting sign in the setup (I5, I37, I38).
-- **Don't** speak a heard or said line, or the state word, to a screen reader (I24).
+They are in [DESIGN.md](../DESIGN.md), and are changed there.
 
 ## What the spec leaves open
 

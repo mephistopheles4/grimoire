@@ -9,7 +9,7 @@ typography:
   state: { fontSize: 17px, lineHeight: 24px, fontWeight: 600 }
   heading: { fontSize: 15px, lineHeight: 1.4, fontWeight: 600 }
   group: { fontSize: 14px, lineHeight: 20px, fontWeight: 600 }
-  mark: { fontSize: 11px, fontWeight: 600 }
+  mark: { fontSize: 11px }
   phone-field: { fontSize: 16px }
 components:
   sign-button: { backgroundColor: "{colors.ground}", textColor: "{colors.text}", rounded: "{rounded.control}", size: 40px }
@@ -21,15 +21,15 @@ components:
 
 # Design of the Incantation page
 
-This file holds the colours, type and sizes, and what holds everywhere. Each rule with a letter and a number, such as I1 or I20, is in [the full design](.impeccable/design-full.md) with its reason, and is changed there.
+This file holds the colours, type and sizes this page adds to the panel's, and the do's and don'ts. Change those here. The rules I1 and on, and what each component looks like, are in [the full design](.impeccable/design-full.md), and are changed there. The panel's rules K1 to K8, T1 to T4, F5 to F7 and X1 to X7 hold here too, and are in [the panel's full design](../panel/.impeccable/design-full.md).
 
 <!-- impeccable:design-map -->
 Name: Incantation page
 Colors: strong-soft color-mix(in srgb, {soft} 58%, {text}), see-through-line color-mix(in srgb, {text} 14%, transparent)
 Don't:
 - Don't put the state's colour on a word (I2).
-- Don't move anything but the creature, a switch's knob, a phone's sheet as it opens and a waiting sign in the setup (I5, I37, I38).
-- Don't speak a heard or said line, or the state word, to a screen reader (I24).
+- Don't move anything but the creature, a switch's knob, a phone's sheet as it opens and a waiting sign in the setup (I5, I37, I38; the last is in `wizard.css`).
+- Don't announce a heard or said line, or the state word, in the live region (I24). A screen reader still reads them on the page.
 Do:
 - Do say the state in a word; the creature only repeats it (I5).
 - Do keep each text on the creature at a contrast of at least 4.5 to 1 (I4).

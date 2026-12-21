@@ -489,17 +489,7 @@ M7. **A permission the member waits on** stands above the conversation, the same
 
 ## Do's and Don'ts
 
-- **Do** draw all text from the data as text.
-- **Do** make a link only from a `url` in the data, which the service has rebuilt by its own rules, and open it only when it is an `https:` address with a named host.
-- **Do** let each session have one row and each request one card.
-- **Do** say what a press will do before it does it, whenever it cannot be undone.
-- **Do** say in plain words what is not known.
-
-- **Don't** use blue for decoration, a link or a main button.
-- **Don't** put a card in a card, a coloured stripe at one side, or a label in capitals above a heading.
-- **Don't** show a window over the page or a message that goes before it can be read.
-- **Don't** use `<form>`, web fonts, images, inline `style` attributes, or characters as icons.
-- **Don't** guess a state that the data does not hold.
+They are in [DESIGN.md](../DESIGN.md), and are changed there.
 
 ## What the data cannot show
 
