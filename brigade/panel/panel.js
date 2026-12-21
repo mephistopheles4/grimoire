@@ -744,8 +744,11 @@
     const open = async event => {
       event.preventDefault();
       const of = ui;
-      if ((await openUrl(url, where)) || of !== ui) return;
-      note(place, url, { stays: true }); // E6
+      const isOpened = await openUrl(url, where);
+      if (of !== ui || (isOpened && host.open)) return;
+      // Windows keeps the browser behind the app, as the service that opens it is not in front (GRIM-574).
+      if (isOpened) note(place, 'Opened in your browser.');
+      else note(place, url, { stays: true }); // E6
       render();
     };
     return h('a', { class: look, href: url, title, onclick: open, onauxclick: event => event.preventDefault() }, kids);
