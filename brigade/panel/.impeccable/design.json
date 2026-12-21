@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T00:00:00Z",
+  "generatedAt": "2026-12-21T00:00:00Z",
   "title": "Design of the Brigade panel",
   "extensions": {
     "colorMeta": {
@@ -9,15 +9,21 @@
       "text": { "role": "neutral", "displayName": "Text", "canonical": "light-dark(#16201d, #e6ebe9)" },
       "soft": { "role": "neutral", "displayName": "Soft text", "canonical": "light-dark(#53605c, #a5b1ad)" },
       "you": { "role": "primary", "displayName": "Waits for you", "canonical": "light-dark(#0b57c2, #8ab8ff)" },
-      "warn": { "role": "secondary", "displayName": "Turbo, flag, warning", "canonical": "light-dark(#8a4b00, #f0b45a)" },
+      "warn": { "role": "secondary", "displayName": "Turbo, flag, warning, changes asked", "canonical": "light-dark(#8a4b00, #f0b45a)" },
       "bad": { "role": "secondary", "displayName": "Failed, stop, closed", "canonical": "light-dark(#b3261e, #ff9a90)" },
       "pr-open": { "role": "tertiary", "displayName": "Open pull request", "canonical": "light-dark(#1a7f37, #57c46c)" },
-      "pr-merged": { "role": "tertiary", "displayName": "Merged pull request", "canonical": "light-dark(#8250df, #b88cff)" }
+      "pr-merged": { "role": "tertiary", "displayName": "Merged pull request", "canonical": "light-dark(#8250df, #b88cff)" },
+      "good": { "role": "secondary", "displayName": "Done, an approval", "canonical": "light-dark(#1d6b3c, #7fcf9b)" },
+      "claude": { "role": "tertiary", "displayName": "Claude, on its usage alone", "canonical": "light-dark(#7a4fd0, #b79bff)" },
+      "codex": { "role": "tertiary", "displayName": "Codex, on its usage alone", "canonical": "light-dark(#0b7f7c, #4fcac4)" },
+      "antigravity": { "role": "tertiary", "displayName": "Antigravity, on its usage alone", "canonical": "light-dark(#b83a86, #f08cc4)" }
     },
     "typographyMeta": {
       "body": { "displayName": "Body", "purpose": "All running text, 13 px." },
       "small": { "displayName": "Small", "purpose": "Facts under a row: ages, counts, repository." },
       "group": { "displayName": "Group heading", "purpose": "A group's title, such as Waiting on you." },
+      "question": { "displayName": "Question", "purpose": "A decision's question, 15 px." },
+      "view": { "displayName": "View title", "purpose": "A view's title on a wide page, 17 px." },
       "input": { "displayName": "Mono", "purpose": "A request's input, fixed lines to the lead, a lead's short id." }
     },
     "shadows": [],
@@ -26,7 +32,7 @@
     ],
     "breakpoints": [
       { "name": "narrow", "value": "300px" },
-      { "name": "no-burn-bars", "value": "340px" },
+      { "name": "smaller-rings", "value": "340px" },
       { "name": "two-columns", "value": "900px" },
       { "name": "three-columns", "value": "1300px" }
     ]
@@ -75,9 +81,23 @@
     {
       "name": "Pull request row",
       "kind": "custom",
-      "description": "A row in Pull requests: the state's icon in its colour, the title as a link, small facts under it (G2, K10).",
-      "html": "<div class=\"ds-pull\"><svg class=\"ds-pull-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><circle cx=\"4\" cy=\"3.5\" r=\"1.75\"/><circle cx=\"4\" cy=\"12.5\" r=\"1.75\"/><circle cx=\"12\" cy=\"12.5\" r=\"1.75\"/><path d=\"M4 5.25v5.5M12 10.75V6a2 2 0 0 0-2-2H7\"/></svg><div><a class=\"ds-pull-title\" href=\"#\">Brigade pane: several pull requests on a card</a><p class=\"ds-pull-facts\">#1004 · mephistopheles4/grimoire · +120 −8 · 3h</p></div></div>",
+      "description": "A row in Pull requests: the state's icon in its colour, the title as a link, its review mark in words and small facts under it (G2, K10).",
+      "html": "<div class=\"ds-pull\"><svg class=\"ds-pull-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><circle cx=\"4\" cy=\"3.5\" r=\"1.75\"/><circle cx=\"4\" cy=\"12.5\" r=\"1.75\"/><circle cx=\"12\" cy=\"12.5\" r=\"1.75\"/><path d=\"M4 5.25v5.5M12 10.75V6a2 2 0 0 0-2-2H7\"/></svg><div><a class=\"ds-pull-title\" href=\"#\">Brigade pane: several pull requests on a card</a><p class=\"ds-pull-facts\">approved · #1004 · mephistopheles4/grimoire · +120 −8 · 3h</p></div></div>",
       "css": ".ds-pull { display: flex; gap: 9px; align-items: flex-start; font: 13px/1.45 system-ui, sans-serif; color: light-dark(#16201d, #e6ebe9); } .ds-pull-icon { flex: none; margin-top: 1px; color: light-dark(#1a7f37, #57c46c); } .ds-pull-title { color: inherit; text-decoration: underline; text-decoration-color: light-dark(#77847f, #7b8985); text-underline-offset: 3px; } .ds-pull-title:hover { text-decoration-color: currentColor; } .ds-pull-facts { margin: 0; font-size: 12px; color: light-dark(#53605c, #a5b1ad); }"
+    },
+    {
+      "name": "Round box",
+      "kind": "input",
+      "description": "Every box a person ticks or chooses with: a ring that fills with ink and shows a tick. A to-do's ring is blue, because it waits for the owner (K1).",
+      "html": "<label class=\"ds-tick\"><input type=\"checkbox\" class=\"ds-box\" checked> Approve GRIM-1</label>",
+      "css": ".ds-tick { display: flex; gap: 9px; align-items: center; font: 13px/1.45 system-ui, sans-serif; color: light-dark(#16201d, #e6ebe9); } .ds-box { appearance: none; display: grid; place-items: center; flex: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid light-dark(#3b78d8, #4f86d6); border-radius: 50%; cursor: pointer; } .ds-box:checked { border-color: light-dark(#16201d, #e6ebe9); background: light-dark(#16201d, #e6ebe9); } .ds-box:checked::after { content: ''; width: 9px; height: 5px; border: solid light-dark(#fbfcfb, #161a19); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); } .ds-box:focus-visible { outline: 2px solid light-dark(#3b78d8, #4f86d6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Owner's message",
+      "kind": "custom",
+      "description": "What the owner wrote in a member's chat, on the raised fill, with where it went over it (M4).",
+      "html": "<div class=\"ds-mine\"><p class=\"ds-mine-facts\">You · 4m · delivered</p><p class=\"ds-mine-text\">Keep the stored slots as they are.</p></div>",
+      "css": ".ds-mine { padding: 8px 10px; border-radius: 6px; background: light-dark(#f0f4f2, #212725); color: light-dark(#16201d, #e6ebe9); font: 13px/1.45 system-ui, sans-serif; } .ds-mine p { margin: 0; } .ds-mine-facts { font-size: 12px; color: light-dark(#53605c, #a5b1ad); } .ds-mine-text { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; }"
     }
   ],
   "narrative": {
@@ -91,7 +111,19 @@
       "Colour never carries a meaning alone (K2)."
     ],
     "rules": [],
-    "dos": [],
-    "donts": []
+    "dos": [
+      "Do draw all text from the data as text",
+      "Do make a link only from a `url` in the data, which the service has rebuilt by its own rules, and open it only when it is an `https:` address with a named host",
+      "Do let each session have one row and each request one card",
+      "Do say what a press will do before it does it, whenever it cannot be undone",
+      "Do say in plain words what is not known"
+    ],
+    "donts": [
+      "Don't use blue for decoration, a link or a main button",
+      "Don't put a card in a card, a coloured stripe at one side, or a label in capitals above a heading",
+      "Don't show a window over the page or a message that goes before it can be read",
+      "Don't use `<form>`, web fonts, images, inline `style` attributes, or characters as icons",
+      "Don't guess a state that the data does not hold"
+    ]
   }
 }
