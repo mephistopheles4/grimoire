@@ -1128,7 +1128,7 @@
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's. The card of the open chat has none.
-            member && !isChatted && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
+            member && !isChatted && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, firm: true, look: 'button main', 'aria-label': `Chat with ${title}` }),
             quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             // Pressing Ask lead takes it away and the next button slides into its place, where the second half of a double click would press it.
             canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place), firm: true }),
@@ -1667,7 +1667,7 @@
       });
     };
     const row = ({ id, name, percent, isLow, resetsAt, pace }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
-      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', {}, name),
+      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'limit-name' }, name),
       h('span', { class: pace?.earlyMs === undefined ? 'pace soft' : 'pace warn' }, pace && (pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`)),
       h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true })));
     const off = isWaiting('usage') ? 'true' : undefined;

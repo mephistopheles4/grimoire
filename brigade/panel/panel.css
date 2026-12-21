@@ -311,6 +311,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .plan-says { display: block; line-height: 16px; white-space: nowrap; }
 .limit { display: flex; align-items: center; gap: 0 8px; line-height: 20px; white-space: nowrap; }
 .limit .icon { margin-right: -4px; }
+.limit-name { flex: none; width: 48px; }
 .limit .strong { min-width: 30px; text-align: right; }
 .pace { flex: 1; }
 .resets { min-width: 72px; text-align: right; } .limit:not(.warn) .resets { color: var(--soft); }
@@ -379,7 +380,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
   .plan:first-child { margin-left: -8px; }
   .plan-open { flex: 1 1 252px; align-self: stretch; width: auto; max-width: 336px; }
   .autonomy { display: grid; grid-template-columns: auto 330px 1fr; gap: 4px 16px; align-items: center; padding-block: 8px; }
-  .autonomy > .row, .says { margin: 0; }
+  .autonomy > .row { margin: 0; }
   .goal-box, .autonomy > .note { grid-column: 2 / 4; max-width: 640px; margin-top: 4px; }
   /* The chat's column runs from the tabs' line to the foot and to the page's edge, and scrolls on its own. */
   .views.with-chat { padding-bottom: 0; }

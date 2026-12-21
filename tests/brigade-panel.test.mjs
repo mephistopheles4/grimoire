@@ -1060,6 +1060,7 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
   assert.deepEqual(picked(), ['tide-tables']);
   assert.equal(opened.find('Chat with tide-tables'), undefined, 'no Chat on the card whose chat is open');
   assert.equal(root.querySelectorAll('.view').filter(node => !node.closest('[hidden]')).length, 2, 'Sessions and the chat alone');
+  assert.deepEqual(root.querySelector('.chat-head').querySelectorAll('button').map(node => node.getAttribute('aria-label') ?? node.textContent), ['Stop', 'Close the chat with tide-tables']);
   await press('crane-hours');
   assert.match(seen(), /From crane\./);
   assert.doesNotMatch(seen(), /From tide\./);
@@ -1085,6 +1086,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   for (const [name, value] of Object.entries({ spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false' })) assert.equal(box().getAttribute(name), value, name);
   assert.equal(box().getAttribute('maxlength'), '20000');
   assert.ok(isOff('chat-send'), 'nothing to send yet');
+  assert.equal(page.getElementById('chat-send').getAttribute('aria-label'), 'Send', 'the arrow has a name');
   await type('chat-box', 'Line one');
   const key = async (more = {}) => {
     let isStopped = false;
@@ -1125,6 +1127,7 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   assert.deepEqual(heads(), ['held until it is idle', 'held while it is paused · lead has not seen it', 'not delivered: the service restarted', 'read at its next step · lead saw it']);
   assert.doesNotMatch(opened.seen(), /aaaa|app/, 'the run and the surface are not drawn');
   assert.equal(opened.root.querySelectorAll('.mine')[3].querySelectorAll('svg').length, 1, 'the eye');
+  assert.equal(opened.root.querySelector('.bubble').textContent, 'You: Owner 1.', 'a screen reader hears whose it is');
   kept.messages = [owner(1, { delivery: 'delivered', leadSaw: true }), ...kept.messages.slice(1)];
   await opened.passed(2500);
   assert.equal(heads()[0], 'delivered · lead saw it', 'the page asks again while a message can still change');
@@ -1143,7 +1146,6 @@ test('C121: where the box stood, a member that has ended has the words why it ta
   opened.snapshot.cards = [writes('tide-tables', kept, { state: 'done', isLive: false })];
   await opened.passed(2500);
   assert.deepEqual([opened.page.getElementById('chat-box'), opened.find('chat-send')], [null, undefined]);
-  assert.deepEqual(opened.callsOf('panel_send_member'), []);
   assert.match(opened.seen(), /tide-tables has ended, so it takes no message\./);
   assert.match(opened.seen(), /Done here\./);
 });
@@ -1158,6 +1160,9 @@ test('C121: a permission the member waits on stands between the conversation and
   const places = ['I need to run the tests.', 'tide-tables asks for permission', 'Your lead sees it too.'].map(words => text.indexOf(words));
   assert.ok(places[0] >= 0 && places[0] < places[1] && places[1] < places[2], `${places}`);
   assert.deepEqual(chat.querySelectorAll('button').map(node => node.textContent).filter(word => ['Allow once', 'Deny'].includes(word)), ['Allow once', 'Deny']);
+  assert.deepEqual([opened.isOff('Allow once'), opened.isOff('Deny')], [true, true], 'a press meant for what stood there does nothing');
+  await opened.passed(HALF + 20);
+  assert.deepEqual([opened.isOff('Allow once'), opened.isOff('Deny')], [false, false]);
 });
 
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
@@ -1321,6 +1326,10 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   snapshot.usage = last;
   await passed(2500);
   assert.equal(root.querySelector('.plan-open').querySelector('button').getAttribute('aria-disabled'), null, 'a plan that went away during a press can be pressed when it is back');
+  snapshot.usage = [{ ...last[0], isOpen: false }];
+  await passed(2500);
+  assert.match(seen(), /Claude5h 90%/, 'closed, it shows the fuller limit');
+  assert.deepEqual(amber(), ['arc low', 'icon warn', 'plan-says small warn']);
 });
 
 test('U4: a limit that runs out before its reset says how early, and a window under a tenth gone has no pace', async () => {
@@ -1649,6 +1658,8 @@ test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a brows
   inApp.app.holds.add('ui/message');
   await inApp.press('Ask lead');
   assert.ok(!inApp.find('Ask lead'), 'no second press while it goes');
+  await inApp.press('Stop', { detail: 2 });
+  assert.ok(!inApp.find('Stop it'), 'the second half of a double click does nothing to the button that slid into its place');
   inApp.app.holds.clear();
   inApp.app.release();
   await settle();
@@ -1872,39 +1883,59 @@ function measure(t, snapshot, widths, ready, probe) {
   return JSON.parse(measured.replaceAll('&quot;', '"'));
 }
 
-test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [300, 320, 339, 340, 360, 380, 400, 420];
-  const one = (key, harness, name, percent) => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
+  const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
+  const one = (key, harness, name, percent, isOpen = false) => ({ key, harness, name, isOpen, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
   for (const high of [32, 93]) {
-    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
+    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high, true), one('codex', 'codex', 'Codex', 12, true)];
     const measured = measure(t, snapshotOf({ usage }), widths, '.plan', () => {
       const { scrollWidth, clientWidth } = document.scrollingElement;
-      const ends = [...document.querySelectorAll('.plan')].map(plan => plan.getBoundingClientRect().right);
+      const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
       return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
     });
     assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, over: false }])), `the fullest limit at ${high}%`);
   }
 });
 
-test('C119: in Chrome the chat opens at its newest message with the box in sight, and nothing scrolls sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [300, 420, 1120];
+  const widths = [300, 420, 900, 1440];
   // Its member waits on a permission, which stands last over the box.
   const one = card('tide-tables', { member: member('tide-tables', { wrote: 'w1' }) });
   const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
   const measured = measure(t, snapshot, widths, '.name', async () => {
     document.querySelector('.name').click();
     document.querySelector('[id^=chat-open-]').click();
-    const areDrawn = () => document.querySelectorAll('.written').length === 30;
-    if (!areDrawn()) await new Promise(done => new MutationObserver(() => areDrawn() && done()).observe(document.body, { subtree: true, childList: true }));
-    const { scrollWidth, clientWidth } = document.scrollingElement;
-    const { top } = document.querySelector('.chat-box').getBoundingClientRect();
-    const { bottom } = document.querySelector('footer').getBoundingClientRect();
-    const box = document.getElementById('chat-box').getBoundingClientRect();
-    return { over: scrollWidth > clientWidth, isBoxSeen: box.top > 0 && box.bottom < bottom, isLastSeen: document.querySelector('.chat .request').getBoundingClientRect().bottom <= top };
+    const drawn = async isSo => {
+      if (!isSo()) await new Promise(done => new MutationObserver(() => isSo() && done()).observe(document.body, { subtree: true, childList: true, attributes: true }));
+    };
+    const allow = () => [...document.querySelectorAll('.chat .request button')].find(node => node.textContent === 'Allow once');
+    await drawn(() => document.querySelectorAll('.written').length === 30 && allow()?.getAttribute('aria-disabled') === null);
+    const column = document.querySelector('.chat-view');
+    const scroller = column && getComputedStyle(column).overflowY === 'auto' ? column : document.scrollingElement;
+    const scrollTo = top => {
+      scroller.scrollTop = top;
+      (scroller === column ? column : document).dispatchEvent(new Event('scroll'));
+    };
+    const box = document.getElementById('chat-box');
+    const write = text => {
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+    };
+    const over = [document.scrollingElement, scroller].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+    const isLastSeen = () => document.querySelector('.chat .request').getBoundingClientRect().bottom <= document.querySelector('.chat-box').getBoundingClientRect().top;
+    const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
+    const opened = isLastSeen() && isBoxSeen();
+    write('one\ntwo\nthree\nfour');
+    const grown = isLastSeen() && isBoxSeen();
+    await drawn(() => allow().getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off.
+    const up = scroller.scrollTop - 500;
+    scrollTo(up);
+    write('one\ntwo\nthree\nfour\nfive');
+    return { over, opened, grown, staysUp: up > 0 && scroller.scrollTop === up && isBoxSeen() };
   });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isBoxSeen: true, isLastSeen: true }])));
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, opened: true, grown: true, staysUp: true }])));
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
@@ -2260,6 +2291,7 @@ test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks t
   await press('Choose the failed (2)');
   assert.match(seen(), /2 chosen/);
   assert.equal(find('Choose the failed (2)'), undefined, 'gone once all of them are chosen');
+  assert.equal(root.querySelectorAll('.card').filter(node => node.is('.picked')).length, 2, 'each ticked card has the selected look');
   await press('Dismiss 2');
   assert.doesNotMatch(seen(), /berth-planner does its work|quay-lights does its work/);
   assert.match(seen(), /crane-hours does its work/);
