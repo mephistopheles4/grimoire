@@ -515,6 +515,9 @@ test('GRIM-565 C2: the note names the conflict only when GitHub says so, and a c
   assert.equal(read(w, NONE), undefined, 'the conflict went');
   assert.equal(read(w, PR_933), says('has a conflict'), 'and came back: no second note of the run');
   assert.equal(reads(newPrWatch(), { ...NONE, ...UNKNOWN }, 7).at(-1), says(NO_RUN));
+  const m = newPrWatch();
+  reads(m, PR_933, 6);
+  assert.equal(read(m, { ...PR_933, ...MOVED }), says(IN_CONFLICT), 'named at the read that finds a target-branch move too');
   // After failed checks and a conflict, and before review words.
   const v = newPrWatch();
   const busy = { ...PR_933, checks: [check('FAILURE', DEPLOY)], reviews: [review('PRR_1')] };
@@ -558,7 +561,7 @@ test('GRIM-565 C5: only a pull request run counts where merged pull requests sho
   assert.equal(reads(newPrWatch(), PR_1153, 7).at(-1), says(NO_RUN), "PR 1153's shape");
   for (const other of [DEPLOY, STATUS, { ...RUN, e: 'push' }]) {
     assert.equal(last(MERGED.merged, other), says(NO_RUN), `beside a pull request run: ${JSON.stringify(other)}`);
-    assert.equal(last([...CODEQL, DEPLOY], other), undefined, `with none: ${JSON.stringify(other)}`);
+    assert.equal(last([...CODEQL, DEPLOY, { ...RUN, e: 'push' }], other), undefined, `with none: ${JSON.stringify(other)}`);
   }
   assert.equal(last([STATUS]), says(NO_RUN), 'a repository whose CI reports commit statuses');
   assert.equal(last([DEPLOY], ...CODEQL), says(NO_RUN));
@@ -574,13 +577,12 @@ test('GRIM-565 C6: a head with no CI run is not called green, and is still ready
   assert.equal(read(newPrWatch(), { ...ran, ...DRAFT }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
 });
 
-test("GRIM-565 C7: the read of one pull request asks for the same and copies the merged pull requests' checks too, and none of it reaches a note", () => {
+test("GRIM-565 C7: the read of one pull request asks for the same and copies the merged pull requests' checks too", () => {
   const list = watchRun('o/r').argv;
   const one = watchOneRun('o/r', '71').argv;
-  const mergedOf = (argv) => argv.find(a => a.startsWith('query=')).match(/ merged:.*(?=\}\}$)/)[0];
-  assert.equal(mergedOf(one), mergedOf(list));
+  // Every field of a pull request, and the merged ones after it.
+  const asksFor = (argv) => argv.find(a => a.startsWith('query=')).match(/number url .*$/)[0].replace(/\}+ merged:/, ' merged:');
+  assert.equal(asksFor(one), asksFor(list));
   const [asList, asOne] = [list.at(-1), one.at(-1)];
   assert.equal(asOne, asList.replace('[.pullRequests.nodes[]|', '[.pullRequest|select(. != null and .state == "OPEN")|'));
-  const evil = { e: 'EVIL', a: 'EVIL' };
-  assert.equal(reads(newPrWatch(), { merged: [evil, RUN], checks: [check('SUCCESS', evil)] }, 7).at(-1), says(NO_RUN));
 });

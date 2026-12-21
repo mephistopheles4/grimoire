@@ -111,8 +111,8 @@ requests row. A row that names none means the `origin` of the lead's folder. Whi
 checks, merge state, target branch and reviews once a minute, at most 6 runs a
 minute in all. A row's pull request older than the 100 newest is read by its number, at most
 five a repository each minute, and no more once it is merged or closed. Once the lead is idle, it tells it when one has failed checks, a conflict,
-an approval or a new review, has had no CI run on its head for 5 minutes or more, or
-is ready to merge, when the branch it targets moved,
+an approval or a new review, has had no CI run on its head for 5 minutes or more, is
+ready to merge, or is approved and green but still a draft or blocked, when the branch it targets moved,
 and when it can't read them three times in a row. **The
 details need `gh` installed and signed in, the Brigade service, and a lead in a checkout of a github.com repository.**
 After a plugin reload they are gone until you restart Claude, and the Pull requests view says so. Without them the pill shows the number and the state the lead last knew, and the

@@ -49,7 +49,7 @@ const FIELDS =
   'statusCheckRollup{contexts(first:100){nodes{' +
   '...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ' +
   '...on StatusContext{context state createdAt}}}}'
-// What the last merged pull requests' checks came from, which says whether this
+// What the checks of the 5 most recently updated merged pull requests came from, which says whether this
 // repository runs CI on pull requests (GRIM-565).
 const MERGED =
   'merged:pullRequests(states:MERGED,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{statusCheckRollup{contexts(first:100){nodes{' +
@@ -226,8 +226,8 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
     // The checks that passed on a head with no CI run don't make it green.
     const isGreen = checks === 'passed' && !noRun
     const merge = e.mergeStateStatus
-    // Every check passed, and GitHub's merge state is this one.
-    const passed = (state: string) => (e.isDraft || checks !== 'passed' ? false : merge === 'UNKNOWN' ? undefined : merge === state)
+    // No draft, every check passed, and GitHub's merge state is this one.
+    const mergeStateIs = (state: string) => (e.isDraft || checks !== 'passed' ? false : merge === 'UNKNOWN' ? undefined : merge === state)
     // Approved and green but held: a draft whatever its merge state, or a branch GitHub blocks.
     const approved = isGreen && e.mergeable !== 'CONFLICTING' && isApproved(e.reviews, author, e.headRefOid, e.reviewDecision)
     const held = (draft: boolean) =>
@@ -245,8 +245,9 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
         [NO_RUN, noRun],
         // Where a ruleset wants an up-to-date branch, each merge puts every other
         // green one here, and GitHub refuses to merge it.
-        [BEHIND, isGreen && passed('BEHIND')],
-        [READY, passed('CLEAN')],
+        [BEHIND, isGreen && mergeStateIs('BEHIND')],
+        // GitHub's own word, so it stands on a head with no CI run too (GRIM-565).
+        [READY, mergeStateIs('CLEAN')],
         [HELD_DRAFT, held(true)],
         [HELD_BLOCKED, held(false)],
       ]),

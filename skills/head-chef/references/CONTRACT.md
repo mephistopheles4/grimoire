@@ -384,7 +384,7 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
 ### SKILL.md: Pull request notes
 
 Home: `SKILL.md`, the section "Pull request notes". Carries out: "Pull request notes", "Members that change the same files".
-*Proposed*: new (2.25.0, GRIM-33), reworded (2.28.0, GRIM-137). Cut and reworded on the owner's marks (2.62.0, GRIM-506). Approved and green but held (2.67.0, GRIM-555). No CI run, and what checks are said from (2.70.0, GRIM-565).
+*Proposed*: new (2.25.0, GRIM-33), reworded (2.28.0, GRIM-137). Cut and reworded on the owner's marks (2.62.0, GRIM-506). Approved and green but held (2.67.0, GRIM-555). No CI run, and when the lead may say that checks run or passed (2.70.0, GRIM-565).
 
 While the Brigade mod's reads run, it reads the pull request on each card once a
 minute. It hands you one Brigade note when a pull request has failed checks, a

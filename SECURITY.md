@@ -182,7 +182,8 @@ digits: `gh pr view <number>` with the list's fixed fields and filter, or the qu
 pull request. At most five such reads follow a repository's run, and one found merged or
 closed is not read again. From it the pane hands the lead one note, in fixed words, when a
 member's pull request has failed checks, a conflict, an approval or a new review, has
-had no CI run on its head, is ready to merge, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
+had no CI run on its head, is ready to merge, is
+approved and green but still a draft or blocked, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of
 their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. A press of a pull request
 pill runs no `gh` (since GRIM-204; from 0.122.0 it ran `gh pr view <number> --web`): it gives the page's address,
