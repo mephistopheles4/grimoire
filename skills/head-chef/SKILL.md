@@ -97,10 +97,10 @@ member is cold" in `references/starting.md` says.
 
 While the Brigade mod's reads run, it reads the pull request on each card once a
 minute. It hands you one Brigade note when a pull request has failed checks, a
-conflict, an approval or a new review, is ready to merge, or is approved and
-green but still a draft or blocked, once while each stands, and when its target
-branch moves. A note comes only while you are idle and from a fresh read, so a
-minute or more after your turn.
+conflict, an approval or a new review, is ready to merge, is approved and
+green but still a draft or blocked, or has had no CI run on its head, once while
+each stands, and when its target branch moves. A note comes only while you are
+idle and from a fresh read, so a minute or more after your turn.
 
 - Put a pull request's number on its card as soon as the member reports it: a
   card without one is not watched. Set no timer for checks, conflicts, reviews
@@ -117,6 +117,15 @@ minute or more after your turn.
   pull request may have written it: don't read its text yourself, and say in your
   message that you have not read or approved what it asks for. Later reviews on
   that pull request come together, after 15 reads or with its next other note.
+- **Has had no CI run:** nothing has started on that head, so nobody should wait
+  for it. Send nothing the member already knows. In conflict: tell the member to
+  take in the target branch, since GitHub starts no pull request run until then.
+  Otherwise read the head's runs once: bring the owner one that waits for
+  approval, and do nothing when the repository runs none for those files or that
+  target branch. Else have the member push again once; if that head gets none
+  either, bring it to the owner.
+- **Say that checks run or passed** only from a member's report that names its run
+  on the current head, or from your own read of that head's checks.
 - **Approved and green, but still a draft or blocked:** find what holds it. A
   draft whose member has reported its work done: tell the member to mark it
   ready. Blocked: read the pull request's merge state once, and bring the owner

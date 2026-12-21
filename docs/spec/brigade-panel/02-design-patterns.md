@@ -125,9 +125,14 @@ Claude Desktop's own Auto-fix does not replace the pull request watch. Only a
 Desktop session is offered its tools, it refuses a pull request that the account
 signed in to `gh` did not open, and it has no event for "ready to merge".
 
-Two gaps in the watch are accepted. In an organisation's repository no review
+The watch has accepted gaps. In an organisation's repository no review
 counts as the owner's approval, because GitHub gives `OWNER` only to the account
-that a repository belongs to. Checks that never finish give no note.
+that a repository belongs to. Checks that never finish give no note, and neither
+does a run that is queued and never starts. The note of a missing CI run also
+comes, once per head, for a pull request whose files or target branch no workflow
+covers. It does not come where none of the 5 most recently updated merged pull
+requests ran CI, and where CI is not GitHub Actions another app's check can hide a
+missing run. A reload starts its count over.
 [No idle rule](../../adr/0019-the-brigade-mod-holds-no-idle-rule.md)
 
 ## The page and the mod deliver the lead's queue

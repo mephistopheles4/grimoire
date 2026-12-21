@@ -118,8 +118,10 @@ or type `/brigade` to open it.
   that wait on a timer (since 1.14.0).
   The pane also tells the lead when a member's pull request has failed checks, a
   conflict, an approval or a new review, or is ready to merge, so the lead keeps no
-  timer for those (since 2.25.0), and when the branch it targets moves (since
-  2.28.0); it goes back to a timer when the pane is closed or can't
+  timer for those (since 2.25.0), when the branch it targets moves (since
+  2.28.0), when the pull request's head has had no CI run for 5 minutes or more
+  (since 2.70.0), and when it is approved and green but still a draft or
+  blocked (since 2.67.0); it goes back to a timer when the pane is closed or can't
   read the pull requests.
   By default it sends nothing to a session idle for over an hour, because the
   message would make it re-read its whole context at full price; for new work
