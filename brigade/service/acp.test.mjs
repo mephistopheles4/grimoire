@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
+import { basename, delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
@@ -2049,21 +2049,47 @@ test('a Codex member is resumed in the mode it starts in, and one whose mode is 
   assert.deepEqual([modes.length, modes.at(-1).params.modeId, modes.at(-1).params.sessionId], [3, 'agent', 'session-1']);
 });
 
-test("GRIM-543: no member's agent is given a folder beyond its worktree, at the start or at a resume, though it offers additional directories", LIMIT, async t => {
+test("GRIM-579: Antigravity and Codex members' agents get their worktree's own git folders to write, at the start and at a resume, and only where offered", LIMIT, async t => {
   const { command } = codexSetup(t);
   codexTrust(entry(folder));
+  trust([folder]);
   plan({ modes: CODEX_MODES, capabilities: { ...RESUMES, sessionCapabilities: { resume: {}, additionalDirectories: {} } } });
-  await serve(harnessesOf({ codex: command, fake: command }));
+  const harnesses = harnessesOf({ codex: command, fake: command });
+  harnesses.set('antigravity', antigravity(home, command, 0));
+  await serve(harnesses);
   const lead = await connect(at, { folder });
-  const given = method => got(method).at(-1).params.additionalDirectories;
+  const given = method => got(method).at(-1).params.additionalDirectories?.map(path => resolve(path));
+  const writesOf = name => {
+    const { worktree } = recordOf(name);
+    const [gitDir, common] = git(worktree, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').trim().split('\n').map(path => resolve(path));
+    return [gitDir, ...['objects', 'refs', 'logs'].map(dir => join(common, dir))];
+  };
+
   assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
   await becomes('idle');
-  assert.equal(given('session/new'), undefined);
+  assert.deepEqual(given('session/new'), writesOf('worker'));
   await lead.call('read', { member: 'worker' });
   await lead.call('stop', { member: 'worker' });
   assert.match(await resumeOf(lead), RESUMED);
-  assert.equal(given('session/resume'), undefined);
+  assert.deepEqual(given('session/resume'), writesOf('worker'));
   await lead.call('stop', { member: 'worker' });
+
+  plan({ modes: [{ id: 'auto', name: 'Auto' }], capabilities: { ...RESUMES, sessionCapabilities: { resume: {}, additionalDirectories: {} } } });
+  assert.match(await run(lead, { harness: 'antigravity', name: 'agy' }), /^Started agy/);
+  await becomes('idle', 'agy');
+  assert.deepEqual(given('session/new'), writesOf('agy'));
+  await lead.call('read', { member: 'agy' });
+  await lead.call('stop', { member: 'agy' });
+  assert.match(await resumeOf(lead, 'agy'), /^Resumed agy: member [0-9a-f]{32}\. It is idle: send it a message to go on\.$/);
+  assert.deepEqual(given('session/resume'), writesOf('agy'));
+  await lead.call('stop', { member: 'agy' });
+
+  // An agent that does not offer them gets none, and so does a harness that is neither Antigravity nor Codex.
+  plan({ modes: CODEX_MODES });
+  assert.match(await run(lead, { harness: 'codex', name: 'plain' }), /^Started plain/);
+  await becomes('idle', 'plain');
+  assert.equal(given('session/new'), undefined);
+  await lead.call('stop', { member: 'plain' });
   plan({ capabilities: { sessionCapabilities: { additionalDirectories: {} } } });
   assert.match(await run(lead, { harness: 'fake', name: 'other' }), /^Started other/);
   await becomes('idle', 'other');
