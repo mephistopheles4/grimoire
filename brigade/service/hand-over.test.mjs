@@ -105,7 +105,8 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
   ];
   for (const body of bad) {
     writeFileSync(file(folder), JSON.stringify(body));
-    const { ids: _ids, ...answer } = takeHandOver(folder);
+    const { ids, ...answer } = takeHandOver(folder);
+    assert.ok(!(ids ?? []).includes('../records/x'), 'an id that is none labels nobody');
     assert.deepEqual(answer, { unusable: 'shape', shape: HAND_OVER_SHAPE }, JSON.stringify(body).slice(0, 200));
   }
 });

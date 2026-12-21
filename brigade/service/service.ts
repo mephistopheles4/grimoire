@@ -346,7 +346,7 @@ export async function startService({ place, version, settings, harnesses = new M
   /** Set once a confirmed restart waits for the calls under way, which have `DRAIN_MS` to answer (GRIM-559 D7). */
   let drain: NodeJS.Timeout | undefined
   let isDrained = false
-  const isAnswering = () => answering > waiting() || web.answering() > panel.held('browser') || voice.answering() > 0
+  const isAnswering = () => answering > waiting() + members.heldCalls() || web.answering() > panel.held('browser') || voice.answering() > 0
 
   function endOrWait(): void {
     if (ending) return
@@ -381,6 +381,8 @@ export async function startService({ place, version, settings, harnesses = new M
     depsAbort.abort()
     clearTimeout(idle)
     clearTimeout(drain)
+    // What was asked for since the restart began is answered before the sockets close.
+    members.letGo()
     clearInterval(copyLooks)
     for (const ext of [skillPageExt, ...extensions]) ext.close?.()
     code.close()

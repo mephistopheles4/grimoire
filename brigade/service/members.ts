@@ -408,8 +408,10 @@ export type Members = {
    * have ended, `close` writes the hand-over file when the copy that starts next reads it, else today's list alone (GRIM-559 D4).
    */
   forRestart(readsHandOver: boolean): void
-  /** Answers every wait on a member or an inbox at once, as a restart begins (GRIM-559 D7). */
+  /** Answers every held call at once, and every wait asked for from now, as a restart begins (GRIM-559 D7). */
   letGo(): void
+  /** The held calls open now: waits and the lead's queue. None of them holds a restart up. */
+  heldCalls(): number
   /** The fixed lines for a lead's answer: one for each member it steers that a confirmed restart resumed, or could not, once (brigade-service C98). */
   resumeNotes(caller: Caller, lead: string | undefined): string[]
   /**
@@ -629,11 +631,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   /** The members a confirmed restart carried whose lead has not come back to them: still its own, until `leadBackMs` passes (GRIM-563 C1). */
   const awaiting = new Set<Member>()
   /** Whether this run follows a restart that handed members over, so a shim may say which connection it was. */
-  let isAfterRestart = false
+  let isAfterRestart = handedOver !== undefined && 'unusable' in handedOver && (handedOver.ids?.length ?? 0) > 0
   /** What ends each wait on a member or an inbox, for a restart that cannot sit them out (GRIM-559 D7). */
   const waiting = new Set<() => void>()
+  /** Set once that restart begins: a wait asked for now is answered at once. */
+  let isLettingGo = false
   /** What a confirmed restart ends, and whether the copy that starts next reads the hand-over file (GRIM-559 D4). */
-  let restarting: { ending: Member[]; readsHandOver: boolean } | undefined
+  let restarting: { readsHandOver: boolean } | undefined
   /** The fixed line for the next lead that calls, when the hand-over file an earlier service left could not be used (brigade-service C125). */
   let handOverNote: string | undefined
 
@@ -931,13 +935,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   async function close(): Promise<void> {
     isClosing = true
     // Ending a member empties what it holds and unpauses it, so both are kept first; its output is taken once its program has ended (GRIM-559 S5).
-    const heldOf = new Map(restarting?.ending.map(member => [member, { held: [...member.held], isPaused: member.paused === true }]))
+    const ending = restarting ? endingNow(restarting.readsHandOver) : []
+    const heldOf = new Map(ending.map(member => [member, { held: [...member.held], isPaused: member.paused === true }]))
     for (const adapter of new Set(harnesses.values())) adapter.close?.()
     clearInterval(beats)
     clearInterval(looks)
     const held = [...members.values()].filter(m => m.starting && (isLive(m.record) || m.running))
     await Promise.all(held.map(m => end(m)))
-    if (restarting) handOver(restarting.ending, restarting.readsHandOver, heldOf)
+    if (restarting) handOver(ending, restarting.readsHandOver, heldOf)
   }
 
   /** The other members' wakes of this one in the last hour (brigade-service C20). */
@@ -1581,7 +1586,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (isInterrupt && isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     // The lead's message unpauses the member and goes first; so does an interrupt's.
     const isFirst = isInterrupt || (isLead && member.paused === true)
-    const held: Held = { text: owner ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}), ...(who.member && !isLead ? { fromMember: who.member.record.id } : {}), ...(isLead && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
+    const held: Held = { text: owner ? message : markForged(message), firstLine, isPeer: who.member !== undefined && !isLead, ...(isFirst ? { isUrgent: true } : {}), ...(who.member ? { fromMember: who.member.record.id } : {}), ...(!owner && !who.member && who.leadId !== undefined ? { fromLead: who.leadId } : {}) }
     if (isLead) member.paused = false
     held.at = Date.now()
     if (owner) {
@@ -1652,7 +1657,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const woke =
       inbox && mayWakeLead(inbox)
         ? 'inbox'
-        : isWaiting
+        : isWaiting && !isLettingGo
           ? await new Promise<'member' | 'inbox' | undefined>(resolve => {
               const done = (why?: 'member' | 'inbox') => (clearTimeout(timer), member.watchers.delete(watcher), inbox?.waits.delete(onInbox), waiting.delete(letGo), resolve(why))
               const letGo = () => done()
@@ -2117,8 +2122,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     let going = deliverable(caller, lead, settings.maxHeld)
     if (going.length === 0 && !signal.aborted) {
       await new Promise<void>(resolve => {
-        const done = () => (clearTimeout(timer), stop(), signal.removeEventListener('abort', done), resolve())
+        // The mod asks again at once, so one asked for during a restart still waits, and is answered as the service ends.
+        const done = () => (clearTimeout(timer), stop(), signal.removeEventListener('abort', done), waiting.delete(done), resolve())
         const stop = onQueue(caller, lead, done)
+        waiting.add(done)
         const timer = setTimeout(done, WAIT_MS)
         signal.addEventListener('abort', done, { once: true })
       })
@@ -2133,7 +2140,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const inbox = inboxOf(who.leadId)
     const until = Date.now() + WAIT_MS
     let came = mayWakeLead(inbox)
-    let isLetGo = false
+    let isLetGo = isLettingGo
     while (!came && !isLetGo && Date.now() < until) {
       const woke = await new Promise<boolean>(resolve => {
         const done = (why: boolean) => (clearTimeout(timer), inbox.waits.delete(onInbox), waiting.delete(letGo), resolve(why))
@@ -2793,7 +2800,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         back()
         why = problem instanceof ResumeFailed ? REFUSALS[problem.why] : problem instanceof StartFailed ? FAILED[problem.reason] : REFUSALS.resumeRefused
         if (problem instanceof ResumeFailed && problem.why === 'resumeNone') reason = NOT_RESUMED.load
-        else if (problem instanceof ResumeFailed && problem.why !== 'resumeLock') reason = NOT_RESUMED.session
+        else if (problem instanceof ResumeFailed && problem.why !== 'resumeLock' && problem.why !== 'resumeProgram') reason = NOT_RESUMED.session
         return undefined
       } finally {
         member.isStarting = false
@@ -2803,7 +2810,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const running = await member.starting
     log(running ? 'resumed' : (why ?? REFUSALS.ended))
     if (!running) {
-      failed(reason)
+      // A stop under way is no failure to resume.
+      if (member.stopping) member.resuming = false
+      else failed(reason)
       return { refused: why ?? REFUSALS.ended }
     }
     member.resuming = false
@@ -2812,10 +2821,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   }
 
   function forRestart(readsHandOver: boolean): void {
-    // Toward a copy that reads the file, every live member goes, so the next service can say why one did not resume (GRIM-559 C7).
-    const ending = [...members.values()].filter(m => m.resuming || (isLive(m.record) && (readsHandOver || (m.running && canResume(m)))))
-    restarting = { ending, readsHandOver }
+    restarting = { readsHandOver }
   }
+
+  /**
+   * What a restart ends, looked at as the service closes: calls under way may have started or stopped one since the
+   * confirm. Toward a copy that reads the file, every live member goes, so the next service can say why one did not
+   * resume (GRIM-559 C7).
+   */
+  const endingNow = (readsHandOver: boolean): Member[] =>
+    [...members.values()].filter(m => m.resuming || (isLive(m.record) && !m.stopping && (readsHandOver || (m.running && canResume(m)))))
 
   // --- the hand-over file (GRIM-559 D4) ---
 
@@ -3043,6 +3058,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const counts = new Map<string, number>()
     for (const held of member.held) {
       const from = held.fromMember === undefined ? undefined : members.get(held.fromMember)
+      // Another lead's message a restart carried names no lead: nobody is told of it in that lead's place.
+      if (held.fromLead === undefined && !from && held.firstLine === FIRST_LINES.otherLead) continue
       const id = held.fromLead ?? leadOfKey(from?.record.lead ?? member.record.lead)?.id
       if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1)
     }
@@ -3308,7 +3325,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     held: () => begun + holds().length,
     holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.resuming === true || (member.running !== undefined && canResume(member)) })),
     forRestart,
-    letGo: () => [...waiting].forEach(end => end()),
+    letGo: () => ((isLettingGo = true), [...waiting].forEach(end => end())),
+    heldCalls: () => waiting.size,
     resumeNotes,
     messages: id => asOfRun(members.get(id)?.kept ?? files.messages(id), RUN),
     ownerEntries: () => ownerList.entries(),

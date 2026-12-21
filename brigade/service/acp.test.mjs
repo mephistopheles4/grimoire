@@ -1889,15 +1889,22 @@ test('brigade-service C139 (GRIM-563 C1): after a confirmed restart a member kee
   assert.equal(recordOf().leadGone, false);
 });
 
-test('brigade-service C139: a lead that does not come back in time leaves its member as left, and until then another may take it over', LIMIT, async () => {
+test('brigade-service C139: a lead that does not come back in time leaves its member as left, and one that did keeps its own', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
+  const other = await connect(at, { folder: work });
+  await run(other, { name: 'second' });
+  await becomes('idle', 'second');
   await restartedUnder(service, lead);
-  await serve(undefined, DEFAULTS, { leadBackMs: 200 });
+  const was = other.controls.find(line => line.brigade === 'bye').was;
+  await serve(undefined, DEFAULTS, { leadBackMs: 1500 });
+  assert.deepEqual([recordOf().leadGone, recordOf('second').leadGone], [false, false]);
+  await connect(at, { folder: work, again: true, was });
   await waitFor('its lead is gone', () => recordOf().leadGone === true);
+  assert.equal(recordOf('second').leadGone, false);
 });
 
 test('brigade-service C140 (GRIM-563 C8): a send to a resuming member is held and answered so, the member lists as resuming, and the message goes out once it is idle', LIMIT, async () => {
@@ -1931,6 +1938,9 @@ test('brigade-service C141 (GRIM-563 C7): a member whose session will not load s
   const back = await connect(at, { folder });
   await back.call('take_over', { member: 'worker' });
   await back.call('send', { member: 'worker', message: 'held over' });
+  const other = await connect(at, { folder: work });
+  await other.call('join_as_lead', { name: 'other' });
+  assert.equal(await other.call('send', { member: recordOf().id, message: 'from beside' }), RESUME_SAYS.holding('worker'));
   // A service notice goes out beside the lead's next answer, which may be any of these.
   const told = [];
   writeFileSync(join(seat, 'release'), 'refuse');
@@ -1940,8 +1950,10 @@ test('brigade-service C141 (GRIM-563 C7): a member whose session will not load s
   });
   told.push(...(await textsOf(back, 'status')));
   assert.equal((await statusOf(back)).notResumed, NOT_RESUMED.session);
-  assert.equal((await statusOf(back)).heldMessages, 1);
+  assert.equal((await statusOf(back)).heldMessages, 2);
   assert.ok(told.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), told.join('\n'));
+  const toldOther = [...(await textsOf(other, 'status')), ...(await textsOf(other, 'status'))];
+  assert.ok(toldOther.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), toldOther.join('\n'));
   plan({ capabilities: RESUMES });
   rmSync(join(seat, 'release'));
   assert.match(await back.call('resume', { member: 'worker' }), RESUMED);
@@ -1960,6 +1972,19 @@ test('brigade-service C141: a member whose agent offers no session load is liste
   const back = await connect(at, { folder });
   await back.call('take_over', { member: 'worker' });
   await waitFor('it is not resumed', async () => (await statusOf(back))?.notResumed === NOT_RESUMED.load);
+});
+
+test('brigade-service C141: a member whose agent\'s program will not start is listed with that reason', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  await serve(harnessesOf({ fake: [join(work, 'no-such-program')] }));
+  const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
+  await waitFor('it is not resumed', async () => (await statusOf(back))?.notResumed === NOT_RESUMED.program);
 });
 
 test('brigade-service C126: a service that finds a list of today\'s shape and no hand-over file resumes its members as today', LIMIT, async () => {
@@ -1986,8 +2011,14 @@ test('brigade-service C125: a stale, unknown or broken hand-over file is deleted
     writeFileSync(HAND_OVER(), body);
     const next = await serve();
     await waitFor('the file is gone', () => !existsSync(HAND_OVER()));
-    const told = await textsOf(await connect(at, { folder: work }), 'status');
+    const after = await connect(at, { folder: work });
+    const told = await textsOf(after, 'status');
     assert.ok(told.includes(RESUME_SAYS.handOverUnusable), `${word}: ${told.join('\n')}`);
+    // A file that parses still names whom it carried (GRIM-563 C7).
+    if (word !== 'unreadable') {
+      await after.call('take_over', { member: 'worker' });
+      assert.equal((await statusOf(after)).notResumed, NOT_RESUMED.file, word);
+    }
     await next.close();
     assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0], word);
     const logged = readFileSync(join(at.folder, 'service.log'), 'utf8');
