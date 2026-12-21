@@ -25,7 +25,7 @@ import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
 import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mjs';
-import { FIRST_LINES, INBOX_SAYS, KEPT, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESUME_SAYS, refusalText } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, KEPT, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESUME_SAYS, refusalText } from './words.ts';
 import { HAND_OVER_SHAPE, takeHandOver } from './hand-over.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -120,8 +120,8 @@ const trust = value => writeFileSync(join(home, '.gemini', 'antigravity-cli', 's
 
 const harnessesOf = agents => acpHarnesses({ ...DEFAULTS, agents }, at.folder, home);
 
-async function serve(harnesses = harnessesOf({ fake: command() }), settings = DEFAULTS) {
-  const service = await startService({ place: at, version: '0.0.1', settings, harnesses, home });
+async function serve(harnesses = harnessesOf({ fake: command() }), settings = DEFAULTS, options = {}) {
+  const service = await startService({ place: at, version: '0.0.1', settings, harnesses, home, ...options });
   open.push(service);
   return service;
 }
@@ -1858,6 +1858,105 @@ test('brigade-service C138: a member started with no issue is loaded and resumed
   assert.match(await (await connect(at, { folder })).call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
 });
 
+/** A lead on a connection of its own says it restarts, and the service does; answers the lead's `bye`, which names its connection. */
+async function restartedUnder(service, lead) {
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  await waitFor('a restart waits', async () => /resumes these/.test(await lead.call('restart')));
+  await lead.call('restart', { confirm: 'yes' });
+  assert.equal(await service.done, 'restart');
+  await waitFor('it is told it ends', () => lead.controls.some(line => line.brigade === 'bye'));
+  return lead.controls.find(line => line.brigade === 'bye').was;
+}
+
+test('brigade-service C139 (GRIM-563 C1): after a confirmed restart a member keeps its lead, which its shim names, with no moment of leadGone', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const leadId = idIn(await lead.call('status'));
+  const was = await restartedUnder(service, lead);
+  assert.match(was, /^c-[0-9a-f]{16}$/);
+  assert.equal(recordOf().leadGone, false);
+  await serve();
+  assert.equal(recordOf().leadGone, false);
+  const back = await connect(at, { folder, again: true, was });
+  await waitFor('it was resumed', () => recordOf().state === 'idle' && got('session/resume').length === 1);
+  assert.equal(idIn(await back.call('status')), leadId, 'the lead has its id, with no join_as_lead');
+  assert.match(await back.call('send', { member: 'worker', message: 'go on' }), /^delivered/);
+  assert.equal((await statusOf(back)).leadGone, false);
+  assert.equal(recordOf().leadGone, false);
+});
+
+test('brigade-service C139: a lead that does not come back in time leaves its member as left, and until then another may take it over', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  await serve(undefined, DEFAULTS, { leadBackMs: 200 });
+  await waitFor('its lead is gone', () => recordOf().leadGone === true);
+});
+
+test('brigade-service C140 (GRIM-563 C8): a send to a resuming member is held and answered so, the member lists as resuming, and the message goes out once it is idle', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  // The agent never answers the resume until the plan says to.
+  plan({ capabilities: RESUMES, holdsResume: true });
+  await serve();
+  const back = await connect(at, { folder });
+  assert.equal((await statusOf(back)).state, 'resuming');
+  await back.call('take_over', { member: 'worker' });
+  assert.equal(await back.call('send', { member: 'worker', message: 'after the restart' }), RESUME_SAYS.holding('worker'));
+  assert.equal((await statusOf(back)).state, 'resuming');
+  writeFileSync(join(seat, 'release'), 'resume');
+  await waitFor('the message goes out', () => prompts().some(prompt => prompt.includes('after the restart')));
+});
+
+test('brigade-service C141 (GRIM-563 C7): a member whose session will not load stays listed with why, and its lead is told what it holds back', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  plan({ capabilities: RESUMES, holdsResume: true });
+  await serve();
+  const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
+  const id = idIn(await back.call('status'));
+  await back.call('send', { member: 'worker', message: 'held over' });
+  writeFileSync(join(seat, 'release'), 'refuse');
+  await waitFor('it is stopped again', async () => (await statusOf(back)).state === 'stopped');
+  assert.equal((await statusOf(back)).notResumed, NOT_RESUMED.session);
+  assert.equal((await statusOf(back)).heldMessages, 1);
+  const texts = await textsOf(back, 'read', {});
+  assert.ok(texts.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), `${id} ${texts.join('\n')}`);
+  plan({ capabilities: RESUMES });
+  rmSync(join(seat, 'release'));
+  assert.match(await back.call('resume', { member: 'worker' }), RESUMED);
+  await waitFor('the held message goes out', () => prompts().some(prompt => prompt.includes('held over')));
+});
+
+test('brigade-service C141: a member whose agent offers no session load is listed with that reason', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await restartedUnder(service, lead);
+  plan({ capabilities: {} });
+  await serve();
+  const back = await connect(at, { folder });
+  await waitFor('it is not resumed', async () => (await statusOf(back))?.notResumed === NOT_RESUMED.load);
+});
+
 test('brigade-service C126: a service that finds a list of today\'s shape and no hand-over file resumes its members as today', LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
@@ -2133,7 +2232,7 @@ test('a confirmed restart resumes two ACP members, and names one it cannot resum
   }
   const newer = await connect(at, { folder, version: '9.9.9' });
   newer.restart();
-  const says = /It ends these members, and each loses its lead: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. The new service resumes these from their sessions[^:]*: worker, second\./;
+  const says = /It ends these members: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. The new service resumes these from their sessions[^:]*: worker, second\./;
   await waitFor('a restart waits', async () => says.test(await lead.call('restart')));
   assert.match(await lead.call('restart', { confirm: 'yes' }), says);
   assert.equal(await service.done, 'restart');

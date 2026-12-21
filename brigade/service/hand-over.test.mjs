@@ -55,10 +55,10 @@ test('brigade-service C124: what one service writes, the next takes whole, and t
 test('brigade-service C125: a file over 10 minutes old, of an unknown shape, or failing its shape is deleted and answers why in a fixed word', t => {
   const folder = folderOf(t);
   const cases = [
-    [JSON.stringify(state(Date.now() - HAND_OVER_MS - 1000)), { unusable: 'stale', shape: HAND_OVER_SHAPE }],
-    [JSON.stringify(state(Date.now() + HAND_OVER_MS)), { unusable: 'stale', shape: HAND_OVER_SHAPE }],
-    [JSON.stringify({ ...state(), shape: HAND_OVER_SHAPE + 1, more: 'a later shape' }), { unusable: 'unknown', shape: HAND_OVER_SHAPE + 1 }],
-    [JSON.stringify({ ...state(), paneKey: 'k'.repeat(64) }), { unusable: 'shape', shape: HAND_OVER_SHAPE }],
+    [JSON.stringify(state(Date.now() - HAND_OVER_MS - 1000)), { unusable: 'stale', shape: HAND_OVER_SHAPE, ids: [ID] }],
+    [JSON.stringify(state(Date.now() + HAND_OVER_MS)), { unusable: 'stale', shape: HAND_OVER_SHAPE, ids: [ID] }],
+    [JSON.stringify({ ...state(), shape: HAND_OVER_SHAPE + 1, more: 'a later shape' }), { unusable: 'unknown', shape: HAND_OVER_SHAPE + 1, ids: [ID] }],
+    [JSON.stringify({ ...state(), paneKey: 'k'.repeat(64) }), { unusable: 'shape', shape: HAND_OVER_SHAPE, ids: [ID] }],
     [JSON.stringify({ shape: 'one' }), { unusable: 'unknown' }],
   ];
   for (const [body, expected] of cases) {
@@ -105,6 +105,7 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
   ];
   for (const body of bad) {
     writeFileSync(file(folder), JSON.stringify(body));
-    assert.deepEqual(takeHandOver(folder), { unusable: 'shape', shape: HAND_OVER_SHAPE }, JSON.stringify(body).slice(0, 200));
+    const { ids: _ids, ...answer } = takeHandOver(folder);
+    assert.deepEqual(answer, { unusable: 'shape', shape: HAND_OVER_SHAPE }, JSON.stringify(body).slice(0, 200));
   }
 });

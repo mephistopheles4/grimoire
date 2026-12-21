@@ -491,7 +491,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
 
   print = 'rewritten';
   look(2);
-  await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./.test(await lead.call('restart')));
+  await waitFor('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members: keeper\./.test(await lead.call('restart')));
   assert.ok(await answers(at), 'it serves while a member lives');
   const same = shim(at, { version: '0.0.2' });
   assert.match((await same.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
@@ -594,11 +594,11 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   assert.ok(!(await member.tools()).includes('restart'));
 
   const asked = await lead.call('restart');
-  assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./);
+  assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members: keeper\./);
   assert.ok(await serves(at), 'nothing restarts without confirm');
   assert.ok(!lead.told.includes('bye'), 'nobody is told that it ends');
 
-  assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members, and each loses its lead: keeper\./);
+  assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members: keeper\./);
   assert.equal(await old.done, 'restart');
   await waitFor('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
