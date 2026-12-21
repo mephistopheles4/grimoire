@@ -68,7 +68,6 @@ export type Leads = {
   setRoster(lead: string, input: Args): Promise<Checked<{ cards: number; todos: number }>>
   /** The ticks, once the due ones are done. */
   ticks(lead: string): Checked<Ticks>
-  /** Ticks an open to-do, or undoes its tick. */
   /** Ticks a to-do or undoes its tick. With `isTicked`, only when it is not so yet: the same press from two pages counts once. */
   toggleTodo(lead: string, id: string, isTicked?: unknown): Checked<Ticks>
   decisions(lead: string): Kept<DecisionLog>

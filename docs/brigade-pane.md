@@ -330,8 +330,9 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or
 open a ninth page while this one is the one used longest ago, or when the service ends. Nothing is lost: open it again from your lead.
 
-Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone. Before you let
-an agent drive that browser, press **Sign out** on each page that is open. An agent can read and press there what you
+Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone. The page in Claude
+Desktop's Browser pane stays signed in after you press its arrow, and an agent may be able to drive that pane, so sign out there
+too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. An agent can read and press there what you
 can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 

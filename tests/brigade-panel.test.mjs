@@ -251,6 +251,13 @@ test('claim 12: every call carries the page\'s key, and at most four are under w
   assert.ok(asked() > polls, 'their places are free again');
 });
 
+test('GRIM-567: a press on a ticked to-do asks to undo its tick', async () => {
+  const { app, press, callsOf } = await openPage({ todos: [{ id: 't1', text: 'one', isDone: false, tickedAt: Date.now() }] });
+  app.tools.panel_toggle_todo = () => ({ isTicked: false, isDone: false });
+  await press('Done: one');
+  assert.deepEqual(callsOf('panel_toggle_todo').map(({ id, isTicked }) => [id, isTicked]), [['t1', false]]);
+});
+
 test('claim 12: a call that the app never answers gives its place back after 30 seconds', async () => {
   const { app, press, passed, seen, asked, callsOf } = await openPage({ todos: [{ id: 't1', text: 'one', isDone: false }] });
   app.holds.add('panel_snapshot');

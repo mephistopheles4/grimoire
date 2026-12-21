@@ -2187,9 +2187,15 @@ async function claude(hello = { folder, paneKey: 1 }, params = CLAUDE) {
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t) {
   const { links, signIn, web } = browser();
+  const { start } = web;
+  const opener = { isBroken: false };
+  web.start = (...given) => {
+    if (opener.isBroken) throw new Error('the opener did not start');
+    return start(...given);
+  };
   const service = await serve({}, { web });
   t.after(() => service.close());
-  return { links, signIn, service };
+  return { links, signIn, service, opener };
 }
 /** A lead with a seat and a page of its own. */
 async function seated(web, session = ONE, fields = {}) {
@@ -2353,7 +2359,7 @@ test('GRIM-567: a pop-out opens nothing when its page ends before the link is ma
   assert.equal(web.links.length, opened + 1, 'the newer page alone');
 
   const again = await paneOf(web, lead);
-  t.mock.method(web.service.web, 'popOut', async () => 'failed');
+  web.opener.isBroken = true;
   assert.deepEqual(await again.call('panel_popout', {}), { data: { isOpen: false, said: WEB_SAYS.failed } });
   assert.ok(await again.snapshot());
 });
