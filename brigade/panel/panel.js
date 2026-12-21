@@ -592,7 +592,7 @@
       const { left, top } = node.getBoundingClientRect();
       const id = node.getAttribute('data-request');
       const { seen = '', page = `${foot}` } = places.get(id) ?? {};
-      places.set(id, { seen: `${seen} ${Math.round(left)},${Math.round(top)}`, page: `${page} ${Math.round(left + scrollX)},${Math.round(top + scrollY)}` });
+      places.set(id, { seen: `${seen} ${Math.round(left)},${Math.round(top)}`, page: `${page} ${Math.round(left + scrollX)},${Math.round(top + scrollY + (node.closest('.chat-view')?.scrollTop ?? 0))}` });
     }
     return places;
   }
@@ -613,6 +613,32 @@
     return hasMoved;
   }
 
+  // The chat opens at its newest message, and stays there while the owner has not scrolled away (M3).
+  let chatEnd = false; // whether it stands at its end, so that a drawing keeps it there
+  /** What the open chat scrolls in: its own column in the wide page, else the page. */
+  const chatScroller = () => (root.querySelector('.chat') ? root.querySelector('.chat-view') ?? document.scrollingElement : undefined);
+  // As scrolled, and not as measured before a drawing: a growing box or message has moved the end by then.
+  window.addEventListener('scroll', () => {
+    const box = chatScroller();
+    if (box) chatEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 8;
+  }, true);
+  /** Goes to the open chat's end. Says whether that moved it. */
+  function toChatEnd() {
+    const box = chatScroller();
+    if (!box) return false;
+    const at = box.scrollTop;
+    box.scrollTop = box.scrollHeight;
+    return box.scrollTop !== at;
+  }
+  /** Gives the message box the height of its text, where the style sheet's `field-sizing` cannot. */
+  const canFit = globalThis.CSS?.supports?.('field-sizing', 'content') !== false;
+  function fitBox() {
+    const box = canFit ? undefined : document.getElementById('chat-box');
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }
+
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
@@ -628,6 +654,7 @@
     const group = focused?.closest('section');
     const before = standing();
     draw();
+    fitBox();
     for (const [name, part] of [['--head', 'header'], ['--foot', 'footer']]) document.documentElement.style.setProperty(name, `${root.querySelector(part)?.offsetHeight ?? 0}px`);
     if (watch(before)) draw();
     if (reading.some(({ id }) => !watched.has(id))) refresh();
@@ -637,14 +664,16 @@
     const at = scrollY;
     if (target) {
       target.focus({ preventScroll: true });
-      (target.closest('li') ?? target).scrollIntoView({ block: 'nearest' }); // F8
+      // The chat's line and its box are always in sight.
+      if (!target.closest('.chat-head') && !target.closest('.chat-box')) (target.closest('li') ?? target).scrollIntoView({ block: 'nearest' }); // F8
     } else if (focused && focused !== document.body && !focused.isConnected) {
       (group?.isConnected ? group : root).querySelector('h3, h2')?.focus({ preventScroll: true }); // X3
     }
     const head = isAtNewHead && document.getElementById('head');
     isAtNewHead = false;
     if (head && head.getBoundingClientRect().top < (root.querySelector('header')?.offsetHeight ?? 0)) head.scrollIntoView({ block: 'start' });
-    if (scrollY !== at && still.size > 0) {
+    const hasChatMoved = chatEnd && toChatEnd();
+    if ((scrollY !== at || hasChatMoved) && still.size > 0) {
       still.clear(); // The page moved without the owner's scrolling.
       wakeAt = now;
     }
@@ -670,7 +699,7 @@
     closed: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-3M10 2.5l3 3M13 2.5l-3 3`,
     draft: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 3.5v.1M11.5 7v.1`,
     right: 'M6 4l4 4l-4 4', down: 'M4 6l4 4l4-4', search: 'M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.5 10.5l3 3',
-    flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8', left: 'M10 4l-4 4l4 4',
+    flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8', left: 'M10 4l-4 4l4 4', up: 'M8 13v-10M3.5 7.5l4.5-4.5l4.5 4.5',
     eye: 'M1.5 8c1.8-3 4-4.5 6.5-4.5s4.7 1.5 6.5 4.5c-1.8 3-4 4.5-6.5 4.5s-4.7-1.5-6.5-4.5zM8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
     popout: 'M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3.5a.5.5 0 0 1-.5.5h-8.5a.5.5 0 0 1-.5-.5v-8.5a.5.5 0 0 1 .5-.5h3.5',
     // GRIM-415: the review marks. The owner's approval is a solid disc with its check cut out.
@@ -1060,8 +1089,11 @@
     const dialLook = one.graph ? `dial-box ${appOf(one)}` : 'dial-box';
     // A failed row's sign dismisses it on one press, and shows a cross under the pointer or the focus.
     const quits = isBad(look.word) && canDismiss(look.word, 'panel');
-    const isChatted = member !== undefined && ui.chat === member.id && medium.matches;
-    return h('li', { key: uid, class: isChatted ? 'card chatted' : 'card' },
+    // One look for a selected card: the one whose chat stands beside the list, a ticked one, and with no chat there each opened one.
+    const isBeside = medium.matches && chatCard() !== undefined;
+    const isChatted = isBeside && member?.id === ui.chat;
+    const isPicked = isChatted || (isOpen && !isBeside) || box?.props?.checked === true;
+    return h('li', { key: uid, class: isPicked ? 'card picked' : 'card' },
       box || (quits
         ? h('button', { type: 'button', class: `${dialLook} quit`, 'aria-label': `Dismiss ${title}`, title: 'Dismiss', onclick: () => dismiss([uid], look.group, index) }, dial(one), icon('cross', 'cross'))
         : h('span', { class: dialLook, onclick: open }, dial(one))),
@@ -1095,14 +1127,14 @@
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
+            // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's. The card of the open chat has none.
+            member && !isChatted && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, look: 'button main', 'aria-label': `Chat with ${title}` }),
             quick && !asked && !box && button(quick.label, quick.action === 'ask' ? askLead : askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
-            // Chat opens the member's whole conversation (C17, M1). It is a view, so no act of the member's.
-            // It slides into Ask lead's place, where the second half of a double click would press it.
-            member && button('Chat', () => openChatOf(member.id), { key: 'chat', id: `chat-open-${uid}`, firm: true, look: 'button main', 'aria-label': `Chat with ${title}` }),
-            canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place) }),
-            canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place) }),
-            canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' }),
-            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index)))),
+            // Pressing Ask lead takes it away and the next button slides into its place, where the second half of a double click would press it.
+            canDo('open') && button(label(`Open in ${member.harness}`, 'Opening'), openInHarness, { key: 'harness', off: isWaiting(place), firm: true }),
+            canDo('take_over') && button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), firm: true }),
+            canDo('stop') && button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), firm: true, look: 'button stop' }),
+            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid], look.group, index), { firm: true }))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -1139,16 +1171,17 @@
     ui.chat = id;
     ui.chatFrom = ui.drawnUpTo.get(id);
     ui.chatStop = false;
+    chatEnd = true;
     if (isFocused) wanted = 'chat-title';
     render();
   }
 
-  /** Closes the chat, and the focus goes back to the Chat button that opened it. */
+  /** Closes the chat, and the focus goes to the Chat button that comes back, or to the name of a card that is shut. */
   function closeChat() {
     const uid = snap?.cards.find(({ member }) => member?.id === ui.chat)?.uid;
     ui.chat = undefined;
     ui.chatStop = false;
-    if (uid !== undefined) wanted = `chat-open-${uid}`;
+    if (uid !== undefined) wanted = ui.openCards.has(uid) ? `chat-open-${uid}` : `card-${uid}`;
     render();
   }
 
@@ -1163,21 +1196,26 @@
       ui.drafts.delete(member.id); // A refusal keeps the text in the box (M5).
       const its = ui.written.get(member.id);
       if (its) its.isDue = true;
+      chatEnd = true;
       speak(`Sent to ${title}`);
       wanted = 'chat-box';
     });
   }
 
-  /** One message: the member's in plain type, the owner's on the raised fill with where it went. */
-  function message({ n, at, text, from, delivery, leadSaw, noLead }) {
-    if (from !== 'owner') return h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text));
+  /** One message: the member's in plain type at the left, the owner's on a fill at the right with where it went under it (M3, M4). */
+  function message({ n, at, text, from, delivery, leadSaw, noLead }, name) {
+    if (from !== 'owner') {
+      return h('li', { key: n, class: 'theirs' },
+        h('p', { class: 'by' }, h('span', { class: 'strong any' }, name), h('span', { class: 'small soft' }, when(at))),
+        h('p', { class: 'written any' }, text));
+    }
     const lead = leadSaw === true ? [' · ', h('span', { class: 'saw' }, icon('eye'), 'lead saw it')] : noLead === true ? ' · lead has not seen it' : '';
     return h('li', { key: n, class: 'mine' },
-      h('p', { class: 'small soft' }, `You · ${ageText(at, now) ?? when(at)}`, DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead),
-      h('p', { class: 'written any' }, text));
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), h('p', { class: 'written any' }, text)),
+      h('p', { class: 'small soft' }, when(at), DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead));
   }
 
-  /** The chat with one member: its line, what it waits on, the conversation oldest first, and the box (S2). */
+  /** The chat with one member: its line, the conversation oldest first, what it waits on, and the box (S2). */
   function chat(one) {
     const { title, member } = one;
     reading.push(member);
@@ -1190,15 +1228,13 @@
     const newest = visible.at(-1)?.n;
     if (newest !== undefined && !(ui.drawnUpTo.get(member.id) >= newest)) ui.drawnUpTo.set(member.id, newest);
     const firstNew = ui.chatFrom === undefined ? -1 : visible.findIndex(({ n }) => n > ui.chatFrom);
-    const rows = visible.map(message);
+    const rows = visible.map(entry => message(entry, title));
     if (firstNew >= 0) rows.splice(firstNew, 0, h('li', { key: 'new', class: 'new-rule small' }, h('span', {}, `${visible.length - firstNew} new`)));
     const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
 
     const draft = ui.drafts.get(member.id) ?? '';
     const doing = ui.busy.get(place)?.word;
-    const isSending = doing === 'Sending';
     const off = isWaiting(place);
-    const cannotWrite = off || !member.isLive;
     const canStop = member.acts.includes('stop');
     const stop = () => press(place, 'Stopping', 'panel_stop_member', { member: member.id }, () => {
       ui.chatStop = false;
@@ -1217,17 +1253,16 @@
 
     return h('section', { key: `chat ${member.id}`, class: 'chat', 'aria-labelledby': 'chat-title' },
       h('div', { class: 'chat-head' },
-        medium.matches
-          ? button('Close', closeChat, { key: 'close', id: 'chat-close', look: 'text-button', 'aria-label': `Close the chat with ${title}` })
-          : button([icon('left'), 'All sessions'], closeChat, { key: 'back', id: 'chat-back', look: 'text-button back' }),
         h('div', { class: 'row' },
-          h('h3', { id: 'chat-title', class: 'grow any', tabindex: '-1' }, title),
-          h('span', { class: 'small soft' }, stateWords(one)),
+          !medium.matches && button(icon('left'), closeChat, { key: 'back', id: 'chat-back', look: 'icon-button', 'aria-label': 'All sessions', title: 'All sessions' }),
+          h(medium.matches ? 'h3' : 'h2', { id: 'chat-title', class: 'any strong', tabindex: '-1' }, title),
+          h('span', { class: 'grow small soft' }, stateWords(one)),
           canStop && !ui.chatStop && button('Stop', () => {
             ui.chatStop = true;
             wanted = 'chat-stop-it';
             render();
-          }, { key: 'stop', id: 'chat-stop', off, look: 'button stop' })),
+          }, { key: 'stop', id: 'chat-stop', off, look: 'text-button halt' }),
+          medium.matches && button(icon('cross'), closeChat, { key: 'close', id: 'chat-close', look: 'icon-button', 'aria-label': `Close the chat with ${title}`, title: 'Close' })),
         ui.chatStop && h('div', { key: 'stop', class: 'question danger' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -1237,21 +1272,25 @@
               wanted = 'chat-stop';
               render();
             }, { off: isBusy(place) })))),
-      waits.length > 0 && h('ul', { key: 'waits', class: 'rows' }, waits.map((request_, index) => request(request_, index, false, 'chat-'))),
       h('div', { key: 'talk', class: 'conversation' },
         isCut && small('Older text is no longer kept.'),
         visible.length === 0 ? none && small(none) : h('ul', {}, rows)),
+      // Over the box, because the chat opens at its newest message (M7).
+      waits.length > 0 && h('ul', { key: 'waits', class: 'rows' }, waits.map((request_, index) => request(request_, index, false, 'chat-'))),
       h('div', { key: 'box', class: 'chat-box' },
-        h('label', { for: 'chat-box', class: 'small soft' }, member.isLive ? `To ${title}. Your lead sees it too.` : `${title} has ended, so it takes no message.`),
-        h('textarea', {
-          id: 'chat-box', rows: '3', maxlength: String(MAX_TEXT), value: draft, 'aria-disabled': cannotWrite ? 'true' : undefined, readonly: cannotWrite ? true : undefined,
-          spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false',
-          oninput: typed, onkeydown: keys,
-        }),
-        h('div', { class: 'row' },
-          h('span', { class: 'grow small soft' }, 'Enter sends. Shift+Enter makes a new line.'),
-          button(isSending ? 'Sending' : 'Send', () => sendTo(member, title), { key: 'send', id: 'chat-send', off: cannotWrite || draft.trim() === '', look: 'button main' }))),
-      noteAt(place));
+        member.isLive
+          ? h('div', { key: 'writer', class: 'writer' },
+            h('textarea', {
+              id: 'chat-box', rows: '1', maxlength: String(MAX_TEXT), value: draft, placeholder: `Write to ${title}`, 'aria-label': `Write to ${title}`, 'aria-describedby': 'chat-hint',
+              'aria-disabled': off ? 'true' : undefined, readonly: off ? true : undefined,
+              spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false',
+              oninput: typed, onkeydown: keys,
+            }),
+            h('div', { class: 'under' },
+              h('p', { id: 'chat-hint', class: 'grow small soft' }, 'Your lead sees it too. Enter sends', h('span', { class: 'roomy' }, ', Shift+Enter makes a new line'), '.'),
+              button(icon('up'), () => sendTo(member, title), { key: 'send', id: 'chat-send', off: off || draft.trim() === '', look: 'send', 'aria-label': 'Send', title: 'Send' })))
+          : h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, `${title} has ended, so it takes no message.`)),
+        noteAt(place)));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
@@ -1622,32 +1661,38 @@
     }));
     const turnOver = ({ key, isOpen }) => () => {
       press('usage', undefined, 'panel_open_plan', { harness: key, isOpen: !isOpen }, data => {
+        wanted = `plan-${key}`; // The button that takes the pressed one's place.
         const plan = snap.usage.find(one => (one.key ?? one.harness) === key);
         if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
       });
     };
-    const row = ({ id, name, percent, isLow, resetsAt, pace }) => [
-      h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
-        icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true }))),
-      pace && h('p', { key: `${id}-pace`, class: pace.earlyMs === undefined ? 'pace small soft' : 'pace small warn' },
-        pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`),
-    ];
-    const opened = plan => h('div', { key: plan.key, id: `plan-${plan.key}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
+    const row = ({ id, name, percent, isLow, resetsAt, pace }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
+      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', {}, name),
+      h('span', { class: pace?.earlyMs === undefined ? 'pace soft' : 'pace warn' }, pace && (pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`)),
+      h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true })));
+    const off = isWaiting('usage') ? 'true' : undefined;
+    // The whole part closes on a press, and its name is the button for the keyboard.
+    const opened = plan => h('div', { key: plan.key, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
-        h('p', { class: 'plan-name' }, plan.name, now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
+        h('p', { class: 'plan-name' },
+          h('button', { id: `plan-${plan.key}`, type: 'button', 'aria-expanded': 'true', 'aria-disabled': off, onclick: event => {
+            event.stopPropagation?.();
+            turnOver(plan)();
+          } }, plan.name),
+          now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
         plan.limits.map(row)));
     const closed = plan => {
       const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.key, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.key}`, 'aria-disabled': isWaiting('usage') ? 'true' : undefined, onclick: turnOver(plan) },
+      return h('button', { key: plan.key, id: `plan-${plan.key}`, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': 'false', 'aria-disabled': off, onclick: turnOver(plan) },
         rings(plan.limits),
         h('span', {},
           h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
           h('span', { class: fullest.isLow ? 'plan-says small warn' : 'plan-says small soft' }, `${fullest.short} ${fullest.percent}%`)));
     };
     return h('section', { key: 'usage', class: 'usage', 'aria-label': 'Plan usage' },
-      h('div', { key: 'opened', class: 'opened' }, plans.filter(({ isOpen }) => isOpen).map(opened)),
-      h('div', { key: 'plans', class: 'plans' }, plans.map(closed)),
+      // An opened plan takes the place of its button, so no figure shows twice (U3).
+      h('div', { key: 'plans', class: 'plans' }, plans.filter(({ isOpen }) => isOpen).map(opened), plans.filter(({ isOpen }) => !isOpen).map(closed)),
       noteAt('usage'));
   }
 
@@ -1723,9 +1768,11 @@
 
   function tabs() {
     const counts = { sessions: waitingOnYou(), decisions: snap.decisions?.counts.toReviewInAll ?? 0 };
-    return h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
+    const row = h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
       h('button', { key: id, id: `tab-${id}`, type: 'button', role: 'tab', 'aria-selected': String(isShown(id)), 'aria-controls': `view-${id}`, tabindex: isShown(id) ? '0' : '-1', onclick: () => go(id) },
         VIEWS[id][0], counts[id] > 0 && h('span', { class: 'badge' }, String(counts[id])))));
+    // In two columns the list's title stands on the tabs' line, so both start on one line (W1). Its real heading is in the view.
+    return medium.matches ? h('div', { key: 'tab-line', class: 'tab-line' }, h('span', { class: 'strong', 'aria-hidden': 'true' }, VIEWS.sessions[0]), row) : row;
   }
 
   const shortOf = id => id.slice(0, 8);
