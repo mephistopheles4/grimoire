@@ -1,8 +1,9 @@
 # The scanners, and what each one gates
 
-Four scanners read this repository in CI: CodeQL reads the JavaScript,
-SkillSpector reads the skill prose, zizmor reads the workflows, and `npm audit`
-reads the pinned runtime lockfiles. A fifth
+Five scanners read this repository in CI: CodeQL reads the JavaScript,
+SkillSpector reads the skill prose, zizmor reads the workflows, `npm audit`
+reads the pinned npm lockfiles, and OSV-Scanner reads the voice runtime's Python
+lock files. A sixth
 check is a schema check rather than a security scanner: Claude Code's plugin
 validator reads the manifests and the skills. This page says what each covers,
 what it suppresses, and why.
@@ -36,6 +37,8 @@ plainly that it does not.
   - [Bumping it](#bumping-it)
   - [Reproducing a red run](#reproducing-a-red-run)
 - [npm audit: the pinned runtime packages](#npm-audit-the-pinned-runtime-packages)
+- [OSV-Scanner: the voice runtime's Python packages](#osv-scanner-the-voice-runtimes-python-packages)
+- [The weekly run of both audits](#the-weekly-run-of-both-audits)
 - [What is deliberately not installed](#what-is-deliberately-not-installed)
 
 <!-- /toc -->
@@ -642,6 +645,29 @@ advisory to `scripts/npm-audit-ignore.json` with a reason and an `until` date.
 Past that date the entry fails the gate again, so someone looks at it again.
 The script asks the npm registry, so the check script does not run it; run
 `node scripts/npm-audit.mjs` yourself to see what CI will say.
+
+## OSV-Scanner: the voice runtime's Python packages
+
+The same job then runs `node scripts/python-audit.mjs`, which runs
+[OSV-Scanner](https://github.com/google/osv-scanner) over the five
+`skills/incantation/scripts/runtime/lock-*.txt` files (GRIM-571). It only reads
+the pins, so Linux covers all five systems. The bar is the npm audit's: GitHub's own
+label of high or critical fails the job. An advisory with no GitHub label goes by
+its CVSS score, 7.0 and up, and one with neither fails too. The script also fails
+when the scanner's report leaves out a package that a lock file pins.
+
+An accepted advisory goes in `scripts/python-audit-ignore.json`, with a reason and
+an `until` date, as for npm. The scanner runs from its own image, pinned by digest
+in the script; Dependabot does not watch that pin. It sends the package names
+and versions to osv.dev. The script needs Docker.
+
+## The weekly run of both audits
+
+[`.github/workflows/weekly-audit.yml`](../../.github/workflows/weekly-audit.yml)
+runs both scripts on `main` every Monday, and by hand, and nothing else of the
+check (GRIM-572). It gates no merge. When it does not pass, a second job
+opens a GitHub issue assigned to the owner that links the run and names no
+advisory. While that issue is open, a later failure opens no other.
 
 ## What is deliberately not installed
 
