@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } = await import('../brigade/prs.ts');
+const { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchOneRun, watchRun } = await import('../brigade/prs.ts');
 
 const check = (s, extra = {}) => ({ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s, ...extra });
 const pr = (number, over = {}) => ({
@@ -218,9 +218,9 @@ test('C4: the run is fixed, reads only, and asks for no title or text; a reposit
   const run = watchRun('other/proj');
   assert.deepEqual(run.argv, [
     'gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f',
-    'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt}}}}}}}}',
+    'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login} commit{oid}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ...on StatusContext{context state createdAt}}}}}} merged:pullRequests(states:MERGED,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{checkSuite{app{slug} workflowRun{event}}} ...on StatusContext{context}}}}}}}}',
     '--jq',
-    '[.data.repository.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}]}]',
+    '.data.repository|([.merged.nodes[].statusCheckRollup.contexts.nodes[]?|{e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug}]|unique) as $merged|[.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,reviewDecision,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,e:.checkSuite.workflowRun.event,a:.checkSuite.app.slug,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login,oid:.commit.oid}],merged:$merged}]',
   ]);
   assert.deepEqual(run.init, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } });
   for (const repo of [undefined, 'evil.example/o/r']) assert.equal(watchRun(repo), undefined);
@@ -469,4 +469,118 @@ test("C10: a repository that can't be read is told once the lead is idle", () =>
   for (let i = 0; i < 3; i++) readDone(w, 'o/r', false);
   assert.equal(prNote(w, ONE, [], who, false), undefined);
   assert.equal(prNote(w, ONE, [], who, true).text, DOWN);
+});
+
+// --- a head with no CI run (GRIM-565) ----------------------------------------------
+
+const NO_RUN = 'has had no CI run for 5 minutes or more';
+const IN_CONFLICT = `${NO_RUN}: it conflicts with its target branch`;
+// What a repository's merged pull requests show, as { e: workflow event, a: app }. A commit status has neither.
+const RUN = { e: 'pull_request', a: 'github-actions' };
+const CODEQL = [{ e: 'dynamic', a: 'github-actions' }, { e: null, a: 'github-advanced-security' }];
+const DEPLOY = { e: null, a: 'cloudflare-workers-and-pages' };
+const STATUS = { e: null, a: null };
+const MERGED = { merged: [...CODEQL, DEPLOY, RUN] };
+// PR 933's shape in the-pact: no check at all, in conflict.
+const PR_933 = { ...MERGED, ...CONFLICT, checks: [] };
+// PR 1153's shape in grimoire: CodeQL's checks passed, and every pull_request workflow waits for approval.
+const PR_1153 = { ...MERGED, checks: [...CODEQL, ...CODEQL].map((c, i) => check('SUCCESS', { ...c, n: `codeql-${i}` })) };
+const NONE = { ...MERGED, checks: [] };
+const HAS_RUN = { ...MERGED, checks: [check(null, RUN)] };
+// The notes of so many reads of the same answer.
+const reads = (w, over, n) => Array.from({ length: n }, () => read(w, over));
+const NOTHING = Array(6).fill(undefined);
+
+test('GRIM-565 C1: a head with no CI run is noted at its seventh read and not before, once, a draft too, and the note wakes the lead', () => {
+  for (const over of [NONE, { ...NONE, isDraft: true }]) {
+    const w = newPrWatch();
+    assert.deepEqual(reads(w, over, 6), NOTHING);
+    const n = found(w, over);
+    assert.equal(n.text, says(NO_RUN));
+    assert.equal(isRoutineNote(n), false);
+    assert.deepEqual(reads(w, over, 8), Array(8).fill(undefined), 'once');
+    prReleased(w, n);
+    assert.equal(read(w, over), says(NO_RUN), 'one that did not land is found at the next read');
+  }
+  // Reads count while the lead works, and a pass that did not read it neither adds nor clears.
+  const busy = newPrWatch();
+  for (let i = 0; i < 5; i++) found(busy, NONE, ONE, false);
+  prNote(busy, ONE, [], new Map(), true);
+  assert.deepEqual(reads(busy, NONE, 2), [undefined, says(NO_RUN)]);
+});
+
+test('GRIM-565 C2: the note names the conflict only when GitHub says so, and a cause that changes on the same head gives no second note', () => {
+  const w = newPrWatch();
+  assert.deepEqual(reads(w, PR_933, 7), [says('has a conflict'), ...Array(5).fill(undefined), says(IN_CONFLICT)]);
+  assert.equal(read(w, NONE), undefined, 'the conflict went');
+  assert.equal(read(w, PR_933), says('has a conflict'), 'and came back: no second note of the run');
+  assert.equal(reads(newPrWatch(), { ...NONE, ...UNKNOWN }, 7).at(-1), says(NO_RUN));
+  // After failed checks and a conflict, and before review words.
+  const v = newPrWatch();
+  const busy = { ...PR_933, checks: [check('FAILURE', DEPLOY)], reviews: [review('PRR_1')] };
+  for (let i = 0; i < 6; i++) found(v, busy, ONE, false);
+  assert.equal(read(v, busy), says(`has failed checks and has a conflict and ${IN_CONFLICT} and has a new review`));
+});
+
+for (const [label, over] of [
+  ['the merged pull requests have no check', { ...NONE, merged: [] }],
+  ['the merged pull requests show no CI check', { ...NONE, merged: CODEQL }],
+  ['the entry has no merged list', { checks: [] }],
+  ['the run is queued', { ...MERGED, checks: [check(null, { ...RUN, at: null })] }],
+  ['the run passed', { ...MERGED, checks: [check('SUCCESS', RUN)] }],
+  ['the run was cancelled', { ...MERGED, checks: [check('CANCELLED', RUN)] }],
+  ['the run was started by hand', { ...MERGED, checks: [check(null, { ...RUN, e: 'workflow_dispatch' })] }],
+]) {
+  test(`GRIM-565 C3: no note of a missing run when ${label}`, () => {
+    for (const text of reads(newPrWatch(), over, 9)) assert.doesNotMatch(text ?? '', /no CI run/);
+  });
+}
+
+test('GRIM-565 C4: a new head, or a read that finds a run, starts the count over and re-arms the note; a target-branch move does neither', () => {
+  for (const between of [undefined, HAS_RUN]) {
+    const next = between ? NONE : { ...NONE, headRefOid: 'b'.repeat(40) };
+    for (const before of [6, 7]) {
+      const w = newPrWatch();
+      reads(w, NONE, before);
+      if (between) read(w, between);
+      assert.deepEqual(reads(w, next, 7), [...NOTHING, says(NO_RUN)]);
+    }
+  }
+  const w = newPrWatch();
+  reads(w, NONE, 6);
+  assert.equal(read(w, { ...NONE, ...MOVED }), says(NO_RUN), 'the read that finds the move counts');
+  assert.equal(read(w, { ...NONE, ...MOVED }), moved('build-9 PR 71 (behind)'), 'and the move does not re-arm it');
+  assert.deepEqual(reads(w, { ...NONE, ...MOVED }, 8), Array(8).fill(undefined));
+});
+
+test('GRIM-565 C5: only a pull request run counts where merged pull requests show one, and elsewhere any CI check does', () => {
+  const last = (merged, ...on) => reads(newPrWatch(), { merged, checks: on.map((c, i) => check('SUCCESS', { ...c, n: `c${i}` })) }, 7).at(-1);
+  assert.equal(reads(newPrWatch(), PR_1153, 7).at(-1), says(NO_RUN), "PR 1153's shape");
+  for (const other of [DEPLOY, STATUS, { ...RUN, e: 'push' }]) {
+    assert.equal(last(MERGED.merged, other), says(NO_RUN), `beside a pull request run: ${JSON.stringify(other)}`);
+    assert.equal(last([...CODEQL, DEPLOY], other), undefined, `with none: ${JSON.stringify(other)}`);
+  }
+  assert.equal(last([STATUS]), says(NO_RUN), 'a repository whose CI reports commit statuses');
+  assert.equal(last([DEPLOY], ...CODEQL), says(NO_RUN));
+});
+
+test('GRIM-565 C6: a head with no CI run is not called green, and is still ready to merge when GitHub says so', () => {
+  assert.equal(read(newPrWatch(), { ...PR_1153, ...BEHIND }), undefined);
+  for (const over of [DRAFT, APPROVED]) assert.equal(read(newPrWatch(), { ...PR_1153, ...over }), says(OWNER_APPROVED));
+  assert.equal(read(newPrWatch(), { ...PR_1153, ...READY }), says('is ready to merge'));
+  // With its run, each is said as before.
+  const ran = { ...MERGED, checks: [check('SUCCESS', RUN)] };
+  assert.equal(read(newPrWatch(), { ...ran, ...BEHIND }), says('is green but behind its base'));
+  assert.equal(read(newPrWatch(), { ...ran, ...DRAFT }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
+});
+
+test("GRIM-565 C7: the read of one pull request asks for the same and copies the merged pull requests' checks too, and none of it reaches a note", () => {
+  const list = watchRun('o/r').argv;
+  const one = watchOneRun('o/r', '71').argv;
+  const mergedOf = (argv) => argv.find(a => a.startsWith('query=')).match(/ merged:.*(?=\}\}$)/)[0];
+  assert.equal(mergedOf(one), mergedOf(list));
+  const [asList, asOne] = [list.at(-1), one.at(-1)];
+  assert.equal(asOne, asList.replace('[.pullRequests.nodes[]|', '[.pullRequest|select(. != null and .state == "OPEN")|'));
+  const evil = { e: 'EVIL', a: 'EVIL' };
+  assert.equal(reads(newPrWatch(), { merged: [evil, RUN], checks: [check('SUCCESS', evil)] }, 7).at(-1), says(NO_RUN));
 });
