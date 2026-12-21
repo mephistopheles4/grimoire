@@ -1754,8 +1754,9 @@
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
     const wasReset = level === 1 && !isSearchOn() && newest?.source === 'pane'; // A8
     const off = isWaiting('level');
-    const pressLevel = one => () => {
-      if (off) return;
+    // The second click of a double click on the closed part can land on a level.
+    const pressLevel = one => event => {
+      if (off || event.detail > 1) return;
       if (one === 3) return openGoal();
       setLevel(one);
     };
@@ -1763,8 +1764,22 @@
       ui.goal = target.value;
       render();
     };
-    return h('section', { key: 'autonomy', class: level === 3 ? 'autonomy turbo' : 'autonomy', 'aria-label': 'Autonomy' },
-      h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
+    // An open goal box keeps the part open, so its words are never out of sight (A9).
+    const isShut = snap.isAutonomyShut === true && ui.goal === undefined;
+    const turnOver = () => press('fold', undefined, 'panel_open_plan', { harness: 'autonomy', isOpen: isShut }, ({ isOpen }) => {
+      snap.isAutonomyShut = !isOpen;
+    });
+    const since = setAt > 0 && h('span', { class: level === 3 ? 'small warn' : 'small soft' }, `since ${when(setAt)}`);
+    const top = h('h3', { key: 'top', tabindex: '-1' }, ui.goal === undefined
+      ? h('button', { id: 'autonomy', type: 'button', class: 'fold', 'aria-expanded': String(!isShut), 'aria-disabled': isWaiting('fold') ? 'true' : undefined, onclick: turnOver },
+        icon(isShut ? 'right' : 'down'), h('span', {}, isShut ? 'Autonomy: ' : 'Autonomy', isShut && LEVEL_NAMES[level]), (isShut || level === 3) && since,
+        isShut && level === 3 && !goal && h('span', { class: 'small no-goal' }, 'No goal set'),
+        isShut && wasReset && h('span', { class: 'small soft' }, 'Set back when the app or the service restarted'))
+      : ['Autonomy', level === 3 && since]);
+    const look = level === 3 ? 'autonomy turbo' : 'autonomy';
+    if (isShut) return h('section', { key: 'autonomy', class: `${look} shut`, 'aria-label': 'Autonomy' }, top, noteAt('fold'), noteAt('level'), noteAt('raised'));
+    return h('section', { key: 'autonomy', class: look, 'aria-label': 'Autonomy' },
+      top,
       h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, [1, 2, 3].map(level => LEVEL_NAMES[level]).map((name, index) => {
         const isSet = level === index + 1;
         return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
@@ -1782,7 +1797,7 @@
           h('div', { class: 'row' },
             button(level === 3 ? 'Save goal' : 'Set Turbo', () => setLevel(3, ui.goal.trim()), { key: 'set', off, firm: true, look: 'button main' }),
             button('Cancel', closeGoal, { off: isBusy('level') }))),
-      noteAt('level'), noteAt('raised'));
+      noteAt('fold'), noteAt('level'), noteAt('raised'));
   }
 
   // --- the whole page (F1 to F4, L1 to L6, E1 to E3) ---

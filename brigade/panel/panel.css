@@ -342,7 +342,14 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .resets { min-width: 72px; text-align: right; } .limit:not(.warn) .resets { color: var(--soft); }
 .key-week { color: var(--app); } .key-hours { color: color-mix(in srgb, var(--app) 70%, var(--ground)); }
 .autonomy { padding: 12px var(--side); }
-.autonomy > .row { align-items: baseline; margin-bottom: 8px; }
+.autonomy h3 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.autonomy.shut { padding-block: 0; }
+.autonomy.shut h3 { margin: 0; }
+.fold { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; width: 100%; min-height: var(--low); padding: 0; border: 0; border-radius: var(--r); background: none; font-weight: inherit; text-align: left; }
+.fold > .icon { margin: 0 -4px 0 -4px; }
+.fold .small { font-weight: 400; }
+.shut .fold { min-height: max(36px, var(--tall)); }
+.fold:focus-visible { outline-offset: -2px; }
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--edge); border-radius: var(--r); overflow: hidden; }
 .levels button { min-height: max(30px, var(--tall)); padding: 0; border: 0; border-left: 1px solid var(--edge); background: none; color: var(--soft); font-weight: 500; }
 .levels button:first-child { border-left: 0; }
@@ -405,7 +412,8 @@ header > .note { margin: 0; padding: 6px var(--side); }
   .plan:first-child { margin-left: -8px; }
   .plan-open { flex: 1 1 252px; align-self: stretch; width: auto; max-width: 336px; }
   .autonomy { display: grid; grid-template-columns: auto 330px 1fr; gap: 4px 16px; align-items: center; padding-block: 8px; }
-  .autonomy > .row { margin: 0; }
+  .autonomy h3 { margin: 0; }
+  .autonomy.shut { display: block; padding-block: 0; }
   .goal-box, .autonomy > .note { grid-column: 2 / 4; max-width: 640px; margin-top: 4px; }
   /* The chat's column runs from the tabs' line to the foot and to the page's edge, and scrolls on its own. */
   .views.with-chat { padding-bottom: 0; }

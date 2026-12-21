@@ -111,7 +111,7 @@ F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel o
 
 A decision that the lead flagged is in no number, because it holds nothing up: the lead acts on its pick. It stands under `Flagged to revisit`, whose heading shows the count.
 
-F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
+F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always, open or closed to one line (A9). When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo while the control is open, the words in the goal box or a warning.
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. A group's heading has 20 px over it and 4 px under it. A row has 8 px above and below, and 12 px from 900 px. Text buttons, folds and the plans line up with the text around them. A to-do's ring stands in the middle of the dial's column, so all text in Sessions starts at one place. A thin line separates rows, and a row has no box, but for the selected card (C8a). Only a permission request is a card.
 
@@ -330,7 +330,7 @@ G4. Empty: `No pull requests yet. One shows here when the lead puts it on a sess
 
 ### The Autonomy control
 
-A1. Always in the foot: three choices side by side, `Manual`, `Auto`, `Turbo`. The chosen one is solid. Under them is one explanation:
+A1. Always in the foot, and open at first: three choices side by side, `Manual`, `Auto`, `Turbo`. The chosen one is solid. Under them is one explanation:
 
 | Level | Explanation |
 | --- | --- |
@@ -351,6 +351,8 @@ A6. **Lowering the level** tells the lead with the service's fixed notice. If th
 A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
 A8. The level falls to Manual by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is Manual and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, with no such entry among the loaded rows, it does not.
+
+A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back when the app or the service restarted`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The service remembers the choice, for every page and every lead, beside which plan usage is open.
 
 ### The mic line
 

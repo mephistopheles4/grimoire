@@ -765,6 +765,78 @@ test('claim 7: the level shown is the service\'s, and a drop that it made withou
   assert.deepEqual(opened.app.messages, [LINE]);
 });
 
+/** The service keeps the choice, as `usage.ts` does. */
+const keepsFold = ({ app, snapshot }) => {
+  app.tools.panel_open_plan = ({ harness, isOpen }) => {
+    assert.equal(harness, 'autonomy');
+    snapshot.isAutonomyShut = !isOpen;
+    return { isOpen };
+  };
+};
+
+test('C132: a press on its top line closes the Autonomy part to one line that names the level, and opens it again', async () => {
+  const opened = await openPage();
+  levels(opened, 3);
+  keepsFold(opened);
+  await opened.passed(2500);
+  const part = () => opened.root.querySelector('.autonomy');
+  const fold = () => opened.find('autonomy').getAttribute('aria-expanded');
+  assert.equal(fold(), 'true');
+  await opened.press('autonomy');
+  assert.equal(fold(), 'false');
+  assert.match(part().textContent, /^Autonomy: Turbosince .*\d\d:\d\dNo goal set$/);
+  assert.equal(part().getAttribute('class'), 'autonomy turbo shut');
+  assert.deepEqual(part().querySelectorAll('button').map(node => node.getAttribute('id')), ['autonomy'], 'nothing there changes the level');
+
+  opened.snapshot.autonomy = { level: 3, setAt: 1, goal: 'HAR-1' };
+  await opened.passed(2500);
+  assert.match(part().textContent, /^Autonomy: Turbosince .*\d\d:\d\d$/, 'the goal is not on the line');
+  opened.snapshot.autonomy = { level: 2, setAt: 1 };
+  await opened.passed(2500);
+  assert.match(part().textContent, /^Autonomy: Autosince .*\d\d:\d\d$/, 'it stays closed, and names the level that is set now');
+  await opened.press('autonomy');
+  assert.deepEqual([fold(), isSet(opened, 2)], ['true', true]);
+  await opened.press('level-1', { detail: 2 });
+  assert.equal(opened.callsOf('panel_set_autonomy').length, 0, 'the second click of a double click sets no level');
+  opened.snapshot.autonomy = { level: 1, setAt: 1 };
+  await opened.press('autonomy');
+  await opened.passed(2500);
+  assert.match(part().textContent, /^Autonomy: Manualsince .*\d\d:\d\d$/, 'no restart set it back');
+});
+
+test('C132: a warning stands under the closed line, and an open goal box keeps the part open', async () => {
+  const opened = await openPage();
+  levels(opened, 2);
+  keepsFold(opened);
+  await opened.press('level-3');
+  await opened.type('goal', 'HAR-1');
+  assert.equal(opened.find('autonomy'), undefined, 'nothing closes it over the words');
+  opened.snapshot.isAutonomyShut = true;
+  await opened.passed(2500);
+  assert.equal(opened.find('goal').value, 'HAR-1', 'nor does another page');
+  opened.snapshot.isAutonomyShut = undefined;
+  await opened.passed(2500);
+  await opened.press('Cancel');
+  opened.app.tools.panel_set_autonomy = () => 'the level could not be written';
+  await opened.press('level-1');
+  await opened.press('autonomy');
+  assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Auto.*Refused: the level could not be written\./);
+  opened.app.tools.panel_open_plan = () => PANEL_REFUSALS.unkept;
+  await opened.press('autonomy');
+  assert.equal(opened.find('autonomy').getAttribute('aria-expanded'), 'false');
+  assert.ok(opened.root.querySelector('.autonomy').textContent.includes(PANEL_REFUSALS.unkept), 'a choice that is not kept says so');
+});
+
+test('C132: a page opens with the part closed as it was left, and says when a restart set the level back to Manual', async () => {
+  const history = [{ ...LOGGED, source: 'pane' }];
+  const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions, history } });
+  keepsFold(opened);
+  assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Manual.*Set back when the app or the service restarted$/);
+  await opened.press('autonomy');
+  assert.equal(opened.find('autonomy').getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(opened.callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'autonomy', isOpen: true }], 'a page in a browser asks the service too');
+});
+
 // --- whose panel it is ---
 
 test('L1 to L5: without a conversation the owner picks a lead by its whole short id, and one that leaves brings the picker back', async () => {

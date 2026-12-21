@@ -41,7 +41,7 @@ import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
 import { leaveOutInputs, openSnapshots } from './snapshot.ts'
 import type { Gathered } from './snapshot.ts'
-import { PLAN_KEYS } from './usage.ts'
+import { AUTONOMY, PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
@@ -88,7 +88,7 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_plan']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -97,7 +97,8 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow')
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  (tool === 'panel_open_plan' && args.harness === AUTONOMY)
 
 /** One line for the lead's chat: the longest quick action's fits with room to spare. */
 const isLine = (v: unknown): v is string => typeof v === 'string' && v.length <= 500 && /\S/.test(v) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v)
@@ -274,11 +275,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       if (args.command === 'stop') micSeen = undefined
       return 'refused' in given ? given : done(given)
     }
-    if (tool === 'panel_open_plan') {
-      const { harness, isOpen } = args
-      if (!PLAN_KEYS.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
-      return usage.turn(harness as string, isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
-    }
+    if (tool === 'panel_open_plan') return turnOver(args, [...PLAN_KEYS, AUTONOMY])
     const from = members.leadOf(who, meta, tool)
     if ('refused' in from) return from
     const fallbackMode = from.lead === undefined
@@ -325,6 +322,12 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
   }
 
+  /** Keeps whether a part of the page is open, for every page and every lead. */
+  function turnOver({ harness, isOpen }: Args, parts: readonly string[]): PanelAnswer {
+    if (!parts.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
+    return usage.turn(harness as string, isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
+  }
+
   // --- who asks, for a page in a browser (brigade-panel C31) ---
 
   function browserAsker(lead: string, asked: Asked): Asker | undefined {
@@ -353,6 +356,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         return given
       })
     }
+    // A page in a browser keeps for itself which plan is open.
+    if (tool === 'panel_open_plan') return turnOver(args, [AUTONOMY])
     const asker = askerNow()
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
   }
@@ -526,6 +531,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       return done({ ...none, ...snapshots.mark(none) })
     }
     const { lead, who, sources, press, isPane } = asker
+    // For the page alone: the lead's own view has it not.
+    if (!isPane && usage.isAutonomyShut()) beside = { ...beside, isAutonomyShut: true }
     const gathered: Gathered = { ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
     // The pane gets a waiting input on Show input alone, for a proof used once (brigade-panel C24).
     if (isPane) leaveOutInputs(gathered)
