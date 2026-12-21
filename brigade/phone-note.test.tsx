@@ -135,13 +135,17 @@ describe('the note in the conversation', () => {
   })
 
   /** A chat that holds voice, with the reads started. */
-  const holdingVoice = async ($: any, w: ReturnType<typeof world>) => {
+  const holdingVoice = async ($: any, w: ReturnType<typeof world>, voiceFirst = false) => {
     const sid = '0b8f2c1e-0000-4000-8000-0000000000b1'
     await $.classic.SessionStart({ source: 'startup', session_id: sid, transcript_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}.claude${ON_WINDOWS ? '\\' : '/'}projects${ON_WINDOWS ? '\\' : '/'}work${ON_WINDOWS ? '\\' : '/'}${sid}.jsonl` } as any)
+    const listen = async () => {
+      await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+      await w.clock.settle()
+    }
+    if (voiceFirst) await listen()
     const ui = await mount($, 'desktop')
     await w.clock.settle()
-    await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
-    await w.clock.settle()
+    if (!voiceFirst) await listen()
     return ui
   }
   const endVoice = async ($: any, w: ReturnType<typeof world>, ui: any) => {
@@ -167,7 +171,8 @@ describe('the note in the conversation', () => {
   test('S4.6: multiplayer that was on already when the mod started is no news', async ($, on) => {
     const w = world(on)
     w.files.set(PHONE, JSON.stringify({ link: LINK }))
-    const ui = await holdingVoice($, w)
+    // Voice is held before the first read, so only the switch's age keeps the note back.
+    const ui = await holdingVoice($, w, true)
     await turnOn(w)
     expect(w.notes).toEqual([])
     await endVoice($, w, ui)
