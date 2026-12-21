@@ -49,14 +49,15 @@ const BLOCKING = new Set(['high', 'critical']);
 // The GHSA id at the end of an advisory's URL, or null.
 const ghsaOf = url => /\/(GHSA-[\w-]+)$/i.exec(url ?? '')?.[1] ?? null;
 
-// Reads the ignore list and returns its entries, or throws with what is wrong.
-export function readIgnores(text) {
+// Reads an ignore list and returns its entries, or throws with what is wrong.
+// scripts/python-audit.mjs reads its own list with it, under another id key.
+export function readIgnores(text, key = 'ghsa', shape = /^GHSA-[\w-]+$/) {
   const list = JSON.parse(text)?.ignore;
   if (!Array.isArray(list)) throw new Error('it has no "ignore" list');
   for (const entry of list) {
-    if (!/^GHSA-[\w-]+$/.test(entry?.ghsa ?? '')) throw new Error(`an entry has no GHSA id: ${JSON.stringify(entry)}`);
-    if (typeof entry.reason !== 'string' || entry.reason.trim() === '') throw new Error(`${entry.ghsa} gives no reason`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.until ?? '')) throw new Error(`${entry.ghsa} gives no until date as YYYY-MM-DD`);
+    if (!shape.test(entry?.[key] ?? '')) throw new Error(`an entry has no ${key === 'ghsa' ? 'GHSA' : 'advisory'} id: ${JSON.stringify(entry)}`);
+    if (typeof entry.reason !== 'string' || entry.reason.trim() === '') throw new Error(`${entry[key]} gives no reason`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.until ?? '')) throw new Error(`${entry[key]} gives no until date as YYYY-MM-DD`);
   }
   return list;
 }
