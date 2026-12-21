@@ -69,6 +69,8 @@ K4. **The panel uses the app's colours as a full set or not at all.** The app ma
 
 K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element. So an app variable cannot replace a panel colour by having the same name. When the app's set is whole, `bridge.js` points each panel colour on `body` at the app's variable, and checks the set again when the app's values change.
 
+K5a. `picked` and `said` are mixed from `text` and `ground`, 7% and 14% of the text, so they follow an app's colours too. `picked` is the selected card, the top line of a member's chat and **Send** while it is off. `said` is the owner's messages.
+
 K6. Light or dark follows `hostContext.theme`, through `color-scheme` on the root element. Without it, the computer's setting decides.
 
 K7. In the panel's own colours, text has a contrast of at least 4.5 to 1, and the border of a control at least 3 to 1. `line` only separates, so it has no minimum. The app's own colours are judged by eye at the live check (S1, gate 5).
@@ -83,7 +85,7 @@ K10. **The icon of a pull request has the colour of its state**: `pr-open` green
 
 T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request, fixed lines that go to the lead, and a lead's short id use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
 
-T2. Six styles only, as at the top of [DESIGN.md](../DESIGN.md): 13 px for text, 12 px for small facts, 14 px for a group heading, 15 px for a decision's question, 17 px for a view's title on a wide page, and 12 px mono. Weight 600 marks a heading, a session's name and an unread decision. Weight 500 marks a button.
+T2. Six styles only, as at the top of [DESIGN.md](../DESIGN.md): 13 px for text, 12 px for small facts, 14 px for a group heading, 15 px for a decision's question, 17 px for a view's title from 1300 px, and 12 px mono. Weight 600 marks a heading, a session's name and an unread decision. Weight 500 marks a button.
 
 T3. Numbers use figures of equal width, so ages and counts do not move when they change.
 
@@ -95,9 +97,9 @@ T5. Ages are short: `now`, `4m`, `3h`, `2d`. A decision from today shows its tim
 
 ### The frame
 
-F1. From top to bottom: the header, the view, the foot. The header and the foot stay in sight while the view scrolls. The page itself scrolls, and no part inside it scrolls on its own, except the opened plans when they are higher than 38% of the pane.
+F1. From top to bottom: the header, the view, the foot. The header and the foot stay in sight while the view scrolls. The page itself scrolls, and no part inside it scrolls on its own, except the plans when an opened one makes them higher than 38% of the pane, a message box over 120 px, and a member's chat from 900 px (W1a).
 
-F2. The header holds, in this order: the lead bar ([fallback mode](#the-lead-picker) only), warnings and notices that concern the whole panel, and the tabs.
+F2. The header holds, in this order: the lead bar ([fallback mode](#the-lead-picker) only), warnings and notices that concern the whole panel, and the tabs. Below 900 px the tabs are not there while a chat is open.
 
 F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel opens on Sessions. A number on a tab counts what the owner can act on:
 
@@ -111,7 +113,7 @@ A decision that the lead flagged is in no number, because it holds nothing up: t
 
 F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
 
-F5. Spacing is in steps of 4 px. The sides are 12 px. Groups are 18 px apart. A thin line separates rows, and a row has no box. Only a permission request is a card.
+F5. Spacing is in steps of 4 px. The sides are 12 px. A group's heading has 20 px over it and 4 px under it. A row has 8 px above and below, and 12 px from 900 px. Text buttons, folds and the plans line up with the text around them. A to-do's ring stands in the middle of the dial's column, so all text in Sessions starts at one place. A thin line separates rows, and a row has no box, but for the selected card (C8a). Only a permission request is a card.
 
 F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
 
@@ -123,13 +125,13 @@ F8. When something opens inside a row (a question, details, a confirmation), the
 
 The owner wants to open this panel in a browser after this stack. Nothing for that is built now. The same parts and the same order in the page serve both, and only the style sheet differs. A wide side pane gets these layouts too.
 
-W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. If the owner was on Sessions when the page grew, the right column shows Decisions.
+W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. The title of Sessions stands on the tabs' line, so both columns start on one line. If the owner was on Sessions when the page grew, the right column shows Decisions.
 
-W1a. **A member's chat from 900 px:** Sessions stays at the left, and the chat takes the rest of the page at the right, in place of Decisions and Pull requests: 5 to 6 below 1300 px, 5 to 10 from there. It stands still while the list scrolls. A tab press or Close ends the chat.
+W1a. **A member's chat from 900 px:** Sessions stays at the left, and the chat takes the rest of the page at the right, in place of Decisions and Pull requests: 5 to 6 below 1300 px, 5 to 10 from there. Its column runs from the tabs' line to the foot, with a hairline at its left edge, and it scrolls on its own. Its line, its messages and its box share one left edge, 16 px from the hairline, and one right edge, 24 px from the page's. They are at most 720 px wide, in the middle of a wider column. A tab press or Close ends the chat.
 
 W2. **From 1300 px:** three columns, Sessions, Decisions, Pull requests, in widths of 5 to 6 to 4. The tabs go away, and each column has its title. The page is at most 1680 px wide, in the middle.
 
-W3. The foot runs across the page in one row: the label, the control at 330 px, and the explanation. The goal box opens under the control and is at most 640 px wide. The plans stand at the left, and the opened ones beside each other, 336 px wide.
+W3. The foot runs across the page in one row: the label, the control at 330 px, and the explanation. The goal box opens under the control and is at most 640 px wide. The plans stand at the left, the opened ones first and beside each other, at most 336 px wide, and they go on in a second row when they do not fit.
 
 W4. Reading text is at most 68 characters wide.
 
@@ -141,7 +143,7 @@ Flat. There are no shadows, no blur and no gradients. `raised` marks a short que
 
 ## Shapes
 
-Controls and cards have corners of 6 px, or the app's `--border-radius-md` when it sent one. A box inside a card has 2 px less. A badge is round. Icons are 16 px line drawings with a 1.5 px line, built as SVG elements in the script, because the page's rules allow no images and no icon font.
+Controls and cards have corners of 6 px, or the app's `--border-radius-md` when it sent one. A selected card and **Send** have 8 px, and the message box and the owner's messages 12 px, with 4 px at the bottom right of a message. A box inside a card has 2 px less. A badge is round. Icons are 16 px line drawings with a 1.5 px line, built as SVG elements in the script, because the page's rules allow no images and no icon font.
 
 A session card in the browser panel is the title across the card, with its age; under it the work and the state and harness at the left, and the PR pill, or the chip of several, at their right, centred on them (GRIM-417). When the card's text column is under 280 px, the pill drops under the state and harness, at the left, so it never narrows the text. A card with no pull request leaves the right empty. Every mark on a card is one of the panel's SVG icons, never a text glyph.
 
@@ -190,11 +192,14 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 
 | The session | Act |
 | --- | --- |
+| has a member, and its chat is not open beside the list | **Chat** (C17) |
 | has a `quickAction` in the data | **Ask lead**, **Merge** or **Clean up** (Q1) |
 | has a member with `open` in its `acts` | **Open in Codex** (C9a) |
 | has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
 | has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
+
+C8a. **A selected card has one look** on every screen: the `picked` fill, a 1 px `edge` line inside its border and corners of 8 px. The fill reaches 8 px past the text at each side, so the text does not move, and the hairlines above and below it go. With no chat beside the list, each opened card has it. With one, the card of that chat has it and other opened cards do not. A card ticked with **Select** always has it. Two that touch stand 4 px apart.
 
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
 
@@ -261,7 +266,7 @@ P13. The panel offers no **Always allow**, whatever `options` holds. The service
 
 ### Ask lead, Merge and Clean up
 
-Q1. The button carries `quickAction.label` and is the first one in the opened row, before **Stop** and **Dismiss**. **Ask lead** only asks, so one press sends its line (Q4); while it goes, the row shows what Merge shows, with **Sending**. Pressing **Merge** or **Clean up** sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
+Q1. The button carries `quickAction.label` and stands in the opened row after **Chat**, before **Stop** and **Dismiss**. **Ask lead** only asks, so one press sends its line (Q4); while it goes, the row shows what Merge shows, with **Sending**. Pressing **Merge** or **Clean up** sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
 
 Q2. **Send it** is bound to the `quickDigest` that was shown. If a refresh brings another digest or no quick action, the question closes and the row says `The card changed, so nothing was sent.`
 
@@ -363,9 +368,9 @@ U1. It shows what is used of each plan or quota group, between the mic line and 
 
 U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring.
 
-U3. **A press opens it** above the line of buttons, and another one closes it, on the button or on the opened part. Each app opens for itself. They are closed at first, and the service remembers what is open, for every lead.
+U3. **A press opens it.** The opened part takes the place of its button, before the plans that are closed, so no figure shows twice. A press on it closes it, and its name is a button for the keyboard, which has the focus after the press. Each app opens for itself. They are closed at first, and the service remembers what is open, for every lead.
 
-U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. Under it the pace says where the limit lands at its reset if it goes on as it has since its window began: `on pace for 58%`, or past 100% `runs out about 2h early`, in amber. On the ring a faint arc runs on from the limit's arc to that landing point, and fills the ring when it runs out. A short, soft tick across each ring marks how much of that limit's window has passed, so the arc and the time can be read together; a window that starts on use has no tick, and the closed button's rings have neither tick nor pace arc. The pace is left out until a tenth of the window has passed, for a limit at 0% or one that has run out, and in the closed button. The panel keeps no samples of the figures, so its pace is the percent over the part of the window that has passed. The Claude pane measures its 5 hours over recent samples, so the two can differ early in a window.
+U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. In the pane the pace stands on that line, and under it from 900 px and below 380 px. It says where the limit lands at its reset if it goes on as it has since its window began: `on pace for 58%`, or past 100% `runs out about 2h early`, in amber. On the ring a faint arc runs on from the limit's arc to that landing point, and fills the ring when it runs out. A short, soft tick across each ring marks how much of that limit's window has passed, so the arc and the time can be read together; a window that starts on use has no tick, and the closed button's rings have neither tick nor pace arc. The pace is left out until a tenth of the window has passed, for a limit at 0% or one that has run out, and in the closed button. The panel keeps no samples of the figures, so its pace is the percent over the part of the window that has passed. The Claude pane measures its 5 hours over recent samples, so the two can differ early in a window.
 
 U5. **From 90%** the limit's arc, its pace's arc and its line are amber, and the warning sign stands on its line and beside the name on the button.
 
@@ -467,25 +472,25 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 ### What it wrote
 
-C17. **An opened row ends with its buttons.** Its **Chat** button, after the quick action and before the member's acts, opens the member's chat, which [A member's chat](#a-members-chat) describes.
+C17. **An opened row ends with its buttons.** Its **Chat** button, the first of them, opens the member's chat, which [A member's chat](#a-members-chat) describes. It is not on the card whose chat is open beside the list. It comes back when the chat closes, and takes the focus.
 
 ### A member's chat
 
-The owner approved mock-up v8 (GRIM-538, boards "C refined"). The chat is where the owner reads a member's whole conversation and writes to it.
+The owner approved mock-up v8 (GRIM-538, boards "C refined"), and its look as it is here on 2026-12-21 (GRIM-568, version A with the round 2 chat). The chat is where the owner reads a member's whole conversation and writes to it.
 
-M1. **Below 900 px the chat takes the pane** in place of the tabs and the list. At its top, `All sessions` goes back to the list, and so does Esc. Under it one line holds the member's name, its state words and **Stop**, whose question stands under that line as a card's does.
+M1. **One line at the top** stays in sight, on `picked` with a hairline under it: the member's name in 14 px, its state words small, and **Stop** in red with no border, whose question opens under it on the same fill. **Below 900 px the chat takes the pane** in place of the tabs and the list. A back arrow named `All sessions` then stands before the name and goes back to the list, and so does Esc.
 
-M2. **From 900 px** it is the right-hand column (W1a). The row whose chat is open has a full outline in the owner's blue. A press on another row switches the chat to it. Esc puts the focus back on the row, and **Close** ends the chat.
+M2. **From 900 px** it is the right-hand column (W1a), and a close icon named `Close the chat with <name>` ends its line. The card whose chat is open is the selected one (C8a). A press on another row switches the chat to it. Esc puts the focus back on the row.
 
-M3. **The conversation runs oldest first**, each message with its time in small soft type over its whole text, at most 68 characters wide. The text is drawn as text: no link, no Markdown, and none of it in a button. Where older text went, at the top, stands `Older text is no longer kept.` A blue rule reading `N new` stands before the first message this page had not drawn; the page keeps that in its own memory, so a fresh page shows no rule. A live member with no message has `It has written nothing yet.`, one that ended with none has, `No messages are kept of it.`, and a failed read with nothing to show has `The messages can't be read now. The panel keeps trying.`
+M3. **The conversation runs oldest first**, and the chat opens at its newest message. It stays at its end as messages come, until the owner scrolls away. A short one stands at the bottom, over the box. The member's messages are plain text at the left, at most 68 characters wide, each under the member's name and the clock time. Messages are 16 px apart. The text is drawn as text: no link, no Markdown, and none of it in a button. Where older text went, at the top, stands `Older text is no longer kept.` A blue rule reading `N new` stands before the first message this page had not drawn; the page keeps that in its own memory, so a fresh page shows no rule. A live member with no message has `It has written nothing yet.`, one that ended with none has, `No messages are kept of it.`, and a failed read with nothing to show has `The messages can't be read now. The panel keeps trying.`
 
-M4. **What the owner wrote** sits on the raised fill, headed `You · <age> · <delivery>`. The delivery reads `delivered`, `read at its next step`, `held until it is idle`, `held while it is paused`, or `not delivered: the service restarted`. Once the lead took its copy the heading adds an eye and `lead saw it`; when no live lead had a copy, `lead has not seen it`. The page asks again every 2.5 seconds while one of these can still change.
+M4. **What the owner wrote** stands at the right on `said`, at most 84% of the width. Under it, small and soft, stands `<time> · <delivery>`. A screen reader hears `You:` first. The delivery reads `delivered`, `read at its next step`, `held until it is idle`, `held while it is paused`, or `not delivered: the service restarted`. Once the lead took its copy the line adds an eye and `lead saw it`; when no live lead had a copy, `lead has not seen it`. The page asks again every 2.5 seconds while one of these can still change.
 
-M5. **The box** always stands under the conversation, in an app's panel and in a browser, labelled `To <name>. Your lead sees it too.` Enter sends, and Shift+Enter makes a new line. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it. The draft, the open chat and the marks of M3 live in the page's memory alone, and no lead tool reads them.
+M5. **The box** always stands at the bottom, over the foot, in an app's panel and in a browser. It is one bordered part: the text field, which reads `Write to <name>` while it is empty and grows from one line to 120 px, and under it the hint `Your lead sees it too. Enter sends.` with **Send** at the right, an arrow up that turns solid once something is typed. From 440 px the hint reads `Your lead sees it too. Enter sends, Shift+Enter makes a new line.` With the focus in the field the border is `text` and 2 px wide. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it. The draft, the open chat and the marks of M3 live in the page's memory alone, and no lead tool reads them.
 
-M6. **A member that has ended** keeps its conversation and the box, in the same place and switched off. In place of the label stands `<name> has ended, so it takes no message.`
+M6. **A member that has ended** keeps its conversation. In the box's place, in a dashed border and with no field and no **Send**, stands `<name> has ended, so it takes no message.`
 
-M7. **A permission the member waits on** stands above the conversation, the same block and the same presses as in **Waiting on you**.
+M7. **A permission the member waits on** stands between the conversation and the box, the same block and the same presses as in **Waiting on you**. Over the conversation, a chat that opens at its newest message would hide it.
 
 ## Do's and Don'ts
 

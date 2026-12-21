@@ -1887,7 +1887,7 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, wit
   }
 });
 
-test('C119 and S9: in Chrome the chat opens at its newest message with the box in sight, and nothing scrolls sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('C119: in Chrome the chat opens at its newest message with the box in sight, and nothing scrolls sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 1120];
   // Its member waits on a permission, which stands last over the box.
@@ -1896,7 +1896,8 @@ test('C119 and S9: in Chrome the chat opens at its newest message with the box i
   const measured = measure(t, snapshot, widths, '.name', async () => {
     document.querySelector('.name').click();
     document.querySelector('[id^=chat-open-]').click();
-    while (document.querySelectorAll('.written').length < 30) await new Promise(done => setTimeout(done, 20));
+    const areDrawn = () => document.querySelectorAll('.written').length === 30;
+    if (!areDrawn()) await new Promise(done => new MutationObserver(() => areDrawn() && done()).observe(document.body, { subtree: true, childList: true }));
     const { scrollWidth, clientWidth } = document.scrollingElement;
     const { top } = document.querySelector('.chat-box').getBoundingClientRect();
     const { bottom } = document.querySelector('footer').getBoundingClientRect();

@@ -6,6 +6,8 @@
     "colorMeta": {
       "ground": { "role": "neutral", "displayName": "Ground", "canonical": "light-dark(#fbfcfb, #161a19)" },
       "raised": { "role": "neutral", "displayName": "Raised (a short question)", "canonical": "light-dark(#f0f4f2, #212725)" },
+      "picked": { "role": "neutral", "displayName": "Selected card, a chat's top line", "canonical": "light-dark(#ebedeb, #252928)" },
+      "said": { "role": "neutral", "displayName": "The owner's messages", "canonical": "light-dark(#dbdddc, #333736)" },
       "text": { "role": "neutral", "displayName": "Text", "canonical": "light-dark(#16201d, #e6ebe9)" },
       "soft": { "role": "neutral", "displayName": "Soft text", "canonical": "light-dark(#53605c, #a5b1ad)" },
       "you": { "role": "primary", "displayName": "Waits for you", "canonical": "light-dark(#0b57c2, #8ab8ff)" },
@@ -95,9 +97,25 @@
     {
       "name": "Owner's message",
       "kind": "custom",
-      "description": "What the owner wrote in a member's chat, on the raised fill, with where it went over it (M4).",
-      "html": "<div class=\"ds-mine\"><p class=\"ds-mine-facts\">You · 4m · delivered</p><p class=\"ds-mine-text\">Keep the stored slots as they are.</p></div>",
-      "css": ".ds-mine { padding: 8px 10px; border-radius: 6px; background: light-dark(#f0f4f2, #212725); color: light-dark(#16201d, #e6ebe9); font: 13px/1.45 system-ui, sans-serif; } .ds-mine p { margin: 0; } .ds-mine-facts { font-size: 12px; color: light-dark(#53605c, #a5b1ad); } .ds-mine-text { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; }"
+      "description": "What the owner wrote in a member's chat: at the right on its own fill, with where it went under it (A member's chat, M4).",
+      "html": "<div class=\"ds-mine\"><p class=\"ds-mine-text\">Keep the stored slots as they are.</p><p class=\"ds-mine-facts\">12:26 · delivered</p></div>",
+      "css": ".ds-mine { display: flex; flex-direction: column; align-items: flex-end; color: light-dark(#16201d, #e6ebe9); font: 13px/1.45 system-ui, sans-serif; } .ds-mine p { margin: 0; } .ds-mine-text { max-width: 84%; padding: 8px 12px; border-radius: 12px 12px 4px; background: light-dark(#dbdddc, #333736); white-space: pre-wrap; overflow-wrap: anywhere; } .ds-mine-facts { margin-top: 4px; font-size: 12px; color: light-dark(#53605c, #a5b1ad); }"
+    },
+    {
+      "name": "Message box",
+      "kind": "input",
+      "refersTo": "message-box",
+      "description": "Where the owner writes to a member: the field, the hint and Send in one border (A member's chat, M5).",
+      "html": "<div class=\"ds-writer\"><textarea class=\"ds-field\" rows=\"1\" placeholder=\"Write to berth-planner\"></textarea><div class=\"ds-under\"><span>Your lead sees it too. Enter sends.</span><button class=\"ds-send\" aria-label=\"Send\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M8 13v-10M3.5 7.5l4.5-4.5l4.5 4.5\"/></svg></button></div></div>",
+      "css": ".ds-writer { padding: 8px 8px 8px 12px; border: 1px solid light-dark(#77847f, #7b8985); border-radius: 12px; background: light-dark(#fbfcfb, #161a19); font: 13px/20px system-ui, sans-serif; } .ds-writer:has(:focus) { border-color: light-dark(#16201d, #e6ebe9); } .ds-field { display: block; width: 100%; padding: 0; border: 0; outline: 0; background: none; color: light-dark(#16201d, #e6ebe9); font: inherit; resize: none; } .ds-under { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 4px; font-size: 12px; color: light-dark(#53605c, #a5b1ad); } .ds-send { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: light-dark(#16201d, #e6ebe9); color: light-dark(#fbfcfb, #161a19); }"
+    },
+    {
+      "name": "Selected card",
+      "kind": "custom",
+      "refersTo": "card-selected",
+      "description": "One look for an opened card, a ticked one and the one whose chat is open (C8a).",
+      "html": "<div class=\"ds-picked\">berth-planner</div>",
+      "css": ".ds-picked { padding: 8px; border-radius: 8px; background: light-dark(#ebedeb, #252928); box-shadow: inset 0 0 0 1px light-dark(#77847f, #7b8985); color: light-dark(#16201d, #e6ebe9); font: 600 13px/1.45 system-ui, sans-serif; }"
     }
   ],
   "narrative": {
@@ -107,7 +125,7 @@
       "Blue means \"waits for you\", and nothing else (K1).",
       "The main button is solid and neutral, never blue (K3).",
       "Flat: no shadows, no blur, no gradients.",
-      "Rows have no box; only a permission request is a card (F5).",
+      "Rows have no box, but for the selected card; only a permission request is a card (F5, C8a).",
       "Colour never carries a meaning alone (K2)."
     ],
     "rules": [],
