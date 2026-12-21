@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { assembleBrowserPage } from '../panel/assemble.ts'
+import { browserPanelPage } from '../panel/assemble.ts'
 import { openCode } from './code.ts'
 import { copyPrint, isNewer, newerCopyIsInstalled } from './copies.ts'
 import type { Code } from './code.ts'
@@ -411,7 +411,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members.setWakes?.(wakes)
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({ folder: place.folder, leads, reports, web })
@@ -501,7 +501,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
   skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,

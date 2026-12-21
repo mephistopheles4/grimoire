@@ -233,9 +233,33 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .chat-head .halt:hover { background: var(--bad-bg); }
 .chat-head .halt:last-child { margin-right: -8px; }
 .conversation { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; padding: 16px var(--gutter); }
-.conversation ul { display: flex; flex-direction: column; gap: 16px; }
+.conversation > ul { display: flex; flex-direction: column; gap: 16px; }
 .conversation > p + ul { margin-top: 16px; }
 .conversation .written { white-space: pre-wrap; tab-size: 4; }
+/* What Markdown makes of a message. Its headings do not outrank the page's own, and what is too wide scrolls in itself. */
+:where(.written) :where(h5, h6, ol, blockquote, pre) { margin: 0; }
+.written > * + *, .written :is(li, blockquote) > * + * { margin-top: 8px; }
+.written :is(p, li, h4) { text-wrap: pretty; }
+.written :is(h5, h6, th) { font: inherit; font-weight: 600; }
+.written :is(ul, ol) { padding-left: 20px; list-style: disc; }
+.written ol { list-style: decimal; }
+.written li > * + :is(ul, ol), .written li + li { margin-top: 4px; }
+.written li::marker { color: var(--soft); }
+.written strong { font-weight: 600; }
+.written blockquote { padding-left: 12px; color: var(--soft); }
+.written hr { margin: 8px 0 0; border: 0; border-top: 1px solid var(--line); }
+.written code { padding: 1px 4px; border-radius: 4px; background: var(--picked); font: 12px/1.5 var(--mono); }
+.bubble code { background: var(--ground); }
+.wide { max-width: 100%; overflow-x: auto; }
+.wide:has(> pre) { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); }
+.wide pre { white-space: pre; overflow-wrap: normal; }
+.wide pre code { padding: 0; background: none; }
+.wide table { border-collapse: collapse; overflow-wrap: normal; }
+.wide :is(th, td) { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.wide tr:last-child > td { border-bottom: 0; }
+/* A label's own direction and blanks move neither its site nor what stands around it. */
+.linked { white-space: normal; }
+.linked, .linked > * { unicode-bidi: isolate; }
 .by { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .theirs { max-width: 68ch; }
 .mine { position: relative; display: flex; flex-direction: column; align-self: flex-end; align-items: flex-end; max-width: 84%; }

@@ -1,4 +1,4 @@
-// Runtime loader for Brigade's pinned MCP, MCP Apps, ACP, JSON-RPC, WebSocket, QR, X.509, and TOML packages
+// Runtime loader for Brigade's pinned MCP, MCP Apps, ACP, JSON-RPC, WebSocket, QR, X.509, TOML, and Markdown packages
 // (brigade/deps/deps-package.json + deps-package-lock.json).
 // Resolves packages from GRIMOIRE_DEPS_DIR, <data>/deps/<lockSha256_16>/, or
 // installs them atomically via npm ci --ignore-scripts --omit=optional.
@@ -9,8 +9,9 @@ import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, wr
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { APP_BUNDLE } from '../panel/app-library.ts'
+import { MARKDOWN_BUNDLE } from '../panel/markdown-library.ts'
 import type { Noted } from './files.ts'
-import type { AcpModule, BrigadeDeps, ExtAppsModule, JsonRpcModule, SdkModule, TomlModule, WsModule } from './mcp-types.ts'
+import type { AcpModule, BrigadeDeps, ExtAppsModule, JsonRpcModule, MarkdownModule, SdkModule, TomlModule, WsModule } from './mcp-types.ts'
 import { ownPlace } from './names.ts'
 import { npmCi } from './npm.ts'
 
@@ -47,6 +48,9 @@ const ENTRY_PARTS = {
   reflect: ['reflect-metadata', 'Reflect.js'],
   x509: ['@peculiar', 'x509', 'build', 'index.js'],
   toml: ['smol-toml', 'dist', 'index.js'],
+  marked: ['marked', 'lib', 'marked.esm.js'],
+  // Not imported here: its text goes into the panel's page (../panel/markdown-library.ts).
+  markedBundle: MARKDOWN_BUNDLE,
 } as const
 
 export const DEPS_REFUSAL_NEXT = 'Connect once to install Brigade\'s pinned runtime packages (or set GRIMOIRE_DEPS_DIR).'
@@ -212,13 +216,13 @@ export async function ensureDepsDir({
   return running
 }
 
-/** Dynamically imports `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`, `@agentclientprotocol/sdk`, `vscode-jsonrpc`, `ws`, and `smol-toml` from `dir`. */
+/** Dynamically imports `@modelcontextprotocol/sdk`, `@modelcontextprotocol/ext-apps`, `@agentclientprotocol/sdk`, `vscode-jsonrpc`, `ws`, `smol-toml`, and `marked` from `dir`. */
 export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
   if (!hasDepsEntries(dir)) throw new DepsRefused(DEPS_REFUSALS.invalidDir)
 
   const load = (parts: readonly string[]) => import(pathToFileURL(entryPath(dir, parts)).href)
 
-  const [sdkServer, sdkTypes, sdkAjv, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod, tomlMod] = await Promise.all([
+  const [sdkServer, sdkTypes, sdkAjv, extAppsServer, extAppsApp, wsMod, acpMod, jsonrpcMod, tomlMod, markedMod] = await Promise.all([
     load(ENTRY_PARTS.sdkServer),
     load(ENTRY_PARTS.sdkTypes),
     load(ENTRY_PARTS.sdkAjv),
@@ -228,6 +232,7 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
     load(ENTRY_PARTS.acp),
     load(ENTRY_PARTS.jsonrpc),
     load(ENTRY_PARTS.toml),
+    load(ENTRY_PARTS.marked),
   ])
 
   const sdk: SdkModule = {
@@ -286,8 +291,9 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
   }
 
   const toml: TomlModule = { parse: tomlMod.parse }
+  const markdown: MarkdownModule = { lexer: markedMod.lexer, Tokenizer: markedMod.Tokenizer }
 
-  return { dir, sdk, extApps, ws, acp, jsonrpc, toml }
+  return { dir, sdk, extApps, ws, acp, jsonrpc, toml, markdown }
 }
 
 /** Ensures Brigade's pinned runtime packages are present and returns the loaded modules. */

@@ -2,6 +2,7 @@
 // structural types (./mcp-types.ts), and BrigadeTransport / SDK Server integration.
 
 import { appLibrary, RESOURCE_MIME_TYPE } from '../panel/app-library.ts';
+import { MARKDOWN_BUNDLE, markdownLibrary } from '../panel/markdown-library.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -57,6 +58,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
     '@modelcontextprotocol/ext-apps',
     '@modelcontextprotocol/sdk',
     '@peculiar/x509',
+    'marked',
     'qrcode-generator',
     'reflect-metadata',
     'smol-toml',
@@ -112,6 +114,8 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
     ['reflect-metadata', 'Reflect.js'],
     ['@peculiar', 'x509', 'build', 'index.js'],
     ['smol-toml', 'dist', 'index.js'],
+    ['marked', 'lib', 'marked.esm.js'],
+    ['marked', 'lib', 'marked.umd.js'],
   ];
   const fakeCi = async (folder) => {
     ciCalls++;
@@ -187,6 +191,9 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   assert.deepEqual(JSON.parse(JSON.stringify(deps.toml.parse("[projects.'C:\\\\a b']\ntrust_level = \"trusted\"\n"))), { projects: { 'C:\\\\a b': { trust_level: 'trusted' } } });
   assert.throws(() => deps.toml.parse('[a]\n[a]\n'));
 
+  // marked: its lexer and tokenizer, whose tokens ../message-markdown.mjs reads.
+  assert.deepEqual([Object.keys(deps.markdown), deps.markdown.lexer('# a')[0].type], [['lexer', 'Tokenizer'], 'heading']);
+
   // @modelcontextprotocol/sdk
   assert.equal(typeof deps.sdk.Server, 'function');
   assert.equal(typeof deps.sdk.McpError, 'function');
@@ -209,6 +216,12 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
     mkdirSync(join(dir, 'node_modules', ...BUNDLE, '..'), { recursive: true });
     writeFileSync(join(dir, 'node_modules', ...BUNDLE), text);
     assert.throws(() => appLibrary(dir), /ext-apps browser build[^\n]*\nNEXT: /, name);
+  }
+  for (const [name, text] of [['no-exports', 'var a=1;'], ['script-end', 'module.exports={a:"</script>"};'], ['hole', 'module.exports={a:"{{style}}"};']]) {
+    const dir = join(work, `markdown-${name}`);
+    mkdirSync(join(dir, 'node_modules', ...MARKDOWN_BUNDLE, '..'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', ...MARKDOWN_BUNDLE), text);
+    assert.throws(() => markdownLibrary(dir), /marked browser build[^\n]*\nNEXT: /, name);
   }
   assert.match(appLibrary(deps.dir), /^const McpApps = \(\(\) => \{\n'use strict';\n[\s\S]*\nreturn \{ App: [\w$]+, PostMessageTransport: [\w$]+ \};\n\}\)\(\);\n$/);
   assert.equal(extApps.RESOURCE_URI_META_KEY, 'ui/resourceUri');

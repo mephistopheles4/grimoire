@@ -14,6 +14,8 @@ import { HOST_MARK, panelPage } from '../panel/assemble.ts'
 import { chatLink } from '../dispatch.ts'
 import { appLink } from '../roster.ts'
 import { drawnTitle } from '../view.ts'
+import { addressesIn, readMessage } from '../message-markdown.mjs'
+import type { Markdown } from '../message-markdown.mjs'
 import type { Kept } from '../messages.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
@@ -150,9 +152,9 @@ export type Asker = {
   isBrowser?: true
 }
 
-type Parts = { folder: string; depsDir: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
 
-export function openPanel({ folder, depsDir, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -164,7 +166,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
   const askedInApp = new WeakMap<Caller, Asked>()
   /** What each page in a browser was shown. One page's loading allows nothing from another. */
   const askedInBrowser = new WeakMap<object, Asked>()
-  /** The links in the newest snapshot of the page in the Browser pane, by lead. It opens no other (`openLink`). */
+  /** The links in the newest snapshot of the page in the Browser pane, by lead (`openLink`). */
   const linksInPane = new WeakMap<object, Map<string, string[]>>()
 
   function read(who: Caller, uri: unknown): object[] | undefined {
@@ -325,20 +327,22 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
 
   // --- who asks, for a page in a browser (brigade-panel C31) ---
 
+  function browserAsker(lead: string, asked: Asked): Asker | undefined {
+    const who = leads.callerOf(lead)
+    const seat = who ? undefined : seats.of(lead)
+    // A page in a browser allows as the pane does, by the owner's word (GRIM-369; brigade-panel C24).
+    return who
+      ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
+      : // Its calls name no conversation, so its members have the connection alone as their lead.
+        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
+  }
+
   async function callOfBrowser(tool: string, args: Args, page: object): Promise<PanelAnswer> {
     const asked = askedInBrowser.get(page) ?? new Map()
     askedInBrowser.set(page, asked)
     const lead = args.lead as string
     // Looked up at each call, and at each look of a held one, so a lead that has gone is refused at once.
-    const askerNow = (): Asker | undefined => {
-      const who = leads.callerOf(lead)
-      const seat = who ? undefined : seats.of(lead)
-      // A page in a browser allows as the pane does, by the owner's word (GRIM-369; brigade-panel C24).
-      return who
-        ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
-        : // Its calls name no conversation, so its members have the connection alone as their lead.
-          seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
-    }
+    const askerNow = () => browserAsker(lead, asked)
     if (tool === 'panel_snapshot') {
       return holds.ask('browser', page, args, new AbortController().signal, () => {
         const asker = askerNow()
@@ -377,15 +381,24 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
   }
 
+  /** The same address in the message that the page says it stands in, by the reader the page draws it with (GRIM-569). One message is read at a press, so no other can hold it up. */
+  function linkInMessage({ lead, url, member, n }: Args): string | undefined {
+    const asker = browserAsker(lead as string, new Map())
+    if (!asker?.sources.members.of(asker.who.connection, asker.lead).some(({ id }) => id === member)) return undefined
+    const message = members.messages(member as string).messages.find(one => one.n === n)
+    return addressesIn((message && readMessage(markdown, message.text, Date.now)) ?? []).find(one => one === url)
+  }
+
   /**
    * A press on a link of the page in the pane, which opens no tab itself: the default browser opens this service's own copy
-   * of that link, if the page's newest snapshot of the lead has it (docs/security/brigade.md, "The Brigade panel in a browser").
+   * of that link, if the page's newest snapshot of the lead has it, or the message that it names, of one of that lead's own members
+   * (docs/security/brigade.md, "The Brigade panel in a browser").
    */
   async function openLink(args: Args, page: object): Promise<PanelAnswer> {
-    if (Object.keys(args).some(input => !['lead', 'url'].includes(input))) return { refused: PANEL_REFUSALS.input }
+    if (Object.keys(args).some(input => !['lead', 'url', 'member', 'n'].includes(input))) return { refused: PANEL_REFUSALS.input }
     if (!web.isInPane(page) || !opener.canOpen()) return { refused: PANEL_REFUSALS.notInPane }
     if (!liveLeads().some(({ lead }) => lead === args.lead)) return { refused: PANEL_REFUSALS.lead }
-    const link = linksInPane.get(page)?.get(args.lead as string)?.find(one => one === args.url)
+    const link = args.member === undefined ? linksInPane.get(page)?.get(args.lead as string)?.find(one => one === args.url) : linkInMessage(args)
     return link === undefined ? { refused: PANEL_REFUSALS.notShown } : opened(link, 'page link', PANEL_REFUSALS.unopenedInBrowser)
   }
 

@@ -33,7 +33,7 @@
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history', 'leftovers']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
-    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(),
+    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(), bodies: new Map(),
     // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
     // They live in this page's memory alone: no lead tool reads them.
     chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
@@ -57,6 +57,8 @@
 
   let now = Date.now();
   let wakeAt = Infinity;
+  /** When one drawing stops reading messages, so that a chat of slow ones cannot hold up a press for long. */
+  let readBy = 0;
   let alarm;
   /** Whether `time` is still to come. If so, the page is drawn again then. */
   const isAhead = time => {
@@ -730,23 +732,25 @@
   const facts = (...kids) => h('p', { class: 'facts small soft' }, kids.filter(Boolean).map(kid => (kid.tag ? kid : h('span', { class: 'any' }, kid))));
   const damaged = text => h('div', { key: 'damaged', class: 'notice bad' }, icon('warning'), h('p', { class: 'any' }, text));
 
-  /** Asks the service to open a link in the default browser, which Claude Desktop's Browser pane does not (B6). */
-  const openFromPane = async url => (await host.call('panel_open_link', { lead, url })).data !== undefined;
+  /** Asks the service to open a link in the default browser, which Claude Desktop's Browser pane does not (B6). `where` names the message it stands in. */
+  const openFromPane = async (url, where) => (await host.call('panel_open_link', { lead, url, ...where })).data !== undefined;
 
   /** A link when its address may be opened, else plain text. An app or the service opens it, never the page itself, but in the default browser. */
-  const link = (place, url, look, ...kids) => {
+  const linkIn = where => (place, url, look, ...kids) => {
     if (!host.isLink(url)) return h('span', { class: look }, kids);
     const openUrl = host.open ?? (snap?.inPane === true ? openFromPane : undefined);
-    if (!openUrl) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
+    const title = where && url; // A message's words can say less than its address carries (M3).
+    if (!openUrl) return h('a', { class: look, href: url, title, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
     const open = async event => {
       event.preventDefault();
       const of = ui;
-      if ((await openUrl(url)) || of !== ui) return;
+      if ((await openUrl(url, where)) || of !== ui) return;
       note(place, url, { stays: true }); // E6
       render();
     };
-    return h('a', { class: look, href: url, onclick: open, onauxclick: event => event.preventDefault() }, kids);
+    return h('a', { class: look, href: url, title, onclick: open, onauxclick: event => event.preventDefault() }, kids);
   };
+  const link = linkIn();
 
   const pad = number => String(number).padStart(2, '0');
   const clock = time => `${pad(new Date(time).getHours())}:${pad(new Date(time).getMinutes())}`;
@@ -1202,16 +1206,46 @@
     });
   }
 
+  /** A message's text as its Markdown says (M3). One that cannot be read is drawn as it was typed. It is read once, as the page draws at each key in the box. */
+  function body(member, n, text) {
+    const id = `${member} ${n}`;
+    const known = ui.bodies.get(id);
+    if (known?.text === text) return known.node;
+    const asTyped = () => h('div', { class: 'written any' }, h('p', {}, text));
+    if (Date.now() > readBy) {
+      isAhead(now + 1000); // The next drawing reads on.
+      return asTyped();
+    }
+    const parts = messageMarkdown.readMessage(Markdown, text, Date.now);
+    const linked = linkIn({ member, n });
+    const sideways = (name, ...kids) => h('div', { class: 'wide', tabindex: '0', role: 'region', 'aria-label': name }, kids);
+    const drawn = part => {
+      if (typeof part === 'string') return part;
+      const { is, kids } = part;
+      const inner = kids.map(drawn);
+      if (is === 'link') return h('span', { class: 'linked' }, linked(`chat ${member}`, part.url, undefined, ...inner), part.site && ' ', part.site && h('span', { class: 'site small soft' }, part.site));
+      if (is === 'heading') return h(`h${Math.min(part.depth + 3, 6)}`, {}, inner);
+      if (is === 'block') return sideways('Code', h('pre', {}, h('code', {}, inner)));
+      if (is === 'table') return sideways('Table', h('table', {}, h('tbody', {}, inner)));
+      if (is === 'row') return h('tr', {}, kids.map(cell => h(part.isHead ? 'th' : 'td', part.isHead ? { scope: 'col' } : {}, cell.kids.map(drawn))));
+      if (is === 'list') return h(part.start === undefined ? 'ul' : 'ol', part.start === undefined ? {} : { start: part.start }, inner);
+      return h({ item: 'li', quote: 'blockquote', rule: 'hr' }[is] ?? is, {}, inner);
+    };
+    const node = parts ? h('div', { class: 'written any' }, parts.map(drawn)) : asTyped();
+    ui.bodies.set(id, { text, node });
+    return node;
+  }
+
   /** One message: the member's in plain type at the left, the owner's on a fill at the right with where it went under it (M3, M4). */
-  function message({ n, at, text, from, delivery, leadSaw, noLead }, name) {
+  function message({ n, at, text, from, delivery, leadSaw, noLead }, name, member) {
     if (from !== 'owner') {
       return h('li', { key: n, class: 'theirs' },
         h('p', { class: 'by' }, h('span', { class: 'strong any' }, name), h('span', { class: 'small soft' }, when(at))),
-        h('p', { class: 'written any' }, text));
+        body(member, n, text));
     }
     const lead = leadSaw === true ? [' · ', h('span', { class: 'saw' }, icon('eye'), 'lead saw it')] : noLead === true ? ' · lead has not seen it' : '';
     return h('li', { key: n, class: 'mine' },
-      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), h('p', { class: 'written any' }, text)),
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(member, n, text)),
       h('p', { class: 'small soft' }, when(at), DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead));
   }
 
@@ -1219,6 +1253,7 @@
   function chat(one) {
     const { title, member } = one;
     reading.push(member);
+    readBy = Date.now() + 100;
     const place = `chat ${member.id}`;
     const { messages = [], isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
     const visible = messages.flatMap(entry => {
@@ -1228,7 +1263,7 @@
     const newest = visible.at(-1)?.n;
     if (newest !== undefined && !(ui.drawnUpTo.get(member.id) >= newest)) ui.drawnUpTo.set(member.id, newest);
     const firstNew = ui.chatFrom === undefined ? -1 : visible.findIndex(({ n }) => n > ui.chatFrom);
-    const rows = visible.map(entry => message(entry, title));
+    const rows = visible.map(entry => message(entry, title, member.id));
     if (firstNew >= 0) rows.splice(firstNew, 0, h('li', { key: 'new', class: 'new-rule small' }, h('span', {}, `${visible.length - firstNew} new`)));
     const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
 
