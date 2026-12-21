@@ -94,12 +94,13 @@ export const pressId = (v: unknown): string | undefined => {
 
 /** A press as the service hands it on, or undefined for one that this mod does not know. What it holds beside that is left. */
 export function checkPress(v: unknown): Press | undefined {
-  const { act, level, goal, state, entries, digest, todo, isTicked } = (v ?? {}) as Record<string, unknown>
+  const { act, level, goal, state, entries, digest, todo, isTicked, line } = (v ?? {}) as Record<string, unknown>
   const isOne =
     (act === 'level' && [1, 2, 3].includes(level as number) && (goal === undefined || typeof goal === 'string')) ||
     (act === 'mark' && ['read', 'flagged', 'unflagged'].includes(state as string) && Array.isArray(entries) && entries.length > 0 && entries.every(isEntry)) ||
     (act === 'mark_all' && typeof digest === 'string') ||
-    (act === 'tick' && typeof todo === 'string' && typeof isTicked === 'boolean')
+    (act === 'tick' && typeof todo === 'string' && typeof isTicked === 'boolean') ||
+    (act === 'say' && typeof line === 'string' && /\S/.test(line) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(line))
   return isOne ? (v as Press) : undefined
 }
 

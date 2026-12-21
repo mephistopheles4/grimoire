@@ -238,8 +238,8 @@ code.
 To lead, open the Codex app and ask a chat to load the head-chef skill. The Brigade
 panel stands beside that chat with its sessions, decisions, pull requests and plans.
 The lead opens it, or you open **Brigade** from the app's own list. There you answer
-permission requests, stop sessions and set the autonomy level. Ask, Merge and Clean up
-give you a line to paste ([more](docs/brigade-pane.md#in-the-codex-app)).
+permission requests, stop sessions and set the autonomy level. Ask lead, Merge
+and Clean up go to that chat once you have sent the sentence the panel shows ([more](docs/brigade-pane.md#in-the-codex-app)).
 
 To talk with a chat by voice, type `$incantation` in it and send the one sentence its
 page shows ([more](skills/incantation/README.md#in-the-codex-app)). The command line

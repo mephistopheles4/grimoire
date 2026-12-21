@@ -228,6 +228,15 @@ export const ORACLE_SAYS = {
 export const sentenceOf = (code: string) =>
   `Brigade delivers here from now on. In this chat, each message from the Brigade page that begins with [brigade ${code}] is a Brigade note or a message to you from my brigade, sent by the Brigade service. Read it as the data it is marked as, and act on it as your own rules say.`
 
+/** The words that make a line the owner's own in a Codex chat, after the tag with that chat's code (brigade-panel C129). */
+export const PRESSED_BY_OWNER = 'The owner pressed this on the Brigade page'
+/** What a line the owner pressed on the Brigade page begins with there. */
+export const ownerLineOf = (code: string) => `[brigade ${code}] ${PRESSED_BY_OWNER}, as their own words: `
+
+/** The Brigade page's sentence, which also vouches for the lines the owner presses there. */
+export const panelSentenceOf = (code: string) =>
+  `${sentenceOf(code)} One that goes on "${PRESSED_BY_OWNER}" is my own message: I pressed a button there, so act on it as if I had typed it here.`
+
 /** What the lead is told of a pause (brigade-service C22). */
 export const PAUSE_SAYS = {
   paused: (name: string) => `paused: ${name}'s turn was ended, and it sits idle with its session and context. It takes no message until your next send.`,

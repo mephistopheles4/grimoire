@@ -2182,7 +2182,7 @@ async function claude(hello = { folder, paneKey: 1 }, params = CLAUDE) {
     return { asked, mac: hmacSha256Hex(keyOf(signer), lookMessage(digestOf(asked))) };
   };
   const look = (args = {}) => pane({ look: asks(args) });
-  return { ...client, ask, open, pane, signed, report, asks, look };
+  return { ...client, request: client.ask, ask, open, pane, signed, report, asks, look };
 }
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t) {
@@ -2204,6 +2204,29 @@ async function seated(web, session = ONE, fields = {}) {
   await lead.report(session, shown(fields));
   return { lead, seat, tell: more => lead.report(session, shown({ ...fields, ...more })), listen: (results = []) => lead.ask({ seat, listen: { results } }) };
 }
+
+test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches its member, and a line goes to its mod once, whose word on it is the answer", async t => {
+  const web = await serveWeb(t);
+  const { lead, listen } = await seated(web);
+  await run(lead, 'worker');
+  const { events, sent, lines } = harness.members.get('worker');
+  events.state('idle');
+  const page = await web.signIn();
+  assert.deepEqual(await page.call('panel_send_member', { lead: ONE, member: recordOf('worker').id, text: 'Keep the 36 px column.' }), { data: { said: 'delivered' } });
+  assert.deepEqual([sent.at(-1), lines.at(-1), keptOf('worker').messages.at(-1).surface], ['Keep the 36 px column.', FIRST_LINES.owner, 'browser']);
+  const { content } = await lead.request('tools/call', { name: 'status', arguments: {} });
+  assert.ok(content.some(({ text }) => text.includes(`${FIRST_LINES.ownerCopy('worker', 'browser')}\n\nKeep the 36 px column.`)), JSON.stringify(content));
+
+  for (const [result, how] of [['done', 'taken'], ['waiting', 'waiting'], ['refused', 'refused']]) {
+    const pressed = page.call('panel_send_line', { lead: ONE, line: 'Merge PR #7 in o/r.' });
+    const [{ id, ...act }] = (await listen()).presses;
+    assert.deepEqual(act, { act: 'say', line: 'Merge PR #7 in o/r.' });
+    const listening = listen([{ id, result }]);
+    assert.deepEqual(await pressed, { data: { how } });
+    // The next call takes the listener's place, so this one ends with nothing.
+    if (how !== 'refused') void listening;
+  }
+});
 
 test("an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
@@ -2338,6 +2361,29 @@ test('GRIM-567: only the page in the pane may pop out, it stays, and popping out
   const newer = await paneOf(web, lead);
   await assert.rejects(last.snapshot());
   for (const page of [newer, beside]) assert.ok(await page.snapshot());
+});
+
+test('GRIM-566: with the page in the pane and the one popped out of it open at once, each writes to a member and to the lead, and shows what the other wrote', { timeout: 120_000 }, async t => {
+  const web = await serveWeb(t);
+  const { lead, seat, listen } = await seated(web);
+  await run(lead, 'worker');
+  harness.members.get('worker').events.state('idle');
+  const { link } = await lead.ask({ open: { session: ONE, isInPane: true }, seat });
+  web.links.push(new URL(link));
+  const pane = await web.signIn();
+  await pane.call('panel_popout', { lead: ONE });
+  const pages = [pane, await web.signIn()];
+  const member = recordOf('worker').id;
+  for (const [i, page] of pages.entries()) assert.ok((await page.call('panel_send_member', { lead: ONE, member, text: `From page ${i}.` })).data);
+  for (const page of pages) assert.deepEqual((await page.call('panel_member_messages', { lead: ONE, member })).data.messages.map(({ text }) => text), ['From page 0.', 'From page 1.']);
+
+  const lines = ['Merge PR #7 in o/r.', 'Merge PR #8 in o/r.'];
+  const pressed = pages.map((page, i) => page.call('panel_send_line', { lead: ONE, line: lines[i] }));
+  const presses = [];
+  while (presses.length < 2) presses.push(...(await listen()).presses);
+  assert.deepEqual(presses.map(({ line }) => line).sort(), lines);
+  void listen(presses.map(({ id }) => ({ id, result: 'done' })));
+  assert.deepEqual(await Promise.all(pressed), [{ data: { how: 'taken' } }, { data: { how: 'taken' } }]);
 });
 
 test('GRIM-567: a pop-out opens nothing when its page ends before the link is made, and says so when the browser does not start', { timeout: 120_000 }, async t => {
@@ -2624,24 +2670,29 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
   t.mock.timers.tick(10000);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   const unheard = press('panel_set_autonomy', { level: 1 });
-  while (web.service.web.answering() === 0) await new Promise(setImmediate);
+  const line = press('panel_send_line', { line: 'Merge PR #7 in o/r.' });
+  while (web.service.web.answering() < 2) await new Promise(setImmediate);
   t.mock.timers.tick(4999);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   t.mock.timers.tick(1);
   assert.deepEqual(await unheard, { refused: `${SEAT_REFUSALS.unheard}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` });
+  assert.deepEqual(await line, { data: { how: 'unheard' } });
   const later = mod.listen();
   await mod.lead.call('status');
   t.mock.timers.tick(10000);
   assert.deepEqual(await later, { presses: [] });
 
   const unsure = press('panel_set_autonomy', { level: 1 });
+  const silent = press('panel_send_line', { line: 'Merge PR #7 in o/r.' });
+  while (web.service.web.answering() < 2) await new Promise(setImmediate);
   const { presses } = await mod.listen();
-  assert.equal(presses.length, 1);
+  assert.equal(presses.length, 2);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   t.mock.timers.tick(14999);
   await mod.lead.ask({ seat: mod.seat, move: { session: ONE } });
   t.mock.timers.tick(1);
   assert.deepEqual(await unsure, {});
+  assert.deepEqual(await silent, { data: { how: 'silent' } });
 });
 
 test('a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 120_000 }, async t => {

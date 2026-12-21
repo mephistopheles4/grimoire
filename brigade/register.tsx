@@ -325,7 +325,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  leadPost, leadRelayStart, WAKE_HEAD, wakeLine,
+  leadPost, leadRelayStart, serial, WAKE_HEAD, wakeLine,
 // @ts-ignore TS5097: Node needs the extension.
 } from './lead-relay.ts'
 import {
@@ -1941,9 +1941,23 @@ async function linearSlugNow($: EngineInterface): Promise<string | undefined> {
   }
 }
 
-// A card's quick action on Desktop (issue 223): the button puts one checked line
-// in the lead's prompt box and sends nothing. The owner reads it and presses
-// Enter, so the yes stays the owner's own submission. The card is found again
+const SAY_MS = 5000
+/** Puts a line the owner pressed for the session `id` into its chat as their own words, also while a turn runs. The engine
+ *  answers when the line is in, which is after the tool call that runs, so past SAY_MS it is `waiting`: it still goes in. */
+async function sayAsOwner($: EngineInterface, id: string, text: string): Promise<boolean | 'waiting'> {
+  // `wait: false` enters the turn that runs. An engine from before it waits for idle.
+  const prompt = { text, asUser: true as const, wait: false }
+  // A clear or a resume can come before its turn does: what was pressed was meant for the session before.
+  const said = serial(async () => ((await $.session.id()) === id ? $.prompt.submit(prompt) : { drop: 'another session' })).then(
+    answer => (answer as { drop?: unknown } | undefined)?.drop === undefined,
+    () => false,
+  )
+  return Promise.race([said, $.clock.sleep(SAY_MS).then(() => 'waiting' as const)])
+}
+
+// A card's quick action on Desktop (issue 223). Ask lead sends its line at once, as
+// it only asks. Merge and Clean up put one checked line in the lead's prompt box and
+// send nothing: the owner reads it and presses Enter. The card is found again
 // and its line worked out again (`quickPress`); the box must read blank; the
 // line goes in after a space, appended, so a keystroke that landed since the
 // read keeps its place. The draft read and the fill's answer are tested for one
@@ -1955,8 +1969,10 @@ const quickOf = (moves: Moves) => (c: unknown) => {
   return quickActionOf(c, first, isMerge ? cardPrs(c).flatMap((p, k) => (p.repo === undefined ? (first(p, k)?.repo ?? []) : []))[0] : undefined, moves)
 }
 async function pressQuick($: EngineInterface, surface: unknown, cards: readonly Card[], place: number, slugged: string | undefined, action: string | undefined, digest: string | undefined) {
+  const id = await $.session.id()
   await pressInto({
     surface,
+    ...(action === 'ask' ? { send: async (line: string) => sayAsOwner($, id, line) } : {}),
     line: async () => quickPress(cards, place, slugged ?? '', action ?? '', digest, quickOf(await movesOf($))),
     read: async () => $.prompt.read(),
     fill: async given => $.prompt.fill(given),
@@ -3870,12 +3886,15 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
       browserSeat = undefined
       return
     }
+    // The session these were pressed for: a clear can come before they are done.
+    const { sid } = seat
     const next: PressResult[] = []
     for (const press of answer.presses) {
       const id = pressId(press)
       if (id === undefined || seat.applied.has(id)) continue
       seat.applied.add(id)
-      next.push({ id, result: await applyPress($, checkPress(press)).catch(() => 'unwritten' as const) })
+      const result = await applyPress($, sid, checkPress(press)).catch(() => 'unwritten' as const)
+      next.push({ id, result })
     }
     // The page has the state that a press left before it has the press's end.
     if (next.length > 0) await reportLead($)
@@ -3888,8 +3907,12 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
 
 // What one press does: the whole list, each by the path of the same press in the pane. A goal goes
 // the way of the mode command's, with the press's own entry in the log.
-async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result']> {
+async function applyPress($: EngineInterface, sid: string, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
+  if (press.act === 'say') {
+    const isIn = await sayAsOwner($, sid, press.line)
+    return isIn === 'waiting' ? 'waiting' : isIn ? 'done' : 'refused'
+  }
   if (press.act === 'level') {
     const { level, goal } = press
     if (goal === undefined) {
@@ -5601,6 +5624,7 @@ export const register: Register = on => {
               onSubmit={noop}
             />
           )}
+          {opened !== undefined && !member.isLive && <Text dimColor>{`${oneLine(member.name, 40)} has ended, so it takes no message.`}</Text>}
           {/* The panel in a browser is there on Windows, macOS and Linux (ADR 0021). */}
           {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
         </Box>
@@ -5779,7 +5803,7 @@ export const register: Register = on => {
           </Box>
         </Box>
       )
-      // The card's quick action (Ask, Merge, Clean up) is a menu item, so no action button sits
+      // The card's quick action (Ask lead, Merge, Clean up) is a menu item, so no action button sits
       // beside the `⋯` (issue 598); its key and press are as they were.
       const quickItem = () => {
         if (quick === undefined) return null

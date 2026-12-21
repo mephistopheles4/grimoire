@@ -140,12 +140,12 @@ test('claim 16: on a page that did not start voice nothing is asked for and noth
   assert.deepEqual(app.messages, []);
 });
 
-test('claim 16: in Codex the voice page sends and the Brigade page never does', async () => {
+test('claim 16: in Codex the voice page sends and the Brigade page does not before its sentence', async () => {
   const voice = await started({ app: 'codex' });
   await voice.server.give({ state: 'on', line: LINE });
   assert.deepEqual(voice.app.messages, [LINE.text]);
 
-  const card = { title: 'tide-tables', work: 'x', word: 'idle', group: 'working', since: 0, quickAction: { action: 'ask', label: 'Ask', line: 'What do you need?', quickDigest: 'q1' } };
+  const card = { title: 'tide-tables', work: 'x', word: 'idle', group: 'working', since: 0, quickAction: { action: 'ask', label: 'Ask lead', line: 'What do you need?', quickDigest: 'q1' } };
   const snapshot = {
     fallbackMode: false, activeLead: CHAT, linearSlug: null, header: { schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors: {} },
     cards: [card], todos: [], requests: [], ownerList: [], usage: [], pullRequests: { open: [], draft: [], merged: [], closed: [] },
@@ -157,7 +157,7 @@ test('claim 16: in Codex the voice page sends and the Brigade page never does', 
   const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
   const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
   await brigade.press('tide-tables');
-  await brigade.press('Ask');
+  await brigade.press('Ask lead');
   assert.equal(brigade.find('Send it'), undefined);
   assert.match(brigade.seen(), /What do you need\?/);
   await brigade.press('level-1');

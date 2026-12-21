@@ -22,7 +22,7 @@ export type SeatLead = {
   who: Caller
   sources: Report['sources']
   /** Undefined when nobody can tell whether the press did anything. */
-  press(act: PressAct): Promise<Checked<true> | undefined>
+  press(act: PressAct): Promise<Checked<true | 'waiting'> | undefined>
 }
 
 export type Seats = {
@@ -65,15 +65,15 @@ type Seat = {
 }
 
 const object = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as Args
-const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
+const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'waiting', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
 
 /** Why a press changed nothing, as the panel says it of any lead. */
-function wordsFor({ act }: PressAct, result: Came): string {
+function wordsFor({ act }: PressAct, result: Exclude<Came, 'done' | 'waiting'>): string {
   if (result === 'unheard') return SEAT_REFUSALS.unheard
   if (result === 'unwritten') return LEAD_REFUSALS.unwritten
   if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
-  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
+  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused }[act]
 }
 
 /** Why a call is none of a mod's. Any client can call `status` with any input. This takes none of an app's chat, which has no mod, nor a member's, which is no lead. */
@@ -221,13 +221,13 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     return {}
   }
 
-  function press(seat: Seat, act: PressAct): Promise<Checked<true> | undefined> {
+  function press(seat: Seat, act: PressAct): Promise<Checked<true | 'waiting'> | undefined> {
     const id = randomBytes(16).toString('hex')
     return new Promise(resolve => {
       const settle = (result?: Came) => {
         clearTimeout(waiting.timer)
         seat.presses.delete(id)
-        resolve(result === undefined ? undefined : result === 'done' ? { value: true } : { error: wordsFor(act, result) })
+        resolve(result === undefined ? undefined : result === 'done' ? { value: true } : result === 'waiting' ? { value: 'waiting' } : { error: wordsFor(act, result) })
       }
       // One that nobody fetched is withdrawn, so it is never applied later.
       const waiting: Waiting = { press: { ...act, id }, isFetched: false, settle, timer: setTimeout(settle, FETCH_MS, 'unheard') }

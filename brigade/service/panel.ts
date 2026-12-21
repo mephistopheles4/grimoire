@@ -19,6 +19,8 @@ import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { openHolds } from './holds.ts'
+import { openOwnerLines } from './owner-lines.ts'
+import type { LineOutcome } from './owner-lines.ts'
 import type { HeldFor } from './holds.ts'
 import { metaOfChat } from './hosts.ts'
 import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
@@ -41,7 +43,7 @@ import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANE_KEY_REFUSALS, PANEL_REFUSALS, POLICY_SAYS, refusalText, REFUSALS, sentenceOf, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
@@ -84,7 +86,7 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -94,6 +96,9 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
   tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_send_member' || (tool === 'panel_answer_request' && args.decision === 'allow')
+
+/** One line for the lead's chat: the longest quick action's fits with room to spare. */
+const isLine = (v: unknown): v is string => typeof v === 'string' && v.length <= 500 && /\S/.test(v) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v)
 
 /** For how long a mic that is not there counts as there: its listener writes its file anew. */
 const MIC_GAP_MS = 1000
@@ -141,6 +146,8 @@ export type Asker = {
   isPane?: true
   /** The chat's model presses, as the lead: what it does is the lead's, not the owner's. */
   isModel?: boolean
+  /** The page that asks is in a browser, and not in the app. */
+  isBrowser?: true
 }
 
 type Parts = { folder: string; depsDir: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
@@ -150,6 +157,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
   let page: string | undefined
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
+  const ownerLines = openOwnerLines()
   const snapshots = openSnapshots(files.error)
   const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
   /** What the pages of one connection were shown. */
@@ -164,28 +172,41 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, who.host ?? ''), _meta: lookFor(who) }]
   }
 
-  /** What a Codex chat is told to vouch for: the lines that begin with this service's tag and code (brigade-panel C42 to C45). */
-  const code = randomMark(6)
+  /**
+   * What a Codex chat is told to vouch for: the lines that begin with this service's tag and the chat's own code
+   * (brigade-panel C42 to C45). One chat's code counts in no other, as a line under it can speak as the owner (C129).
+   */
+  const codes = new Map<string, string>()
+  function codeOf(lead: string): string {
+    const code = codes.get(lead) ?? randomMark(6)
+    codes.set(lead, code)
+    return code
+  }
   /** The tag each line the page takes into the chat begins with. In Codex it carries the code the owner's sentence names. */
-  const tagOf = (who: Caller) => (who.host === 'codex' ? `[brigade ${code}]` : '[brigade]')
+  const tagOf = (who: Caller, lead: string) => (who.host === 'codex' ? `[brigade ${codeOf(lead)}]` : '[brigade]')
 
   /**
-   * The page's wait for the next line of its lead's queue (brigade-panel C44): an entry of the lead's inbox when
-   * one may go, else the next wake note, cut short when a message comes to the inbox.
+   * The page's wait for the next line of its lead's queue (brigade-panel C44): a line the owner pressed in a browser
+   * first (C129), then an entry of the lead's inbox when one may go, else the next wake note, cut short when either comes.
    */
   async function nextForChat(who: Caller, lead: string, signal: AbortSignal): Promise<{ wake?: Wake }> {
     const entry = (): { wake: Wake } | undefined => {
+      const line = ownerLines.next(lead)
+      if (line) {
+        wakes?.waking(lead)
+        return { wake: { id: line.id, text: `${who.host === 'codex' ? ownerLineOf(codeOf(lead)) : ''}${line.text}` } }
+      }
       const [first] = members.deliverable(who, lead, 1)
       // A line that wakes the lead lets the routine wake notes held for it go next (routine.ts; GRIM-425).
       if (first && first.routine === undefined) wakes?.waking(lead)
-      return first && { wake: { id: `m${first.n}`, text: `${tagOf(who)} ${first.text}` } }
+      return first && { wake: { id: `m${first.n}`, text: `${tagOf(who, lead)} ${first.text}` } }
     }
     const now = entry()
     if (now) return now
     const cut = new AbortController()
     const onAbort = () => cut.abort()
     signal.addEventListener('abort', onAbort, { once: true })
-    const stop = members.onQueue(who, lead, () => cut.abort())
+    const stops = [members.onQueue(who, lead, () => cut.abort()), ownerLines.onLine(lead, () => cut.abort())]
     try {
       const got = wakes
         ? await wakes.next(who.connection, lead, cut.signal)
@@ -193,9 +214,9 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
             const timer = setTimeout(() => resolve({}), NEXT_MS)
             cut.signal.addEventListener('abort', () => (clearTimeout(timer), resolve({})), { once: true })
           })
-      if (got.wake) return { wake: { ...got.wake, text: got.wake.text.replace(/^\[brigade\] /, `${tagOf(who)} `) } }
+      if (got.wake) return { wake: { ...got.wake, text: got.wake.text.replace(/^\[brigade\] /, `${tagOf(who, lead)} `) } }
     } finally {
-      stop()
+      for (const stop of stops) stop()
       signal.removeEventListener('abort', onAbort)
     }
     return entry() ?? {}
@@ -273,9 +294,10 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       if (typeof args.id !== 'string' || args.id === '' || !['taken', 'refused', 'silent', 'deferred'].includes(args.how as string)) {
         return { refused: PANEL_REFUSALS.input }
       }
-      // An entry of the lead's inbox has its number after `m`; any other id is a wake note's (brigade-service C54).
+      // An entry of the lead's inbox has its number after `m`, and the owner's own line after `o`; any other id is a wake note's (brigade-service C54).
       const entry = /^m([1-9][0-9]{0,8})$/.exec(args.id)
       if (entry) members.delivered(who, from.lead, Number(entry[1]), args.how as WakeOutcome)
+      else if (/^o\d+$/.test(args.id)) ownerLines.sent(from.lead, args.id, args.how as WakeOutcome)
       else wakes?.sent(who.connection, from.lead, args.id, args.how as WakeOutcome)
       return done({})
     }
@@ -287,7 +309,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
         if (there && lead !== undefined && !there.some(one => one.lead === lead)) return { refused: PANEL_REFUSALS.lead }
         return snapshot(asker, args, {
           fallbackMode,
-          ...(there ? { leads: there } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: sentenceOf(code) }),
+          ...(there || from.lead === undefined ? { leads: there ?? [] } : who.host === 'antigravity' ? { canWake: true, ...(web.canOpen() ? { canOpenBrowser: true } : {}) } : { canWake: true, sentence: panelSentenceOf(codeOf(from.lead)), linePrefix: ownerLineOf(codeOf(from.lead)) }),
           ...(args.includeMic === true ? { mic: shownMic() } : {}),
         })
       })
@@ -313,9 +335,9 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       const seat = who ? undefined : seats.of(lead)
       // A page in a browser allows as the pane does, by the owner's word (GRIM-369; brigade-panel C24).
       return who
-        ? { lead, who, meta: metaFor(who, lead), asked, sources }
+        ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
         : // Its calls name no conversation, so its members have the connection alone as their lead.
-          seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press }
+          seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
     }
     if (tool === 'panel_snapshot') {
       return holds.ask('browser', page, args, new AbortController().signal, () => {
@@ -367,6 +389,23 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     return link === undefined ? { refused: PANEL_REFUSALS.notShown } : opened(link, 'page link', PANEL_REFUSALS.unopenedInBrowser)
   }
 
+  /**
+   * A press that is for the lead: its line goes into the lead's own chat as the owner's words (brigade-panel C129). No
+   * app is offered this as a tool, so no model can call it.
+   */
+  async function sendLine(args: Args): Promise<PanelAnswer> {
+    const { lead, line, ...more } = args
+    if (Object.keys(more).length > 0 || !isLine(line)) return { refused: PANEL_REFUSALS.input }
+    if (typeof lead !== 'string') return { refused: PANEL_REFUSALS.lead }
+    const tell = (how: LineOutcome | 'waiting') => done({ how })
+    if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, line))
+    const seat = seats.of(lead)
+    if (!seat) return { refused: PANEL_REFUSALS.lead }
+    const came = await seat.press({ act: 'say', line })
+    if (!came) return tell('silent')
+    return tell('value' in came ? (came.value === 'waiting' ? 'waiting' : 'taken') : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
+  }
+
   const liveLeads = () =>
     [
       ...leads.live().map(one => ({ ...one, harness: APP_NAMES[leads.callerOf(one.lead)?.host as Host] })),
@@ -376,7 +415,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, sources, press, isModel } = asker
+    const { lead, who, meta, sources, press, isModel, isBrowser } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
       const answer = await members.call(act, who, given, signal, meta, isModel ? undefined : 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
@@ -402,9 +441,9 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
       case 'panel_member_messages':
         return written(own, args)
       case 'panel_send_member':
-        // Only a member the panel shows, by its id, and only from an app's panel: the browser page has no Send (GRIM-538 ruling R1, on the issue).
+        // Only a member the panel shows, by its id.
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
-        return steer('send', { member: args.member, message: args.text, surface: 'app' })
+        return steer('send', { member: args.member, message: args.text, surface: isBrowser ? 'browser' : 'app' })
       case 'panel_answer_entry': {
         const entry = ownEntries(own).find(({ id }) => id === args.entry)
         if (!entry) return { refused: REFUSALS.entry }
@@ -636,7 +675,7 @@ export function openPanel({ folder, depsDir, leads, members, pullRequests, usage
     async callInBrowser(body, page) {
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
-      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
+      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : tool === 'panel_send_line' ? await sendLine(args) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
       return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
     },

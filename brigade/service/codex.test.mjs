@@ -12,9 +12,9 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mjs';
+import { browser, checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mjs';
 import { passing, until } from './wait.mjs';
-import { CODE_REFUSALS, MIC_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
+import { CODE_REFUSALS, MIC_REFUSALS, ownerLineOf, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -54,8 +54,8 @@ after(async () => {
 });
 
 /** Of the version the shims have, so that none asks it to make way for a real one. */
-async function serve() {
-  const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+async function serve(more = {}) {
+  const service = await startService({ place: at, version: VERSION, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...more });
   open.push(service);
   return service;
 }
@@ -528,4 +528,32 @@ test('claim 3: a shim for Codex offers an older service no client that shows pag
     { brigade: 'client', ui: false, host: 'codex', page: false },
   ]);
   for (const client of [flagged, named, empty, other, member]) assert.equal(await client.call('status'), 'tools/call');
+});
+
+test('GRIM-566: a line pressed in a browser goes into a Codex chat under the code and the words that its sentence vouches for as the owner\'s', async t => {
+  const { signIn, web } = browser();
+  const service = await serve({ web });
+  t.after(() => service.close());
+  const lead = await app();
+  await lead.call('read_autonomy', {}, ofChat(A));
+  const { sentence, linePrefix } = (await lead.press('panel_snapshot')).structuredContent;
+  const code = /\[brigade ([a-z0-9]+)\]/.exec(sentence)[1];
+  assert.equal(linePrefix, ownerLineOf(code));
+  assert.ok(sentence.includes(`"${linePrefix.slice(linePrefix.indexOf('] ') + 2, linePrefix.indexOf(','))}" is my own message`), sentence);
+  // The code speaks as the owner, so another chat has its own.
+  const second = await app();
+  await second.call('read_autonomy', {}, ofChat(B));
+  assert.notEqual((await second.press('panel_snapshot', {}, ofPage(B))).structuredContent.linePrefix, linePrefix);
+  assert.equal((await lead.press('panel_snapshot')).structuredContent.linePrefix, linePrefix);
+  // An Antigravity lead's page lists the Codex chat, as Codex itself opens no browser.
+  const other = await connect(at, { folder });
+  await other.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  await other.ask('tools/call', { name: 'panel_open_browser', arguments: {}, _meta: { 'antigravity.google/conversation_id': B } });
+  const page = await signIn();
+  assert.equal((await page.snapshot({ lead: A })).linePrefix, undefined, 'the service adds it for a page in a browser');
+  const pressed = page.call('panel_send_line', { lead: A, line: 'Merge PR #7 in o/r.' });
+  const { wake } = (await lead.press('panel_next_wake')).structuredContent;
+  assert.equal(wake.text, `${linePrefix}Merge PR #7 in o/r.`);
+  await lead.press('panel_wake_sent', { id: wake.id, how: 'taken' });
+  assert.deepEqual(await pressed, { data: { how: 'taken' } });
 });

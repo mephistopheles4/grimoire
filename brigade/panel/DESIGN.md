@@ -71,7 +71,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [Sessions](#sessions)
   - [The dial and the figures](#the-dial-and-the-figures)
   - [A permission request](#a-permission-request)
-  - [Ask, Merge and Clean up](#ask-merge-and-clean-up)
+  - [Ask lead, Merge and Clean up](#ask-lead-merge-and-clean-up)
   - [Decisions](#decisions)
   - [Pull requests](#pull-requests)
   - [The Autonomy control](#the-autonomy-control)
@@ -243,7 +243,7 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 
 | The session | Act |
 | --- | --- |
-| has a `quickAction` in the data | **Ask**, **Merge** or **Clean up** (Q1) |
+| has a `quickAction` in the data | **Ask lead**, **Merge** or **Clean up** (Q1) |
 | has a member with `open` in its `acts` | **Open in Codex** (C9a) |
 | has a member with `stop` in its `acts`: it is live and has a lead | **Stop** |
 | has a member with `take_over` in its `acts`: it is live and its lead is gone | **Take over**, with `This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.` |
@@ -312,9 +312,9 @@ P12. After a **Deny** the place of the card shows, for 10 seconds, `Denied. If t
 
 P13. The panel offers no **Always allow**, whatever `options` holds. The service answers once only.
 
-### Ask, Merge and Clean up
+### Ask lead, Merge and Clean up
 
-Q1. The button carries `quickAction.label` and is the first one in the opened row, before **Stop** and **Dismiss**. Pressing it sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
+Q1. The button carries `quickAction.label` and is the first one in the opened row, before **Stop** and **Dismiss**. **Ask lead** only asks, so one press sends its line (Q4); while it goes, the row shows what Merge shows, with **Sending**. Pressing **Merge** or **Clean up** sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
 
 Q2. **Send it** is bound to the `quickDigest` that was shown. If a refresh brings another digest or no quick action, the question closes and the row says `The card changed, so nothing was sent.`
 
@@ -323,7 +323,9 @@ Q3. **When it cannot be sent** there is no **Send it**. The line stays, with **C
 | Case | Words |
 | --- | --- |
 | fallback mode, or the app cannot take messages | `The panel can't send from here. Copy this into the lead's chat:` |
+| in a browser, nothing beside the lead's chat took it: its Brigade panel is closed, or in Codex the sentence was not sent | `Nothing beside the lead's chat took this, so it was not sent. Copy the line and send it there.` |
 | the app was asked and refused | `The app did not take the message. Copy the line and send it in the lead's chat.` |
+| the Claude Code lead is in the middle of a step | nothing to copy: the row says `The lead is in the middle of a step. This goes into its chat when the step ends, so do not send it again.` |
 | the app did not answer within 30 seconds | `The app did not answer. Look in the lead's chat before you send this again.` |
 
 Q4. After a press on **Send it**, both buttons are off until the app answers, as X7 says for every press. A sent line closes the question and shows `Sent to the lead.` for 10 seconds.
@@ -456,7 +458,7 @@ B3. **The end of the page** is the whole page, and the page asks nothing more. A
 
 The page also ends after twelve connections in a row that failed, about half a minute. One that only takes too long is E2.
 
-B4. **The level** goes up and down as in the app, with a goal at Turbo. After a lower level the warning of A6 comes each time, with its line to copy, because the page cannot write to the lead.
+B4. **The level** goes up and down as in the app, with a goal at Turbo. After a lower level the notice of A6 goes to the lead through the service, and the warning comes when nothing took it.
 
 B5. **Sign out** is a text button at the right of the lead's bar, and stands below the list and below `No lead is open`. It asks nothing first: the owner can open the page again at once, and nothing is lost.
 
@@ -464,7 +466,7 @@ B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pa
 
 B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6. On the page in Claude Desktop's Browser pane, a press has the service open the link in the default browser instead, and one that does not open shows its address as in E6.
 
-B7. **What is not there:** **Send it**, because there is no chat to send to, so each line is there to copy (Q3); and Incantation's line, because what the microphone hears can count as the owner's words.
+B7. **What is not there:** Incantation's line, because what the microphone hears can count as the owner's words.
 
 ### In Claude Code
 
@@ -532,9 +534,9 @@ M3. **The conversation runs oldest first**, each message with its time in small 
 
 M4. **What the owner wrote** sits on the raised fill, headed `You · <age> · <delivery>`. The delivery reads `delivered`, `read at its next step`, `held until it is idle`, `held while it is paused`, or `not delivered: the service restarted`. Once the lead took its copy the heading adds an eye and `lead saw it`; when no live lead had a copy, `lead has not seen it`. The page asks again every 2.5 seconds while one of these can still change.
 
-M5. **The box** stands under the conversation in an app's panel, labelled `To <name>. Your lead sees it too.` Enter sends, and Shift+Enter makes a new line. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it. The draft, the open chat and the marks of M3 live in the page's memory alone, and no lead tool reads them.
+M5. **The box** always stands under the conversation, in an app's panel and in a browser, labelled `To <name>. Your lead sees it too.` Enter sends, and Shift+Enter makes a new line. It holds at most 20,000 characters. It carries `spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"`, and the in-app page is `translate="no"`, so no spelling, writing or translation service sees what the owner types. While the call runs the box and **Send** are off (X7). A refused send keeps its text, and the reason and its next step stand under the box. A sent one empties it. The draft, the open chat and the marks of M3 live in the page's memory alone, and no lead tool reads them.
 
-M6. **No box** for a member that has ended: its conversation stays. The browser page has no box either (GRIM-538 R1); it says `A browser page cannot write to <name>. Write to it from the Brigade panel in Claude Desktop, the Codex app or Antigravity.`
+M6. **A member that has ended** keeps its conversation and the box, in the same place and switched off. In place of the label stands `<name> has ended, so it takes no message.`
 
 M7. **A permission the member waits on** stands above the conversation, the same block and the same presses as in **Waiting on you**.
 
