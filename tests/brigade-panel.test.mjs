@@ -1845,7 +1845,7 @@ test('S4.1: in a browser a link is the page\'s own, only to an https address wit
   assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
 });
 
-test('GRIM-482: in the Browser pane a press on a link asks the service to open it, and shows the address when it does not', async () => {
+test('GRIM-482: in the Browser pane a press on a link asks the service to open it, says so, and shows the address when it does not', async () => {
   const url = 'https://linear.app/acme/issue/HAR-1';
   const { app, root, press, callsOf } = await openInBrowser({ inPane: true, todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }, { id: 't2', text: 'No', label: 'odd', url: 'http://github.com/1', isDone: false }] });
   app.tools.panel_open_link = () => ({});
@@ -1854,7 +1854,7 @@ test('GRIM-482: in the Browser pane a press on a link asks the service to open i
   await press('HAR-1', { preventDefault: () => kept++ });
   assert.equal(kept, 1, 'the page itself goes nowhere');
   assert.deepEqual(callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url }]);
-  assert.deepEqual(notes(), []);
+  assert.deepEqual(notes(), ['Opened in your browser.'], 'as the browser can stay behind the app (GRIM-574)');
   assert.deepEqual(root.querySelectorAll('a').map(node => [node.getAttribute('href'), node.getAttribute('target')]), [[url, null]]);
   app.tools.panel_open_link = () => PANEL_REFUSALS.notShown;
   await press('HAR-1');
@@ -2012,6 +2012,32 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two
     });
     assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, over: false }])), `the fullest limit at ${high}%`);
   }
+});
+
+test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [300, 420, 1440];
+  const todos = [{ id: 't1', text: 'Approve it', session: 'berth-planner', isDone: false }, { id: 't2', text: `Say which quay stays free ${'for the ferry and the tugs '.repeat(6)}`, session: 'crane-scheduler', isDone: false }];
+  const measured = measure(t, snapshotOf({ todos }), widths, '.todo', () => {
+    const off = [];
+    for (const size of [13, 18]) {
+      document.body.style.fontSize = `${size}px`;
+      for (const row of document.querySelectorAll('.todo')) {
+        const ring = row.querySelector('.box').getBoundingClientRect();
+        const text = row.querySelector('.text');
+        const pen = document.createElement('canvas').getContext('2d');
+        pen.font = `${getComputedStyle(text).fontSize} ${getComputedStyle(text).fontFamily}`;
+        const first = document.createRange();
+        first.setStart(text.firstChild, 0);
+        first.setEnd(text.firstChild, 1);
+        const baseline = first.getClientRects()[0].top + pen.measureText('x').fontBoundingBoxAscent;
+        const middle = baseline - 0.35 * pen.measureText('x').actualBoundingBoxAscent - 0.15 * pen.measureText('H').actualBoundingBoxAscent;
+        off.push(Math.abs(ring.top + ring.height / 2 - middle) <= 0.75);
+      }
+    }
+    return { rows: off.length, onTheLine: off.every(Boolean) };
+  });
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
 });
 
 test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {

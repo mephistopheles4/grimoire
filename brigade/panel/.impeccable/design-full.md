@@ -115,6 +115,8 @@ F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. A group's heading has 20 px over it and 4 px under it. A row has 8 px above and below, and 12 px from 900 px. Text buttons, folds and the plans line up with the text around them. A to-do's ring stands in the middle of the dial's column, so all text in Sessions starts at one place. A thin line separates rows, and a row has no box, but for the selected card (C8a). Only a permission request is a card.
 
+F5a. A sign beside words, a to-do's ring, a decision's arrow or box, a pull request's mark, a fold's arrow or a warning, stands on the middle of its first line, one line or wrapped, at any width and any text size, in the font the host gives (GRIM-574). That middle is the text's baseline less 0.35 of its x-height and 0.15 of its capital height, where a line of mixed letters has the middle of its ink. A sign beside a figure alone, such as a pull request's number or a count of reviews, stays centred on its pill.
+
 F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
 
 F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the rings are smaller.
@@ -418,7 +420,7 @@ B5. **Sign out** is a text button at the right of the lead's bar, and stands bel
 
 B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, after **Sign out**, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and the page in the pane goes on beside it. A second press opens a new page in place of the one opened before. Its answer, `Opened the Brigade panel in your browser.` or that it could not be opened, or why it was refused, shows under it. The second click of a double click does nothing.
 
-B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6. On the page in Claude Desktop's Browser pane, a press has the service open the link in the default browser instead, and one that does not open shows its address as in E6.
+B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6. On the page in Claude Desktop's Browser pane, a press has the service open the link in the default browser instead. The page then says `Opened in your browser.` under the link, as Windows keeps the browser behind the app. One that does not open shows its address as in E6.
 
 B7. **What is not there:** Incantation's line, because what the microphone hears can count as the owner's words.
 

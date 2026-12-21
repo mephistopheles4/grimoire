@@ -266,7 +266,8 @@ comment on it.
 - **Read one** with `gh issue view <n> -R mephistopheles4/grimoire --json author,body,comments`.
 - **"Search the tracker"** means Linear (`list_issues` with `query`, then
   comments) and these GitHub issues.
-- **Post nothing new there.** Where a doc says to record on an old issue,
+- **Post nothing new there.** The one exception is CI's own: `weekly-audit.yml` opens an
+  issue when the weekly dependency audit does not pass (GRIM-572). Where a doc says to record on an old issue,
   record on the Linear item for the work, naming the number.
 
 ## Whose text counts

@@ -744,8 +744,11 @@
     const open = async event => {
       event.preventDefault();
       const of = ui;
-      if ((await openUrl(url, where)) || of !== ui) return;
-      note(place, url, { stays: true }); // E6
+      const isOpened = await openUrl(url, where);
+      if (of !== ui || (isOpened && host.open)) return;
+      // Windows keeps the browser behind the app, as the service that opens it is not in front (GRIM-574).
+      if (isOpened) note(place, 'Opened in your browser.');
+      else note(place, url, { stays: true }); // E6
       render();
     };
     return h('a', { class: look, href: url, title, onclick: open, onauxclick: event => event.preventDefault() }, kids);
@@ -1011,7 +1014,7 @@
   const REVIEW_WORDS = { owner: 'approved by you', other: 'approved', changes: 'changes asked', commented: 'commented' };
   const REVIEWS = ['owner', 'other', 'changes', 'commented'];
   const reviewMark = (review, worded = false) => review && REVIEW_WORDS[review]
-    ? h('span', { class: `verdict r-${review}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))
+    ? h('span', { class: `verdict r-${review}${worded ? ' worded' : ''}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))
     : undefined;
   const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
   /** Every pull request there is a row for, a stack's layers in place of its entry. */
