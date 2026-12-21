@@ -1,6 +1,6 @@
 // The Markdown lexer for the panel's page (GRIM-569): the browser build of `marked`, from Brigade's pinned packages
-// (../service/deps.ts), as one classic script that sets `Markdown` to `{ lexer }`. It goes inline as the ext-apps build
-// does (./app-library.ts). The page takes the lexer alone: marked's renderer makes markup strings, which the page's
+// (../service/deps.ts), as one classic script that sets `Markdown` to `{ lexer, Tokenizer }`. It goes inline as the ext-apps build
+// does (./app-library.ts). The page takes the lexer and its tokenizer alone: marked's renderer makes markup strings, which the page's
 // policy refuses.
 
 import { readFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ export const MARKDOWN_BUNDLE = ['marked', 'lib', 'marked.umd.js'] as const
 
 const made = new Map<string, string>()
 
-/** `const Markdown = (() => { … return { lexer } })();`, made from the build in `depsDir`. */
+/** `const Markdown = (() => { … return { lexer, Tokenizer } })();`, made from the build in `depsDir`. */
 export function markdownLibrary(depsDir: string): string {
   const known = made.get(depsDir)
   if (known !== undefined) return known
@@ -24,7 +24,7 @@ export function markdownLibrary(depsDir: string): string {
     // A build the page cannot carry is a broken install, which a fresh one mends.
     throw new Error('The marked browser build cannot stand inline in a page.\nNEXT: Remove the Brigade packages folder for this version and start the Brigade service again; it reinstalls them. Tell the owner when it fails again.')
   }
-  const text = `const Markdown = (() => {\nconst module = { exports: {} }, exports = module.exports;\n${bundle}\nreturn { lexer: module.exports.lexer };\n})();\n`
+  const text = `const Markdown = (() => {\nconst module = { exports: {} }, exports = module.exports;\n${bundle}\nreturn { lexer: module.exports.lexer, Tokenizer: module.exports.Tokenizer };\n})();\n`
   made.set(depsDir, text)
   return text
 }

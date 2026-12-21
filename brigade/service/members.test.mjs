@@ -2385,8 +2385,18 @@ test('GRIM-566: with the page in the pane and the one popped out of it open at o
   assert.deepEqual(await press(), { data: {} });
   assert.deepEqual(web.links.slice(links).map(String), [LINK]);
   for (const more of [{ n: 1 }, { n: '3' }, { n: undefined }, { member: 'other' }, { member: undefined }, { url: 'https://a.example/code' }, { url: `${LINK}?a` }]) assert.deepEqual(await press(more), { refused: `Refused: ${PANEL_REFUSALS.notShown}.` }, JSON.stringify(more));
-  assert.deepEqual(await press({}, pages[1]), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
   assert.equal(web.links.length, links + 1);
+  const second = await claude();
+  await second.open(TWO);
+  await second.report(TWO, shown());
+  await run(second, 'foreign');
+  const others = web.links.length;
+  const foreign = recordOf('foreign').id;
+  await pane.call('panel_send_member', { lead: TWO, member: foreign, text: LINK });
+  assert.deepEqual((await pane.call('panel_member_messages', { lead: TWO, member: foreign })).data.messages.map(({ n, text }) => [n, text]), [[1, LINK]]);
+  assert.deepEqual(await press({ member: foreign, n: 1 }), { refused: `Refused: ${PANEL_REFUSALS.notShown}.` }, 'another lead\'s member, whose message holds it');
+  assert.deepEqual(await press({}, pages[1]), { refused: `Refused: ${PANEL_REFUSALS.notInPane}.` });
+  assert.equal(web.links.length, others);
 
   const lines = ['Merge PR #7 in o/r.', 'Merge PR #8 in o/r.'];
   const pressed = pages.map((page, i) => page.call('panel_send_line', { lead: ONE, line: lines[i] }));

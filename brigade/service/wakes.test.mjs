@@ -792,7 +792,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   // Direct openPanel() guard check even outside MCP list filter: only an Antigravity or Codex page delivers (brigade-panel C42 to C45).
   const panel = openPanel({
     folder: at.folder,
-    lexer: () => [],
+    markdown: {},
     leads,
     members: { ...membersStub, leadOf: () => ({ lead: A }) },
     pullRequests: openPullRequests({ folder: at.folder, leads, members: membersStub }),

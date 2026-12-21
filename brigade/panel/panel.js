@@ -737,7 +737,8 @@
   const linkIn = where => (place, url, look, ...kids) => {
     if (!host.isLink(url)) return h('span', { class: look }, kids);
     const openUrl = host.open ?? (snap?.inPane === true ? openFromPane : undefined);
-    if (!openUrl) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
+    const title = where && url; // A message's words can say less than its address carries (M3).
+    if (!openUrl) return h('a', { class: look, href: url, title, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
     const open = async event => {
       event.preventDefault();
       const of = ui;
@@ -745,7 +746,7 @@
       note(place, url, { stays: true }); // E6
       render();
     };
-    return h('a', { class: look, href: url, onclick: open, onauxclick: event => event.preventDefault() }, kids);
+    return h('a', { class: look, href: url, title, onclick: open, onauxclick: event => event.preventDefault() }, kids);
   };
   const link = linkIn();
 
@@ -1208,7 +1209,7 @@
     const id = `${member} ${n}`;
     const known = ui.bodies.get(id);
     if (known?.text === text) return known.node;
-    const parts = messageMarkdown.readMessage(Markdown.lexer, text);
+    const parts = messageMarkdown.readMessage(Markdown, text);
     const linked = linkIn({ member, n });
     const sideways = (name, ...kids) => h('div', { class: 'wide', tabindex: '0', role: 'region', 'aria-label': name }, kids);
     const drawn = part => {

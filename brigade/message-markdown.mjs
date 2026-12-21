@@ -8,8 +8,14 @@
 // This file runs where view-model.mjs runs, under the same rules: it imports nothing, touches no DOM and no Node, and
 // exports only `export const` and `export function` at the start of a line.
 
-/** The longest message that is read. Some runs of marks take the lexer time that grows with the square of their length. */
+/** The longest message that is read. */
 export const MOST_READ = 20_000
+
+/**
+ * The most work the lexer may do on one message, since its length alone does not bound that: `steps` are the parts it tries,
+ * `scanned` the letters it looks through for the end of an emphasis, and `cells` those of its tables, whose short rows it fills up.
+ */
+const MOST_WORK = { steps: 30_000, scanned: 2_000_000, cells: 10_000 }
 
 /** How deep parts may stand in each other. What is deeper is shown as it was typed. */
 const DEEPEST = 16
@@ -30,6 +36,13 @@ export function addressOf(href) {
   return isOpen && url.href.length <= LONGEST_ADDRESS ? url.href : undefined
 }
 
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: '\u00A0' }
+/** The lexer leaves an entity as it was typed. */
+const plain = text => text.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name])
+
+/** Text as it is drawn. In a link's label no run of blanks and no mark that turns the direction can move the site away from it. */
+const words = (text, isInLink) => (isInLink ? text.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\s+/g, ' ') : text)
+
 const SPANS = { strong: 'strong', em: 'em', del: 'del' }
 
 function partsOf(tokens, depth, isInLink) {
@@ -38,9 +51,10 @@ function partsOf(tokens, depth, isInLink) {
 
 /** A link: its label, and the site it goes to unless the label is that address. One that may not open is text. */
 function linkOf(token, kids) {
-  const label = token.text
-  const url = addressOf(token.href)
+  const label = plain(token.text)
+  const url = addressOf(plain(token.href))
   if (url === undefined) return token.autolink ? kids : [...kids, ` (${token.href})`]
+  if (words(label, true).trim() === '') kids = []
   // Character for character: a label that `URL` would mend can hold a mark that turns its direction.
   const isOwn = kids.length === 0 || label === url || `${label}/` === url
   return [{ is: 'link', url, site: isOwn ? undefined : new URL(url).hostname, kids: kids.length > 0 ? kids : [url] }]
@@ -48,17 +62,17 @@ function linkOf(token, kids) {
 
 function partOf(token, depth, isInLink) {
   if (token.type === 'space') return []
-  if (depth > DEEPEST) return [token.raw]
+  if (depth > DEEPEST) return [words(token.raw, isInLink)]
   const inside = (tokens = token.tokens, inLink = isInLink) => partsOf(tokens ?? [], depth + 1, inLink)
   switch (token.type) {
     case 'text':
-      return token.tokens ? inside() : [token.text]
+      return token.tokens ? inside() : [words(plain(token.text), isInLink)]
     case 'escape':
       return [token.text]
     case 'br':
-      return ['\n']
+      return [words('\n', isInLink)]
     case 'codespan':
-      return [{ is: 'code', kids: [token.text] }]
+      return [{ is: 'code', kids: [words(token.text, isInLink)] }]
     case 'strong':
     case 'em':
     case 'del':
@@ -66,7 +80,7 @@ function partOf(token, depth, isInLink) {
     case 'link':
       return isInLink ? inside() : linkOf(token, inside(token.tokens, true))
     case 'image':
-      return isInLink ? [token.text] : linkOf(token, token.text === '' ? [] : [token.text])
+      return isInLink ? [words(plain(token.text), true)] : linkOf(token, [words(plain(token.text), true)])
     case 'paragraph':
       return [{ is: 'p', kids: inside() }]
     case 'heading':
@@ -82,15 +96,51 @@ function partOf(token, depth, isInLink) {
     case 'table':
       return [{ is: 'table', kids: [token.header, ...token.rows].map((row, index) => ({ is: 'row', isHead: index === 0, kids: row.map(cell => ({ is: 'cell', kids: inside(cell.tokens) })) })) }]
     default: // HTML, a link's definition, a ticked box, and whatever a later version adds: as typed.
-      return token.block === true || token.type === 'def' ? [{ is: 'p', kids: [token.raw.trimEnd()] }] : [token.raw]
+      return token.block === true || token.type === 'def' ? [{ is: 'p', kids: [token.raw.trimEnd()] }] : [words(token.raw, isInLink)]
   }
 }
 
-/** The parts of a message, by the lexer it is given. Undefined for one that is too long or that the lexer cannot read, which is shown as typed. */
-export function readMessage(lexer, text) {
+/** The package's tokenizer, which throws once a message has taken more than `MOST_WORK`. */
+function limited(Tokenizer) {
+  const left = { ...MOST_WORK }
+  const spend = (kind, count) => {
+    left[kind] -= count
+    if (left[kind] < 0) throw new RangeError(`The message takes too many ${kind}.`)
+  }
+  return new (class extends Tokenizer {
+    // The lexer asks these two first, for each block and for each span.
+    space(text) {
+      spend('steps', 1)
+      return super.space(text)
+    }
+    escape(text) {
+      spend('steps', 1)
+      return super.escape(text)
+    }
+    emStrong(text, ...rest) {
+      if (/^[*_]/.test(text)) spend('scanned', text.length)
+      return super.emStrong(text, ...rest)
+    }
+    del(text, ...rest) {
+      if (text.startsWith('~')) spend('scanned', text.length)
+      return super.del(text, ...rest)
+    }
+    table(text) {
+      const found = this.rules.block.table.exec(text)
+      if (found) spend('cells', found[1].split('|').length * ((found[3] ?? '').split('\n').length + 1))
+      return super.table(text)
+    }
+  })()
+}
+
+/**
+ * The parts of a message, by the package's `lexer` and `Tokenizer`. Undefined for one that is too long, that takes too much
+ * work or that the lexer cannot read, which is shown as typed.
+ */
+export function readMessage({ lexer, Tokenizer }, text) {
   if (text.length > MOST_READ) return undefined
   try {
-    return partsOf(lexer(text), 0, false)
+    return partsOf(lexer(text, { gfm: true, tokenizer: limited(Tokenizer) }), 0, false)
   } catch {
     return undefined
   }

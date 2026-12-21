@@ -8,10 +8,10 @@ export type Part =
   | { is: 'row'; isHead: boolean; kids: Part[] }
   | { is: 'link'; url: string; site: string | undefined; kids: Part[] }
 
-/** `marked`'s lexer. Its tokens are read by their documented fields alone. */
-export type Lexer = (text: string) => object[]
+/** Of `marked`: its lexer, whose tokens are read by their documented fields alone, and the tokenizer that the lexer works by. */
+export type Markdown = Pick<typeof import('marked'), 'lexer' | 'Tokenizer'>
 
 export const MOST_READ: number
 export function addressOf(href: string): string | undefined
-export function readMessage(lexer: Lexer, text: string): Part[] | undefined
+export function readMessage(markdown: Markdown, text: string): Part[] | undefined
 export function addressesIn(parts: readonly Part[]): string[]

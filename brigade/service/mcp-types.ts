@@ -112,8 +112,8 @@ export type JsonRpcModule = Pick<typeof Rpc, 'createMessageConnection' | 'Stream
 /** `smol-toml`'s `parse`: TOML text to plain values. It throws on text that is not TOML. */
 export type TomlModule = Pick<typeof SmolToml, 'parse'>
 
-/** `marked`'s lexer alone: Markdown to tokens. Nothing here renders. */
-export type MarkdownModule = Pick<typeof Marked, 'lexer'>
+/** `marked`'s lexer and the tokenizer it works by: Markdown to tokens. Nothing here renders. */
+export type MarkdownModule = Pick<typeof Marked, 'lexer' | 'Tokenizer'>
 
 export type BrigadeDeps = {
   dir: string

@@ -291,7 +291,7 @@ export async function loadDepsFrom(dir: string): Promise<BrigadeDeps> {
   }
 
   const toml: TomlModule = { parse: tomlMod.parse }
-  const markdown: MarkdownModule = { lexer: markedMod.lexer }
+  const markdown: MarkdownModule = { lexer: markedMod.lexer, Tokenizer: markedMod.Tokenizer }
 
   return { dir, sdk, extApps, ws, acp, jsonrpc, toml, markdown }
 }

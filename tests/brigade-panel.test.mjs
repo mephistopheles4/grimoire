@@ -1009,14 +1009,14 @@ test('the words when there is no message, when none are kept and when they canno
 });
 
 test('C131: a message is drawn as its Markdown says, the member\'s and the owner\'s', async () => {
-  const text = '# Found\n\n**Three** `faults`\nin all\n\n3. one\n4. two\n\n```js\nlet a;\n```\n\n|a|b|\n|-|-|\n|1|2|\n\n> said\n\n---';
+  const text = '# Found\n\n##### Deep\n\n**Three** `faults`\nin all, *b* ~~c~~\n\n3. one\n4. two\n\n- a\n\n```js\nlet a;\n```\n\n|a|b|\n|-|-|\n|1|2|\n\n> said\n\n---';
   const { kept, tools } = writer([...wrote(text), { n: 2, at: AT, text, from: 'owner', delivery: 'delivered' }]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
   const bodies = opened.root.querySelectorAll('.written');
   assert.equal(bodies.length, 2);
   for (const body of bodies) {
-    assert.deepEqual(body.all().map(node => node.tag), ['h4', 'p', 'strong', 'code', 'ol', 'li', 'li', 'div', 'pre', 'code', 'div', 'table', 'tbody', 'tr', 'th', 'th', 'tr', 'td', 'td', 'blockquote', 'p', 'hr']);
+    assert.deepEqual(body.all().map(node => node.tag), ['h4', 'h6', 'p', 'strong', 'code', 'em', 'del', 'ol', 'li', 'li', 'ul', 'li', 'div', 'pre', 'code', 'div', 'table', 'tbody', 'tr', 'th', 'th', 'tr', 'td', 'td', 'blockquote', 'p', 'hr']);
     assert.equal(body.querySelector('ol').getAttribute('start'), '3');
     assert.match(body.textContent, /Three faults\nin all/);
     assert.deepEqual(body.querySelectorAll('.wide').map(node => [node.getAttribute('aria-label'), node.getAttribute('tabindex'), node.getAttribute('role')]), [['Code', '0', 'region'], ['Table', '0', 'region']]);
@@ -1029,6 +1029,7 @@ test('C131: in the Browser pane a link in a message names the message to the ser
   opened.app.tools.panel_open_link = () => ({});
   await chatWith(opened, 'tide-tables');
   assert.equal(opened.root.querySelector('.written').textContent, 'https://good.example evil.example');
+  assert.equal(opened.root.querySelector('.written').all().find(node => node.tag === 'a').getAttribute('title'), 'https://evil.example/a', 'the whole address, which its words leave out');
   await opened.press('https://good.example', { preventDefault: () => {} });
   assert.deepEqual(opened.callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url: 'https://evil.example/a', member: member('tide-tables').id, n: 1 }]);
 });
@@ -1936,7 +1937,7 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
   // Its member has a long name and waits on a permission, which stands last over the box.
   const name = 'review-followups-of-the-brigade-panel-look-568-b';
   const one = card(name, { member: member(name, { wrote: 'w1' }) });
-  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i === 28 ? `|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
+  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i > 26 && i < 29 ? `[a](https://a.example)\n\n|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
   const measured = measure(t, snapshot, widths, '.name', async () => {
     document.querySelector('.name').click();
     document.querySelector('[id^=chat-open-]').click();
@@ -1958,7 +1959,8 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     };
     const isOver = () => [document.scrollingElement, scroller].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
     const state = document.querySelector('.chat-head .grow');
-    const isWideInside = [...document.querySelectorAll('.wide')].map(node => node.scrollWidth > node.clientWidth).join() === 'true,true';
+    const isWideInside = [...document.querySelectorAll('.wide')].map(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto').join() === 'true,true,true,true';
+    const isLinkHeld = [...document.querySelectorAll('.linked, .linked > *')].every(node => getComputedStyle(node).unicodeBidi === 'isolate');
     let over = isOver() || state.scrollWidth > state.clientWidth;
     const isLastSeen = () => document.querySelector('.chat .request').getBoundingClientRect().bottom <= document.querySelector('.chat-box').getBoundingClientRect().top;
     const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
@@ -1972,9 +1974,9 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const isUp = up > 0 && scroller.scrollTop === up && isBoxSeen();
     document.getElementById('chat-stop').click();
     over ||= isOver();
-    return { over, isWideInside, opened, grown, staysUp: isUp };
+    return { over, isWideInside, isLinkHeld, opened, grown, staysUp: isUp };
   });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, opened: true, grown: true, staysUp: true }])));
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, isLinkHeld: true, opened: true, grown: true, staysUp: true }])));
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---

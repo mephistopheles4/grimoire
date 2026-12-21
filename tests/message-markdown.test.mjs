@@ -3,14 +3,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { addressesIn, addressOf, MOST_READ, readMessage } from '../brigade/message-markdown.mjs';
+import { addressesIn, addressOf, readMessage } from '../brigade/message-markdown.mjs';
 import { markdownLibrary } from '../brigade/panel/markdown-library.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 
 const deps = await loadBrigadeDeps();
-const read = text => readMessage(deps.markdown.lexer, text);
+const read = text => readMessage(deps.markdown, text);
 /** The parts of one paragraph. */
 const inline = text => read(text)[0].kids;
+const addressOfLength = length => 'https://a.example/'.padEnd(length, 'x');
 const p = (...kids) => ({ is: 'p', kids });
 
 test('C131: HTML, a definition and a ticked box in a message stay the letters that were typed', () => {
@@ -18,7 +19,9 @@ test('C131: HTML, a definition and a ticked box in a message stay the letters th
   assert.deepEqual(inline('a <b>c</b> <img src=x>').join(''), 'a <b>c</b> <img src=x>');
   assert.deepEqual(read('[r]: https://a.example'), [p('[r]: https://a.example')]);
   assert.deepEqual(read('- [x] done')[0].kids[0].kids, ['[x] ', 'done']);
-  assert.deepEqual(read('a\u0000<!-- b -->').flatMap(part => part.kids).join('').includes('<!-- b -->'), true);
+  // The page's build of the lexer writes its rule for a comment in another way (markdown-library.ts).
+  assert.deepEqual(inline('a <!-- b -->').join(''), 'a <!-- b -->');
+  assert.deepEqual(inline('a &lt;b&gt; &amp; `&amp;`'), ['a <b> & ', { is: 'code', kids: ['&amp;'] }]);
 });
 
 test('C131: a link names the site it opens unless its label is that very address, and an image is a link', () => {
@@ -28,19 +31,23 @@ test('C131: a link names the site it opens unless its label is that very address
     ['https://a.example/b', link('https://a.example/b', undefined, 'https://a.example/b')],
     ['https://a.example', link('https://a.example/', undefined, 'https://a.example')],
     ['[https://good.example](https://evil.example)', link('https://evil.example/', 'evil.example', 'https://good.example')],
-    ['[https://a.example/\u202Emoc](https://a.example/\u202Emoc)', link('https://a.example/%E2%80%AEmoc', 'a.example', 'https://a.example/\u202Emoc')],
+    ['[https://a.example/\u202Emoc](https://a.example/\u202Emoc)', link('https://a.example/%E2%80%AEmoc', 'a.example', 'https://a.example/moc')],
     ['[p](https://\u0440aypal.example)', link('https://xn--aypal-uye.example/', 'xn--aypal-uye.example', 'p')],
     ['![shot](https://a.example/p.png)', link('https://a.example/p.png', 'a.example', 'shot')],
+    ['[a&nbsp;\u00A0 b\\\n\\\nc\u2069](https://a.example/b)', link('https://a.example/b', 'a.example', 'a b', ' ', ' ', 'c')],
+    ['[&nbsp;](https://a.example/b)', link('https://a.example/b', undefined, 'https://a.example/b')],
+    ['[q](https://a.example/?a=1&amp;b=2)', link('https://a.example/?a=1&b=2', 'a.example', 'q')],
     ['[](https://a.example/b)', link('https://a.example/b', undefined, 'https://a.example/b')],
     ['[![shot](https://img.example/p.png)](https://a.example/b)', link('https://a.example/b', 'a.example', 'shot')],
   ]) assert.deepEqual(inline(text), [want], text);
 });
 
 test('C131: an address that may not open is text beside its label', () => {
-  for (const href of ['http://a.example', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/hosts', 'https://u:p@a.example', 'https://a.example:8443', 'https://127.0.0.1', 'https://localhost', '/a', `https://a.example/${'x'.repeat(400)}`]) {
+  for (const href of ['http://a.example', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/hosts', 'https://u:p@a.example', 'https://u@a.example', 'https://a.example:8443', 'https://127.0.0.1', 'https://localhost', '/a', addressOfLength(401)]) {
     assert.equal(addressOf(href), undefined, href);
     assert.equal(inline(`[t](${href})`).join(''), `t (${href})`);
   }
+  assert.equal(addressOf(addressOfLength(400)), addressOfLength(400));
   assert.deepEqual([inline('www.a.example'), inline('x@a.example')], [['www.a.example'], ['x@a.example']]);
 });
 
@@ -49,13 +56,22 @@ test('C131: the links a message opens are found wherever they stand', () => {
 });
 
 test('C131: a message that is too long, or that the lexer cannot read, is not read, and what is nested too deep stays as typed', () => {
-  assert.equal(read('x'.repeat(MOST_READ + 1)), undefined);
-  assert.notEqual(read('x'.repeat(MOST_READ)), undefined);
-  assert.equal(readMessage(() => { throw new RangeError('stack'); }, 'x'), undefined);
+  assert.equal(read('x'.repeat(20_001)), undefined);
+  assert.notEqual(read('x'.repeat(20_000)), undefined);
+  assert.equal(readMessage({ ...deps.markdown, lexer: () => { throw new RangeError('stack'); } }, 'x'), undefined);
   let [part] = read(`${'>'.repeat(60)} x`);
   let depth = 1;
   for (; typeof part !== 'string'; [part] = part.kids) depth++;
-  assert.deepEqual([depth < 20, part.startsWith('>>>'), part.endsWith('> x')], [true, true, true]);
+  assert.deepEqual([depth, part.startsWith('>>>'), part.endsWith('> x')], [18, true, true]);
+});
+
+test('C131: a message that would take the lexer too much work is not read, and an ordinary one as long is', () => {
+  const steps = Array.from({ length: 31 }, (_, n) => `${'>'.repeat(30 - n)} a`).join('\n');
+  const row = (cell, count) => cell.repeat(count);
+  const table = `${row('|a', 300)}\n${row('|-', 300)}\n${row('a\n', 9000)}`;
+  for (const text of [steps, table, 'a>**'.repeat(5000), 'a_'.repeat(10_000), '~~a'.repeat(6000)]) assert.equal(read(text), undefined, text.slice(0, 20));
+  const ordinary = '## Found\n\n- **three** `faults` in [it](https://a.example/b), _all_ ~~new~~\n- one more\n\n> said\n\n|a|b|\n|-|-|\n|1|2|\n\n';
+  assert.equal(addressesIn(read(ordinary.repeat(150))).length, 150);
 });
 
 test('C131: the page\'s lexer is the same one as the service\'s', () => {
@@ -63,6 +79,6 @@ test('C131: the page\'s lexer is the same one as the service\'s', () => {
   const library = markdownLibrary(deps.dir);
   assert.doesNotMatch(library, /<!--|<\/(script|style)|sourceMappingURL/i);
   const page = runInNewContext(`${library}; Markdown`);
-  assert.deepEqual(Object.keys(page), ['lexer']);
-  assert.deepEqual(JSON.stringify(readMessage(page.lexer, text)), JSON.stringify(read(text)));
+  assert.deepEqual(Object.keys(page), ['lexer', 'Tokenizer']);
+  assert.deepEqual(JSON.stringify(readMessage(page, text)), JSON.stringify(read(text)));
 });

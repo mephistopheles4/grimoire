@@ -87,8 +87,8 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', token } =
         const { headers } = response;
         assert.equal(Object.keys(headers).some(name => name.startsWith('access-control-') || name === 'set-cookie'), false);
         assert.deepEqual(
-          ['cache-control', 'x-content-type-options', 'referrer-policy', 'cross-origin-opener-policy', 'cross-origin-resource-policy'].map(name => headers[name]),
-          ['no-store', 'nosniff', 'no-referrer', 'same-origin', 'same-origin'],
+          ['cache-control', 'x-content-type-options', 'referrer-policy', 'x-dns-prefetch-control', 'cross-origin-opener-policy', 'cross-origin-resource-policy'].map(name => headers[name]),
+          ['no-store', 'nosniff', 'no-referrer', 'off', 'same-origin', 'same-origin'],
         );
         done({ status: response.statusCode, text });
       } catch (problem) {

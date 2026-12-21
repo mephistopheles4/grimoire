@@ -15,7 +15,7 @@ import { chatLink } from '../dispatch.ts'
 import { appLink } from '../roster.ts'
 import { drawnTitle } from '../view.ts'
 import { addressesIn, readMessage } from '../message-markdown.mjs'
-import type { Lexer } from '../message-markdown.mjs'
+import type { Markdown } from '../message-markdown.mjs'
 import type { Kept } from '../messages.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
@@ -152,9 +152,9 @@ export type Asker = {
   isBrowser?: true
 }
 
-type Parts = { folder: string; depsDir: string; lexer: Lexer; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes }
 
-export function openPanel({ folder, depsDir, lexer, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -386,7 +386,7 @@ export function openPanel({ folder, depsDir, lexer, leads, members, pullRequests
     const asker = browserAsker(lead as string, new Map())
     if (!asker?.sources.members.of(asker.who.connection, asker.lead).some(({ id }) => id === member)) return undefined
     const message = members.messages(member as string).messages.find(one => one.n === n)
-    return addressesIn((message && readMessage(lexer, message.text)) ?? []).find(one => one === url)
+    return addressesIn((message && readMessage(markdown, message.text)) ?? []).find(one => one === url)
   }
 
   /**
