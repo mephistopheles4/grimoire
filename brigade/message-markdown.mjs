@@ -12,12 +12,10 @@
 export const MOST_READ = 20_000
 
 /**
- * The most work the lexer may do on a message, since its length alone does not bound that. `steps` are the parts it tries,
- * `scanned` the letters it looks through for the end of an emphasis or of a tag, `lines` those that a list or a quote goes
- * through, once for each it stands in, and `cells` those of its tables, whose short rows it fills up. Each grows with the
- * message, so that many short messages are held as one long one is.
+ * How long one message may be read for, in milliseconds, since its length alone does not bound that. An ordinary one of
+ * the longest takes a quarter of it at most. The clock is looked at before each part, so whichever search of the lexer is slow counts.
  */
-const mostWork = ({ length }) => ({ steps: 200 + 3 * length, scanned: 1000 + 100 * length, lines: 200 + 5 * length, cells: 100 + length })
+const LONGEST_READ = 200
 
 /** How deep parts may stand in each other. What is deeper is shown as it was typed. */
 const DEEPEST = 16
@@ -102,66 +100,39 @@ function partOf(token, depth, isInLink) {
   }
 }
 
-/** How many lines stand before the first match of `end`. */
-function linesTo(end, text) {
-  const at = text.search(end)
-  return (at < 0 ? text : text.slice(0, at)).split('\n').length
-}
-
-/** The package's tokenizer, which throws once the message has taken more than `mostWork`. */
-function limited(Tokenizer, message) {
-  const left = mostWork(message)
-  const spend = (kind, count) => {
-    left[kind] -= count
-    if (left[kind] < 0) throw new RangeError(`The message takes too many ${kind}.`)
+/** The package's tokenizer, which throws once `now` has passed the time a message has, or at a table far larger than its text. */
+function limited(Tokenizer, now) {
+  const end = now() + LONGEST_READ
+  const look = () => {
+    if (now() > end) throw new RangeError('The message takes too long to read.')
   }
   return new (class extends Tokenizer {
     // The lexer asks these two first, for each block and for each span.
     space(text) {
-      spend('steps', 1)
+      look()
       return super.space(text)
     }
     escape(text) {
-      spend('steps', 1)
+      look()
       return super.escape(text)
     }
-    emStrong(text, ...rest) {
-      if (/^[*_]/.test(text)) spend('scanned', text.length)
-      return super.emStrong(text, ...rest)
-    }
-    del(text, ...rest) {
-      if (text.startsWith('~')) spend('scanned', text.length)
-      return super.del(text, ...rest)
-    }
-    tag(text) {
-      if (/^<[?!]/.test(text)) spend('scanned', text.length)
-      return super.tag(text)
-    }
-    // Its lines go on past an empty one only to an indented line or another item, and a quote's never.
-    list(text) {
-      if (/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:\s|$)/.test(text)) spend('lines', linesTo(/\n[ \t]*\n(?![ \t\n]|[*+-]|\d)/, text))
-      return super.list(text)
-    }
-    blockquote(text) {
-      if (/^ {0,3}>/.test(text)) spend('lines', linesTo(/\n[ \t]*\n/, text))
-      return super.blockquote(text)
-    }
+    // The package fills up short rows in one go.
     table(text) {
       const found = this.rules.block.table.exec(text)
-      if (found) spend('cells', found[1].split('|').length * ((found[3] ?? '').split('\n').length + 1))
+      if (found && found[1].split('|').length * ((found[3] ?? '').split('\n').length + 1) > 100 + text.length) throw new RangeError('The table has too many empty cells.')
       return super.table(text)
     }
   })()
 }
 
 /**
- * The parts of a message, by the package's `lexer` and `Tokenizer`. Undefined for one that is too long, that takes too much
- * work or that the lexer cannot read, which is shown as typed.
+ * The parts of a message, by the package's `lexer` and `Tokenizer`. Undefined for one that is too long, that takes too long
+ * to read by the clock `now`, which gives milliseconds, or that the lexer cannot read, which is shown as typed.
  */
-export function readMessage({ lexer, Tokenizer }, text) {
+export function readMessage({ lexer, Tokenizer }, text, now) {
   if (text.length > MOST_READ) return undefined
   try {
-    return partsOf(lexer(text, { gfm: true, tokenizer: limited(Tokenizer, text) }), 0, false)
+    return partsOf(lexer(text, { gfm: true, tokenizer: limited(Tokenizer, now) }), 0, false)
   } catch {
     return undefined
   }

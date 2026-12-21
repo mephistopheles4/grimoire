@@ -386,7 +386,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const asker = browserAsker(lead as string, new Map())
     if (!asker?.sources.members.of(asker.who.connection, asker.lead).some(({ id }) => id === member)) return undefined
     const message = members.messages(member as string).messages.find(one => one.n === n)
-    return addressesIn((message && readMessage(markdown, message.text)) ?? []).find(one => one === url)
+    return addressesIn((message && readMessage(markdown, message.text, Date.now)) ?? []).find(one => one === url)
   }
 
   /**

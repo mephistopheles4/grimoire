@@ -13,5 +13,5 @@ export type Markdown = Pick<typeof import('marked'), 'lexer' | 'Tokenizer'>
 
 export const MOST_READ: number
 export function addressOf(href: string): string | undefined
-export function readMessage(markdown: Markdown, text: string): Part[] | undefined
+export function readMessage(markdown: Markdown, text: string, now: () => number): Part[] | undefined
 export function addressesIn(parts: readonly Part[]): string[]

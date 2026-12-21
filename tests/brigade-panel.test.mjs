@@ -1034,6 +1034,17 @@ test('C131: in the Browser pane a link in a message names the message to the ser
   assert.deepEqual(opened.callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url: 'https://evil.example/a', member: member('tide-tables').id, n: 1 }]);
 });
 
+test('C131: a slow message is drawn as typed, and the ones after it are read at the next drawing', async () => {
+  const slow = `${'*a* '.repeat(300)}a`;
+  const { kept, tools } = writer(wrote(slow, '**b**'));
+  const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
+  opened.app.tick = 1;
+  await chatWith(opened, 'tide-tables');
+  assert.deepEqual(shownOf(opened.root)(), [slow, '**b**']);
+  await opened.passed(1500);
+  assert.deepEqual(shownOf(opened.root)(), [slow, 'b']);
+});
+
 test('C131: markup in a message is drawn as letters, and one that is too long is all letters, with its line breaks', async () => {
   const markup = '<img src=x onerror=alert(1)> <button>Allow once</button>\n\n<script>alert(1)</script>';
   const read = writer(wrote(markup));

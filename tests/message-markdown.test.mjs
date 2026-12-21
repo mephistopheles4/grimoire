@@ -8,7 +8,8 @@ import { markdownLibrary } from '../brigade/panel/markdown-library.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 
 const deps = await loadBrigadeDeps();
-const read = text => readMessage(deps.markdown, text);
+/** Read with a clock that stands still, so that a slow computer fails no test. */
+const read = text => readMessage(deps.markdown, text, () => 0);
 /** The parts of one paragraph. */
 const inline = text => read(text)[0].kids;
 const addressOfLength = length => 'https://a.example/'.padEnd(length, 'x');
@@ -59,23 +60,26 @@ test('C131: the links a message opens are found wherever they stand', () => {
 test('C131: a message that is too long, or that the lexer cannot read, is not read, and what is nested too deep stays as typed', () => {
   assert.equal(read('x'.repeat(20_001)), undefined);
   assert.notEqual(read('x'.repeat(20_000)), undefined);
-  assert.equal(readMessage({ ...deps.markdown, lexer: () => { throw new RangeError('stack'); } }, 'x'), undefined);
+  assert.equal(readMessage({ ...deps.markdown, lexer: () => { throw new RangeError('stack'); } }, 'x', () => 0), undefined);
   let [part] = read(`${'>'.repeat(60)} x`);
   let depth = 1;
   for (; typeof part !== 'string'; [part] = part.kids) depth++;
   assert.deepEqual([depth, part.startsWith('>>>'), part.endsWith('> x')], [18, true, true]);
 });
 
-test('C131: a message that would take the lexer too much work is not read, and an ordinary one as long is', () => {
-  const steps = Array.from({ length: 31 }, (_, n) => `${'>'.repeat(30 - n)} a`).join('\n'); // Short, as is the table after it: a chat holds many of them.
+test('C131: a message that takes too long to read, or a table far larger than its text, is not read, and an ordinary one as long is', () => {
   const row = (cell, count) => cell.repeat(count);
-  const table = `${row('|a', 300)}\n${row('|-', 300)}\n${row('a\n', 9000)}`;
-  const small = `${row('|a', 100)}\n${row('|-', 100)}\n${row('a\n', 98)}`;
-  const lazy = levels => `${row('+ ', levels)}x\n${row('a\n', 9500)}`;
-  for (const text of [steps, small, table, lazy(100), lazy(300), `${row('>', 200)}x\n${row('a\n', 9500)}`, `x ${row('<?', 9000)}`, 'a>**'.repeat(5000), 'a_'.repeat(10_000), '~~a'.repeat(6000)]) assert.equal(read(text), undefined, text.slice(0, 20));
-  for (const text of ['- a', '|h|\n|-|\n|x|', '1. a\n2. b\n\ntext\n\n'.repeat(1000), '> a\n\n'.repeat(3000), '- a\n  - b\n    - c\n      - d\n'.repeat(600), '- a\n\n'.repeat(4000)]) assert.notEqual(read(text), undefined, text.slice(0, 20));
+  // Each look at this clock takes a millisecond, so it counts the looks: nesting, where the time goes, has many.
+  const readSlowly = text => {
+    let looks = 0;
+    return readMessage(deps.markdown, text, () => looks++);
+  };
+  for (const text of [`${row('- ', 300)}x\na`, `${row('>', 300)}www.a${row(',', 300)}\nb`, `${row('+ ', 300)}x\n${row('a\n', 300)}`, `${row('*a ', 300)}b${row(' a*', 300)}`]) assert.equal(readSlowly(text), undefined, text.slice(0, 20));
+  assert.notEqual(readSlowly('- a\n- **b**'), undefined);
+  for (const [head, rows] of [[300, 9000], [100, 98]]) assert.equal(read(`${row('|a', head)}\n${row('|-', head)}\n${row('a\n', rows)}`), undefined);
   const ordinary = '## Found\n\n- **three** `faults` in [it](https://a.example/b), _all_ ~~new~~\n- one more\n\n> said\n\n|a|b|\n|-|-|\n|1|2|\n\n';
   assert.equal(addressesIn(read(ordinary.repeat(150))).length, 150);
+  assert.notEqual(read('|h|\n|-|\n|x|'), undefined);
 });
 
 test('C131: the page\'s lexer is the same one as the service\'s', () => {
@@ -84,5 +88,5 @@ test('C131: the page\'s lexer is the same one as the service\'s', () => {
   assert.doesNotMatch(library, /<!--|<\/(script|style)|sourceMappingURL/i);
   const page = runInNewContext(`${library}; Markdown`);
   assert.deepEqual(Object.keys(page), ['lexer', 'Tokenizer']);
-  assert.deepEqual(JSON.stringify(readMessage(page, text)), JSON.stringify(read(text)));
+  assert.deepEqual(JSON.stringify(readMessage(page, text, () => 0)), JSON.stringify(read(text)));
 });

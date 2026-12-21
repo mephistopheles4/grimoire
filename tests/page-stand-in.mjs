@@ -74,7 +74,7 @@ export const settle = async () => {
  * and `data` the JSON elements that its server wrote. `app` holds what the page sent:
  * `app.calls`, `app.messages`, `app.links`, `app.told`, and all of it in order in `app.sent`. A function
  * in `app.tools` answers a tool: with the data, with a string for a refusal, or with { refused }
- * for its whole words. What `app.holds` names gets no answer until `app.release()`. `around` puts more
+ * for its whole words. Each look at the clock takes `app.tick` milliseconds. What `app.holds` names gets no answer until `app.release()`. `around` puts more
  * round the script than an app's page has.
  */
 export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false }) {
@@ -101,7 +101,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     AbortSignal,
     Date: class extends Date {
       constructor(...given) { super(...(given.length ? given : [clock.now])); }
-      static now() { return clock.now; }
+      static now() { return clock.now += app.tick ?? 0; }
     },
   };
   page.window = window;

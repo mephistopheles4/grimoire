@@ -57,6 +57,8 @@
 
   let now = Date.now();
   let wakeAt = Infinity;
+  /** When one drawing stops reading messages, so that a chat of slow ones cannot hold up a press for long. */
+  let readBy = 0;
   let alarm;
   /** Whether `time` is still to come. If so, the page is drawn again then. */
   const isAhead = time => {
@@ -1209,7 +1211,12 @@
     const id = `${member} ${n}`;
     const known = ui.bodies.get(id);
     if (known?.text === text) return known.node;
-    const parts = messageMarkdown.readMessage(Markdown, text);
+    const asTyped = () => h('div', { class: 'written any' }, h('p', {}, text));
+    if (Date.now() > readBy) {
+      isAhead(now + 1000); // The next drawing reads on.
+      return asTyped();
+    }
+    const parts = messageMarkdown.readMessage(Markdown, text, Date.now);
     const linked = linkIn({ member, n });
     const sideways = (name, ...kids) => h('div', { class: 'wide', tabindex: '0', role: 'region', 'aria-label': name }, kids);
     const drawn = part => {
@@ -1224,7 +1231,7 @@
       if (is === 'list') return h(part.start === undefined ? 'ul' : 'ol', part.start === undefined ? {} : { start: part.start }, inner);
       return h({ item: 'li', quote: 'blockquote', rule: 'hr' }[is] ?? is, {}, inner);
     };
-    const node = h('div', { class: 'written any' }, parts ? parts.map(drawn) : h('p', {}, text));
+    const node = parts ? h('div', { class: 'written any' }, parts.map(drawn)) : asTyped();
     ui.bodies.set(id, { text, node });
     return node;
   }
@@ -1246,6 +1253,7 @@
   function chat(one) {
     const { title, member } = one;
     reading.push(member);
+    readBy = Date.now() + 100;
     const place = `chat ${member.id}`;
     const { messages = [], isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
     const visible = messages.flatMap(entry => {
