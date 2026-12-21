@@ -17,13 +17,12 @@ const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
 const HOME = ON_WINDOWS ? 'C:\\Work\\owner' : '/work/owner'
 const PHONE = phoneFile(HOME)
 const LINK = 'https://192.168.1.23:47613/'
-const DAY = 24 * 60 * 60 * 1000
 
 const SAFE_PATH = ON_WINDOWS ? 'C:\\Windows\\System32' : '/usr/bin:/bin'
 const ROOT = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '')
 const LISTEN = `node "${ROOT}/skills/incantation/scripts/listen.mjs" start`
 
-function world(on: On) {
+function world(on: On, serviceAnswers = false) {
   const w = { files: new Map<string, string>(), notes: [] as string[], end: undefined as undefined | (() => void), clock: undefined as unknown as ReturnType<typeof mock.clock> }
   w.clock = mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
@@ -49,7 +48,10 @@ function world(on: On) {
     return { value: { code: 0, signal: null } } as any
   })
   on('tool.call', () => ({ result: { stdout: 'ok' } }) as any)
-  on('mcp.connect', () => ({ value: { isConnected: false } }) as any)
+  on('mcp.connect', () => ({ value: serviceAnswers ? { isConnected: true, server: 'plugin:grimoire:brigade' } : { isConnected: false } }) as any)
+  // The service's answer to a typed `phone on`: something listens.
+  on('mcp.call', (_$, e: any) => ({ value: { content: [{ type: 'text', text: e.args.engine?.phone ? JSON.stringify({ isOn: true, link: LINK, phones: [] }) : '{}' }], isError: false } }) as any)
+  on('command.run', { command: 'grimoire:incantation' }, () => ({ text: '' }))
   on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path)! } : { deny: 'ENOENT: no such file or directory' }) as any)
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box } = $.ui.resolve(e)
@@ -71,11 +73,13 @@ describe('nothing above the prompt', () => {
     test(`GRIM-283: while multiplayer is on, listening or not, the mod draws nothing of its own (${surface})`, async ($, on) => {
       const w = world(on)
       const ui = await mount($, surface)
-      for (const file of [{ link: LINK }, {}]) {
+      // The shapes the removed band drew from are here too, so that a band put back draws and fails this.
+      for (const file of [{ link: LINK }, {}, { link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }] }, { why: 'port', joined: [] }]) {
         w.files.set(PHONE, JSON.stringify(file))
         await w.clock.advance(PHONE_NOTE_MS)
         await w.clock.settle()
-        expect(await ui.find({ type: 'Text', text: /Multiplayer is on/ } as any)).toBeUndefined()
+        // The engine's stand-in draws an empty box, so any text at all is the mod's.
+        expect(await ui.find({ type: 'Text' } as any)).toBeUndefined()
         expect(await ui.find({ key: 'engine' })).toBeDefined()
       }
       await ui.unmount()
@@ -128,6 +132,45 @@ describe('the note in the conversation', () => {
     await ui.unmount()
     await $.session.end({ reason: 'other' } as any)
     await w.clock.settle()
+  })
+
+  /** A chat that holds voice, with the reads started. */
+  const holdingVoice = async ($: any, w: ReturnType<typeof world>) => {
+    const sid = '0b8f2c1e-0000-4000-8000-0000000000b1'
+    await $.classic.SessionStart({ source: 'startup', session_id: sid, transcript_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}.claude${ON_WINDOWS ? '\\' : '/'}projects${ON_WINDOWS ? '\\' : '/'}work${ON_WINDOWS ? '\\' : '/'}${sid}.jsonl` } as any)
+    const ui = await mount($, 'desktop')
+    await w.clock.settle()
+    await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+    await w.clock.settle()
+    return ui
+  }
+  const endVoice = async ($: any, w: ReturnType<typeof world>, ui: any) => {
+    w.end?.()
+    await w.clock.settle()
+    await w.clock.advance(2250)
+    await w.clock.settle()
+    await ui.unmount()
+    await $.session.end({ reason: 'other' } as any)
+    await w.clock.settle()
+  }
+
+  test('S4.6: a command typed in this chat turns it on with no note, as its reply says so', async ($, on) => {
+    const w = world(on, true)
+    const ui = await holdingVoice($, w)
+    const reply = await $.command.run({ command: 'grimoire:incantation', args: 'phone on', origin: { kind: 'composer' } } as any)
+    expect((reply as { text: string }).text).toBe(onNote(LINK))
+    await turnOn(w)
+    expect(w.notes).toEqual([])
+    await endVoice($, w, ui)
+  })
+
+  test('S4.6: multiplayer that was on already when the mod started is no news', async ($, on) => {
+    const w = world(on)
+    w.files.set(PHONE, JSON.stringify({ link: LINK }))
+    const ui = await holdingVoice($, w)
+    await turnOn(w)
+    expect(w.notes).toEqual([])
+    await endVoice($, w, ui)
   })
 
   test('S4.6: a chat that does not hold voice notes nothing', async ($, on) => {
