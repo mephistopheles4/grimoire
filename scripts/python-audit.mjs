@@ -30,6 +30,8 @@ import { readIgnores } from './npm-audit.mjs';
 const IMAGE = 'ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde';
 const root = join(import.meta.dirname, '..');
 const RUNTIME = join(root, 'skills', 'incantation', 'scripts', 'runtime');
+// The ids an ignore entry may name.
+export const ADVISORY_ID = /^(GHSA|PYSEC|CVE)-[\w-]+$/;
 const LABELS = new Set(['LOW', 'MODERATE', 'HIGH', 'CRITICAL']);
 
 export const lockfiles = () => readdirSync(RUNTIME).filter(name => /^lock-.*\.txt$/.test(name)).sort();
@@ -62,6 +64,9 @@ export function verdict(report, pins, ignores, today) {
     const missed = wanted.filter(pin => !read.has(canonical(pin)));
     if (wanted.length === 0 || missed.length > 0) throw new Error(`the scanner did not read ${missed.join(', ') || 'any package'} in ${file}`);
     for (const p of packages) {
+      const grouped = new Set((p.groups ?? []).flatMap(g => g.ids));
+      const loose = (p.vulnerabilities ?? []).find(v => !grouped.has(v.id));
+      if (loose) throw new Error(`the scanner's report puts ${loose.id} in no group`);
       for (const group of p.groups ?? []) {
         const vulns = (p.vulnerabilities ?? []).filter(v => group.ids.includes(v.id));
         const severity = severityOf(group, vulns);
@@ -76,14 +81,11 @@ export function verdict(report, pins, ignores, today) {
   return { blocking, ignored };
 }
 
-function scan(files) {
-  // Each lock file is mounted by itself, so no osv-scanner.toml beside them can quietly ignore an advisory.
-  const mounts = files.flatMap(name => ['-v', `${join(RUNTIME, name)}:/src/${name}:ro`]);
-  const locks = files.flatMap(name => ['-L', `requirements.txt:/src/${name}`]);
-  const r = spawnSync('docker', ['run', '--rm', ...mounts, IMAGE, 'scan', 'source', '--format', 'json', '--all-packages', ...locks], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+// The report in one finished scanner run, or a throw when it made none.
+export function reportOf(r) {
   if (r.error) throw new Error(`docker did not start: ${r.error.message}`);
   // 0 is no advisory and 1 is at least one, at any severity; the report is the verdict.
-  if (r.status !== 0 && r.status !== 1) throw new Error(`the scanner failed (exit ${r.status}): ${r.stderr.trim().split('\n').at(-1)}`);
+  if (r.status !== 0 && r.status !== 1) throw new Error(`the scanner failed (exit ${r.status}): ${(r.stderr ?? '').trim().split('\n').at(-1)}`);
   try {
     return JSON.parse(r.stdout);
   } catch {
@@ -91,11 +93,18 @@ function scan(files) {
   }
 }
 
+function scan(files) {
+  // Each lock file is mounted by itself, so no osv-scanner.toml beside them can quietly ignore an advisory.
+  const mounts = files.flatMap(name => ['-v', `${join(RUNTIME, name)}:/src/${name}:ro`]);
+  const locks = files.flatMap(name => ['-L', `requirements.txt:/src/${name}`]);
+  return reportOf(spawnSync('docker', ['run', '--rm', ...mounts, IMAGE, 'scan', 'source', '--format', 'json', '--all-packages', ...locks], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+}
+
 function main() {
   const today = new Date().toISOString().slice(0, 10);
   let ignores;
   try {
-    ignores = readIgnores(readFileSync(join(import.meta.dirname, 'python-audit-ignore.json'), 'utf8'), 'id', /^(GHSA|PYSEC|CVE)-[\w-]+$/);
+    ignores = readIgnores(readFileSync(join(import.meta.dirname, 'python-audit-ignore.json'), 'utf8'), 'id', ADVISORY_ID);
   } catch (e) {
     console.error(`REFUSED: scripts/python-audit-ignore.json: ${e.message}`);
     console.error('NEXT: give each entry an "id", a "reason" and an "until" date (YYYY-MM-DD), as its "//" line says.');

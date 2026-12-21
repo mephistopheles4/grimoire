@@ -63,8 +63,9 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: The weekly dependency audit failed
+        # The author is the bot's login: `app/github-actions`, the form gh prints, matches nothing here.
         run: |
-          open="$(gh issue list --state open --author app/github-actions --limit 100 --json title --jq '[.[] | select(.title == env.TITLE)] | length')"
+          open="$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json title --jq '[.[] | select(.title == env.TITLE)] | length')"
           if [ "$open" != 0 ]; then
             echo "An issue from an earlier failed run is still open."
             exit 0
