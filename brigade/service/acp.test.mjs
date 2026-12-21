@@ -1930,14 +1930,18 @@ test('brigade-service C141 (GRIM-563 C7): a member whose session will not load s
   await serve();
   const back = await connect(at, { folder });
   await back.call('take_over', { member: 'worker' });
-  const id = idIn(await back.call('status'));
   await back.call('send', { member: 'worker', message: 'held over' });
+  // A service notice goes out beside the lead's next answer, which may be any of these.
+  const told = [];
   writeFileSync(join(seat, 'release'), 'refuse');
-  await waitFor('it is stopped again', async () => (await statusOf(back)).state === 'stopped');
+  await waitFor('it is stopped again', async () => {
+    told.push(...(await textsOf(back, 'status')));
+    return (await statusOf(back)).state === 'stopped';
+  });
+  told.push(...(await textsOf(back, 'status')));
   assert.equal((await statusOf(back)).notResumed, NOT_RESUMED.session);
   assert.equal((await statusOf(back)).heldMessages, 1);
-  const texts = await textsOf(back, 'read', {});
-  assert.ok(texts.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), `${id} ${texts.join('\n')}`);
+  assert.ok(told.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), told.join('\n'));
   plan({ capabilities: RESUMES });
   rmSync(join(seat, 'release'));
   assert.match(await back.call('resume', { member: 'worker' }), RESUMED);
@@ -1954,6 +1958,7 @@ test('brigade-service C141: a member whose agent offers no session load is liste
   plan({ capabilities: {} });
   await serve();
   const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
   await waitFor('it is not resumed', async () => (await statusOf(back))?.notResumed === NOT_RESUMED.load);
 });
 

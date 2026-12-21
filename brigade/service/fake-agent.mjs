@@ -333,14 +333,17 @@ function onLine(line) {
     if (!plan.holdsResume) return resumed();
     // Answered once the test writes <folder>/release: with an error when it says `refuse`.
     const release = join(folder, 'release');
-    const watcher = watch(folder, () => {
-      if (!existsSync(release)) return;
-      const said = readFileSync(release, 'utf8');
-      if (said === '') return;
+    let watcher;
+    const answer = () => {
+      const said = existsSync(release) ? readFileSync(release, 'utf8') : '';
+      if (said === '' || !watcher) return;
       watcher.close();
+      watcher = undefined;
       if (said === 'refuse') write({ id, error: { code: -32602, message: 'no such session' } });
       else resumed();
-    });
+    };
+    watcher = watch(folder, answer);
+    answer();
     return;
   }
   if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });

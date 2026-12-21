@@ -605,6 +605,47 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   await newer.close();
 });
 
+/** A lead with a working member, and a send to it that stays under way until `release` is called. */
+async function underWay(name) {
+  const at = place();
+  const harness = standIn();
+  harness.midWork = true;
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  const lead = await connect(at, { folder: work });
+  await lead.call('start', request({ folder: checkout(join(work, name)), name: 'busy' }));
+  const member = harness.members.get('busy');
+  member.events.state('working');
+  let release;
+  member.steerHold = new Promise(done => (release = done));
+  const caller = shim(at, { version: '0.0.2' });
+  await caller.open();
+  const answer = caller.ask('tools/call', { name: 'send', arguments: { member: 'busy', message: 'mid-work' } });
+  await waitFor('the send is under way', () => member.steerCalls === 1);
+  const newer = shim(at);
+  await newer.open();
+  return { old, lead, caller, newer, answer, release };
+}
+
+test('brigade-service C142 (GRIM-563 C9): at a confirmed restart a held wait answers at once, and a call under way that ends in time gets its own answer', LIMIT, async () => {
+  const { old, lead, caller, newer, answer, release } = await underWay('drained');
+  const waited = lead.call('wait', { member: 'busy' });
+  await lead.call('restart', { confirm: 'yes' });
+  assert.match(await waited, /^No change\./);
+  release();
+  assert.match((await answer).result.content[0].text, /^delivered mid-work/);
+  assert.equal(await old.done, 'restart');
+  await Promise.all([caller.close(), newer.close()]);
+});
+
+test('brigade-service C142: a call that does not end within 10 seconds gets the restart sentence with its next step', LIMIT, async () => {
+  const { old, lead, caller, newer, answer } = await underWay('stuck');
+  await lead.call('restart', { confirm: 'yes' });
+  const { error } = await answer;
+  assert.match(error.message, /^The Brigade service ended before it answered\. .*\nNEXT: /);
+  assert.equal(await old.done, 'restart');
+  await Promise.all([caller.close(), newer.close()]);
+});
+
 test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {
   const at = place();
   const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
