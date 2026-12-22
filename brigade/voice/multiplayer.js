@@ -196,7 +196,7 @@ function createMultiplayer(given) {
               'aria-disabled': isGoing || busy ? 'true' : undefined, onclick: () => remove(ref),
             }, isGoing ? 'Removing' : 'Remove'));
         })),
-      hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the code. Turn Multiplayer off and on for a new one.'),
+      hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the new code.'),
       joined.length > 0 && h('p', { key: 'mine', class: 'small soft' }, 'To mark your own phone, type /incantation phones in the chat.'));
   }
 
