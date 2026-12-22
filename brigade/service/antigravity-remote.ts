@@ -9,8 +9,10 @@ import type { RunOptions } from './processes.ts'
 
 const STATUS_MS = 10000
 const START_MS = 15000
-/** What `status` says when it is off. Any other answer it exits 0 with is read as on. */
-const OFF = 'not registered'
+// What `agy server status` says. `agy remote-control status` says `not registered` while it runs, so it is not asked.
+const RUNNING = /^Status:\s*running\b/m
+const REMOTE_MODE = /^Mode:\s*remote-control\b/m
+const INACTIVE = /^Status:\s*inactive\b/m
 
 export type RemoteControlOptions = {
   /** The service's data folder, which the commands run in. */
@@ -23,8 +25,11 @@ export type RemoteControlOptions = {
   runs?: typeof run
 }
 
-/** Turns Remote Control on where it is off, and answers whether it is on. It never throws. */
-export type RemoteControl = () => Promise<boolean>
+/**
+ * Turns Remote Control on where it is off, and answers whether it is on. It never throws. `clear` runs before a
+ * start alone: it closes the conversations the start would resume, and answers false when one stays open.
+ */
+export type RemoteControl = (clear?: () => Promise<boolean>) => Promise<boolean>
 
 export function antigravityRemote({ folder, env, noted, command, runs = run }: RemoteControlOptions): RemoteControl {
   /** The check under way, which every call meanwhile shares. */
@@ -38,22 +43,24 @@ export function antigravityRemote({ folder, env, noted, command, runs = run }: R
 
   /** One command's output, or undefined when it failed. */
   async function ask(agy: readonly string[], args: readonly string[], timeoutMs: number): Promise<string | undefined> {
-    const ran = await runs([...agy, 'remote-control', ...args], { cwd: folder, timeoutMs, env: { ...env(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } }).catch(() => undefined)
+    const ran = await runs([...agy, ...args], { cwd: folder, timeoutMs, env: { ...env(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } }).catch(() => undefined)
     return ran?.exitCode === 0 ? ran.stdout : undefined
   }
 
   // The log gets these words alone: `status` can print the signed-in email.
-  async function check(): Promise<'started' | 'already on' | 'no program' | 'status failed' | 'start failed'> {
+  async function check(clear?: () => Promise<boolean>): Promise<'started' | 'already on' | 'no program' | 'status failed' | 'clear failed' | 'start failed'> {
     const agy = program()
     if (!agy) return 'no program'
-    const status = await ask(agy, ['status'], STATUS_MS)
-    if (status === undefined) return 'status failed'
-    if (!status.includes(OFF)) return 'already on'
-    return (await ask(agy, ['start', '--session'], START_MS)) === undefined ? 'start failed' : 'started'
+    const status = await ask(agy, ['server', 'status'], STATUS_MS)
+    if (status !== undefined && RUNNING.test(status) && REMOTE_MODE.test(status)) return 'already on'
+    // Any answer but these two is no answer: nothing is started.
+    if (status === undefined || !INACTIVE.test(status)) return 'status failed'
+    if (clear && !(await clear())) return 'clear failed'
+    return (await ask(agy, ['remote-control', 'start', '--session'], START_MS)) === undefined ? 'start failed' : 'started'
   }
 
-  return () =>
-    (checking ??= check()
+  return clear =>
+    (checking ??= check(clear)
       .then(end => {
         noted({ what: 'antigravity remote control', end })
         return end === 'started' || end === 'already on'

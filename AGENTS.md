@@ -84,7 +84,7 @@ anything from another session's log needs the owner's own words.
 grimoire reaches Antigravity only by running the unmodified `agy` program
 through its supported interfaces — headless CLI, ACP, MCP and hooks (`agy acp`
 in `brigade/service/acp.ts`, `agy usage --json` in `brigade/service/usage.ts`,
-`agy remote-control` in `brigade/service/antigravity-remote.ts`,
+`agy server status` and `agy remote-control` in `brigade/service/antigravity-remote.ts`,
 and `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json`). It
 never reads, copies or sends Antigravity's tokens or credentials, never
 modifies or bypasses the runtime, never uses the harness as a raw model proxy,

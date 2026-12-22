@@ -354,6 +354,9 @@ function onLine(line) {
     }
     return write({ id, result: { outcome: 'injected' } });
   }
+  // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`.
+  if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', endTurn);
+  if (method === 'session/close') return write({ id, result: {} });
   if (method === 'session/cancel' && plan.cancels && isInTurn) {
     isInTurn = false;
     return write({ id: turn, result: { stopReason: 'cancelled' } });

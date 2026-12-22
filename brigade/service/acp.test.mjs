@@ -365,7 +365,7 @@ function remoteStandIn({ hold = false, exitCode = 0, onCall = () => {} } = {}) {
       calls.push(argv[2]);
       onCall(argv[2]);
       if (argv[2] === 'start' && hold) await held;
-      return { exitCode, stdout: 'Daemon status: not registered', stderr: '', isStdoutTruncated: false };
+      return { exitCode, stdout: 'Status: inactive', stderr: '', isStdoutTruncated: false };
     },
   });
   return { turnOn, calls, release };
@@ -465,14 +465,60 @@ test("GRIM-449: the service's own Antigravity harness runs the commands in its d
   for (const name of names) process.env[name] = 'of a session';
   process.env.PATH = programs;
   const calls = [];
-  const runs = async (argv, init) => (calls.push({ argv, init }), { exitCode: 0, stdout: 'Daemon status: running', stderr: '', isStdoutTruncated: false });
+  const runs = async (argv, init) => (calls.push({ argv, init }), { exitCode: 0, stdout: 'Status: running\nMode: remote-control', stderr: '', isStdoutTruncated: false });
   mkdirSync(at.folder, { recursive: true });
   assert.equal(await acpHarnesses(DEFAULTS, at.folder, home, { runs }).get('antigravity').turnOnRemote(), true);
   const [{ argv, init }] = calls;
-  assert.deepEqual([argv, init.cwd], [[agy, 'remote-control', 'status'], at.folder]);
+  assert.deepEqual([argv, init.cwd], [[agy, 'server', 'status'], at.folder]);
   const env = { ...process.env, ...init.env };
   for (const name of names.filter(name => name !== 'PATH')) assert.equal(env[name], undefined, name);
   assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"antigravity remote control","end":"already on"/);
+});
+
+test('GRIM-449: a stop of an Antigravity member cancels the turn, waits for its answer, closes the session and only then its input', LIMIT, async () => {
+  const lead = await remoteReady(remoteStandIn().turnOn, { modes: OFFERED, holdsCancel: true });
+  await run(lead, { harness: 'antigravity' });
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  const stopping = lead.call('stop', { member: 'worker' });
+  await wait(() => got('session/cancel').length === 1, 'the turn is cancelled');
+  assert.equal(got('session/close').length, 0, 'not before the turn has answered');
+  writeFileSync(join(seat, 'cancel-end'), '');
+  assert.equal(await stopping, 'worker is stopped.');
+  assert.equal(got('session/close').length, 1);
+  assert.equal(recordOf().isSessionOpen, undefined);
+});
+
+test('GRIM-449: before Remote Control starts, an ended Antigravity member whose session is still noted open is opened and closed once, with no prompt', LIMIT, async () => {
+  const remote = remoteStandIn();
+  // Its close is never answered, as when its program is killed.
+  const lead = await remoteReady(remote.turnOn, { modes: OFFERED, capabilities: RESUMES, hangs: 'session/close' });
+  await run(lead, { harness: 'antigravity' });
+  await becomes('idle');
+  await lead.call('stop', { member: 'worker' });
+  assert.equal(recordOf().isSessionOpen, true);
+
+  // While it cannot be cleared, the next member starts all the same, and Remote Control does not.
+  remote.calls.length = 0;
+  assert.match(await run(lead, { harness: 'antigravity', name: 'second' }), /^Started second.* Remote Control did not start\./);
+  assert.deepEqual(remote.calls, ['status']);
+  await becomes('idle', 'second');
+
+  plan({ modes: OFFERED, capabilities: RESUMES });
+  remote.calls.length = 0;
+  const [resumes, closes, prompted] = [got('session/resume').length, got('session/close').length, got('session/prompt').length];
+  assert.match(await run(lead, { harness: 'antigravity', name: 'third' }), /^Started third.* Remote Control started\./);
+  assert.deepEqual(remote.calls, ['status', 'start']);
+  assert.equal(got('session/resume').length, resumes + 1, 'the ended member alone, not the live one');
+  assert.deepEqual(got('session/resume').at(-1).params.mcpServers, []);
+  assert.equal(got('session/close').length, closes + 1);
+  await wait(() => got('session/prompt').length === prompted + 1, 'the new member alone is prompted');
+  assert.equal(recordOf('worker').isSessionOpen, undefined);
+
+  await becomes('idle', 'third');
+  await run(lead, { harness: 'antigravity', name: 'fourth' });
+  assert.equal(got('session/resume').length, resumes + 1, 'once cleared, not again');
 });
 
 // --- S4.4: Antigravity's auto mode ---
