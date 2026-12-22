@@ -49,13 +49,24 @@ function belongsTo(meta: Meta, session: string, byId: Map<string, Meta>): boolea
   return false
 }
 
+const DAY_MS = 86_400_000
+
+// A resume keeps the thread's UUIDv7. Its first 48 bits give the original start in milliseconds.
+function sessionStart(session: string, now: number): number {
+  const match = /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.exec(session)
+  return match ? Math.min(now, Number.parseInt(match[1] + match[2], 16)) : now
+}
+
 /** Only the first line of other sessions is needed to resolve older parent chains. */
 export function codexDiscovery(home: string | undefined, windowMs: number) {
   const cache = new Map<string, File & { meta: Meta }>()
   return async (session: string, now: number): Promise<string[]> => {
     const files: File[] = []
-    for (const day of [now, now - 86_400_000]) {
-      const date = new Date(day).toISOString().slice(0, 10).split('-')
+    // Codex files each rollout by its local start date, even when it writes to it days later.
+    const first = Math.floor(sessionStart(session, now) / DAY_MS) - 1
+    const last = Math.floor(now / DAY_MS) + 1
+    for (let day = first; day <= last; day++) {
+      const date = new Date(day * DAY_MS).toISOString().slice(0, 10).split('-')
       const folder = join(codexHome(home), 'sessions', ...date)
       for (const name of await readdir(folder).catch(() => [])) {
         if (!name.endsWith('.jsonl')) continue

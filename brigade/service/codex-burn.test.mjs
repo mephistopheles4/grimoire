@@ -8,7 +8,7 @@ import { DEFAULTS } from './names.ts';
 import { checkout, standIn } from './stand-in.mjs';
 import { until } from './wait.mjs';
 
-const now = Date.parse('2026-01-01T00:01:30Z');
+const now = Date.parse('2026-01-01T23:59:30Z');
 const timestamp = new Date(now - 120_000).toISOString();
 const lines = rows => rows.map(row => JSON.stringify(row) + '\n').join('');
 const usage = input => ({ input_tokens: input, cached_input_tokens: 20, output_tokens: 3 });
@@ -51,23 +51,28 @@ test('C10: Codex replaces turn estimates with calls across midnight, including n
   assert.equal(members.figures(id).burnSource, 'turn');
 
   const today = '2026/01/01';
-  rollout('2025/12/31', { id: 'root' }, call('main', 30), count(300));
-  const child = rollout(today, { id: 'child', session_id: 'root', subagent_history_start_ordinal: 8 },
+  // The root started at 2025-12-29 01:30 UTC, still the 28th west of UTC.
+  const root = '019b67b9-f9c0-7000-8000-000000000001';
+  rollout('2025/12/28', { id: root }, call('main', 30), count(300));
+  const child = rollout(today, { id: 'child', session_id: root, subagent_history_start_ordinal: 8 },
     call('copied', 800, 7), call('first', 40), call('first', 40));
   rollout(today, { id: 'legacy', parent_thread_id: 'child' }, count(50), count(50), count(55));
   rollout(today, { id: 'deep', forked_from_id: 'legacy' }, call('deep', 10));
-  rollout(today, { id: 'other', session_id: 'elsewhere', parent_thread_id: 'root' }, call('foreign', 900));
-  const stale = rollout(today, { id: 'old', session_id: 'root' }, call('old', 700));
+  // A new thread east of UTC already has tomorrow's local date.
+  rollout('2026/01/02', { id: 'east', session_id: root },
+    { ...call('east', 50), timestamp: new Date(now - 60_000).toISOString() });
+  rollout(today, { id: 'other', session_id: 'elsewhere', parent_thread_id: root }, call('foreign', 900));
+  const stale = rollout(today, { id: 'old', session_id: root }, call('old', 700));
   utimesSync(stale, 1, 1);
-  events.session('root');
+  events.session(root);
   events.state('idle');
   await until(() => members.figures(id)?.burnSource === 'rollout', 'Codex rollout replaces turn burn');
   const figures = members.figures(id);
   assert.deepEqual(figures.context, { used: 42, full: 100 });
-  assert.deepEqual(figures.burn.columns.slice(-3), [13 + 23 + 33 + 5 + 3, 0, 0]);
+  assert.deepEqual(figures.burn.columns.slice(-3), [13 + 23 + 33 + 5 + 3, 33, 0]);
   events.burned(1000);
   appendFileSync(child, lines([call('first', 40), { ...call('second', 60), timestamp: new Date(now).toISOString() }]));
   events.refreshBurn();
   await until(() => members.figures(id).burn.columns[29] === 43, 'new call after idle');
-  assert.equal(members.figures(id).burn.columns.reduce((a, b) => a + b), 120);
+  assert.equal(members.figures(id).burn.columns.reduce((a, b) => a + b), 153);
 });
