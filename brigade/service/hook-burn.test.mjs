@@ -3,14 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS, ownPlace, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, standIn } from './stand-in.mjs';
-import { until } from './wait.mjs';
+import { shortTmp, until } from './wait.mjs';
 import { onLines, parse, send } from './wire.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -58,7 +57,7 @@ test('C4: hook-burn.ts exits with {} when GRIMOIRE_BRIGADE_MEMBER is unset', asy
 });
 
 test('C4: hook-burn.ts fails open with {} on missing transcriptPath or when no service listens', async t => {
-  const home = mkdtempSync(join(tmpdir(), 'grim-hook-home-'));
+  const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gh-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, GRIMOIRE_BRIGADE_MEMBER: 'm-123', HOME: home, USERPROFILE: home };
 
@@ -73,7 +72,7 @@ test('C4: hook-burn.ts fails open with {} on missing transcriptPath or when no s
 });
 
 test('C4: hook-burn.ts performs hello -> burn_path -> ok handshake and exits with {}', async t => {
-  const home = mkdtempSync(join(tmpdir(), 'grim-hook-ipc-'));
+  const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gi-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const place = ownPlace(ROOT, home);
   mkdirSync(place.folder, { recursive: true });
@@ -114,7 +113,7 @@ test('C4: hook-burn.ts performs hello -> burn_path -> ok handshake and exits wit
 });
 
 test('C4: real service.ts handles burn_path frame and replies ok', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'grim-hook-svc-'));
+  const dir = realpathSync.native(mkdtempSync(join(shortTmp(), 'gs-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const place = ownPlace(ROOT, dir);
   mkdirSync(place.folder, { recursive: true });

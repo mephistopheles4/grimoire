@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, realpathSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { burnEnd } from '../view.ts';
@@ -20,7 +20,7 @@ import { checkout, standIn } from './stand-in.mjs';
 import { until } from './wait.mjs';
 
 const makeTmp = t => {
-  const dir = mkdtempSync(join(tmpdir(), 'grim-burn-'));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'grim-burn-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
