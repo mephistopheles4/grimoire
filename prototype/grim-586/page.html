@@ -1,0 +1,26 @@
+<title>Panel motion prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="An interactive prototype of the Brigade panel with quiet animations, on made-up sessions and messages. Set off each change, switch each animation on or off, change its speed, and compare it with the panel without motion. A session dashboard with a side of controls; also a motion playground or tuning page.">
+<style>{{style}}</style>
+<h1 class="unseen">Panel motion prototype</h1>
+<div id="stage"><div id="panel"></div></div>
+<p id="live" class="unseen" role="status"></p>
+<div id="controls" role="complementary" aria-label="Motion controls">
+  <div class="sheet">
+    <h2>Panel motion</h2>
+    <p class="soft">The sessions and messages are made up. The panel works, so press in it too.</p>
+    <div class="field"><div id="whole" class="pick-one" role="radiogroup" aria-label="Compare"></div></div>
+    <div class="field"><button type="button" class="button main" id="run" aria-pressed="false">Let a day run</button></div>
+    <div class="field"><span class="small soft">Playback</span><div id="slow" class="pick-one" role="radiogroup" aria-label="Playback"></div></div>
+    <div class="field"><span class="small soft">Feel</span><div id="ease" class="pick-one" role="radiogroup" aria-label="Feel"></div></div>
+    <div class="field"><span class="small soft">Distance things travel as they appear</span><div id="travel" class="pick-one" role="radiogroup" aria-label="Distance"></div></div>
+    <div class="field wide-only"><span class="small soft">Panel width</span><div id="width" class="pick-one" role="radiogroup" aria-label="Panel width"></div></div>
+    <div class="field"><span class="small soft">Scroll bar (on a computer; a phone draws it over the page)</span><div id="bar" class="pick-one" role="radiogroup" aria-label="Scroll bar"></div></div>
+    <div id="rows"></div>
+    <div class="check tune"><input type="checkbox" class="switch" id="reduced"><label for="reduced" class="grow">Show it as for people who ask their system for less motion</label></div>
+    <div class="ends"><button type="button" class="button main" id="copy">Copy my picks</button><button type="button" class="button" id="reset">Start over</button></div>
+    <p id="picks"></p>
+  </div>
+  <div class="dock"><div id="chips" role="group" aria-label="Set off a change"></div><button type="button" class="button main" id="more" aria-expanded="false">Tune</button></div>
+</div>
+<script>{{script}}</script>
