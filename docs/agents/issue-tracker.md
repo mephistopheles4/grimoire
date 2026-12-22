@@ -7,7 +7,7 @@ command that takes it.
 
 <!-- toc -->
 
-- [A vulnerability goes somewhere else](#a-vulnerability-goes-somewhere-else)
+- [Where a vulnerability goes](#where-a-vulnerability-goes)
 - [Conventions](#conventions)
 - [Workflow states](#workflow-states)
 - [Stacked pull requests](#stacked-pull-requests)
@@ -25,21 +25,17 @@ command that takes it.
 
 <!-- /toc -->
 
-## A vulnerability goes somewhere else
+## Where a vulnerability goes
 
-A security finding is reported through GitHub's **private vulnerability
-reporting**: the "Report a vulnerability" button under the repository's
-Security tab. It reaches the maintainer and nobody else.
+A finding by the owner's own sessions goes on the private Linear issue, where
+everything about it is kept. An outside reporter uses GitHub's **private
+vulnerability reporting**: the "Report a vulnerability" button under the
+repository's Security tab.
 
-Every convention below describes ordinary work. A Linear item is the wrong
-surface for a vulnerability, so hand the finding to the human and let them
-file it privately.
-
-**The same holds for all text on GitHub**, which is public: a pull request's
-title, body and comments, the review reports posted there, and commit messages.
-Text on GitHub or Linear describes no security problem that is still open on
-`main`. Give that part to the owner in private, and leave it out of the post. A
-finding about the change itself, fixed in that change, is posted as usual.
+**Text on GitHub is public.** A pull request's title, body and comments, the
+review reports posted there, and commit messages describe no security problem
+that is still open on `main`. That part goes on the Linear issue. A finding about
+the change itself, fixed in that change, is posted as usual.
 
 See [`SECURITY.md`](../../SECURITY.md). Before ruling on
 security here, read the [threat model](../security/threat-model.md),
