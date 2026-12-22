@@ -72,7 +72,8 @@ function forLead(view: View): void {
   for (const row of rows) if ('stack' in row) delete row.title
   strip(omitted, 'pullRequests.title', 'audience', rows, 'title')
   leaveOutInputs({ ...view, omitted })
-  strip(omitted, 'cards.graph.burn', 'audience', view.cards.flatMap(({ graph }) => (graph ? [graph] : [])), 'burn')
+  const graphs = view.cards.flatMap(({ graph }) => (graph ? [graph] : []))
+  for (const field of ['burn', 'burnByTurn', 'burnExcludesSubagents'] as const) strip(omitted, `cards.graph.${field}`, 'audience', graphs, field)
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
   for (const field of ['status', 'session', 'model', 'cache', 'meter', 'report', 'canOpen'] as const) strip(omitted, `cards.${field}`, 'audience', view.cards, field)
 }

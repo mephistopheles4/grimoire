@@ -229,7 +229,7 @@ C14. **Nothing is only in the dial.** A screen reader does not see it, and all o
 
 C15. **A closed row says only what matters now**: `93% full` with the warning sign, from 90%; `warm for 38m` or `cold`, when the session is idle; and no burn rate, which only an opened row shows (GRIM-417). No row shows how the context grew.
 
-C16. **An opened row has the exact figures**, one to a line, each with its sign: `Context`, `372k of 400k`, `93%`; `Cache`, `a reply now is cheap`, `38m left`, or `the next reply reads it all again`, `cold`, or `renewed at each step`, `warm`; `Burn`, `a minute, over 30 minutes`, `8.0k`. Under them, when the session used any tokens, its burn of the last 30 minutes: a bar a minute, 28 px high across the row, on the session's own scale so it reads as a trend, in its app's colour, from `30 min ago` to `now` (GRIM-417).
+C16. **An opened row has the exact figures**, one to a line, each with its sign: `Context`, `372k of 400k`, `93%`; `Cache`, `a reply now is cheap`, `38m left`, or `the next reply reads it all again`, `cold`, or `renewed at each step`, `warm`; `Burn`, `a minute, over 30 minutes`, `8.0k` (adding `counted at turn end` when reported at turn end, `without subagents` when subagents are excluded, or both). Under them, when the session used any tokens, its burn of the last 30 minutes: a bar a minute, 28 px high across the row, on the session's own scale so it reads as a trend, in its app's colour, from `30 min ago` to `now` (GRIM-417).
 
 ### A permission request
 

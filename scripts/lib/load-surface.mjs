@@ -79,10 +79,12 @@ const ANTIGRAVITY_KEYS = new Set(['$schema', 'name', 'displayName', 'version', '
 const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 }, "incantation": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/voice/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 300 } } }';
 
 // Antigravity reads its hooks in hooks.json at the root, which Claude Code and Codex do not
-// load, and runs the command in the plugin's folder. The one hook asks the service for the
-// errors that an edit brought (brigade-service C46). It never gets a
-// hook before an edit: Antigravity refuses the edit when such a hook fails or answers {}.
-const ANTIGRAVITY_HOOKS_TEXT = '{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }';
+// load, and runs the command in the plugin's folder. PostToolUse asks the service for the
+// errors that an edit brought (brigade-service C46); SessionStart and Stop hand a member's
+// transcript path to the service for burn counting (GRIM-578). Antigravity takes a flat
+// handler list for SessionStart and Stop, and a wrapper with matcher for PostToolUse. It never
+// gets a hook before an edit: Antigravity refuses the edit when such a hook fails or answers {}.
+const ANTIGRAVITY_HOOKS_TEXT = '{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }], "SessionStart": [{ "type": "command", "command": "node ./brigade/service/hook-burn.ts", "timeout": 2 }], "Stop": [{ "type": "command", "command": "node ./brigade/service/hook-burn.ts", "timeout": 2 }] } }';
 
 // Codex installs the same root too (CONTRIBUTING.md).
 // Without its manifest it reads .claude-plugin/plugin.json, which is not made for

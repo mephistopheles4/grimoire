@@ -279,7 +279,7 @@ test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel 
   assert.equal(member.state, 'idle');
   assert.equal(settings, 'gpt-test, medium');
   const { burn, warmUntil, ...context } = graph;
-  assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true });
+  assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true, burnExcludesSubagents: true });
   assert.equal(typeof warmUntil, 'number', 'GRIM-531: a live member of any harness has its cache time');
   assert.equal(burn.length, 30);
   assert.equal(burn.reduce((sum, tokens) => sum + tokens, 0), 500);

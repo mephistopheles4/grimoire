@@ -302,6 +302,9 @@ export async function startService({ place, version, settings, harnesses = new M
         who.client = typeof message.name === 'string' ? message.name : undefined
       } else if (message?.brigade === 'checked') {
         paneKeys.checked(who, message.ok === true)
+      } else if (message?.brigade === 'burn_path') {
+        members.registerBurnPath(who, message)
+        send(socket, { brigade: 'ok' })
       } else if (message?.brigade === 'restart') {
         restartWanted = true
         if (typeof message.version === 'string' && (newer === undefined || isNewer(message.version, newer))) newer = message.version

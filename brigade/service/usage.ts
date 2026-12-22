@@ -29,6 +29,8 @@ export type Graph = {
   burn?: number[]
   /** The adapter reports token counts at the end of each turn. */
   burnByTurn?: true
+  /** The burn count leaves out tokens used by subagents. */
+  burnExcludesSubagents?: true
 }
 
 type ShownLimit = PlanLimit | { percent: 0; resetsAt?: undefined }
