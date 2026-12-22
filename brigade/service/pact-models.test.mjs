@@ -330,3 +330,57 @@ test('GRIM-472: fails closed on a base, a tiers edit or a default configuration 
     })
   }
 })
+
+const appTable = build => `<!-- pact:begin tiers -->
+| Tier | Fits | Plan | Build |
+| --- | --- | --- | --- |
+| **Quick** | Small | planning model, low (codex: high) | ${build} |
+| **Standard** | Medium | planning model, medium | executor model, medium (claude: low, antigravity: high) |
+| **Thorough** | Big | planning model, high | executor model, medium (antigravity: max) |
+<!-- pact:end tiers -->
+`
+
+function appHome(home, build) {
+  writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
+  writeFile(home, '.pact/builder/pact/rules.source.md', appTable(build))
+}
+
+test('GRIM-590: an app takes the effort a cell names for it, else the shared one, within its efforts list', () => {
+  withHome(home => {
+    appHome(home, 'executor model, medium (claude: low, antigravity: high)')
+    // [tier, stage, claude-code, codex, antigravity]
+    const want = [
+      ['quick', 'plan', 'low', 'high', 'low'],
+      ['quick', 'build', 'low', 'medium', 'high'],
+      ['standard', 'plan', 'medium', 'medium', 'medium'],
+      ['standard', 'build', 'low', 'medium', 'high'],
+      ['thorough', 'plan', 'high', 'high', 'high'],
+      ['thorough', 'build', 'medium', 'medium', 'xhigh'],
+    ]
+    const models = {
+      'claude-code': { plan: 'opus', build: 'sonnet' },
+      codex: { plan: 'gpt-6.2-sol', build: 'gpt-6.2-sol' },
+      antigravity: { plan: 'gemini-4-neon', build: 'gemini-4-neon' },
+    }
+    for (const [tier, stage, ...efforts] of want) {
+      for (const [i, harness] of Object.keys(models).entries()) {
+        const r = resolvePactStart({ harness, stage, tier, home })
+        assert.deepEqual([r.model, r.effort], [models[harness][stage], efforts[i]], `${harness} ${tier} ${stage}`)
+      }
+    }
+  })
+})
+
+test('GRIM-590: a cell with an unknown effort, an app named twice or an unclosed bracket is unreadable', () => {
+  const cells = [
+    'executor model, medium (claude: huge)',
+    'executor model, medium (claude: low, claude: high)',
+    'executor model, medium (claude: low',
+  ]
+  for (const cell of cells) {
+    withHome(home => {
+      appHome(home, cell)
+      assert.deepEqual(resolvePactStart({ harness: 'antigravity', stage: 'plan', tier: 'standard', home }), { kind: 'unreadable' }, cell)
+    })
+  }
+})
