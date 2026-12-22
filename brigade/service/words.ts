@@ -396,6 +396,7 @@ export const PANE_KEY_REFUSALS = {
   decision: 'decision: allow or deny for a held request, allow or leave for an entry',
   item: 'that request or entry is not waiting on the owner among your members',
   input: 'input: not what the Brigade mod sends',
+  phone: 'this phone command did not come with the Brigade mod\'s proof, so nothing was changed',
 } as const
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
@@ -789,6 +790,7 @@ export const PANE_KEY_REFUSAL_NEXTS = {
   decision: 'Press allow or deny for a held request, allow or leave for an entry.',
   item: 'Read the list again, and press on an item it shows.',
   input: 'Send what the Brigade mod sends.',
+  phone: 'The owner types it at the computer; if it is refused again there, start the session again.',
 } as const satisfies Nexts<typeof PANE_KEY_REFUSALS>
 
 export const MIC_REFUSAL_NEXTS = {

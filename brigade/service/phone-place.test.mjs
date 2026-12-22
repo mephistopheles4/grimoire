@@ -21,7 +21,7 @@ import { PASS_BLOB } from './phone-certificate.ts';
 import { BAD_FILE, PHONES_FILE, openPhoneStore } from './phone-store.ts';
 import { COOKIE, HOST_LOCK, openPhoneAccess } from './phone.ts';
 import { startService } from './service.ts';
-import { connect } from './stand-in.mjs';
+import { connect, modOf } from './stand-in.mjs';
 import { comes, passing, shortTmp, until } from './wait.mjs';
 import { loadBrigadeDeps } from './deps.ts';
 
@@ -495,6 +495,8 @@ test('M8: no file holds the key, the certificate or a detail of the router, thro
   assert.match((await joinPhone(port, certificate)).cookie, new RegExp(`^${COOKIE}=`));
   assert.ok(textOf(folder).includes('Maya'));
   isClean('a join');
+  // Marked as the owner's: where the room holds to one network, off keeps no pairing even so.
+  access.mark(access.status().phones[0].id, true);
   const first = access.status().sha256;
   await access.renew();
   assert.ok(access.listening());
@@ -549,10 +551,11 @@ async function service({ folder = folderNow(), phone = {} } = {}) {
     place: { folder, address: pipe }, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
     phone: { readNetwork: async () => held.network, interfaces: () => 'a', newCode: () => CODE, ...phone },
   });
-  const who = await connect({ folder, address: pipe }, { folder: work });
+  const who = await connect({ folder, address: pipe }, { folder: work, paneKey: 1 });
+  const signed = await modOf(who, work);
   return {
     folder, held, port,
-    mod: async asked => JSON.parse(await who.call('status', { engine: { config: work, phone: asked } })),
+    mod: signed,
     async close() {
       who.close?.();
       await made.close();

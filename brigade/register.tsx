@@ -273,7 +273,7 @@ import { allowOf, factsOf, headOf, keyStepSays, lookOf, noViewSays, parseWaitKey
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { drawnInput, inputDigest, keyOf, keyTagOf, nextRenewSecret, renewSecretOf } from './pane-key.ts'
+import { drawnInput, hmacSha256Hex, inputDigest, keyOf, keyTagOf, nextRenewSecret, phoneMessage, renewSecretOf } from './pane-key.ts'
 import {
   registerWriter, writerEpoch, writerSession,
 // @ts-ignore TS5097: Node needs the extension.
@@ -313,9 +313,14 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
-  registerPhoneCommands,
+  PHONE_COMMAND_SAYS,
+  mayCommand,
+  needsProof,
+  phoneCommand,
+  replyTo,
 // @ts-ignore TS5097: Node needs the extension.
 } from './phone-commands.ts'
+import type { Signer } from './phone-commands.ts'
 import {
   registerPhoneNote,
 // @ts-ignore TS5097: Node needs the extension.
@@ -1765,6 +1770,29 @@ async function openSaid($: EngineInterface, said: Pick<ViewCard, 'title' | 'canO
       : 'What you write there works in the same folder, and Brigade does not see it.'}`)
   } finally {
     linking.delete(asked)
+  }
+}
+
+// The mod's proof for a phone act the owner typed (incantation S3.3): the pane's key over a nonce the service's list
+// gives, the act and, for This is me, the phone's id. With no key there is none, and the service refuses the act.
+async function phoneSigner($: EngineInterface): Promise<Signer> {
+  const listNow = () => listTurn(async () => {
+    const listed = await askPane($, { waiting: true })
+    return typeof listed === 'string' ? waitsOf(listed) : undefined
+  }).catch(() => undefined)
+  try {
+    await askPaneKey($)
+    let list = await listNow()
+    // After a restart of the service the key counts no more until it is renewed (brigade-service C30).
+    if (list !== undefined && paneKey !== undefined && (!list.hasKey || list.keyTag !== keyTagOf(paneKey)) && !(await takeKept($, list.keyTag))) {
+      await keyGone($)
+      list = await listNow()
+    }
+    const [key, nonce] = [paneKey, list?.phoneNonce]
+    if (key === undefined || nonce === undefined) return () => undefined
+    return (act, id = '') => ({ nonce, mac: hmacSha256Hex(key, phoneMessage(nonce, act, id)) })
+  } catch {
+    return () => undefined
   }
 }
 
@@ -4496,7 +4524,14 @@ export const register: Register = on => {
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
-  registerPhoneCommands(on)
+  // Phone access as the owner types it (incantation S4.1), here because its proof takes the pane's key.
+  on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
+    const asked = phoneCommand(e.args)
+    if (asked === undefined) return next(e)
+    if (!mayCommand(e.origin)) return { text: PHONE_COMMAND_SAYS.elsewhere }
+    const sign: Signer = needsProof(asked) ? await phoneSigner($) : () => undefined
+    return { text: await replyTo($, asked, sign) }
+  }).catch(($, e, next) => (phoneCommand(e.args) === undefined ? next(e) : { text: PHONE_COMMAND_SAYS.failed }))
   // The one note that multiplayer is on, in the chat that holds voice.
   registerPhoneNote(on)
 

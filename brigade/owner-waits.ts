@@ -48,9 +48,9 @@ const text = (v: unknown, max = 100000) => typeof v === 'string' && v.length <= 
 const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** The list from the service's answer, or undefined for one of no known shape. */
-export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[]; renewNonce?: string; sendNonce?: string; keyTag?: string; reported?: string } | undefined {
+export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[]; renewNonce?: string; sendNonce?: string; phoneNonce?: string; keyTag?: string; reported?: string } | undefined {
   try {
-    const { hasKey, items, own, renewNonce, sendNonce, keyTag, reported } = JSON.parse(answer)
+    const { hasKey, items, own, renewNonce, sendNonce, phoneNonce, keyTag, reported } = JSON.parse(answer)
     if (typeof hasKey !== 'boolean' || !Array.isArray(items)) return undefined
     const kept = items.filter(
       (one: Waiting) =>
@@ -65,11 +65,13 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; ow
     const renew = text(renewNonce, 64) && ID.test(renewNonce) ? { renewNonce: renewNonce as string } : {}
     // A nonce for the owner's next send to a member from the pane (GRIM-541).
     const send = text(sendNonce, 64) && ID.test(sendNonce) ? { sendNonce: sendNonce as string } : {}
+    // A nonce for the next phone act that needs the mod's proof (incantation C93).
+    const phone = text(phoneNonce, 64) && ID.test(phoneNonce) ? { phoneNonce: phoneNonce as string } : {}
     // The tag of the connection's key, so the pane can tell whether the key it holds is that one (brigade-service C30).
     const tag = typeof keyTag === 'string' && /^[0-9a-f]{16}$/.test(keyTag) ? { keyTag } : {}
     // Which report of the lead's state the service holds (GRIM-439), by its SHA-256.
     const held = typeof reported === 'string' && /^[0-9a-f]{64}$/.test(reported) ? { reported } : {}
-    return { ...ids, ...renew, ...send, ...tag, ...held, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
+    return { ...ids, ...renew, ...send, ...phone, ...tag, ...held, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
   } catch {
     return undefined
   }
