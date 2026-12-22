@@ -954,7 +954,7 @@ test('GRIM-578: the Burn row states when counts are at turn end, without subagen
     card('nosub', { graph: graph({ burnExcludesSubagents: true }) }),
   ] });
   await press('both');
-  assert.match(seen(), /Burna minute over 30 minutes, counted at turn end, without subagents/);
+  assert.match(seen(), /Burna minute over 30 minutes, counted at turn end, without subagents22k/);
   await press('turn');
   assert.match(seen(), /Burna minute over 30 minutes, counted at turn end22k/);
   await press('nosub');

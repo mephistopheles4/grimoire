@@ -47,7 +47,15 @@ test('C3: readIncremental reads appended bytes, skips malformed lines, ignores m
 
   const t1 = '2026-12-22T01:00:10.000Z';
   const t2 = '2026-12-22T01:01:20.000Z';
-  writeFileSync(file, `not-json\n${stepLine(0, t1, 100, 25)}${stepLine(0, t1, 100, 25)}`);
+  const ignored = [
+    'not-json\n',
+    'null\r\n',
+    `${JSON.stringify({ type: 'USER_INPUT', status: 'DONE', step_index: 9, created_at: t1, input_tokens: 50, output_tokens: 10 })}\n`,
+    stepLine(8, t1, 50, 10, { status: 'RUNNING' }),
+    stepLine(7, t1, 0, 0),
+    stepLine(6, 'not-a-date', 50, 10),
+  ].join('');
+  writeFileSync(file, `${ignored}${stepLine(0, t1, 100, 25)}${stepLine(0, t1, 100, 25)}`);
   const first = await readIncremental(file, cursor, parseAntigravityLine, createAntigravityState);
   assert.deepEqual(first, [{ tokens: 125, at: Date.parse(t1) }]);
 
@@ -104,14 +112,16 @@ test('C3: readIncremental reads past 4 MiB in one pass and preserves multi-byte 
   assert.equal(seenNotes[2], 'café');
 });
 
-test('C3: createBurnReader throttles normal pokes, runs force immediately, and keeps tracking after member goes idle', async t => {
+test('C3: createBurnReader throttles normal pokes, runs force immediately, caps files, and coalesces in-flight force', async t => {
   const dir = makeTmp(t);
   const mainFile = join(dir, 'main.jsonl');
   const subFile = join(dir, 'sub.jsonl');
+  const extraFile = join(dir, 'extra.jsonl');
   const t1 = '2026-12-22T01:00:10.000Z';
   const t2 = '2026-12-22T01:01:10.000Z';
   writeFileSync(mainFile, stepLine(0, t1, 100, 20));
   writeFileSync(subFile, '');
+  writeFileSync(extraFile, stepLine(0, t2, 999, 1));
 
   let clock = Date.parse('2026-12-22T01:02:00.000Z');
   const seen = [];
@@ -121,10 +131,13 @@ test('C3: createBurnReader throttles normal pokes, runs force immediately, and k
     onEntries: (memberId, entries) => seen.push({ memberId, entries }),
     throttleMs: 10_000,
     now: () => clock,
+    maxFiles: 2,
   });
 
   reader.register('m1', mainFile);
   reader.register('m1', subFile);
+  reader.register('m1', extraFile); // over maxFiles: 2 -> ignored
+  reader.register('m1', mainFile); // duplicate register -> keeps cursor
   reader.poke('m1');
   await reader.wait('m1');
   assert.equal(seen.length, 1);
@@ -139,8 +152,31 @@ test('C3: createBurnReader throttles normal pokes, runs force immediately, and k
 
   reader.poke('m1', { force: true });
   await reader.wait('m1');
-  assert.equal(seen.length, 2, 'force poke reads immediately');
+  assert.equal(seen.length, 2, 'force poke reads immediately (and extraFile was capped out)');
   assert.deepEqual(seen[1].entries, [{ tokens: 340, at: Date.parse(t2) }]);
+
+  // Forced poke while a read is in flight queues one trailing pass.
+  const slow = [];
+  let seenFirst = false;
+  const coalesced = createBurnReader({
+    parseLine: parseAntigravityLine,
+    createState: createAntigravityState,
+    onEntries: (_memberId, entries) => {
+      slow.push(entries);
+      if (!seenFirst) {
+        seenFirst = true;
+        appendFileSync(subFile, stepLine(1, t2, 10, 5));
+        coalesced.poke('m1', { force: true });
+      }
+    },
+    throttleMs: 10_000,
+    now: () => clock,
+  });
+  coalesced.register('m1', subFile);
+  coalesced.poke('m1');
+  await coalesced.wait('m1');
+  assert.equal(slow.length, 2, 'trailing forced pass runs after in-flight pass completes');
+  assert.deepEqual(slow[1], [{ tokens: 15, at: Date.parse(t2) }]);
 
   // Drop clears tracked files.
   reader.drop('m1');
@@ -187,11 +223,16 @@ test('C1 & C2: timestamped burn buckets clamp clock skew, expose burnSource, and
   assert.equal(fig?.burn?.columns[29], 1099);
   assert.ok(fig?.burn?.columns.every(n => Number.isFinite(n)));
 
-  // Hook file reader transitions from 'turn' -> 'hook': resets prior turn buckets.
+  // registerBurnPath validation: rejects stranger, missing member, empty path, and mismatched session.
+  const stranger = members.caller({ version: '0.0.0', folder: dir, member: 'does-not-exist' });
   const transcript = join(dir, 'transcript.jsonl');
   writeFileSync(transcript, stepLine(0, new Date(fiveMinAgo).toISOString(), 400, 50));
   const hookCaller = members.caller({ version: '0.0.0', folder: dir, member: member.id });
-  assert.equal(members.registerBurnPath(hookCaller, { transcriptPath: transcript }), true);
+  assert.equal(members.registerBurnPath(stranger, { transcriptPath: transcript }), false);
+  assert.equal(members.registerBurnPath(hookCaller, { transcriptPath: '' }), false);
+  member.events.session('session-root');
+  assert.equal(members.registerBurnPath(hookCaller, { rootConversationId: 'other-root', transcriptPath: transcript }), false);
+  assert.equal(members.registerBurnPath(hookCaller, { rootConversationId: 'session-root', conversationId: 'sub-1', transcriptPath: transcript }), true);
   await until(() => members.figures(member.id)?.burnSource === 'hook', 'hook burn is ingested');
 
   fig = members.figures(member.id);
@@ -203,12 +244,14 @@ test('C1 & C2: timestamped burn buckets clamp clock skew, expose burnSource, and
   member.events.burned(777, now, 'turn');
   assert.equal(members.figures(member.id)?.burn?.columns.reduce((a, b) => a + b, 0), 450);
 
-  // Even after going idle, appended subagent transcript entries are still read on demand.
+  // Even after going idle, a newly registered subagent transcript is read immediately (force poke).
   member.events.state('idle');
   const sub = join(dir, 'subagent.jsonl');
   writeFileSync(sub, stepLine(0, new Date(now).toISOString(), 120, 30));
-  assert.equal(members.registerBurnPath(hookCaller, { transcriptPath: sub }), true);
-  t.mock.timers.tick(11_000);
-  members.figures(member.id);
+  assert.equal(members.registerBurnPath(hookCaller, { rootConversationId: 'session-root', conversationId: 'sub-2', transcriptPath: sub }), true);
   await until(() => members.figures(member.id)?.burn?.columns.reduce((a, b) => a + b, 0) === 600, 'subagent burn read after idle');
+
+  // Ended member rejects new registrations.
+  member.events.state('done');
+  assert.equal(members.registerBurnPath(hookCaller, { transcriptPath: sub }), false);
 });

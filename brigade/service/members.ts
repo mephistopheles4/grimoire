@@ -3412,7 +3412,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         if (root !== undefined && root !== knownSession) return false
       }
       burnReader.register(member.record.id, transcriptPath)
-      burnReader.poke(member.record.id)
+      burnReader.poke(member.record.id, { force: true })
       return true
     },
     untold,

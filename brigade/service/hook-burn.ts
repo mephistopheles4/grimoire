@@ -11,12 +11,17 @@ if (!member) {
 
 const DEADLINE_MS = 500
 
-const done = (socket?: { destroy(): void }, timer?: NodeJS.Timeout): void => {
+let activeSocket: { destroy(): void } | undefined
+let timer: NodeJS.Timeout | undefined
+
+const done = (): void => {
   if (timer) clearTimeout(timer)
-  socket?.destroy()
+  activeSocket?.destroy()
   process.stdout.write('{}\n')
   process.exit(0)
 }
+
+timer = setTimeout(done, DEADLINE_MS)
 
 void (async () => {
   try {
@@ -38,9 +43,9 @@ void (async () => {
     const rootConversationId = typeof input?.rootConversationId === 'string' ? input.rootConversationId : undefined
 
     const socket = connect(ownPlace().address)
-    const timer = setTimeout(() => done(socket), DEADLINE_MS)
-    socket.on('error', () => done(socket, timer))
-    socket.on('close', () => done(socket, timer))
+    activeSocket = socket
+    socket.on('error', done)
+    socket.on('close', done)
     onLines(socket, line => {
       const msg = parse(line)
       if (msg?.brigade === 'welcome') {
@@ -51,7 +56,7 @@ void (async () => {
           transcriptPath,
         })
       } else if (msg?.brigade === 'ok') {
-        done(socket, timer)
+        done()
       }
     })
     send(socket, { brigade: 'hello', version: VERSION, folder: process.cwd(), member })

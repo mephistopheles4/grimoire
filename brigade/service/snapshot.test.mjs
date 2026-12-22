@@ -153,6 +153,10 @@ test('C65: each cut has one entry, whose total is what there was', () => {
   assert.deepEqual([lead.todos.length, lead.cards.some(({ graph, pulls }) => graph || pulls)], [25, false]);
   for (const [section, total] of Object.entries(totals)) assert.deepEqual(cutOf(lead, section), { at: section, kept: kept[section], total, why: 'cap' });
   assert.deepEqual([lead.decisions, Object.keys(lead.header.errors).sort()], [null, ['decisions', 'pullRequests']]);
+  const hookView = sealed({ cards: [card(1)], records: [record(1)], figures: { burn: { at: NOW, columns: Array(30).fill(10) }, burnSource: 'hook' } }, 'page');
+  assert.deepEqual(checkView(hookView).failed, []);
+  assert.equal(hookView.cards[0].graph.burnByTurn, undefined, 'hook burn omits burnByTurn');
+  assert.equal(hookView.cards[0].graph.burnExcludesSubagents, undefined, 'hook burn omits burnExcludesSubagents');
 });
 
 test("C65: the page keeps every entry of a long owner's list, and each card, under its cap with shorter inputs", () => {
