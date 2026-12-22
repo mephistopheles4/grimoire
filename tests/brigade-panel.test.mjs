@@ -947,6 +947,20 @@ test('C13 to C16: a closed card says when a context is nearly full and the cache
   assert.equal(own.at(-1).getAttribute('height'), '28', 'a smaller burn than busy\'s still reaches the top of its own trend');
 });
 
+test('GRIM-578: the Burn row states when counts are at turn end, without subagents, or both', async () => {
+  const { seen, press } = await openPage({ cards: [
+    card('both', { graph: graph({ burnByTurn: true, burnExcludesSubagents: true }) }),
+    card('turn', { graph: graph({ burnByTurn: true }) }),
+    card('nosub', { graph: graph({ burnExcludesSubagents: true }) }),
+  ] });
+  await press('both');
+  assert.match(seen(), /Burna minute over 30 minutes, counted at turn end, without subagents22k/);
+  await press('turn');
+  assert.match(seen(), /Burna minute over 30 minutes, counted at turn end22k/);
+  await press('nosub');
+  assert.match(seen(), /Burna minute over 30 minutes, without subagents22k/);
+});
+
 test('GRIM-240: context can be shown before any turn has reported its token counts', async () => {
   const { seen, root, press } = await openPage({ cards: [
     card('codex', { graph: { used: 35000, full: 100000 } }),

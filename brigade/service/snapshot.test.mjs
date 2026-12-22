@@ -145,7 +145,7 @@ test('C65: each cut has one entry, whose total is what there was', () => {
   const lead = sealed(fullLead(), 'lead');
   const at = lead.header.omitted.map(one => one.at);
   assert.deepEqual(at, [
-    'pullRequests.title', 'requests.input', 'cards.graph.burn', 'cards.quickAction', 'cards.status', 'cards.graph', 'todos', 'usage', 'decisions', 'pullRequests', 'cards.pulls',
+    'pullRequests.title', 'requests.input', 'cards.graph.burn', 'cards.graph.burnByTurn', 'cards.graph.burnExcludesSubagents', 'cards.quickAction', 'cards.status', 'cards.graph', 'todos', 'usage', 'decisions', 'pullRequests', 'cards.pulls',
     'cards.settings', 'cards.member.repository', 'todos.label', 'cards.work', 'todos.text',
   ], 'it needs every cut there is something for');
   const kept = { 'cards.graph': 0, todos: 25, usage: 0, decisions: 0, pullRequests: 0, 'cards.pulls': 0, 'cards.settings': 0, 'cards.member.repository': 0, 'todos.label': 0, 'cards.work': 0, 'todos.text': 0 };
@@ -153,6 +153,10 @@ test('C65: each cut has one entry, whose total is what there was', () => {
   assert.deepEqual([lead.todos.length, lead.cards.some(({ graph, pulls }) => graph || pulls)], [25, false]);
   for (const [section, total] of Object.entries(totals)) assert.deepEqual(cutOf(lead, section), { at: section, kept: kept[section], total, why: 'cap' });
   assert.deepEqual([lead.decisions, Object.keys(lead.header.errors).sort()], [null, ['decisions', 'pullRequests']]);
+  const hookView = sealed({ cards: [card(1)], records: [record(1)], figures: { burn: { at: NOW, columns: Array(30).fill(10) }, burnSource: 'hook' } }, 'page');
+  assert.deepEqual(checkView(hookView).failed, []);
+  assert.equal(hookView.cards[0].graph.burnByTurn, undefined, 'hook burn omits burnByTurn');
+  assert.equal(hookView.cards[0].graph.burnExcludesSubagents, undefined, 'hook burn omits burnExcludesSubagents');
 });
 
 test("C65: the page keeps every entry of a long owner's list, and each card, under its cap with shorter inputs", () => {

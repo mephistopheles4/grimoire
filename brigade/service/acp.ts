@@ -745,7 +745,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
         const { totalTokens, cachedReadTokens } = object(usage)
         const total = tokenCount(totalTokens)
         const cached = cachedReadTokens === undefined ? 0 : tokenCount(cachedReadTokens)
-        if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached)
+        if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached, undefined, 'turn')
         isPrompted = false
         isIdle = true
         events.state('idle')

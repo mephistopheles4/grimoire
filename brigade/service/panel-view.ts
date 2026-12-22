@@ -84,13 +84,14 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   // Every member's figures are its program's, a Claude Code member's included (brigade-service C97).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
-    const { settings, context, burn } = members.figures(found.id) ?? {}
+    const { settings, context, burn, burnSource } = members.figures(found.id) ?? {}
+    const isTurnBurn = burnSource === 'turn' || burnSource === undefined
     // A live member's cold time stands without its context, as a program that never says its context still caches (GRIM-531).
     const isWarmable = isLive(found as DispatchRecord)
     const graph: Graph | undefined = (context || isWarmable) ? {
       ...context,
       ...(isWarmable && { warmUntil: warmUntilOf(found as DispatchRecord) }),
-      ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), burnByTurn: true }),
+      ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), ...(isTurnBurn && { burnByTurn: true, burnExcludesSubagents: true }) }),
     } : undefined
     return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats), ...(settings ? { settings } : {}) }
   }

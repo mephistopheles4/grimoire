@@ -17,6 +17,8 @@ import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
 import type { Card } from '../types'
 import { burnEnd, shiftBurn } from '../view.ts'
+import { createAntigravityState, createBurnReader, parseAntigravityLine } from './burn-reader.ts'
+import type { BurnEntry } from './burn-reader.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
@@ -58,6 +60,9 @@ export type Ask = {
   answer(allow: boolean, says?: string): boolean
 }
 
+/** How a member's burn figures are collected (GRIM-578). */
+export type BurnSource = 'none' | 'turn' | 'stream' | 'hook' | 'rollout'
+
 /** What an adapter tells the service about one member, in any order and at any time after its `start` was called. */
 export type Events = {
   /** Its program runs, before the harness has taken it and again whenever it could not be ended. */
@@ -66,7 +71,11 @@ export type Events = {
   session(id: string): void
   settings(value: string): void
   context(used: number, full: number): void
-  burned(tokens: number): void
+  burned(tokens: number, at?: number, source?: Exclude<BurnSource, 'none'>): void
+  /** Atomically drops prior turn-end burn buckets when switching to a file-backed reader. */
+  resetBurnFor(source: 'hook' | 'rollout'): void
+  /** Triggers an immediate unthrottled burn read at turn end. */
+  refreshBurn?(): void
   /** `isCompaction` when it works only to compact its context, which its harness began and not the member: that ends no pause. */
   state(state: 'working' | 'idle' | 'done', isCompaction?: boolean): void
   /** A piece of the member's message to its lead, and whether a new message begins with it. Never a thought, tool-call content or terminal output. */
@@ -185,6 +194,7 @@ type CardFigures = {
   settings?: string
   context?: { used: number; full: number }
   burn?: { at: number; columns: number[] }
+  burnSource?: BurnSource
 }
 
 type Member = {
@@ -432,6 +442,8 @@ export type Members = {
   /** Those of a lead's members that have ended and left their worktree on this computer (./leftovers.ts). */
   leftovers(own: readonly DispatchRecord[]): DispatchRecord[]
   figures(id: string): Readonly<CardFigures> | undefined
+  /** Records a transcript path reported by an Antigravity hook for `who.member` (GRIM-578). */
+  registerBurnPath(who: Caller, message: { conversationId?: unknown; rootConversationId?: unknown; transcriptPath?: unknown }): boolean
   /**
    * The live members whose lead was a connection with no conversation and has gone, that this caller was not
    * told of yet; each is told once. A helper among them is left out: it comes back with its member.
@@ -552,6 +564,8 @@ const shownAnswer = (answered: Answered) => ({
   ...(answered.who === 'elsewhere' && answered.answer === 'deny' ? { answer: ELSEWHERE } : {}),
   at: new Date(answered.at).toISOString(),
 })
+const BURN_SLACK_MS = 2 * 60 * 1000
+const BURN_SPAN_MS = 30 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 const HEARTBEAT_MS = 30000
 /** How often the messages of a member that writes are written to their file. */
@@ -622,6 +636,43 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const inboxes = new Map<string, LeadInbox>()
   let oracle: Oracle | undefined
   const members = new Map<string, Member>()
+  const addBurn = (member: Member, tokens: number, at?: number, givenSource?: Exclude<BurnSource, 'none'>): void => {
+    const source: Exclude<BurnSource, 'none'> = givenSource ?? 'turn'
+    const current = member.figures?.burnSource ?? 'none'
+    if (source === 'turn' && (current === 'stream' || current === 'hook' || current === 'rollout')) return
+    if (!Number.isFinite(tokens) || tokens <= 0) return
+    const now = Date.now()
+    const stamp = at ?? now
+    if (!Number.isFinite(stamp) || stamp > now + BURN_SLACK_MS) return
+    const previous = member.figures?.burn
+    const end = Math.max(previous?.at ?? burnEnd(now), burnEnd(now))
+    const targetRaw = burnEnd(stamp)
+    if (targetRaw <= end - BURN_SPAN_MS) return
+    const target = Math.min(targetRaw, end)
+    const columns = shiftBurn(previous?.columns ?? [], previous?.at ?? end, end)
+    const index = Math.min(29, Math.max(0, 29 - Math.round((end - target) / 60_000)))
+    columns[index] = Math.min(Number.MAX_SAFE_INTEGER, columns[index] + tokens)
+    member.figures ??= {}
+    member.figures.burn = { at: end, columns }
+    member.figures.burnSource = source
+  }
+  const resetBurn = (member: Member, source: 'hook' | 'rollout'): void => {
+    member.figures ??= {}
+    delete member.figures.burn
+    member.figures.burnSource = source
+  }
+  const applyHookBurn = (memberId: string, entries: readonly BurnEntry[]): void => {
+    const member = members.get(memberId)
+    if (!member || entries.length === 0) return
+    if (member.figures?.burnSource === 'turn') resetBurn(member, 'hook')
+    for (const entry of entries) addBurn(member, entry.tokens, entry.at, 'hook')
+  }
+  const burnReader = createBurnReader({
+    parseLine: parseAntigravityLine,
+    createState: createAntigravityState,
+    onEntries: applyHookBurn,
+    onError: (what, problem, memberId) => files.error(what, problem, memberId),
+  })
   let passes: Pass[] = []
   let rejoins: Rejoin[] = []
   let prunedAt = 0
@@ -652,7 +703,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     prunedAt = Date.now()
     // A connection's end can ask for this too, where nothing else catches what it throws.
     try {
-      for (const id of files.prune()) members.delete(id)
+      for (const id of files.prune()) {
+        members.delete(id)
+        burnReader.drop(id)
+      }
       leadIds.prune()
     } catch (problem) {
       files.error('prune', problem)
@@ -940,6 +994,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const adapter of new Set(harnesses.values())) adapter.close?.()
     clearInterval(beats)
     clearInterval(looks)
+    for (const id of members.keys()) burnReader.drop(id)
     const held = [...members.values()].filter(m => m.starting && (isLive(m.record) || m.running))
     await Promise.all(held.map(m => end(m)))
     if (restarting) handOver(ending, restarting.readsHandOver, heldOf)
@@ -1264,18 +1319,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.figures ??= {}
       member.figures.context = { used, full }
     },
-    burned: tokens => {
-      member.figures ??= {}
-      const at = burnEnd(Date.now())
-      const previous = member.figures.burn
-      const columns = shiftBurn(previous?.columns ?? [], previous?.at ?? at, at)
-      const last = columns.length - 1
-      columns[last] = Math.min(Number.MAX_SAFE_INTEGER, columns[last] + tokens)
-      member.figures.burn = { at, columns }
-    },
+    burned: (tokens, at, source) => addBurn(member, tokens, at, source),
+    resetBurnFor: source => resetBurn(member, source),
+    refreshBurn: () => burnReader.poke(member.record.id, { force: true }),
     // A member that waits on an answer goes on by that answer, and not before.
     state: (state, isCompaction) => {
       if (state === 'done') member.running = undefined
+      if (state === 'idle' || state === 'done') burnReader.poke(member.record.id, { force: true })
       // It may go on from a compaction to a turn of its own.
       if (state === 'working' && !isCompaction) member.paused = false
       if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state, undefined, isCompaction)
@@ -3340,7 +3390,31 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     leadIdOfCall: (caller, conversation) => actingLead(caller, conversation).leadId as string,
     of,
     leftovers: own => leftoversOf(own, [...members.values()].map(({ record }) => record)),
-    figures: id => members.get(id)?.figures,
+    figures: id => {
+      const member = members.get(id)
+      if (!member) return undefined
+      if (isLive(member.record)) burnReader.poke(id)
+      return member.figures
+    },
+    registerBurnPath(who, message) {
+      if (who.isStranger || !who.member) return false
+      const transcriptPath = typeof message.transcriptPath === 'string' ? message.transcriptPath : ''
+      if (!transcriptPath) return false
+      const member = who.member
+      if (!isLive(member.record)) return false
+      const knownSession = member.record.session
+      if (knownSession) {
+        const root = typeof message.rootConversationId === 'string' && message.rootConversationId
+          ? message.rootConversationId
+          : typeof message.conversationId === 'string' && message.conversationId
+            ? message.conversationId
+            : undefined
+        if (root !== undefined && root !== knownSession) return false
+      }
+      burnReader.register(member.record.id, transcriptPath)
+      burnReader.poke(member.record.id, { force: true })
+      return true
+    },
     untold,
     prune,
     async call(tool, who, args, signal, meta, whoOverride) {

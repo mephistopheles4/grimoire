@@ -984,10 +984,12 @@
     if (!graph) return undefined;
     const left = warmFor(one);
     const cache = look.word === 'working' ? ['renewed at each step', 'warm'] : left > 0 ? ['a reply now is cheap', `${left}m left`] : ['the next reply reads it all again', 'cold'];
+    const burnParts = [graph.burnByTurn && 'counted at turn end', graph.burnExcludesSubagents && 'without subagents'].filter(Boolean);
+    const burnSays = burnParts.length > 0 ? `a minute over 30 minutes, ${burnParts.join(', ')}` : 'a minute, over 30 minutes';
     const rows = h('dl', { key: 'figures', class: 'figures small' }, [
       hasContext(graph) && ['context', 'Context', `${sizeOf(graph.used)} of ${sizeOf(graph.full)}`, `${percentOf(graph)}%`],
       graph.warmUntil !== undefined && ['cache', 'Cache', ...cache],
-      graph.burn && ['burn', 'Burn', graph.burnByTurn ? 'a minute over 30 minutes, counted at turn end' : 'a minute, over 30 minutes', rateOf(graph)],
+      graph.burn && ['burn', 'Burn', burnSays, rateOf(graph)],
     ].filter(Boolean).map(([sign, name, says, figure]) => h('div', { class: 'figure' }, h('dt', {}, icon(sign, 'soft'), name), h('dd', { class: 'soft grow' }, says), h('dd', { class: 'strong' }, figure))));
     return [rows, graph.burn?.some(tokens => tokens > 0) && trend(graph, appOf(one))];
   }

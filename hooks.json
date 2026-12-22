@@ -1,1 +1,1 @@
-{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }
+{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }], "SessionStart": [{ "type": "command", "command": "node ./brigade/service/hook-burn.ts", "timeout": 2 }], "Stop": [{ "type": "command", "command": "node ./brigade/service/hook-burn.ts", "timeout": 2 }] } }

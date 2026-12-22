@@ -15,6 +15,9 @@
 //   service  renew    { secret }                       the pane key's renewal secret for the shim to hold, or null to forget it
 //   service  check    { nonce, mac }                   a renewal proof for the shim to check under its secret
 //   shim     checked  { ok }                           the shim's answer to a check
+//   hook     burn_path { conversationId?, rootConversationId?, transcriptPath }
+//                                                    Antigravity hook hands a transcript path to the service (GRIM-578)
+//   service  ok       {}                               acknowledges a burn_path frame
 //
 // The hello also says `paneKey: 1` (this copy's mod asks for the pane's key), `again`
 // (a service served this session before), `renews: 1` (the shim takes `renew` and
@@ -32,7 +35,7 @@ import type { JsonRpcMessage, Transport, TransportSendOptions } from './mcp-type
 export type Host = 'antigravity' | 'codex'
 
 export type Control = {
-  brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye' | 'renew' | 'check' | 'checked'
+  brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye' | 'renew' | 'check' | 'checked' | 'burn_path' | 'ok'
   version?: string
   folder?: string
   member?: string
@@ -51,6 +54,9 @@ export type Control = {
   hosts?: Host[]
   build?: string
   start?: boolean
+  conversationId?: string
+  rootConversationId?: string
+  transcriptPath?: string
 }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
