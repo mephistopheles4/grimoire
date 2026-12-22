@@ -104,8 +104,54 @@ test('a call finds the symbol as a whole word, the first on the line or the occu
   await ask();
   await ask({ occurrence: 2 });
   assert.deepEqual(log().filter(line => line.position).map(line => line.position), [{ line: 0, character: 7 }, { line: 0, character: 12 }]);
-  for (const fields of [{ occurrence: 3 }, { symbol: 'fo' }, { line: 2 }, { line: 9 }]) assert.match(await ask(fields), /^Refused: symbol: not on that line/);
+  for (const fields of [{ occurrence: 3 }, { symbol: 'fo' }]) assert.match(await ask(fields), /^Refused: symbol: /);
+  for (const line of [2, 9]) assert.match(await ask({ line }), /^Refused: symbol: matches several places in that file that may be different symbols[\s\S]*a\.js:1:8 foobar\(foo, foo\)[\s\S]*a\.js:1:13 foobar\(foo, foo\)/);
   for (const fields of [{ line: 0 }, { line: '1' }, { occurrence: 0 }, { symbol: '' }, { extra: 1 }]) assert.match(await ask(fields), /^Refused: input: /);
+});
+
+test('GRIM-584: read-only code tools find a symbol when line is omitted or wrong, and refuse ambiguous or missing ones', async () => {
+  await serve();
+  const aPath = join(repo, 'a.ts');
+  const bPath = join(repo, 'b.ts');
+  write(repo, {
+    ...TS,
+    'b.ts': 'export const foo = 2\n',
+    'only.ts': 'export const solo = 1\n',
+    'same.ts': ['import { foo } from "./a"', 'const x = 1', 'const y = 2', 'const z = foo', 'const w = 3', 'const u = foo'].join('\n'),
+    'amb.ts': [`foo //from ${aPath}`, `foo //from ${bPath}`].join('\n'),
+    'many.ts': Array.from({ length: 21 }, () => 'const v = foo').join('\n'),
+  });
+  const lead = await connect(at, { folder: repo });
+
+  // Omitted line with unique match.
+  assert.equal(
+    await lead.call('code_references', { file: 'only.ts', symbol: 'solo' }),
+    'Found solo on line 1.\nsolo has 1 reference in the project at the top of the worktree.\nonly.ts:1:14 export const solo = 1',
+  );
+  // Omitted line with multiple same-definition matches.
+  assert.match(
+    await lead.call('code_references', { file: 'a.ts', symbol: 'foo' }),
+    /^Found foo on line 1\.\nfoo has \d+ references in the project at the top of the worktree\./,
+  );
+  // With wrong line closest to line 4, nearest match is line 4.
+  assert.match(await lead.call('code_references', { file: 'same.ts', line: 5, symbol: 'foo' }), /^foo was not on line 5; used line 4\.\nfoo has /);
+  // Ambiguous matches (different definitions) list them and do not guess.
+  const amb = await lead.call('code_references', { file: 'amb.ts', symbol: 'foo' });
+  assert.match(amb, /^Refused: symbol: matches several places in that file that may be different symbols/);
+  assert.match(amb, /amb\.ts:1:1 foo/);
+  assert.match(amb, /amb\.ts:2:1 foo/);
+  // More than 20 matches cannot be resolved safely and are listed.
+  const many = await lead.call('code_references', { file: 'many.ts', line: 99, symbol: 'foo' });
+  assert.match(many, /^Refused: symbol: matches several places in that file that may be different symbols/);
+  assert.match(many, /many\.ts:1:11 /);
+  // Symbol absent from file is refused.
+  const missing = await lead.call('code_references', { file: 'a.ts', symbol: 'nowhere' });
+  assert.match(missing, /^Refused: symbol: not in that file as a whole word\.$/);
+  // Omitted line with occurrence is refused.
+  assert.match(await lead.call('code_references', { file: 'a.ts', symbol: 'foo', occurrence: 2 }), /^Refused: input: /);
+  // Write tool code_rename stays strict: requires line and refuses wrong line.
+  assert.match(await lead.call('code_rename', { file: 'a.ts', symbol: 'foo', new_name: 'bar' }), /^Refused: input: /);
+  assert.match(await lead.call('code_rename', { file: 'a.ts', line: 9, symbol: 'foo', new_name: 'bar' }), /^Refused: symbol: not on that line/);
 });
 
 test('an answer knows every change made before the call', async () => {
