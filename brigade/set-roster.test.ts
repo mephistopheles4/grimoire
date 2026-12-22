@@ -15347,3 +15347,39 @@ test('C60: the mod starts six timers: its roster, its sessions, the pull request
   await w.clock.settle()
   expect([...w.everies].sort((a, b) => a - b)).toEqual([3000, 5000, 5000, 10000, 60000, 60000])
 })
+
+test('581 C1: set_roster keeps a list of pull requests with no session, and refuses a bad one by its rule', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  const prs = [{ repo: 'example-org/api', pr: '1179' }]
+  const kept = await call($, { cards: [], todos: [], prs })
+  expect(kept.text).toBe('Roster kept: 0 card(s), 0 to-do(s), 1 pull request(s) with no session.')
+  const file = w.text(FILE)
+  expect(JSON.parse(file ?? 'null').prs).toEqual(prs)
+  for (const [bad, rule] of [
+    [[{ repo: 'example-org/api' }], 'pr is not 1 to 7 digits'],
+    [[{ pr: '1' }], 'repo is not a plain owner/name'],
+    [[{ repo: 'example-org/api', pr: '1', title: 'x' }], 'has a field the roster does not use'],
+    [[{ repo: 'no-slash', pr: '1' }], 'repo is not a plain owner/name'],
+    [[{ repo: 'example-org/api', pr: 'x' }], 'pr is not 1 to 7 digits'],
+    [[...prs, { repo: 'Example-Org/API', pr: '1179' }], 'repeats an earlier one'],
+    [Array.from({ length: 21 }, (_, i) => ({ repo: 'example-org/api', pr: String(i + 1) })), 'leave out the ones your view shows merged or closed'],
+  ] as const) {
+    const r = await call($, { cards: [], todos: [], prs: bad })
+    expect(r.ok).toBe(false)
+    expect(r.text).toContain(rule)
+    expect(w.text(FILE)).toBe(file)
+  }
+})
+
+test('581 C2: a call with no prs, or an empty list, writes none and answers as before', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  for (const input of [{ cards: [], todos: [] }, { cards: [], todos: [], prs: [] }]) {
+    const r = await call($, input)
+    expect(r.text).toBe('Roster kept: 0 card(s), 0 to-do(s).')
+    expect(w.text(FILE)).toBe('{"cards":[],"todos":[]}')
+  }
+})

@@ -62,6 +62,7 @@ import {
   windowsEnv,
   isMemberId,
   CARD_PRS_SCHEMA,
+  LOOSE_PRS_SCHEMA,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
@@ -1994,7 +1995,7 @@ async function pressQuick($: EngineInterface, surface: unknown, cards: readonly 
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 
 const DESCRIPTION =
-  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, its `owner/name` with no host. Several pull requests go in `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
+  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A pull request that no session works on, such as a release or Dependabot one, goes in the roster's own `prs`, up to 20, each `{ repo, pr }` with both required, never on a card made up for it. Like the other lists, `prs` is replaced by each call, and a call without it empties it. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, its `owner/name` with no host. Several pull requests go in `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
 
 const field = (max: number) => ({ type: 'string', maxLength: max })
 const SCHEMA = {
@@ -2035,6 +2036,7 @@ const SCHEMA = {
         properties: { id: field(40), text: field(MAX_TEXT), session: field(80), link: { type: 'string', maxLength: MAX_LINK, pattern: TODO_LINK_ANY } },
       },
     },
+    prs: LOOSE_PRS_SCHEMA,
   },
 }
 
@@ -2413,7 +2415,7 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     // time; the tool's check refused one.
     const stamped = stampSince(previous, checked.value.cards, await $.clock.now())
     if ('error' in stamped) return refuse(stamped.error, SHAPE_NEXT)
-    const value: Roster = { cards: stamped.value, todos: checked.value.todos }
+    const value: Roster = { ...checked.value, cards: stamped.value }
     const text = serialize(value)
     if ('error' in text) return refuse(`size: ${text.error}`, 'Call again with fewer or shorter cards and to-dos.')
     const again = checkRoster(text.value, true, 'file')
@@ -2430,7 +2432,8 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     await update($, rosterError, () => '')
     pruneWaitDismissed(value.cards, await movesOf($))
     await prunePutAway($, value.cards)
-    return { result: `Roster kept: ${value.cards.length} card(s), ${value.todos.length} to-do(s).` }
+    const loose = value.prs === undefined ? '' : `, ${value.prs.length} pull request(s) with no session`
+    return { result: `Roster kept: ${value.cards.length} card(s), ${value.todos.length} to-do(s)${loose}.` }
   })
 }
 
