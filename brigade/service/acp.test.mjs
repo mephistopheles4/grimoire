@@ -1941,17 +1941,15 @@ test('brigade-service C141 (GRIM-563 C7): a member whose session will not load s
   const other = await connect(at, { folder: work });
   await other.call('join_as_lead', { name: 'other' });
   assert.equal(await other.call('send', { member: recordOf().id, message: 'from beside' }), RESUME_SAYS.holding('worker'));
-  // A service notice goes out beside the lead's next answer, which may be any of these.
+  // A service notice goes out beside whichever answer of the lead's comes next, so every block of each is kept.
   const told = [];
   writeFileSync(join(seat, 'release'), 'refuse');
-  await waitFor('it is stopped again', async () => {
+  await waitFor('it is stopped again and the lead is told', async () => {
     told.push(...(await textsOf(back, 'status')));
-    return (await statusOf(back)).state === 'stopped';
+    return told.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))) && told.some(text => /"state":"stopped"/.test(text));
   });
-  told.push(...(await textsOf(back, 'status')));
   assert.equal((await statusOf(back)).notResumed, NOT_RESUMED.session);
   assert.equal((await statusOf(back)).heldMessages, 2);
-  assert.ok(told.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), told.join('\n'));
   const toldOther = [...(await textsOf(other, 'status')), ...(await textsOf(other, 'status'))];
   assert.ok(toldOther.some(text => text.includes(RESUME_SAYS.heldBack('worker', 1))), toldOther.join('\n'));
   plan({ capabilities: RESUMES });
