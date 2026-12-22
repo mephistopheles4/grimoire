@@ -167,13 +167,23 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C92.** The Brigade service's log counts what dropped a phone: each refusal, each sound socket closed and each room closed, by reason, as fixed words and a count, at most one line a reason a minute, with no address, name or word. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2363), "GRIM-575 claim 15: the service".
 
-**C93.** The Brigade service takes `on`, `renew`, `erase` and **This is me** only with a proof that the mod alone can make: an HMAC under the pane's key (brigade-service C29) over a nonce the service gave, the act and, for This is me, the phone's id, which counts once. `off`, `disconnect`, `not-me` and the list need none, and a member's session is refused whatever it sends. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2417), "GRIM-575 claim 3: the service takes on, me, renew and erase only…" · [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L121), "GRIM-575 S3.3: a command that needs the mod…".
+**C93.** The Brigade service takes `on`, `link`, `renew`, `erase` and **This is me** only with a proof that the mod alone can make: an HMAC under the pane's key (brigade-service C29) over a nonce the service gave, the act and, for This is me, the phone's id, which counts once. `off`, `disconnect`, `not-me` and the list need none, and a member's session is refused whatever it sends. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2417), "GRIM-575 claim 3: the service takes on, link, me, renew and erase only…" · [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L121), "GRIM-575 S3.3: a command that needs the mod…".
 
 **C94.** On Windows a phone marked **This is me** and used within 90 days stays joined after `off` and `on`, in both hosts; an unmarked one does not. The reply to `off` says how many stay paired. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2467), "GRIM-575 claim 4: a phone marked This is me is still joined…" · [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L146), "GRIM-575 claim 4: the reply to off says how many…".
 
 **C95.** The cookie half of a phone's key lasts 90 days and is sent again with each ticket. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2488), "GRIM-575 claim 5: the key's cookie lasts 90 days…".
 
 **C96.** `disconnect` makes a new join code, so neither the phone's key nor the code from before lets it in. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2496), "GRIM-575 claim 7: disconnect makes a new join code…".
+
+**C97.** A phone command counts typed at this computer or over Remote Control, but for `me`, `renew` and `erase`, which change nothing over Remote Control and say to type them at the computer. From any other origin every command changes nothing. Test: [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L130), "GRIM-575 claim 1: over Remote Control the commands act as at the computer…" · [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L118), "GRIM-575 claim 2: from any other origin every act changes nothing…".
+
+**C98.** A one-time link joins one guest once. A used, replaced or 10-minute-old one, or one from before `off`, is refused and counts as a wrong code, and `disconnect` ends an open one. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2508), "GRIM-575 claim 6: a one-time link joins one guest once…" · [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2527), "GRIM-575 claim 7: an open one-time link ends at disconnect".
+
+**C99.** No file or log that Grimoire writes holds a one-time token or the join code. The reply to `link` holds the token, so the chat's transcript does too. Test: [`brigade/service/phone.test.mjs`](../../../brigade/service/phone.test.mjs#L2536), "GRIM-575 claim 8: no file holds the join code or a one-time token".
+
+**C100.** The replies to `on` and `link` over Remote Control say to be on the home network or its VPN and when to stop at a certificate warning, and, while this computer's mic is open, that people near it are heard. `link` and `phones` give the certificate's SHA-256, with no phone joined too. Test: [`brigade/phone-commands.test.ts`](../../../brigade/phone-commands.test.ts#L142), "GRIM-575 claim 16: over Remote Control on and link say where to be…".
+
+**C101.** In Claude Code, asked for the phone's address, the agent gives the plain address, from a reply, a note or `setup.mjs phone-link`, and never a join code or a one-time link. Test: [`tests/incantation-setup.test.mjs`](../../../tests/incantation-setup.test.mjs#L460), "incantation C101: phone-link prints the plain address…".
 
 ## Privacy and safety
 

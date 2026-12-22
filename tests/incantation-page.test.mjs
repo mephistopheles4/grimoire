@@ -1186,6 +1186,15 @@ test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the
   assert.equal(form.parent, undefined, 'joined: the form is gone');
 });
 
+test('GRIM-575 S5: a one-time link joins with no code, and leaves the address at once', async () => {
+  const once = 'Ab3_'.repeat(5) + 'xy';
+  const { sent, address, field, submit } = await openOnPhone(`#once=${once}`);
+  assert.equal(address.hash, '', 'taken off the address before anything is sent');
+  field('join-phone').value = 'Pixel';
+  await submit();
+  assert.deepEqual(sent.find(one => one.path === '/join').body, { person: '', phone: 'Pixel', once });
+});
+
 test('a joined phone shows who hosts the session, from its view', async () => {
   const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'Ali' });
   field('join-person').value = 'Maya';

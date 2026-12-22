@@ -33,6 +33,8 @@ test('claim 1: incantation is a skill of grimoire, not a second plugin, and neit
 // Claim 15: every command the skill runs, and what it may hold. setup.mjs is
 // the install's alone (T1), and takes only the person's typed pick.
 const ALLOWED = [
+  // Reads run/network and nothing else (incantation C101).
+  /^setup\.mjs phone-link$/,
   /^guard\.mjs$/,
   /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice|dip-off|dip-on)$/,
   /^listen\.mjs say <8 hex>$/,
@@ -91,7 +93,8 @@ test('setup.mjs is run in the Install section, and elsewhere only for the name (
   const install = section('## Install', '## Start');
   const start = section('## Start', '## Speaking');
   const runs = body => [...body.matchAll(/`node <skill base>\/scripts\/(setup\.mjs[^`]*)`/g)].map(m => m[1]);
-  assert.deepEqual(runs(text.replace(install, '').replace(start, '')), [], 'no setup.mjs run outside Install and Start');
+  // The one other is the read of the room's address (incantation C101).
+  assert.deepEqual(runs(text.replace(install, '').replace(start, '')), ['setup.mjs phone-link'], 'no other setup.mjs run outside Install and Start');
   assert.deepEqual(runs(start).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), [], 'Start runs setup.mjs only for the name');
   // The chat runs two commands: the listener's stop and the plan that says whether uv is there.
   assert.deepEqual([...install.matchAll(/`node <skill base>\/scripts\/([^`]+)`/g)].map(m => m[1]), ['listen.mjs stop', 'setup.mjs wizard plan cohere']);

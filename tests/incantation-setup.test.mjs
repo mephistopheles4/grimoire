@@ -456,3 +456,16 @@ test('incantation C59: runtime plan takes the model named, else the settings\' m
   const outOfRange = await runSetup(['runtime', 'plan'], { home: bare.home, pathValue: BIN, startDir: bare.home, fs: fsUv, arch: ARCH });
   assert.ok(outOfRange.lines.includes(size('parakeet')), outOfRange.lines.join('\n'));
 });
+
+test('incantation C101: phone-link prints the plain address and nothing else the file holds, and refuses with a next step', async t => {
+  const off = await setup(['phone-link']);
+  t.after(off.remove);
+  assert.deepEqual([off.code, off.lines], [1, [LINES.phoneOff]]);
+  mkdirSync(join(off.home, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const ask = async written => {
+    writeFileSync(join(off.home, '.grimoire', 'incantation', 'run', 'network'), written);
+    return (await runSetup(['phone-link'], { home: off.home })).lines;
+  };
+  assert.deepEqual(await ask('{"link":"https://192.168.1.23:47613/"}'), ['https://192.168.1.23:47613/']);
+  assert.deepEqual(await ask('{"link":"https://192.168.1.23:47613/#join=ABCD-EFGH"}'), [LINES.phoneOff]);
+});

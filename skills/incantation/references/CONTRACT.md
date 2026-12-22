@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.23.0
+Version: 0.24.0
 Kind: skill
 Level: Thorough
 
@@ -163,6 +163,12 @@ back catches garbled or unmeant words, and often shows what the person really
 wanted.
 
 ## tools
+
+**The phone's address** (*Proposed*, incantation C101): in Claude Code, asked for
+the address to open on a phone, it gives the room's plain address in chat: from the
+last reply or note that holds it, or read with `setup.mjs phone-link`, which only
+reads. It never asks for or repeats a join code or a one-time link. In Codex and
+Antigravity, `references/apps.md` goes on pointing at the page.
 
 **Keys** (**Confirmed**):
 

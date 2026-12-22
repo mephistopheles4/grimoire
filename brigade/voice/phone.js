@@ -31,6 +31,7 @@ function connectHost() {
   // The part after '#' goes in no request and no Referer; it is taken off the address at once, so the
   // code stays in no bookmark or history entry made after this.
   const linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
+  const once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   // --- the page's calls: two at a time, the long call and one other, as the computer takes two connections from one phone ---
 
@@ -115,7 +116,7 @@ function connectHost() {
       const person = el('input', { id: 'join-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'next' });
       const phone = el('input', { id: 'join-phone', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
       const code = el('input', { id: 'join-code', class: 'find', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '9', enterkeyhint: 'go' });
-      const codePart = el('div', linked ? { hidden: '' } : {}, el('label', { for: 'join-code' }, 'The code on the computer'), code);
+      const codePart = el('div', linked || once ? { hidden: '' } : {}, el('label', { for: 'join-code' }, 'The code on the computer'), code);
       const said = el('p', { class: 'bad', role: 'alert' });
       const button = el('button', { class: 'button main', type: 'submit' }, 'Join');
       const form = el('form', { class: 'join start', 'aria-labelledby': 'join-title' },
@@ -127,7 +128,8 @@ function connectHost() {
         codePart, said, button);
       form.addEventListener('submit', async event => {
         event.preventDefault();
-        const names = { person: person.value.trim(), phone: phone.value.trim(), code: codePart.getAttribute('hidden') === null ? code.value.trim() : linked };
+        const proof = codePart.getAttribute('hidden') === null ? { code: code.value.trim() } : once === undefined ? { code: linked } : { once };
+        const names = { person: person.value.trim(), phone: phone.value.trim(), ...proof };
         if (!NAME.test(names.person) || !NAME.test(names.phone)) {
           said.textContent = 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters.';
           return;

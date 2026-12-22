@@ -261,6 +261,11 @@ can join and talk to Claude, which can run commands on your computer. Everyone w
 joins hears the others live and sees what was said, and what they say goes to your
 model's provider as text.
 
+In Claude Code, `/incantation phone on` also works over Remote Control, so you can
+open the room from your phone when you are away from the computer. Be on your home
+network or its VPN to reach it. `/incantation phone link` gives a new phone a link
+that works once, for 10 minutes.
+
 | | Windows | macOS and Linux |
 |---|---|---|
 | Where it works | on a network that Windows marks as Private | on the network you turned it on for, and no other |
