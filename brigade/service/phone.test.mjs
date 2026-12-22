@@ -20,10 +20,10 @@ import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, ver
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
-import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
+import { OWNER_NAME_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
-import { browser, connect, quickLimits, sideClosed, sidesAt } from './stand-in.mjs';
+import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mjs';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
 import { loadBrigadeDeps } from './deps.ts';
@@ -324,7 +324,7 @@ test('claim 4: Join with the code gives the two halves of a key: a Secure, HttpO
   const { port } = await serve();
   const { cookie, key, answer } = await joined(port, 'Maya', 'Pixel 8');
   const set = answer.headers['set-cookie'][0];
-  assert.match(set, /^__Host-grimoire-phone=[A-Za-z0-9_-]{22}; Secure; HttpOnly; SameSite=Strict; Path=\/$/);
+  assert.match(set, /^__Host-grimoire-phone=[A-Za-z0-9_-]{22}; Max-Age=7776000; Secure; HttpOnly; SameSite=Strict; Path=\/$/);
   assert.match(key, /^[A-Za-z0-9_-]{22}$/);
   assert.notEqual(cookie, key);
   assert.deepEqual({ person: answer.json.person, phone: answer.json.phone, isGuest: answer.json.isGuest }, { person: 'Maya', phone: 'Pixel 8', isGuest: false });
@@ -846,9 +846,9 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   try {
-    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    const mod = await modOf(who, work);
     assert.deepEqual(await mod({ status: {} }), { isOn: false, phones: [] });
     assert.ok(await isRefused(ask(port, '/')));
     const on = await mod({ on: {} });
@@ -898,7 +898,7 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   try {
     const chat = '0b8f2c1e-0000-4000-8000-000000000001';
     const status = async engine => JSON.parse(await who.call('status', { engine: { config: work, ...engine } }));
@@ -909,7 +909,7 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
     const pc = await inBrowser.signIn();
     await status({ voice: { heard: { session: chat, text: 'my bank PIN is in the drawer' } } });
     assert.deepEqual((await pc.call('voice_view')).data.lines.map(line => line.text), ['my bank PIN is in the drawer'], 'the holder\'s own page has it');
-    await status({ phone: { on: {} } });
+    await (await modOf(who, work))({ on: {} });
     const phone = await joined(port);
     const view = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json;
     assert.equal(view.data.state, 'on');
@@ -954,7 +954,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   try {
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
@@ -1683,9 +1683,9 @@ test('claim 14: in the service the popup saves the name alone, the popup marks t
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   try {
-    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    const mod = await modOf(who, work);
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
     assert.deepEqual(await call('voice_multiplayer', { owner: 'Ali' }), { data: { isOn: false, owner: 'Ali', joined: [] } });
@@ -1977,14 +1977,14 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   const listener = (word, tags, room) => {
     writeFileSync(join(run, 'voice'), 'on\n');
     writeFileSync(join(run, 'levels'), `${Date.now()} ${word} ${'0'.repeat(24)}\n`);
     writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp: Date.now(), tags, room })}\n`);
   };
   try {
-    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    const mod = await modOf(who, work);
     await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
     const { call } = await inBrowser.signIn();
     const pc = async () => (await call('voice_view')).data.speakers;
@@ -2207,9 +2207,9 @@ test('in the service, each phone command is refused with its NEXT line while ano
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   try {
-    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    const mod = await modOf(who, work);
     for (const phone of [{ on: {} }, { off: {} }, { renew: {} }, { erase: {} }, { status: {} }, { mark: { id: '0a1b2c3d-0000-4000-8000-00000000000a', mine: true } }, { disconnect: { id: '0a1b2c3d-0000-4000-8000-00000000000a' } }]) {
       assert.deepEqual(await mod(phone), { refused: PHONE_HOST_SAYS.voice }, JSON.stringify(phone));
     }
@@ -2392,13 +2392,13 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
-  const who = await connect(place, { folder: work });
+  const who = await connect(place, { folder: work, paneKey: 1 });
   t.after(() => {
     who.socket?.destroy();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;
   });
-  const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+  const mod = await modOf(who, work);
   await mod({ on: {} });
   for (let i = 0; i < 2; i++) await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code: 'ZZZZ-ZZZZ' }) });
   const phone = await phoneWithSocket(port, 'Maya', 'Pixel');
@@ -2411,3 +2411,117 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
   const lines = readFileSync(join(folder, 'service.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line).what).filter(what => what?.startsWith('phone '));
   assert.deepEqual(lines.sort(), ['phone closed: socket, 1', 'phone refused: code, 2', 'phone room: off, 1']);
 });
+
+// --- who may ask, and what stays paired (the claims are those of the GRIM-575 spec) ---
+
+test('GRIM-575 claim 3: the service takes on, me, renew and erase only with the mod\'s proof, and off, disconnect and not-me without one', async t => {
+  const folder = join(work, `proof-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-proof-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      oneNetwork: false,
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work, paneKey: 1 });
+  const member = await connect(place, { folder: work, member: 'f'.repeat(32) });
+  t.after(async () => {
+    who.socket?.destroy();
+    member.socket?.destroy();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  });
+  const mod = await modOf(who, work);
+  const unproven = { refused: PANE_KEY_REFUSALS.phone, next: nextOf(PANE_KEY_REFUSALS.phone) };
+  const id = '0a1b2c3d-0000-4000-8000-00000000000a';
+  for (const phone of [{ on: {} }, { renew: {} }, { erase: {} }, { mark: { id, mine: true } }, { on: {}, proof: { nonce: '0'.repeat(32), mac: '0'.repeat(64) } }]) {
+    assert.deepEqual(await mod.send(phone), unproven, JSON.stringify(phone));
+  }
+  assert.ok(await isRefused(ask(port, '/')), 'nothing listens');
+  // A proof holds for the act it signed, once.
+  const proof = await mod.proofOf('on');
+  assert.deepEqual(await mod.send({ erase: {}, proof }), unproven);
+  assert.equal((await mod.send({ on: {}, proof })).isOn, true);
+  assert.deepEqual(await mod.send({ on: {}, proof }), unproven);
+  await joined(port);
+  const [{ id: joinedId }] = (await mod({ status: {} })).phones;
+  assert.deepEqual(await mod.send({ mark: { id: joinedId, mine: true } }), unproven);
+  const another = await mod.proofOf('me', id);
+  assert.deepEqual(await mod.send({ mark: { id: joinedId, mine: true }, proof: another }), unproven, 'a proof for another phone');
+  assert.equal((await mod.send({ mark: { id: joinedId, mine: false } })).phones[0].mine, false);
+  assert.deepEqual((await mod.send({ disconnect: { id: joinedId } })).phones, []);
+  assert.equal((await mod.send({ off: {} })).isOn, false);
+  // A session that says it is a member is refused whatever it sends.
+  assert.match(await member.call('status', { engine: { config: work, phone: { off: {} } } }), /^Refused: /);
+});
+
+test('GRIM-575 claim 4: a phone marked This is me is still joined after off and on, and an unmarked one is not', async () => {
+  for (const host of [{}, { keepsSwitch: false }]) {
+    const { access, port, folder, held } = await serve(host);
+    const mine = await joined(port, 'Ali', 'Desk');
+    const guest = await joined(port, 'Maya', 'Pixel');
+    access.mark(access.status().phones[0].id, true);
+    writeFileSync(join(folder, 'phones.json.bad'), 'x');
+    await access.off();
+    assert.ok(!existsSync(join(folder, 'phones.json.bad')));
+    assert.deepEqual(access.status().phones.map(phone => phone.person), ['Ali']);
+    await access.on();
+    const view = keys => ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'voice_view' }) });
+    assert.equal((await view(mine)).status, 200);
+    assert.equal((await view(guest)).status, 401);
+    // A record that was not used for 90 days goes at off.
+    held.now += UNUSED_MS + 1;
+    await access.off();
+    assert.deepEqual(access.status().phones, []);
+  }
+});
+
+test('GRIM-575 claim 5: the key\'s cookie lasts 90 days and is sent again with each ticket', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const set = `${COOKIE}=${phone.cookie}; Max-Age=${UNUSED_MS / 1000}; Secure; HttpOnly; SameSite=Strict; Path=/`;
+  assert.deepEqual(phone.answer.headers['set-cookie'], [set]);
+  assert.deepEqual((await ask(port, '/ticket', phone)).headers['set-cookie'], [set]);
+});
+
+test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'s key nor the code from before lets it in', async () => {
+  let made = 0;
+  const codes = ['ABCD-EFGH', 'JKLM-NPQR'];
+  const { access, port } = await serve({ newCode: () => codes[made++] });
+  const phone = await joined(port);
+  access.disconnect(access.status().phones[0].id);
+  assert.equal(access.joinCode(), codes[1]);
+  assert.equal((await ask(port, '/ticket', phone)).status, 401);
+  const again = await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code: codes[0] }) });
+  assert.deepEqual(again.json, { refused: PHONE_SAYS.code });
+});
+
+test('GRIM-575 claim 7: a host that holds no room writes over nothing the other host changed', async () => {
+  const { access, port, folder } = await serve();
+  await joined(port, 'Ali', 'Desk');
+  const [{ id }] = access.status().phones;
+  access.mark(id, true);
+  await access.off();
+  const other = openPhoneAccess({
+    ws: WS, folder, port: await freePort(), keepsSwitch: false,
+    readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+    interfaces: () => 'a',
+    certificate: { load: async () => ({ refused: 'none' }), make: async () => false, erase: () => {} },
+    page: { html: '', policy: '' },
+    answerPage: async () => ({}),
+  });
+  opened.push(other);
+  assert.equal(access.disconnect(id), true);
+  await other.off();
+  assert.deepEqual(openPhoneStore(folder).list(), []);
+});
+

@@ -1025,7 +1025,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   await settle();
   assert.doesNotMatch(pop.textContent, /Maya/);
   assert.match(pop.textContent, /Joined1/);
-  assert.match(pop.textContent, /They can join again with the code. Turn Multiplayer off and on for a new one./, 'Remove does not change the code, and the popup says so');
+  assert.match(pop.textContent, /They can join again with the new code./, 'Remove makes a new code, and the popup says so');
   await pressIn(pop, 'switch');
   assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: false });
   assert.doesNotMatch(seen(), /Multiplayer is on/);

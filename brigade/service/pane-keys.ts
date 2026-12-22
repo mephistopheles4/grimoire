@@ -29,7 +29,8 @@
 // key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, keyTagOf, lookMessage, openMessage, pressMessage, renewSecretOf, reportMessage, sendMessage, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, keyTagOf, lookMessage, openMessage, phoneMessage, pressMessage, renewSecretOf, reportMessage, sendMessage, viewMessage } from '../pane-key.ts'
+import type { PhoneProvenAct } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { digestOf, OWNER_ENTRY } from './members.ts'
@@ -49,6 +50,8 @@ export type PaneKeys = {
   release(who: Caller): void
   /** The shim answered the renewal's check (brigade-service C30). */
   checked(who: Caller, ok: boolean): void
+  /** Whether this phone act is signed with the connection's key over the nonce a list gave, which it then spends (brigade-service C29). */
+  provesPhone(who: Caller, proof: unknown, act: PhoneProvenAct, id?: string): boolean
 }
 
 /** What one connection holds: its key once given, the nonces for presses it was sent, each for one
@@ -65,6 +68,8 @@ type Held = {
   /** The one nonce the owner's next send from the pane signs (GRIM-541): a list gives one when there is none, and a send whose
    *  signature holds spends it. */
   sendNonce?: string
+  /** As `sendNonce`, for the next phone act of the mod's that needs its proof. */
+  phoneNonce?: string
   /** The SHA-256 of the last report kept. */
   reported?: string
   checking?: (ok: boolean) => void
@@ -120,12 +125,14 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     own.renewNonce = canRenew(who, own) ? fresh() : undefined
     // With the key, a nonce for the owner's next send to a member, kept until a send spends it (GRIM-541).
     if (own.key && !own.sendNonce) own.sendNonce = fresh()
+    if (own.key && !own.phoneNonce) own.phoneNonce = fresh()
     return {
       hasKey: own.key !== undefined,
       items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })),
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
       ...(own.sendNonce ? { sendNonce: own.sendNonce } : {}),
+      ...(own.phoneNonce ? { phoneNonce: own.phoneNonce } : {}),
       // So the pane can tell whether the key it holds is this connection's (brigade-service C30).
       ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
       ...(own.reported ? { reported: own.reported } : {}),
@@ -323,6 +330,15 @@ export function openPaneKeys({ folder, members, reports, look, open, tell = () =
     },
     checked(who, ok) {
       held.get(who)?.checking?.(ok)
+    },
+    provesPhone(who, proof, act, id) {
+      const own = held.get(who)
+      const { nonce, mac } = object(proof) ?? {}
+      if (!own?.key || typeof nonce !== 'string' || typeof mac !== 'string' || !MAC_HEX.test(mac)) return false
+      // As a send's nonce: a signed act spends it, and a wrong signature does not.
+      if (nonce !== own.phoneNonce || !holds(own.key, phoneMessage(nonce, act, id), mac)) return false
+      own.phoneNonce = undefined
+      return true
     },
   }
 }

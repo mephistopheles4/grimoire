@@ -18,7 +18,7 @@ import { isUpgradeKey, soundOf, speakersOf, takeSocket } from './sound-socket.ts
 import type { Down, PhoneSound, SharedSound, SoundRoute } from './phone-sound.ts'
 import type { SoundReader, SoundSocket, Speakers } from './sound-socket.ts'
 import type { WsModule } from './mcp-types.ts'
-import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
+import { foldName, nameOf, openPhoneStore, tagOf, UNUSED_MS } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { isWithin, samePlace } from './phone-place.ts'
 import type { Place } from './phone-place.ts'
@@ -112,7 +112,7 @@ export type PhoneOptions = {
 export type PhoneAccess = {
   /** Turns the switch on and listens, if this network allows. */
   on(): Promise<PhoneStatus>
-  /** Turns it off: the port closes, every socket with it, and no phone stays joined (S6.5). */
+  /** Turns it off: the port closes, every socket with it, and no phone stays joined but the owner's own (S4.1). Where the room holds to one network, none does. */
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
@@ -211,6 +211,9 @@ function parsed(body: string): unknown {
     return undefined
   }
 }
+
+/** The cookie half of a phone's key, kept as long as an unused key counts (S4.4). */
+const cookieHeader = (value: string) => `${COOKIE}=${value}; Max-Age=${UNUSED_MS / 1000}; Secure; HttpOnly; SameSite=Strict; Path=/`
 
 /** The value of one cookie, when the request carries it exactly once. */
 function cookieOf(request: IncomingMessage, name: string): string | undefined {
@@ -828,7 +831,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       for (const [old, held] of tickets) if (held.id === phone.id || held.until < now()) tickets.delete(old)
       const ticket = randomBytes(32).toString('base64url')
       tickets.set(ticket, { id: phone.id, cookie: sha(cookieOf(request, COOKIE) ?? ''), until: now() + TICKET_MS })
-      return replyJson(response, { ticket, mark: `${roomMark.toString('hex')}.${sound?.voiceMark(roomMark) ?? ''}` })
+      return replyJson(response, { ticket, mark: `${roomMark.toString('hex')}.${sound?.voiceMark(roomMark) ?? ''}` }, { 'Set-Cookie': cookieHeader(cookieOf(request, COOKIE)!) })
     }
     return replyJson(response, await call(phone, value as { tool?: unknown; inputs?: unknown }))
   }
@@ -861,7 +864,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     return replyJson(
       response,
       { key: key.header, person: record.person, phone: record.phone, isGuest: record.isGuest },
-      { 'Set-Cookie': `${COOKIE}=${key.cookie}; Secure; HttpOnly; SameSite=Strict; Path=/` },
+      { 'Set-Cookie': cookieHeader(key.cookie) },
     )
   }
 
@@ -1045,6 +1048,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   /** Only the lock's holder writes `phones.json` and `phone-owner.json`; with no live holder, so may this one. */
   const mayWrite = () => !lock.elsewhere()
 
+  /** Before a write by a host that holds no room: the other host may have written since this one read the files. */
+  const readAfresh = () => {
+    if (!wasHolder) store.reload()
+  }
+
   /** Forgets every phone that a room which ended left, the owner's own too. Another host's phones are its own. */
   function forgetPhones(): void {
     if (mayWrite() && store.hasFile()) store.clear()
@@ -1081,7 +1089,12 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         stop('off')
         why = undefined
         if (oneNetwork) forgetPlace()
-        if (mayWrite()) store.clear()
+        // Where the room holds to one network, no pairing is kept (docs/adr/0086).
+        if (mayWrite()) {
+          readAfresh()
+          if (oneNetwork) store.clear()
+          else store.keepOwners(now())
+        }
         letGo()
         sound?.room(0)
         changed()
@@ -1134,14 +1147,18 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     joinCode: () => (isOn && server ? code : undefined),
     disconnect(id) {
       if (!mayWrite()) return false
+      readAfresh()
       const was = store.disconnect(id)
       dropPhone(id)
       pushRoom()
+      // A new join code each time (S5).
+      if (was && isOn) code = (options.newCode ?? makeJoinCode)()
       if (was) changed()
       return was
     },
     mark(id, mine) {
       if (!mayWrite()) return false
+      readAfresh()
       const before = store.list().find(p => p.id === id)
       const was = store.mark(id, mine)
       if (!was) return was

@@ -495,7 +495,8 @@ export async function startService({ place, version, settings, harnesses = new M
       }
     },
     ownerName: () => phone.ownerName(),
-    joined: () => phone.status().phones.length,
+    // A paired phone is not joined while the room is off.
+    joined: () => (phone.status().isOn ? phone.status().phones.length : 0),
   })
   // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one network only:
   // a Private one on Windows, and elsewhere the one it was turned on for (docs/adr/0086).
@@ -538,7 +539,7 @@ export async function startService({ place, version, settings, harnesses = new M
       openFiles(place.folder).error('phone file', problem)
     }
   }
-  phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
+  phoneCalls = openPhoneCalls(phone, (who, proof, act, id) => paneKeys.provesPhone(who, proof, act, id), openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes })
   skillWeb = openSkillWeb({ portFile: join(place.folder, 'skill-pages-port.json'), ws: deps.ws })
   skillPageExt = openSkillPageTools({

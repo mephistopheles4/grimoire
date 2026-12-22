@@ -117,6 +117,8 @@ export type PhoneStore = {
   clear(): void
   /** Forgets every phone but the one marked **This is me**: a new room of the voice server's lets in no key of an earlier one (docs/spec/incantation/03-modules.md). */
   clearGuests(): void
+  /** What `off` keeps (S4.1): the phones marked **This is me** that were used within 90 days. Deletes any `phones.json.bad`. */
+  keepOwners(now: number): void
   /** Reads both files afresh, as a new holder of the host lock does (docs/spec/incantation/03-modules.md). */
   reload(): void
   /** Deletes `phones.json`, any `phones.json.bad` and `phone-owner.json` (S6.5). */
@@ -228,6 +230,11 @@ export function openPhoneStore(folder: string): PhoneStore {
       if (phones.every(phone => phone.mine)) return
       phones = phones.filter(phone => phone.mine)
       write()
+    },
+    keepOwners(now) {
+      phones = phones.filter(phone => phone.mine && now - phone.seenAt <= UNUSED_MS)
+      write()
+      rmSync(join(folder, BAD_FILE), { force: true })
     },
     reload() {
       phones = read()
