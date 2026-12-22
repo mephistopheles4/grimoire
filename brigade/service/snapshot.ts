@@ -76,6 +76,8 @@ function forLead(view: View): void {
   for (const field of ['burn', 'burnByTurn', 'burnExcludesSubagents'] as const) strip(omitted, `cards.graph.${field}`, 'audience', graphs, field)
   strip(omitted, 'cards.quickAction', 'audience', view.cards, 'quickAction')
   for (const field of ['status', 'session', 'model', 'cache', 'meter', 'report', 'canOpen'] as const) strip(omitted, `cards.${field}`, 'audience', view.cards, field)
+  const members = view.cards.flatMap(({ member }) => (member ? [member] : []))
+  for (const field of ['now', 'stage'] as const) strip(omitted, `cards.member.${field}`, 'audience', members, field)
 }
 
 type Cut = (view: View, over: number) => void
@@ -154,6 +156,11 @@ const WORD_CUTS: readonly Cut[] = [
   },
   ({ header, cards }) => strip(header.omitted, 'cards.settings', 'cap', cards, 'settings'),
   ({ header, cards }) => strip(header.omitted, 'cards.member.repository', 'cap', cards.flatMap(({ member }) => (member ? [member] : [])), 'repository'),
+  ({ header, cards }) => {
+    const members = cards.flatMap(({ member }) => (member ? [member] : []))
+    strip(header.omitted, 'cards.member.now', 'cap', members, 'now')
+    strip(header.omitted, 'cards.member.stage', 'cap', members, 'stage')
+  },
   ({ header, todos }) => strip(header.omitted, 'todos.label', 'cap', todos, 'label', ({ url }) => url !== undefined),
   view => {
     shorten(view.header.omitted, 'cards.work', view.cards, 'work')

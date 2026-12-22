@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { formatNow, toolLabel } from '../activity.ts'
 import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, samePath, SHIM_ONLY, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { adapterInstall, SHIPPED } from './adapters.ts'
@@ -649,6 +650,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     const endOwnTurn = () => {
       isOwnTurn = false
       isIdle = true
+      agent.clearNow()
       events.state('idle')
       toIdle()
     }
@@ -720,6 +722,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     const idle = new Promise<void>(done => idled.push(done))
     void agent.notify('session/cancel', { sessionId: agent.session })
     agent.cancelAsks()
+    agent.clearNow()
     await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
   }
 
@@ -748,12 +751,14 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
         if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached, undefined, 'turn')
         isPrompted = false
         isIdle = true
+        agent.clearNow()
         events.state('idle')
         toIdle()
       },
       async problem => {
         agent.capture?.end?.()
         isPrompted = false
+        agent.clearNow()
         // When the program itself ended, that is the news, below.
         if (isStopped || problem instanceof AgentEnded) return
         await stop().then(() => events.failed('turn', withErrors(problem)), still => events.failed('stop', withErrors(still)))
@@ -766,6 +771,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
     await release()
     // The answer to the last prompt may still be on its way through the pipe.
     await agent.drained
+    agent.clearNow()
     if (how.code === 0 && isIdle) events.state('done')
     else events.failed('ended', withErrors(how))
   })
@@ -1041,6 +1047,8 @@ type Agent = {
   newParagraph(): void
   /** Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the lead (brigade-service C22). */
   cancelAsks(): void
+  /** Clears the session's live activity tracking and tells the service (GRIM-585). */
+  clearNow(): void
   /** Settles once everything the agent wrote has been read. */
   drained: Promise<unknown>
   /** While it is set, the session's own updates are held here, and not told. */
@@ -1192,6 +1200,18 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
+  /** Own-session tool calls and their start times, updated only after capture (GRIM-585). */
+  const ownFields = new Map<unknown, Message>()
+  const ownCalls = new Map<unknown, { label: string; startedAt: number }>()
+  let phase: 'Thinking' | 'Writing' | undefined
+  let phaseSince = 0
+  const emitPhase = (next: 'Thinking' | 'Writing'): void => {
+    if (ownCalls.size > 0) return
+    if (phase === next) return
+    phase = next
+    phaseSince = Date.now()
+    events.now?.({ label: next, since: phaseSince })
+  }
   /** The permission requests not answered yet, each with what settles its answer. */
   const held = new Map<Ask, (answer: RequestPermissionResponse) => void>()
   const burned = messageBurn(events)
@@ -1247,6 +1267,13 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
         events.withdrawn(ask)
       }
     },
+    clearNow() {
+      ownFields.clear()
+      ownCalls.clear()
+      phase = undefined
+      phaseSince = 0
+      events.now?.(undefined)
+    },
     // The SDK closes the connection once it has handled every message the agent wrote. A program the agent left behind may hold its output open.
     drained: Promise.race([Promise.all([connection.closed, new Promise(resolve => stderr.on('close', resolve))]), ended.then(() => sleep(1000, undefined, { ref: false }))]),
   }
@@ -1282,17 +1309,43 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
       if (isCall || kind === 'usage_update') capture.isOther = true
       if (kind === 'agent_message_chunk' && type === 'text' && typeof text === 'string') capture.text += text
       // Told later, if at all, as it would have been now.
-      capture.held.push(() => live(kind, isOwn, fields))
+      capture.held.push(() => live(kind, isOwn, fields, id))
       return
     }
-    live(kind, isOwn, fields)
+    live(kind, isOwn, fields, id)
   }
 
   /** An update of the session's, or another's, as it counts for the member: its state, then what it tells. */
-  function live(kind: unknown, isOwn: boolean, fields: Message): void {
+  function live(kind: unknown, isOwn: boolean, fields: Message, id: unknown): void {
     if (isOwn) heard(kind, fields)
     // Another session's is a helper's of the agent's own, so the member works.
     if (SIGNS_OF_WORK.has(kind)) events.activity()
+    if (isOwn) {
+      if (kind === 'tool_call' || kind === 'tool_call_update') {
+        if (fields.status === 'completed' || fields.status === 'failed') {
+          ownFields.delete(id)
+          ownCalls.delete(id)
+          if (ownCalls.size > 0) events.now?.(formatNow(ownCalls.values()))
+          else {
+            phase = 'Thinking'
+            phaseSince = Date.now()
+            events.now?.({ label: phase, since: phaseSince })
+          }
+        } else {
+          const merged = { ...ownFields.get(id), ...fields }
+          ownFields.set(id, merged)
+          const existing = ownCalls.get(id)
+          ownCalls.set(id, { label: toolLabel(merged), startedAt: existing?.startedAt ?? Date.now() })
+          phase = undefined
+          events.now?.(formatNow(ownCalls.values()))
+        }
+      } else if (kind === 'agent_thought_chunk') {
+        emitPhase('Thinking')
+      } else if (kind === 'agent_message_chunk') {
+        const { type, text } = object(fields.content)
+        if (type === 'text' && typeof text === 'string' && text !== '') emitPhase('Writing')
+      }
+    }
     tell(kind, isOwn, fields)
   }
 

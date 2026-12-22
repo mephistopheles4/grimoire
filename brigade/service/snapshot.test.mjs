@@ -307,3 +307,21 @@ test("C66: the lead's form stays under its cap whatever its lists hold, and name
   assert.ok(bytes(openSnapshots(assert.fail).seal(ID, 'lead', gathered(full), {}, 8192)) <= VIEW_CAPS.lead - 8192);
   assert.ok(bytes(openSnapshots(assert.fail).part(ID, 'decisions', gathered(full, { historyPages: 10 }), 8192)) <= VIEW_CAPS.lead - 8192);
 });
+
+test('GRIM-585: member.now and member.stage follow state, pass checkView, and are stripped for the lead', () => {
+  const figures = { now: { label: 'Editing code.ts', since: NOW - 5000 }, stage: 'Build (Standard)' };
+  const states = ['working', 'idle', 'waiting', 'done', 'failed', 'stopped'];
+  const page = sealed({ cards: states.map((_, i) => card(i + 1)), records: states.map((state, i) => record(i + 1, { state })), figures }, 'page');
+  assert.deepEqual(checkView(page).failed, []);
+  const byState = Object.fromEntries(page.cards.map(({ member }, i) => [states[i], { now: member.now, stage: member.stage }]));
+  assert.deepEqual(byState.working, figures);
+  for (const state of ['idle', 'waiting']) assert.deepEqual(byState[state], { now: undefined, stage: 'Build (Standard)' });
+  for (const state of ['done', 'failed', 'stopped']) assert.deepEqual(byState[state], { now: undefined, stage: undefined });
+
+  const lead = sealed({ cards: [card(1)], records: [record(1, { state: 'working' })], figures }, 'lead');
+  assert.deepEqual(checkView(lead).failed, []);
+  assert.equal(lead.cards[0].member.now, undefined);
+  assert.equal(lead.cards[0].member.stage, undefined);
+  assert.deepEqual(cutOf(lead, 'cards.member.now'), { at: 'cards.member.now', kept: 0, total: 1, why: 'audience' });
+  assert.deepEqual(cutOf(lead, 'cards.member.stage'), { at: 'cards.member.stage', kept: 0, total: 1, why: 'audience' });
+});

@@ -12,7 +12,7 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; brigade-panel C40).
-  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, isBack, resetsIn, sessionsView } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, isBack, resetsIn, sessionsView } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
   const { checkView, OTHER_VERSION } = viewShape;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -1271,6 +1271,10 @@
     const rows = visible.map(entry => message(entry, title, member.id));
     if (firstNew >= 0) rows.splice(firstNew, 0, h('li', { key: 'new', class: 'new-rule small' }, h('span', {}, `${visible.length - firstNew} new`)));
     const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
+    const pinnedStage = member.isLive && member.stage ? member.stage : undefined;
+    const liveNow = member.state === 'working' && member.now ? member.now : undefined;
+    const elapsed = liveNow ? elapsedText(liveNow.since, now) : undefined;
+    if (liveNow && !document.hidden) isAhead(now + 1000);
 
     const draft = ui.drafts.get(member.id) ?? '';
     const doing = ui.busy.get(place)?.word;
@@ -1303,6 +1307,9 @@
             render();
           }, { key: 'stop', id: 'chat-stop', off, look: 'text-button halt' }),
           medium.matches && button(icon('cross'), closeChat, { key: 'close', id: 'chat-close', look: 'icon-button', 'aria-label': `Close the chat with ${title}`, title: 'Close' })),
+        pinnedStage && h('div', { key: 'stage', class: 'chat-stage small' },
+          h('span', { class: 'soft' }, 'Stage'),
+          h('span', { class: 'clip' }, pinnedStage)),
         ui.chatStop && h('div', { key: 'stop', class: 'question danger' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -1314,7 +1321,11 @@
             }, { off: isBusy(place) })))),
       h('div', { key: 'talk', class: 'conversation' },
         isCut && small('Older text is no longer kept.'),
-        visible.length === 0 ? none && small(none) : h('ul', {}, rows)),
+        visible.length === 0 ? (!liveNow || isLost) && none && small(none) : h('ul', {}, rows),
+        liveNow && h('div', { key: 'now', class: 'chat-now small' },
+          h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, beat('now-beat', undefined)),
+          h('span', { class: 'chat-now-label' }, liveNow.label),
+          h('span', { class: 'chat-now-time' }, `· ${elapsed ?? '0s'}`))),
       // Over the box, because the chat opens at its newest message (M7).
       waits.length > 0 && h('ul', { key: 'waits', class: 'rows' }, waits.map((request_, index) => request(request_, index, false, 'chat-'))),
       h('div', { key: 'box', class: 'chat-box' },

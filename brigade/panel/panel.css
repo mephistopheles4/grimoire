@@ -235,6 +235,14 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .conversation { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; padding: 16px var(--gutter); }
 .conversation > ul { display: flex; flex-direction: column; gap: 16px; }
 .conversation > p + ul { margin-top: 16px; }
+.chat-stage { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.chat-stage > .soft { flex: none; }
+.chat-now { display: flex; align-items: center; gap: 8px; padding-top: 2px; color: var(--soft); }
+.conversation > ul + .chat-now, .conversation > p + .chat-now { margin-top: 12px; }
+.chat-now-label { min-width: 0; overflow-wrap: anywhere; }
+.chat-now-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.now-beat.beat { stroke: var(--soft); }
+.now-beat.trace { stroke: var(--text); }
 .conversation .written { white-space: pre-wrap; tab-size: 4; }
 /* What Markdown makes of a message. Its headings do not outrank the page's own, and what is too wide scrolls in itself. */
 :where(.written) :where(h5, h6, ol, blockquote, pre) { margin: 0; }

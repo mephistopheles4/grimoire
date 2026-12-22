@@ -264,7 +264,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
+import { LEVEL_LINES, canDismiss, elapsedText, isBack, sessionsView } from './view-model.mjs'
 import { OTHER_VERSION } from './view-shape.mjs'
 import type { View as LeadView, ViewCard, ViewEntry, ViewMember } from './view-shape.mjs'
 import type { CardPr, ContextOutlook, MemberRow, PrRow, PullsSaid, Spark } from './view.ts'
@@ -5596,6 +5596,8 @@ export const register: Register = on => {
       const opened = openedMember?.id === member.id ? openedMember : undefined
       const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
       const none = opened?.kept === undefined ? "The messages can't be read now." : member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.'
+      const pinnedStage = member.isLive && member.stage ? member.stage : undefined
+      const liveNow = member.state === 'working' && member.now ? member.now : undefined
       return (
         <Box flexDirection="column">
           <Box flexDirection="row">
@@ -5603,7 +5605,8 @@ export const register: Register = on => {
               {opened === undefined ? '▸ Messages' : '▾ Messages'}
             </Button>
           </Box>
-          {opened !== undefined && shownRows.length === 0 && <Text dimColor>{none}</Text>}
+          {opened !== undefined && pinnedStage !== undefined && <Text dimColor wrap="wrap">{`Stage: ${pinnedStage}`}</Text>}
+          {opened !== undefined && shownRows.length === 0 && (liveNow === undefined || opened?.kept === undefined) && <Text dimColor>{none}</Text>}
           {opened !== undefined &&
             shownRows.map(({ at, lines }) => (
               <Box flexDirection="column" marginBottom={1}>
@@ -5613,6 +5616,9 @@ export const register: Register = on => {
                 ))}
               </Box>
             ))}
+          {opened !== undefined && liveNow !== undefined && (
+            <Text dimColor wrap="wrap">{`◐ ${liveNow.label} · ${elapsedText(liveNow.since, now) ?? '0s'}`}</Text>
+          )}
           {/* The owner's box (GRIM-541): Enter sends, Shift+Enter makes a new line, Esc gives the keys back to the prompt. */}
           {opened !== undefined && member.isLive && Input !== undefined && (
             <Input

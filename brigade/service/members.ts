@@ -6,6 +6,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
+import { stageFromMessages } from '../activity.ts'
+import type { LiveActivity } from '../activity.ts'
 import { asOfRun, keepOwner, keepPiece } from '../messages.ts'
 import { isRoutineWord, QUIET_MAX_MS, ROUTINE } from '../routine.ts'
 import type { Kept, Message, Surface as MessageSurface } from '../messages.ts'
@@ -84,6 +86,8 @@ export type Events = {
   asks(ask: Ask): void
   /** The agent showed a sign of work: output, a thought, a plan or a tool call (brigade-service C106). */
   activity(): void
+  /** The member's current live step while working, or undefined to clear it (GRIM-585). */
+  now?(activity: LiveActivity | undefined): void
   /** The agent no longer waits on a request it asked: its turn was cancelled, or it was answered elsewhere (brigade-service C27). */
   withdrawn(ask: Ask): void
   /** Whether its mode is one in which it asks nobody, so that no request of it reaches its lead (docs/security/brigade.md, "Claude Code members"). */
@@ -196,6 +200,8 @@ type CardFigures = {
   context?: { used: number; full: number }
   burn?: { at: number; columns: number[] }
   burnSource?: BurnSource
+  now?: LiveActivity
+  stage?: string
 }
 
 type Member = {
@@ -244,6 +250,11 @@ type Member = {
   tellings: { [kind in ProblemKind]?: Telling }
   /** When it last showed a sign of work. */
   activityAt?: number
+  /** Current live step while working, paused step during permission wait, and newest stage line (GRIM-585). Memory only. */
+  now?: LiveActivity
+  pausedNow?: LiveActivity
+  stage?: string
+  stageLoaded?: boolean
   /** The program that the monitor's last look found gone (brigade-service C107). */
   lostChild?: DispatchRecord['child']
   /** Its harness answered that it takes no message mid-work (brigade-service C21). */
@@ -893,6 +904,34 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     }
     // A member that works again, at its lead's word or its own, is no longer paused (brigade-service C22). A compaction is neither.
     if (state === 'working' && !isCompaction) member.paused = false
+    let activityChanged = false
+    if (prevState === 'working' && state === 'waiting') {
+      member.pausedNow = member.now
+      if (member.now !== undefined) {
+        member.now = undefined
+        activityChanged = true
+      }
+    } else if (prevState === 'waiting' && state === 'working') {
+      if (member.pausedNow !== undefined) {
+        member.now = { label: member.pausedNow.label, since: Date.now() }
+        member.pausedNow = undefined
+        activityChanged = true
+      }
+    } else if (state !== 'working') {
+      if (member.now !== undefined || member.pausedNow !== undefined) {
+        member.now = undefined
+        member.pausedNow = undefined
+        activityChanged = true
+      }
+    }
+    if (state === 'idle' && member.kept) {
+      const nextStage = stageFromMessages(member.kept.messages, { includeOpenLine: true })
+      if (nextStage !== member.stage) {
+        member.stage = nextStage
+        member.stageLoaded = true
+        activityChanged = true
+      }
+    }
     if (reason) record.reason = reason
     else delete record.reason
     if (!isLive(record)) {
@@ -912,8 +951,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     if (!isTold) wakes?.onMemberMove(member.record, prevState, state, leadKey)
     // An earlier wake for it that still waits is out of date.
     else if (conversation !== undefined) wakes?.onMemberAck('stop', conversation, record.id, state, record.stateAt)
-    if (isLive(record)) deliver(member)
-    else changed()
+    if (isLive(record)) {
+      deliver(member)
+      if (activityChanged) changed()
+    } else changed()
   }
 
   function keep(member: Member): void {
@@ -1355,6 +1396,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.kept ??= { messages: [], isCut: false }
       keepPiece(member.kept, piece, isNew, Date.now())
       member.keeping ??= setTimeout(keep, KEEP_MS, member).unref()
+      if (piece.includes('\n') || isNew) {
+        const nextStage = stageFromMessages(member.kept.messages, { includeOpenLine: false })
+        if (nextStage !== member.stage) {
+          member.stage = nextStage
+          member.stageLoaded = true
+          changed()
+        }
+      }
       const whole = member.unread + (isNew ? `\n\n${piece}` : piece)
       member.unread = whole.slice(-MAX_READ)
       member.isUnreadCut ||= whole.length > MAX_READ
@@ -1362,6 +1411,12 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       member.isLastSent = false
     },
     activity: () => (member.activityAt = Date.now()),
+    now: next => {
+      if (next !== undefined && member.record.state !== 'working') return
+      if (member.now?.label === next?.label && member.now?.since === next?.since) return
+      member.now = next
+      changed()
+    },
     asks: asked => void ask(member, asked),
     withdrawn: asked => elsewhere(member, asked),
     bypass: isOn => {
@@ -3413,8 +3468,22 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     figures: id => {
       const member = members.get(id)
       if (!member) return undefined
-      if (isLive(member.record)) readerFor(member).poke(id)
-      return member.figures
+      if (isLive(member.record)) {
+        readerFor(member).poke(id)
+        if (!member.kept && !member.stageLoaded) {
+          member.stageLoaded = true
+          try {
+            member.stage = stageFromMessages(files.messages(id).messages, { includeOpenLine: true })
+          } catch {
+            // Unreadable messages leave stage empty until the member writes.
+          }
+        }
+      }
+      return {
+        ...member.figures,
+        ...(member.now !== undefined ? { now: member.now } : {}),
+        ...(member.stage !== undefined ? { stage: member.stage } : {}),
+      }
     },
     registerBurnPath(who, message) {
       if (who.isStranger || !who.member) return false
