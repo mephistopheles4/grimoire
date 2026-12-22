@@ -57,6 +57,8 @@ export type PhoneStatus = {
   endsAt?: number
   sha256?: string
   phones: { id: string; person: string; phone: string; mine: boolean; address: string; seenAt: number }[]
+  /** The token of a new one-time link, in the answer of `link` alone: never in `status()`, a file or a log. */
+  once?: string
 }
 
 export type PhoneOptions = {
@@ -116,6 +118,8 @@ export type PhoneAccess = {
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
+  /** A new one-time link's token, while something listens: it joins one phone once, within 10 minutes. A new one ends the one before. */
+  link(): Promise<PhoneStatus>
   /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
@@ -136,6 +140,9 @@ export type PhoneAccess = {
   elsewhere(): string | undefined
   close(): void
 }
+
+/** How long a one-time link works. */
+const ONCE_MS = 10 * 60_000
 
 export const COOKIE = '__Host-grimoire-phone'
 export const KEY_HEADER = 'x-grimoire-phone'
@@ -406,6 +413,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   let isOn = keepsSwitch && existsSync(switchFile)
   /** The join code, in memory only: a new one at each `on`, and at each start with the switch on. */
   let code: string | undefined = isOn ? (options.newCode ?? makeJoinCode)() : undefined
+  /** The one open one-time link: its token's hash, in memory alone. */
+  let oneTime: { hash: Buffer; until: number } | undefined
   let isClosed = false
   let why: Why | undefined
   let server: https.Server | undefined
@@ -822,7 +831,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const value = parsed(body)
     if (value === undefined || value === null || typeof value !== 'object') return refuse(response, 400, 'json')
 
-    if (request.url === '/join') return joinPhone(value as { person?: unknown; phone?: unknown; code?: unknown }, request, response)
+    if (request.url === '/join') return joinPhone(value as { person?: unknown; phone?: unknown; code?: unknown; once?: unknown }, request, response)
     const phone = phoneOf(request)
     if (!phone) return refuse(response, 401, 'key')
     if (request.url === '/ticket') {
@@ -836,7 +845,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     return replyJson(response, await call(phone, value as { tool?: unknown; inputs?: unknown }))
   }
 
-  async function joinPhone({ person, phone, code: typed }: { person?: unknown; phone?: unknown; code?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async function joinPhone({ person, phone, code: typed, once: token }: { person?: unknown; phone?: unknown; code?: unknown; once?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const from = request.socket.remoteAddress ?? ''
     const at = now()
     for (const [address, tried] of wrongCodes) if (tried.since + WRONG_CODES_MS <= at) wrongCodes.delete(address)
@@ -845,12 +854,15 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       counted('refused: tries')
       return replyJson(response, { refused: PHONE_SAYS.tries })
     }
-    const given = codeOf(typed)
-    if (code === undefined || given === undefined || !same(sha(given), sha(code))) {
+    // A one-time link's token stands in place of the code, under the same limit of wrong ones.
+    const isLink = typeof token === 'string'
+    const given = isLink ? token : codeOf(typed)
+    const wanted = isLink ? (oneTime && oneTime.until > at ? oneTime.hash : undefined) : code === undefined ? undefined : sha(code)
+    if (wanted === undefined || given === undefined || !same(sha(given), wanted)) {
       if (tried) tried.count += 1
       else wrongCodes.set(from, { count: 1, since: at })
       counted('refused: code')
-      return replyJson(response, { refused: PHONE_SAYS.code })
+      return replyJson(response, { refused: isLink ? PHONE_SAYS.link : PHONE_SAYS.code })
     }
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
@@ -858,6 +870,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (store.isOwners(personName)) return replyJson(response, { refused: PHONE_SAYS.ownerName })
     const joined = store.join(personName, phoneName, from, at)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
+    // Spent in the same step as the join: nothing is awaited between the check and here.
+    if (isLink) oneTime = undefined
     pushRoom()
     changed()
     const { phone: record, key } = joined
@@ -1032,6 +1046,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     isOn = wanted
     if (wanted) roomMark = randomBytes(8)
     code = wanted ? (options.newCode ?? makeJoinCode)() : undefined
+    oneTime = undefined
     if (!keepsSwitch) return
     if (wanted) {
       mkdirSync(folder, { recursive: true })
@@ -1100,6 +1115,14 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         changed()
         return status()
       }),
+    link: () =>
+      inTurn(async () => {
+        if (lock.elsewhere()) return { ...status(), why: 'host' as const }
+        if (!isOn || !server) return status()
+        const token = randomBytes(16).toString('base64url')
+        oneTime = { hash: sha(token), until: now() + ONCE_MS }
+        return { ...status(), once: token }
+      }),
     renew: () =>
       inTurn(async () => {
         if (oneNetwork) {
@@ -1151,7 +1174,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       const was = store.disconnect(id)
       dropPhone(id)
       pushRoom()
-      // A new join code each time (S5).
+      // A new join code each time, and no open link (S5).
+      oneTime = undefined
       if (was && isOn) code = (options.newCode ?? makeJoinCode)()
       if (was) changed()
       return was

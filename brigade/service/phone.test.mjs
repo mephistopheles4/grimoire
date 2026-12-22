@@ -2414,7 +2414,7 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
 
 // --- who may ask, and what stays paired (the claims are those of the GRIM-575 spec) ---
 
-test('GRIM-575 claim 3: the service takes on, me, renew and erase only with the mod\'s proof, and off, disconnect and not-me without one', async t => {
+test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only with the mod\'s proof, and off, disconnect and not-me without one', async t => {
   const folder = join(work, `proof-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-proof-${process.pid}-${places}` : join(folder, 's') };
@@ -2443,7 +2443,7 @@ test('GRIM-575 claim 3: the service takes on, me, renew and erase only with the 
   const mod = await modOf(who, work);
   const unproven = { refused: PANE_KEY_REFUSALS.phone, next: nextOf(PANE_KEY_REFUSALS.phone) };
   const id = '0a1b2c3d-0000-4000-8000-00000000000a';
-  for (const phone of [{ on: {} }, { renew: {} }, { erase: {} }, { mark: { id, mine: true } }, { on: {}, proof: { nonce: '0'.repeat(32), mac: '0'.repeat(64) } }]) {
+  for (const phone of [{ on: {} }, { link: {} }, { renew: {} }, { erase: {} }, { mark: { id, mine: true } }, { on: {}, proof: { nonce: '0'.repeat(32), mac: '0'.repeat(64) } }]) {
     assert.deepEqual(await mod.send(phone), unproven, JSON.stringify(phone));
   }
   assert.ok(await isRefused(ask(port, '/')), 'nothing listens');
@@ -2452,6 +2452,7 @@ test('GRIM-575 claim 3: the service takes on, me, renew and erase only with the 
   assert.deepEqual(await mod.send({ erase: {}, proof }), unproven);
   assert.equal((await mod.send({ on: {}, proof })).isOn, true);
   assert.deepEqual(await mod.send({ on: {}, proof }), unproven);
+  assert.match((await mod.send({ link: {}, proof: await mod.proofOf('link') })).once, /^[A-Za-z0-9_-]{22}$/);
   await joined(port);
   const [{ id: joinedId }] = (await mod({ status: {} })).phones;
   assert.deepEqual(await mod.send({ mark: { id: joinedId, mine: true } }), unproven);
@@ -2503,6 +2504,80 @@ test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'
   assert.equal((await ask(port, '/ticket', phone)).status, 401);
   const again = await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code: codes[0] }) });
   assert.deepEqual(again.json, { refused: PHONE_SAYS.code });
+});
+
+test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replaced, old or ended one counts as a wrong code', async () => {
+  const { access, port, held } = await serve({ limits: { wrongCodes: 2 } });
+  const join = async proof => (await ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', ...proof }) })).json;
+  const link = async () => (await access.link()).once;
+  const spent = await link();
+  assert.match(spent, /^[A-Za-z0-9_-]{22}$/);
+  held.now += 10 * 60_000 - 1;
+  assert.equal((await join({ once: spent })).isGuest, true);
+  assert.equal(access.status().phones[0].mine, false);
+  const again = await join({ once: spent });
+  const replaced = await link();
+  const old = await link();
+  const gone = await join({ once: replaced });
+  assert.deepEqual(await join({ code: CODE }), { refused: PHONE_SAYS.tries }, 'two wrong links are two wrong codes');
+  held.now += 10 * 60_000;
+  const late = [again, gone, await join({ once: old })];
+  const ended = await link();
+  await access.off();
+  assert.equal((await access.link()).once, undefined, 'off: no link is made');
+  await access.on();
+  for (const answer of [...late, await join({ once: ended })]) assert.deepEqual(answer, { refused: PHONE_SAYS.link });
+});
+
+test('GRIM-575 claim 7: an open one-time link ends at disconnect', async () => {
+  const { access, port } = await serve();
+  await joined(port);
+  const { once } = await access.link();
+  access.disconnect(access.status().phones[0].id);
+  const answer = await ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', once }) });
+  assert.deepEqual(answer.json, { refused: PHONE_SAYS.link });
+});
+
+test('GRIM-575 claim 8: no file or log holds the join code or a one-time token', async t => {
+  const folder = join(work, `secrets-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-secrets-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      oneNetwork: false,
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work, paneKey: 1 });
+  t.after(async () => {
+    who.socket?.destroy();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  });
+  const mod = await modOf(who, work);
+  await mod({ on: {} });
+  await joined(port);
+  const { once } = await mod({ link: {} });
+  const join_ = () => ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', once }) });
+  assert.equal((await join_()).json.isGuest, true);
+  await join_();
+  assert.equal('once' in (await mod({ status: {} })), false);
+  service.close();
+  await service.done;
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(one => one.isFile());
+  assert.ok(files.some(one => one.name === 'service.log'));
+  for (const name of files) {
+    const text = readFileSync(join(name.parentPath, name.name), 'latin1');
+    assert.ok(!text.includes(once) && !text.includes(CODE), name.name);
+  }
 });
 
 test('GRIM-575 claim 7: a host that holds no room writes over nothing the other host changed', async () => {

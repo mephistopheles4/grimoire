@@ -340,6 +340,8 @@ export const PHONE_SAYS = {
   full: 'As many phones have joined as this computer takes. Ask the owner to disconnect one.',
   code: 'That is not the code. Scan the QR code on the computer again, or type the code it shows.',
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
+  /** A one-time link that is spent, replaced, too old or ended (docs/spec/incantation/03-modules.md). */
+  link: "This link was used or has ended. Type /incantation phone link for a new one. If you did not use it, type /incantation phones and disconnect who you don't know.",
   call: 'The Incantation page has no such call on a phone.',
   /** A phone's mute or unmute of the computer's mic or voice: a phone mutes only itself, its mic and its speaker, on its own page. */
   unmute: "A phone mutes only itself, its mic and its speaker, on its own page. The computer's mic and voice are muted and unmuted at the computer.",
@@ -790,7 +792,7 @@ export const PANE_KEY_REFUSAL_NEXTS = {
   decision: 'Press allow or deny for a held request, allow or leave for an entry.',
   item: 'Read the list again, and press on an item it shows.',
   input: 'Send what the Brigade mod sends.',
-  phone: 'The owner types it at the computer; if it is refused again there, start the session again.',
+  phone: 'Type the command again; if it is refused again, start the session again at the computer.',
 } as const satisfies Nexts<typeof PANE_KEY_REFUSALS>
 
 export const MIC_REFUSAL_NEXTS = {

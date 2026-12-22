@@ -12,6 +12,10 @@ import {
 import {
   PHONE_WHY_SAYS,
   RENEW_MS,
+  homeFrom,
+  levelsFile,
+  micFile,
+  parseLevels,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { PhoneWhy } from './mic-view.ts'
@@ -26,10 +30,10 @@ import {
 } from './start-run.ts'
 import type { PhoneProvenAct } from './pane-key.ts'
 
-// Phone access, as the owner switches it at this computer (docs/spec/incantation/03-modules.md,
-// S4.1): `/incantation phone on`, `off`, `renew` and `erase`, `/incantation phones`, and Disconnect and
+// Phone access, as the owner switches it at this computer or over Remote Control (docs/spec/incantation/03-modules.md):
+// `/incantation phone on`, `off`, `link`, `renew` and `erase`, `/incantation phones`, and Disconnect and
 // This is me by the number that list gives. The mod answers each itself, and the model gets no turn.
-// Each counts only as the owner typed it here: `mayCommand` is the mod's gate (S4.1). The service takes `on`, `renew`,
+// Each counts only as the owner typed it: `mayCommand` is the mod's gate. The service takes `on`, `link`, `renew`,
 // `erase` and This is me only with this mod's proof (S3.3), which a `Signer` makes with the pane's key. The command's hook is in
 // register.tsx, which holds that key.
 
@@ -39,6 +43,8 @@ export type PhoneStatus = {
   /** The room works on the network it was turned on for and no other (docs/adr/0086). */
   oneNetwork?: true
   link?: string
+  /** A new one-time link's token, in the answer to `link` alone. */
+  once?: string
   why?: PhoneWhy
   endsAt?: number
   sha256?: string
@@ -46,7 +52,7 @@ export type PhoneStatus = {
 }
 
 export type PhoneCommand =
-  | { act: 'on' | 'off' | 'renew' | 'erase' | 'list' }
+  | { act: 'on' | 'off' | 'link' | 'renew' | 'erase' | 'list' }
   | { act: 'disconnect' | 'me' | 'not-me'; number: number }
 
 /** What `/incantation`'s args ask of phone access, or undefined for any other text, which is the skill's. */
@@ -54,26 +60,36 @@ export function phoneCommand(args: unknown): PhoneCommand | undefined {
   if (typeof args !== 'string') return undefined
   const text = args.trim().toLowerCase().replace(/\s+/g, ' ')
   if (text === 'phones') return { act: 'list' }
-  const simple = /^phone (on|off|renew|erase)$/.exec(text)
-  if (simple) return { act: simple[1] as 'on' | 'off' | 'renew' | 'erase' }
+  const simple = /^phone (on|off|link|renew|erase)$/.exec(text)
+  if (simple) return { act: simple[1] as 'on' | 'off' | 'link' | 'renew' | 'erase' }
   const numbered = /^phone (disconnect|me|not-me) ([1-9]\d?)$/.exec(text)
   if (numbered) return { act: numbered[1] as 'disconnect' | 'me' | 'not-me', number: Number(numbered[2]) }
   return undefined
 }
 
+/** What only a command typed at this computer may do: the rest also count over Remote Control. */
+const HERE_ALONE: ReadonlySet<PhoneCommand['act']> = new Set(['me', 'renew', 'erase'])
+
 /**
- * The one gate of S4.1: a command counts only when the owner pressed Enter at this computer's prompt,
- * origin `composer`, and not `sdk`, `bridge` or any other kind. P6 found a command typed at this
- * computer comes as `composer` and one from Remote Control as `bridge`, so the gate holds as written (S4.1, P6).
+ * The one gate: a command counts when the owner typed it at this computer's prompt, origin `composer`, or over Remote
+ * Control, origin `bridge`, and not `sdk`, a peer's or any other kind. P6 found the two origins. `me`, `renew` and
+ * `erase` count from `composer` alone.
  */
-export const mayCommand = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'composer'
+export const mayCommand = (origin: unknown, act: PhoneCommand['act']): boolean => {
+  const kind = (origin as { kind?: unknown } | null | undefined)?.kind
+  return kind === 'composer' || (kind === 'bridge' && !HERE_ALONE.has(act))
+}
+
+/** Why a command from that origin changes nothing. */
+export const refusedSays = (origin: unknown): string =>
+  (origin as { kind?: unknown } | null | undefined)?.kind === 'bridge' ? PHONE_COMMAND_SAYS.here : PHONE_COMMAND_SAYS.elsewhere
 
 /** Signs one phone act, or undefined when the mod holds no key: the service then refuses the act. It takes no `$`: the engine
  *  follows `$` only into functions it can name. */
 export type Signer = (act: PhoneProvenAct, id?: string) => { nonce: string; mac: string } | undefined
 
 /** Whether the service asks a proof for this command. */
-export const needsProof = ({ act }: PhoneCommand): boolean => act === 'on' || act === 'renew' || act === 'erase' || act === 'me'
+export const needsProof = ({ act }: PhoneCommand): boolean => act === 'on' || act === 'link' || act === 'renew' || act === 'erase' || act === 'me'
 
 /** The reply to `off`: it says so when phones of the owner's stay paired (S4.2). */
 function offSays(status: PhoneStatus): string {
@@ -84,7 +100,12 @@ function offSays(status: PhoneStatus): string {
 }
 
 export const PHONE_COMMAND_SAYS = {
-  elsewhere: 'Multiplayer is switched only by typing at this computer. Nothing was changed.',
+  elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
+  here: 'Type this one at the computer. Nothing was changed.',
+  away: 'Be on your home network or its VPN before you open this.\nIf this phone has joined before and you see a certificate warning, stop: you may not be at your computer\'s page.',
+  awayOneNetwork: 'Be on your home network or its VPN before you open this.\nA certificate warning is expected after each on: before you accept it, compare its SHA-256 with the one /incantation phones gives.',
+  mic: "This computer's mic is on: people near it are heard on the phones.",
+  noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
   number: 'No phone has that number. Type /incantation phones to see the list.',
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
@@ -102,17 +123,25 @@ export function onSays(status: PhoneStatus, now: number): string {
   return `${onNote(status.link)}${ends}`
 }
 
+const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')
+
+/** The reply to `link`: the one-time link, or why there is none. */
+export function linkSays(status: PhoneStatus, now: number): string {
+  if (!status.isOn) return PHONE_COMMAND_SAYS.noLink
+  if (!status.once || !status.link) return onSays(status, now)
+  return `Open this once, on a new phone: ${status.link}#once=${status.once}\nIt works once, for 10 minutes, and joins a guest.${shaSays(status)}`
+}
+
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
 export function listSays(status: PhoneStatus, now: number): string {
   const head = onSays(status, now)
-  if (status.phones.length === 0) return `${head}\n\n${PHONE_COMMAND_SAYS.none}`
+  if (status.phones.length === 0) return `${head}\n\n${PHONE_COMMAND_SAYS.none}${shaSays(status)}`
   const ago = (at: number) => {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
   const rows = status.phones.map(({ person, phone, mine, seenAt }, i) => `${i + 1}. ${mine ? 'You (This is me)' : person} on "${phone}", seen ${ago(seenAt)}`)
-  const sha = status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : ''
-  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one, or /incantation phone me <number> to mark your own phone, so that its lines count as yours, or /incantation phone not-me <number> to undo that.${sha}`
+  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one, or /incantation phone me <number> to mark your own phone, so that its lines count as yours, or /incantation phone not-me <number> to undo that.${shaSays(status)}`
 }
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
@@ -136,8 +165,27 @@ async function ask($: EngineInterface, phone: object): Promise<PhoneStatus | { r
   return { refused: BROWSER_SAYS.updating }
 }
 
-/** Answers one command, as the owner reads it. */
-export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Signer, now = Date.now()): Promise<string> {
+/** Whether this computer's mic is heard now: a listener writes a level that is not muted, and no phone holds the mic. */
+async function isMicOpen($: EngineInterface): Promise<boolean> {
+  try {
+    const home = homeFrom(await $.env.get('USERPROFILE'), await $.env.get('HOME'))
+    if (home === undefined) return false
+    const frame = parseLevels(String(await $.fs.read(levelsFile(home))), Number(await $.clock.now()))
+    if (frame === null || frame.word === 'muted') return false
+    const holder = await $.fs.read(micFile(home)).then(String, () => '')
+    return !['phone', 'left'].includes(holder.trim())
+  } catch {
+    return false
+  }
+}
+
+/** What a reply over Remote Control says beside the address: the reader is away from this computer. */
+async function awaySays($: EngineInterface, { oneNetwork }: PhoneStatus): Promise<string> {
+  return `\n\n${oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
+}
+
+/** Answers one command, as the owner reads it. `isRemote` is one typed over Remote Control. */
+export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Signer, isRemote = false, now = Date.now()): Promise<string> {
   const refusal = ({ refused, next }: { refused: string; next?: string }) => `${refused.endsWith('.') ? refused : `${refused}.`}${next === undefined ? '' : `\nNEXT: ${next}`}`
   const proven = async (input: object, act: PhoneProvenAct, id?: string) => {
     const proof = sign(act, id)
@@ -150,7 +198,13 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Sig
     if (asked.act === 'off') return offSays(given)
     // Where no system marks a network Private, the reply is the only warning a typed command gives.
     const warning = asked.act === 'on' && given.isOn && given.link && given.oneNetwork ? ` ${PHONE_COMMAND_SAYS.oneNetwork}` : ''
-    return `${onSays(given, now)}${warning}`
+    const away = isRemote && asked.act === 'on' && given.isOn && given.link ? await awaySays($, given) : ''
+    return `${onSays(given, now)}${warning}${away}`
+  }
+  if (asked.act === 'link') {
+    const given = await proven({ link: {} }, 'link')
+    if ('refused' in given) return refusal(given)
+    return `${linkSays(given, now)}${isRemote && given.once ? await awaySays($, given) : ''}`
   }
   if (asked.act === 'erase') {
     const given = await proven({ erase: {} }, 'erase')

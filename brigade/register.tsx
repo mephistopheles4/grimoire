@@ -318,6 +318,7 @@ import {
 import {
   PHONE_COMMAND_SAYS,
   mayCommand,
+  refusedSays,
   needsProof,
   phoneCommand,
   replyTo,
@@ -4538,13 +4539,13 @@ export const register: Register = on => {
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
-  // Phone access as the owner types it (incantation S4.1), here because its proof takes the pane's key.
+  // Phone access as the owner types it, here or over Remote Control, here because its proof takes the pane's key.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
     const asked = phoneCommand(e.args)
     if (asked === undefined) return next(e)
-    if (!mayCommand(e.origin)) return { text: PHONE_COMMAND_SAYS.elsewhere }
+    if (!mayCommand(e.origin, asked.act)) return { text: refusedSays(e.origin) }
     const sign: Signer = needsProof(asked) ? await phoneSigner($) : () => undefined
-    return { text: await replyTo($, asked, sign) }
+    return { text: await replyTo($, asked, sign, e.origin?.kind === 'bridge') }
   }).catch(($, e, next) => (phoneCommand(e.args) === undefined ? next(e) : { text: PHONE_COMMAND_SAYS.failed }))
   // The one note that multiplayer is on, in the chat that holds voice.
   registerPhoneNote(on)

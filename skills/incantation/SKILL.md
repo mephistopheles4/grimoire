@@ -19,7 +19,7 @@ name from any other server is none of this skill's.
 
 `<skill base>` below is this skill's base directory, the path shown above as "Base directory for this
 skill". Run every script by `<skill base>/scripts/<name>`, never by a path relative to the working
-folder. Run `setup.mjs` only in `/incantation install`, except `setup.mjs name`, which Start runs, its Rename paragraph included.
+folder. Run `setup.mjs` only in `/incantation install`, except `setup.mjs name`, which Start runs, its Rename paragraph included, and `setup.mjs phone-link`, which The phone's address runs.
 
 ## What good looks like
 
@@ -227,6 +227,12 @@ Other sound going down while you speak: the typed `/incantation dip off` or
 `/incantation dip on`, or the natural ask ("stop turning my music down"), runs
 `node <skill base>/scripts/listen.mjs dip-off` or `dip-on`, with no say-back and no
 listener needed. Show its line; it holds from the next line.
+
+## The phone's address
+
+In Claude Code, asked for the address to open on a phone, give the room's plain address in chat: from
+the last reply or note that holds it, or from `node <skill base>/scripts/setup.mjs phone-link`, which only
+reads. Never ask for or repeat a join code or a one-time link. With multiplayer off, show the line it prints.
 
 ## Stop
 

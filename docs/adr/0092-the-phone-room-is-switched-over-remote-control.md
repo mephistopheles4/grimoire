@@ -1,0 +1,31 @@
+# The phone room is switched over Remote Control, and a new phone gets a one-time link
+
+Recorded in GRIM-589, from the GRIM-575 spec, revision 2. It amends
+[ADR 0023](0023-multiplayer-voice-everyone-steers-talks-and-hears.md), under
+which the owner turns multiplayer on or off, and disconnects or erases, at this
+computer. The lead approved the spec on its own picks (decisions 874 and 875),
+for the owner to review.
+
+**The need.** A person away from the computer turns the phone room on and joins
+it from a phone, with an address they can tap in chat.
+
+**Decision.**
+
+- A phone command typed over Remote Control (origin `bridge`) counts as one typed
+  at the computer (`composer`), but for `me`, `renew` and `erase`, which stay at
+  the computer. Every other origin is refused.
+- `/incantation phone link` answers a link that works once, for 10 minutes, and
+  joins a guest. The service keeps its hash, in memory alone, and takes `link`
+  only with the mod's proof, as it takes `on`.
+- Asked for the phone's address, the agent gives the plain address, never a code
+  or a one-time link.
+
+**What it costs.** The account's sign-in stands where the computer's keyboard
+stood. The one-time link goes to claude.ai and the chat's model provider.
+Whether another session's agent can arrive as `bridge` was not measured, and that
+is accepted (the lead's decision 919, for the owner to review).
+
+**Alternatives.** Keeping the gate at the keyboard leaves a person away from the
+computer unable to open the room.
+
+Codex and Antigravity are unchanged.

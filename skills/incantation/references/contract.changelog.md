@@ -1,6 +1,7 @@
 # Change log: incantation
 | Version | Date | Change | Why, and where it came from | Parts touched | Field signal |
 |---|---|---|---|---|---|
+| 0.24.0 | the merge date | In Claude Code, asked for the phone's address, it gives the plain address in chat, from the last reply or note or `setup.mjs phone-link`, and never a join code or a one-time link | GRIM-589, the GRIM-575 spec (S7), approved by the Brigade lead in decisions 874 and 875 | tools | — |
 | 0.22.0 | the merge date | The typed browser command opens the existing local browser page in Codex and Antigravity. Typed phone commands lead to the page's existing controls. Potential rows kept | GRIM-511 revision 2, approved by the Brigade lead in decision 80 | roles, procedure (`apps.md`) | — |
 | 0.1.0 | 2026-11-13 | First contract, at Thorough, written from the existing `SKILL.md` through the hiring page. Type, name and level confirmed in chat | The owner asked by voice for a contract and hiring page for the skill; the request was said back and the owner said yes | all | partly: the old file's procedure sections had no recorded reasons |
 | 0.1.0 | 2026-11-13 | `why` in the owner's own words. `good`: sample A, a spoken yes covers everything, with the owner's reason | The owner, by voice, relayed into chat by the session | why, good | — |

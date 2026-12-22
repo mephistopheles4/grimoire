@@ -28,7 +28,8 @@ import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act>\nNEXT: Run it again as the usage line above shows.',
+  phoneOff: 'setup: multiplayer is off, or nothing listens.\nNEXT: Type /incantation phone on.',
+  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.',
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
@@ -226,6 +227,19 @@ async function previewCommand(args, o, platform) {
 // session wrote with its file tool, so the person's words never reach a shell.
 // The file is read once and deleted whatever the result; the name is checked,
 // then written, every other key kept.
+// The room's plain address, as the Brigade service writes it in run/network. It holds no code and no one-time link, and
+// any other shape is not printed: the line goes into a chat.
+function phoneLinkCommand(args, home) {
+  if (args.length) return { lines: [LINES.usage], code: 2 };
+  let link;
+  try {
+    link = JSON.parse(readText(join(runDir(home), 'network'), 256) ?? '')?.link;
+  } catch {
+    link = undefined;
+  }
+  return typeof link === 'string' && /^https:\/\/[0-9A-Za-z.:[\]-]{1,80}\/$/.test(link) ? { lines: [link], code: 0 } : { lines: [LINES.phoneOff], code: 1 };
+}
+
 async function nameCommand(args, home) {
   if (!args.length) {
     let name = DEFAULT_NAME;
@@ -286,7 +300,9 @@ function notifyReload(home) {
 export async function runSetup(argv, o) {
   const platform = o.platform ?? process.platform;
   const [command, ...args] = argv;
-  if (!['devices', 'profiles', 'choose', 'runtime', 'name', 'settings', 'preview', 'wizard'].includes(command)) return { lines: [LINES.usage], code: 2 };
+  if (!['devices', 'profiles', 'choose', 'runtime', 'name', 'settings', 'preview', 'wizard', 'phone-link'].includes(command)) return { lines: [LINES.usage], code: 2 };
+  // Reads one file and makes nothing.
+  if (command === 'phone-link') return phoneLinkCommand(args, o.home);
   // Start runs `name` on every start, and `settings`/`preview` must refuse pre-install with zero mkdir.
   if (command === 'name') return nameCommand(args, o.home);
   if (command === 'settings') return settingsCommand(args, o);

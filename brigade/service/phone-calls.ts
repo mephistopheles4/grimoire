@@ -1,7 +1,7 @@
 // The Brigade mod's calls for phone access (docs/spec/incantation/03-modules.md): the
 // switch, the list of joined phones, Disconnect and **This is me**. Only a Claude Code session's own
-// mod may make them; the mod lets them through only when the owner typed them at this computer.
-// The service takes `on`, `renew`, `erase` and This is me only with the mod's proof (incantation S3.3),
+// mod may make them; the mod lets them through only when the owner typed them, at this computer or over Remote Control.
+// The service takes `on`, `link`, `renew`, `erase` and This is me only with the mod's proof (incantation S3.3),
 // which the pane's key makes (./pane-keys.ts). The others only shut the room or take access away.
 
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,7 +14,7 @@ import { refusalOf } from './seats.ts'
 import { nextOf, PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts'
 
 /** What the mod may ask, as `engine.phone`. */
-export type PhoneInput = { on?: object; off?: object; renew?: object; erase?: object; status?: object; disconnect?: { id: string }; mark?: { id: string; mine: boolean }; proof?: { nonce: string; mac: string } }
+export type PhoneInput = { on?: object; link?: object; off?: object; renew?: object; erase?: object; status?: object; disconnect?: { id: string }; mark?: { id: string; mine: boolean }; proof?: { nonce: string; mac: string } }
 
 export type PhoneCalls = { call(who: Caller, engine: Args, meta: unknown): Promise<Answer> }
 
@@ -27,6 +27,7 @@ export function openPhoneCalls(access: PhoneAccess, proves: PaneKeys['provesPhon
     if (elsewhere) return { refused: elsewhere }
     const unproven = { refused: PANE_KEY_REFUSALS.phone, next: nextOf(PANE_KEY_REFUSALS.phone) }
     if (asked.on) return proves(who, asked.proof, 'on') ? access.on() : unproven
+    if (asked.link) return proves(who, asked.proof, 'link') ? access.link() : unproven
     if (asked.off) return access.off()
     if (asked.renew) return proves(who, asked.proof, 'renew') ? access.renew() : unproven
     if (asked.erase) return proves(who, asked.proof, 'erase') ? access.erase() : unproven

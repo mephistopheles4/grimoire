@@ -43,7 +43,7 @@ export const sendMessage = (nonce: string, member: string, digest: string): stri
 export const phoneMessage = (nonce: string, act: PhoneProvenAct, id = ''): string => `phone\n${nonce}\n${act}\n${id}`
 
 /** The phone acts the service takes only with the mod's proof. The others only shut the room or take access away. */
-export type PhoneProvenAct = 'on' | 'me' | 'renew' | 'erase'
+export type PhoneProvenAct = 'on' | 'link' | 'me' | 'renew' | 'erase'
 
 /** What a renewal proof signs after a restart of the service (brigade-service C30):
  *  the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
