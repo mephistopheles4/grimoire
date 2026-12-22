@@ -2362,7 +2362,7 @@ const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Cl
 const claudeModes = (current = 'default') => ({ currentModeId: current, availableModes: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map(id => ({ id, name: id })) });
 const RC_TEXT = 'Remote Control is active.';
 const RC_URL = 'https://claude.ai/code/session_';
-const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }] };
+const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }, { type: 'assistant' }] };
 const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false }, ...STATES } };
 
 /** Claude Code's list of trusted folders, in the `.claude.json` of `where`: the home folder, or the config folder. */
@@ -2421,6 +2421,30 @@ async function claudeReady(t, planned = {}, more, given) {
   return { lead: await connect(at, { folder }), setup };
 }
 const runClaude = (lead, fields) => run(lead, { harness: 'claude-code', ...fields });
+
+test('GRIM-578: a Claude Code member burns each message once, subagents’ among them, and not its turn’s answer again', LIMIT, async t => {
+  const leadId = '0a1b2c3d-0000-4000-8000-00000000000a';
+  const meta = { 'antigravity.google/conversation_id': leadId };
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  const message = (id, output_tokens, more = {}) => ({ message: { id, model: 'claude-sonnet-5', usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 9000, output_tokens } }, ...more });
+  plan({
+    agentInfo: ADAPTER_INFO,
+    modes: claudeModes(),
+    messages: [message('msg_main', 1), message('msg_main', 70), message('msg_main', 70), message('msg_sub', 30, { parent_tool_use_id: 'toolu_1' }), { message: { id: 'msg_own', model: '<synthetic>', usage: { input_tokens: 5000, output_tokens: 5000 } } }],
+    usage: { totalTokens: 900, cachedReadTokens: 400 },
+  });
+  await serve(setup.harnesses());
+  const lead = await connect(at, { folder });
+  await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  await lead.call('start', request({ harness: 'claude-code', name: 'worker', folder }), { _meta: { ...meta, 'antigravity.google/root_conversation_id': leadId } });
+  await becomes('idle');
+  const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
+  const { graph } = structuredContent.cards.find(({ title }) => title === 'worker');
+  assert.equal(graph.burn.reduce((sum, tokens) => sum + tokens, 0), 100 + 60);
+  assert.equal(graph.burnByTurn, undefined);
+  assert.equal(graph.burnExcludesSubagents, undefined);
+});
 const methods = () => seen().flatMap(({ method }) => method ?? []);
 const logged = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
 const keptText = id => (existsSync(join(at.folder, 'messages', `${id}.json`)) ? readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8') : '');

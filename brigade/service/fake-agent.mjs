@@ -114,13 +114,19 @@ function setOption(id, { configId, value }) {
 
 /** Claude Code's own word for its session, as the adapter passes it on to a session that asked for it. */
 let isStateAsked = false;
+let areMessagesAsked = false;
 const state = said => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
 
 let turn;
 let isAskingIdle = false;
 /** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
 let isInTurn = false;
-const endTurn = () => ((isInTurn = false), write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } }));
+const endTurn = () => {
+  isInTurn = false;
+  // Claude Code's own assistant messages, to a session that asked for them.
+  if (areMessagesAsked) for (const message of plan.messages ?? []) write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'assistant', ...message } } });
+  write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
+};
 /** Calls `then` once a test has made `<folder>/<name>`. */
 const whenMade = (name, then) => void until(() => existsSync(join(folder, name)), `the test makes ${name}`).then(then);
 
@@ -321,6 +327,7 @@ function onLine(line) {
   }
   if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
     isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some(one => one.type === 'system' && one.subtype === 'session_state_changed');
+    areMessagesAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some(one => one.type === 'assistant');
   }
   if (method === 'session/load' || method === 'session/resume') {
     // The session goes on: no turn of this program is its first.

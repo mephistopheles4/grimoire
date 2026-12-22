@@ -281,7 +281,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
         ...(ownerSkips(home) ? {} : { allowDangerouslySkipPermissions: false }),
         ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
       }
-      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }] } }
+      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'assistant' }] } }
     },
     notices: true,
     namesMode: true,
@@ -1150,12 +1150,38 @@ function taken(stream: Stream, close: (problem: Error) => void): Stream {
   return { readable, writable: writes.writable }
 }
 
+/** The most Claude Code message ids one member's burn is counted against. */
+const MAX_COUNTED_MESSAGES = 2000
+
+/**
+ * Counts Claude Code's own assistant messages, subagents' among them, into the member's burn (GRIM-578).
+ * A message comes once a content block, so an id adds only what its new tokens grew by. Keeps numbers and ids alone.
+ */
+function messageBurn(events: Events): (told: Message) => void {
+  const counted = new Map<unknown, number>()
+  return ({ message, timestamp }) => {
+    const { id, model, usage } = object(message)
+    if (typeof id !== 'string' || model === '<synthetic>') return
+    const { input_tokens, cache_creation_input_tokens, output_tokens } = object(usage)
+    const [input, made, output] = [input_tokens, cache_creation_input_tokens ?? 0, output_tokens].map(tokenCount)
+    if (input === undefined || made === undefined || output === undefined) return
+    const fresh = input + made + output
+    const before = counted.get(id) ?? 0
+    if (fresh <= before) return
+    if (!counted.has(id) && counted.size >= MAX_COUNTED_MESSAGES) counted.delete(counted.keys().next().value)
+    counted.set(id, fresh)
+    const at = typeof timestamp === 'string' ? Date.parse(timestamp) : Number.NaN
+    events.burned(fresh - before, Number.isFinite(at) ? at : undefined, 'stream')
+  }
+}
+
 function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, allows: CodeToolRule = () => false): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
   /** The permission requests not answered yet, each with what settles its answer. */
   const held = new Map<Ask, (answer: RequestPermissionResponse) => void>()
+  const burned = messageBurn(events)
   let isGap = false
   let hasSaid = false
 
@@ -1181,8 +1207,10 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
       if (method !== '_claude/sdkMessage') return
       try {
         const { sessionId, message: told } = object(params)
-        const { subtype, state } = object(told)
-        if (subtype === SESSION_STATE && sessionId === agent.session && !agent.isLoading) heard(SESSION_STATE, { state })
+        if (sessionId !== agent.session || agent.isLoading) return
+        const { type, subtype, state } = object(told)
+        if (subtype === SESSION_STATE) heard(SESSION_STATE, { state })
+        else if (type === 'assistant') burned(object(told))
       } catch (problem) {
         connection.close(problem)
       }
