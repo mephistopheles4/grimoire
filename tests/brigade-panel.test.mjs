@@ -2285,7 +2285,7 @@ const IN_MOTION = {
   leaves: ['gone: fades and travels, 260', 'travels, 260'],
 };
 
-test('GRIM-586 C133: in Chrome each change moves for its time, and nothing that left is still in the page after it', NEEDS_CHROME, async t => {
+test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that left is still in the page after it', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange()), {
@@ -2294,7 +2294,7 @@ test('GRIM-586 C133: in Chrome each change moves for its time, and nothing that 
   });
 });
 
-test('GRIM-586 C134: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
+test('GRIM-586 C143: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const started = {
@@ -2304,7 +2304,7 @@ test('GRIM-586 C134: in Chrome nothing travels and nothing is cut where less mot
   assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange(), CALM), { 390: { started, left: [0, 0] }, 1440: { started: { ...started, 'now goes': ['fades, 320'] }, left: [0, 0] } });
 });
 
-test('GRIM-586 C133: in Chrome a redraw with no change starts no motion', NEEDS_CHROME, async t => {
+test('GRIM-586 C142: in Chrome a redraw with no change starts no motion', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const same = movable({ word: 'working' });
   const { 890: started } = await measure(t, same, [890], '.name', withValues(async (same, next) => {
@@ -2328,7 +2328,7 @@ test('GRIM-586 C133: in Chrome a redraw with no change starts no motion', NEEDS_
   assert.deepEqual(started, { quiet: 0, arrives: true });
 });
 
-test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing is wider than the page, and the chat stands at its newest message', NEEDS_CHROME, async t => {
+test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing is wider than the page, and the chat stands at its newest message', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 890, 1440];
   const measured = await measure(t, movable(), widths, '.name', withValues(async (...nexts) => {
@@ -2381,7 +2381,7 @@ test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing
   assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: 'true,true,true,true', hasHeadMoved: false, isSeenWhereItWas: true }));
 });
 
-test('GRIM-586 C136: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
+test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [890, 1440];
   const usage = isOpen => [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
@@ -2412,7 +2412,7 @@ test('GRIM-586 C136: in Chrome the panel\'s edge stays where it is as cards, a p
   assert.deepEqual(measured, { 890: { ...same, hasChatBar: 'the page has it' }, 1440: { ...same, hasChatBar: true } });
 });
 
-test('GRIM-586 C137: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
+test('GRIM-586 C146: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const waits = ['r1', 'r2'].map(id => request('npm test', { id, member: member('crane-hours').id }));
@@ -2447,7 +2447,7 @@ test('GRIM-586 C137: in Chrome one press on Allow answers a request that came wi
   assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isOffStill: true, isOn: true, isAnswered: true }));
 });
 
-test('GRIM-586 C138: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
+test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const measured = await measure(t, movable({ more: ['quay-lights'] }), [1440], '.name', withValues(async (next, last) => {
     document.querySelector('.name').click();
