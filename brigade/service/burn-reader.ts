@@ -106,7 +106,7 @@ export async function readIncremental<TState>(
             const out = parseLine(parsed as Record<string, unknown>, cursor.state)
             if (out !== undefined) {
               if (Array.isArray(out)) entries.push(...out)
-              else entries.push(out)
+              else entries.push(out as BurnEntry)
             }
           }
         }
