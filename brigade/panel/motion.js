@@ -219,8 +219,10 @@ function movement(root, redraw) {
         to.transform = 'none';
       } else if (!isCalm) {
         const rise = { arrive: 1, message: 1, now: 0.5 }[kind] ?? 0;
-        Object.assign(from, { clipPath: cut(node, away * height), transform: `translateY(${rise * TRAVEL * away}px)` });
-        Object.assign(to, { clipPath: cut(node, -12), transform: 'none' });
+        from.transform = `translateY(${rise * TRAVEL * away}px)`;
+        to.transform = 'none';
+        // The clip is an animation of its own: in one with the rest, many changes in a row crashed the page in Chromium 156.
+        placed.push(play(node, [{ clipPath: cut(node, away * height) }, { clipPath: cut(node, -12) }], MS[kind]));
       }
       placed.push(play(node, [from, to], MS[kind]));
     }
