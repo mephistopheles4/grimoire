@@ -75,6 +75,8 @@ for (const version of ['6', '7']) {
     if (version === '7') useSeven();
     const ABOUT = `\`\`\`typescript\nfunction total\n\`\`\`\nAdds up.`;
     assert.equal(await look('definition', 'lib/b.ts', 3, 'total'), 'total has 1 definition in the worktree.\na.ts:1:17 export function total() { add(); add(); gone() } //doc Adds up.');
+    assert.equal(await lead.call('code_symbol', { file: 'lib/b.ts', symbol: 'total', kind: 'definition' }), 'Found total on line 1.\ntotal has 1 definition in the worktree.\na.ts:1:17 export function total() { add(); add(); gone() } //doc Adds up.');
+    assert.equal(await lead.call('code_symbol', { file: 'lib/b.ts', line: 4, symbol: 'total', kind: 'definition' }), 'total was not on line 4; used line 3.\ntotal has 1 definition in the worktree.\na.ts:1:17 export function total() { add(); add(); gone() } //doc Adds up.');
     assert.equal(await look('about', 'lib/b.ts', 3, 'total'), ABOUT);
     assert.equal(await look('implementations', 'a.ts', 3, 'Shape'), `Shape has 1 implementation ${IN}.\nlib/b.ts:4:7 class Square implements Shape {}`);
     const callers = `total has callers at 3 places ${IN}.\nlib/b.ts:2:18 in use: function use() { total(); total() }\nlib/b.ts:2:27 in use: function use() { total(); total() }\nlib/b.ts:3:1 in no function: total()`;
