@@ -3963,7 +3963,7 @@ test('a step with wrong usage values is passed on unchanged, and a turn end with
   expect(usageWrites(w)).toEqual([])
 })
 
-test('a subagent\'s steps and turn end write nothing', async ($, on) => {
+test('a subagent\'s steps add to the summary\'s burn and leave its context (GRIM-578 C7)', async ($, on) => {
   const w = world(on)
   await begin($, w)
   w.stepUsage = STEP_USAGE
@@ -3972,7 +3972,7 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
   await w.clock.settle()
   expect(w.text(USAGE)).toBeUndefined()
   // A main-loop step writes at once; a second inside 15 s is held by the
-  // throttle. A subagent's turn end then must not write it.
+  // throttle. A subagent's turn end then writes nothing sooner.
   await raiseStep($)
   await w.clock.settle()
   w.stepUsage = { ...STEP_USAGE, input_tokens: 94 }
@@ -3984,6 +3984,16 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
   // The main loop's own turn end does.
   await turnEnd($)
   await w.clock.settle()
+  expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
+  // Past the throttle, a subagent's step and turn end write its new tokens.
+  const sum = () => (JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)
+  const before = sum()
+  await w.clock.advance(15000)
+  w.stepUsage = STEP_USAGE
+  await raiseStep($, { agentId: 'agent-1' })
+  await turnEnd($, { agentId: 'agent-1' })
+  await w.clock.settle()
+  expect(sum()).toBe(before + 1306)
   expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
 })
 

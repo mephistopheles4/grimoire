@@ -3538,22 +3538,33 @@ const stepUsage = (over = {}) => ({
 });
 
 test('a main-loop step with usage counts: its context, its new tokens, its cache and its window', () => {
-  assert.deepEqual(stepCall({}, { stopReason: 'tool_use', usage: stepUsage() }), { tokens: 151006, fresh: 1306, cache: true, window: 1000000, model: 'opus' });
+  assert.deepEqual(stepCall({}, { stopReason: 'tool_use', usage: stepUsage() }), { tokens: 151006, fresh: 1306, cache: true, window: 1000000, model: 'opus', isSubagent: false });
   // No cache written or read: the flag is off. A Haiku 4 model has the 200k window, a Haiku 5 the 1M.
-  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-4-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 200000, model: 'haiku' });
-  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-5-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 1000000, model: 'haiku' });
+  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-4-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 200000, model: 'haiku', isSubagent: false });
+  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-5-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 1000000, model: 'haiku', isSubagent: false });
   // Cache read alone, or cache written alone, sets the flag.
   assert.equal(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0 }) })?.cache, true);
   assert.equal(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_read_input_tokens: 0 }) })?.cache, true);
   // A model the fixed table has no row for: no window.
-  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-sonnet-4-6' }) }), { tokens: 151006, fresh: 1306, cache: true, window: undefined, model: 'sonnet' });
+  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-sonnet-4-6' }) }), { tokens: 151006, fresh: 1306, cache: true, window: undefined, model: 'sonnet', isSubagent: false });
 });
 
-test('a step outside the main loop, with no usage, or with no context records nothing', () => {
-  assert.equal(stepCall({ agentId: 'a1' }, { stopReason: 'end_turn', usage: stepUsage() }), undefined, 'a subagent or teammate step');
+test('a step with no usage or no context records nothing', () => {
   assert.equal(stepCall({}, { stopReason: null, usage: null }), undefined, 'no response arrived');
   assert.equal(stepCall({}, { stopReason: 'end_turn' }), undefined, 'usage missing altogether');
   assert.equal(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }) }), undefined, 'zero context');
+});
+
+test('a subagent step adds to the burn and leaves the context, the last call and the cache as they were (GRIM-578 C7)', () => {
+  const main = stepCall({}, { stopReason: 'end_turn', usage: stepUsage() });
+  const sub = stepCall({ agentId: 'a1' }, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-haiku-4-5', cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }) });
+  assert.equal(sub.isSubagent, true);
+  const before = recordCall(newUsageMemory(), main, NOW);
+  const after = recordCall(before, sub, NOW);
+  const [was, is] = [summaryFrom(before, NOW), summaryFrom(after, NOW)];
+  assert.equal(is.burn[29], was.burn[29] + 306);
+  assert.deepEqual({ ...is, burn: was.burn }, was);
+  assert.equal(after.calls, before.calls);
 });
 
 test('a count that is not a whole number from 0 to 10,000,000 spoils the step, as it spoils a transcript row', () => {

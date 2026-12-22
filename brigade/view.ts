@@ -3075,15 +3075,17 @@ export async function readSessions(config: string, io: PollIo): Promise<Sessions
 /** One counted step: its context tokens (input, cache writes and cache
  *  reads), its new tokens (input, cache writes and output), whether it wrote
  *  or read cache, and its model's window from the fixed table (undefined when
- *  the table has none), and its model family from the fixed list (issue 598). */
-export type StepCall = { tokens: number; fresh: number; cache: boolean; window: number | undefined; model: string | undefined }
+ *  the table has none), its model family from the fixed list (issue 598), and
+ *  whether it ran outside the main loop. */
+export type StepCall = { tokens: number; fresh: number; cache: boolean; window: number | undefined; model: string | undefined; isSubagent: boolean }
 
 /** The step as the writer counts it, or undefined when it records nothing.
  *  `input` is the step's input, `result` the step's result. A step outside
- *  the main loop (any `agentId`) records nothing, nor does one whose usage is
- *  null or not an object, one with a count that is not a whole number from 0
- *  to 10,000,000 (absent reads as 0, as in a transcript row), or one with no
- *  context at all. The stop reason never excludes a step. Never throws. */
+ *  the main loop (any `agentId`) is a subagent's, which `recordCall` counts
+ *  for the burn alone. A step whose usage is null or not an object, one with a
+ *  count that is not a whole number from 0 to 10,000,000 (absent reads as 0,
+ *  as in a transcript row), or one with no context at all records nothing.
+ *  The stop reason never excludes a step. Never throws. */
 export function stepCall(input: { agentId?: unknown }, result: { usage?: unknown }): StepCall | undefined {
   try {
     return countStep(input, result)
@@ -3094,7 +3096,7 @@ export function stepCall(input: { agentId?: unknown }, result: { usage?: unknown
 }
 
 function countStep(input: { agentId?: unknown }, result: { usage?: unknown }): StepCall | undefined {
-  if (!isRecord(input) || input.agentId !== undefined || !isRecord(result)) return undefined
+  if (!isRecord(input) || !isRecord(result)) return undefined
   const u = result.usage
   if (!isRecord(u)) return undefined
   const input_ = count(u.input_tokens)
@@ -3105,7 +3107,7 @@ function countStep(input: { agentId?: unknown }, result: { usage?: unknown }): S
   const tokens = input_ + made + cached
   if (tokens === 0) return undefined
   const model = familyOf(u.model)
-  return { tokens, fresh: input_ + made + output, cache: made > 0 || cached > 0, window: windowOf(u.model), model }
+  return { tokens, fresh: input_ + made + output, cache: made > 0 || cached > 0, window: windowOf(u.model), model, isSubagent: input.agentId !== undefined }
 }
 
 /** What the writer remembers of the calls it counted since the module
@@ -3132,14 +3134,16 @@ const minuteOf = (at: number) => Math.ceil(at / MIN_MS)
 
 /** The memory with one more counted call, stamped `at` by the module's clock,
  *  in whole milliseconds. Only the call's own minute and the 29 before it
- *  stay, and a minute's sum is clamped to 30,000,000. A new object: the
- *  memory passed in is not changed. */
+ *  stay, and a minute's sum is clamped to 30,000,000. A subagent's call adds
+ *  to its minute and changes nothing else: it has a context of its own. A new
+ *  object: the memory passed in is not changed. */
 export function recordCall(mem: UsageMemory, call: StepCall, at: number): UsageMemory {
   const stamp = Math.round(at)
   const minute = minuteOf(stamp)
   const burn = mem.burn.filter(b => b.minute > minute - BURN_BUCKETS && b.minute !== minute)
   const sum = (mem.burn.find(b => b.minute === minute)?.sum ?? 0) + call.fresh
   burn.push({ minute, sum: Math.min(MAX_SERIES, sum) })
+  if (call.isSubagent) return { ...mem, burn }
   return {
     calls: mem.calls + 1,
     last: { at: stamp, tokens: call.tokens },
