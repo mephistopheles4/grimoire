@@ -5,7 +5,7 @@ import {
 import type { InstallPorts, Known, Platform } from './start.ts'
 import type { ArchivePart, DecisionLog, MarksFile } from './decisions.ts'
 import type { ServiceAnswer } from './service-client.ts'
-import type { Pair, Report, Roster } from './types'
+import type { LoosePr, Pair, Report, Roster } from './types'
 import {
   SESSION_ID,
 // @ts-ignore TS5097: Node needs the extension.
@@ -76,6 +76,8 @@ export type LeadState = {
   session: string
   name: string
   roster?: Roster
+  /** The roster's pull requests with no session (GRIM-581), beside it: an older service refuses a roster with them inside. */
+  prs?: LoosePr[]
   ticks: { ticking: Pair[]; done: string[] }
   level: { level: 1 | 2 | 3; setAt: number; goal?: string }
   /** The entries the pane draws, and null when there is no log. */

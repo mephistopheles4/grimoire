@@ -1,6 +1,7 @@
 // What the service's tests share: a harness that is none, a checkout a member may
 // start from, and a bare connection to the service's pipe.
 
+import { hmacSha256Hex, keyOf, phoneMessage } from '../pane-key.ts';
 import { execFileSync } from 'node:child_process';
 import { subscribe } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
@@ -219,4 +220,20 @@ export async function connect({ address }, hello, { check, roots } = {}) {
     call: async (name, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).content[0].text),
     close: () => new Promise(done => (socket.on('close', done), socket.end())),
   };
+}
+
+/** The calls of a session's mod for phone access: it asks for the pane's key once, and signs each act that needs its proof. */
+export async function modOf(who, config) {
+  const pane = async given => JSON.parse(await who.call('status', { engine: { config, pane: given } }));
+  const { key } = await pane({ key: true });
+  const proofOf = async (act, id) => {
+    const { phoneNonce: nonce } = await pane({ waiting: true });
+    return { nonce, mac: hmacSha256Hex(keyOf(key), phoneMessage(nonce, act, id)) };
+  };
+  const send = async phone => JSON.parse(await who.call('status', { engine: { config, phone } }));
+  const mod = async phone => {
+    const act = ['on', 'renew', 'erase'].find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
+    return send(act ? { ...phone, proof: await proofOf(act, phone.mark?.id) } : phone);
+  };
+  return Object.assign(mod, { send, proofOf });
 }

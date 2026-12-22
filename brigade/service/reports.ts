@@ -76,7 +76,7 @@ function parsed(text: string): unknown {
 /** What a snapshot draws of a state's text, or undefined for one that `keep` takes not. */
 function shownOf(text: string): Shown | undefined {
   if (Buffer.byteLength(text) > MAX_STATE_BYTES) return undefined
-  const { session, name, roster, ticks, level, log, archive, marks, reports } = object(parsed(text))
+  const { session, name, roster, prs, ticks, level, log, archive, marks, reports } = object(parsed(text))
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return undefined
   const { level: number, setAt, goal } = object(level)
   const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
@@ -91,7 +91,7 @@ function shownOf(text: string): Shown | undefined {
     session,
     name: writer,
     reports: only<Said>(reports, isSaid).slice(-MAX_SAID).map(({ from, line, at }) => ({ from, line: oneLine(line, MAX_LINE), at })),
-    roster: part(roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
+    roster: part(typeof roster === 'object' && roster !== null ? { ...roster, prs } : roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
     ticks: isTicks(kept) ? { value: kept as Ticks } : { error: LEAD_REFUSALS.ticks },
     review: 'error' in read ? read : 'error' in archived ? archived : 'error' in marked ? marked : { value: reviewOf(session, writer, read.value, archived.value, marked.value) },
     level: autonomy as Autonomy,
@@ -131,7 +131,7 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
       leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
       members: { of: own, leftovers: members.leftovers, figures: members.figures },
       // A card that names no repository takes its member's, else the lead's folder's (GRIM-509).
-      pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, own: own(), pinnedRepo: pinnedOf(who) }) },
+      pullRequests: { look: (connection, lead) => pullRequests.look(connection, lead, { cards, prs: 'value' in roster ? roster.value?.prs : undefined, own: own(), pinnedRepo: pinnedOf(who) }) },
       ...(sessions ? { sessions: { look: () => sessions.look(who, cards, own()) } } : {}),
       reports: said,
     }

@@ -130,7 +130,7 @@ export function stateOf(pane: PaneNow): LeadState {
   return {
     session: pane.sid,
     name: oneLine(pane.name ?? '', 80),
-    ...(roster === undefined ? {} : { roster }),
+    ...(roster === undefined ? {} : { roster: { cards: roster.cards, todos: roster.todos }, ...(roster.prs && { prs: roster.prs }) }),
     ticks: { ticking: pane.ticking.filter(({ name }) => todos.has(name)), done: pane.done.filter(id => todos.has(id)) },
     level: { level: level.level, setAt: isWhole(level.at) && level.at >= 0 ? level.at : 0, ...(level.goal === undefined ? {} : { goal: level.goal }) },
     ...(log === undefined ? {} : { log: log && { ...log, project: null } }),

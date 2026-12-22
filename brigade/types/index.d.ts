@@ -41,7 +41,10 @@ export type CardPr = { pr: string; prState?: PrState; repo?: string }
 export type Todo = { id: string; text: string; session?: string; link?: string }
 
 /** A lead session's roster file, after its shape check. */
-export type Roster = { cards: Card[]; todos: Todo[] }
+export type Roster = { cards: Card[]; todos: Todo[]; prs?: LoosePr[] }
+
+/** A pull request no session works on (GRIM-581), such as a release one. */
+export type LoosePr = { repo: string; pr: string }
 
 /** A report from another session: its claimed sender and first line. */
 export type Report = { from: string; line: string; at: string }

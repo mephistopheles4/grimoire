@@ -99,10 +99,10 @@ for Desktop's dark theme, so in a light theme they look darker than the rest of
 the app.
 
 The lead can put each session's pull request on its row. A pill shows the
-number in the state's colour. The Pull requests view lists those pull requests
+number in the state's colour. The Pull requests view lists those pull requests, and any the lead listed with no session (such as a release one),
 grouped Open, Draft, Merged and Closed (a draft has a grey pill), with title, added and removed lines, repository
-and age. While the pane is open and a row carries a pull request, the Brigade service asks
-`gh` for the details once a minute, and stops once every pull request on the rows is merged or closed. When
+and age. While the pane is open and a row carries a pull request, or one is listed, the Brigade service asks
+`gh` for the details once a minute, and stops once every one is merged or closed. A listed one then leaves the view. When
 a session's pull request is in another repository than the lead's own, the lead
 can name it on the row (`repo`, as `owner/name`): the service then asks `gh` about
 that repository too, the repositories taking
@@ -272,7 +272,7 @@ look at another conversation it goes out of sight but keeps asking the service, 
   the line they send, and send it to the chat on a second press. **Open in Codex**
   on a Codex session opens its chat in the Codex app, and the line above it says what you can do there.
 - **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
-- **Pull requests** groups those on the lead's cards by state.
+- **Pull requests** groups those on the lead's cards, and those it listed with no session, by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
   service puts it back to Manual.
 - While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
