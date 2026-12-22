@@ -420,6 +420,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   /** Checks in a row that could not read the network while the room stayed open, and whether a sleep ended that grace. */
   let unreadChecks = 0
   let hasNoGrace = false
+  /** How many long gaps between looks were seen: a check begun before one gives no grace back. */
+  let gaps = 0
   /** This computer's addresses at the last check that read the network of the open room. */
   let atInterfaces: string | undefined
   /** A new one at each `on`: a page goes back by itself only into the room and the voice it was in. */
@@ -498,6 +500,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   /** Tells each open page that the room closed, with the word that ends voice, before its socket closes (S4.3). */
   async function tellClosed(): Promise<void> {
+    // No mic is heard from here on, whether its page closes or not.
+    for (const id of sound?.holders() ?? []) sound?.leave(id)
     tickets.clear()
     const closed: Promise<void>[] = []
     for (const set of sockets.values()) {
@@ -560,7 +564,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const gap = Math.abs(now() - lookedAt)
     lookedAt = now()
     // No grace for a network that cannot be read after a sleep: the computer may be somewhere else.
-    if (gap > SLEPT_MS) hasNoGrace = true
+    if (gap > SLEPT_MS) {
+      hasNoGrace = true
+      gaps++
+    }
     if (!oneNetwork || !isOn || isClosed || gap <= SLEPT_MS) return false
     sleeps++
     stop('sleep')
@@ -618,6 +625,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   async function check(given?: Network): Promise<void> {
     // Before the wait for the lock: a sleep in it is one that `given` was read before.
     const begun = sleeps
+    const gapsBegun = gaps
     if (!isOn || isClosed) {
       stop('off')
       letGo()
@@ -657,7 +665,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return
     }
     unreadChecks = 0
-    hasNoGrace = false
+    if (gaps === gapsBegun) hasNoGrace = false
     atInterfaces = interfaces()
     if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) {
       if (nonMineCount() > 0) pushRoom()
@@ -815,6 +823,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const phone = phoneOf(request)
     if (!phone) return refuse(response, 401, 'key')
     if (request.url === '/ticket') {
+      if (!isOn) return refuse(response, 403, 'closed')
       // One live ticket per phone, and none past its time, so asking again and again holds no memory.
       for (const [old, held] of tickets) if (held.id === phone.id || held.until < now()) tickets.delete(old)
       const ticket = randomBytes(32).toString('base64url')
@@ -924,6 +933,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return false
     }
     if (host === undefined || !hosts.includes(host)) return no(403, 'host')
+    if (!isOn) return no(403, 'closed')
     // `/socket` carries the phone's mic up; `/listen` opens no mic and only hears (S7.6, S8.7.4).
     if ((request.url !== '/socket' && request.url !== '/listen') || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return no(404, 'path')
     // Android Chrome sends no Sec-Fetch-Site on an upgrade (P1), so the exact Origin, the cookie and the ticket hold it.

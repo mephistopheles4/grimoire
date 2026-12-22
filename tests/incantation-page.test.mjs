@@ -1256,7 +1256,7 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
 async function openWithMic({ guest = false, answers = {}, joined = true, applied = asked => asked } = {}) {
   const sent = [];
   // The computer: its room's mark, whether it can be reached, whether it knows this phone, and calls it holds back.
-  const server = { mark: 'room.voice', isDown: false, isUnjoined: false, holds: undefined, open: 0, most: 0, held: [] };
+  const server = { mark: 'room.voice', isDown: false, isUnjoined: false, holds: undefined, fails: [], hangs: [], open: 0, most: 0, held: [] };
   // The wake locks asked for, and the page's `online` listeners.
   const locks = [];
   const online = [];
@@ -1352,13 +1352,22 @@ async function openWithMic({ guest = false, answers = {}, joined = true, applied
     ArrayBuffer,
     DataView,
     TextDecoder,
-    fetch: async (path, { body }) => {
+    AbortController,
+    fetch: async (path, { body, signal }) => {
       const asked = JSON.parse(body);
       sent.push({ path, body: asked });
       server.most = Math.max(server.most, ++server.open);
       try {
         if (server.holds) await new Promise(done => server.held.push(done));
-        if (server.isDown) throw new TypeError('Failed to fetch');
+        const what = asked.tool ?? path;
+        // A call on a dead connection: it answers only when the page cuts it.
+        if (server.hangs.includes(what)) await new Promise((_, failed) => signal.addEventListener('abort', () => failed(Object.assign(new Error('cut'), { name: 'AbortError' }))));
+        if (server.isDown || server.fails.includes(what)) throw new TypeError('Failed to fetch');
+        // Fails this once.
+        if (server.failsOnce === what) {
+          server.failsOnce = undefined;
+          throw new TypeError('Failed to fetch');
+        }
         if (server.isUnjoined) return { status: 401, ok: false, json: async () => ({}) };
         const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43), mark: server.mark } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
         return { status: 200, ok: true, json: async () => given };
@@ -2539,15 +2548,57 @@ test('GRIM-575 claim 9: after its socket closes the phone is hearing again with 
 
   page.server.isDown = true;
   await page.drop();
-  await page.passed(119_000);
+  assert.match(page.bar().textContent, /mic is still open/);
+  // Each try after 1, 2, 4 and 8 seconds, then every 15; each is sent twice.
+  const from = page.tickets();
+  for (const [wait, tried] of [[1000, 1], [2000, 2], [4000, 3], [8000, 4], [15_000, 5], [15_000, 6]]) {
+    await page.passed(wait - 1);
+    assert.equal(page.tickets() - from, (tried - 1) * 2);
+    await page.passed(1);
+    assert.equal(page.tickets() - from, tried * 2);
+  }
+  await page.turnTo(true);
+  await page.turnTo(false);
+  assert.equal(page.tickets() - from, 14, 'back in front it tries at once');
+  await page.passed(74_000);
   assert.equal(page.mic.stopped, 0);
   await page.passed(1000);
   assert.equal(page.mic.stopped, 1);
+  assert.equal(page.locks.at(-1).released, true, 'the screen may sleep again');
   assert.ok(page.button('Use this phone'), 'talking again takes a press');
   page.server.isDown = false;
   await page.backOnline();
   assert.equal(page.sockets.at(-1).url, 'wss://192.168.1.23:47613/listen', 'it hears again at once, online, with no mic');
   assert.equal(page.calls('phone_take').length, 2);
+});
+
+test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while it is out, is tried again, and back online a hung call is not waited for', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  page.server.fails = ['phone_take'];
+  await page.drop();
+  await page.passed(1000);
+  assert.equal(page.mic.stopped, 0, 'the mic stays');
+  page.server.fails = [];
+  page.server.hangs = ['phone_take'];
+  await page.passed(2000);
+  const sockets = page.sockets.length;
+  await page.drop();
+  await page.passed(5000);
+  page.server.hangs = [];
+  await page.backOnline();
+  await page.passed(20_000);
+  assert.ok(page.sockets.length > sockets, 'it tried again');
+  assert.equal(page.mic.stopped, 0);
+  assert.doesNotMatch(page.bar().textContent, /Reconnecting/);
+
+  page.server.hangs = ['/ticket'];
+  await page.drop();
+  await page.passed(1000);
+  page.server.hangs = [];
+  const before = page.sockets.length;
+  await page.backOnline();
+  assert.equal(page.sockets.length, before + 1, 'the hung ticket was sent again at once');
 });
 
 test('GRIM-575 claim 10: after the room closed or voice ended, also one the phone missed, neither its sound nor its mic comes back without a press', async () => {
@@ -2572,17 +2623,27 @@ test('GRIM-575 claim 10: after the room closed or voice ended, also one the phon
     assert.equal(page.mic.stopped, 1);
     assert.ok(page.button('Use this phone'));
     assert.doesNotMatch(page.bar().textContent, /Reconnecting/);
+    if (page.server.mark !== 'room.voice') assert.match(page.bar().textContent, /lost its line/);
   }
+  // The computer stopped hearing the phone, and the voice is another: going on to hear takes a press too.
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  page.server.mark = 'another.voice';
+  page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+  for (let i = 0; i < 6; i++) await settle();
+  assert.equal(page.sockets.length, 1);
 });
 
 test('GRIM-575 claim 11: failed calls never end the phone\'s page, and come further apart; a 401 ends it', async () => {
-  const page = await openWithMic();
+  const page = await openWithMic({ answers: { voice_view: { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } } } });
+  await page.passed(2000);
   page.server.isDown = true;
   await page.passed(10_000);
-  const before = page.calls('voice_view').length;
+  const looks = () => page.calls('voice_view').length + page.calls('voice_next').length;
+  const before = looks();
   await page.passed(60_000);
   // One every 5 seconds, each tried once more.
-  assert.ok(page.calls('voice_view').length - before <= 26, String(page.calls('voice_view').length - before));
+  assert.ok(looks() - before >= 20 && looks() - before <= 26, String(looks() - before));
   assert.doesNotMatch(page.seen(), /This page has ended/);
   page.server.isDown = false;
   page.server.isUnjoined = true;
@@ -2604,6 +2665,13 @@ test('GRIM-575 claim 12: the page never has more than two calls open at once, a 
   }
   assert.equal(page.tickets(), 1, 'the ticket waited its turn and went');
   assert.equal(page.server.most, 2);
+  page.server.failsOnce = 'phone_share';
+  await page.click('Share this room');
+  assert.equal(page.calls('phone_share').length, 3, 'one that never reached the computer is tried once more');
+  const joining = await openWithMic({ joined: false });
+  joining.server.failsOnce = '/join';
+  await joining.join();
+  assert.equal(joining.sent.filter(one => one.path === '/join').length, 1, 'a join is not');
 });
 
 test('GRIM-575 claim 13: while the phone is in the room and in front the page holds a wake lock, and asks again when it comes back', async () => {

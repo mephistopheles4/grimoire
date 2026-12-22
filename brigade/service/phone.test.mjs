@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
-import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openHostLock, openPhoneAccess } from './phone.ts';
+import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openDropLog, openHostLock, openPhoneAccess } from './phone.ts';
 import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer } from './phone-sound.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
@@ -2290,6 +2290,13 @@ test('GRIM-575 claim 10, S4.3: off and erase tell each open page that the room c
   listener = await fakeListener(home);
   assert.notEqual(await markOf(maya), first, 'another voice');
 
+  // A second page of the phone takes the socket, and the first is told why.
+  const one = await phoneWithSocket(port, 'Maya', 'Pixel', { keys: maya });
+  const two = await phoneWithSocket(port, 'Maya', 'Pixel', { keys: maya });
+  await comes(closed(one.socket), 'the first socket closes');
+  assert.deepEqual(one.frames.texts(), [{ replaced: true }]);
+  two.socket.destroy();
+
   for (const close of ['off', 'erase']) {
     await access.on();
     maya = await joined(port);
@@ -2354,6 +2361,21 @@ test('GRIM-575 claim 14: on Windows an open room outlives up to two unread check
 });
 
 test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count, and no address, name or word', async t => {
+  // One line a reason a minute at most.
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const written = [];
+  const log = openDropLog(line => written.push(line));
+  log.count('refused: code');
+  log.count('refused: code');
+  log.count('connection');
+  t.mock.timers.tick(59_999);
+  assert.deepEqual(written, []);
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(written, ['phone refused: code, 2']);
+  log.close();
+  t.mock.timers.reset();
+
   const folder = join(work, `drops-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-drops-${process.pid}-${places}` : join(folder, 's') };

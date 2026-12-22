@@ -39,12 +39,26 @@ function connectHost() {
   const waiting = [[], [], []];
   const rank = body => (body.tool === 'voice_view' ? 2 : body.tool === 'voice_next' ? 1 : 0);
 
+  /** The calls that are out, so that back online they need not be waited for. */
+  const out = new Set();
+
   async function send(path, body) {
-    const answer = await fetch(path, {
-      method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(PATIENCE),
-      headers: { 'Content-Type': 'application/json', ...(key === undefined ? {} : { [HEADER]: key }) },
-    });
-    return { status: answer.status, given: answer.ok ? await answer.json() : {} };
+    const call = new AbortController();
+    const late = setTimeout(() => call.abort(), PATIENCE);
+    out.add(call);
+    try {
+      const answer = await fetch(path, {
+        method: 'POST', body: JSON.stringify(body), credentials: 'same-origin', signal: call.signal,
+        headers: { 'Content-Type': 'application/json', ...(key === undefined ? {} : { [HEADER]: key }) },
+      });
+      return { status: answer.status, given: answer.ok ? await answer.json() : {} };
+    } catch (problem) {
+      // One cut short to go again is as one that never reached the computer.
+      throw call.isCut ? new TypeError('cut') : problem;
+    } finally {
+      clearTimeout(late);
+      out.delete(call);
+    }
   }
 
   async function post(path, body) {
@@ -155,6 +169,7 @@ function connectHost() {
     mic: 'This phone could not open its mic. Allow the mic for this page, then press Use this phone again.',
     lost: 'This phone lost its line to the computer. Press Use this phone again.',
     reconnecting: 'Reconnecting…',
+    reconnectingOpen: "Reconnecting… This phone's mic is still open.",
     voiceOff: 'Voice is off. Start it in a chat at the computer.',
     talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
     ended: 'Voice ended at the PC.',
@@ -329,13 +344,13 @@ function connectHost() {
   }
 
   /** The socket closed and nobody here ended it. The mic stays open in the same stream; what it hears now goes nowhere. */
-  function lose() {
+  function lose(since = Date.now(), tries = 0) {
     Object.assign(sound, { socket: undefined, isMutedAtPc: false });
     sound.voices.clear();
-    const down = sound.down = { since: Date.now(), tries: 0 };
-    down.patience = setTimeout(closeMic, MIC_WAIT_MS);
+    const down = sound.down = { since, tries };
+    down.patience = setTimeout(closeMic, since + MIC_WAIT_MS - Date.now());
     later(down);
-    bad.textContent = SAYS.reconnecting;
+    bad.textContent = sound.isMine ? SAYS.reconnectingOpen : SAYS.reconnecting;
     showPop();
     drawBar();
   }
@@ -345,8 +360,12 @@ function connectHost() {
     down.timer = setTimeout(() => void retry(), RETRY_MS[Math.min(down.tries++, RETRY_MS.length - 1)]);
   }
 
-  /** Two minutes with no line: the mic closes, and talking again takes a press. */
+  /** Two minutes with no line: the mic closes, and talking again takes a press; the screen may sleep again. */
   function closeMic() {
+    if (sound.down) {
+      sound.down.isLong = true;
+      bad.textContent = SAYS.reconnecting;
+    }
     sound.stream?.getTracks().forEach(track => track.stop());
     Object.assign(sound, { isMine: false, stream: undefined, mic: undefined });
     drawBar();
@@ -354,7 +373,9 @@ function connectHost() {
 
   function retry() {
     const down = sound.down;
-    if (!down || down.trying || sound.isBusy) return;
+    if (!down || down.trying) return;
+    // The page is busy with a press or a take: the try after this one is still due.
+    if (sound.isBusy) return later(down);
     clearTimeout(down.timer);
     // A page that slept runs its timers late, so the time is read here too.
     if (Date.now() - down.since >= MIC_WAIT_MS) closeMic();
@@ -386,12 +407,24 @@ function connectHost() {
     // Lost again or let go meanwhile: that has its own way on.
     if (sound.socket !== socket) return;
     if (taken?.refused === SAYS.talking) return void hearOn(SAYS.talking);
-    if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
+    if (typeof taken?.refused === 'string') return release(taken.refused);
+    // The take got no answer: the line is not back yet, and its two minutes go on.
+    if (taken?.data === undefined) {
+      socket.onclose = null;
+      socket.close();
+      return lose(down.since, down.tries);
+    }
     drawBar();
   }
 
-  /** Back in front, or back online: what waits goes at once. */
+  /** Back in front, or back online: what waits goes at once, and what hangs on the old line is sent again. */
   function wake() {
+    if (sound.down || slowAt > 0) {
+      for (const call of out) {
+        call.isCut = true;
+        call.abort();
+      }
+    }
     slowAt = 0;
     for (const end of [...paused]) end();
     retry();
@@ -405,7 +438,8 @@ function connectHost() {
   let lock;
   let isLocking = false;
   async function keepAwake() {
-    if (!sound.ctx || document.hidden) {
+    // With no line for two minutes the phone is not in the room.
+    if (!sound.ctx || document.hidden || sound.down?.isLong) {
       lock?.release().catch(() => {});
       lock = undefined;
       return;
@@ -433,7 +467,8 @@ function connectHost() {
     drawBar();
     if (!ctx) return;
     try {
-      const socket = await open('/listen');
+      // Into the same room and voice alone, as a lost line comes back.
+      const socket = await open('/listen', sound.mark);
       if (sound.ctx !== ctx) return void (socket.onclose = null, socket.close());
       swap(socket);
     } catch {
