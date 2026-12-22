@@ -172,6 +172,7 @@ export type StartLine = {
  * failed adapter install's, in fixed words (brigade-service C16). For a hand-over file that could not be used, `end` says
  * why in a fixed word and `shape` is the shape number it gave (GRIM-559 D4).
  */
+/** For Antigravity's Remote Control, `end` says how the check ended, in fixed words. */
 export type Noted = { what: string; member?: string; surface?: string; request?: string; end?: string; integrity?: 'yes' | 'no'; shape?: number }
 
 export type Files = {

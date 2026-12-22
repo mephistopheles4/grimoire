@@ -457,7 +457,8 @@ sends or writes:
   Google account, to read and answer your Antigravity sessions.
 - It covers the whole computer, your own sessions included, and stays on after
   the members stop, until you log out. `agy remote-control stop` turns it off
-  until the next Antigravity member starts.
+  until the next Antigravity member starts, or comes back after a restart of
+  the service.
 - Use `agy` 1.6.2 or later.
 
 </details>

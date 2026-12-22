@@ -32,7 +32,7 @@ function agy(answers, options = {}) {
 }
 const WHAT = 'antigravity remote control';
 
-test('GRIM-449: with Remote Control off, it asks for the status, then starts it for this session of the computer', LIMIT, async () => {
+test('GRIM-449: with Remote Control off, it asks for the status, then starts it until logout', LIMIT, async () => {
   const { turnOn, asked, calls, noted } = agy({ status: OFF, start: ran('') });
   assert.equal(await turnOn(), true);
   assert.deepEqual(asked(), ['remote-control status', 'remote-control start --session']);
@@ -48,8 +48,15 @@ test('GRIM-449: with it already on, it does not start it', LIMIT, async () => {
 });
 
 test('GRIM-449: calls made together share one check, and a later one asks again', LIMIT, async () => {
-  const { turnOn, asked } = agy({ status: ON });
-  assert.deepEqual(await Promise.all([turnOn(), turnOn()]), [true, true]);
+  let release;
+  const held = new Promise(resolve => (release = resolve));
+  const { turnOn, asked } = agy({ status: () => held });
+  let settled = 0;
+  const both = [turnOn(), turnOn()].map(call => call.finally(() => settled++));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, 0, 'each waits for the check');
+  release(ON);
+  assert.deepEqual(await Promise.all(both), [true, true]);
   assert.deepEqual(asked(), ['remote-control status']);
   await turnOn();
   assert.equal(asked().length, 2);

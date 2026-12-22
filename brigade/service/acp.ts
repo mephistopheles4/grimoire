@@ -131,7 +131,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
   const closing = new AbortController()
   const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
   return new Map([
-    ['antigravity', antigravity(home, undefined, undefined, antigravityRemote({ folder: data, env: sessionless, noted: notedIn(data) }))],
+    ['antigravity', antigravity(home, undefined, undefined, antigravityRemote({ folder: data, env: sessionless, noted: notedIn(data), runs }))],
     ['codex', codex(home, command, join(data, 'tmp'))],
     [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall), close: () => closing.abort() }],
     ...named,
@@ -140,10 +140,10 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
 
 // --- Antigravity ---
 
-/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. With no `remoteControl` it turns none on. */
-export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS, remoteControl?: RemoteControl): Adapter =>
+/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. With no `turnOnRemote` it turns none on. */
+export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS, turnOnRemote?: RemoteControl): Adapter =>
   acpAdapter(command, {
-    turnOnRemote: remoteControl,
+    turnOnRemote,
     folderRefusal: folder => trustRefusal(folder, home),
     mode: 'auto',
     pauseMs,
@@ -434,8 +434,8 @@ const OF_GIT = /^GIT_/i
 const OF_AN_APP = /^GH_APP_/i
 const TEMP_VARIABLES = ['TEMP', 'TMP', 'TMPDIR']
 
-/** What a program run for the whole computer gets: nothing of the session that started the service, git and GitHub App settings included. */
-export const sessionless = (): RunOptions['env'] => ({
+/** What a program run for the whole computer gets: the service's environment, secrets in it included, less the variables that name a session or a member and every git and GitHub App setting. */
+const sessionless = (): RunOptions['env'] => ({
   ...Object.fromEntries(Object.keys(process.env).filter(name => OF_GIT.test(name) || OF_AN_APP.test(name)).map(name => [name, undefined])),
   ...envFor(),
 })

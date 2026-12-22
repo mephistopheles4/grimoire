@@ -12,7 +12,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { acpAdapter, acpHarnesses, antigravity, envFor, gitFolders, sessionless } from './acp.ts';
+import { acpAdapter, acpHarnesses, antigravity, envFor, gitFolders } from './acp.ts';
 import { antigravityRemote } from './antigravity-remote.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
@@ -382,12 +382,13 @@ async function remoteReady(turnOn, planned = { modes: OFFERED }) {
 test('GRIM-449: an Antigravity member gets its first prompt only after Remote Control has started, and another harness neither waits nor starts it', LIMIT, async () => {
   const remote = remoteStandIn({ hold: true });
   const lead = await remoteReady(remote.turnOn);
-  assert.doesNotMatch(await run(lead, { harness: 'fake', name: 'other' }), /Remote Control/);
   assert.deepEqual(remote.calls, []);
 
   let isStarted = false;
   const held = run(lead, { harness: 'antigravity' }).then(said => ((isStarted = true), said));
   await wait(() => remote.calls.includes('start'), 'it is starting');
+  assert.doesNotMatch(await run(lead, { harness: 'fake', name: 'other' }), /Remote Control/);
+  await becomes('idle', 'other');
   assert.equal(got('session/prompt').length, 1, "the other harness's prompt alone");
   assert.equal(isStarted, false);
 
@@ -408,20 +409,29 @@ test('GRIM-449: when Remote Control fails to start, the member works all the sam
 test('GRIM-449: after a confirmed restart Remote Control is checked once, after every resume has finished', LIMIT, async () => {
   const resumesSeen = [];
   const remote = remoteStandIn({ onCall: () => resumesSeen.push(got('session/resume').length) });
-  const planned = { modes: OFFERED, capabilities: RESUMES };
-  const service = await serve((plan(planned), trust([folder]), harnessesOf({ fake: command() }).set('antigravity', antigravity(home, command(), 1, remote.turnOn))));
+  plan({ modes: OFFERED, capabilities: RESUMES });
+  trust([folder]);
+  const harnesses = () => harnessesOf({ fake: command() }).set('antigravity', antigravity(home, command(), 1, remote.turnOn));
+  const service = await serve(harnesses());
   const lead = await connect(at, { folder });
-  await run(lead, { harness: 'antigravity' });
-  await run(lead, { harness: 'fake', name: 'other' });
-  await becomes('idle');
-  await becomes('idle', 'other');
+  for (const [name, harness] of [['worker', 'antigravity'], ['second', 'antigravity'], ['gone', 'antigravity'], ['other', 'fake']]) {
+    await run(lead, { name, harness });
+    await becomes('idle', name);
+  }
   await confirmedRestart(service, lead);
+  assert.deepEqual(remote.calls, ['status', 'start', 'status', 'start', 'status', 'start'], 'one check a start, and no stop');
   remote.calls.length = resumesSeen.length = 0;
+  rmSync(recordOf('gone').worktree, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 
-  await serve(harnessesOf({ fake: command() }).set('antigravity', antigravity(home, command(), 1, remote.turnOn)));
+  await serve(harnesses());
   await wait(() => remote.calls.length === 2, 'it is checked');
-  assert.deepEqual(remote.calls, ['status', 'start']);
-  assert.deepEqual(resumesSeen, [2, 2]);
+  assert.deepEqual(resumesSeen, [3, 3]);
+
+  const back = await connect(at, { folder });
+  await back.call('take_over', { member: 'worker' });
+  await back.call('stop', { member: 'worker' });
+  assert.match(await resumeOf(back), RESUMED);
+  assert.deepEqual(remote.calls, ['status', 'start'], "one check for the restart, and none for a lead's resume");
 });
 
 test('GRIM-449: a confirmed restart that brings no Antigravity member back runs no Remote Control command', LIMIT, async () => {
@@ -430,9 +440,14 @@ test('GRIM-449: a confirmed restart that brings no Antigravity member back runs 
   const harnesses = () => harnessesOf({ fake: command() }).set('antigravity', antigravity(home, command(), 1, remote.turnOn));
   const service = await serve(harnesses());
   const lead = await connect(at, { folder });
+  trust([folder]);
   await run(lead);
   await becomes('idle');
+  await run(lead, { name: 'gone', harness: 'antigravity' });
+  await becomes('idle', 'gone');
   await confirmedRestart(service, lead);
+  remote.calls.length = 0;
+  rmSync(recordOf('gone').worktree, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   await serve(harnesses());
   await waitFor('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
   // The check would follow the last resume at once: a later call of the service's answers after it.
@@ -440,13 +455,24 @@ test('GRIM-449: a confirmed restart that brings no Antigravity member back runs 
   assert.deepEqual(remote.calls, []);
 });
 
-test('GRIM-449: the Remote Control commands get no setting of the session that started the service, git and GitHub App settings included', t => {
-  const names = ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'GRIMOIRE_BRIGADE_MEMBER', 'GH_APP_AUTH_CONFIG', 'GIT_CONFIG_GLOBAL'];
+test("GRIM-449: the service's own Antigravity harness runs the commands in its data folder, with no setting of the session, and logs fixed words", async t => {
+  const names = ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'GRIMOIRE_BRIGADE_MEMBER', 'GH_APP_AUTH_CONFIG', 'GIT_CONFIG_GLOBAL', 'PATH'];
   const before = names.map(name => process.env[name]);
   t.after(() => names.forEach((name, n) => (before[n] === undefined ? delete process.env[name] : (process.env[name] = before[n]))));
+  const programs = mkdtempSync(join(work, 'agy-'));
+  const agy = join(programs, WINDOWS ? 'agy.exe' : 'agy');
+  writeFileSync(agy, '', { mode: 0o755 });
   for (const name of names) process.env[name] = 'of a session';
-  const env = { ...process.env, ...sessionless() };
-  for (const name of names) assert.equal(env[name], undefined, name);
+  process.env.PATH = programs;
+  const calls = [];
+  const runs = async (argv, init) => (calls.push({ argv, init }), { exitCode: 0, stdout: 'Daemon status: running', stderr: '', isStdoutTruncated: false });
+  mkdirSync(at.folder, { recursive: true });
+  assert.equal(await acpHarnesses(DEFAULTS, at.folder, home, { runs }).get('antigravity').turnOnRemote(), true);
+  const [{ argv, init }] = calls;
+  assert.deepEqual([argv, init.cwd], [[agy, 'remote-control', 'status'], at.folder]);
+  const env = { ...process.env, ...init.env };
+  for (const name of names.filter(name => name !== 'PATH')) assert.equal(env[name], undefined, name);
+  assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"antigravity remote control","end":"already on"/);
 });
 
 // --- S4.4: Antigravity's auto mode ---

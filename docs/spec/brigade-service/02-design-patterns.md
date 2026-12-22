@@ -153,6 +153,14 @@ folder is still there.
 [Harness trust](../../adr/0037-a-member-starts-only-where-its-harness-trusts.md) ·
 [Failed start decision](../../adr/0078-a-start-that-fails-before-its-first-prompt-takes-its-worktree-back.md)
 
+Antigravity's Remote Control is turned on when an Antigravity member starts,
+not when the service does. Before the member's first prompt the service asks
+`agy` whether it is on and turns it on if not; starts that run together share one check. After a confirmed restart it
+checks once, after every resume, and only if an Antigravity member came back.
+A failure changes one sentence of the start's answer and nothing else. The
+service never turns it off: it serves the whole computer, so the owner's own
+sessions may use it.
+
 ## A request is held, never allowed by a model
 
 A member's permission request is held whole. The lead reads it and denies it
@@ -209,14 +217,6 @@ turn makes both prompts answer at once while the agent works on, so the service
 would read a working member as idle. Nor does a Claude Code member on an adapter
 older than 0.117.0, or one whose version can't be read: its steer makes Claude
 Code refuse the tool calls that wait, in the user's name.
-
-Remote Control follows Antigravity members, not the service. Before such a
-member's first prompt the service asks `agy` whether it is on and turns it on
-if not; starts that run together share one check. After a confirmed restart it
-checks once, after every resume, and only if an Antigravity member came back.
-A failure changes one sentence of the start's answer and nothing else. The
-service never turns it off: it serves the whole computer, so the owner's own
-sessions may use it.
 
 A pause or an interrupt waits at most 10 seconds for the turn to end. When the
 member waits on a permission request, that request is answered as cancelled.

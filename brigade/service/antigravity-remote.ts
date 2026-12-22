@@ -1,6 +1,6 @@
 // Antigravity's Remote Control, which lets the owner open and answer their sessions in a
-// browser (GRIM-449). The service turns it on for this session of the computer through
-// `agy`'s own commands (ADR 0073), and never turns it off.
+// browser (GRIM-449). The service turns it on, until the owner logs out of the computer,
+// through `agy`'s own commands (ADR 0073), and never turns it off.
 
 import type { Noted } from './files.ts'
 import { programPath } from './ports.ts'
@@ -15,7 +15,7 @@ const OFF = 'not registered'
 export type RemoteControlOptions = {
   /** The service's data folder, which the commands run in. */
   folder: string
-  /** What the commands get on top of the service's environment, read at each check. */
+  /** Changes to the service's environment for the commands, read at each check: an undefined name is taken out. */
   env(): RunOptions['env']
   noted(line: Noted): void
   /** A stand-in for `agy`, for a test. So is `runs`. */
