@@ -238,7 +238,7 @@ import {
   pullRepo,
   leadRepoOf,
   pullsSaidBy,
-  looseEnded,
+  looseSaid,
   loosePulls,
   sessionsSaidBy,
   figuresOf,
@@ -1359,8 +1359,8 @@ const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: Readonly
   const isStale = leadView === undefined || viewLack !== undefined
   for (const { repo: named, number: n } of loosePulls(loose, cards, own)) {
     const repo = named === own ? '' : named
-    const isEnded = looseEnded(leadView, named, n) || (isStale && watchEnded.has(`${repo}#${n}`))
-    shown.push({ title: noSession(named), repo, n, state: isEnded ? 'closed' : undefined })
+    const { state } = looseSaid(leadView, named, n)
+    shown.push({ title: noSession(named), repo, n, state: isStale && watchEnded.has(`${repo}#${n}`) ? 'closed' : state })
   }
   return shown
 }
@@ -5106,6 +5106,13 @@ export const register: Register = on => {
     const i = Number(place)
     const current = await read($, roster)
 
+    // A pill with no card (GRIM-581): the entry whose page folds to the digest the pill was drawn with.
+    if (verb === 'loose') {
+      const page = (current.prs ?? []).map(({ repo, pr }) => prUrl(repo.toLowerCase(), pr)).find(url => url !== undefined && linkDigest(url) === slugged)
+      if (page !== undefined) await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
+      return { element: e.element }
+    }
+
     // A quick action's key is `quick-<place>-<slug>-<action>-<digest>`.
     if (verb === 'quick') {
       await pressQuick($, e.surface, current.cards, i, slugged, word, digest)
@@ -5255,7 +5262,7 @@ export const register: Register = on => {
     const stepped = surface === 'desktop' || surface === 'mobile'
     const metered = usageView(await read($, usage), surface, now, SVG_MAX, await read($, samples))
     const error = await read($, rosterError)
-    const { cards, todos } = await read($, roster)
+    const { cards, todos, prs: loose } = await read($, roster)
     const dismissedNow = await read($, dismissed)
     const awayNow = await read($, putAway)
     // What the snapshot says of each card's session. With none, a card draws the roster's own words.
@@ -5378,7 +5385,15 @@ export const register: Register = on => {
         : error === ''
           ? 'No cards in the roster yet.'
           : undefined
-    const prs = prRowsOf(cards, hidden, moves, waitHidden, saidOf)
+    // A pull request with no session (GRIM-581) is drawn until it is known ended.
+    const own = watchedRepo?.toLowerCase()
+    const isStale = leadView === undefined || viewLack !== undefined
+    const alone = loosePulls(loose, cards, own).flatMap(({ repo, number }) => {
+      const said = looseSaid(leadView, repo, number)
+      const isOver = said.state === 'merged' || said.state === 'closed' || (isStale && watchEnded.has(`${repo === own ? '' : repo}#${number}`))
+      return isOver ? [] : [said]
+    })
+    const prs = prRowsOf(cards, hidden, moves, waitHidden, saidOf, alone)
     const unavailable = pullsLack()
     const lacked = viewLacks('Session details')
     // A stack counts each of its layers (GRIM-415).
@@ -6330,14 +6345,16 @@ export const register: Register = on => {
     // mobile rows sit a small step apart with no hairline; the editor, where
     // that step is nothing, and the terminal part them as `rows` does.
     const rowHref = (r: PrRow) => r.href
+    // A card's pill names its card's place; one with no session (GRIM-581) the digest of its page.
+    const pillKey = (r: PrRow) => (r.detail.cardTitle === '' ? `loose-${r.number}-${linkDigest(r.href ?? '')}` : `${keyFor('pill', r.i, String(r.c.title))}-${r.k}`)
     // GRIM-415: a stack is one entry: `Stack of N`, its repository, card and age, then each
     // layer from the top down, each with its own pill, mark and title.
     const stackRow = (r: PrRow) => {
       const layers = [...(r.stack ?? [])].reverse()
-      const facts = [r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')
+      const facts = [r.detail.repo, r.detail.cardTitle, r.detail.age].filter(Boolean).join(' · ')
       const layerPill = (l: PrRow) =>
         pointer && l.href !== undefined
-          ? pillLayer(`${keyFor('pill', l.i, String(l.c.title))}-${l.k}`, l.number, l.state, l.review)
+          ? pillLayer(pillKey(l), l.number, l.state, l.review)
           : l.href !== undefined && Image === undefined
             ? linkedNumber(l.number, l.state, l.href, l.review)
             : pill(l.number, l.state, l.review)
@@ -6354,7 +6371,7 @@ export const register: Register = on => {
               <Box flexShrink={0}>{layerPill(l)}</Box>
               <Box flexGrow={1} flexShrink={1} minWidth={0}>
                 <Text size="footnote" wrap="truncate-end">
-                  {[l.title, l.detail.cardTitle === r.detail.cardTitle ? undefined : l.detail.cardTitle].filter(x => x !== undefined).join(' · ')}
+                  {[l.title, l.detail.cardTitle === r.detail.cardTitle ? undefined : l.detail.cardTitle].filter(Boolean).join(' · ')}
                 </Text>
               </Box>
             </Box>
@@ -6374,10 +6391,10 @@ export const register: Register = on => {
             {r.title}
           </Text>
           <Box flexDirection="row" columnGap={1} alignItems="center">
-            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(`${keyFor('pill', r.i, String(r.c.title))}-${r.k}`, r.number, r.state, r.review) : pill(r.number, r.state, r.review)}</Box>
+            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(pillKey(r), r.number, r.state, r.review) : pill(r.number, r.state, r.review)}</Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Text dimColor size="footnote" wrap="truncate-end">
-                {[r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')}
+                {[r.detail.repo, r.detail.cardTitle, r.detail.age].filter(Boolean).join(' · ')}
               </Text>
             </Box>
             {r.detail.counts !== undefined && (
@@ -6404,7 +6421,7 @@ export const register: Register = on => {
             </Box>
           </Box>
           <Text dimColor size="footnote" wrap="truncate-end">
-            {[r.detail.cardTitle, r.detail.counts, r.detail.repo, r.detail.age].filter(x => x !== undefined).join(' · ')}
+            {[r.detail.cardTitle, r.detail.counts, r.detail.repo, r.detail.age].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       )

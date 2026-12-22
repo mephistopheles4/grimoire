@@ -1158,21 +1158,27 @@ export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | und
     const found = byTitle.get(drawnTitle(title))?.find(({ row }) => row.number === p.pr && (repo === undefined || row.repo?.toLowerCase() === repo))
     // One set since the snapshot was built: the repository it means is known all the same.
     if (found === undefined) return p.repo === undefined ? { number: Number(p.pr), repo: ownRepo } : undefined
-    const { row, below } = found
-    // Only a row that `gh` answered for has counts.
-    if (row.counts === undefined || !(PR_STATES as readonly string[]).includes(row.state)) return { number: Number(p.pr), repo: row.repo }
-    const review = REVIEW_LOOKS.has(row.review ?? '') ? (row.review as ReviewMark) : undefined
-    return { number: Number(p.pr), repo: row.repo, title: row.title, state: row.state as PrState, review, counts: row.counts, age: row.age, below }
+    return rowSaid(Number(p.pr), found.row, found.below)
   }
 }
 
-/** Whether the snapshot's row for a pull request with no session says it has ended (GRIM-581). */
-export function looseEnded(view: Pick<LeadView, 'pullRequests'> | undefined, repo: string, number: number): boolean {
-  if (view === undefined) return false
-  const { merged, closed } = view.pullRequests
-  return [...merged, ...closed]
-    .flatMap(entry => entry.stack ?? [entry])
-    .some(row => row.cardTitle === '' && Number(row.number) === number && row.repo?.toLowerCase() === repo)
+/** What the snapshot says of a pull request with no session (GRIM-581): its row is the one with an empty card title. */
+export function looseSaid(view: Pick<LeadView, 'pullRequests'> | undefined, repo: string, number: number): PullSaid & { repo: string } {
+  const entries = view === undefined ? [] : [...view.pullRequests.open, ...view.pullRequests.draft, ...view.pullRequests.merged, ...view.pullRequests.closed]
+  for (const entry of entries) {
+    for (const [n, row] of (entry.stack ?? [entry]).entries()) {
+      if (row.cardTitle !== '' || Number(row.number) !== number || row.repo?.toLowerCase() !== repo) continue
+      return { ...rowSaid(number, row, row.below ?? entry.stack?.[n - 1]?.number), repo: row.repo }
+    }
+  }
+  return { number, repo }
+}
+
+/** What a snapshot's row says. Only a row that `gh` answered for has counts. */
+function rowSaid(number: number, row: ViewRow, below: string | undefined): PullSaid {
+  if (row.counts === undefined || !(PR_STATES as readonly string[]).includes(row.state)) return { number, repo: row.repo }
+  const review = REVIEW_LOOKS.has(row.review ?? '') ? (row.review as ReviewMark) : undefined
+  return { number, repo: row.repo, title: row.title, state: row.state as PrState, review, counts: row.counts, age: row.age, below }
 }
 
 /** A member with no roster card, as the pane draws it. Its title is the member's id, which no roster card has. */
@@ -1227,18 +1233,32 @@ export const pullRepo = (p: CardPr, said: PullSaid | undefined): string | undefi
  *  a row has the PR's title, counts, repository and age; without one, the
  *  card's title and the repository `prRepo` gives, if any. A row with a
  *  repository links to the PR's page, answered or not. */
-export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: ReadonlyMap<number, GhPr>, now: number, moves?: Moves, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, waitHidden?: ReadonlySet<unknown>, pinned?: string): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
+export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: ReadonlyMap<number, GhPr>, now: number, moves?: Moves, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, waitHidden?: ReadonlySet<unknown>, pinned?: string, loose: readonly { repo: string; number: number }[] = []): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
+  const said = ({ number, repo, title, state, review, below, additions, deletions, updatedAt }: GhPr): PullSaid =>
+    ({ number, repo, title, state, review, counts: `+${num(additions)} −${num(deletions)}`, age: ageText(updatedAt, now), below: below === undefined ? undefined : String(below) })
+  const none = loose.map(({ repo, number }) => {
+    const answer = named?.get(repo)?.get(number)
+    return answer === undefined ? { number, repo } : { ...said(answer), repo: answer.repo }
+  })
   return prRowsOf(cards, hidden, moves, waitHidden, (c, p) => {
     const answer = prAnswer(p, answers, named)
-    if (answer === undefined) return { number: Number(p.pr), repo: prRepo(p, undefined, pinned) }
-    const { number, repo, title, state, review, below, additions, deletions, updatedAt } = answer
-    return { number, repo, title, state, review, counts: `+${num(additions)} −${num(deletions)}`, age: ageText(updatedAt, now), below: below === undefined ? undefined : String(below) }
-  })
+    return answer === undefined ? { number: Number(p.pr), repo: prRepo(p, undefined, pinned) } : said(answer)
+  }, none)
 }
 
-/** The same rows, from what `saidOf` says of each pull request. */
-export function prRowsOf(cards: unknown, hidden: ReadonlySet<unknown>, moves: Moves | undefined, waitHidden: ReadonlySet<unknown> | undefined, saidOf: PullsSaid): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
+/** The same rows, from what `saidOf` says of each pull request, and then those of the pull requests with no session (GRIM-581). */
+export function prRowsOf(cards: unknown, hidden: ReadonlySet<unknown>, moves: Moves | undefined, waitHidden: ReadonlySet<unknown> | undefined, saidOf: PullsSaid, loose: readonly (PullSaid & { repo: string })[] = []): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
   const out = { open: [] as PrRow[], draft: [] as PrRow[], merged: [] as PrRow[], closed: [] as PrRow[] }
+  const add = (row: PrRow, said: PullSaid | undefined) => {
+    if (said?.review !== undefined) row.review = said.review
+    if (said?.below !== undefined) row.below = said.below
+    const href = row.detail.repo === undefined ? undefined : prUrl(row.detail.repo, row.number)
+    if (href !== undefined) row.href = href
+    if (row.state === 'draft') out.draft.push(row)
+    else if (row.state === 'merged') out.merged.push(row)
+    else if (row.state === 'closed') out.closed.push(row)
+    else out.open.push(row)
+  }
   if (!Array.isArray(cards)) return out
   cards.forEach((c, i) => {
     if (!isRecord(c) || shownLook(c, hidden, moves, waitHidden) === undefined) return
@@ -1253,16 +1273,16 @@ export function prRowsOf(cards: unknown, hidden: ReadonlySet<unknown>, moves: Mo
       if (repo !== undefined) detail.repo = repo
       if (said?.counts !== undefined) detail.counts = said.counts
       if (said?.age !== undefined) detail.age = said.age
-      const row: PrRow = { c, i, k, number, state, title: said?.title ?? cardTitle, detail }
-      if (said?.review !== undefined) row.review = said.review
-      if (said?.below !== undefined) row.below = said.below
-      const href = repo === undefined ? undefined : prUrl(repo, number)
-      if (href !== undefined) row.href = href
-      if (state === 'draft') out.draft.push(row)
-      else if (state === 'merged') out.merged.push(row)
-      else if (state === 'closed') out.closed.push(row)
-      else out.open.push(row)
+      add({ c, i, k, number, state, title: said?.title ?? cardTitle, detail }, said)
       })
+  })
+  // Its place follows the cards', so no two rows share one.
+  loose.forEach((said, j) => {
+    const number = String(said.number)
+    const detail: PrRow['detail'] = { cardTitle: '', repo: said.repo }
+    if (said.counts !== undefined) detail.counts = said.counts
+    if (said.age !== undefined) detail.age = said.age
+    add({ c: { title: '' }, i: cards.length + j, k: 0, number, state: said.state ?? 'open', title: said.title ?? `PR ${number}`, detail }, said)
   })
   foldStacks(out)
   return out

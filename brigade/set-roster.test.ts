@@ -31,7 +31,7 @@ import type { Member } from './dispatch.ts'
 import { answerFor, appLink, openerArgv, parsePrList, statRejection } from './roster.ts'
 import type { GhPr } from './roster.ts'
 import { quickAction, quickDigest } from './quick.ts'
-import { cardPrs, cardRepo, drawnTitle, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
@@ -924,10 +924,12 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
       const repo = p.repo === undefined ? w.leadRepo.toLowerCase() : cardRepo(p)
       if (repo !== undefined) wanted.set(repo, [...(wanted.get(repo) ?? []), Number(p.pr)])
     }
+    const loose = loosePulls(state.prs, cards, w.leadRepo.toLowerCase())
+    for (const { repo, number } of loose) wanted.set(repo, [...(wanted.get(repo) ?? []), number])
     // The service answers its first look from what it knows, and asks `gh` after it.
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
     const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
-    const groups = prRows(cards, new Set(), base, now, moves, known, undefined, pinned)
+    const groups = prRows(cards, new Set(), base, now, moves, known, undefined, pinned, loose)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
     return {
       cards: [...cards.map((c, i) => {
@@ -15437,4 +15439,60 @@ test("581 C7: a pull request a card also carries gives one note under the card's
   const before = listRuns(w).length
   await w.clock.advance(60000)
   expect(listRuns(w).length - before).toBe(1)
+})
+
+const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
+const merged = (w: World) => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })]) }
+
+test('581 C5: a pull request with no session draws one row with its pill, and no session', async ($, on) => {
+  const { w } = await loosePane(on, $, { ...LOOSE_ONLY, cards: [card('alpha')] }, w => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)]) })
+  await w.clock.advance(5000)
+  const m = await mountOn($, 'desktop')
+  expect(await textOf(m)).toContain('1 session')
+  await m.press({ key: 'view-prs' })
+  const text = await textOf(m)
+  expect(text).toContain('Pull requests 1')
+  expect(text).toContain((JSON.parse(w.ghOutBy['other/proj']!) as { title: string }[])[0]!.title)
+  const pill = (await nodes(m)).map(n => String(n.props.key)).find(key => key.startsWith('loose-7-'))
+  await m.press({ key: pill! })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7']])
+})
+
+test('581 C6: an entry the snapshot says is merged draws no row, and its repository is read no more', async ($, on) => {
+  const { w } = await loosePane(on, $, LOOSE_ONLY, merged)
+  await w.clock.advance(5000)
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(await textOf(m)).not.toContain('#7')
+  const before = listRuns(w).length
+  await w.clock.advance(180000)
+  expect(listRuns(w).length).toBe(before)
+})
+
+test('581 C7: with the card that carries it dismissed, the pane draws no row for the entry', async ($, on) => {
+  const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
+  const { w } = await loosePane(on, $, { ...LOOSE_ONLY, cards: [card1] }, w => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)]) })
+  await w.clock.advance(5000)
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(await textOf(m)).toContain('Pull requests 1')
+  await m.press({ key: 'view-sessions' })
+  await act(m, 'desktop', 'dismiss-0-alpha')
+  await m.press({ key: 'view-prs' })
+  expect(await textOf(m)).not.toContain('#7')
+})
+
+test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {
+  const { w } = await loosePane(on, $, LOOSE_ONLY, () => {})
+  const served = w.pane!
+  const states: string[] = []
+  w.pane = (asked: any, config: any) => {
+    if (asked.report !== undefined) states.push(asked.report.state)
+    return served(asked, config)
+  }
+  await call($, { ...LOOSE_ONLY, todos: [{ id: 't1', text: 'Read it' }] })
+  await w.clock.advance(5000)
+  const reported = JSON.parse(states.at(-1)!) as { roster: object; prs: unknown }
+  expect(Object.keys(reported.roster)).toEqual(['cards', 'todos'])
+  expect(reported.prs).toEqual(LOOSE_ONLY.prs)
 })
