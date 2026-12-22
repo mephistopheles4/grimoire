@@ -3986,8 +3986,33 @@ test('a subagent\'s steps add to the summary\'s burn and leave its context (GRIM
   await w.clock.settle()
   expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
   // The burn holds both main-loop steps and both subagent steps: twice 1,306 and twice 1,394.
-  expect((JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)).toBe(5400)
+  const sum = () => (JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)
+  expect(sum()).toBe(5400)
 })
+
+for (const what of ['step', 'turn end'] as const) {
+  test(`with only a subagent at work, its ${what} writes the burn once a write is due (GRIM-578 C7)`, async ($, on) => {
+    // The engine clock answers only when the test says, with a time a minute ahead: the writer's clock
+    // then reads past the throttle from the last write, as when 15 s have passed.
+    const held: (() => void)[] = []
+    const w = world(((event: string, ...rest: any[]) =>
+      (on as any)(event, ...(event === 'clock.now' ? [() => new Promise(done => held.push(() => done({ value: Date.now() + 60000 })))] : rest))) as On)
+    await begin($, w)
+    w.stepUsage = STEP_USAGE
+    const sum = () => (JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)
+    await raiseStep($)
+    await w.clock.settle()
+    expect(sum()).toBe(1306)
+    if (what === 'turn end') await raiseStep($, { agentId: 'agent-1' })
+    held.forEach(answer => answer())
+    await w.clock.settle()
+    if (what === 'step') await raiseStep($, { agentId: 'agent-1' })
+    else await turnEnd($, { agentId: 'agent-1' })
+    await w.clock.settle()
+    expect(usageWrites(w).length).toBe(2)
+    expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006])
+  })
+}
 
 test('no step and no turn end waits on an engine call: with the clock, the session id, its usage and the file system never answering, each still returns', async ($, on) => {
   let isSilent = false

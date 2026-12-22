@@ -2431,7 +2431,8 @@ test('GRIM-578: a Claude Code member burns each message once, subagents’ among
   plan({
     agentInfo: ADAPTER_INFO,
     modes: claudeModes(),
-    messages: [message('msg_main', 1), message('msg_main', 70), message('msg_main', 70), message('msg_sub', 30, { parent_tool_use_id: 'toolu_1' }), { message: { id: 'msg_own', model: '<synthetic>', usage: { input_tokens: 5000, output_tokens: 5000 } } }],
+    messages: [message('msg_main', 1), message('msg_main', 70), message('msg_main', 70), message('msg_sub', 30, { parent_tool_use_id: 'toolu_1' }), { message: { id: 'msg_synthetic', model: '<synthetic>', usage: { input_tokens: 5000, output_tokens: 5000 } } }, message('msg_other', 5000, { session: 'some-other-session' })],
+    peerMessage: message('msg_own', 10),
     usage: { totalTokens: 900, cachedReadTokens: 400 },
   });
   await serve(setup.harnesses());
@@ -2439,9 +2440,15 @@ test('GRIM-578: a Claude Code member burns each message once, subagents’ among
   await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   await lead.call('start', request({ harness: 'claude-code', name: 'worker', folder }), { _meta: { ...meta, 'antigravity.google/root_conversation_id': leadId } });
   await becomes('idle');
+  // A turn it starts by itself, with no prompt open.
+  const root = { _meta: { ...meta, 'antigravity.google/root_conversation_id': leadId } };
+  await lead.call('send', { member: 'worker', message: 'peer' }, root);
+  await becomes('idle');
+  writeFileSync(join(seat, 'peer'), '');
+  await waitFor('the peer turn has written', async () => (await lead.call('read', { member: 'worker' }, root)).includes('A peer turn.'));
   const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
   const { graph } = structuredContent.cards.find(({ title }) => title === 'worker');
-  assert.equal(graph.burn.reduce((sum, tokens) => sum + tokens, 0), 100 + 60);
+  assert.equal(graph.burn.reduce((sum, tokens) => sum + tokens, 0), 100 + 60 + 40);
   assert.equal(graph.burnByTurn, undefined);
   assert.equal(graph.burnExcludesSubagents, undefined);
 });

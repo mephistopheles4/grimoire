@@ -121,10 +121,12 @@ let turn;
 let isAskingIdle = false;
 /** A prompted turn is under way: `_session/steering` takes a message into it, and `session/cancel` ends it when `plan.cancels`. */
 let isInTurn = false;
+/** One assistant message as the adapter passes it on; its `session` stands for another session's. */
+const assistant = ({ session = sessionId, ...message }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'assistant', ...message } } });
 const endTurn = () => {
   isInTurn = false;
   // Claude Code's own assistant messages, to a session that asked for them.
-  if (areMessagesAsked) for (const message of plan.messages ?? []) write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'assistant', ...message } } });
+  if (areMessagesAsked) for (const message of plan.messages ?? []) assistant(message);
   write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
 };
 /** Calls `then` once a test has made `<folder>/<name>`. */
@@ -213,6 +215,7 @@ const acts = {
   peer() {
     endTurn();
     whenMade('peer', () => {
+      if (areMessagesAsked && plan.peerMessage) assistant(plan.peerMessage);
       say('A peer turn.');
       update({ sessionUpdate: 'tool_call', toolCallId: 'c9', status: 'completed', title: 'a peer tool', rawInput: 'x' });
       whenMade('peer-mid', () => (update({ sessionUpdate: 'usage_update', used: 15, size: 100 }), say('Mid.')));

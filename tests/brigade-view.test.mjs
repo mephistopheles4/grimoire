@@ -1470,7 +1470,11 @@ test('a transcript over 4 MiB is not read: a passing summary file feeds the card
   const dirs = Object.fromEntries([CONFIG, `${CONFIG}\\plugins`, `${CONFIG}\\plugins\\data`, `${CONFIG}\\plugins\\data\\grimoire-inline`, `${CONFIG}\\plugins\\data\\grimoire-inline\\brigade`, usage].map(p => [p, { kind: 'dir', text: '' }]));
   const summary = JSON.stringify(view.summaryFrom(view.recordCall(view.newUsageMemory(), { tokens: 5000, fresh: 5000, cache: true, window: 200000 }, NOW - 1000), NOW));
   const files = { ...dirs, [pathOf(0)]: { text: '', size: MAX_TRANSCRIPT_BYTES + 1 }, [pathOf(1)]: { text: file(row()), size: MAX_TRANSCRIPT_BYTES }, [pathOf(2)]: { text: '', size: MAX_TRANSCRIPT_BYTES + 1 }, [`${usage}\\${SID[2]}.json`]: { text: summary } };
+  // A's subagent file does not stand in for its own transcript.
+  const dir = `${pathOf(0).slice(0, -'.jsonl'.length)}\\subagents`;
+  files[`${dir}\\agent-a1.jsonl`] = { text: file(row()) };
   const { io, reads } = fakeFs(files);
+  io.list = async path => (path === dir ? [{ name: 'agent-a1.jsonl', kind: 'file', isLink: false }] : []);
   const rows = [agent('A', 0), agent('B', 1), agent('C', 2)];
   const out = await readCalls(rows, ['A', 'B', 'C'], CONFIG, new Map(), io, view.newFinder(), { plugin: 'grimoire-inline', held: view.newSummaryMemory() });
   assert.deepEqual(out.warmth.map(w => [w.name, w.kind]), [['A', 'too-large'], ['B', 'call'], ['C', 'call']]);
@@ -2867,6 +2871,24 @@ test('a subagent transcript is read for the burn, and again when only it changes
   assert.equal(await sum(), first + (first / 2));
 });
 
+test('a subagent file is read only past its name, link, place, size and age checks, the newest 32 (GRIM-578 C8)', async () => {
+  const dir = `${pathOf(0).slice(0, -'.jsonl'.length)}\\subagents`;
+  const own = (name, more = {}) => [`${dir}\\${name}`, { mtimeMs: NOW - MIN, text: file(row({ ms: -MIN })), ...more }];
+  const good = Array.from({ length: 33 }, (_, i) => own(`agent-g${i}.jsonl`, { mtimeMs: NOW - i * 1000 }));
+  const bad = [
+    own('notes.jsonl'),
+    own('agent-link.jsonl', { isLink: true }),
+    own('agent-away.jsonl', { realPath: 'C:\\elsewhere\\agent-away.jsonl' }),
+    own('agent-big.jsonl', { size: MAX_TRANSCRIPT_BYTES + 1 }),
+    own('agent-old.jsonl', { mtimeMs: NOW - 33 * MIN }),
+  ];
+  const all = [...bad, ...good];
+  const { io, reads } = fakeFs({ [pathOf(0)]: { text: file(row({ ms: -MIN })) }, ...Object.fromEntries(all) });
+  io.list = async path => (path === dir ? all.map(([p]) => ({ name: p.slice(dir.length + 1), kind: 'file', isLink: false })) : []);
+  await readCalls([agent('A', 0)], ['A'], CONFIG, new Map(), io);
+  assert.deepEqual(reads.filter(p => p.startsWith(dir)).sort(), good.slice(0, 32).map(([p]) => p).sort());
+});
+
 test('past the window the meter is a full red bar reading over (owner decision q6 B)', () => {
   assert.deepEqual(contextMeter(meterOf({ context: [1300000] })), { fraction: 1, tone: 'error', cls: 'hot', text: '1.3M · over 1M', alt: 'Context 1.3M, over 1M' });
   assert.deepEqual(contextMeter(meterOf({ window: 200000, context: [200001] })), { fraction: 1, tone: 'error', cls: 'hot', text: '200k · over 200k', alt: 'Context 200k, over 200k' });
@@ -3585,7 +3607,7 @@ test('a subagent step adds to the burn and leaves the context, the last call and
   const main = stepCall({}, { stopReason: 'end_turn', usage: stepUsage() });
   const sub = stepCall({ agentId: 'a1' }, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-haiku-4-5', cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }) });
   assert.equal(sub.isSubagent, true);
-  const before = recordCall(newUsageMemory(), main, NOW);
+  const before = recordCall(newUsageMemory(), main, NOW - MIN);
   const after = recordCall(before, sub, NOW);
   const [was, is] = [summaryFrom(before, NOW), summaryFrom(after, NOW)];
   assert.equal(is.burn[29], was.burn[29] + 306);
@@ -4274,8 +4296,8 @@ test('a file-fed card at 1 MiB keeps its transcript for the Remote Control link 
 
 test('for one call series with 1-hour cache writes, the transcript-fed card and the file-fed card draw the same strings', async () => {
   // As transcript rows and as the steps the engine raises for them: an API
-  // error, a <synthetic> row and a sidechain row are in the transcript, and
-  // count from neither source.
+  // error, a <synthetic> row and a sidechain row are in the transcript. The
+  // sidechain row counts for the burn alone, in both; the others count in neither.
   const counted = [[-40 * MIN, {}], [-25 * MIN, { input_tokens: 9 }], [-12 * MIN, { output_tokens: 5 }], [-3 * MIN, { cache_read_input_tokens: 160000 }], [-MIN, { input_tokens: 40 }]];
   const rows = [
     ...counted.slice(0, 3).map(([ms, u]) => row({ ms, usage: u })),
