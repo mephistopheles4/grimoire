@@ -152,8 +152,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 144 KiB since the Autonomy part folds (GRIM-573); GRIM-569's Markdown had left under 1 KiB of its 140.
-  assert.ok(own.length < 144 * 1024, `the page's own part is ${own.length} characters`);
+  // 160 KiB since the panel moves what changes (GRIM-586); it had under 2 KiB left of its 144.
+  assert.ok(own.length < 160 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;

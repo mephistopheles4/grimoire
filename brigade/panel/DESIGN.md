@@ -46,6 +46,17 @@ spacing:
   side-wide: 24px
   group-gap: 20px
   column-gap: 32px
+motion:
+  ease: cubic-bezier(0.16, 1, 0.3, 1)
+  travel: 8px
+  arrive: 320ms
+  state: 320ms
+  message: 320ms
+  fold: 280ms
+  chat: 280ms
+  leave: 260ms
+  now: 240ms
+  tick: 200ms
 components:
   button: { backgroundColor: transparent, borderColor: "{colors.edge}", textColor: "{colors.text}", rounded: "{rounded.control}", height: 28px, padding: 4px 11px }
   button-main: { backgroundColor: "{colors.solid}", textColor: "{colors.on-solid}" }
@@ -61,7 +72,7 @@ components:
 
 # Design of the Brigade panel
 
-This file holds the colours, type and sizes, and the do's and don'ts. Change those here. All other rules are in [the full design](.impeccable/design-full.md), with their reasons, and are changed there: each rule with a letter and a number, such as K1 or P3, and the ones without a number, on depth, on shapes and on what the data cannot show.
+This file holds the colours, type, sizes and times, and the do's and don'ts. Change those here. All other rules are in [the full design](.impeccable/design-full.md), with their reasons, and are changed there: each rule with a letter and a number, such as K1 or P3, and the ones without a number, on depth, on shapes and on what the data cannot show.
 
 <!-- impeccable:design-map -->
 Name: Brigade panel
