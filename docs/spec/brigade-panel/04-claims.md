@@ -259,7 +259,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## Motion and the scroll bar (GRIM-586)
 
-**C133.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C133: in Chrome each change moves…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C133: in Chrome a redraw with no change starts no motion".
+**C133.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C133: in Chrome each change moves for its time…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C133: in Chrome a redraw with no change starts no motion".
 
 **C134.** Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C134: in Chrome nothing travels…".
 
@@ -267,7 +267,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 **C136.** The panel's scroll bar always takes its place, so nothing that opens or closes moves the panel to the side. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C136: in Chrome the panel's edge stays where it is…".
 
-**C137.** A request that came with motion is answered by one press once its half second is over, though the page was drawn on the way. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C137: in Chrome one press on Allow…".
+**C137.** A request that came with motion is answered by one press once its half second is over, though the page was drawn on the way. That half second starts again when a drawing finds the buttons in another place, so one drawn in mid-motion can make it up to a motion longer, and Allow shows as off until then. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C137: in Chrome one press on Allow…".
 
 **C138.** The words, the focus and the caret in the message box stay as a message comes. A row on its way out takes no focus and no press, and a focus in it goes to its group's heading. Test: [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "GRIM-586 C138: in Chrome the words, the focus and the caret stay…".
 

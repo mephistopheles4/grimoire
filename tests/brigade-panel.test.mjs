@@ -2127,7 +2127,8 @@ test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc
   assert.ok(chrome, 'the runner has a Chrome');
   const cards = [['fresh', 42], ['late', 4.5]].map(([title, minutes]) => card(title, { graph: graph({ warmUntil: Date.now() + minutes * 60_000 }) }));
   const { 420: [fresh, late] } = await measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')).stroke, disc: getComputedStyle(dial.querySelector('.warm')).stroke })));
-  assert.deepEqual([fresh.by, late.by], ['0%', '75%']);
+  assert.equal(fresh.by, '0%');
+  assert.ok(late.by && late.by !== '0%', `the late one is shaded: ${late.by}`); // How far depends on when Chrome came to draw it.
   assert.notEqual(late.sign, fresh.sign);
   assert.notEqual(late.disc, fresh.disc);
 });
@@ -2167,9 +2168,10 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
     const opened = isLastSeen() && isBoxSeen();
     write('one\ntwo\nthree\nfour');
+    const turnsOff = drawn(() => allow().getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off, for a while.
     await rest(); // The messages glide up as the box grows (X6).
     const grown = isLastSeen() && isBoxSeen();
-    await drawn(() => allow().getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off.
+    await turnsOff;
     const up = scroller.scrollTop - 500;
     scrollTo(up);
     write('one\ntwo\nthree\nfour\nfive');
@@ -2186,8 +2188,8 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
 const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 const CALM = ['--force-prefers-reduced-motion'];
 /** A panel with something of each kind that moves. The first session has a long chat, and the last one is in a group that starts folded. */
-const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', ...changes } = {}) => {
-  const figures = graph({ warmUntil: Date.now() + 42 * 60_000 });
+const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', used = 284_000, ...changes } = {}) => {
+  const figures = graph({ used, warmUntil: Date.now() + 42 * 60_000 });
   const busy = word === 'working' ? { state: 'working', now: { label, since: Date.now() } } : {};
   const cards = [
     card('crane-hours', { word, graph: figures, member: member('crane-hours', { wrote: `w${messages}`, stage, ...busy }) }),
@@ -2201,66 +2203,105 @@ const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Read
 const withValues = (probe, ...values) => `() => (${probe})(${values.map(value => JSON.stringify(value).replaceAll('<', '\\u003c')).join(', ')})`;
 const sameAt = (widths, value) => Object.fromEntries(widths.map(width => [width, value]));
 
-/** Makes every change that moves, each to its end and then fast after each other, and answers what the animations did and what they left behind. */
-const EVERY_CHANGE = async (first, second, third) => {
-  const kinds = new Set();
-  const look = () => {
-    for (const one of moving()) for (const { transform = 'none', clipPath = 'none' } of one.effect.getKeyframes()) kinds.add(transform === 'none' && clipPath === 'none' ? 'fades' : 'travels');
-  };
+/**
+ * Makes each change that moves to its end, then some of them fast after each other. It answers what each one started, by the time it was
+ * given and what it does, and what was left behind. A part that comes or goes fades and travels, and one that is pushed only travels.
+ */
+const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }) => {
+  const started = {};
+  let step;
+  const note = what => step && (started[step] ??= new Set()).add(what);
+  const does = (properties, fading) => [properties.some(one => fading.test(one)) && 'fades', properties.some(one => /transform|clip|height|dash/i.test(one)) && 'travels'].filter(Boolean).join(' and ');
   const play = Element.prototype.animate;
-  Element.prototype.animate = function (...given) {
-    const one = play.apply(this, given);
-    look();
-    return one;
+  Element.prototype.animate = function (frames, timing) {
+    const moved = Object.keys(frames[0]).filter(one => frames.some(frame => (frame[one] ?? 'none') !== 'none'));
+    note(`${this.matches('[data-ghost]') ? 'gone: ' : this.matches('.skin') ? 'fill: ' : ''}${does(moved, /opacity/)}, ${timing.duration}`);
+    return play.call(this, frames, timing);
   };
-  const click = selector => {
-    document.querySelector(selector).click();
-    look();
+  document.addEventListener('transitionrun', ({ target, pseudoElement, propertyName }) => {
+    if (target.closest('.box, .todo .text, .dial')) note(`style: ${does([propertyName], /color|^stroke$/)}, ${parseFloat(getComputedStyle(target, pseudoElement).transitionDuration) * 1000}`);
+  });
+  const change = async (name, make) => {
+    step = name;
+    await make();
+    await rest();
+    step = undefined;
   };
+  const press = selector => () => document.querySelector(selector).click();
   const count = selector => [...document.querySelectorAll(selector)].filter(node => !node.closest('[data-ghost]')).length;
   const CHAT_CLOSE = '#chat-close, #chat-back';
   await rest();
-  await give(second, () => count('.card') === second.cards.length - 1);
+  const cards = count('.card');
+  await change('arrives', () => give(arrived, () => count('.card') === cards + 1));
+  await change('changes state', () => give(busy, () => count('.trace') === 1));
+  await change('ticked', () => give(ticked, () => count('.todo.ticked') === 1));
+  await change('opens', press('.name'));
+  await change('folds', press('.name'));
+  await change('group opens', press('.group h3 button'));
+  await change('group folds', press('.group h3 button'));
+  await change('', press('.name'));
+  await change('chat opens', press('[id^=chat-open-]'));
+  await until(() => count('.written') === ticked.messages.length);
   await rest();
-  for (const selector of ['.name', '.name', '.group h3 button', '.group h3 button', '.todo .box', '.name', '[id^=chat-open-]']) {
-    click(selector);
-    await rest();
-  }
-  await until(() => count('.written') === second.messages.length);
-  await give(third, () => count('.written') === third.messages.length);
-  await until(() => document.querySelector('.chat-now-label').textContent.startsWith('Writes'));
-  await rest();
-  click(CHAT_CLOSE);
-  await rest();
-  await give(first, () => count('.card') === first.cards.length - 1);
-  await rest();
+  await change('message', () => give(talked, () => count('.written') === talked.messages.length));
+  await change('now', () => give(told, () => document.querySelector('.chat-now-label').textContent.startsWith('Writes')));
+  await change('now goes', () => give(rested, () => count('.chat-now') === 0));
+  await change('chat closes', press(CHAT_CLOSE));
+  const gone = { ...rested, cards: rested.cards.filter(({ title }) => title !== 'quay-lights') };
+  await change('leaves', () => give(gone, () => count('.card') === cards));
   const after = ghosts();
-  for (let i = 0; i < 9; i++) {
-    click('.name');
-    await frame();
-  }
-  if (!document.querySelector('[id^=chat-open-]')) click('.name');
-  for (let i = 0; i < 4; i++) {
-    click('[id^=chat-open-]');
-    await frame();
-    click(CHAT_CLOSE);
-    await frame();
-  }
+  // Each next press comes while the last change is on its way, however slow the frames are.
+  const pressMidway = selector => {
+    press(selector)();
+    for (const one of moving()) one.currentTime = 100;
+  };
+  for (let i = 0; i < 9; i++) pressMidway('.name');
+  if (!document.querySelector('[id^=chat-open-]')) pressMidway('.name');
+  for (let i = 0; i < 4; i++) for (const selector of ['[id^=chat-open-]', CHAT_CLOSE]) pressMidway(selector);
   await rest();
-  return { kinds: [...kinds].sort(), left: [after, ghosts()] };
+  return { started: Object.fromEntries(Object.entries(started).map(([name, what]) => [name, [...what].sort()])), left: [after, ghosts()] };
 };
-const everyChange = () => withValues(EVERY_CHANGE, movable(), movable({ word: 'working', more: ['quay-lights'], stage: 'Build' }), movable({ word: 'working', more: ['quay-lights'], messages: 13, stage: 'Test', label: 'Writes the plan' }));
+const everyChange = () => {
+  const more = ['quay-lights'];
+  const busy = { word: 'working', more, stage: 'Build', used: 120_000 };
+  const todos = ['t1', 't2'].map(id => ({ id, text: `Approve ${id}`, session: 'berth-planner', isDone: false, ...(id === 't1' && { tickedAt: Date.now() + 60_000 }) }));
+  return withValues(EVERY_CHANGE, { arrived: movable({ more }), busy: movable(busy), ticked: movable({ ...busy, todos }), talked: movable({ ...busy, todos, messages: 13 }), told: movable({ ...busy, todos, messages: 13, stage: 'Test', label: 'Writes the plan' }), rested: movable({ ...busy, word: 'idle', todos, messages: 13, stage: 'Test' }) });
+};
 
-test('GRIM-586 C133: in Chrome each change moves, and nothing that left is still in the page once its time is over', NEEDS_CHROME, async t => {
+/** What each change starts on a wide page, with the times of X6. */
+const IN_MOTION = {
+  arrives: ['fades and travels, 320', 'travels, 320'],
+  'changes state': ['fades, 320', 'style: travels, 320'],
+  ticked: ['style: fades, 200', 'style: travels, 200'],
+  opens: ['fades and travels, 280', 'fill: fades and travels, 280', 'travels, 280'],
+  folds: ['fill: fades and travels, 280', 'gone: fades and travels, 280', 'travels, 280'],
+  'group opens': ['fades and travels, 280', 'travels, 280'],
+  'group folds': ['gone: fades and travels, 280'],
+  'chat opens': ['fades and travels, 280'],
+  message: ['fades and travels, 320', 'travels, 320'],
+  now: ['fades and travels, 240', 'gone: fades and travels, 240'],
+  'chat closes': ['fades, 280', 'gone: fades, 280'],
+  'now goes': ['fades, 320', 'gone: fades and travels, 240', 'style: travels, 320', 'travels, 320'], // The card in the list changes state with it.
+  leaves: ['gone: fades and travels, 260', 'travels, 260'],
+};
+
+test('GRIM-586 C133: in Chrome each change moves for its time, and nothing that left is still in the page after it', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
-  assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange()), sameAt(widths, { kinds: ['fades', 'travels'], left: [0, 0] }));
+  assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange()), {
+    390: { started: { ...IN_MOTION, 'now goes': ['gone: fades and travels, 240', 'travels, 240'], 'chat opens': ['fades and travels, 280', 'gone: fades, 280'], 'chat closes': ['fades and travels, 280', 'gone: fades, 280'] }, left: [0, 0] },
+    1440: { started: IN_MOTION, left: [0, 0] },
+  });
 });
 
 test('GRIM-586 C134: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
-  assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange(), CALM), sameAt(widths, { kinds: ['fades'], left: [0, 0] }));
+  const started = {
+    arrives: ['fades, 320'], 'changes state': ['fades, 320'], ticked: ['style: fades, 200'], opens: ['fades, 280'], 'group opens': ['fades, 280'],
+    'chat opens': ['fades, 280'], message: ['fades, 320'], now: ['fades, 240'], 'chat closes': ['fades, 280'],
+  };
+  assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange(), CALM), { 390: { started, left: [0, 0] }, 1440: { started: { ...started, 'now goes': ['fades, 320'] }, left: [0, 0] } });
 });
 
 test('GRIM-586 C133: in Chrome a redraw with no change starts no motion', NEEDS_CHROME, async t => {
@@ -2322,7 +2363,8 @@ test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing
       ends.push(isAtEnd());
     }
     if (names().length > 1) names()[1].click(); // On a wide page the list still stands beside the chat.
-    await until(drawn(14));
+    const isWide = document.querySelector('.chat-view') !== null;
+    await until(() => drawn(14)() && [...document.querySelectorAll('#chat-title')].some(node => node.textContent === (isWide ? 'tide-tables' : 'crane-hours')));
     await rest();
     ends.push(isAtEnd());
     const seen = () => {
@@ -2339,18 +2381,35 @@ test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing
   assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: 'true,true,true,true', hasHeadMoved: false, isSeenWhereItWas: true }));
 });
 
-test('GRIM-586 C136: in Chrome the panel\'s edge stays where it is as opened cards make the page scroll, and the bar takes its place from the start', NEEDS_CHROME, async t => {
+test('GRIM-586 C136: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [890, 1440];
-  const measured = await measure(t, movable({ todos: [] }), widths, '.name', async () => {
+  const usage = isOpen => [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
+  const quiet = isOpen => movable({ todos: [], messages: 1, usage: usage(isOpen) });
+  const measured = await measure(t, quiet(false), widths, '.name', withValues(async planOpened => {
     const edge = () => document.getElementById('panel').getBoundingClientRect().right;
     const isLong = () => document.scrollingElement.scrollHeight > innerHeight;
-    const before = { edge: edge(), isLong: isLong() };
+    const barOf = node => node.offsetWidth - node.clientWidth - parseFloat(getComputedStyle(node).borderLeftWidth);
+    const first = edge();
+    const wasLong = isLong();
+    const hasBar = innerWidth > document.documentElement.clientWidth;
+    const edges = [];
     for (const name of document.querySelectorAll('.name')) name.click();
     await rest();
-    return { wasLong: before.isLong, isLong: isLong(), moved: edge() - before.edge, bar: getComputedStyle(document.documentElement).overflowY };
-  });
-  assert.deepEqual(measured, sameAt(widths, { wasLong: false, isLong: true, moved: 0, bar: 'scroll' }));
+    edges.push(edge() - first);
+    const isLongNow = isLong();
+    await give(planOpened, () => document.querySelector('.plan-open') !== null);
+    await rest();
+    edges.push(edge() - first);
+    document.querySelector('[id^=chat-open-]').click();
+    await until(() => document.querySelectorAll('.written').length === 1);
+    await rest();
+    edges.push(edge() - first);
+    const column = document.querySelector('.chat-view');
+    return { wasLong, isLong: isLongNow, hasBar, edges, hasChatBar: column ? column.scrollHeight === column.clientHeight && barOf(column) > 0 : 'the page has it' };
+  }, quiet(true)));
+  const same = { wasLong: false, isLong: true, hasBar: true, edges: [0, 0, 0] };
+  assert.deepEqual(measured, { 890: { ...same, hasChatBar: 'the page has it' }, 1440: { ...same, hasChatBar: true } });
 });
 
 test('GRIM-586 C137: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
@@ -2359,16 +2418,33 @@ test('GRIM-586 C137: in Chrome one press on Allow answers a request that came wi
   const waits = ['r1', 'r2'].map(id => request('npm test', { id, member: member('crane-hours').id }));
   const measured = await measure(t, movable({ requests: waits.slice(0, 1) }), widths, '.name', withValues(async next => {
     const allow = () => [...document.querySelectorAll('#request-r2 button')].find(node => node.textContent === 'Allow once');
+    const isOff = () => allow().getAttribute('aria-disabled') === 'true';
+    // The page's clock stands until the test moves it on, and so do its looks and its half second. Only the motion runs by itself.
+    let clock = Date.now();
+    let held;
+    Object.assign(window, {
+      Date: class extends Date { static now() { return clock; } },
+      setTimeout: (run, ms) => {
+        if (ms > 100) return 0;
+        return held ? held.push(run) : requestAnimationFrame(run);
+      },
+    });
     await give(next, () => allow() !== undefined);
-    const isOffAtFirst = allow().getAttribute('aria-disabled') === 'true';
+    const isOffAtFirst = isOff();
     const isMoving = moving().length > 0;
-    for (const one of moving()) one.currentTime = 0; // However slow the frames came, the request stands off its place now.
+    held = [];
+    for (const one of moving()) one.currentTime = 0;
+    dispatchEvent(new Event('resize')); // The page is drawn with the request off its place.
+    await rest();
+    for (const run of held.splice(0)) run(); // What the motion's end asked for.
+    const isOffStill = isOff();
+    clock += 500;
     dispatchEvent(new Event('resize'));
-    await until(() => allow().getAttribute('aria-disabled') === null);
+    const isOn = !isOff();
     allow().click();
-    return { isOffAtFirst, isMoving, isAnswered: allow() === undefined };
+    return { isOffAtFirst, isMoving, isOffStill, isOn, isAnswered: allow() === undefined };
   }, movable({ requests: waits })));
-  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isAnswered: true }));
+  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isOffStill: true, isOn: true, isAnswered: true }));
 });
 
 test('GRIM-586 C138: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
