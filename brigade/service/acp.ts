@@ -281,7 +281,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
         ...(ownerSkips(home) ? {} : { allowDangerouslySkipPermissions: false }),
         ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
       }
-      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'assistant' }] } }
+      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'assistant' }, { type: 'result' }] } }
     },
     notices: true,
     namesMode: true,
@@ -1154,18 +1154,31 @@ function taken(stream: Stream, close: (problem: Error) => void): Stream {
 const MAX_COUNTED_MESSAGES = 2000
 
 /**
- * Counts Claude Code's own assistant messages, subagents' among them, into the member's burn (GRIM-578).
- * A message comes once a content block, so an id adds only what its new tokens grew by. Keeps numbers and ids alone.
+ * Counts Claude Code's own messages, subagents' among them, into the member's burn (GRIM-578).
+ * An assistant message gives its input and cache writes, once an id: its output count is the one at
+ * the message's start. Output comes from a turn's result, as the growth of `modelUsage`'s running
+ * total, so it lands when the turn ends. A total below the last one has started again, as after a
+ * restart. Keeps numbers and ids alone.
  */
 function messageBurn(events: Events): (told: Message) => void {
   const counted = new Map<unknown, number>()
-  return ({ message, timestamp }) => {
+  let outputSoFar = 0
+  return ({ type, message, timestamp, modelUsage }) => {
+    if (type === 'result') {
+      const models = Object.values(object(modelUsage))
+      if (models.length === 0) return
+      const total = models.reduce<number>((sum, one) => sum + (tokenCount(object(one).outputTokens) ?? 0), 0)
+      const grown = total < outputSoFar ? total : total - outputSoFar
+      outputSoFar = total
+      if (grown > 0) events.burned(grown, undefined, 'stream')
+      return
+    }
     const { id, model, usage } = object(message)
     if (typeof id !== 'string' || model === '<synthetic>') return
-    const { input_tokens, cache_creation_input_tokens, output_tokens } = object(usage)
-    const [input, made, output] = [input_tokens, cache_creation_input_tokens ?? 0, output_tokens].map(tokenCount)
-    if (input === undefined || made === undefined || output === undefined) return
-    const fresh = input + made + output
+    const { input_tokens, cache_creation_input_tokens } = object(usage)
+    const [input, made] = [input_tokens, cache_creation_input_tokens ?? 0].map(tokenCount)
+    if (input === undefined || made === undefined) return
+    const fresh = input + made
     const before = counted.get(id) ?? 0
     if (fresh <= before) return
     if (!counted.has(id) && counted.size >= MAX_COUNTED_MESSAGES) counted.delete(counted.keys().next().value)
@@ -1210,7 +1223,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
         if (sessionId !== agent.session || agent.isLoading) return
         const { type, subtype, state } = object(told)
         if (subtype === SESSION_STATE) heard(SESSION_STATE, { state })
-        else if (type === 'assistant') burned(object(told))
+        else if (type === 'assistant' || type === 'result') burned(object(told))
       } catch (problem) {
         connection.close(problem)
       }

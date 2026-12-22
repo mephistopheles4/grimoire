@@ -2362,7 +2362,7 @@ const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Cl
 const claudeModes = (current = 'default') => ({ currentModeId: current, availableModes: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map(id => ({ id, name: id })) });
 const RC_TEXT = 'Remote Control is active.';
 const RC_URL = 'https://claude.ai/code/session_';
-const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }, { type: 'assistant' }] };
+const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }, { type: 'assistant' }, { type: 'result' }] };
 const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false }, ...STATES } };
 
 /** Claude Code's list of trusted folders, in the `.claude.json` of `where`: the home folder, or the config folder. */
@@ -2422,7 +2422,7 @@ async function claudeReady(t, planned = {}, more, given) {
 }
 const runClaude = (lead, fields) => run(lead, { harness: 'claude-code', ...fields });
 
-test('GRIM-578: a Claude Code member burns each message once, subagents’ among them, and not its turn’s answer again', LIMIT, async t => {
+test('GRIM-578: a Claude Code member burns each message’s input once, its output from its results, and not its turn’s answer again', LIMIT, async t => {
   const leadId = '0a1b2c3d-0000-4000-8000-00000000000a';
   const meta = { 'antigravity.google/conversation_id': leadId };
   const setup = claudeSetup(t);
@@ -2431,8 +2431,11 @@ test('GRIM-578: a Claude Code member burns each message once, subagents’ among
   plan({
     agentInfo: ADAPTER_INFO,
     modes: claudeModes(),
-    messages: [message('msg_main', 1), message('msg_main', 70), message('msg_main', 70), message('msg_sub', 30, { parent_tool_use_id: 'toolu_1' }), { message: { id: 'msg_synthetic', model: '<synthetic>', usage: { input_tokens: 5000, output_tokens: 5000 } } }, message('msg_other', 5000, { session: 'some-other-session' })],
-    peerMessage: message('msg_own', 10),
+    messages: [message('msg_main', 3), message('msg_main', 5), message('msg_sub', 7, { parent_tool_use_id: 'toolu_1' }), { message: { id: 'msg_synthetic', model: '<synthetic>', usage: { input_tokens: 5000, output_tokens: 5000 } } }, message('msg_other', 5000, { session: 'some-other-session' })],
+    peerMessage: message('msg_own', 4),
+    // The running total at each turn's end; then one after a self-started turn, and a lower one, as after a restart.
+    results: [[{ output: 125 }, { output: 9000, session: 'some-other-session' }], [{ output: 224 }]],
+    peerResults: [{ output: 300 }, { output: 40 }],
     usage: { totalTokens: 900, cachedReadTokens: 400 },
   });
   await serve(setup.harnesses());
@@ -2448,7 +2451,8 @@ test('GRIM-578: a Claude Code member burns each message once, subagents’ among
   await waitFor('the peer turn has written', async () => (await lead.call('read', { member: 'worker' }, root)).includes('A peer turn.'));
   const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
   const { graph } = structuredContent.cards.find(({ title }) => title === 'worker');
-  assert.equal(graph.burn.reduce((sum, tokens) => sum + tokens, 0), 100 + 60 + 40);
+  // Three messages' input and cache writes, 30 each; the total's growth, 300; and the 40 counted from zero.
+  assert.equal(graph.burn.reduce((sum, tokens) => sum + tokens, 0), 90 + 300 + 40);
   assert.equal(graph.burnByTurn, undefined);
   assert.equal(graph.burnExcludesSubagents, undefined);
 });
