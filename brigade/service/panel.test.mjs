@@ -1746,3 +1746,41 @@ test("GRIM-538 (lead's decision 296): the owner's copies have their own room, so
   await waitFor(async () => (await writtenOf(lead, member)).at(-1).leadSaw === true);
   assert.equal((await writtenOf(lead, member))[0].leadSaw, undefined, "a dropped copy's entry was never seen");
 });
+
+test('GRIM-585 C5: held panel_snapshot wakes on now and stage changes, and ignores repeated identical now updates', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await run(lead, 'worker');
+  const { events } = harness.members.get('worker');
+  events.state('working');
+  const page = await inBrowser(web, lead);
+  const looks = looksOf(t);
+  const before = [await lead.snapshot(), await page.snapshot({ lead: A })];
+  const since = Date.now();
+
+  // First now change wakes the held snapshot.
+  const firstCalls = [lead.snapshot(held(before[0])), page.snapshot({ lead: A, ...held(before[1]) })];
+  await areHeld(web, lead, looks, 1, firstCalls);
+  events.now({ label: 'Thinking', since });
+  looks.look();
+  const first = await Promise.all(firstCalls);
+  assert.notEqual(first[0].header.version, before[0].header.version);
+  assert.deepEqual(first[0].cards[0].member.now, { label: 'Thinking', since });
+
+  // Repeated identical Thinking update must not wake the held snapshot; a stage line must.
+  const secondCalls = [lead.snapshot(held(first[0])), page.snapshot({ lead: A, ...held(first[1]) })];
+  await areHeld(web, lead, looks, 1, secondCalls);
+  events.now({ label: 'Thinking', since });
+  events.text('▸ Stage: Build (Standard)\n', true);
+  looks.look();
+  const second = await Promise.all(secondCalls);
+  assert.notEqual(second[0].header.version, first[0].header.version);
+  assert.equal(second[0].cards[0].member.stage, 'Build (Standard)');
+  assert.deepEqual(second[0].cards[0].member.now, { label: 'Thinking', since });
+
+  // Verify the version stays identical when only a duplicate now update arrives.
+  events.now({ label: 'Thinking', since });
+  const same = await lead.snapshot();
+  assert.equal(same.header.version, second[0].header.version);
+  looks.end();
+});

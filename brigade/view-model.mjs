@@ -209,6 +209,26 @@ export function ageText(since, now) {
   return gap < MINUTE ? 'now' : lasting(gap)
 }
 
+/** A live step's elapsed time: `14s`, `1m 12s`, or `1h 04m`. Undefined for a
+ *  time that is not a non-negative safe integer or a non-finite clock.
+ *  @param {unknown} since
+ *  @param {number} now
+ *  @returns {string | undefined} */
+export function elapsedText(since, now) {
+  if (typeof since !== 'number' || !Number.isSafeInteger(since) || since < 0 || !Number.isFinite(now)) return undefined
+  const ms = Math.max(0, now - since)
+  if (ms < MINUTE) return `${Math.floor(ms / 1000)}s`
+  const totalSec = Math.floor(ms / 1000)
+  if (ms < HOUR) {
+    const m = Math.floor(totalSec / 60)
+    const s = totalSec % 60
+    return `${m}m ${String(s).padStart(2, '0')}s`
+  }
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  return `${h}h ${String(m).padStart(2, '0')}m`
+}
+
 /** When a limit resets, from its time on the clock (S3.3, 7). The long form,
  *  for the pane: "Resets in N d N hr", "Resets in N hr N min" or "Resets in N
  *  min", a time in the past reading as 0 min. The short form, for the panel's

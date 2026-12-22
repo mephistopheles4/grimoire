@@ -3686,3 +3686,64 @@ test('GRIM-504: a member whose program could not be ended is not resumed after t
   assert.match(await resumeOf(lead), RESUMED);
   assert.deepEqual([recordOf().state, recordOf().reason, isLocked()], ['idle', undefined, true]);
 });
+
+test('GRIM-585 C1 and C4: own tool calls, helper isolation, late update after completion, permission pause/resume, and clear on turn end, cancel and exit', LIMIT, async () => {
+  const leadId = '0a1b2c3d-0000-4000-8000-00000000000a';
+  const conversation = 'antigravity.google/conversation_id';
+  const root = 'antigravity.google/root_conversation_id';
+  const meta = { [conversation]: leadId };
+  await serve();
+  const lead = await connect(at, { folder });
+  await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  const snap = async () => {
+    const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
+    return structuredContent.cards.find(({ title }) => title === 'worker')?.member;
+  };
+  await lead.call('start', request({ harness: 'fake', name: 'worker', folder }), { _meta: { ...meta, [root]: leadId } });
+  await becomes('idle');
+  assert.equal((await snap()).now, undefined, 'cleared at turn end');
+
+  await lead.call('send', { member: 'worker', message: 'activity' }, { _meta: { ...meta, [root]: leadId } });
+  await waitFor('own edit call shows', async () => (await snap()).now?.label === 'Editing code.ts');
+
+  // A tool_call_update that is the first to name a call counts, and shows parallel (+1 more).
+  writeFileSync(join(seat, 'act-parallel'), '');
+  await waitFor('parallel update shows', async () => (await snap()).now?.label === 'Running tests (+1 more)');
+
+  // Completing a1 followed by a late tool_call_update (no status, no kind) must not re-open a1.
+  writeFileSync(join(seat, 'act-late'), '');
+  await waitFor('completed a1 leaves only Running tests', async () => (await snap()).now?.label === 'Running tests');
+
+  // Completing a2 moves to Thinking.
+  writeFileSync(join(seat, 'act-done-all'), '');
+  await waitFor('all completed moves to Thinking', async () => (await snap()).now?.label === 'Thinking');
+
+  // Permission pause clears now; allowing restores paused label with fresh since.
+  writeFileSync(join(seat, 'act-ask'), '');
+  await waitFor('permission ask waits with now cleared', async () => {
+    const m = await snap();
+    return m.state === 'waiting' && m.now === undefined;
+  });
+  const reqId = recordOf().request.id;
+  await lead.ask('tools/call', { name: 'panel_answer_request', arguments: { request: reqId, decision: 'allow' }, _meta: meta });
+  await waitFor('permission allow restores paused tool label', async () => {
+    const m = await snap();
+    return m.state === 'working' && m.now?.label === 'Editing paused.ts';
+  });
+
+  // Ending the turn clears now.
+  writeFileSync(join(seat, 'act-end'), '');
+  await becomes('idle');
+  assert.equal((await snap()).now, undefined, 'cleared on turn end');
+
+  // Cancelling a running turn clears now.
+  await lead.call('send', { member: 'worker', message: 'hang' }, { _meta: { ...meta, [root]: leadId } });
+  await becomes('working');
+  await lead.call('interrupt', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } });
+  await waitFor('cleared on cancel', async () => (await snap()).now === undefined);
+
+  // Stopping / exit clears now.
+  await lead.call('stop', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } });
+  await becomes('stopped');
+  assert.equal((await snap())?.now, undefined, 'cleared on exit');
+});

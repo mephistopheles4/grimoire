@@ -130,6 +130,16 @@ test("C3: an age, with the pane's checks (S3.3, 8)", () => {
   for (const bad of [NOW + 3 * MIN, NOW + 0.5, -1, '1', undefined]) assert.equal(vm.ageText(bad, NOW), undefined);
 });
 
+test('C6: elapsedText formats live durations and rejects invalid values', () => {
+  assert.equal(vm.elapsedText(NOW, NOW), '0s');
+  assert.equal(vm.elapsedText(NOW - 14000, NOW), '14s');
+  assert.equal(vm.elapsedText(NOW + 5000, NOW), '0s');
+  assert.equal(vm.elapsedText(NOW - 72000, NOW), '1m 12s');
+  assert.equal(vm.elapsedText(NOW - (3600 + 240) * 1000, NOW), '1h 04m');
+  for (const bad of [NOW + 0.5, -1, '1', undefined]) assert.equal(vm.elapsedText(bad, NOW), undefined);
+  assert.equal(vm.elapsedText(NOW, Number.NaN), undefined);
+});
+
 // --- C5: the Sessions tab, decided once (S4) -------------------------------------------
 
 const ROWS = [

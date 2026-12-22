@@ -19,6 +19,7 @@ export const LEVEL_LINES: Readonly<Record<Level, string>>
 export const AHEAD_MS: number
 export function lasting(ms: number): string
 export function ageText(since: unknown, now: number): string | undefined
+export function elapsedText(since: unknown, now: number): string | undefined
 export type SessionRow<T> = { item: T; word: string | undefined; group: string | undefined }
 export type ShownRow<T> = { item: T; word: string | undefined }
 export type SessionsGroup<T> = { key: string; title: string; count: number; hint: string; rows: ShownRow<T>[]; working?: number }
