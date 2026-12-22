@@ -365,7 +365,8 @@ test('GRIM-590: an app takes the effort a cell names for it, else the shared one
     for (const [tier, stage, ...efforts] of want) {
       for (const [i, harness] of Object.keys(models).entries()) {
         const r = resolvePactStart({ harness, stage, tier, home })
-        assert.deepEqual([r.model, r.effort], [models[harness][stage], efforts[i]], `${harness} ${tier} ${stage}`)
+        const alternate = harness === 'antigravity' ? `${models[harness][stage]}-${efforts[i]}` : undefined
+        assert.deepEqual([r.model, r.alternateModel, r.effort], [models[harness][stage], alternate, efforts[i]], `${harness} ${tier} ${stage}`)
       }
     }
   })
@@ -374,7 +375,7 @@ test('GRIM-590: an app takes the effort a cell names for it, else the shared one
 test('GRIM-590: a cell with an unknown effort, an app named twice or an unclosed bracket is unreadable', () => {
   const cells = [
     'executor model, medium (claude: huge)',
-    'executor model, medium (claude: low, claude: high)',
+    'executor model, medium (Claude: low, claude: high)',
     'executor model, medium (claude: low',
   ]
   for (const cell of cells) {
