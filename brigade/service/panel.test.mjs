@@ -1784,3 +1784,15 @@ test('GRIM-585 C5: held panel_snapshot wakes on now and stage changes, and ignor
   assert.equal(same.header.version, second[0].header.version);
   looks.end();
 });
+
+test('581 C1, C2: a service lead\'s set_roster keeps pull requests with no session, and leaves an empty list out', async () => {
+  await serve();
+  const lead = await app();
+  const prs = [{ repo: 'example-org/api', pr: '1179' }];
+  assert.equal(await lead.call('set_roster', { cards: [], todos: [], prs }, ofModel(A)), 'Kept the roster: cards 0, to-dos 0, pull requests with no session 1.');
+  assert.deepEqual(stored(A, 'roster').prs, prs);
+  assert.match(await lead.call('set_roster', { cards: [], todos: [], prs: [...prs, ...prs] }, ofModel(A)), /^Refused: .*repeats an earlier one/);
+  assert.deepEqual(stored(A, 'roster').prs, prs);
+  assert.equal(await lead.call('set_roster', { cards: [], todos: [], prs: [] }, ofModel(A)), 'Kept the roster: cards 0, to-dos 0.');
+  assert.equal(Object.hasOwn(stored(A, 'roster'), 'prs'), false);
+});

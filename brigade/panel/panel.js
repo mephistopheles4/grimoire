@@ -285,7 +285,10 @@
     mic = data.mic ?? undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
-    snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(data.pullRequests)) };
+    // A pull request with no session (an empty card title) is drawn until it has ended; its row stays for the lead's view.
+    const drawn = rows => rows.filter(({ cardTitle }) => cardTitle !== '');
+    const pullRequests = data.pullRequests && { ...data.pullRequests, merged: drawn(data.pullRequests.merged), closed: drawn(data.pullRequests.closed) };
+    snap = { ...data, pullRequests, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(pullRequests)) };
     snapAt = Date.now();
 
     for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
@@ -1481,7 +1484,7 @@
               icon(layer.state, `pr-${layer.state}`),
               h('div', { class: 'grow' },
                 link(at, layer.url, 'any', said(layer.state), layer.title),
-                h('div', { class: 'small pull-facts' }, reviewMark(layer.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${layer.number}`), layer.cardTitle !== cardTitle && h('span', { class: 'soft' }, layer.cardTitle)),
+                h('div', { class: 'small pull-facts' }, reviewMark(layer.review, true) ?? h('span', { class: 'soft' }, 'no review'), h('span', { class: 'soft' }, `#${layer.number}`), layer.cardTitle && layer.cardTitle !== cardTitle && h('span', { class: 'soft' }, layer.cardTitle)),
                 noteAt(at)));
           }))),
         old && h('span', { class: 'small soft' }, old));

@@ -6,8 +6,8 @@ import { memberOf } from '../dispatch.ts'
 import type { QuickAnswers } from '../quick.ts'
 import { answerFor, GH_ARGV, ghOneArgv, missingPrs, parsePrList } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
-import type { Card } from '../types'
-import { cardPrs, cardRepo, prNumber } from '../view.ts'
+import type { Card, LoosePr } from '../types'
+import { cardPrs, cardRepo, loosePulls, prNumber } from '../view.ts'
 import { envFor } from './acp.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
@@ -24,6 +24,8 @@ export type Looked = {
    * takes the cards as `leads.roster` gives them.
    */
   cards: Card[]
+  /** The roster's pull requests with no session that no card carries (GRIM-581). */
+  loose: { repo: string; number: number }[]
   /** The answers for these cards, and for no other lead's. */
   answers: QuickAnswers
   /** The last run for one of their repositories gave no answer. */
@@ -31,7 +33,7 @@ export type Looked = {
 }
 
 /** What a lead's pull requests come from: its cards, its members and the repository of its folder, which a card that names none means. */
-export type Given = { cards: readonly Card[]; own: readonly DispatchRecord[]; pinnedRepo?: string }
+export type Given = { cards: readonly Card[]; prs?: readonly LoosePr[]; own: readonly DispatchRecord[]; pinnedRepo?: string }
 
 export type PullRequests = {
   /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while.
@@ -81,10 +83,10 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   function givenOf(connection: string, lead: string): Given {
     const list = leads.roster(lead)
     const { pinnedRepo } = leads.meta(lead) ?? {}
-    return { cards: 'value' in list && list.value ? list.value.cards : [], own: members.of(connection, lead), pinnedRepo }
+    return { cards: 'value' in list && list.value ? list.value.cards : [], prs: 'value' in list ? list.value?.prs : undefined, own: members.of(connection, lead), pinnedRepo }
   }
 
-  function inspect({ cards: given, own, pinnedRepo }: Given): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
+  function inspect({ cards: given, prs, own, pinnedRepo }: Given): { looked: Looked; wanted: Map<string, Map<number, Card['prState']>> } {
     const base = pinnedRepo?.toLowerCase()
     // GRIM-509: a card that names no repository takes its member's, pinned or not; the pinned one is for a card with neither.
     // A member in the pinned repository leaves the card on it, so Merge is still offered there.
@@ -105,11 +107,17 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
       if (p.repo === undefined) answers.base.set(number, row)
       else answers.named.set(repo, (answers.named.get(repo) ?? new Map()).set(number, row))
     }
+    const loose = loosePulls(prs, cards, base)
+    for (const { repo, number } of loose) {
+      wanted.set(repo, (wanted.get(repo) ?? new Map()).set(number, undefined))
+      const row = known.get(repo)?.rows?.get(number)
+      if (row) answers.named.set(repo, (answers.named.get(repo) ?? new Map()).set(number, row))
+    }
     // Merge compares the pinned name with a row's, so it is spelled as `gh` spells it once there is a row.
     const [row] = known.get(base ?? '')?.rows?.values() ?? []
     return {
       wanted,
-      looked: { cards, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) },
+      looked: { cards, loose, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) },
     }
   }
 

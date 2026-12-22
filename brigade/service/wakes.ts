@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto'
 import { memberOf } from '../dispatch.ts'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
-import { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
+import { isRoutineNote, newPrWatch, noSession, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
 import { isRoutineEnd, routineLeft } from '../routine.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
 import { TITLE } from '../quick.ts'
@@ -506,6 +506,12 @@ export function openWakes({
       const cardsOf = new Map<string, string[]>()
       const dueRepos = new Set<string>()
       const now = Date.now()
+      const wanted = (repo: string, num: number, title: string) => {
+        membersMap.set(`${repo}#${num}`, title)
+        const titles = cardsOf.get(repo) ?? []
+        if (!titles.includes(title)) cardsOf.set(repo, [...titles, title])
+        if (now - (entry.repoAskedAt.get(repo) ?? 0) >= prPollMs) dueRepos.add(repo)
+      }
 
       // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
       for (const card of looked.cards) {
@@ -516,12 +522,14 @@ export function openWakes({
           if (!repo || !REPO.test(repo) || !Number.isInteger(num) || num <= 0) continue
           const row = p.repo === undefined ? looked.answers.base.get(num) : looked.answers.named?.get(repo)?.get(num)
           if (isPrEnded(p.prState) || isPrEnded(row?.state)) continue
-          membersMap.set(`${repo}#${num}`, card.title)
-          const titles = cardsOf.get(repo) ?? []
-          if (!titles.includes(card.title)) cardsOf.set(repo, [...titles, card.title])
-          const last = entry.repoAskedAt.get(repo) ?? 0
-          if (now - last >= prPollMs) dueRepos.add(repo)
+          wanted(repo, num, card.title)
         }
+      }
+      // Pull requests with no session (GRIM-581).
+      for (const { repo, number } of looked.loose) {
+        const row = looked.answers.named?.get(repo)?.get(number)
+        if (isPrEnded(row?.state)) continue
+        wanted(repo, number, noSession(repo))
       }
 
       entry.repoCount = cardsOf.size
