@@ -900,7 +900,7 @@ test('C13: an idle sign shades from soft toward amber over the last 20 warm minu
   // The working card draws first (GRIM-530), and its pulse is two signs; the idle moons follow in roster order.
   const signs = root.querySelectorAll('.sign');
   const moons = signs.filter(sign => !sign.is('.beat') && !sign.is('.trace'));
-  assert.deepEqual(moons.map(sign => [sign.is('.cold'), sign.closest('.dial').getAttribute('style') ?? null]), [[false, '--late-by: 0%'], [false, '--late-by: 75%'], [true, null]]);
+  assert.deepEqual(moons.map(sign => [sign.is('.cold'), sign.closest('.dial').style.getPropertyValue('--late-by')]), [[false, '0%'], [false, '75%'], [true, '']]);
   assert.ok(signs.filter(sign => sign.is('.beat')).every(sign => !sign.is('.cold')), 'a working session is never cold');
 });
 
@@ -2079,6 +2079,15 @@ test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one
     return { rows: off.length, onTheLine: off.every(Boolean) };
   });
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
+});
+
+test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc shade over its cache\'s last minutes', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const cards = [['fresh', 42], ['late', 4.5]].map(([title, minutes]) => card(title, { graph: graph({ warmUntil: Date.now() + minutes * 60_000 }) }));
+  const { 420: [fresh, late] } = measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')).stroke, disc: getComputedStyle(dial.querySelector('.warm')).stroke })));
+  assert.deepEqual([fresh.by, late.by], ['0%', '75%']);
+  assert.notEqual(late.sign, fresh.sign);
+  assert.notEqual(late.disc, fresh.disc);
 });
 
 test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {

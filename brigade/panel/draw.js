@@ -17,6 +17,8 @@ function drawing() {
       else if (name === 'value' || name === 'checked') {
         if (node[name] !== value) node[name] = value;
       } else if (value === was[name]) continue;
+      // The page's policy refuses a `style` attribute, but not the style object.
+      else if (name.startsWith('--')) node.style.setProperty(name, value ?? '');
       else if (value === undefined || value === false) node.removeAttribute(name);
       else node.setAttribute(name, value === true ? '' : String(value));
     }

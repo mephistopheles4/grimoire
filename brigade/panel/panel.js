@@ -960,7 +960,7 @@
     const isCached = graph?.warmUntil !== undefined;
     const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
     const idleSign = isCold ? 'sign cold' : 'sign soft';
-    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', style: isCached && !isCold && look.word !== 'working' ? `--late-by: ${lateness(one)}%` : undefined },
+    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', '--late-by': isCached && !isCold && look.word !== 'working' ? `${lateness(one)}%` : undefined },
       isCached && arc(5.75, warmFor(one) / 0.6, 'warm'),
       h('path', { class: 'track', d: round(16) }), hasContext(graph) && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
