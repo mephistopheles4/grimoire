@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
-import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openHostLock, openPhoneAccess } from './phone.ts';
+import { COOKIE, HOST_LOCK, KEY_HEADER, codeOf, makeJoinCode, openDropLog, openHostLock, openPhoneAccess } from './phone.ts';
 import { MAX_PHONE_MICS, PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer } from './phone-sound.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
@@ -2264,4 +2264,150 @@ test('a service that takes a stale lock over lets in no guest of the room that e
   await service.on();
   assert.deepEqual(service.status().phones, []);
   assert.equal((await ask(port, '/call', { key: guest.key.header, cookie: guest.key.cookie, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
+});
+
+// --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---
+
+test('GRIM-575 claim 10, S4.3: off and erase tell each open page that the room closed, and the ticket\'s mark changes with each on and each voice', async t => {
+  const home = join(work, `home-${places}`);
+  const run = join(home, '.grimoire', 'incantation', 'run');
+  let listener = await fakeListener(home);
+  t.after(() => listener.pipe.close());
+  const voiceIsOn = () => {
+    writeFileSync(join(run, 'voice'), 'on\n');
+    writeFileSync(join(run, 'levels'), `${Date.now()} listening ${'0'.repeat(24)}\n`);
+  };
+  const { access, port } = await serve({ home });
+  const markOf = async keys => (await ask(port, '/ticket', keys)).json.mark;
+  let maya = await joined(port);
+  const silent = await markOf(maya);
+  assert.match(silent, /^[0-9a-f]{16}\.$/, 'no voice');
+  voiceIsOn();
+  const first = await markOf(maya);
+  assert.equal(await markOf(maya), first);
+  assert.notEqual(first, silent);
+  listener.pipe.close();
+  listener = await fakeListener(home);
+  assert.notEqual(await markOf(maya), first, 'another voice');
+
+  // A second page of the phone takes the socket, and the first is told why.
+  const one = await phoneWithSocket(port, 'Maya', 'Pixel', { keys: maya });
+  const two = await phoneWithSocket(port, 'Maya', 'Pixel', { keys: maya });
+  await comes(closed(one.socket), 'the first socket closes');
+  assert.deepEqual(one.frames.texts(), [{ replaced: true }]);
+  two.socket.destroy();
+
+  for (const close of ['off', 'erase']) {
+    await access.on();
+    maya = await joined(port);
+    const before = await markOf(maya);
+    const phone = await phoneWithSocket(port, 'Maya', 'Pixel', { keys: maya });
+    await access[close]();
+    await comes(closed(phone.socket), 'the socket closes');
+    assert.deepEqual(phone.frames.texts(), [{ ended: true }], close);
+    await access.on();
+    assert.notEqual((await markOf(await joined(port))).split('.')[0], before.split('.')[0], 'another room');
+  }
+});
+
+test('GRIM-575 claim 14: on Windows an open room outlives up to two unread checks with the same addresses, none after a sleep, and closes at once on any other refusal', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const good = { address: ADDRESS, name: NAME };
+  let network = good;
+  let reads = 0;
+  const { access, held } = await serve({ readNetwork: async () => (reads++, network) });
+  const check = async () => {
+    const before = reads;
+    t.mock.timers.tick(RECHECK_MS);
+    await wait(() => reads > before, 'the network is read');
+    await new Promise(setImmediate);
+  };
+  const closes = async why => wait(() => access.listening() === undefined && access.status().why === why, `closed: ${why}`);
+  const reopen = async () => {
+    network = good;
+    await check();
+    await wait(() => access.listening() !== undefined, 'open again');
+  };
+  // Two in a row are borne, and a good read gives the two back.
+  for (let round = 0; round < 2; round++) {
+    network = { refused: 'unread' };
+    await check();
+    await check();
+    assert.ok(access.listening(), 'still open');
+    network = good;
+    await check();
+  }
+  network = { refused: 'unread' };
+  await check();
+  await check();
+  await check();
+  await closes('unread');
+  await reopen();
+  held.now += 60 * 1000;
+  network = { refused: 'unread' };
+  await check();
+  await closes('unread');
+  for (const refused of ['public', 'adapter']) {
+    await reopen();
+    network = { refused };
+    await check();
+    await closes(refused);
+  }
+  await reopen();
+  held.interfaces = 'b';
+  network = { refused: 'unread' };
+  await check();
+  await closes('unread');
+});
+
+test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count, and no address, name or word', async t => {
+  // One line a reason a minute at most.
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const written = [];
+  const log = openDropLog(line => written.push(line));
+  log.count('refused: code');
+  log.count('refused: code');
+  log.count('connection');
+  t.mock.timers.tick(59_999);
+  assert.deepEqual(written, []);
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(written, ['phone refused: code, 2']);
+  log.close();
+  t.mock.timers.reset();
+
+  const folder = join(work, `drops-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-drops-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      oneNetwork: false,
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  t.after(() => {
+    who.socket?.destroy();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  });
+  const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+  await mod({ on: {} });
+  for (let i = 0; i < 2; i++) await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code: 'ZZZZ-ZZZZ' }) });
+  const phone = await phoneWithSocket(port, 'Maya', 'Pixel');
+  const { localPort } = phone.socket;
+  phone.socket.destroy();
+  await sideClosed(port, localPort);
+  await mod({ off: {} });
+  service.close();
+  await service.done;
+  const lines = readFileSync(join(folder, 'service.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line).what).filter(what => what?.startsWith('phone '));
+  assert.deepEqual(lines.sort(), ['phone closed: socket, 1', 'phone refused: code, 2', 'phone room: off, 1']);
 });
