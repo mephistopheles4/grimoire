@@ -1,5 +1,5 @@
 import { atom, read } from 'claude-code'
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 
 import {
   BROWSER_SAYS,
@@ -24,11 +24,14 @@ import {
   engineAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
+import type { PhoneProvenAct } from './pane-key.ts'
 
 // Phone access, as the owner switches it at this computer (docs/spec/incantation/03-modules.md,
 // S4.1): `/incantation phone on`, `off`, `renew` and `erase`, `/incantation phones`, and Disconnect and
 // This is me by the number that list gives. The mod answers each itself, and the model gets no turn.
-// Each counts only as the owner typed it here: `mayCommand` is the one gate (S4.1).
+// Each counts only as the owner typed it here: `mayCommand` is the mod's gate (S4.1). The service takes `on`, `renew`,
+// `erase` and This is me only with this mod's proof (S3.3), which a `Signer` makes with the pane's key. The command's hook is in
+// register.tsx, which holds that key.
 
 /** What the service answers of phone access. */
 export type PhoneStatus = {
@@ -65,6 +68,21 @@ export function phoneCommand(args: unknown): PhoneCommand | undefined {
  */
 export const mayCommand = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'composer'
 
+/** Signs one phone act, or undefined when the mod holds no key: the service then refuses the act. It takes no `$`: the engine
+ *  follows `$` only into functions it can name. */
+export type Signer = (act: PhoneProvenAct, id?: string) => { nonce: string; mac: string } | undefined
+
+/** Whether the service asks a proof for this command. */
+export const needsProof = ({ act }: PhoneCommand): boolean => act === 'on' || act === 'renew' || act === 'erase' || act === 'me'
+
+/** The reply to `off`: it says so when phones of the owner's stay paired (S4.2). */
+function offSays(status: PhoneStatus): string {
+  const mine = status.phones.filter(phone => phone.mine).length
+  if (mine === 0) return PHONE_COMMAND_SAYS.off
+  const [stay, them] = mine === 1 ? ['phone of yours stays', 'it'] : ['phones of yours stay', 'them']
+  return `Multiplayer is off. ${mine} ${stay} paired. Type /incantation phones to see ${them}, and /incantation phone disconnect <number> to end that.`
+}
+
 export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by typing at this computer. Nothing was changed.',
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
@@ -78,7 +96,7 @@ export const PHONE_COMMAND_SAYS = {
 
 /** The notice when multiplayer is on (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
-  if (!status.isOn) return PHONE_COMMAND_SAYS.off
+  if (!status.isOn) return offSays(status)
   if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}`
   const ends = status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
   return `${onNote(status.link)}${ends}`
@@ -103,14 +121,14 @@ function isStatus(value: unknown): value is PhoneStatus {
   return typeof value === 'object' && value !== null && typeof (value as PhoneStatus).isOn === 'boolean' && Array.isArray((value as PhoneStatus).phones)
 }
 
-async function ask($: EngineInterface, phone: object): Promise<PhoneStatus | { refused: string }> {
+async function ask($: EngineInterface, phone: object): Promise<PhoneStatus | { refused: string; next?: string }> {
   const { config } = dataPlace($.plugin.root, $.plugin.name, await read($, started))
   if (config === undefined) return { refused: BROWSER_SAYS.noFolder }
   const server = await $.mcp.connect('brigade')
   if (!server.isConnected) return { refused: BROWSER_SAYS.noAnswer }
   const answer = (await $.mcp.call(server.server, 'status', { engine: { config, phone } })) as { isError?: boolean; content?: unknown }
   const given = engineAnswer(answer)
-  if (given && 'refused' in given) return { refused: given.refused }
+  if (given && 'refused' in given) return given
   const text = (answer.content as { text?: unknown }[] | undefined)?.[0]?.text
   const parsed = typeof text === 'string' ? (JSON.parse(text) as unknown) : undefined
   if (isStatus(parsed)) return parsed
@@ -119,19 +137,23 @@ async function ask($: EngineInterface, phone: object): Promise<PhoneStatus | { r
 }
 
 /** Answers one command, as the owner reads it. */
-export async function replyTo($: EngineInterface, asked: PhoneCommand, now = Date.now()): Promise<string> {
-  const refusal = (given: { refused: string }) => (given.refused.endsWith('.') ? given.refused : `${given.refused}.`)
+export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Signer, now = Date.now()): Promise<string> {
+  const refusal = ({ refused, next }: { refused: string; next?: string }) => `${refused.endsWith('.') ? refused : `${refused}.`}${next === undefined ? '' : `\nNEXT: ${next}`}`
+  const proven = async (input: object, act: PhoneProvenAct, id?: string) => {
+    const proof = sign(act, id)
+    return ask($, { ...input, ...(proof ? { proof } : {}) })
+  }
   if (asked.act === 'on' || asked.act === 'off' || asked.act === 'renew') {
     if (asked.act === 'on') markTypedOn(Number(await $.clock.now()))
-    const given = await ask($, { [asked.act]: {} })
+    const given = asked.act === 'off' ? await ask($, { off: {} }) : await proven({ [asked.act]: {} }, asked.act)
     if ('refused' in given) return refusal(given)
-    if (asked.act === 'off') return PHONE_COMMAND_SAYS.off
+    if (asked.act === 'off') return offSays(given)
     // Where no system marks a network Private, the reply is the only warning a typed command gives.
     const warning = asked.act === 'on' && given.isOn && given.link && given.oneNetwork ? ` ${PHONE_COMMAND_SAYS.oneNetwork}` : ''
     return `${onSays(given, now)}${warning}`
   }
   if (asked.act === 'erase') {
-    const given = await ask($, { erase: {} })
+    const given = await proven({ erase: {} }, 'erase')
     return 'refused' in given ? refusal(given) : PHONE_COMMAND_SAYS.erased
   }
   const listed = await ask($, { status: {} })
@@ -139,15 +161,7 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, now = Dat
   if (!('number' in asked)) return listSays(listed, now)
   const target = listed.phones[asked.number - 1]
   if (!target) return PHONE_COMMAND_SAYS.number
-  const given = await ask($, asked.act === 'disconnect' ? { disconnect: { id: target.id } } : { mark: { id: target.id, mine: asked.act === 'me' } })
+  const mark = { mark: { id: target.id, mine: asked.act === 'me' } }
+  const given = await (asked.act === 'disconnect' ? ask($, { disconnect: { id: target.id } }) : asked.act === 'me' ? proven(mark, 'me', target.id) : ask($, mark))
   return 'refused' in given ? refusal(given) : listSays(given, now)
-}
-
-export function registerPhoneCommands(on: On): void {
-  on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
-    const asked = phoneCommand(e.args)
-    if (asked === undefined) return next(e)
-    if (!mayCommand(e.origin)) return { text: PHONE_COMMAND_SAYS.elsewhere }
-    return { text: await replyTo($, asked) }
-  }).catch(($, e, next) => (phoneCommand(e.args) === undefined ? next(e) : { text: PHONE_COMMAND_SAYS.failed }))
 }

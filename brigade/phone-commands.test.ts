@@ -5,6 +5,7 @@ import { test } from './test-kit.ts'
 import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
 import { PHONE_WHY_SAYS } from './mic-view.ts'
 import { onNote } from './phone-note.tsx'
+import { hmacSha256Hex, keyOf, keyTagOf, phoneMessage, renewMessage, renewSecretOf } from './pane-key.ts'
 
 // Phone access as the owner switches it at the PC (docs/spec/incantation/03-modules.md):
 // a command is typed, the mod answers it without a model turn, and the service is a script of answers.
@@ -18,6 +19,8 @@ const CONFIG = `${HOME}${SEP}.claude`
 const SERVER = 'plugin:grimoire:brigade'
 const LINK = 'https://192.168.1.23:47613/'
 const PHONE_ID = '0b8f2c1e-0000-4000-8000-0000000000aa'
+const PANE_KEY = 'ab'.repeat(32)
+const NONCE = 'cd'.repeat(16)
 
 let chats = 0
 
@@ -29,6 +32,10 @@ function world(on: On) {
     status: { isOn: false, phones: [] as object[] } as Record<string, unknown>,
     why: undefined as string | undefined, // why nothing listens once on
     oneNetwork: {} as { oneNetwork?: true }, // the service's answer off Windows
+    paneKey: undefined as string | undefined, // the key the service gives this connection
+    renewed: undefined as string | undefined, // the key a renewal gives after a restart of the service
+    isRestarted: false,
+    renewals: [] as unknown[],
   }
   mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : undefined }))
@@ -38,12 +45,22 @@ function world(on: On) {
   on('fs.stat', () => ({ deny: 'ENOENT: no such file or directory' }) as any)
   on('mcp.connect', () => ({ value: { isConnected: true, server: SERVER } }) as any)
   on('mcp.call', (_$, e: any) => {
-    const { config, phone } = e.args.engine ?? {}
-    if (phone === undefined) return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
+    const { config, phone, pane } = e.args.engine ?? {}
+    if (phone === undefined) {
+      if (pane?.key && pane.renew) {
+        w.renewals.push(pane.renew)
+        w.paneKey = w.renewed
+        w.isRestarted = false
+      }
+      const key = w.paneKey
+      const listed = w.isRestarted ? { hasKey: false, items: [], renewNonce: NONCE } : { hasKey: true, items: [], keyTag: key && keyTagOf(keyOf(key)!), phoneNonce: NONCE }
+      const said = key === undefined ? {} : pane?.key ? { key } : pane?.waiting ? listed : {}
+      return { value: { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false } } as any
+    }
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     w.asked.push(phone)
     if (phone.on) w.status = w.why ? { isOn: true, why: w.why, phones: [] } : { isOn: true, link: LINK, phones: [], endsAt: Date.now() + 300 * 86400000 }
-    if (phone.off || phone.erase) w.status = { isOn: false, phones: [] }
+    if (phone.off || phone.erase) w.status = { isOn: false, phones: ((w.status.phones ?? []) as { mine?: boolean }[]).filter(one => phone.off && one.mine) }
     return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, ...w.oneNetwork }) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
@@ -99,6 +116,39 @@ describe('phone access at the PC', () => {
     }
     expect(w.asked).toEqual([])
     expect(w.skills).toEqual([])
+  })
+
+  test('GRIM-575 S3.3: a command that needs the mod\'s proof goes with it, signed with the pane\'s key', async ($, on) => {
+    const w = world(on)
+    w.paneKey = PANE_KEY
+    await chat($, w)
+    w.status = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Ali', phone: 'Desk', mine: false, address: '192.168.1.40', seenAt: Date.now() }] }
+    const proof = (act: 'on' | 'me' | 'renew' | 'erase', id?: string) => ({ nonce: NONCE, mac: hmacSha256Hex(keyOf(PANE_KEY)!, phoneMessage(NONCE, act, id)) })
+    await typed($, 'phone me 1')
+    await typed($, 'phone on')
+    await typed($, 'phone renew')
+    await typed($, 'phone off')
+    await typed($, 'phone erase')
+    expect(w.asked).toEqual([{ status: {} }, { mark: { id: PHONE_ID, mine: true }, proof: proof('me', PHONE_ID) }, { on: {}, proof: proof('on') }, { renew: {}, proof: proof('renew') }, { off: {} }, { erase: {}, proof: proof('erase') }])
+  })
+
+  test('GRIM-575 S3.3: after a restart of the service the mod renews its key, and signs the command with the new one', async ($, on) => {
+    const w = world(on)
+    w.paneKey = PANE_KEY
+    await chat($, w)
+    w.renewed = 'ef'.repeat(32)
+    w.isRestarted = true
+    await typed($, 'phone on')
+    expect(w.renewals).toEqual([{ nonce: NONCE, mac: hmacSha256Hex(keyOf(renewSecretOf(keyOf(PANE_KEY)!))!, renewMessage(NONCE)) }])
+    expect(w.asked).toEqual([{ on: {}, proof: { nonce: NONCE, mac: hmacSha256Hex(keyOf(w.renewed)!, phoneMessage(NONCE, 'on')) } }])
+  })
+
+  test('GRIM-575 claim 4: the reply to off says how many phones stay paired', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    const one = { id: PHONE_ID, person: 'Ali', phone: 'Desk', mine: true, address: '192.168.1.40', seenAt: Date.now() }
+    w.status = { isOn: true, link: LINK, phones: [one, one, { ...one, mine: false }] }
+    expect((await typed($, 'phone off')).text).toContain('2 phones of yours stay paired.')
   })
 
   test('S4.4: when nothing listens, the reply says why', async ($, on) => {
