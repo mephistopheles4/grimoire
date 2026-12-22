@@ -249,7 +249,8 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .chat-head .halt { min-height: var(--tall); padding-inline: 8px; color: var(--bad); }
 .chat-head .halt:hover { background: var(--bad-bg); }
 .chat-head .halt:last-child { margin-right: -8px; }
-.conversation { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; padding: 16px var(--gutter); }
+/* The clip keeps messages that glide up from making the chat longer for a moment, which would stop it from following its newest one (M3). */
+.conversation { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; padding: 16px var(--gutter); overflow: clip; }
 .conversation > ul { display: flex; flex-direction: column; gap: 16px; }
 .conversation > p + ul { margin-top: 16px; }
 .chat-stage { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }

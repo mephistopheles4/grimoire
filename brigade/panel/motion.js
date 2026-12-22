@@ -9,8 +9,9 @@ function movement(root, redraw) {
   const MS = { arrive: 320, leave: 260, state: 320, fold: 280, chat: 280, message: 320, now: 240 };
   const TRAVEL = 8;
   const EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
-  // What a change can push from its place.
-  const MOVERS = 'main .view > *, main .view > section > *, main .rows > li, main .card > .grow > *, main .entry > .grow > *, main .conversation > *, main .conversation > ul > li';
+  // What a change can push from its place. In a chat that is its messages, and never its line or its box.
+  const MOVERS = 'main .view:not(.chat-view) > *, main .view:not(.chat-view) > section > *, main .rows > li, main .card > .grow > *, main .entry > .grow > *, main .conversation > *, main .conversation > ul > li';
+  const PAGES = 'main.views, .chat-view, section.chat';
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const ghosts = new Map(); // what has left and is still seen, by element
@@ -18,6 +19,7 @@ function movement(root, redraw) {
   const glides = new WeakMap();
   let isDrawing = false;
   let was = new Map(); // where each part stood before this drawing
+  let pages = new Map(); // and each whole page and chat, which a drawing can move before it is let go
   let views = new Set(); // the views that showed before it
   let causes = [];
   let entered = [];
@@ -59,7 +61,7 @@ function movement(root, redraw) {
   /** Takes a part out of the page's flow, as it was seen, and out of the reach of the keyboard, a screen reader and the page's own code. */
   function freeze(node, name, parent, rect, isPage) {
     const { padding, borderTopWidth, borderTopColor } = getComputedStyle(node);
-    const height = isPage ? Math.max(0, Math.min(rect.height, Math.min(innerHeight, parent.getBoundingClientRect().bottom) - rect.top)) : rect.height;
+    const height = isPage ? Math.max(0, Math.min(rect.height, Math.min(innerHeight, pages.get(parent)?.bottom ?? innerHeight) - rect.top)) : rect.height;
     Object.assign(node.style, {
       padding, borderTopWidth, borderTopColor, position: 'absolute', margin: '0', inset: '0 auto auto 0', width: `${rect.width}px`, height: `${height}px`,
       // The wide page's chat scrolls in itself, and stays where it was scrolled to.
@@ -78,10 +80,12 @@ function movement(root, redraw) {
   function before() {
     isDrawing = !document.hidden;
     was = new Map();
+    pages = new Map();
     views = new Set();
     [causes, entered, left, changed, swapped] = [[], [], [], [], []];
     if (!isDrawing) return;
     for (const node of root.querySelectorAll(MOVERS)) if (!isGone(node)) was.set(node, { rect: node.getBoundingClientRect(), isPicked: node.matches('.picked') });
+    for (const node of root.querySelectorAll(PAGES)) if (!isGone(node)) pages.set(node, node.getBoundingClientRect());
     for (const view of root.querySelectorAll('.view:not([hidden])')) views.add(view);
   }
 
@@ -105,7 +109,7 @@ function movement(root, redraw) {
     if (!kind) return false;
     causes.push(kind);
     if (calm.matches) return false;
-    const rect = was.get(node)?.rect ?? node.getBoundingClientRect();
+    const rect = was.get(node)?.rect ?? pages.get(node) ?? node.getBoundingClientRect();
     if (rect.height === 0 || rect.bottom < 0 || rect.top > innerHeight) return false;
     const shown = shownOf(node);
     freeze(node, name, parent, rect, kind === 'chat');

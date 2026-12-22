@@ -2185,13 +2185,14 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
 
 const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 const CALM = ['--force-prefers-reduced-motion'];
-/** A panel with something of each kind that moves. The first session has a long chat. */
+/** A panel with something of each kind that moves. The first session has a long chat, and the last one is in a group that starts folded. */
 const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', ...changes } = {}) => {
   const figures = graph({ warmUntil: Date.now() + 42 * 60_000 });
   const busy = word === 'working' ? { state: 'working', now: { label, since: Date.now() } } : {};
   const cards = [
     card('crane-hours', { word, graph: figures, member: member('crane-hours', { wrote: `w${messages}`, stage, ...busy }) }),
     ...['tide-tables', ...more].map(name => card(name, { graph: figures, member: member(name, { wrote: 'w1' }) })),
+    card('harbour-map', { word: 'done' }),
   ];
   const said = Array.from({ length: messages }, (_, i) => ({ n: i + 1, at: AT, text: `Message ${i + 1}. ${'Tide and quay. '.repeat(20)}` }));
   return { ...snapshotOf({ cards, todos: ['t1', 't2'].map(id => ({ id, text: `Approve ${id}`, session: 'berth-planner', isDone: false })), ...changes }), messages: said, isCut: false };
@@ -2219,7 +2220,7 @@ const EVERY_CHANGE = async (first, second, third) => {
   const count = selector => [...document.querySelectorAll(selector)].filter(node => !node.closest('[data-ghost]')).length;
   const CHAT_CLOSE = '#chat-close, #chat-back';
   await rest();
-  await give(second, () => count('.card') === second.cards.length);
+  await give(second, () => count('.card') === second.cards.length - 1);
   await rest();
   for (const selector of ['.name', '.name', '.group h3 button', '.group h3 button', '.todo .box', '.name', '[id^=chat-open-]']) {
     click(selector);
@@ -2231,7 +2232,7 @@ const EVERY_CHANGE = async (first, second, third) => {
   await rest();
   click(CHAT_CLOSE);
   await rest();
-  await give(first, () => count('.card') === first.cards.length);
+  await give(first, () => count('.card') === first.cards.length - 1);
   await rest();
   const after = ghosts();
   for (let i = 0; i < 9; i++) {
@@ -2280,7 +2281,7 @@ test('GRIM-586 C133: in Chrome a redraw with no change starts no motion', NEEDS_
       await frame();
     }
     const quiet = started;
-    await give(next, () => document.querySelectorAll('.card').length === next.cards.length);
+    await give(next, () => document.querySelectorAll('.card').length === next.cards.length - 1);
     return { quiet, arrives: started > 0 };
   }, same, movable({ word: 'working', more: ['quay-lights'] })));
   assert.deepEqual(started, { quiet: 0, arrives: true });
@@ -2289,7 +2290,7 @@ test('GRIM-586 C133: in Chrome a redraw with no change starts no motion', NEEDS_
 test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing is wider than the page, and the chat stands at its newest message', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 890, 1440];
-  const measured = await measure(t, movable(), widths, '.name', withValues(async next => {
+  const measured = await measure(t, movable(), widths, '.name', withValues(async (...nexts) => {
     let isOver = false;
     let isWatched = true;
     (async () => {
@@ -2304,25 +2305,38 @@ test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing
     };
     const drawn = count => () => [...document.querySelectorAll('.written')].filter(node => !node.closest('[data-ghost]')).length === count;
     const ends = [];
+    let hasHeadMoved = false;
     const names = () => document.querySelectorAll('.name');
     names()[0].click();
     document.querySelector('[id^=chat-open-]').click();
     await until(drawn(12));
     await rest();
     ends.push(isAtEnd());
-    await give(next, drawn(13));
-    await rest();
-    ends.push(isAtEnd());
+    // What the chat scrolls by in mid-motion must not stop it from following, and its line and box stand still.
+    for (const [at, snapshot] of nexts.entries()) {
+      const stands = () => ['.chat-head', '.chat-box'].map(look => Math.round(document.querySelector(look).getBoundingClientRect().top)).join();
+      const before = stands();
+      await give(snapshot, drawn(13 + at));
+      hasHeadMoved ||= stands() !== before;
+      await rest();
+      ends.push(isAtEnd());
+    }
     if (names().length > 1) names()[1].click(); // On a wide page the list still stands beside the chat.
-    await until(drawn(13));
+    await until(drawn(14));
     await rest();
     ends.push(isAtEnd());
+    const seen = () => {
+      const { top, bottom, left } = document.querySelector('.chat-view, main.talking').getBoundingClientRect();
+      return [Math.round(Math.max(top, 0)), Math.round(Math.min(bottom, innerHeight)), Math.round(left)].join();
+    };
+    const before = seen();
     document.querySelector('#chat-close, #chat-back').click();
+    const isSeenWhereItWas = seen() === before;
     await rest();
     isWatched = false;
-    return { isOver, ends };
-  }, movable({ messages: 13 })));
-  assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: [true, true, true] }));
+    return { isOver, ends: ends.join(), hasHeadMoved, isSeenWhereItWas };
+  }, movable({ messages: 13 }), movable({ messages: 14 })));
+  assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: 'true,true,true,true', hasHeadMoved: false, isSeenWhereItWas: true }));
 });
 
 test('GRIM-586 C136: in Chrome the panel\'s edge stays where it is as opened cards make the page scroll, and the bar takes its place from the start', NEEDS_CHROME, async t => {
