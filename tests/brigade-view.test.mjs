@@ -1118,7 +1118,7 @@ test('the stored done list is checked: only text entries of a list count, and no
 
 // --- cache warmth ------------------------------------------------------------
 
-const { MAX_TRANSCRIPT_BYTES, callSeries, liveState, readCalls, warmthFrom, warmthLine } = view;
+const { MAX_TRANSCRIPT_BYTES, callSeries, subagentCalls, liveState, readCalls, warmthFrom, warmthLine } = view;
 const { sessionRow } = roster;
 const HOUR = 60 * MIN;
 
@@ -1470,7 +1470,11 @@ test('a transcript over 4 MiB is not read: a passing summary file feeds the card
   const dirs = Object.fromEntries([CONFIG, `${CONFIG}\\plugins`, `${CONFIG}\\plugins\\data`, `${CONFIG}\\plugins\\data\\grimoire-inline`, `${CONFIG}\\plugins\\data\\grimoire-inline\\brigade`, usage].map(p => [p, { kind: 'dir', text: '' }]));
   const summary = JSON.stringify(view.summaryFrom(view.recordCall(view.newUsageMemory(), { tokens: 5000, fresh: 5000, cache: true, window: 200000 }, NOW - 1000), NOW));
   const files = { ...dirs, [pathOf(0)]: { text: '', size: MAX_TRANSCRIPT_BYTES + 1 }, [pathOf(1)]: { text: file(row()), size: MAX_TRANSCRIPT_BYTES }, [pathOf(2)]: { text: '', size: MAX_TRANSCRIPT_BYTES + 1 }, [`${usage}\\${SID[2]}.json`]: { text: summary } };
+  // A's subagent file does not stand in for its own transcript.
+  const dir = `${pathOf(0).slice(0, -'.jsonl'.length)}\\subagents`;
+  files[`${dir}\\agent-a1.jsonl`] = { text: file(row()) };
   const { io, reads } = fakeFs(files);
+  io.list = async path => (path === dir ? [{ name: 'agent-a1.jsonl', kind: 'file', isLink: false }] : []);
   const rows = [agent('A', 0), agent('B', 1), agent('C', 2)];
   const out = await readCalls(rows, ['A', 'B', 'C'], CONFIG, new Map(), io, view.newFinder(), { plugin: 'grimoire-inline', held: view.newSummaryMemory() });
   assert.deepEqual(out.warmth.map(w => [w.name, w.kind]), [['A', 'too-large'], ['B', 'call'], ['C', 'call']]);
@@ -1897,7 +1901,7 @@ test('the warmth reads ask the projects folder once a poll, find a worktree memb
   const out = await readWarmth(rows, ['A', 'B', 'C'], CONFIG, memory, fs.io, finder);
   assert.deepEqual(out.map(w => [w.name, w.kind, w.at]), [['A', 'call', NOW - MIN], ['B', 'call', NOW - 2 * MIN], ['C', 'not-found', undefined]]);
   assert.equal(fs.stats.filter(p => p === PROJECTS).length, 1);
-  assert.equal(fs.lists.length, 1, 'one listing for both members that missed');
+  assert.equal(fs.lists.filter(p => p === PROJECTS).length, 1, 'one listing for both members that missed');
   // The poll's found paths, by name, for the link reads; none for C.
   assert.deepEqual([...finder.byName].map(([n, f]) => [n, f?.path]), [['A', pathOf(0)], ['B', wtPath('b', 1)], ['C', undefined]]);
   // No record holds a path or a listed name.
@@ -2841,6 +2845,50 @@ test('the context meter: tokens over the window, green under 70%, amber from 70%
   assert.equal(contextMeter(meterOf({ context: [900000, 5000] })).text, '5.0k of 1M');
 });
 
+test('a sidechain row and a subagent\'s calls add to the burn alone, each message id once (GRIM-578 C8)', () => {
+  const main = row({ ms: -2 * MIN, id: 'msg_main' });
+  const side = row({ ms: -MIN, id: 'msg_side', extra: { isSidechain: true } });
+  const own = file(row({ ms: -MIN, id: 'msg_sub', extra: { isSidechain: true } }), row({ ms: -MIN, id: 'msg_side', extra: { isSidechain: true } }));
+  const alone = callSeries(file(main), MTIME, NOW);
+  const all = callSeries(file(main, side), MTIME, NOW, [subagentCalls(own, MTIME)]);
+  const sum = s => s.burn.reduce((a, b) => a + b, 0);
+  assert.equal(sum(all), 3 * sum(alone));
+  assert.deepEqual({ ...all, burn: alone.burn }, alone);
+});
+
+test('a subagent transcript is read for the burn, and again when only it changes (GRIM-578 C8)', async () => {
+  const dir = `${pathOf(0).slice(0, -'.jsonl'.length)}\\subagents`;
+  const sub = `${dir}\\agent-a1.jsonl`;
+  const files = { [pathOf(0)]: { mtimeMs: NOW - MIN, text: file(row({ ms: -2 * MIN, id: 'msg_main' })) }, [sub]: { mtimeMs: NOW - MIN, text: file(row({ ms: -MIN, id: 'msg_one' })) } };
+  const { io, reads } = fakeFs(files);
+  io.list = async path => (path === dir ? [{ name: 'agent-a1.jsonl', kind: 'file', isLink: false }, { name: 'notes.txt', kind: 'file', isLink: false }] : []);
+  const memory = new Map();
+  const sum = async () => (await readCalls([agent('A', 0)], ['A'], CONFIG, memory, io)).meters[0].burn.reduce((a, b) => a + b, 0);
+  const first = await sum();
+  assert.equal(await sum(), first);
+  assert.equal(reads.filter(p => p === sub).length, 1);
+  files[sub] = { mtimeMs: NOW, text: file(row({ ms: -MIN, id: 'msg_one' }), row({ ms: -30000, id: 'msg_two' })) };
+  assert.equal(await sum(), first + (first / 2));
+});
+
+test('a subagent file is read only past its name, link, place, size and age checks, the newest 32 (GRIM-578 C8)', async () => {
+  const dir = `${pathOf(0).slice(0, -'.jsonl'.length)}\\subagents`;
+  const own = (name, more = {}) => [`${dir}\\${name}`, { mtimeMs: NOW - MIN, text: file(row({ ms: -MIN })), ...more }];
+  const good = Array.from({ length: 33 }, (_, i) => own(`agent-g${i}.jsonl`, { mtimeMs: NOW - i * 1000 }));
+  const bad = [
+    own('notes.jsonl'),
+    own('agent-link.jsonl', { isLink: true }),
+    own('agent-away.jsonl', { realPath: 'C:\\elsewhere\\agent-away.jsonl' }),
+    own('agent-big.jsonl', { size: MAX_TRANSCRIPT_BYTES + 1 }),
+    own('agent-old.jsonl', { mtimeMs: NOW - 33 * MIN }),
+  ];
+  const all = [...bad, ...good];
+  const { io, reads } = fakeFs({ [pathOf(0)]: { text: file(row({ ms: -MIN })) }, ...Object.fromEntries(all) });
+  io.list = async path => (path === dir ? all.map(([p]) => ({ name: p.slice(dir.length + 1), kind: 'file', isLink: false })) : []);
+  await readCalls([agent('A', 0)], ['A'], CONFIG, new Map(), io);
+  assert.deepEqual(reads.filter(p => p.startsWith(dir)).sort(), good.slice(0, 32).map(([p]) => p).sort());
+});
+
 test('past the window the meter is a full red bar reading over (owner decision q6 B)', () => {
   assert.deepEqual(contextMeter(meterOf({ context: [1300000] })), { fraction: 1, tone: 'error', cls: 'hot', text: '1.3M · over 1M', alt: 'Context 1.3M, over 1M' });
   assert.deepEqual(contextMeter(meterOf({ window: 200000, context: [200001] })), { fraction: 1, tone: 'error', cls: 'hot', text: '200k · over 200k', alt: 'Context 200k, over 200k' });
@@ -3538,22 +3586,33 @@ const stepUsage = (over = {}) => ({
 });
 
 test('a main-loop step with usage counts: its context, its new tokens, its cache and its window', () => {
-  assert.deepEqual(stepCall({}, { stopReason: 'tool_use', usage: stepUsage() }), { tokens: 151006, fresh: 1306, cache: true, window: 1000000, model: 'opus' });
+  assert.deepEqual(stepCall({}, { stopReason: 'tool_use', usage: stepUsage() }), { tokens: 151006, fresh: 1306, cache: true, window: 1000000, model: 'opus', isSubagent: false });
   // No cache written or read: the flag is off. A Haiku 4 model has the 200k window, a Haiku 5 the 1M.
-  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-4-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 200000, model: 'haiku' });
-  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-5-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 1000000, model: 'haiku' });
+  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-4-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 200000, model: 'haiku', isSubagent: false });
+  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-haiku-5-5' }) }), { tokens: 6, fresh: 306, cache: false, window: 1000000, model: 'haiku', isSubagent: false });
   // Cache read alone, or cache written alone, sets the flag.
   assert.equal(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_creation_input_tokens: 0 }) })?.cache, true);
   assert.equal(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ cache_read_input_tokens: 0 }) })?.cache, true);
   // A model the fixed table has no row for: no window.
-  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-sonnet-4-6' }) }), { tokens: 151006, fresh: 1306, cache: true, window: undefined, model: 'sonnet' });
+  assert.deepEqual(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-sonnet-4-6' }) }), { tokens: 151006, fresh: 1306, cache: true, window: undefined, model: 'sonnet', isSubagent: false });
 });
 
-test('a step outside the main loop, with no usage, or with no context records nothing', () => {
-  assert.equal(stepCall({ agentId: 'a1' }, { stopReason: 'end_turn', usage: stepUsage() }), undefined, 'a subagent or teammate step');
+test('a step with no usage or no context records nothing', () => {
   assert.equal(stepCall({}, { stopReason: null, usage: null }), undefined, 'no response arrived');
   assert.equal(stepCall({}, { stopReason: 'end_turn' }), undefined, 'usage missing altogether');
   assert.equal(stepCall({}, { stopReason: 'end_turn', usage: stepUsage({ input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }) }), undefined, 'zero context');
+});
+
+test('a subagent step adds to the burn and leaves the context, the last call and the cache as they were (GRIM-578 C7)', () => {
+  const main = stepCall({}, { stopReason: 'end_turn', usage: stepUsage() });
+  const sub = stepCall({ agentId: 'a1' }, { stopReason: 'end_turn', usage: stepUsage({ model: 'claude-haiku-4-5', cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }) });
+  assert.equal(sub.isSubagent, true);
+  const before = recordCall(newUsageMemory(), main, NOW - MIN);
+  const after = recordCall(before, sub, NOW);
+  const [was, is] = [summaryFrom(before, NOW), summaryFrom(after, NOW)];
+  assert.equal(is.burn[29], was.burn[29] + 306);
+  assert.deepEqual({ ...is, burn: was.burn }, was);
+  assert.equal(after.calls, before.calls);
 });
 
 test('a count that is not a whole number from 0 to 10,000,000 spoils the step, as it spoils a transcript row', () => {
@@ -4237,8 +4296,8 @@ test('a file-fed card at 1 MiB keeps its transcript for the Remote Control link 
 
 test('for one call series with 1-hour cache writes, the transcript-fed card and the file-fed card draw the same strings', async () => {
   // As transcript rows and as the steps the engine raises for them: an API
-  // error, a <synthetic> row and a sidechain row are in the transcript, and
-  // count from neither source.
+  // error, a <synthetic> row and a sidechain row are in the transcript. The
+  // sidechain row counts for the burn alone, in both; the others count in neither.
   const counted = [[-40 * MIN, {}], [-25 * MIN, { input_tokens: 9 }], [-12 * MIN, { output_tokens: 5 }], [-3 * MIN, { cache_read_input_tokens: 160000 }], [-MIN, { input_tokens: 40 }]];
   const rows = [
     ...counted.slice(0, 3).map(([ms, u]) => row({ ms, usage: u })),

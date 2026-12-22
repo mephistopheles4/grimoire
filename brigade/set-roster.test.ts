@@ -569,10 +569,10 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   const list = ($: unknown, e: any) => {
     // The sessions folder, the plugins' data folder (issue 507: where the
     // other installs' folders are found, listed when a member's summary is
-    // read) and the decision log's and marks' folders (spec 402),
-    // are listed at each poll or tick; the count is the transcript finder's.
+    // read), the decision log's and marks' folders (spec 402) and a
+    // session's subagents folder (GRIM-578) are listed at each poll or tick; the count is the transcript finder's.
     const at = worldPath(String(e.path))
-    const sessions = at.endsWith('\\sessions') || at.endsWith('\\plugins\\data') || /\\brigade\\(?:decisions|marks)$/i.test(at)
+    const sessions = at.endsWith('\\sessions') || at.endsWith('\\plugins\\data') || at.endsWith('\\subagents') || /\\brigade\\(?:decisions|marks)$/i.test(at)
     if (!sessions) w.listings++
     w.log.push(`list ${e.path}`)
     if (w.listDeny !== '' && !sessions) return { deny: w.listDeny }
@@ -3963,7 +3963,7 @@ test('a step with wrong usage values is passed on unchanged, and a turn end with
   expect(usageWrites(w)).toEqual([])
 })
 
-test('a subagent\'s steps and turn end write nothing', async ($, on) => {
+test('a subagent\'s steps add to the summary\'s burn and leave its context (GRIM-578 C7)', async ($, on) => {
   const w = world(on)
   await begin($, w)
   w.stepUsage = STEP_USAGE
@@ -3972,7 +3972,7 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
   await w.clock.settle()
   expect(w.text(USAGE)).toBeUndefined()
   // A main-loop step writes at once; a second inside 15 s is held by the
-  // throttle. A subagent's turn end then must not write it.
+  // throttle. A subagent's turn end then writes nothing sooner.
   await raiseStep($)
   await w.clock.settle()
   w.stepUsage = { ...STEP_USAGE, input_tokens: 94 }
@@ -3985,7 +3985,34 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
   await turnEnd($)
   await w.clock.settle()
   expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
+  // The burn holds both main-loop steps and both subagent steps: twice 1,306 and twice 1,394.
+  const sum = () => (JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)
+  expect(sum()).toBe(5400)
 })
+
+for (const what of ['step', 'turn end'] as const) {
+  test(`with only a subagent at work, its ${what} writes the burn once a write is due (GRIM-578 C7)`, async ($, on) => {
+    // The engine clock answers only when the test says, with a time a minute ahead: the writer's clock
+    // then reads past the throttle from the last write, as when 15 s have passed.
+    const held: (() => void)[] = []
+    const w = world(((event: string, ...rest: any[]) =>
+      (on as any)(event, ...(event === 'clock.now' ? [() => new Promise(done => held.push(() => done({ value: Date.now() + 60000 })))] : rest))) as On)
+    await begin($, w)
+    w.stepUsage = STEP_USAGE
+    const sum = () => (JSON.parse(w.text(USAGE) ?? '{}').burn as number[]).reduce((a, b) => a + b, 0)
+    await raiseStep($)
+    await w.clock.settle()
+    expect(sum()).toBe(1306)
+    if (what === 'turn end') await raiseStep($, { agentId: 'agent-1' })
+    held.forEach(answer => answer())
+    await w.clock.settle()
+    if (what === 'step') await raiseStep($, { agentId: 'agent-1' })
+    else await turnEnd($, { agentId: 'agent-1' })
+    await w.clock.settle()
+    expect(usageWrites(w).length).toBe(2)
+    expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006])
+  })
+}
 
 test('no step and no turn end waits on an engine call: with the clock, the session id, its usage and the file system never answering, each still returns', async ($, on) => {
   let isSilent = false

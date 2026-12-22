@@ -251,7 +251,9 @@ export function registerWriter(on: On, afterTurn?: (e: { agentId?: string }) => 
         const call = stepCall(e, r)
         if (call !== undefined) {
           memory = recordCall(memory, call, now())
-          ask($, false)
+          // With no main-loop call yet there is no summary to write, and asking
+          // would start the throttle's wait for the first one.
+          if (memory.calls > 0) ask($, false)
         }
       }
     } catch {
@@ -263,13 +265,15 @@ export function registerWriter(on: On, afterTurn?: (e: { agentId?: string }) => 
   })
 
   // Every main-loop turn end writes, aborted turns included, once a call was
-  // counted since the module loaded. A subagent's turn end writes nothing.
+  // counted since the module loaded. A subagent's turn end asks for a
+  // throttled write of its burn, and leaves the plan.
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     try {
-      if (!stopped && e.agentId === undefined && memory.calls > 0) {
-        ask($, true)
-        void writePlan($)
+      if (!stopped && memory.calls > 0) {
+        const isMain = e.agentId === undefined
+        ask($, isMain)
+        if (isMain) void writePlan($)
       }
     } catch {
       // The turn ends unchanged.
