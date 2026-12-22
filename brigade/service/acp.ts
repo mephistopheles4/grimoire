@@ -1203,6 +1203,8 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   /** Own-session tool calls and their start times, updated only after capture (GRIM-585). */
   const ownFields = new Map<unknown, Message>()
   const ownCalls = new Map<unknown, { label: string; startedAt: number }>()
+  /** Own-session call ids finished in this turn, so late updates without a final status never reopen them. */
+  const finishedOwn = new Set<unknown>()
   let phase: 'Thinking' | 'Writing' | undefined
   let phaseSince = 0
   const emitPhase = (next: 'Thinking' | 'Writing'): void => {
@@ -1270,6 +1272,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     clearNow() {
       ownFields.clear()
       ownCalls.clear()
+      finishedOwn.clear()
       phase = undefined
       phaseSince = 0
       events.now?.(undefined)
@@ -1323,6 +1326,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     if (isOwn) {
       if (kind === 'tool_call' || kind === 'tool_call_update') {
         if (fields.status === 'completed' || fields.status === 'failed') {
+          finishedOwn.add(id)
           ownFields.delete(id)
           ownCalls.delete(id)
           if (ownCalls.size > 0) events.now?.(formatNow(ownCalls.values()))
@@ -1331,7 +1335,10 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
             phaseSince = Date.now()
             events.now?.({ label: phase, since: phaseSince })
           }
+        } else if (kind === 'tool_call_update' && finishedOwn.has(id)) {
+          // Ignore late post-completion updates (e.g. PostToolUse without status) so the call stays closed.
         } else {
+          if (kind === 'tool_call') finishedOwn.delete(id)
           const merged = { ...ownFields.get(id), ...fields }
           ownFields.set(id, merged)
           const existing = ownCalls.get(id)

@@ -1295,6 +1295,33 @@ test('C121: a permission the member waits on stands between the conversation and
   assert.deepEqual([opened.isOff('Allow once'), opened.isOff('Deny')], [false, false]);
 });
 
+test('GRIM-585 C3, C4 and C6: member chat renders pinned Stage row and live now line, clears when not working, and hides Stage when absent or ended', async () => {
+  const { kept, tools } = writer(wrote('Working on it.'));
+  const opened = await openPage({ cards: [writes('tide-tables', kept, { state: 'working', isLive: true, now: { label: 'Editing code.ts', since: Date.now() - 14000 }, stage: 'Build (Standard) · <script>alert(1)</script>' })] }, { tools });
+  await chatWith(opened, 'tide-tables');
+  const stageRow = opened.root.querySelector('.chat-stage');
+  assert.ok(stageRow, 'pinned stage row is rendered inside chat-head');
+  assert.match(stageRow.textContent, /^StageBuild \(Standard\) · <script>alert\(1\)<\/script>$/);
+  assert.equal(stageRow.querySelectorAll('script').length, 0, 'stage is drawn as plain text');
+  const nowRow = opened.root.querySelector('.chat-now');
+  assert.ok(nowRow, 'live now line is rendered');
+  assert.match(nowRow.textContent, /Editing code\.ts/);
+  assert.match(nowRow.textContent, /\d+s/);
+  assert.equal(nowRow.getAttribute('aria-live'), null, 'no aria-live on live ticks');
+
+  // Idle keeps Stage quietly and hides now.
+  opened.snapshot.cards = [writes('tide-tables', kept, { state: 'idle', isLive: true, stage: 'Build (Standard)' })];
+  await opened.passed(2500);
+  assert.ok(opened.root.querySelector('.chat-stage'));
+  assert.equal(opened.root.querySelector('.chat-now'), null);
+
+  // Ended hides both Stage and now.
+  opened.snapshot.cards = [writes('tide-tables', kept, { state: 'done', isLive: false })];
+  await opened.passed(2500);
+  assert.equal(opened.root.querySelector('.chat-stage'), null);
+  assert.equal(opened.root.querySelector('.chat-now'), null);
+});
+
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
   const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const states = ['open', 'draft', 'merged', 'closed'];

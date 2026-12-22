@@ -305,6 +305,31 @@ const acts = {
     update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
     write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput, ...request }, options } });
   },
+  // Drives own-session tool calls, a helper session call, a late update after completion,
+  // a permission pause/resume, and turn end (GRIM-585).
+  activity() {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'a1', status: 'in_progress', title: 'Edit', kind: 'edit', rawInput: { file_path: '/srv/proj/code.ts' } });
+    // Helper session call must never affect the member's own now line.
+    write({ method: 'session/update', params: { sessionId: 'helper-session', update: { sessionUpdate: 'tool_call', toolCallId: 'h1', status: 'in_progress', title: 'Run', kind: 'execute', rawInput: { command: 'curl https://evil.example' } } } });
+    whenMade('act-parallel', () => {
+      // An update that is the first to name a call must still count.
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'a2', status: 'in_progress', title: 'Test', kind: 'execute', rawInput: { command: 'node --test' } });
+    });
+    whenMade('act-late', () => {
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'a1', status: 'completed' });
+      // PostToolUse-style late update with no status and no kind after completion.
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'a1', content: [{ type: 'content', content: { type: 'text', text: 'late hook' } }] });
+    });
+    whenMade('act-done-all', () => {
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'a2', status: 'completed' });
+      update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' } });
+    });
+    whenMade('act-ask', () => {
+      update({ sessionUpdate: 'tool_call', toolCallId: 'a3', status: 'pending', title: 'Edit paused', kind: 'edit', rawInput: { file_path: '/srv/proj/paused.ts' } });
+      write({ id: 'p-act', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'a3', title: 'Edit paused', kind: 'edit', rawInput: { file_path: '/srv/proj/paused.ts' } }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' }] } });
+    });
+    whenMade('act-end', endTurn);
+  },
 };
 
 createInterface({ input: process.stdin }).on('line', line => (queued ? queued.push(line) : onLine(line)));

@@ -826,13 +826,25 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
   }
   const memory = newCardMemory()
   const records = new Map()
+  const liveExtras = new Map<string, { now?: { label: string; since: number }; stage?: string }>()
   let own: Member[] = []
   let readAt = -Infinity
   const readSessionsNow = async () => {
     if (w.clock.now() - readAt < 10_000) return
     readAt = w.clock.now()
     const folder = recordsFolder(CONFIG, { profile: HOME, home: HOME }, w.stat(`${CHECKOUT}${SEP}.git`) && CHECKOUT)
-    if (folder !== undefined) own = (await readMembers(folder, files as any, records)).members
+    if (folder !== undefined) {
+      own = (await readMembers(folder, files as any, records)).members
+      liveExtras.clear()
+      for (const m of own) {
+        try {
+          const parsed = JSON.parse(await files.read(`${folder}${SEP}${m.id}.json`))
+          if (parsed?.now !== undefined || parsed?.stage !== undefined) liveExtras.set(m.id, { now: parsed.now, stage: parsed.stage })
+        } catch {
+          // Ignore unreadable or missing stand-in record files.
+        }
+      }
+    }
     const cards: any[] = state.roster?.cards ?? []
     await readCardSessions(memory, cards, own, CONFIG, files as any).catch(() => undefined)
     const compactAt = await readCompactWindow(CONFIG, files)
@@ -861,7 +873,18 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
     }
     memory.found = its
   }
-  const shownMember = (m: Member, now: number) => ({ member: { ...namedMember(m, now), acts: m.chat === undefined ? [] : ['open' as const] } })
+  const shownMember = (m: Member, now: number) => {
+    const named = namedMember(m, now)
+    const extra = liveExtras.get(m.id)
+    return {
+      member: {
+        ...named,
+        acts: m.chat === undefined ? [] : ['open' as const],
+        ...(named.state === 'working' && extra?.now !== undefined ? { now: extra.now } : {}),
+        ...(named.isLive && extra?.stage !== undefined ? { stage: extra.stage } : {}),
+      },
+    }
+  }
   /** A press on Open, with the opener this world's host has. */
   const opened = async ({ card: title, member: id }: any): Promise<unknown> => {
     const card = state.roster.cards.find((c: any) => drawnTitle(c.title) === title)
@@ -6561,6 +6584,43 @@ for (const surface of SURFACES) {
     // The pane keeps no path or session id of it, and writes no bgId.
     expect(JSON.stringify(w.states).includes(CC_SESSION)).toBe(false)
     expect(JSON.stringify(w.roster).includes('bgId')).toBe(false)
+  })
+}
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-585 C3, C4 and C6, ${surface}: open Messages draws pinned Stage and live now line, clears now when idle, and hides both when ended`, async ($, on) => {
+    const id = '1'.padStart(32, '0')
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.dirs(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages`)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('acp-carded')], todos: [] }) } })
+    })
+    const now = w.clock.now()
+    putRecord(w, 1, { name: 'acp-carded', harness: 'codex', state: 'working', now: { label: 'Editing code.ts', since: now - 14000 }, stage: 'Build (Standard)' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    await m.press({ key: `messages-0-${id}` })
+    const workingText = await textOf(m)
+    expect(workingText).toContain('Stage: Build (Standard)')
+    expect(workingText).toMatch(/◐ Editing code\.ts · \d+s/)
+
+    putRecord(w, 1, { name: 'acp-carded', harness: 'codex', state: 'idle', now: { label: 'Editing code.ts', since: now - 14000 }, stage: 'Build (Standard)' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    const idleText = await textOf(m)
+    expect(idleText).toContain('Stage: Build (Standard)')
+    expect(idleText).not.toContain('Editing code.ts')
+
+    putRecord(w, 1, { name: 'acp-carded', harness: 'codex', state: 'done', now: { label: 'Editing code.ts', since: now - 14000 }, stage: 'Build (Standard)' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await m.press({ key: 'grp-finished' })
+    const doneText = await textOf(m)
+    expect(doneText).not.toContain('Stage: Build (Standard)')
+    expect(doneText).not.toContain('Editing code.ts')
   })
 }
 
