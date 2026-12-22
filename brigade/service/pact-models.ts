@@ -11,7 +11,9 @@ const MAX_BYTES = 256 * 1024
 const TEMPLATE = /^\S{1,128}$/
 const TRAILING_EFFORT = /[-_]<effort>$/
 const BLOCK_FILE = /^[A-Za-z0-9._-]+$/
-const TIER_CELL = /^([^,]+?),\s*(low|medium|high|xhigh|max)$/i
+const TIER_CELL = /^([^,]+?),\s*(low|medium|high|xhigh|max)(?:\s*\(([^()]*)\))?$/i
+// One app's own effort inside a cell's brackets, named by the pact's harness id (GRIM-590).
+const APP_EFFORT = /^\s*([a-z][a-z0-9-]{0,31})\s*:\s*(low|medium|high|xhigh|max)\s*$/i
 const TIERS_BEGIN = '<!-- pact:begin tiers -->'
 const TIERS_END = '<!-- pact:end tiers -->'
 
@@ -51,8 +53,8 @@ function validTemplate(tmpl: string, efforts: readonly string[]): boolean {
 
 type StageCell =
   | { none: true }
-  | { role: 'planning' | 'executor' | 'light'; effort: string }
-  | { literal: string; effort: string }
+  | { role: 'planning' | 'executor' | 'light'; effort: string; apps: ReadonlyMap<string, string> }
+  | { literal: string; effort: string; apps: ReadonlyMap<string, string> }
 
 type TierRow = { plan: StageCell; build: StageCell }
 
@@ -67,6 +69,19 @@ function isSeparatorRow(cells: readonly string[]): boolean {
   return cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))
 }
 
+function parseAppEfforts(list: string | undefined): Map<string, string> | undefined {
+  const apps = new Map<string, string>()
+  if (list === undefined) return apps
+  for (const entry of list.split(',')) {
+    const m = APP_EFFORT.exec(entry)
+    if (m === null) return undefined
+    const app = m[1]!.toLowerCase()
+    if (apps.has(app)) return undefined
+    apps.set(app, m[2]!.toLowerCase())
+  }
+  return apps
+}
+
 function parseStageCell(raw: string): StageCell | undefined {
   const cell = raw.trim()
   if (/^none$/i.test(cell)) return { none: true }
@@ -74,12 +89,14 @@ function parseStageCell(raw: string): StageCell | undefined {
   if (m === null) return undefined
   const rawModel = m[1]!.trim()
   const effort = m[2]!.toLowerCase()
+  const apps = parseAppEfforts(m[3])
+  if (apps === undefined) return undefined
   const lower = rawModel.toLowerCase()
-  if (lower === 'planning model') return { role: 'planning', effort }
-  if (lower === 'executor model') return { role: 'executor', effort }
-  if (lower === 'light model') return { role: 'light', effort }
+  if (lower === 'planning model') return { role: 'planning', effort, apps }
+  if (lower === 'executor model') return { role: 'executor', effort, apps }
+  if (lower === 'light model') return { role: 'light', effort, apps }
   if (!MODEL.test(rawModel)) return undefined
-  return { literal: rawModel, effort }
+  return { literal: rawModel, effort, apps }
 }
 
 function parseTierTable(markdown: string): Map<string, TierRow> | undefined {
@@ -338,7 +355,8 @@ export function resolvePactStart(req: PactStartRequest): PactResolution {
     return { kind: 'refused', why: REFUSALS.pactStageNone }
   }
 
-  const expectedEffort = entryEfforts !== undefined ? clampEffort(cell.effort, entryEfforts) : cell.effort
+  const cellEffort = cell.apps.get(pactId) ?? cell.effort
+  const expectedEffort = entryEfforts !== undefined ? clampEffort(cellEffort, entryEfforts) : cellEffort
   let template: string
   if ('literal' in cell) {
     template = cell.literal
