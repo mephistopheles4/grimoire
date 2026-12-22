@@ -65,7 +65,7 @@ export function slim(text: string, kind: 'script' | 'style'): string {
 }
 
 const panelStyle = () => slim(sharedStyle(), 'style')
-const panelScript = (way: string) => slim(way + viewModelScript() + viewShapeScript() + messageMarkdownScript() + read('panel.js'), 'script')
+const panelScript = (way: string) => slim(way + viewModelScript() + viewShapeScript() + messageMarkdownScript() + read('motion.js') + read('panel.js'), 'script')
 
 /** The whole page, with `HOST_MARK` in place of the app. */
 export function assemblePage(style = panelStyle(), script = panelScript(sharedScript()), template = read('template.html')): string {

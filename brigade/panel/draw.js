@@ -1,7 +1,8 @@
 // What the plugin's pages draw with: a small keyed renderer that touches only what changed, and
 // the rule for characters that nobody can see. Everything that reaches a page is drawn as text,
-// through `h` and `fill` alone.
-function drawing() {
+// through `h` and `fill` alone. A page that moves what changes hands in its `motion` (motion.js), which is
+// told of each change to what is drawn already; with none, a change is there at once.
+function drawing(motion) {
   'use strict';
 
   const h = (tag, props, ...kids) => ({ tag, props: props ?? {}, kids: kids.flat(9).filter(kid => kid !== undefined && kid !== null && kid !== false && kid !== '') });
@@ -34,15 +35,19 @@ function drawing() {
 
   function renew(node, was, now) {
     if (was === now) return node;
-    if (typeof now === 'string') node.data = now;
-    else {
+    if (typeof now === 'string') {
+      motion?.text(node);
+      node.data = now;
+    } else {
       dress(node, was.props, now.props);
+      if (was.props['data-state'] !== now.props['data-state']) motion?.state(node);
       fill(node, now.kids);
     }
     return node;
   }
 
   function fill(parent, kids) {
+    const isNew = !drawn.has(parent);
     const old = new Map((drawn.get(parent) ?? []).map(one => [one.name, one]));
     const counts = new Map();
     const now = kids.map(kid => {
@@ -52,12 +57,16 @@ function drawing() {
       const name = key === undefined ? `${tag}${counts.get(tag)}` : `${tag} ${key}`;
       const known = old.get(name);
       old.delete(name);
-      return { name, kid, node: known ? renew(known.node, known.kid, kid) : make(kid) };
+      const node = known ? renew(known.node, known.kid, kid) : make(kid);
+      if (!known && !isNew) motion?.enter(node, parent, name);
+      return { name, kid, node };
     });
-    for (const { node } of old.values()) node.remove();
-    let at = parent.firstChild;
+    for (const { name, node } of old.values()) if (!motion?.leave(node, parent, name)) node.remove();
+    // What has left and is still seen stands among the children, and is passed over.
+    const next = node => (motion ? motion.next(node) : node);
+    let at = next(parent.firstChild);
     for (const { node } of now) {
-      if (node === at) at = at.nextSibling;
+      if (node === at) at = next(at.nextSibling);
       else parent.insertBefore(node, at);
     }
     drawn.set(parent, now);
