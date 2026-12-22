@@ -11,8 +11,8 @@ the owner's to-dos. The skill works with no pane.
 
 Keep the roster only by calling the Brigade mod's `set_roster` tool, listed
 as `mcp__grimoire__set_roster`, and write no file. Pass the whole roster on
-each call: both lists, `cards` and `todos`, empty if need be. The mod writes
-the file itself.
+each call: both lists, `cards` and `todos`, empty if need be, and `prs` when a
+pull request has no session. The mod writes the file itself.
 
 ```json
 {
@@ -72,6 +72,16 @@ the file itself.
   "open" }`, with its own `repo` when it is in another repository than the
   card's. A card carries `pr` or `prs`, never both. Each pull request on the
   card shows in Pull requests and gets its own notes.
+- The roster's own `prs`, beside `cards` and `todos`, lists the pull requests
+  that no session works on, such as a release or Dependabot one: up to 20,
+  each `{ "repo": "example-org/api", "pr": "1179" }` with both fields and no
+  others. Each is watched and shows in Pull requests, and never as a session.
+  Each call replaces the list, so send it every time. Never add a card for
+  such a pull request: move a card that stands in for one to `prs`, and leave
+  the card out of the same call. Drop an entry that your `view` shows as
+  merged or closed. An entry with no `counts` in `view` after a few minutes is
+  not watched, since it is a fork's or a wrong number: check the number, or
+  drop it.
 - `repo` is the pull request's repository, as `owner/name` with no host, when
   that pull request is in another repository than your own working folder's.
   Leave it out for a pull request in your own repository. The pane asks `gh`

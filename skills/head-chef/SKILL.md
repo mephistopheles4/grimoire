@@ -126,6 +126,14 @@ idle and from a fresh read, so a minute or more after your turn.
   either, bring it to the owner.
 - **Say that checks run or passed** only from a member's report that names its run
   on the current head, or from your own read of that head's checks.
+- **A pull request with no session** (its note says `(no session)`; see
+  `references/roster.md`): for failed checks, a conflict or no CI run, start a
+  member when the fix needs a change to the code, and put the pull request on
+  its card. For a new review, or an approval that is not the repository
+  owner's, start a member to read it, under the ordinary start rules and your
+  autonomy level, put the pull request on its card, and tell the owner in your
+  report; don't read the review's text yourself. Ready to merge, or approved
+  and held: as for a card; the merge rule stands as it is.
 - **Approved and green, but still a draft or blocked:** find what holds it. A
   draft whose member has reported its work done: tell the member to mark it
   ready. Blocked: read the pull request's merge state once, and bring the owner
