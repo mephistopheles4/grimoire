@@ -33,6 +33,8 @@ function connectHost() {
   const linked = /^#join=([A-Za-z0-9-]{8,9})$/.exec(location.hash)?.[1];
   const once = /^#once=([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  // A second link tapped in the same tab changes only this part, which loads nothing by itself.
+  addEventListener('hashchange', () => /^#(join|once)=/.test(location.hash) && location.reload());
   // --- the page's calls: two at a time, the long call and one other, as the computer takes two connections from one phone ---
 
   let running = 0;
@@ -161,7 +163,15 @@ function connectHost() {
     });
   }
 
-  const opened = key === undefined ? join() : Promise.resolve();
+  const opened = key === undefined ? join() : linked === undefined && once === undefined ? Promise.resolve() : rejoin();
+
+  /** A link opened on a phone that still holds a key: where the computer forgot that key, Join shows with this link. */
+  async function rejoin() {
+    const { status } = await post('/call', { tool: 'voice_view', inputs: {} }).catch(() => ({}));
+    if (status !== 401) return;
+    forget();
+    return join();
+  }
 
   // --- The phone's mic and speaker (S8) ---
 

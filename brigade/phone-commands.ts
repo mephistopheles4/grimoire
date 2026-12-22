@@ -103,6 +103,7 @@ export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
   here: 'Type this one at the computer. Nothing was changed.',
   away: 'Be on your home network or its VPN before you open this.\nIf this phone has joined before and you see a certificate warning, stop: you may not be at your computer\'s page.',
+  awayOneNetwork: 'Be on your home network or its VPN before you open this.\nA certificate warning is expected after each on: before you accept it, compare its SHA-256 with the one /incantation phones gives.',
   mic: "This computer's mic is on: people near it are heard on the phones.",
   noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
@@ -179,8 +180,8 @@ async function isMicOpen($: EngineInterface): Promise<boolean> {
 }
 
 /** What a reply over Remote Control says beside the address: the reader is away from this computer. */
-async function awaySays($: EngineInterface): Promise<string> {
-  return `\n\n${PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
+async function awaySays($: EngineInterface, { oneNetwork }: PhoneStatus): Promise<string> {
+  return `\n\n${oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
 }
 
 /** Answers one command, as the owner reads it. `isRemote` is one typed over Remote Control. */
@@ -197,13 +198,13 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Sig
     if (asked.act === 'off') return offSays(given)
     // Where no system marks a network Private, the reply is the only warning a typed command gives.
     const warning = asked.act === 'on' && given.isOn && given.link && given.oneNetwork ? ` ${PHONE_COMMAND_SAYS.oneNetwork}` : ''
-    const away = isRemote && asked.act === 'on' && given.isOn && given.link ? await awaySays($) : ''
+    const away = isRemote && asked.act === 'on' && given.isOn && given.link ? await awaySays($, given) : ''
     return `${onSays(given, now)}${warning}${away}`
   }
   if (asked.act === 'link') {
     const given = await proven({ link: {} }, 'link')
     if ('refused' in given) return refusal(given)
-    return `${linkSays(given, now)}${isRemote && given.once ? await awaySays($) : ''}`
+    return `${linkSays(given, now)}${isRemote && given.once ? await awaySays($, given) : ''}`
   }
   if (asked.act === 'erase') {
     const given = await proven({ erase: {} }, 'erase')

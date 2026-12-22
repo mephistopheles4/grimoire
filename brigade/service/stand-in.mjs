@@ -232,7 +232,7 @@ export async function modOf(who, config) {
   };
   const send = async phone => JSON.parse(await who.call('status', { engine: { config, phone } }));
   const mod = async phone => {
-    const act = ['on', 'renew', 'erase'].find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
+    const act = ['on', 'link', 'renew', 'erase'].find(one => phone[one]) ?? (phone.mark?.mine ? 'me' : undefined);
     return send(act ? { ...phone, proof: await proofOf(act, phone.mark?.id) } : phone);
   };
   return Object.assign(mod, { send, proofOf });

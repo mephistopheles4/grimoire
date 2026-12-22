@@ -38,6 +38,7 @@ function world(on: On) {
     isRestarted: false,
     renewals: [] as unknown[],
     mic: undefined as string | undefined, // the word the listener writes, with none no listener runs
+    holder: '', // who holds the mic, as run/mic names it
     clock: undefined as unknown as ReturnType<typeof mock.clock>,
   }
   w.clock = mock.clock(on)
@@ -45,6 +46,7 @@ function world(on: On) {
   on('session.id', () => ({ value: w.sid }) as any)
   on('classic.SessionStart', () => ({}))
   on('fs.read', (_$, e: any) => {
+    if (/[\\/]run[\\/]mic$/.test(e.path)) return { value: w.holder } as any
     if (w.mic !== undefined && /[\\/]run[\\/]levels$/.test(e.path)) return { value: `${w.clock.now()} ${w.mic} ${'0'.repeat(24)}\n` } as any
     return { deny: 'ENOENT: no such file or directory' } as any
   })
@@ -163,6 +165,15 @@ describe('phone access at the PC', () => {
     expect(link).toContain(PHONE_COMMAND_SAYS.mic)
     w.mic = 'muted'
     expect((await typed($, 'phone link', 'bridge')).text).not.toContain(PHONE_COMMAND_SAYS.mic)
+    w.mic = 'listening'
+    for (const holder of ['phone', 'left']) {
+      w.holder = holder
+      expect((await typed($, 'phone link', 'bridge')).text).not.toContain(PHONE_COMMAND_SAYS.mic)
+    }
+    w.holder = ''
+    expect((await typed($, 'phone on', 'bridge')).text).toContain(PHONE_COMMAND_SAYS.mic)
+    w.status = { ...w.status, oneNetwork: true }
+    expect((await typed($, 'phone link', 'bridge')).text).toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
   })
 
   test('GRIM-575 S3.3: a command that needs the mod\'s proof goes with it, signed with the pane\'s key', async ($, on) => {

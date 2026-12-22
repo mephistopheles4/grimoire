@@ -1147,9 +1147,10 @@ for (const app of APPS) {
 // --- the phone's Join (docs/spec/incantation/03-modules.md) ---
 
 /** The phone's page, not joined: `hash` is what its address holds after '#'. */
-async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
+async function openOnPhone(hash, view = { state: 'ready' }, answers = {}, forgotten = undefined) {
   const sent = [];
-  const kept = new Map();
+  // `forgotten` is a key the phone still holds and the computer no longer takes.
+  const kept = new Map(forgotten ? [['key', forgotten]] : []);
   const address = { hash, pathname: '/', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
   const around = window => Object.assign(window, {
     localStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: name => kept.delete(name) },
@@ -1161,7 +1162,8 @@ async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
     fetch: async (path, { body }) => {
       sent.push({ path, body: JSON.parse(body) });
       const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : answers[JSON.parse(body).tool] ?? { data: view };
-      return { status: 200, ok: true, json: async () => given };
+      const status = forgotten && path === '/call' && kept.get('key') === forgotten ? 401 : 200;
+      return { status, ok: status === 200, json: async () => given };
     },
   });
   const opened = await openDocument({ script: scriptOf(phoneVoicePage(DEPS).html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
@@ -1193,6 +1195,14 @@ test('GRIM-575 S5: a one-time link joins with no code, and leaves the address at
   field('join-phone').value = 'Pixel';
   await submit();
   assert.deepEqual(sent.find(one => one.path === '/join').body, { person: '', phone: 'Pixel', once });
+  // A phone that joined before and was forgotten since still joins with its link.
+  const back = await openOnPhone(`#once=${once}`, { state: 'ready' }, {}, 'o'.repeat(22));
+  await settle();
+  back.field = id => back.page.getElementById(id);
+  const form = back.page.body.all().find(node => node.tag === 'form');
+  for (const act of form.listeners.get('submit')) await act({ preventDefault() {} });
+  await settle();
+  assert.equal(back.sent.find(one => one.path === '/join').body.once, once);
 });
 
 test('a joined phone shows who hosts the session, from its view', async () => {

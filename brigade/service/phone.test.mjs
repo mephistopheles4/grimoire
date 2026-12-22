@@ -2452,6 +2452,7 @@ test('GRIM-575 claim 3: the service takes on, link, me, renew and erase only wit
   assert.deepEqual(await mod.send({ erase: {}, proof }), unproven);
   assert.equal((await mod.send({ on: {}, proof })).isOn, true);
   assert.deepEqual(await mod.send({ on: {}, proof }), unproven);
+  assert.match((await mod.send({ link: {}, proof: await mod.proofOf('link') })).once, /^[A-Za-z0-9_-]{22}$/);
   await joined(port);
   const [{ id: joinedId }] = (await mod({ status: {} })).phones;
   assert.deepEqual(await mod.send({ mark: { id: joinedId, mine: true } }), unproven);
@@ -2506,22 +2507,26 @@ test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'
 });
 
 test('GRIM-575 claim 6: a one-time link joins one guest once, and a used, replaced, old or ended one counts as a wrong code', async () => {
-  const { access, port, held } = await serve({ limits: { wrongCodes: 100 } });
-  const join = async once => (await ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', once }) })).json;
+  const { access, port, held } = await serve({ limits: { wrongCodes: 2 } });
+  const join = async proof => (await ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', ...proof }) })).json;
   const link = async () => (await access.link()).once;
   const spent = await link();
   assert.match(spent, /^[A-Za-z0-9_-]{22}$/);
-  assert.equal((await join(spent)).isGuest, true);
+  held.now += 10 * 60_000 - 1;
+  assert.equal((await join({ once: spent })).isGuest, true);
   assert.equal(access.status().phones[0].mine, false);
+  const again = await join({ once: spent });
   const replaced = await link();
   const old = await link();
-  held.now += 10 * 60_000 + 1;
-  const late = [await join(spent), await join(replaced), await join(old)];
+  const gone = await join({ once: replaced });
+  assert.deepEqual(await join({ code: CODE }), { refused: PHONE_SAYS.tries }, 'two wrong links are two wrong codes');
+  held.now += 10 * 60_000;
+  const late = [again, gone, await join({ once: old })];
   const ended = await link();
   await access.off();
   assert.equal((await access.link()).once, undefined, 'off: no link is made');
   await access.on();
-  for (const answer of [...late, await join(ended)]) assert.deepEqual(answer, { refused: PHONE_SAYS.link });
+  for (const answer of [...late, await join({ once: ended })]) assert.deepEqual(answer, { refused: PHONE_SAYS.link });
 });
 
 test('GRIM-575 claim 7: an open one-time link ends at disconnect', async () => {
@@ -2533,14 +2538,45 @@ test('GRIM-575 claim 7: an open one-time link ends at disconnect', async () => {
   assert.deepEqual(answer.json, { refused: PHONE_SAYS.link });
 });
 
-test('GRIM-575 claim 8: no file holds the join code or a one-time token', async () => {
-  const { access, port, folder } = await serve();
+test('GRIM-575 claim 8: no file or log holds the join code or a one-time token', async t => {
+  const folder = join(work, `secrets-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-secrets-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      oneNetwork: false,
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work, paneKey: 1 });
+  t.after(async () => {
+    who.socket?.destroy();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  });
+  const mod = await modOf(who, work);
+  await mod({ on: {} });
   await joined(port);
-  const { once } = await access.link();
-  assert.equal('once' in access.status(), false);
-  for (const name of readdirSync(folder, { recursive: true, withFileTypes: true }).filter(one => one.isFile())) {
+  const { once } = await mod({ link: {} });
+  const join_ = () => ask(port, '/join', { body: JSON.stringify({ person: '', phone: 'Pixel', once }) });
+  assert.equal((await join_()).json.isGuest, true);
+  await join_();
+  assert.equal('once' in (await mod({ status: {} })), false);
+  service.close();
+  await service.done;
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(one => one.isFile());
+  assert.ok(files.some(one => one.name === 'service.log'));
+  for (const name of files) {
     const text = readFileSync(join(name.parentPath, name.name), 'latin1');
-    assert.ok(!text.includes(once) && !text.includes(access.joinCode()), name.name);
+    assert.ok(!text.includes(once) && !text.includes(CODE), name.name);
   }
 });
 

@@ -223,16 +223,16 @@ the one line. A phone never mutes the PC mic.
 
 With no listener running, say so in one line.
 
+Other sound going down while you speak: the typed `/incantation dip off` or
+`/incantation dip on`, or the natural ask ("stop turning my music down"), runs
+`node <skill base>/scripts/listen.mjs dip-off` or `dip-on`, with no say-back and no
+listener needed. Show its line; it holds from the next line.
+
 ## The phone's address
 
 In Claude Code, asked for the address to open on a phone, give the room's plain address in chat: from
 the last reply or note that holds it, or from `node <skill base>/scripts/setup.mjs phone-link`, which only
 reads. Never ask for or repeat a join code or a one-time link. With multiplayer off, show the line it prints.
-
-Other sound going down while you speak: the typed `/incantation dip off` or
-`/incantation dip on`, or the natural ask ("stop turning my music down"), runs
-`node <skill base>/scripts/listen.mjs dip-off` or `dip-on`, with no say-back and no
-listener needed. Show its line; it holds from the next line.
 
 ## Stop
 
