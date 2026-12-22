@@ -364,6 +364,8 @@ On Windows, macOS and Linux, Incantation's page opens for a Claude Code chat wit
 
 ### Codex members
 
+The service looks in the current and previous UTC day's folders under Codex's `sessions` directory for up to 256 recently modified rollouts. It reads the first line to match the member and its subagents by session or parent thread. For matches it reads appended lines locally, keeping byte offsets, unfinished lines and token accounting in memory. Only minute totals reach the card. Rollout paths, thread ids and transcript text stay out of snapshots and tool answers.
+
 `start` on `codex` runs the adapter `@agentclientprotocol/codex-acp`, which the owner installs (the README names one version; npm picks the packages it needs at install time, by range and held to no hash of this repository's, and they run with the owner's rights) and names in the service's `settings.json`. What the points above say of an ACP member holds for it too. The owner accepted the limits below on 2026-12-03 (GRIM-108).
 
 - **The trust check.** A main checkout passes only when `config.toml` in Codex's own folder (`CODEX_HOME`, or `.codex` in the home folder) names it, by real path, with `trust_level = "trusted"`. The service looks because the adapter marks every folder as trusted, one the owner marked as untrusted too. A parent, a subfolder, a sibling or a worktree that the file names does not make the folder pass. An entry that Codex wrote for the main checkout by itself counts. The file can also hold keys for MCP servers: the service reads all of it at each start, uses the project entries, and keeps and writes nothing. It reads only the form of an entry that Codex writes, so another form names no folder.

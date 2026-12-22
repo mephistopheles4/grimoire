@@ -123,6 +123,7 @@ export async function readIncremental<TState>(
 }
 
 export type BurnReaderOptions<TState> = {
+  discover?: (memberId: string) => Promise<string[]>
   parseLine: ParseLine<TState>
   createState: () => TState
   onEntries: (memberId: string, entries: readonly BurnEntry[]) => void
@@ -148,6 +149,7 @@ type MemberSlot<TState> = {
 }
 
 export function createBurnReader<TState>({
+  discover,
   parseLine,
   createState,
   onEntries,
@@ -175,7 +177,15 @@ export function createBurnReader<TState>({
   }
 
   async function runOnce(memberId: string, slot: MemberSlot<TState>): Promise<void> {
-    const paths = [...slot.files.keys()]
+    const paths = discover ? await discover(memberId) : [...slot.files.keys()]
+    if (slots.get(memberId) !== slot) return
+    if (discover) {
+      if (slot.files.size + paths.length > maxFiles) {
+        const active = new Set(paths)
+        for (const path of slot.files.keys()) if (!active.has(path)) slot.files.delete(path)
+      }
+      for (const path of paths) register(memberId, path)
+    }
     const collected: BurnEntry[] = []
     for (const filePath of paths) {
       const cursor = slot.files.get(filePath)
@@ -201,8 +211,8 @@ export function createBurnReader<TState>({
   }
 
   function poke(memberId: string, options?: { force?: boolean }): void {
-    const slot = slots.get(memberId)
-    if (!slot || slot.files.size === 0) return
+    const slot = discover ? slotOf(memberId) : slots.get(memberId)
+    if (!slot || (!discover && slot.files.size === 0)) return
     if (slot.inFlight) {
       if (options?.force) slot.pending = true
       return
