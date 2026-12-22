@@ -10,9 +10,9 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
+import { acpAdapter, acpHarnesses, antigravity, envFor, gitFolders } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mjs';
@@ -2058,7 +2058,12 @@ test("GRIM-579: Antigravity and Codex members' agents get their worktree's own g
   harnesses.set('antigravity', antigravity(home, command, 0));
   await serve(harnesses);
   const lead = await connect(at, { folder });
-  const given = method => got(method).at(-1).params.additionalDirectories?.map(path => resolve(path));
+  const given = method => {
+    const dirs = got(method).at(-1).params.additionalDirectories;
+    if (dirs === undefined) return undefined;
+    for (const dir of dirs) assert.ok(isAbsolute(dir), `expected absolute path, got ${dir}`);
+    return dirs.map(path => resolve(path));
+  };
   const writesOf = name => {
     const { worktree } = recordOf(name);
     const [gitDir, common] = git(worktree, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').trim().split('\n').map(path => resolve(path));
@@ -2085,15 +2090,55 @@ test("GRIM-579: Antigravity and Codex members' agents get their worktree's own g
   await lead.call('stop', { member: 'agy' });
 
   // An agent that does not offer them gets none, and so does a harness that is neither Antigravity nor Codex.
-  plan({ modes: CODEX_MODES });
+  plan({ modes: CODEX_MODES, capabilities: RESUMES });
   assert.match(await run(lead, { harness: 'codex', name: 'plain' }), /^Started plain/);
   await becomes('idle', 'plain');
   assert.equal(given('session/new'), undefined);
   await lead.call('stop', { member: 'plain' });
-  plan({ capabilities: { sessionCapabilities: { additionalDirectories: {} } } });
+  assert.match(await resumeOf(lead, 'plain'), /^Resumed plain:/);
+  assert.equal(given('session/resume'), undefined);
+  await lead.call('stop', { member: 'plain' });
+  plan({ capabilities: { ...RESUMES, sessionCapabilities: { resume: {}, additionalDirectories: {} } } });
   assert.match(await run(lead, { harness: 'fake', name: 'other' }), /^Started other/);
   await becomes('idle', 'other');
   assert.equal(given('session/new'), undefined);
+  await lead.call('stop', { member: 'other' });
+  assert.match(await resumeOf(lead, 'other'), /^Resumed other:/);
+  assert.equal(given('session/resume'), undefined);
+});
+
+test('GRIM-579: gitFolders returns [] for non-linked or unreadable checkouts and filters missing or non-directory entries', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'grim579-gitfolders-'));
+  try {
+    // No .git at all
+    const empty = join(dir, 'empty');
+    mkdirSync(empty);
+    assert.deepEqual(gitFolders(empty), []);
+
+    // Non-linked checkout (.git is a directory, not a gitdir pointer file)
+    const regular = join(dir, 'regular');
+    mkdirSync(join(regular, '.git'), { recursive: true });
+    assert.deepEqual(gitFolders(regular), []);
+
+    // Linked worktree with objects and refs directories, but logs is a file (must be filtered out)
+    const linked = join(dir, 'linked');
+    const common = join(dir, 'common');
+    const own = join(common, 'worktrees', 'linked');
+    mkdirSync(linked, { recursive: true });
+    mkdirSync(join(own), { recursive: true });
+    mkdirSync(join(common, 'objects'), { recursive: true });
+    mkdirSync(join(common, 'refs'), { recursive: true });
+    writeFileSync(join(common, 'logs'), 'not a directory\n');
+    writeFileSync(join(own, 'commondir'), '../..\n');
+    writeFileSync(join(linked, '.git'), `gitdir: ${own}\n`);
+    assert.deepEqual(gitFolders(linked), [own, join(common, 'objects'), join(common, 'refs')]);
+
+    // Missing commondir returns []
+    rmSync(join(own, 'commondir'));
+    assert.deepEqual(gitFolders(linked), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {
