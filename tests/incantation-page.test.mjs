@@ -2586,8 +2586,8 @@ test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while i
   await page.drop();
   await page.passed(5000);
   page.server.hangs = [];
-  await page.backOnline();
-  await page.passed(20_000);
+  // With no `online` and no return to the front: the try that found the page busy is still due.
+  await page.passed(45_000);
   assert.ok(page.sockets.length > sockets, 'it tried again');
   assert.equal(page.mic.stopped, 0);
   assert.doesNotMatch(page.bar().textContent, /Reconnecting/);
