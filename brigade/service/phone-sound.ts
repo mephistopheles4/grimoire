@@ -11,10 +11,12 @@
 //
 // Each message is a type byte, a 4-byte length (big-endian) and its bytes, as skills/incantation/scripts/phone.mjs reads them.
 
+import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
+import { readMic } from './mic.ts'
 
 /** What the listener sends down: a line to play, one to stop, a line's level (GRIM-429 S6.1), or a speaker's voice frame under its pipe number (0 the PC's mic). `m` (muted) and `d` (dropped) go to their own callbacks. */
 export type Down = { wav: Buffer; line: number } | { stop: number } | { level: number; db: number; ms: number } | { voice: Buffer; speaker: number }
@@ -40,6 +42,8 @@ export type PhoneSound = {
   leave(id: string): void
   /** Whether `id`'s mic is heard now: a phone's that is open, or the page while it is the PC's mic. */
   holds(id: string): boolean
+  /** A value of this voice's own, new with each start of voice, or '' while voice is off: from the listener's token, which it cannot be turned back into. */
+  voiceMark(key: Buffer): string
   /** Every source heard now: each phone whose mic is open, then the page while it is the PC's mic. */
   holders(): string[]
   /** The phone `id` has an open socket, `/socket` or `/listen`, or no longer has one: while it has, it is sent every line and voice (S8.7.1), so the pipe is joined for it. */
@@ -369,6 +373,10 @@ export function openPhoneSound({ home, at: given, down, ended, muted = () => {},
       }
     },
     holds: id => phones.has(id) || page === id,
+    voiceMark(key) {
+      const at = readMic(home) ? locate() : undefined
+      return at ? createHmac('sha256', key).update(at.token).digest('hex').slice(0, 16) : ''
+    },
     holders,
     hear(id, isHearing) {
       if (!isHearing) return void hearing.delete(id)
@@ -433,6 +441,7 @@ export function openSharedSound({ home, at, connectMs }: { home: string; at?: ()
         // The page and the phones are heard at once (S8.3): each view sees its own.
         holds: id => mine(id) && sound.holds(id),
         holders: () => sound.holders().filter(mine),
+        voiceMark: key => sound.voiceMark(key),
         hear: (id, isHearing) => void (isMine(id) && sound.hear(id, isHearing)),
         // The mute at the PC is only ever about the page (S8.2's `m`).
         isMutedAtPc: () => sound.isMutedAtPc() && mine(sound.holders().at(-1)),

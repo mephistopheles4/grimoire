@@ -50,7 +50,7 @@ import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser } from '../voice/browser.ts'
 import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
-import { openPhoneAccess } from './phone.ts'
+import { openDropLog, openPhoneAccess } from './phone.ts'
 import { openSharedSound } from './phone-sound.ts'
 import type { SharedSound } from './phone-sound.ts'
 import type { PhoneAccess, PhoneOptions } from './phone.ts'
@@ -194,6 +194,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let paneKeys: PaneKeys
   let voice: VoiceBrowser
   let phone: PhoneAccess
+  let drops: ReturnType<typeof openDropLog>
   const oneNetwork = phoneOptions?.oneNetwork ?? process.platform !== 'win32'
   /** Whether this service wrote the run/network that is there now. */
   let hasPhoneFile = false
@@ -399,6 +400,7 @@ export async function startService({ place, version, settings, harnesses = new M
     web.close()
     voice.close()
     phone.close()
+    drops.close()
     sound.close()
     try {
       if (!oneNetwork || hasPhoneFile) writePhoneFile(home ?? homedir(), undefined)
@@ -497,7 +499,10 @@ export async function startService({ place, version, settings, harnesses = new M
   })
   // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one network only:
   // a Private one on Windows, and elsewhere the one it was turned on for (docs/adr/0086).
+  // What dropped a phone, by reason and count alone.
+  drops = openDropLog(what => openFiles(place.folder).noted({ what }))
   phone = openPhoneAccess({
+    counted: drops.count,
     ws: deps.ws,
     folder: place.folder,
     port: settings.phonePort,
