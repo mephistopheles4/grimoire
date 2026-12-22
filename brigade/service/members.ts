@@ -19,6 +19,7 @@ import type { Card } from '../types'
 import { burnEnd, shiftBurn } from '../view.ts'
 import { createAntigravityState, createBurnReader, parseAntigravityLine } from './burn-reader.ts'
 import type { BurnEntry } from './burn-reader.ts'
+import { codexDiscovery, createCodexState, parseCodexLine } from './codex-burn.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
@@ -644,10 +645,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const now = Date.now()
     const stamp = at ?? now
     if (!Number.isFinite(stamp) || stamp > now + BURN_SLACK_MS) return
-    const previous = member.figures?.burn
-    const end = Math.max(previous?.at ?? burnEnd(now), burnEnd(now))
+    const end = Math.max(member.figures?.burn?.at ?? burnEnd(now), burnEnd(now))
     const targetRaw = burnEnd(stamp)
     if (targetRaw <= end - BURN_SPAN_MS) return
+    if (source === 'rollout' && current === 'turn') resetBurn(member, source)
+    const previous = member.figures?.burn
     const target = Math.min(targetRaw, end)
     const columns = shiftBurn(previous?.columns ?? [], previous?.at ?? end, end)
     const index = Math.min(29, Math.max(0, 29 - Math.round((end - target) / 60_000)))
@@ -673,6 +675,20 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     onEntries: applyHookBurn,
     onError: (what, problem, memberId) => files.error(what, problem, memberId),
   })
+  const discover = codexDiscovery(home, BURN_SPAN_MS + BURN_SLACK_MS)
+  const rollouts = createBurnReader({
+    discover: async id => {
+      const session = members.get(id)?.record.session
+      return session ? discover(session, Date.now()) : []
+    },
+    parseLine: parseCodexLine,
+    createState: createCodexState,
+    onEntries: (id, entries) => {
+      const member = members.get(id)
+      if (member) for (const entry of entries) addBurn(member, entry.tokens, entry.at, 'rollout')
+    },
+  })
+  const readerFor = (member: Member) => member.record.harness === 'codex' ? rollouts : burnReader
   let passes: Pass[] = []
   let rejoins: Rejoin[] = []
   let prunedAt = 0
@@ -706,6 +722,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       for (const id of files.prune()) {
         members.delete(id)
         burnReader.drop(id)
+        rollouts.drop(id)
       }
       leadIds.prune()
     } catch (problem) {
@@ -994,7 +1011,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     for (const adapter of new Set(harnesses.values())) adapter.close?.()
     clearInterval(beats)
     clearInterval(looks)
-    for (const id of members.keys()) burnReader.drop(id)
+    for (const id of members.keys()) {
+      burnReader.drop(id)
+      rollouts.drop(id)
+    }
     const held = [...members.values()].filter(m => m.starting && (isLive(m.record) || m.running))
     await Promise.all(held.map(m => end(m)))
     if (restarting) handOver(ending, restarting.readsHandOver, heldOf)
@@ -1321,11 +1341,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     },
     burned: (tokens, at, source) => addBurn(member, tokens, at, source),
     resetBurnFor: source => resetBurn(member, source),
-    refreshBurn: () => burnReader.poke(member.record.id, { force: true }),
+    refreshBurn: () => readerFor(member).poke(member.record.id, { force: true }),
     // A member that waits on an answer goes on by that answer, and not before.
     state: (state, isCompaction) => {
       if (state === 'done') member.running = undefined
-      if (state === 'idle' || state === 'done') burnReader.poke(member.record.id, { force: true })
+      if (state === 'idle' || state === 'done') readerFor(member).poke(member.record.id, { force: true })
       // It may go on from a compaction to a turn of its own.
       if (state === 'working' && !isCompaction) member.paused = false
       if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state, undefined, isCompaction)
@@ -3393,7 +3413,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     figures: id => {
       const member = members.get(id)
       if (!member) return undefined
-      if (isLive(member.record)) burnReader.poke(id)
+      if (isLive(member.record)) readerFor(member).poke(id)
       return member.figures
     },
     registerBurnPath(who, message) {
