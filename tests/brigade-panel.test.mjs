@@ -6,8 +6,10 @@
 // real Chrome, because a stand-in cannot show what the page's policy stops.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -16,6 +18,7 @@ import { assemblePage, browserPanelPage, panelPage } from '../brigade/panel/asse
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
+import { comes, untilEnded } from '../brigade/service/wait.mjs';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
@@ -1996,26 +1999,51 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
   assert.deepEqual(run(page.replace(/<meta http-equiv[^>]*>/, '')), ['made', 'ran'], 'the control: the policy is what stops them');
 });
 
+/** What a probe in the page can call: it waits for what it looks for, never for a time. */
+const KIT = `
+  const frame = () => new Promise(requestAnimationFrame);
+  const until = async (isSo, of = isSo) => {
+    for (let i = 0; !isSo(); i++) {
+      if (i > 1000) throw new Error('It never came: ' + of);
+      await frame();
+    }
+  };
+  /** What moves, but for a working session's pulse line. */
+  const moving = () => document.getAnimations().filter(one => one.animationName !== 'trace');
+  /** Until nothing moves, and the page has drawn once more after it. */
+  const rest = async () => { await frame(); await until(() => moving().length === 0, { toString: () => moving().map(one => [one.playState, one.currentTime, one.effect.target.outerHTML.slice(0, 90), JSON.stringify(one.effect.getKeyframes())]).join(' | ') }); await frame(); };
+  /** The service's answer from now on, once the page has drawn it. */
+  const give = async (snapshot, isDrawn) => { parent.postMessage({ given: snapshot }, '*'); document.dispatchEvent(new Event('visibilitychange')); await until(isDrawn); };
+  const ghosts = () => document.querySelectorAll('[data-ghost], .skin, [data-skinned]').length;
+`;
+
 /**
  * The page in a real Chrome, in a frame of each width, with the outer document as its app: it answers
  * every look with `snapshot`. `probe` is a function's text, run in the page once `ready` is drawn, and its answers, or what they resolve to, come back by width.
+ * It can call what `KIT` has. `flags` are more of Chrome's own. Chrome runs on the real clock, as its virtual one passes with no frame
+ * drawn, and is ended once each width has answered.
  */
-function measure(t, snapshot, widths, ready, probe) {
+async function measure(t, snapshot, widths, ready, probe, flags = []) {
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const tail = `
+    ${KIT}
     const look = new MutationObserver(() => {
       if (!document.querySelector(${JSON.stringify(ready)})) return;
       look.disconnect();
-      Promise.resolve((${probe})()).then(measured => window.parent.postMessage({ measured }, '*'));
+      Promise.resolve((${probe})()).catch(({ stack }) => ({ failed: stack })).then(measured => window.parent.postMessage({ measured }, '*'));
     });
     look.observe(document, { subtree: true, childList: true, attributes: true });`;
   writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
-  const outer = (snapshot, widths) => {
+  const outer = (snapshot, widths, way) => {
     const measured = {};
+    const given = widths.map(() => snapshot);
+    // As the service does, it gives the messages from the one asked for on.
+    const answerOf = (snapshot, { from = 0 } = {}) => (snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
     const frames = widths.map(width => {
       const frame = document.createElement('iframe');
-      frame.style.cssText = `width: ${width}px; height: 800px; border: 0`;
+      // One over the other, as Chrome draws no frames for one that is out of sight.
+      frame.style.cssText = `position: absolute; inset: 0 auto auto 0; width: ${width}px; height: 800px; border: 0`;
       frame.src = 'page.html';
       return frame;
     });
@@ -2023,30 +2051,44 @@ function measure(t, snapshot, widths, ready, probe) {
       const at = frames.findIndex(frame => frame.contentWindow === source);
       if (data.measured) {
         measured[widths[at]] = data.measured;
-        document.body.setAttribute('data-measured', JSON.stringify(measured));
+        if (Object.keys(measured).length === widths.length) fetch(way, { method: 'POST', mode: 'no-cors', body: JSON.stringify(measured) });
       }
+      if (data.given) given[at] = data.given;
       if (data.id === undefined || data.method === undefined) return;
-      const result = data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: snapshot };
+      const result = data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
       source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
   };
+  let tell;
+  const told = new Promise(done => (tell = done));
+  const server = createServer(async (asked, answer) => {
+    let body = '';
+    for await (const part of asked) body += part;
+    answer.end();
+    if (body !== '') tell(JSON.parse(body));
+  }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
   const file = join(folder, 'outer.html');
   const inScript = value => JSON.stringify(value).replaceAll('<', '\\u003c');
-  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)});</script></body>`);
-  const { stdout } = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
-  const [, measured] = /data-measured="([^"]*)"/.exec(stdout) ?? [];
-  assert.ok(measured, `the page was drawn and measured: ${stdout.slice(0, 500)}`);
-  return JSON.parse(measured.replaceAll('&quot;', '"'));
+  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)}, 'http://127.0.0.1:${server.address().port}/');</script></body>`);
+  const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--user-data-dir=${join(folder, 'profile')}`, '--window-size=1500,900', ...flags, pathToFileURL(file).href], { stdio: 'ignore' });
+  try {
+    return await comes(told, 'the page was drawn and measured at each width');
+  } finally {
+    browser.kill();
+    await untilEnded(browser.pid);
+  }
 }
 
-test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
   const one = (key, harness, name, percent, isOpen = false) => ({ key, harness, name, isOpen, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
   for (const high of [32, 93]) {
     const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high, true), one('codex', 'codex', 'Codex', 12, true)];
-    const measured = measure(t, snapshotOf({ usage }), widths, '.plan', () => {
+    const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
       const { scrollWidth, clientWidth } = document.scrollingElement;
       const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
       return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
@@ -2055,11 +2097,11 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two
   }
 });
 
-test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 1440];
   const todos = [{ id: 't1', text: 'Approve it', session: 'berth-planner', isDone: false }, { id: 't2', text: `Say which quay stays free ${'for the ferry and the tugs '.repeat(6)}`, session: 'crane-scheduler', isDone: false }];
-  const measured = measure(t, snapshotOf({ todos }), widths, '.todo', () => {
+  const measured = await measure(t, snapshotOf({ todos }), widths, '.todo', () => {
     const off = [];
     for (const size of [13, 18]) {
       document.body.style.fontSize = `${size}px`;
@@ -2081,23 +2123,23 @@ test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
 });
 
-test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc shade over its cache\'s last minutes', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc shade over its cache\'s last minutes', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const cards = [['fresh', 42], ['late', 4.5]].map(([title, minutes]) => card(title, { graph: graph({ warmUntil: Date.now() + minutes * 60_000 }) }));
-  const { 420: [fresh, late] } = measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')).stroke, disc: getComputedStyle(dial.querySelector('.warm')).stroke })));
+  const { 420: [fresh, late] } = await measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')).stroke, disc: getComputedStyle(dial.querySelector('.warm')).stroke })));
   assert.deepEqual([fresh.by, late.by], ['0%', '75%']);
   assert.notEqual(late.sign, fresh.sign);
   assert.notEqual(late.disc, fresh.disc);
 });
 
-test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 900, 1440];
   // Its member has a long name and waits on a permission, which stands last over the box.
   const name = 'review-followups-of-the-brigade-panel-look-568-b';
   const one = card(name, { member: member(name, { wrote: 'w1' }) });
   const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i > 26 && i < 29 ? `[a](https://a.example)\n\n|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
-  const measured = measure(t, snapshot, widths, '.name', async () => {
+  const measured = await measure(t, snapshot, widths, '.name', async () => {
     document.querySelector('.name').click();
     document.querySelector('[id^=chat-open-]').click();
     const drawn = async isSo => {
@@ -2106,7 +2148,7 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const allow = () => [...document.querySelectorAll('.chat .request button')].find(node => node.textContent === 'Allow once');
     await drawn(() => document.querySelectorAll('.written').length === 30 && allow()?.getAttribute('aria-disabled') === null);
     const column = document.querySelector('.chat-view');
-    const scroller = column && getComputedStyle(column).overflowY === 'auto' ? column : document.scrollingElement;
+    const scroller = column ?? document.scrollingElement;
     const scrollTo = top => {
       scroller.scrollTop = top;
       (scroller === column ? column : document).dispatchEvent(new Event('scroll'));
@@ -2125,6 +2167,7 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const isBoxSeen = () => box.getBoundingClientRect().top > 0 && box.getBoundingClientRect().bottom < document.querySelector('footer').getBoundingClientRect().bottom;
     const opened = isLastSeen() && isBoxSeen();
     write('one\ntwo\nthree\nfour');
+    await rest(); // The messages glide up as the box grows (X6).
     const grown = isLastSeen() && isBoxSeen();
     await drawn(() => allow().getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off.
     const up = scroller.scrollTop - 500;
@@ -2136,6 +2179,204 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     return { over, isWideInside, isLinkHeld, opened, grown, staysUp: isUp };
   });
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, isLinkHeld: true, opened: true, grown: true, staysUp: true }])));
+});
+
+// --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---
+
+const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+const CALM = ['--force-prefers-reduced-motion'];
+/** A panel with something of each kind that moves. The first session has a long chat. */
+const movable = ({ word = 'idle', messages = 12, more = [], stage, label = 'Reads the tide tables', ...changes } = {}) => {
+  const figures = graph({ warmUntil: Date.now() + 42 * 60_000 });
+  const busy = word === 'working' ? { state: 'working', now: { label, since: Date.now() } } : {};
+  const cards = [
+    card('crane-hours', { word, graph: figures, member: member('crane-hours', { wrote: `w${messages}`, stage, ...busy }) }),
+    ...['tide-tables', ...more].map(name => card(name, { graph: figures, member: member(name, { wrote: 'w1' }) })),
+  ];
+  const said = Array.from({ length: messages }, (_, i) => ({ n: i + 1, at: AT, text: `Message ${i + 1}. ${'Tide and quay. '.repeat(20)}` }));
+  return { ...snapshotOf({ cards, todos: ['t1', 't2'].map(id => ({ id, text: `Approve ${id}`, session: 'berth-planner', isDone: false })), ...changes }), messages: said, isCut: false };
+};
+/** A probe of what stands outside it. */
+const withValues = (probe, ...values) => `() => (${probe})(${values.map(value => JSON.stringify(value).replaceAll('<', '\\u003c')).join(', ')})`;
+const sameAt = (widths, value) => Object.fromEntries(widths.map(width => [width, value]));
+
+/** Makes every change that moves, each to its end and then fast after each other, and answers what the animations did and what they left behind. */
+const EVERY_CHANGE = async (first, second, third) => {
+  const kinds = new Set();
+  const look = () => {
+    for (const one of moving()) for (const { transform = 'none', clipPath = 'none' } of one.effect.getKeyframes()) kinds.add(transform === 'none' && clipPath === 'none' ? 'fades' : 'travels');
+  };
+  const play = Element.prototype.animate;
+  Element.prototype.animate = function (...given) {
+    const one = play.apply(this, given);
+    look();
+    return one;
+  };
+  const click = selector => {
+    document.querySelector(selector).click();
+    look();
+  };
+  const count = selector => [...document.querySelectorAll(selector)].filter(node => !node.closest('[data-ghost]')).length;
+  const CHAT_CLOSE = '#chat-close, #chat-back';
+  await rest();
+  await give(second, () => count('.card') === second.cards.length);
+  await rest();
+  for (const selector of ['.name', '.name', '.group h3 button', '.group h3 button', '.todo .box', '.name', '[id^=chat-open-]']) {
+    click(selector);
+    await rest();
+  }
+  await until(() => count('.written') === second.messages.length);
+  await give(third, () => count('.written') === third.messages.length);
+  await until(() => document.querySelector('.chat-now-label').textContent.startsWith('Writes'));
+  await rest();
+  click(CHAT_CLOSE);
+  await rest();
+  await give(first, () => count('.card') === first.cards.length);
+  await rest();
+  const after = ghosts();
+  for (let i = 0; i < 9; i++) {
+    click('.name');
+    await frame();
+  }
+  if (!document.querySelector('[id^=chat-open-]')) click('.name');
+  for (let i = 0; i < 4; i++) {
+    click('[id^=chat-open-]');
+    await frame();
+    click(CHAT_CLOSE);
+    await frame();
+  }
+  await rest();
+  return { kinds: [...kinds].sort(), left: [after, ghosts()] };
+};
+const everyChange = () => withValues(EVERY_CHANGE, movable(), movable({ word: 'working', more: ['quay-lights'], stage: 'Build' }), movable({ word: 'working', more: ['quay-lights'], messages: 13, stage: 'Test', label: 'Writes the plan' }));
+
+test('GRIM-586 C133: in Chrome each change moves, and nothing that left is still in the page once its time is over', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [390, 1440];
+  assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange()), sameAt(widths, { kinds: ['fades', 'travels'], left: [0, 0] }));
+});
+
+test('GRIM-586 C134: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [390, 1440];
+  assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange(), CALM), sameAt(widths, { kinds: ['fades'], left: [0, 0] }));
+});
+
+test('GRIM-586 C133: in Chrome a redraw with no change starts no motion', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const same = movable({ word: 'working' });
+  const { 890: started } = await measure(t, same, [890], '.name', withValues(async (same, next) => {
+    document.querySelector('.name').click();
+    await rest();
+    let started = 0;
+    const play = Element.prototype.animate;
+    Element.prototype.animate = function (...given) {
+      started++;
+      return play.apply(this, given);
+    };
+    for (let i = 0; i < 5; i++) {
+      dispatchEvent(new Event('resize'));
+      started += moving().length;
+      await frame();
+    }
+    const quiet = started;
+    await give(next, () => document.querySelectorAll('.card').length === next.cards.length);
+    return { quiet, arrives: started > 0 };
+  }, same, movable({ word: 'working', more: ['quay-lights'] })));
+  assert.deepEqual(started, { quiet: 0, arrives: true });
+});
+
+test('GRIM-586 C135: in Chrome no frame of a chat\'s opening, switch and closing is wider than the page, and the chat stands at its newest message', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [390, 890, 1440];
+  const measured = await measure(t, movable(), widths, '.name', withValues(async next => {
+    let isOver = false;
+    let isWatched = true;
+    (async () => {
+      while (isWatched) {
+        isOver ||= [document.scrollingElement, ...document.querySelectorAll('.chat-view')].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+        await frame();
+      }
+    })();
+    const isAtEnd = () => {
+      const { scrollHeight, clientHeight, scrollTop } = document.querySelector('.chat-view:not([data-ghost])') ?? document.scrollingElement;
+      return scrollHeight > clientHeight && scrollHeight - clientHeight - scrollTop < 2;
+    };
+    const drawn = count => () => [...document.querySelectorAll('.written')].filter(node => !node.closest('[data-ghost]')).length === count;
+    const ends = [];
+    const names = () => document.querySelectorAll('.name');
+    names()[0].click();
+    document.querySelector('[id^=chat-open-]').click();
+    await until(drawn(12));
+    await rest();
+    ends.push(isAtEnd());
+    await give(next, drawn(13));
+    await rest();
+    ends.push(isAtEnd());
+    if (names().length > 1) names()[1].click(); // On a wide page the list still stands beside the chat.
+    await until(drawn(13));
+    await rest();
+    ends.push(isAtEnd());
+    document.querySelector('#chat-close, #chat-back').click();
+    await rest();
+    isWatched = false;
+    return { isOver, ends };
+  }, movable({ messages: 13 })));
+  assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: [true, true, true] }));
+});
+
+test('GRIM-586 C136: in Chrome the panel\'s edge stays where it is as opened cards make the page scroll, and the bar takes its place from the start', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [890, 1440];
+  const measured = await measure(t, movable({ todos: [] }), widths, '.name', async () => {
+    const edge = () => document.getElementById('panel').getBoundingClientRect().right;
+    const isLong = () => document.scrollingElement.scrollHeight > innerHeight;
+    const before = { edge: edge(), isLong: isLong() };
+    for (const name of document.querySelectorAll('.name')) name.click();
+    await rest();
+    return { wasLong: before.isLong, isLong: isLong(), moved: edge() - before.edge, bar: getComputedStyle(document.documentElement).overflowY };
+  });
+  assert.deepEqual(measured, sameAt(widths, { wasLong: false, isLong: true, moved: 0, bar: 'scroll' }));
+});
+
+test('GRIM-586 C137: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [390, 1440];
+  const measured = await measure(t, movable(), widths, '.name', withValues(async next => {
+    const allow = () => [...document.querySelectorAll('.request button')].find(node => node.textContent === 'Allow once');
+    await give(next, () => allow() !== undefined);
+    const isOffAtFirst = allow().getAttribute('aria-disabled') === 'true';
+    await frame();
+    await frame();
+    const isMoving = moving().length > 0;
+    dispatchEvent(new Event('resize'));
+    await until(() => allow().getAttribute('aria-disabled') === null);
+    allow().click();
+    return { isOffAtFirst, isMoving, isAnswered: allow() === undefined };
+  }, movable({ requests: [request('npm test', { member: member('crane-hours').id })] })));
+  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isAnswered: true }));
+});
+
+test('GRIM-586 C138: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const measured = await measure(t, movable({ more: ['quay-lights'] }), [1440], '.name', withValues(async (next, last) => {
+    document.querySelector('.name').click();
+    document.querySelector('[id^=chat-open-]').click();
+    await rest();
+    const box = document.getElementById('chat-box');
+    box.focus();
+    box.value = 'hello there';
+    box.setSelectionRange(4, 4);
+    box.dispatchEvent(new Event('input'));
+    await give(next, () => document.querySelectorAll('.written').length === 13);
+    const typed = [moving().length > 0, document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart];
+    await rest();
+    [...document.querySelectorAll('.name')].at(-1).focus();
+    await give(last, () => document.querySelector('.card[data-ghost]') !== null);
+    const ghost = document.querySelector('.card[data-ghost]');
+    return { typed, focus: document.activeElement.tagName, isOutOfReach: ghost.inert && ghost.getAttribute('aria-hidden') === 'true' && ghost.querySelector('[id]') === null };
+  }, movable({ more: ['quay-lights'], messages: 13 }), movable({ messages: 13 })));
+  assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], focus: 'H3', isOutOfReach: true } });
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
@@ -2468,10 +2709,10 @@ test('C10b: a dismiss from Done and stopped shows Undo under the last group, and
   assert.match(seen(), /berth-planner does its work/);
 });
 
-test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), failedCard('quay-lights')];
-  const { 420: { before, after, focused } } = measure(t, snapshotOf({ cards }), [420], '.quit', () => {
+  const { 420: { before, after, focused } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
     const sign = document.querySelector('.quit');
     sign.scrollIntoView({ block: 'center' });
     const before = scrollY;
