@@ -64,8 +64,8 @@ export type Leads = {
   /** The connection that makes a lead live. With several it is the one that called for it last. */
   callerOf(lead: string): Caller | undefined
   roster(lead: string): Kept<Roster>
-  /** Keeps `{ cards, todos, workspace? }`, as `set_roster` takes it, and answers how many of each. */
-  setRoster(lead: string, input: Args): Promise<Checked<{ cards: number; todos: number }>>
+  /** Keeps `{ cards, todos, prs?, workspace? }`, as `set_roster` takes it, and answers how many of each. */
+  setRoster(lead: string, input: Args): Promise<Checked<{ cards: number; todos: number; prs?: number }>>
   /** The ticks, once the due ones are done. */
   ticks(lead: string): Checked<Ticks>
   /** Ticks a to-do or undoes its tick. With `isTicked`, only when it is not so yet: the same press from two pages counts once. */
@@ -217,7 +217,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   /** A roster's rule that the sent lists break, with its next step. */
   const unkept = ({ error }: { error: string }) => ({ error: `${error}${NEXT_LINE}Call again with the roster changed to keep that rule.` })
 
-  async function setRoster(lead: string, { workspace, ...lists }: Args): Promise<Checked<{ cards: number; todos: number }>> {
+  async function setRoster(lead: string, { workspace, ...lists }: Args): Promise<Checked<{ cards: number; todos: number; prs?: number }>> {
     const sent = checkRoster(JSON.stringify(lists), true, 'tool')
     if ('error' in sent) return unkept(sent)
     if (workspace !== undefined && !isWorkspace(workspace)) return { error: LEAD_REFUSALS.workspace }
@@ -231,14 +231,14 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     }
     const cards = stampSince(before.value, sent.value.cards, Date.now())
     if ('error' in cards) return unkept(cards)
-    const next: Roster = { cards: cards.value, todos: sent.value.todos }
+    const next: Roster = { ...sent.value, cards: cards.value }
     const text = serialize(next)
     if ('error' in text) return unkept(text)
     if (!save(lead, 'roster', next)) return { error: LEAD_REFUSALS.unwritten }
     ticks(lead)
     saveMeta(lead, workspace === undefined ? {} : { workspace })
     if (workspace !== undefined) await pin(lead, workspace)
-    return { value: { cards: next.cards.length, todos: next.todos.length } }
+    return { value: { cards: next.cards.length, todos: next.todos.length, ...(next.prs && { prs: next.prs.length }) } }
   }
 
   // A to-do that has left the roster takes its tick along. With no roster to go by every tick stays.

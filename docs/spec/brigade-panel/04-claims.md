@@ -21,6 +21,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [A press for the lead (GRIM-566)](#a-press-for-the-lead-grim-566)
 - [A plugin reload](#a-plugin-reload)
 - [A member's chat (GRIM-538)](#a-members-chat-grim-538)
+- [Pull requests with no session (GRIM-581)](#pull-requests-with-no-session-grim-581)
 
 <!-- /toc -->
 
@@ -273,3 +274,23 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C123.** The pane's send is signed with the pane's key over a nonce the service's list gave, the member's id and the SHA-256 of the text. The service takes it once, only from the connection that holds the key and only for one of that connection's members; any other is refused and sends nothing. Test: [`brigade/service/pane-keys.test.mjs`](../../../brigade/service/pane-keys.test.mjs), "GRIM-541: a send with no key, another key, another text or member than signed…".
 
 **C124.** A send the service refuses leaves its text in the box, with the refusal in a toast; one it takes empties the box and says what became of it. The text is in no plugin state. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "GRIM-541, desktop: …a refused send keeps the text".
+
+## Pull requests with no session (GRIM-581)
+
+**C133.** Both `set_roster` tools keep a valid `prs` of pull requests with no session. They refuse a missing or unknown field, a bad repository or number, a duplicate and a 21st entry, and the kept roster is unchanged. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C1: set_roster keeps a list of pull requests with no session…" · [`brigade/service/panel.test.mjs`](../../../brigade/service/panel.test.mjs), "581 C1, C2: a service lead's set_roster keeps pull requests with no session…".
+
+**C134.** A call or a saved file with no `prs` works as one did before it, and an empty list is not written. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C2: a call with no prs, or an empty list…".
+
+**C135.** On a roster with no cards, an entry's failed checks, conflict, approval, new review and readiness to merge are each told in a note naming its repository and number, in the mod and in the service. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C3: each event on a pull request with no session…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs), "581 C3: a service lead with no cards gets a note for each event…".
+
+**C136.** After three failed reads of its repository in a row, the note names the repository. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C4: after three failed reads…".
+
+**C137.** An entry draws one row under Pull requests, in the pane and on the panel's page, whose pill opens the pull request, and changes nothing in Sessions. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C5: a pull request with no session draws one row…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "C137 and C138: a pull request with no session is a row…".
+
+**C138.** An entry GitHub reports merged or closed gives no row in the pane or on the page, and no watch read once it is the only one left in its repository. This holds also in the service with no panel open for an entry never seen open. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C6: an entry the snapshot says is merged…" · [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs), "581 C6: with no panel open…" · [`tests/brigade-panel.test.mjs`](../../../tests/brigade-panel.test.mjs), "C137 and C138: a pull request with no session is a row…".
+
+**C139.** An entry that a card on the roster also carries gives one row and one note, under the card's name, and its repository is read once a minute. With that card dismissed the pane draws none. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C7: a pull request a card also carries…" · [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C7: with the card that carries it dismissed…".
+
+**C140.** The lead's `view` lists an entry with its repository, number and state, an empty `cardTitle` and no title, a merged or closed one included. Test: [`brigade/service/wakes.test.mjs`](../../../brigade/service/wakes.test.mjs), "581 C8: the lead's view lists…".
+
+**C141.** A Claude Code lead with entries reports them beside its roster, which a service older than this takes as before. Test: [`brigade/set-roster.test.ts`](../../../brigade/set-roster.test.ts), "581 C9: the mod reports the entries beside a roster…".

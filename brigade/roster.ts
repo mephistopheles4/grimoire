@@ -1,4 +1,4 @@
-import type { Card, CardPr, Pair, PrState, Roster, Status, Todo } from './types'
+import type { LoosePr, Card, CardPr, Pair, PrState, Roster, Status, Todo } from './types'
 
 // What the Brigade pane reads from outside itself, checked before it is drawn
 // or used: the roster, the engine's session files, the transcript
@@ -388,9 +388,51 @@ function todo(i: number, v: unknown): Checked<Todo> {
   return { value: out }
 }
 
-/** The roster's text, checked: `{ cards, todos }` with every field a string
- *  of its length, the status from the fixed set, no title twice and no to-do
- *  id twice. The pane reads a missing list as empty. `strict` requires both
+/** The most pull requests with no session a roster lists (GRIM-581). */
+export const MAX_LOOSE_PRS = 20
+
+/** The JSON schema of the roster's own `prs`, which both roster tools hand the model. */
+export const LOOSE_PRS_SCHEMA = {
+  type: 'array',
+  maxItems: MAX_LOOSE_PRS,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['repo', 'pr'],
+    properties: {
+      repo: { type: 'string', pattern: REPO.source },
+      pr: { type: 'string', pattern: PR_NUMBER.source },
+    },
+  },
+} as const
+
+/** The roster's own list of pull requests with no session, each one once. */
+function loosePrs(v: unknown): Checked<LoosePr[]> {
+  if (!Array.isArray(v)) return { error: 'the roster\'s "prs" is not a list' }
+  if (v.length > MAX_LOOSE_PRS) {
+    return { error: `the roster has over ${MAX_LOOSE_PRS} pull requests with no session: leave out the ones your view shows merged or closed` }
+  }
+  const out: LoosePr[] = []
+  const seen = new Set<string>()
+  for (const [i, item] of v.entries()) {
+    const where = `pull request ${i + 1} with no session`
+    const f = fields(where, item, ['repo', 'pr'])
+    if ('error' in f) return f
+    const { repo, pr } = f.value
+    // Fixed words: the value is never echoed.
+    if (typeof repo !== 'string' || !REPO.test(repo)) return { error: `${where} repo is not a plain owner/name` }
+    if (typeof pr !== 'string' || !PR_NUMBER.test(pr)) return { error: `${where} pr is not 1 to 7 digits` }
+    const at = `${repo.toLowerCase()}#${Number(pr)}`
+    if (seen.has(at)) return { error: `${where} repeats an earlier one` }
+    seen.add(at)
+    out.push({ repo, pr })
+  }
+  return { value: out }
+}
+
+/** The roster's text, checked: `{ cards, todos, prs? }` with every field a string
+ *  of its length, the status from the fixed set, no title, to-do id or
+ *  pull request with no session twice. The pane reads a missing list as empty. `strict` requires both
  *  lists, as the writer does of a file it would overwrite: `{}` is then no
  *  roster, so a hard link to some other JSON file is not taken for one. */
 export function checkRoster(raw: string, strict = false, source: Source = 'file'): Checked<Roster> {
@@ -400,7 +442,7 @@ export function checkRoster(raw: string, strict = false, source: Source = 'file'
   } catch {
     return { error: 'the roster is not JSON' }
   }
-  const f = fields('the roster', parsed, ['cards', 'todos'])
+  const f = fields('the roster', parsed, ['cards', 'todos', 'prs'])
   if ('error' in f) return f
   if (strict) {
     for (const k of ['cards', 'todos'] as const) {
@@ -433,6 +475,12 @@ export function checkRoster(raw: string, strict = false, source: Source = 'file'
     if (ids.has(t.value.id)) return { error: `to-do ${i + 1} repeats the id of an earlier to-do` }
     ids.add(t.value.id)
     out.todos.push(t.value)
+  }
+  if (f.value.prs !== undefined) {
+    const loose = loosePrs(f.value.prs)
+    if ('error' in loose) return loose
+    // Left out when empty, so a file that lists none reads as it always did.
+    if (loose.value.length > 0) out.prs = loose.value
   }
   return { value: out }
 }

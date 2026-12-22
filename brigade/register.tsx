@@ -62,6 +62,7 @@ import {
   windowsEnv,
   isMemberId,
   CARD_PRS_SCHEMA,
+  LOOSE_PRS_SCHEMA,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
@@ -237,6 +238,8 @@ import {
   pullRepo,
   leadRepoOf,
   pullsSaidBy,
+  looseSaid,
+  loosePulls,
   sessionsSaidBy,
   figuresOf,
   prUrl,
@@ -292,7 +295,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './sitting.ts'
 import {
-  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
+  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, noSession, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -1343,9 +1346,10 @@ const leadTurns = { started: 0, running: false }
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
 // empty name for a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
 // merged one that the watch alone knows has ended. One whose
-// `repo` fails the check is left out.
+// `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
+// lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
-const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
+const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
   const shown: ShownPr[] = []
   for (const { c } of [...g.working, ...g.finished]) {
@@ -1355,6 +1359,13 @@ const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: M
       const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
       shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : saidOf(c, p, k)?.state })
     }
+  }
+  const own = watchedRepo?.toLowerCase()
+  const isStale = leadView === undefined || viewLack !== undefined
+  for (const { repo: named, number: n } of loosePulls(loose, cards, own)) {
+    const repo = named === own ? '' : named
+    const { state } = looseSaid(leadView, named, n)
+    shown.push({ title: noSession(named), repo, n, state: isStale && watchEnded.has(`${repo}#${n}`) ? 'closed' : state })
   }
   return shown
 }
@@ -1458,7 +1469,8 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
     if (!members.has(key)) members.set(key, title)
     // A card with several pull requests is named once in its repository's list.
     const titles = cardsOf.get(repo) ?? []
-    if (state !== 'merged' && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
+    const isOver = state === 'merged' || (state === 'closed' && title === noSession(key.slice(0, key.indexOf('#'))))
+    if (!isOver && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
   }
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
@@ -1484,9 +1496,9 @@ async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean
   const turns = leadTurns.running ? undefined : leadTurns.started
   const idle = () => leadTurns.started === turns
   try {
-    const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
+    const [{ cards, prs: loose }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
     const away = awayTitles(await read($, putAway), awayRowsOf(cards))
-    const shown = shownPrs(cards, new Set([...hid, ...away]), moves)
+    const shown = shownPrs(cards, loose, new Set([...hid, ...away]), moves)
     const found: WatchedPr[] = []
     // A repository whose shown pull requests have all ended is not read.
     const wanted = new Map<string, ShownPr[]>()
@@ -2022,7 +2034,7 @@ async function pressQuick($: EngineInterface, surface: unknown, cards: readonly 
 const TOOL_NAME = 'mcp__grimoire__set_roster'
 
 const DESCRIPTION =
-  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, its `owner/name` with no host. Several pull requests go in `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
+  "Keeps the Brigade pane's roster for this lead session. Pass the whole roster every time, every card and every to-do; it replaces the last one. Both lists are required; two empty lists are an empty roster. A pull request that no session works on, such as a release or Dependabot one, goes in the roster's own `prs`, up to 20, each `{ repo, pr }` with both required, never on a card made up for it. Like the other lists, `prs` is replaced by each call, and a call without it empties it. A card may carry its session's pull request: `pr` (its number as text, 1 to 7 digits) and `prState` (`open`, `draft`, `merged` or `closed`, the last state known), and, when that pull request is in another repository than this session's working folder, `repo`, its `owner/name` with no host. Several pull requests go in the card's own `prs` instead, up to 3, each `{ pr, prState, repo }` with only `pr` required; an item with no `repo` takes the card's, and a card carries `pr` and `prState` or `prs`, never both. An idle card whose session's last report waits on you (a document to read, a question, ready to close) carries `waitsOnLead: true`: each of your turns then starts with a note naming it, until you message it or send a roster without the mark. A to-do is one short line; it may carry `session` (a card's title, for its Open), `link` (an issue or pull request on github.com, as `https://github.com/owner/name/issues/N` or `.../pull/N`, or one comment on it, with `#issuecomment-C` added; on a pull request also `#pullrequestreview-C` or `#discussion_rC`; or a tracker identifier such as a Linear key, or any other `https:` link), or both. At Turbo a new or changed to-do needs the id `w<n>` of an open waiting entry in your own decision log: log the wait first, never in parallel with this call. Send no `since`: the pane stamps how long each card has been in its status from its own clock. It works with the Brigade pane open or closed. A refusal names the rule that failed."
 
 const field = (max: number) => ({ type: 'string', maxLength: max })
 const SCHEMA = {
@@ -2063,6 +2075,7 @@ const SCHEMA = {
         properties: { id: field(40), text: field(MAX_TEXT), session: field(80), link: { type: 'string', maxLength: MAX_LINK, pattern: TODO_LINK_ANY } },
       },
     },
+    prs: LOOSE_PRS_SCHEMA,
   },
 }
 
@@ -2441,7 +2454,7 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     // time; the tool's check refused one.
     const stamped = stampSince(previous, checked.value.cards, await $.clock.now())
     if ('error' in stamped) return refuse(stamped.error, SHAPE_NEXT)
-    const value: Roster = { cards: stamped.value, todos: checked.value.todos }
+    const value: Roster = { ...checked.value, cards: stamped.value }
     const text = serialize(value)
     if ('error' in text) return refuse(`size: ${text.error}`, 'Call again with fewer or shorter cards and to-dos.')
     const again = checkRoster(text.value, true, 'file')
@@ -2458,7 +2471,8 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     await update($, rosterError, () => '')
     pruneWaitDismissed(value.cards, await movesOf($))
     await prunePutAway($, value.cards)
-    return { result: `Roster kept: ${value.cards.length} card(s), ${value.todos.length} to-do(s).` }
+    const loose = value.prs === undefined ? '' : `, ${value.prs.length} pull request(s) with no session`
+    return { result: `Roster kept: ${value.cards.length} card(s), ${value.todos.length} to-do(s)${loose}.` }
   })
 }
 
@@ -5127,6 +5141,13 @@ export const register: Register = on => {
     const i = Number(place)
     const current = await read($, roster)
 
+    // A pill with no card (GRIM-581): the entry whose page folds to the digest the pill was drawn with.
+    if (verb === 'loose') {
+      const page = (current.prs ?? []).map(({ repo, pr }) => prUrl(repo.toLowerCase(), pr)).find(url => url !== undefined && linkDigest(url) === slugged)
+      if (page !== undefined) await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
+      return { element: e.element }
+    }
+
     // A quick action's key is `quick-<place>-<slug>-<action>-<digest>`.
     if (verb === 'quick') {
       await pressQuick($, e.surface, current.cards, i, slugged, word, digest)
@@ -5276,7 +5297,7 @@ export const register: Register = on => {
     const stepped = surface === 'desktop' || surface === 'mobile'
     const metered = usageView(await read($, usage), surface, now, SVG_MAX, await read($, samples))
     const error = await read($, rosterError)
-    const { cards, todos } = await read($, roster)
+    const { cards, todos, prs: loose } = await read($, roster)
     const dismissedNow = await read($, dismissed)
     const awayNow = await read($, putAway)
     // What the snapshot says of each card's session. With none, a card draws the roster's own words.
@@ -5399,7 +5420,15 @@ export const register: Register = on => {
         : error === ''
           ? 'No cards in the roster yet.'
           : undefined
-    const prs = prRowsOf(cards, hidden, moves, waitHidden, saidOf)
+    // A pull request with no session (GRIM-581) is drawn until it is known ended.
+    const own = watchedRepo?.toLowerCase()
+    const isStale = leadView === undefined || viewLack !== undefined
+    const alone = loosePulls(loose, cards, own).flatMap(({ repo, number }) => {
+      const said = looseSaid(leadView, repo, number)
+      const isOver = said.state === 'merged' || said.state === 'closed' || (isStale && watchEnded.has(`${repo === own ? '' : repo}#${number}`))
+      return isOver ? [] : [said]
+    })
+    const prs = prRowsOf(cards, hidden, moves, waitHidden, saidOf, alone)
     const unavailable = pullsLack()
     const lacked = viewLacks('Session details')
     // A stack counts each of its layers (GRIM-415).
@@ -6351,14 +6380,16 @@ export const register: Register = on => {
     // mobile rows sit a small step apart with no hairline; the editor, where
     // that step is nothing, and the terminal part them as `rows` does.
     const rowHref = (r: PrRow) => r.href
+    // A card's pill names its card's place; one with no session (GRIM-581) the digest of its page.
+    const pillKey = (r: PrRow) => (r.detail.cardTitle === '' ? `loose-${r.number}-${linkDigest(r.href ?? '')}` : `${keyFor('pill', r.i, String(r.c.title))}-${r.k}`)
     // GRIM-415: a stack is one entry: `Stack of N`, its repository, card and age, then each
     // layer from the top down, each with its own pill, mark and title.
     const stackRow = (r: PrRow) => {
       const layers = [...(r.stack ?? [])].reverse()
-      const facts = [r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')
+      const facts = [r.detail.repo, r.detail.cardTitle, r.detail.age].filter(Boolean).join(' · ')
       const layerPill = (l: PrRow) =>
         pointer && l.href !== undefined
-          ? pillLayer(`${keyFor('pill', l.i, String(l.c.title))}-${l.k}`, l.number, l.state, l.review)
+          ? pillLayer(pillKey(l), l.number, l.state, l.review)
           : l.href !== undefined && Image === undefined
             ? linkedNumber(l.number, l.state, l.href, l.review)
             : pill(l.number, l.state, l.review)
@@ -6375,7 +6406,7 @@ export const register: Register = on => {
               <Box flexShrink={0}>{layerPill(l)}</Box>
               <Box flexGrow={1} flexShrink={1} minWidth={0}>
                 <Text size="footnote" wrap="truncate-end">
-                  {[l.title, l.detail.cardTitle === r.detail.cardTitle ? undefined : l.detail.cardTitle].filter(x => x !== undefined).join(' · ')}
+                  {[l.title, l.detail.cardTitle === r.detail.cardTitle ? undefined : l.detail.cardTitle].filter(Boolean).join(' · ')}
                 </Text>
               </Box>
             </Box>
@@ -6395,10 +6426,10 @@ export const register: Register = on => {
             {r.title}
           </Text>
           <Box flexDirection="row" columnGap={1} alignItems="center">
-            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(`${keyFor('pill', r.i, String(r.c.title))}-${r.k}`, r.number, r.state, r.review) : pill(r.number, r.state, r.review)}</Box>
+            <Box flexShrink={0}>{rowHref(r) !== undefined ? pillLayer(pillKey(r), r.number, r.state, r.review) : pill(r.number, r.state, r.review)}</Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Text dimColor size="footnote" wrap="truncate-end">
-                {[r.detail.repo, r.detail.cardTitle, r.detail.age].filter(x => x !== undefined).join(' · ')}
+                {[r.detail.repo, r.detail.cardTitle, r.detail.age].filter(Boolean).join(' · ')}
               </Text>
             </Box>
             {r.detail.counts !== undefined && (
@@ -6425,7 +6456,7 @@ export const register: Register = on => {
             </Box>
           </Box>
           <Text dimColor size="footnote" wrap="truncate-end">
-            {[r.detail.cardTitle, r.detail.counts, r.detail.repo, r.detail.age].filter(x => x !== undefined).join(' · ')}
+            {[r.detail.cardTitle, r.detail.counts, r.detail.repo, r.detail.age].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       )

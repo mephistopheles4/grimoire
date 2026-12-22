@@ -31,7 +31,7 @@ import type { Member } from './dispatch.ts'
 import { answerFor, appLink, openerArgv, parsePrList, statRejection } from './roster.ts'
 import type { GhPr } from './roster.ts'
 import { quickAction, quickDigest } from './quick.ts'
-import { cardPrs, cardRepo, drawnTitle, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 import { cardLook } from './view-model.mjs'
 import { OTHER_VERSION, VIEW_SCHEMA } from './view-shape.mjs'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_THIS_REPO, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
@@ -924,10 +924,12 @@ function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 'run', 
       const repo = p.repo === undefined ? w.leadRepo.toLowerCase() : cardRepo(p)
       if (repo !== undefined) wanted.set(repo, [...(wanted.get(repo) ?? []), Number(p.pr)])
     }
+    const loose = loosePulls(state.prs, cards, w.leadRepo.toLowerCase())
+    for (const { repo, number } of loose) wanted.set(repo, [...(wanted.get(repo) ?? []), number])
     // The service answers its first look from what it knows, and asks `gh` after it.
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
     const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
-    const groups = prRows(cards, new Set(), base, now, moves, known, undefined, pinned)
+    const groups = prRows(cards, new Set(), base, now, moves, known, undefined, pinned, loose)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
     return {
       cards: [...cards.map((c, i) => {
@@ -15346,4 +15348,167 @@ test('C60: the mod starts six timers: its roster, its sessions, the pull request
   await press($, 'level-2')
   await w.clock.settle()
   expect([...w.everies].sort((a, b) => a - b)).toEqual([3000, 5000, 5000, 10000, 60000, 60000])
+})
+
+test('581 C1: set_roster keeps a list of pull requests with no session, and refuses a bad one by its rule', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  const full = Array.from({ length: 20 }, (_, i) => ({ repo: 'example-org/api', pr: String(i + 1) }))
+  expect((await call($, { cards: [], todos: [], prs: full })).ok).toBe(true)
+  const prs = [{ repo: 'example-org/api', pr: '1179' }]
+  const kept = await call($, { cards: [], todos: [], prs })
+  expect(kept.text).toBe('Roster kept: 0 card(s), 0 to-do(s), 1 pull request(s) with no session.')
+  const file = w.text(FILE)
+  expect(JSON.parse(file ?? 'null').prs).toEqual(prs)
+  for (const [bad, rule] of [
+    [[{ repo: 'example-org/api' }], 'pr is not 1 to 7 digits'],
+    [[{ pr: '1' }], 'repo is not a plain owner/name'],
+    [[{ repo: 'example-org/api', pr: '1', title: 'x' }], 'has a field the roster does not use'],
+    [[{ repo: 'no-slash', pr: '1' }], 'repo is not a plain owner/name'],
+    [[{ repo: 'example-org/api', pr: 'x' }], 'pr is not 1 to 7 digits'],
+    [[...prs, { repo: 'Example-Org/API', pr: '1179' }], 'repeats an earlier one'],
+    [Array.from({ length: 21 }, (_, i) => ({ repo: 'example-org/api', pr: String(i + 1) })), 'leave out the ones your view shows merged or closed'],
+  ] as const) {
+    const r = await call($, { cards: [], todos: [], prs: bad })
+    expect(r.ok).toBe(false)
+    expect(r.text).toContain(rule)
+    expect(w.text(FILE)).toBe(file)
+  }
+})
+
+test('581 C2: a call with no prs, or an empty list, writes none and answers as before', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  for (const input of [{ cards: [], todos: [] }, { cards: [], todos: [], prs: [] }]) {
+    const r = await call($, input)
+    expect(r.text).toBe('Roster kept: 0 card(s), 0 to-do(s).')
+    expect(w.text(FILE)).toBe('{"cards":[],"todos":[]}')
+  }
+})
+
+// GRIM-581: pull requests with no session, on a roster with no cards.
+async function loosePane(on: On, $: any, roster: unknown, setup: (w: World) => void) {
+  const seen = submits(on)
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster) } })
+    setup(w)
+  })
+  on('session.receive', (_: any, e: any) => e)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  return { w, seen }
+}
+const loose = (...numbers: number[]) => numbers.map(n => ({ repo: 'Other/Proj', pr: String(n) }))
+const LOOSE_PR = (n: number, over: Record<string, unknown> = {}) => watchedPr(n, 'other/proj', over)
+const PENDING = { mergeStateStatus: 'UNKNOWN' }
+const review = (as: string) => ({ reviews: [{ id: `r-${as}`, state: as === 'OWNER' ? 'APPROVED' : 'COMMENTED', as, by: 'carol' }] })
+
+test('581 C3: each event on a pull request with no session gives a note naming its repository and number', async ($, on) => {
+  const { seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1, 2, 3, 4, 5) }, w => {
+    w.watchOut['other/proj'] = JSON.stringify([
+      LOOSE_PR(1, { ...PENDING, checks: [{ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s: 'FAILURE' }] }),
+      LOOSE_PR(2, { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }),
+      LOOSE_PR(3, { ...PENDING, ...review('OWNER') }),
+      LOOSE_PR(4, { ...PENDING, ...review('MEMBER') }),
+      LOOSE_PR(5),
+    ])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  for (const line of ['1 (no session) has failed checks', '2 (no session) has a conflict', "3 (no session) has an approval by the repository\'s owner", '4 (no session) has a new review', '5 (no session) is ready to merge']) {
+    expect(text).toContain(`other/proj PR ${line}`)
+  }
+  expect(prNotes(seen).length).toBe(1)
+})
+
+test('581 C4: after three failed reads of its repository the note names the repository', async ($, on) => {
+  const { w, seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1) }, w => { w.watchExit = 1 })
+  await w.clock.advance(180000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for other/proj. Keep a timer, ${PR_SAYS}`])
+})
+
+test("581 C7: a pull request a card also carries gives one note under the card's name, and its repository is read once a minute", async ($, on) => {
+  const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
+  const { w, seen } = await loosePane(on, $, { cards: [card1], todos: [], prs: loose(7) }, w => {
+    w.watchOut['other/proj'] = JSON.stringify([LOOSE_PR(7)])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('alpha PR 7 is ready to merge')
+  expect(text).not.toContain('no session')
+  const before = listRuns(w).length
+  await w.clock.advance(60000)
+  expect(listRuns(w).length - before).toBe(1)
+})
+
+test("581 C7: in the lead's own repository, a card that names none wins over the entry that names it", async ($, on) => {
+  const prs = [341, 342].map(n => ({ repo: 'O/R', pr: String(n) }))
+  const { w, seen } = await loosePane(on, $, { cards: [card('alpha', { pr: '341' })], todos: [], prs }, w => {
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(342)])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('alpha PR 341 is ready to merge')
+  expect(text).toContain('o/r PR 342 (no session) is ready to merge')
+  expect(text).not.toContain('PR 341 (no session)')
+  const before = listRuns(w).length
+  await w.clock.advance(60000)
+  expect(listRuns(w).length - before).toBe(1)
+})
+
+const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
+const merged = (w: World) => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })]) }
+
+test('581 C5: a pull request with no session draws one row with its pill, and no session', async ($, on) => {
+  const { w } = await loosePane(on, $, { ...LOOSE_ONLY, cards: [card('alpha')] }, w => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)]) })
+  await w.clock.advance(5000)
+  const m = await mountOn($, 'desktop')
+  expect(await textOf(m)).toContain('1 session')
+  await m.press({ key: 'view-prs' })
+  const text = await textOf(m)
+  expect(text).toContain('Pull requests 1')
+  expect(text).toContain((JSON.parse(w.ghOutBy['other/proj']!) as { title: string }[])[0]!.title)
+  const pill = (await nodes(m)).map(n => String(n.props.key)).find(key => key.startsWith('loose-7-'))
+  await m.press({ key: pill! })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7']])
+})
+
+test('581 C6: an entry the snapshot says is merged draws no row, and its repository is read no more', async ($, on) => {
+  const { w } = await loosePane(on, $, LOOSE_ONLY, merged)
+  await w.clock.advance(5000)
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(await textOf(m)).toContain('Pull requests 0')
+  const before = listRuns(w).length
+  await w.clock.advance(180000)
+  expect(listRuns(w).length).toBe(before)
+})
+
+test('581 C7: with the card that carries it dismissed, the pane draws no row for the entry', async ($, on) => {
+  const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
+  const { w } = await loosePane(on, $, { ...LOOSE_ONLY, cards: [card1] }, w => { w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)]) })
+  await w.clock.advance(5000)
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(await textOf(m)).toContain('Pull requests 1')
+  await m.press({ key: 'view-sessions' })
+  await act(m, 'desktop', 'dismiss-0-alpha')
+  await m.press({ key: 'view-prs' })
+  expect(await textOf(m)).toContain('Pull requests 0')
+})
+
+test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {
+  const { w } = await loosePane(on, $, LOOSE_ONLY, () => {})
+  const served = w.pane!
+  const states: string[] = []
+  w.pane = (asked: any, config: any) => {
+    if (asked.report !== undefined) states.push(asked.report.state)
+    return served(asked, config)
+  }
+  await call($, { ...LOOSE_ONLY, todos: [{ id: 't1', text: 'Read it' }] })
+  await w.clock.advance(5000)
+  const reported = JSON.parse(states.at(-1)!) as { roster: object; prs: unknown }
+  expect(Object.keys(reported.roster)).toEqual(['cards', 'todos'])
+  expect(reported.prs).toEqual(LOOSE_ONLY.prs)
 })

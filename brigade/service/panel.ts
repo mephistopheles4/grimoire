@@ -244,8 +244,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
     const kept = await leads.setRoster(lead, args)
     if ('error' in kept) return { refused: kept.error }
-    const { cards, todos } = kept.value
-    return { text: `Kept the roster: cards ${cards}, to-dos ${todos}.` }
+    const { cards, todos, prs } = kept.value
+    return { text: `Kept the roster: cards ${cards}, to-dos ${todos}${prs !== undefined ? `, pull requests with no session ${prs}` : ''}.` }
   }
 
   // The goal comes last, after a fixed fence, so no goal text sits among the fixed sentences.

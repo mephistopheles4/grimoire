@@ -24,7 +24,7 @@ const UNHELD: Pick<Sources, 'leads' | 'pullRequests'> = {
     // The shape needs a level, so this is a placeholder: `omitted` lists `autonomy` as unavailable.
     autonomy: () => ({ kind: 'autonomy', v: 1, level: 1, setAt: 0, source: 'pane' }),
   },
-  pullRequests: { look: () => ({ cards: [], answers: { base: new Map() }, isDown: false }) },
+  pullRequests: { look: () => ({ cards: [], loose: [], answers: { base: new Map() }, isDown: false }) },
 }
 
 const isSection = (value: unknown): value is Section => typeof value === 'string' && Object.hasOwn(SECTION_TABS, value)
