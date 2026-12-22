@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto'
 import { memberOf } from '../dispatch.ts'
 import { cardPrs, cardRepo, prNumber } from '../view.ts'
-import { isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
+import { isRoutineNote, newPrWatch, noSession, parseWatch, prNote, prReleased, readDone, watchRun } from '../prs.ts'
 import { isRoutineEnd, routineLeft } from '../routine.ts'
 import type { PrNote, PrWatch, WatchedPr } from '../prs.ts'
 import { TITLE } from '../quick.ts'
@@ -140,6 +140,8 @@ type LeadWake = {
   /** Its last pass ended with a repository due and no run for it. */
   isRunOwed: boolean
   seenOpenPrs: Map<string, Set<number>>
+  /** The pull requests with no session already looked up by number (GRIM-581). */
+  lookedUp: Set<string>
   nextSeq: number
   issued: Map<string, Issued>
   consumedLate: Set<string>
@@ -286,6 +288,7 @@ export function openWakes({
       lastRun: 0,
       isRunOwed: false,
       seenOpenPrs: new Map(),
+      lookedUp: new Set(),
       nextSeq: 0,
       issued: new Map(),
       consumedLate: new Set(),
@@ -506,6 +509,12 @@ export function openWakes({
       const cardsOf = new Map<string, string[]>()
       const dueRepos = new Set<string>()
       const now = Date.now()
+      const wanted = (repo: string, num: number, title: string) => {
+        membersMap.set(`${repo}#${num}`, title)
+        const titles = cardsOf.get(repo) ?? []
+        if (!titles.includes(title)) cardsOf.set(repo, [...titles, title])
+        if (now - (entry.repoAskedAt.get(repo) ?? 0) >= prPollMs) dueRepos.add(repo)
+      }
 
       // Each pull request a card carries (GRIM-415), and the card named once in its repository's list.
       for (const card of looked.cards) {
@@ -516,12 +525,16 @@ export function openWakes({
           if (!repo || !REPO.test(repo) || !Number.isInteger(num) || num <= 0) continue
           const row = p.repo === undefined ? looked.answers.base.get(num) : looked.answers.named?.get(repo)?.get(num)
           if (isPrEnded(p.prState) || isPrEnded(row?.state)) continue
-          membersMap.set(`${repo}#${num}`, card.title)
-          const titles = cardsOf.get(repo) ?? []
-          if (!titles.includes(card.title)) cardsOf.set(repo, [...titles, card.title])
-          const last = entry.repoAskedAt.get(repo) ?? 0
-          if (now - last >= prPollMs) dueRepos.add(repo)
+          wanted(repo, num, card.title)
         }
+      }
+      // Pull requests with no session (GRIM-581). One with no row yet may have ended unseen.
+      const unknown = new Set<string>()
+      for (const { repo, number } of looked.loose) {
+        const row = looked.answers.named?.get(repo)?.get(number)
+        if (isPrEnded(row?.state)) continue
+        if (!row) unknown.add(`${repo}#${number}`)
+        wanted(repo, number, noSession(repo))
       }
 
       entry.repoCount = cardsOf.size
@@ -577,6 +590,13 @@ export function openWakes({
               if (row && isPrEnded(row.state)) prevOpen.delete(num)
               else ok = false
             }
+          }
+          // The service looks one up by its number until a read of its repository goes well, once for each.
+          const unseen = stillActiveWanted.filter(num => unknown.has(`${repo}#${num}`) && !openSet.has(num) && !entry.lookedUp.has(`${repo}#${num}`))
+          if (ok && unseen.length > 0) {
+            const refreshed = await pulls.keep(entry.connection, entry.uuid, repo)
+            if (abortSignal.aborted || !entry.isAttached) return
+            if (!refreshed.isDown) for (const num of unseen) entry.lookedUp.add(`${repo}#${num}`)
           }
           if (ok) {
             entry.seenOpenPrs.set(repo, openSet)

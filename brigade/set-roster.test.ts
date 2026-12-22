@@ -15383,3 +15383,58 @@ test('581 C2: a call with no prs, or an empty list, writes none and answers as b
     expect(w.text(FILE)).toBe('{"cards":[],"todos":[]}')
   }
 })
+
+// GRIM-581: pull requests with no session, on a roster with no cards.
+async function loosePane(on: On, $: any, roster: unknown, setup: (w: World) => void) {
+  const seen = submits(on)
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster) } })
+    setup(w)
+  })
+  on('session.receive', (_: any, e: any) => e)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  return { w, seen }
+}
+const loose = (...numbers: number[]) => numbers.map(n => ({ repo: 'Other/Proj', pr: String(n) }))
+const LOOSE_PR = (n: number, over: Record<string, unknown> = {}) => watchedPr(n, 'other/proj', over)
+const PENDING = { mergeStateStatus: 'UNKNOWN' }
+const review = (as: string) => ({ reviews: [{ id: `r-${as}`, state: as === 'OWNER' ? 'APPROVED' : 'COMMENTED', as, by: 'carol' }] })
+
+test('581 C3: each event on a pull request with no session gives a note naming its repository and number', async ($, on) => {
+  const { seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1, 2, 3, 4, 5) }, w => {
+    w.watchOut['other/proj'] = JSON.stringify([
+      LOOSE_PR(1, { ...PENDING, checks: [{ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s: 'FAILURE' }] }),
+      LOOSE_PR(2, { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }),
+      LOOSE_PR(3, { ...PENDING, ...review('OWNER') }),
+      LOOSE_PR(4, { ...PENDING, ...review('MEMBER') }),
+      LOOSE_PR(5),
+    ])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  for (const line of ['1 (no session) has failed checks', '2 (no session) has a conflict', "3 (no session) has an approval by the repository\'s owner", '4 (no session) has a new review', '5 (no session) is ready to merge']) {
+    expect(text).toContain(`other/proj PR ${line}`)
+  }
+  expect(prNotes(seen).length).toBe(1)
+})
+
+test('581 C4: after three failed reads of its repository the note names the repository', async ($, on) => {
+  const { w, seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1) }, w => { w.watchExit = 1 })
+  await w.clock.advance(180000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for other/proj. Keep a timer, ${PR_SAYS}`])
+})
+
+test("581 C7: a pull request a card also carries gives one note under the card's name, and its repository is read once a minute", async ($, on) => {
+  const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
+  const { w, seen } = await loosePane(on, $, { cards: [card1], todos: [], prs: loose(7) }, w => {
+    w.watchOut['other/proj'] = JSON.stringify([LOOSE_PR(7)])
+  })
+  const text = prNotes(seen).map(e => e.text).join('\n')
+  expect(text).toContain('alpha PR 7 is ready to merge')
+  expect(text).not.toContain('no session')
+  const before = listRuns(w).length
+  await w.clock.advance(60000)
+  expect(listRuns(w).length - before).toBe(1)
+})

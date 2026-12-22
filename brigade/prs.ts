@@ -319,7 +319,16 @@ export function readDone(w: PrWatch, repo: string, ok: boolean): void {
 const says = `as head-chef's "Pull request notes" says.`
 /** The standings not said while a move reminder for their pull request waits: GitHub may still give them from before the move. */
 const MOVE_WAITS = new Set<Standing>([CONFLICT, BEHIND, HELD_DRAFT, HELD_BLOCKED])
-const named = (title: string) => (TITLE.test(title) ? title : 'a member')
+/** Before a repository's name, where a card's title stands, for a pull request with no session (GRIM-581). */
+const NO_SESSION = '\0'
+/** What `prNote`'s maps hold in place of a card's title for such a pull request. */
+export const noSession = (repo: string): string => `${NO_SESSION}${repo}`
+const repoOfNoSession = (title: string): string | undefined => (title.startsWith(NO_SESSION) && REPO.test(title.slice(1)) ? title.slice(1) : undefined)
+const named = (title: string) => repoOfNoSession(title) ?? (TITLE.test(title) ? title : 'a member')
+const pullName = (title: string, n: number) => {
+  const repo = repoOfNoSession(title)
+  return repo === undefined ? `${named(title)} PR ${n}` : `${repo} PR ${n} (no session)`
+}
 // At most MAX_NAMED of them, and a count of the rest.
 const listed = (who: readonly string[]) => `${who.slice(0, MAX_NAMED).join(', ')}${who.length > MAX_NAMED ? ` and ${who.length - MAX_NAMED} more` : ''}`
 
@@ -381,7 +390,7 @@ export function prNote(
     if (title === undefined) return []
     const was: Watched = w.prs.get(key) ?? { head: p.head, base: undefined, move: undefined, noted: new Set(), seen: new Set(), hold: 0, noRuns: 0 }
     w.prs.set(key, was)
-    return [{ key, p, was, who: `${named(title)} PR ${p.number}`, now: take(was, p) }]
+    return [{ key, p, was, who: pullName(title, p.number), now: take(was, p) }]
   })
   if (!idle) return undefined
 

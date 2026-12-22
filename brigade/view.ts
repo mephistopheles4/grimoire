@@ -1073,6 +1073,18 @@ export function cardPrs(c: unknown): CardPr[] {
   return out
 }
 
+/** The roster's pull requests with no session (GRIM-581) that no card carries, a dismissed one included: a card
+ *  wins. `own` is the repository a card that names none means, in lower case. */
+export function loosePulls(loose: unknown, cards: readonly unknown[], own: string | undefined): { repo: string; number: number }[] {
+  if (!Array.isArray(loose)) return []
+  const carried = new Set(cards.flatMap(card => cardPrs(card).map(p => `${p.repo === undefined ? own : cardRepo(p)}#${Number(p.pr)}`)))
+  return loose.flatMap((item: unknown) => {
+    const repo = cardRepo(item)
+    const number = Number(prNumber(item))
+    return repo === undefined || !number || carried.has(`${repo}#${number}`) ? [] : [{ repo, number }]
+  })
+}
+
 /** A stored card's repository, in lower case, the key its answers are kept
  *  under; undefined for a card that names none or a value that fails `REPO`. */
 export const cardRepo = (c: unknown): string | undefined => (isRecord(c) && typeof c.repo === 'string' && REPO.test(c.repo) ? c.repo.toLowerCase() : undefined)
@@ -1152,6 +1164,15 @@ export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | und
     const review = REVIEW_LOOKS.has(row.review ?? '') ? (row.review as ReviewMark) : undefined
     return { number: Number(p.pr), repo: row.repo, title: row.title, state: row.state as PrState, review, counts: row.counts, age: row.age, below }
   }
+}
+
+/** Whether the snapshot's row for a pull request with no session says it has ended (GRIM-581). */
+export function looseEnded(view: Pick<LeadView, 'pullRequests'> | undefined, repo: string, number: number): boolean {
+  if (view === undefined) return false
+  const { merged, closed } = view.pullRequests
+  return [...merged, ...closed]
+    .flatMap(entry => entry.stack ?? [entry])
+    .some(row => row.cardTitle === '' && Number(row.number) === number && row.repo?.toLowerCase() === repo)
 }
 
 /** A member with no roster card, as the pane draws it. Its title is the member's id, which no roster card has. */

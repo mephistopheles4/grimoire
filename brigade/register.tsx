@@ -238,6 +238,8 @@ import {
   pullRepo,
   leadRepoOf,
   pullsSaidBy,
+  looseEnded,
+  loosePulls,
   sessionsSaidBy,
   figuresOf,
   prUrl,
@@ -293,7 +295,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './sitting.ts'
 import {
-  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
+  isNone, isRoutineNote, newPrWatch, parseWatch, prNote, noSession, prReleased, readDone, watchHereRun, watchOneRun, watchRun,
 // @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -1339,9 +1341,10 @@ const leadTurns = { started: 0, running: false }
 // The pull requests the shown cards carry, each with its card's title, its repository, which is the
 // empty name for a card that names none, and the state `gh` gave it, when that is known: `closed` also stands for a
 // merged one that the watch alone knows has ended. One whose
-// `repo` fails the check is left out.
+// `repo` fails the check is left out. Then the roster's pull requests with no session (GRIM-581): one in the
+// lead's own repository goes under the empty name too, so that repository is read once.
 type ShownPr = { title: string; repo: string; n: number; state: string | undefined }
-const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
+const shownPrs = (cards: readonly Card[], loose: Roster['prs'], hidden: ReadonlySet<unknown>, moves: Moves): ShownPr[] => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
   const shown: ShownPr[] = []
   for (const { c } of [...g.working, ...g.finished]) {
@@ -1351,6 +1354,13 @@ const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: M
       const isEnded = (leadView === undefined || viewLack !== undefined) && watchEnded.has(`${repo}#${Number(p.pr)}`)
       shown.push({ title: c.title, repo, n: Number(p.pr), state: isEnded ? 'closed' : saidOf(c, p, k)?.state })
     }
+  }
+  const own = watchedRepo?.toLowerCase()
+  const isStale = leadView === undefined || viewLack !== undefined
+  for (const { repo: named, number: n } of loosePulls(loose, cards, own)) {
+    const repo = named === own ? '' : named
+    const isEnded = looseEnded(leadView, named, n) || (isStale && watchEnded.has(`${repo}#${n}`))
+    shown.push({ title: noSession(named), repo, n, state: isEnded ? 'closed' : undefined })
   }
   return shown
 }
@@ -1454,7 +1464,8 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
     if (!members.has(key)) members.set(key, title)
     // A card with several pull requests is named once in its repository's list.
     const titles = cardsOf.get(repo) ?? []
-    if (state !== 'merged' && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
+    const isOver = state === 'merged' || (state === 'closed' && title === noSession(key.slice(0, key.indexOf('#'))))
+    if (!isOver && !titles.includes(title)) cardsOf.set(repo, [...titles, title])
   }
   const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
@@ -1480,9 +1491,9 @@ async function watchPulls($: EngineInterface, open: () => boolean, tick: boolean
   const turns = leadTurns.running ? undefined : leadTurns.started
   const idle = () => leadTurns.started === turns
   try {
-    const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
+    const [{ cards, prs: loose }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
     const away = awayTitles(await read($, putAway), awayRowsOf(cards))
-    const shown = shownPrs(cards, new Set([...hid, ...away]), moves)
+    const shown = shownPrs(cards, loose, new Set([...hid, ...away]), moves)
     const found: WatchedPr[] = []
     // A repository whose shown pull requests have all ended is not read.
     const wanted = new Map<string, ShownPr[]>()

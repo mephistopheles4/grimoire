@@ -1215,3 +1215,30 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   await pass(500, lead);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 });
+
+const looseNode = (n, over = {}) => ({ number: n, url: `https://github.com/owner/loose/pull/${n}`, isCrossRepository: false, isDraft: false, headRefOid: `${n}${n}${n}`, author: 'alice', base: 'main', tip: '2222222', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [{ w: 'ci', n: 'test', s: 'SUCCESS', at: '2026-12-07T00:00:00Z' }], reviews: [], ...over });
+
+test('581 C3: a service lead with no cards gets a note for each event on a pull request with no session', async t => {
+  withGhPath(t);
+  plant(A, 'roster', { cards: [], todos: [], prs: [1, 2, 3, 4, 5].map(n => ({ repo: 'owner/loose', pr: String(n) })) });
+  const pending = { mergeStateStatus: 'UNKNOWN' };
+  const review = (state, as) => ({ reviews: [{ id: `r-${as}`, state, as, by: 'carol' }] });
+  const nodes = [
+    looseNode(1, { ...pending, checks: [{ w: 'ci', n: 'test', s: 'FAILURE', at: '2026-12-07T00:00:00Z' }] }),
+    looseNode(2, { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }),
+    looseNode(3, { ...pending, ...review('APPROVED', 'OWNER') }),
+    looseNode(4, { ...pending, ...review('COMMENTED', 'MEMBER') }),
+    looseNode(5),
+  ];
+  const listed = n => ({ number: n, title: `T ${n}`, state: 'OPEN', isDraft: false, reviewDecision: null, additions: 1, deletions: 1, updatedAt: '2026-12-07T00:00:00Z', url: `https://github.com/owner/loose/pull/${n}`, statusCheckRollup: [] });
+  const runs = async argv => ({ exitCode: 0, stdout: JSON.stringify(argv.includes('graphql') ? nodes : nodes.map(n => listed(n.number))), isStdoutTruncated: false });
+  await serve({ runs, wake: { idleDebounceMs: 60, memberSettleMs: 20, nextMs: 120, silentMs: 120, pageGoneMs: 500, retryMs: 25, maxTries: 3, prPollMs: 250 } });
+  const lead = await app();
+  const w = await lead.nextWake(A);
+  const text = w.structuredContent.wake?.text ?? '';
+  for (const line of ['1 (no session) has failed checks', '2 (no session) has a conflict', "3 (no session) has an approval by the repository's owner", '4 (no session) has a new review', '5 (no session) is ready to merge']) {
+    assert.ok(text.includes(`owner/loose PR ${line}`), `${line}: ${text}`);
+  }
+  await lead.ackWake(w.structuredContent.wake.id, 'taken', A);
+  await lead.close();
+});
