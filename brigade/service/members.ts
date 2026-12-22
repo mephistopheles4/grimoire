@@ -297,6 +297,8 @@ type Member = {
   resumeNote?: string
   /** Stopped or starting, on its way back: it holds what is sent to it (GRIM-559 C8). */
   resuming?: boolean
+  /** Its session is being opened to be closed (GRIM-449): a resume waits for that. */
+  clearing?: Promise<void>
   /** Why a restart did not resume it, in one of the fixed reasons (GRIM-559 C7). */
   notResumed?: string
 }
@@ -2855,6 +2857,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
    * resume. On any failure but a stop under way, the record goes back to what it was.
    */
   async function resume(member: Member, who?: Acting): Promise<Answer> {
+    // The clearing step would close the session under the resumed agent.
+    if (member.clearing) await member.clearing.catch(() => {})
     // One this run cannot reach, whose session its harness can open again, is first ended as after a crash, its
     // program too if that still runs, so the resume can take it (GRIM-406).
     // A resume that would be refused for another reason ends nothing, and one whose program could not be ended opens
@@ -2888,11 +2892,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       return { refused }
     }
     const adapter = harnesses.get(record.harness) as Required<Pick<Adapter, 'resume'>>
-    const before = { state: record.state, stateAt: record.stateAt, reason: record.reason, child: record.child, starting: member.starting, stopping: member.stopping }
+    const before = { state: record.state, stateAt: record.stateAt, reason: record.reason, child: record.child, starting: member.starting, stopping: member.stopping, isSessionOpen: record.isSessionOpen }
     const back = () => {
       Object.assign(record, { state: before.state, stateAt: before.stateAt, reason: before.reason, child: before.child })
       if (before.reason === undefined) delete record.reason
       if (before.child === undefined) delete record.child
+      // It did not open, so it is noted as it was.
+      if (before.isSessionOpen === undefined) delete record.isSessionOpen
+      else record.isSessionOpen = before.isSessionOpen
       member.running = undefined
       member.starting = before.starting
       member.stopping = before.stopping
@@ -3181,13 +3188,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const isLeft = record.harness === harness && record.isSessionOpen && !isLive(record) && !member.running && !member.isStarting && !member.resuming
       if (!isLeft || record.session === undefined || !adapter?.clear) continue
       try {
-        await adapter.clear({ id: record.id, cwd: folder, session: record.session })
+        member.clearing = adapter.clear({ id: record.id, cwd: folder, session: record.session })
+        await member.clearing
         delete record.isSessionOpen
         save(member)
         files.noted({ what: 'cleared', member: record.id })
       } catch (problem) {
         isAllClear = false
         files.error('clear failed', problem, record.id)
+      } finally {
+        member.clearing = undefined
       }
     }
     return isAllClear

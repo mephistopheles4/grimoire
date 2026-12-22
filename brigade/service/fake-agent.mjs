@@ -332,7 +332,7 @@ const acts = {
   },
 };
 
-createInterface({ input: process.stdin }).on('line', line => (queued ? queued.push(line) : onLine(line)));
+createInterface({ input: process.stdin }).on('line', line => (queued ? queued.push(line) : onLine(line))).on('close', () => plan.holdsClose && note({ method: 'input/end' }));
 
 function onLine(line) {
   const message = JSON.parse(line);
@@ -356,6 +356,8 @@ function onLine(line) {
   }
   // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`.
   if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', endTurn);
+  // `plan.holdsClose` answers only once a test has made `<folder>/close-end`, and notes when the answer and the input's end came.
+  if (method === 'session/close' && plan.holdsClose) return whenMade('close-end', () => (note({ method: 'close/answered' }), write({ id, result: {} })));
   if (method === 'session/close') return write({ id, result: {} });
   if (method === 'session/cancel' && plan.cancels && isInTurn) {
     isInTurn = false;

@@ -883,7 +883,7 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       signal.throwIfAborted()
     }
     if (own.turnOnRemote && input !== undefined) {
-      // It takes up to 25 seconds, which a stop does not wait out.
+      // The check takes up to 25 seconds, and longer for each session it clears first; a stop does not wait it out.
       const isOn = await Promise.race([own.turnOnRemote(async () => (await events.clearEnded?.()) ?? true), ended.then(() => false), once(signal, 'abort').then(() => false)])
       signal.throwIfAborted()
       said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
