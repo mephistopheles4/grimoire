@@ -32,7 +32,7 @@ import { SCRIPT, startApart } from './start-apart.ts';
 import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { nextOf, REFUSALS } from './words.ts';
+import { INBOX_SAYS, nextOf, REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
 // A lead's status with no members names its Brigade id first (brigade-service C47).
@@ -633,8 +633,10 @@ test('brigade-service C142 (GRIM-563 C9): at a confirmed restart a held wait ans
   // A wait on a member, a wait on the inbox and the mod's queue call: none of them holds the restart up.
   const held = [lead.call('wait', { member: 'busy' }), lead.call('wait', {}), lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } })];
   await lead.call('restart', { confirm: 'yes' });
-  const [waited] = await Promise.all(held);
+  const [waited, inbox, queued] = await Promise.all(held);
   assert.match(waited, /^No change\./);
+  assert.equal(inbox, INBOX_SAYS.none);
+  assert.equal(queued, '{"entries":[]}');
   release();
   assert.match((await answer).result.content[0].text, /^delivered mid-work/);
   assert.equal(await old.done, 'restart');
@@ -655,10 +657,14 @@ test('brigade-service C142: during those seconds a wait answers at once, and the
   await lead.call('start', request({ folder: checkout(join(work, 'meanwhile-gone')), name: 'gone' }));
   await lead.call('restart', { confirm: 'yes' });
   assert.match(await lead.call('wait', { member: 'busy' }), /^No change\./);
+  // The mod asks again at once. Its queue call asked now is held, so it cannot spin, and answered as the service ends.
+  const queued = lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } });
+  assert.equal(await lead.call('wait', {}), INBOX_SAYS.none);
   await lead.call('start', request({ folder: checkout(join(work, 'meanwhile-late')), name: 'late' }));
   assert.match(await lead.call('stop', { member: 'gone' }), /gone is stopped/);
   release();
   await answer;
+  assert.equal(await queued, '{"entries":[]}');
   assert.equal(await old.done, 'restart');
   // Read at once: the next service deletes it.
   const carried = JSON.parse(readFileSync(join(at.folder, 'hand-over.json'), 'utf8')).members.map(({ id }) => id);

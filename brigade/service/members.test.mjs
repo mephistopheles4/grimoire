@@ -1380,6 +1380,8 @@ test('C115: the restart tool says whether the registered oracle is lost or cross
   const ends = (hasOracle, handsOver) => RESTART_SAYS.ends([{ name: 'worker', hasUnread: true, resumes: true }], 0, 0, hasOracle, handsOver);
   assert.match(ends(true, false), /The registered oracle is lost/);
   assert.doesNotMatch(ends(false, false), /oracle/);
+  // Toward an older copy a member does lose its lead (GRIM-563 C1).
+  assert.match(ends(true, false), /each loses its lead/);
   // GRIM-562: toward this version or newer the hand-over file carries the oracle and a resumed member's unread output.
   assert.match(ends(true, true), /The registered oracle stays registered/);
   assert.match(ends(true, false), /no lead has read is lost: worker/);

@@ -2791,7 +2791,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         // The agent's own words are in the cause, for this log alone.
         files.error('resume', problem instanceof ResumeFailed && problem.cause instanceof Error ? problem.cause : problem, record.id)
         // A stop under way ends it as stopped; a program that could not be ended fails it, as at a start.
-        if (member.stopping) return undefined
+        // Read before `back`, which puts an earlier, finished stop back.
+        if (member.stopping) {
+          member.resuming = false
+          return undefined
+        }
         if (problem instanceof StartFailed && problem.reason === 'stop') {
           fail(member, 'stop', undefined)
           why = FAILED.stop
@@ -2811,8 +2815,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     log(running ? 'resumed' : (why ?? REFUSALS.ended))
     if (!running) {
       // A stop under way is no failure to resume.
-      if (member.stopping) member.resuming = false
-      else failed(reason)
+      if (member.resuming) failed(reason)
+      else changed()
       return { refused: why ?? REFUSALS.ended }
     }
     member.resuming = false
@@ -3046,6 +3050,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // Stopped by its lead while it waited its turn, or the service is ending.
       if (!member.resuming || isClosing) continue
       const answer = await resume(member)
+      // Its lead stopped it meanwhile, and knows.
+      if ('refused' in answer && answer.refused === REFUSALS.ended) continue
       member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name)
     }
   }

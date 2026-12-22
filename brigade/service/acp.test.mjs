@@ -1900,7 +1900,7 @@ test('brigade-service C139: a lead that does not come back in time leaves its me
   await becomes('idle', 'second');
   await restartedUnder(service, lead);
   const was = other.controls.find(line => line.brigade === 'bye').was;
-  await serve(undefined, DEFAULTS, { leadBackMs: 1500 });
+  await serve(undefined, DEFAULTS, { leadBackMs: 5000 });
   assert.deepEqual([recordOf().leadGone, recordOf('second').leadGone], [false, false]);
   await connect(at, { folder: work, again: true, was });
   await waitFor('its lead is gone', () => recordOf().leadGone === true);
@@ -1958,6 +1958,13 @@ test('brigade-service C141 (GRIM-563 C7): a member whose session will not load s
   rmSync(join(seat, 'release'));
   assert.match(await back.call('resume', { member: 'worker' }), RESUMED);
   await waitFor('the held message goes out', () => prompts().some(prompt => prompt.includes('held over')));
+  await becomes('idle');
+
+  // A member stopped earlier in this service, whose resume then fails, says why too.
+  await back.call('stop', { member: 'worker' });
+  plan({ capabilities: {} });
+  assert.match(await back.call('resume', { member: 'worker' }), /^Refused/);
+  assert.equal((await statusOf(back)).notResumed, NOT_RESUMED.load);
 });
 
 test('brigade-service C141: a member whose agent offers no session load is listed with that reason', LIMIT, async () => {

@@ -247,7 +247,7 @@ export async function startService({ place, version, settings, harnesses = new M
         get waits() { return restartWanted },
         get newer() { return newer },
         get otherBuild() { return !!who?.build && !!ownBuild && who.build !== ownBuild },
-        open: () => Math.max(0, answering - 1 - waiting()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(),
+        open: () => Math.max(0, answering - 1 - waiting() - members.heldCalls()) + Math.max(0, web.answering() - panel.held('browser')) + voice.answering(),
         now: () => restartFrom(socket),
       },
       members,
