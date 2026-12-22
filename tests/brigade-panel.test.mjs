@@ -2054,7 +2054,8 @@ async function measure(t, snapshot, widths, ready, probe, flags = []) {
         if (Object.keys(measured).length === widths.length) fetch(way, { method: 'POST', mode: 'no-cors', body: JSON.stringify(measured) });
       }
       if (data.given) given[at] = data.given;
-      if (data.id === undefined || data.method === undefined) return;
+      if (data.isQuiet) given[at] = undefined; // The service holds each call until something changes.
+      if (data.id === undefined || data.method === undefined || given[at] === undefined) return;
       const result = data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
       source.postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
@@ -2358,30 +2359,21 @@ test('GRIM-586 C137: in Chrome one press on Allow answers a request that came wi
   const widths = [390, 1440];
   const measured = await measure(t, movable(), widths, '.name', withValues(async next => {
     const allow = () => [...document.querySelectorAll('.request button')].find(node => node.textContent === 'Allow once');
-    // Only a short timer runs, so no later look of the page's own stands in for the drawing at the motion's end.
-    const real = setTimeout;
-    window.setTimeout = (act, ms, ...given) => (ms > 100 ? 0 : real(act, ms, ...given));
     await give(next, () => allow() !== undefined);
+    parent.postMessage({ isQuiet: true }, '*');
     const isOffAtFirst = allow().getAttribute('aria-disabled') === 'true';
-    await frame();
-    await frame();
     const isMoving = moving().length > 0;
+    for (const one of moving()) one.currentTime = 0; // However slow the frames came, the request stands off its place now.
     dispatchEvent(new Event('resize'));
-    let looks = 0;
-    const measure = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = function () {
-      if (this.hasAttribute('data-request')) looks++;
-      return measure.call(this);
-    };
-    await until(() => looks > 0);
-    const isDrawnInPlace = moving().length === 0;
-    window.setTimeout = real;
-    dispatchEvent(new Event('resize'));
+    // Where the page was last drawn in mid-motion, it finds the button moved as it turns it on, and turns it off again.
+    let timesOn = 0;
+    const count = new MutationObserver(all => (timesOn += all.filter(({ oldValue }) => oldValue === 'true').length));
+    count.observe(allow(), { attributes: true, attributeFilter: ['aria-disabled'], attributeOldValue: true });
     await until(() => allow().getAttribute('aria-disabled') === null);
     allow().click();
-    return { isOffAtFirst, isMoving, isDrawnInPlace, isAnswered: allow() === undefined };
+    return { isOffAtFirst, isMoving, timesOn, isAnswered: allow() === undefined };
   }, movable({ requests: [request('npm test', { member: member('crane-hours').id })] })));
-  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isDrawnInPlace: true, isAnswered: true }));
+  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, timesOn: 1, isAnswered: true }));
 });
 
 test('GRIM-586 C138: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
