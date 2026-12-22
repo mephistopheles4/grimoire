@@ -80,7 +80,7 @@ export type PhoneOptions = {
   answerPage(body: unknown, tag?: string): Promise<object>
   /** Hears that the status has changed. */
   changed?(): void
-  /** Hears of one counted event: a refusal by its reason, a connection, a disconnection. Nothing else. */
+  /** Hears of one counted event: a refusal, a closed socket or a closed room by its reason, a connection, a disconnection. Nothing else. */
   counted?(what: string): void
   failed?(what: string, problem: unknown): void
   now?(): number
@@ -142,6 +142,13 @@ export const KEY_HEADER = 'x-grimoire-phone'
 const SWITCH_FILE = 'phone.on'
 
 const RECHECK_MS = 30 * 1000
+/** Where Windows marks the network: how many checks in a row may fail to read it before an open room closes. */
+const UNREAD_CHECKS = 2
+/** How long `off` and `erase` wait for each open page to take the word that the room closed. */
+const CLOSING_MS = 500
+/** How long a socket whose place a new one took may take to close, after it is told. */
+const REPLACED_MS = 1000
+const DROPS_MS = 60 * 1000
 const LOOK_MS = 2 * 1000
 const READ_MS = 5 * 1000
 /** A look this late means that the computer slept: it may be on another network now. */
@@ -229,6 +236,29 @@ export function codeOf(typed: unknown): string | undefined {
   return /^[A-Z0-9]{8}$/.test(letters) ? `${letters.slice(0, 4)}-${letters.slice(4)}` : undefined
 }
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
+
+// --- the drops, counted for the service's log ---
+
+/**
+ * Counts each kind of drop by its fixed words, and writes one line a kind a minute at most, with its count.
+ * A connection and its end are no drop: the page makes one at each poll.
+ */
+export function openDropLog(write: (line: string) => void, everyMs = DROPS_MS): { count(what: string): void; close(): void } {
+  const counts = new Map<string, number>()
+  const flush = () => {
+    for (const [what, count] of counts) write(`phone ${what}, ${count}`)
+    counts.clear()
+  }
+  const timer = setInterval(flush, everyMs)
+  timer.unref()
+  return {
+    count: what => void (what !== 'connection' && what !== 'disconnection' && counts.set(what, (counts.get(what) ?? 0) + 1)),
+    close() {
+      clearInterval(timer)
+      flush()
+    },
+  }
+}
 
 // --- one host on a computer (docs/spec/incantation/03-modules.md) ---
 
@@ -387,6 +417,13 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   /** The wall clock at the last look, and how many sleeps were noticed: a check begun before one opens nothing after it. */
   let lookedAt = now()
   let sleeps = 0
+  /** Checks in a row that could not read the network while the room stayed open, and whether a sleep ended that grace. */
+  let unreadChecks = 0
+  let hasNoGrace = false
+  /** This computer's addresses at the last check that read the network of the open room. */
+  let atInterfaces: string | undefined
+  /** A new one at each `on`: a page goes back by itself only into the room and the voice it was in. */
+  let roomMark = randomBytes(8)
   /** One `on`, `off` or check at a time. */
   let turn: Promise<unknown> = Promise.resolve()
   const tickets = new Map<string, { id: string; cookie: Buffer; until: number }>()
@@ -400,8 +437,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const toPhone = (id: string, send: (socket: SoundSocket) => void) => {
     for (const socket of sockets.get(id) ?? []) {
       if (!socket.isOpen()) continue
-      if (socket.unread() > maxUnread) socket.destroy()
-      else send(socket)
+      if (socket.unread() > maxUnread) {
+        closedHere.add(socket)
+        counted('closed: unread')
+        socket.destroy()
+      } else send(socket)
     }
   }
   const textTo = (id: string, value: object) => toPhone(id, socket => socket.text(value))
@@ -409,6 +449,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const speakers = new WeakMap<SoundSocket, Speakers>()
   /** The live sockets on `/socket`, the path a phone's mic goes up (S7.6); the rest are on `/listen`. */
   const micSockets = new WeakSet<SoundSocket>()
+  /** The sockets this end closed, or counted already: their close is no drop of its own. */
+  const closedHere = new WeakSet<SoundSocket>()
   /** Sends a line or a voice to every open socket of that phone, each with its kind byte and its own speaker numbers (S8.7.3). */
   const soundTo = (id: string, what: { wav: Buffer; line: number } | { voice: Buffer; speaker: number }) =>
     toPhone(id, socket => socket.binary(soundOf(what, speakers.get(socket) ?? speakersOf())))
@@ -421,7 +463,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     ended: id => textTo(id, { ended: true }),
     // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
     muted: (id, isMuted) => textTo(id, { mutedAtPc: isMuted }),
-    dropped: id => textTo(id, { dropped: true }),
+    dropped: id => {
+      counted('closed: quiet')
+      textTo(id, { dropped: true })
+    },
   }
   // The service's one pipe to the listener, shared with the PC's page, or one of its own (the tests).
   const madeSound: PhoneSound | undefined = options.sound
@@ -451,14 +496,40 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
   }
 
-  function stop(): void {
+  /** Tells each open page that the room closed, with the word that ends voice, before its socket closes (S4.3). */
+  async function tellClosed(): Promise<void> {
+    tickets.clear()
+    const closed: Promise<void>[] = []
+    for (const set of sockets.values()) {
+      for (const socket of set) {
+        if (!socket.isOpen()) continue
+        closedHere.add(socket)
+        closed.push(new Promise(done => socket.onClose(done)))
+        socket.end({ ended: true })
+      }
+    }
+    if (closed.length === 0) return
+    let late: NodeJS.Timeout | undefined
+    await Promise.race([Promise.all(closed), new Promise(done => (late = setTimeout(done, CLOSING_MS)))])
+    clearTimeout(late)
+  }
+
+  /** Closes what listens, and counts it by `reason`. */
+  function stop(reason: string): void {
     if (!server) return
+    counted(`room: ${reason}`)
+    unreadChecks = 0
     for (const id of sound?.holders() ?? []) sound?.leave(id)
     server.close()
     server.closeAllConnections()
     for (const socket of connections) socket.destroy()
     connections.clear()
-    for (const set of sockets.values()) for (const socket of set) socket.destroy()
+    for (const set of sockets.values()) {
+      for (const socket of set) {
+        closedHere.add(socket)
+        socket.destroy()
+      }
+    }
     sockets.clear()
     tickets.clear()
     server = undefined
@@ -488,9 +559,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   function hasSlept(): boolean {
     const gap = Math.abs(now() - lookedAt)
     lookedAt = now()
+    // No grace for a network that cannot be read after a sleep: the computer may be somewhere else.
+    if (gap > SLEPT_MS) hasNoGrace = true
     if (!oneNetwork || !isOn || isClosed || gap <= SLEPT_MS) return false
     sleeps++
-    stop()
+    stop('sleep')
     dropVague()
     why = isDropped ? 'moved' : 'unread'
     void recheck()
@@ -532,7 +605,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const place = isSure && !('refused' in network) ? network.place : undefined
     // Without the router's hardware address nobody can tell whether it is the same network.
     if (!samePlace(kept, place) || place?.hardware === undefined) {
-      stop()
+      stop('changed')
       forgetPlace()
       forgetPhones()
       kept = place
@@ -546,14 +619,14 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     // Before the wait for the lock: a sleep in it is one that `given` was read before.
     const begun = sleeps
     if (!isOn || isClosed) {
-      stop()
+      stop('off')
       letGo()
       why = undefined
       return
     }
     // One room on a computer: the other host opens none, and one that lost the lock closes its own (docs/spec/incantation/03-modules.md).
     if (!(await lock.take())) {
-      stop()
+      stop('host')
       wasHolder = false
       why = 'host'
       return
@@ -573,16 +646,24 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const network = given ?? (await networkNow())
     if (isStale()) return
     const refused = refusalOn(network)
+    // Where Windows marks the network, one slow or failed read does not close the room, while this computer's addresses are the same.
+    if (!oneNetwork && refused === 'unread' && server && !hasNoGrace && unreadChecks < UNREAD_CHECKS && interfaces() === atInterfaces && cert && cert.endsAt > now()) {
+      unreadChecks++
+      return
+    }
     if ('refused' in network || refused) {
-      stop()
+      stop(refused ?? 'unread')
       why = refused
       return
     }
+    unreadChecks = 0
+    hasNoGrace = false
+    atInterfaces = interfaces()
     if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) {
       if (nonMineCount() > 0) pushRoom()
       return
     }
-    stop()
+    stop('changed')
     let loaded = await certificate.load(network)
     if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
     if (isStale()) return
@@ -601,7 +682,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       why = (problem as { code?: string }).code === 'EADDRINUSE' ? 'port' : 'unread'
       return
     }
-    if (isClosed || !isOn || isStale()) return stop()
+    if (isClosed || !isOn || isStale()) return stop('sleep')
     at = network
     hosts = [`${network.address}:${port}`, ...(network.name === undefined ? [] : [`${network.name}.local:${port}`])]
     why = undefined
@@ -738,7 +819,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       for (const [old, held] of tickets) if (held.id === phone.id || held.until < now()) tickets.delete(old)
       const ticket = randomBytes(32).toString('base64url')
       tickets.set(ticket, { id: phone.id, cookie: sha(cookieOf(request, COOKIE) ?? ''), until: now() + TICKET_MS })
-      return replyJson(response, { ticket })
+      return replyJson(response, { ticket, mark: `${roomMark.toString('hex')}.${sound?.voiceMark(roomMark) ?? ''}` })
     }
     return replyJson(response, await call(phone, value as { tool?: unknown; inputs?: unknown }))
   }
@@ -856,17 +937,28 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (!store.list().some(phone => phone.id === held.id)) return no(401, 'key')
     const isMic = request.url === '/socket'
     // `ws` takes the socket now, answering with the ticket as its protocol, and reads it as ./sound-socket.ts says.
-    const socket = takeSocket(ws, request, raw, head, ticket, isMic ? phoneReader(held.id) : listenReader(() => socket))
+    // A refusal that closes it is counted by its own reason.
+    const count = (what: string) => {
+      closedHere.add(socket)
+      counted(what)
+    }
+    const socket: SoundSocket = takeSocket(ws, request, raw, head, ticket, isMic ? phoneReader(held.id, count) : listenReader(() => socket, count))
     if (isMic) micSockets.add(socket)
     speakers.set(socket, speakersOf())
     // One live socket a phone, `/socket` or `/listen`: a new one, as after a page reload or a mic closed, takes the place of the one before.
     const own = sockets.get(held.id) ?? new Set()
-    for (const old of own) old.destroy()
+    for (const old of own) {
+      // Told why, so that a second page of this phone does not take the socket back.
+      closedHere.add(old)
+      old.end({ replaced: true })
+      setTimeout(() => old.destroy(), REPLACED_MS).unref()
+    }
     own.clear()
     own.add(socket)
     sockets.set(held.id, own)
     sound?.hear(held.id, true)
     socket.onClose(() => {
+      if (!closedHere.has(socket)) counted('closed: socket')
       own.delete(socket)
       // A phone with no socket left on `/socket` lets go of its mic (S8.3); one with no socket at all hears no more.
       if (![...own].some(other => micSockets.has(other))) sound?.leave(held.id)
@@ -876,7 +968,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   }
 
   /** The phone's messages, read as ./sound-socket.ts reads them: samples from the phone that holds the mic, and how its lines ended. */
-  function phoneReader(id: string): SoundReader {
+  function phoneReader(id: string, counted: (what: string) => void): SoundReader {
     return {
       counted,
       now,
@@ -892,7 +984,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   }
 
   /** A `/listen` socket's messages (S7.6): a `played` or `failed` text, which is dropped, as the line ends on the PC; any other message closes it. */
-  function listenReader(socket: () => SoundSocket): SoundReader {
+  function listenReader(socket: () => SoundSocket, counted: (what: string) => void): SoundReader {
     const refuse = () => {
       counted('refused: listen')
       socket().destroy()
@@ -925,6 +1017,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   function setSwitch(wanted: boolean): void {
     isOn = wanted
+    if (wanted) roomMark = randomBytes(8)
     code = wanted ? (options.newCode ?? makeJoinCode)() : undefined
     if (!keepsSwitch) return
     if (wanted) {
@@ -951,7 +1044,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
 
   function dropPhone(id: string): void {
     sound?.leave(id)
-    for (const socket of sockets.get(id) ?? []) socket.destroy()
+    for (const socket of sockets.get(id) ?? []) {
+      closedHere.add(socket)
+      socket.destroy()
+    }
     sockets.delete(id)
     for (const [ticket, held] of tickets) if (held.id === id) tickets.delete(ticket)
   }
@@ -971,7 +1067,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     off: () =>
       inTurn(async () => {
         setSwitch(false)
-        stop()
+        await tellClosed()
+        stop('off')
         why = undefined
         if (oneNetwork) forgetPlace()
         if (mayWrite()) store.clear()
@@ -990,7 +1087,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
           const network = await networkNow()
           if (!('refused' in network)) await certificate.make(network)
         }
-        stop()
+        stop('renew')
         cert = undefined
         await check()
         changed()
@@ -999,7 +1096,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     erase: () =>
       inTurn(async () => {
         setSwitch(false)
-        stop()
+        await tellClosed()
+        stop('erase')
         why = undefined
         cert = undefined
         if (mayWrite()) store.erase()
@@ -1054,7 +1152,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       isClosed = true
       clearInterval(rechecks)
       clearInterval(looks)
-      stop()
+      stop('service')
       if (oneNetwork) {
         isOn = false
         code = undefined
