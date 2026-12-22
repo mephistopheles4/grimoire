@@ -1,6 +1,6 @@
 /* The Brigade panel's look. DESIGN.md beside this file gives each value, and .impeccable/design-full.md its reason. */
 :root { color-scheme: light dark; scrollbar-color: light-dark(#77847f, #7b8985) transparent; scrollbar-width: thin; }
-/* The panel's bar always shows, so nothing that opens or closes moves the page to the side (F8a). Its colours stand here in full, as the names below are the body's and do not reach the root. In the chat the page is as high as what is in it. */
+/* The panel's bar always shows, so nothing that opens or closes moves the page to the side (F7a). Its colours stand here in full, as the names below are the body's and do not reach the root. In the chat the page is as high as what is in it. */
 :root:has(#panel):not(:has(.in-chat)) { overflow-y: scroll; scrollbar-color: light-dark(#77847f, #7b8985) light-dark(#eef1ef, #1f2423); }
 /* On the rows and not as the root's padding: that would move the page at each letter typed in the foot. */
 main * { scroll-margin: var(--head, 0px) 0 var(--foot, 0px); }

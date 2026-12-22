@@ -2358,17 +2358,30 @@ test('GRIM-586 C137: in Chrome one press on Allow answers a request that came wi
   const widths = [390, 1440];
   const measured = await measure(t, movable(), widths, '.name', withValues(async next => {
     const allow = () => [...document.querySelectorAll('.request button')].find(node => node.textContent === 'Allow once');
+    // Only a short timer runs, so no later look of the page's own stands in for the drawing at the motion's end.
+    const real = setTimeout;
+    window.setTimeout = (act, ms, ...given) => (ms > 100 ? 0 : real(act, ms, ...given));
     await give(next, () => allow() !== undefined);
     const isOffAtFirst = allow().getAttribute('aria-disabled') === 'true';
     await frame();
     await frame();
     const isMoving = moving().length > 0;
     dispatchEvent(new Event('resize'));
+    let looks = 0;
+    const measure = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute('data-request')) looks++;
+      return measure.call(this);
+    };
+    await until(() => looks > 0);
+    const isDrawnInPlace = moving().length === 0;
+    window.setTimeout = real;
+    dispatchEvent(new Event('resize'));
     await until(() => allow().getAttribute('aria-disabled') === null);
     allow().click();
-    return { isOffAtFirst, isMoving, isAnswered: allow() === undefined };
+    return { isOffAtFirst, isMoving, isDrawnInPlace, isAnswered: allow() === undefined };
   }, movable({ requests: [request('npm test', { member: member('crane-hours').id })] })));
-  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isAnswered: true }));
+  assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isDrawnInPlace: true, isAnswered: true }));
 });
 
 test('GRIM-586 C138: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
