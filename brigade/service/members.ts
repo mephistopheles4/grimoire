@@ -132,6 +132,8 @@ export type Adapter = {
   prepare?(input: Inputs): Promise<string | undefined>
   /** The service is ending: anything of the harness's own under way stops. */
   close?(): void
+  /** Turns on the harness's Remote Control, and answers whether it is on (GRIM-449). The service calls it after a restart's resumes. */
+  turnOnRemote?(): Promise<boolean>
   /** Settles once the harness has taken the member. Throws when it did not, when the signal came, or a `StartFailed` that says why. */
   start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string; alternateModel?: string }, events: Events): Promise<Running>
   /**
@@ -3171,6 +3173,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     } else {
       resuming = takeOn(taken.handOver)
     }
+    const back = new Set<Adapter | undefined>()
     for (const member of resuming) {
       // Stopped by its lead while it waited its turn, or the service is ending.
       if (!member.resuming || isClosing) continue
@@ -3178,7 +3181,10 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       // Its lead stopped it meanwhile, and knows.
       if ('refused' in answer && answer.refused === REFUSALS.ended) continue
       member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name)
+      if (!('refused' in answer)) back.add(harnesses.get(member.record.harness))
     }
+    // Once, after every resume has finished, and only for a harness that a member came back on (GRIM-449).
+    if (!isClosing) for (const adapter of back) await adapter?.turnOnRemote?.()
   }
 
   /** Why a member that cannot be resumed at all was not, in one of the fixed reasons (GRIM-559 C7). */

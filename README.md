@@ -448,6 +448,21 @@ Beyond reading and writing the files you ask for, this is everything the plugin 
 sends or writes:
 
 <details>
+<summary><strong>Antigravity members turn Antigravity's Remote Control on</strong></summary>
+
+- When the Brigade service starts an Antigravity member, it turns on
+  Antigravity's Remote Control, if it is off, with
+  `agy remote-control start --session`. There is no setting for this.
+- Open <https://antigravity.google.com> in a browser, signed in to the same
+  Google account, to read and answer your Antigravity sessions.
+- It covers the whole computer, your own sessions included, and stays on after
+  the members stop, until you log out. `agy remote-control stop` turns it off
+  until the next Antigravity member starts.
+- Use `agy` 1.6.2 or later.
+
+</details>
+
+<details>
 <summary><strong>incantation opens your microphone</strong></summary>
 
 - It opens the microphone through ffmpeg. The skill is told to start only when you ask

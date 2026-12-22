@@ -17,6 +17,7 @@ Each test link points to its case. Titles leave out older reference labels and u
 - [Quiet traffic](#quiet-traffic)
 - [The view snapshot](#the-view-snapshot)
 - [Runtime packages and skill pages](#runtime-packages-and-skill-pages)
+- [Antigravity's Remote Control](#antigravitys-remote-control)
 
 <!-- /toc -->
 
@@ -333,3 +334,17 @@ Each test link points to its case. Titles leave out older reference labels and u
 **C136.** A lead's `status` names how many entries wait in its inbox and how many sends to it were refused since the count was last shown, with no message text; the count resets when the note is delivered or `read` with no member returns (GRIM-558). Test: [`brigade/service/members.test.mjs`](../../../brigade/service/members.test.mjs), "GRIM-558 C6: a lead's status says how many entries wait…".
 
 **C137.** Each lead inbox entry has a sender kind, and a lead's refused and dropped counts cross a confirmed restart in the hand-over file; the next service writes the note from them, and the oracle's carried entries go back to its room when it registers again (GRIM-558). Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-558 D7: a lead's refused and dropped counts cross a confirmed restart…".
+
+## Antigravity's Remote Control
+
+**C143.** With no Antigravity member, the service runs no `agy remote-control` command: a member on another harness causes none, and neither does a confirmed restart that brings no Antigravity member back (GRIM-449). Tests: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: an Antigravity member gets its first prompt only after Remote Control has started, and another harness neither waits nor starts it" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: a confirmed restart that brings no Antigravity member back runs no Remote Control command".
+
+**C144.** Before an Antigravity member's first prompt the service runs `agy remote-control status`, and `start --session` only when that says `not registered`; the start's answer says `Remote Control started.` whether it was off or already on (GRIM-449). Tests: [`brigade/service/antigravity-remote.test.mjs`](../../../brigade/service/antigravity-remote.test.mjs), "GRIM-449: with Remote Control off, it asks for the status, then starts it for this session of the computer" · [`brigade/service/antigravity-remote.test.mjs`](../../../brigade/service/antigravity-remote.test.mjs), "GRIM-449: with it already on, it does not start it" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: an Antigravity member gets its first prompt only after Remote Control has started, and another harness neither waits nor starts it".
+
+**C145.** Antigravity members that start together share one check, and each waits for it (GRIM-449). Test: [`brigade/service/antigravity-remote.test.mjs`](../../../brigade/service/antigravity-remote.test.mjs), "GRIM-449: calls made together share one check, and a later one asks again".
+
+**C146.** After a confirmed restart the check runs once, after every member's resume has finished, and only if an Antigravity member came back. A lead's own `resume` runs none (GRIM-449). Test: [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: after a confirmed restart Remote Control is checked once, after every resume has finished".
+
+**C147.** A missing `agy`, or a command that fails or runs too long (10 seconds for `status`, 15 for `start`), leaves the member working: the answer says `Remote Control did not start.`, and the service log gets fixed words alone, never `agy`'s output (GRIM-449). Tests: [`brigade/service/antigravity-remote.test.mjs`](../../../brigade/service/antigravity-remote.test.mjs), "GRIM-449: a command that fails, runs too long or throws is noted in fixed words alone, and nothing is thrown" · [`brigade/service/antigravity-remote.test.mjs`](../../../brigade/service/antigravity-remote.test.mjs), "GRIM-449: with no `agy` to find, it runs nothing and notes that" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: when Remote Control fails to start, the member works all the same and the answer says so".
+
+**C148.** The service never runs `agy remote-control stop`, and its commands get nothing of the session that started the service, `GIT_*` and `GH_APP_*` included (GRIM-449). Tests: [`brigade/service/antigravity-remote.test.mjs`](../../../brigade/service/antigravity-remote.test.mjs), "GRIM-449: with Remote Control off, it asks for the status, then starts it for this session of the computer" · [`brigade/service/acp.test.mjs`](../../../brigade/service/acp.test.mjs), "GRIM-449: the Remote Control commands get no setting of the session that started the service, git and GitHub App settings included".

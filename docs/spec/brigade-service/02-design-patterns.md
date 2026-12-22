@@ -210,6 +210,14 @@ would read a working member as idle. Nor does a Claude Code member on an adapter
 older than 0.117.0, or one whose version can't be read: its steer makes Claude
 Code refuse the tool calls that wait, in the user's name.
 
+Remote Control follows Antigravity members, not the service. Before such a
+member's first prompt the service asks `agy` whether it is on and turns it on
+if not; starts that run together share one check. After a confirmed restart it
+checks once, after every resume, and only if an Antigravity member came back.
+A failure changes one sentence of the start's answer and nothing else. The
+service never turns it off: it serves the whole computer, so the owner's own
+sessions may use it.
+
 A pause or an interrupt waits at most 10 seconds for the turn to end. When the
 member waits on a permission request, that request is answered as cancelled.
 The mark of a pause is in memory alone, so it goes when the member ends and when

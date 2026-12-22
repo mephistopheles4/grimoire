@@ -4,6 +4,7 @@
 // in the settings file. Each runs as a child of the service, in a worktree of its own, and
 // gets and gives one JSON-RPC message a line, through the pinned `@agentclientprotocol/sdk` (GRIM-519).
 
+import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -26,6 +27,8 @@ import type { Adapter, Ask, Events, HarnessStatus, Running, Steered } from './me
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
 import type { npmCi } from './npm.ts'
+import { antigravityRemote } from './antigravity-remote.ts'
+import type { RemoteControl } from './antigravity-remote.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -128,7 +131,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
   const closing = new AbortController()
   const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
   return new Map([
-    ['antigravity', antigravity(home)],
+    ['antigravity', antigravity(home, undefined, undefined, antigravityRemote({ folder: data, env: sessionless, noted: notedIn(data) }))],
     ['codex', codex(home, command, join(data, 'tmp'))],
     [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall), close: () => closing.abort() }],
     ...named,
@@ -137,9 +140,10 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
 
 // --- Antigravity ---
 
-/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
-export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
+/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. With no `remoteControl` it turns none on. */
+export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS, remoteControl?: RemoteControl): Adapter =>
   acpAdapter(command, {
+    turnOnRemote: remoteControl,
     folderRefusal: folder => trustRefusal(folder, home),
     mode: 'auto',
     pauseMs,
@@ -430,6 +434,12 @@ const OF_GIT = /^GIT_/i
 const OF_AN_APP = /^GH_APP_/i
 const TEMP_VARIABLES = ['TEMP', 'TMP', 'TMPDIR']
 
+/** What a program run for the whole computer gets: nothing of the session that started the service, git and GitHub App settings included. */
+export const sessionless = (): RunOptions['env'] => ({
+  ...Object.fromEntries(Object.keys(process.env).filter(name => OF_GIT.test(name) || OF_AN_APP.test(name)).map(name => [name, undefined])),
+  ...envFor(),
+})
+
 function programOf(command: readonly string[], folder: string): string | undefined {
   const [name] = command
   if (!isAbsolute(name)) {
@@ -471,6 +481,8 @@ type Own = {
   namesMode?: boolean
   /** It starts Remote Control before its first prompt, and waits this long for that (docs/security/brigade.md, "Claude Code members"). */
   remoteMs?: number
+  /** Turns on the harness's Remote Control for the whole computer, before a start's first prompt and once after a restart (GRIM-449). */
+  turnOnRemote?: RemoteControl
   /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (brigade-service C93). */
   peerTurns?: boolean
   /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
@@ -503,8 +515,9 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     }
   }
 
-  const { prepare } = own
+  const { prepare, turnOnRemote } = own
   return {
+    ...(turnOnRemote && { turnOnRemote }),
     async refusal(input) {
       const { folder, name, repository } = input
       const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder, input) : programOf(command, folder) ? undefined : REFUSALS.program)
@@ -821,6 +834,12 @@ async function openAgent([program, ...args]: string[], { id, input, alternateMod
       const isOn = await remoteControl(agent, input.name, own.remoteMs, signal, events)
       said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
       signal.throwIfAborted()
+    }
+    if (own.turnOnRemote && input !== undefined) {
+      // It takes up to 25 seconds, which a stop does not wait out.
+      const isOn = await Promise.race([own.turnOnRemote(), ended.then(() => false), once(signal, 'abort').then(() => false)])
+      signal.throwIfAborted()
+      said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
     }
     if (await endsWithin(0)) throw await agent.drained.then(() => ended)
     isOpen = true
